@@ -63,6 +63,15 @@ public final class CorpusStore {
    * SHA-256 must match, otherwise this throws an IllegalStateException naming the docId.
    */
   public static List<GoldDocument> read(Path jsonlGz, @Nullable TextRefetcher refetcher) {
+    return read(jsonlGz, refetcher, null);
+  }
+
+  /**
+   * As {@link #read(Path, TextRefetcher)}; with {@code onDrift}, a document whose re-fetched text no longer matches its
+   * annotation (the source changed it) is left out and reported there instead of failing the whole read.
+   */
+  public static List<GoldDocument> read(Path jsonlGz, @Nullable TextRefetcher refetcher,
+      java.util.function.@Nullable Consumer<String> onDrift) {
     List<GoldDocument> out = new ArrayList<>();
     try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(
         new GZIPInputStream(Files.newInputStream(jsonlGz)), StandardCharsets.UTF_8))) {
@@ -74,7 +83,13 @@ public final class CorpusStore {
           if (refetcher == null) {
             throw new IllegalStateException("Document " + d.docId() + " has no stored text and no TextRefetcher was given");
           }
-          d = d.withText(refetcher.refetch(d));
+          try {
+            d = d.withText(refetcher.refetch(d));
+          } catch (GoldDocument.TextDrift e) {
+            if (onDrift == null) throw e;
+            onDrift.accept(e.getMessage() + "; left out");
+            continue;
+          }
         } else if (!GoldDocument.textHash(d.document()).equals(d.textSha256())) {
           throw new IllegalStateException("Stored text of " + d.docId() + " does not match its SHA-256");
         }

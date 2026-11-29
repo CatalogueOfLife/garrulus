@@ -32,6 +32,8 @@ import org.catalogueoflife.garrulus.eval.modeb.GrobidClient;
 import org.catalogueoflife.garrulus.eval.modeb.ModeBRunner;
 import org.catalogueoflife.garrulus.eval.modeb.PdfDownloader;
 import org.catalogueoflife.garrulus.eval.modeb.PmcPdfLocator;
+import org.catalogueoflife.garrulus.eval.tune.JudgeTrainer;
+import org.catalogueoflife.garrulus.eval.tune.LlmJudgeEval;
 import org.catalogueoflife.garrulus.eval.tune.JudgeTuner;
 import org.catalogueoflife.garrulus.eval.tune.SalienceTuner;
 import org.catalogueoflife.garrulus.finder.salience.SalienceProperties;
@@ -67,7 +69,7 @@ import java.util.stream.Collectors;
 
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
-    EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TuneSalience.class},
+    EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -193,11 +195,15 @@ public class EvalCli implements Runnable {
     }
   }
 
-  /** The documents of one split of a corpus; curated abstracts stored without text are re-fetched from OpenAlex. */
+  /**
+   * The documents of one split of a corpus; curated abstracts stored without text are re-fetched from OpenAlex, and one
+   * whose text OpenAlex has changed since the annotation is left out with a warning (its spans would no longer fit).
+   */
   static List<GoldDocument> readSplit(Path corpus, @Nullable String split) throws IOException {
     HttpClient http = PensoftFetcher.defaultClient();
     List<GoldDocument> docs = CorpusStore.read(corpus.resolve("gold.jsonl.gz"),
-        new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY")))).stream()
+        new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
+        m -> System.err.println("WARN " + m)).stream()
         .filter(d -> split == null || split.equals(d.split())).toList();
     if (docs.isEmpty()) throw new IllegalArgumentException("No documents" + (split == null ? "" : " in split " + split) + " in " + corpus);
     return docs;
@@ -368,6 +374,133 @@ public class EvalCli implements Runnable {
             m.recall(), m.f1(), m.fp(), m.fn()));
       }
       System.out.println(sb);
+    }
+  }
+
+  @Command(name = "train-judge", mixinStandardHelpOptions = true,
+      description = "Trains the pipeline judge (M7): all weights and the bias by L2-regularised logistic regression on the "
+          + "judged candidates of one or more dev corpora (mode A), lambda by cross-validation, the threshold by F1; prints "
+          + "the overrides for pipeline-defaults.json")
+  public static class TrainJudge implements Callable<Integer> {
+    @Option(names = "--corpus", required = true, description = "corpus directory holding gold.jsonl.gz; repeat to train on several (objective: mean names F1)") List<Path> corpora;
+    @Option(names = "--split", defaultValue = "dev", description = "the split to train on; never test, default ${DEFAULT-VALUE}") String split;
+    @Option(names = "--test", description = "also score the test split of each corpus with the base and the trained judge (no fitting on it)") boolean test;
+    @Option(names = "--mode-b", description = "also add mode B (GROBID TEI of the PDFs, no italics; per document) of the pensoft corpus, from the PDF cache only") boolean modeB;
+    @Option(names = "--pdf-cache", defaultValue = "eval/work/pdf", description = "mode B: PDF and TEI cache, default ${DEFAULT-VALUE}") Path pdfCache;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+    private @Nullable ColDictionary dict;
+
+    @Override
+    public Integer call() throws Exception {
+      if (!split.equals("dev")) throw new IllegalArgumentException("Training runs on the dev split only; reports quote test");
+      dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
+          PipelineConfig.defaults());
+      var base = finder.config();
+      List<JudgeTuner.Target> dev = targets(finder, split);
+      var r = JudgeTrainer.train(base, dev);
+      System.out.printf(Locale.ROOT, "%d judged candidates (%d gold) from %d documents; lambda %s by 5-fold cross-validation %s%n",
+          r.examples(), r.positives(), dev.stream().mapToInt(t -> t.gold().size()).sum(), r.lambda(), r.cvLogLoss());
+      var tuner = new JudgeTuner(base, List.of(), dev);
+      print("base    dev", tuner.evaluate(tuner.baseSetting()), dev);
+      print("trained dev", r.outcome(), dev);
+      if (test) {
+        List<JudgeTuner.Target> held = targets(finder, "test");
+        var baseTest = new JudgeTuner(base, List.of(), held);
+        print("base    test", baseTest.evaluate(baseTest.baseSetting()), held);
+        var trained = base.withOverrides(r.overridesJson());
+        var trainedTest = new JudgeTuner(trained, List.of(), held);
+        print("trained test", trainedTest.evaluate(trainedTest.baseSetting()), held);
+      }
+      System.out.printf(Locale.ROOT, "threshold %.2f%n", r.threshold());
+      System.out.println("Config overrides (pipeline-defaults.json):");
+      System.out.println(r.overridesJson());
+      return 0;
+    }
+
+    private List<JudgeTuner.Target> targets(PipelineNameFinder finder, String s) throws IOException {
+      List<JudgeTuner.Target> out = new ArrayList<>(targetsFor(finder, corpora, s));
+      if (modeB) {
+        for (Path corpus : corpora) {
+          if (!corpus.toAbsolutePath().normalize().getFileName().toString().equals("pensoft")) continue;
+          List<GoldDocument> docs = readSplit(corpus, s);
+          var converted = EvalCli.modeB(dict::isKnownWord, 4, true).convert(docs, pdfCache);
+          Map<String, PipelineNameFinder.Prepared> prepared = new LinkedHashMap<>();
+          converted.documents().forEach((id, d) -> prepared.put(id, finder.prepare(d, FinderOptions.defaults())));
+          System.err.printf(Locale.ROOT, "pensoft-B/%s: %d documents prepared (%d without a cached PDF)%n", s,
+              prepared.size(), converted.failures().size());
+          out.add(new JudgeTuner.Target("pensoft-B", converted.scored(docs), prepared,
+              new ScoreOptions(MatchMode.STRICT, ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks(), true)));
+        }
+      }
+      return out;
+    }
+
+    /** Mode A targets of the given corpora and split, every document prepared once. */
+    List<JudgeTuner.Target> targetsFor(PipelineNameFinder finder, List<Path> corpora, String s) throws IOException {
+      List<JudgeTuner.Target> out = new ArrayList<>();
+      for (Path corpus : corpora) {
+        String name = corpus.toAbsolutePath().normalize().getFileName().toString();
+        java.util.Set<BlockType> excluded = name.equals("pensoft")
+            ? ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks() : ScoreOptions.curated(MatchMode.STRICT).excludedBlocks();
+        long t0 = System.nanoTime();
+        List<GoldDocument> docs = readSplit(corpus, s);
+        Map<String, PipelineNameFinder.Prepared> prepared = new LinkedHashMap<>();
+        for (GoldDocument d : docs) prepared.put(d.docId(), finder.prepare(d.document(), FinderOptions.defaults()));
+        System.err.printf(Locale.ROOT, "%s/%s: %d documents prepared in %.0f s%n", name, s, docs.size(), (System.nanoTime() - t0) / 1e9);
+        out.add(new JudgeTuner.Target(name, docs, prepared, new ScoreOptions(MatchMode.STRICT, excluded, false)));
+      }
+      return out;
+    }
+
+    private static void print(String label, JudgeTuner.Outcome o, List<JudgeTuner.Target> targets) {
+      StringBuilder sb = new StringBuilder(String.format(Locale.ROOT, "%-12s mean F1 %.4f", label, o.objective()));
+      for (int i = 0; i < targets.size(); i++) {
+        Metrics m = o.names().get(i);
+        sb.append(String.format(Locale.ROOT, " | %s P=%.3f R=%.3f F1=%.3f (fp %d, fn %d)", targets.get(i).label(),
+            m.precision(), m.recall(), m.f1(), m.fp(), m.fn()));
+      }
+      System.out.println(sb);
+    }
+  }
+
+  @Command(name = "llm-judge", mixinStandardHelpOptions = true,
+      description = "Measures a local Ollama model as the judge of a trained judge's gray zone (M7, no paid service): "
+          + "names F1 of the trained judge alone and with the model deciding the candidates it scores within [low, high]")
+  public static class LlmJudge implements Callable<Integer> {
+    @Option(names = "--corpus", required = true, description = "corpus directory holding gold.jsonl.gz; repeatable") List<Path> corpora;
+    @Option(names = "--splits", split = ",", defaultValue = "dev,test", description = "splits to score, default ${DEFAULT-VALUE}") List<String> splits;
+    @Option(names = "--overrides", description = "the trained judge: pipeline config overrides as JSON (train-judge prints them); default the pipeline-defaults.json judge") String overrides;
+    @Option(names = "--overrides-file", description = "the same overrides from a file") Path overridesFile;
+    @Option(names = "--model", defaultValue = "qwen2.5:32b-instruct", description = "Ollama model, default ${DEFAULT-VALUE}") String model;
+    @Option(names = "--ollama", defaultValue = "http://localhost:11434", description = "Ollama base URL, default ${DEFAULT-VALUE}") String ollama;
+    @Option(names = "--low", defaultValue = "0.2", description = "gray zone: lowest trained score the model decides, default ${DEFAULT-VALUE}") double low;
+    @Option(names = "--high", defaultValue = "0.8", description = "gray zone: highest trained score the model decides, default ${DEFAULT-VALUE}") double high;
+    @Option(names = "--cache", defaultValue = "eval/work/llm", description = "answer cache directory, default ${DEFAULT-VALUE}") Path cache;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+
+    @Override
+    public Integer call() throws Exception {
+      ColDictionary dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
+          PipelineConfig.defaults());
+      String json = overridesFile != null ? Files.readString(overridesFile) : overrides == null ? "{}" : overrides;
+      PipelineConfig cfg = finder.config().withOverrides(json);
+      var judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
+      var eval = new LlmJudgeEval(ollama, model, cache);
+      System.out.printf(Locale.ROOT, "model %s, gray zone [%.2f, %.2f], trained threshold %.2f%n", model, low, high, cfg.judgeThreshold());
+      for (String split : splits) {
+        for (JudgeTuner.Target t : new TrainJudge().targetsFor(finder, corpora, split)) {
+          long t0 = System.nanoTime();
+          var o = eval.evaluate(t, judge, cfg.judgeThreshold(), low, high);
+          System.out.printf(Locale.ROOT, "%s/%s: trained P=%.3f R=%.3f F1=%.3f | with LLM P=%.3f R=%.3f F1=%.3f | gray %d "
+                  + "(asked %d, cached %d, %.0f s), LLM accepted %d the judge rejected, rejected %d it accepted%n",
+              o.label(), split, o.trained().precision(), o.trained().recall(), o.trained().f1(), o.withLlm().precision(),
+              o.withLlm().recall(), o.withLlm().f1(), o.grayZone(), o.asked(), o.cached(), (System.nanoTime() - t0) / 1e9,
+              o.flippedToAccept(), o.flippedToReject());
+        }
+      }
+      return 0;
     }
   }
 

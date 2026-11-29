@@ -68,11 +68,18 @@ public record GoldDocument(String docId, String corpus, String split, String lic
     return new GoldDocument(docId, corpus, split, license, false, textSha256, d, names, acts, contexts, mainSubjectNames);
   }
 
+  /** The re-fetched text of a document is no longer the annotated one (the source changed it). */
+  public static final class TextDrift extends IllegalStateException {
+    public TextDrift(String message) {
+      super(message);
+    }
+  }
+
   /** Puts the text back from the flat text (blocks joined by a blank line), after verifying its hash. */
   GoldDocument withText(String flat) {
     String actual = sha256(flat);
     if (!actual.equals(textSha256)) {
-      throw new IllegalStateException("Re-fetched text of " + docId + " has SHA-256 " + actual + " but the corpus expects " + textSha256);
+      throw new TextDrift("Re-fetched text of " + docId + " has SHA-256 " + actual + " but the corpus expects " + textSha256);
     }
     String lens = document.meta().get(BLOCK_LENGTHS);
     if (lens == null) throw new IllegalStateException("Document " + docId + " has no " + BLOCK_LENGTHS + " in meta");

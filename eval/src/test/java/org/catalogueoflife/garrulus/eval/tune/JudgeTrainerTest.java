@@ -1,0 +1,61 @@
+package org.catalogueoflife.garrulus.eval.tune;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import org.catalogueoflife.garrulus.finder.pipeline.ThresholdJudge;
+import org.junit.jupiter.api.Test;
+
+class JudgeTrainerTest {
+
+  private static final List<String> F = List.copyOf(ThresholdJudge.FEATURES);
+
+  /** Italic candidates are names 90 % of the time, ambiguous words 10 %, the rest 50 %. */
+  private static List<JudgeTrainer.Example> synthetic(int n) {
+    Random r = new Random(7);
+    int italic = F.indexOf("italic");
+    int ambiguous = F.indexOf("ambiguousWord");
+    List<JudgeTrainer.Example> out = new ArrayList<>();
+    for (int i = 0; i < n; i++) {
+      double[] x = new double[F.size()];
+      int kind = i % 3;
+      if (kind == 0) x[italic] = 1;
+      if (kind == 1) x[ambiguous] = 1;
+      double p = kind == 0 ? 0.9 : kind == 1 ? 0.1 : 0.5;
+      out.add(new JudgeTrainer.Example("d" + (i % 20), x, r.nextDouble() < p));
+    }
+    return out;
+  }
+
+  @Test
+  void learnsTheSignOfEachSignal() {
+    JudgeTrainer.Model m = JudgeTrainer.fit(synthetic(3000), 0.1);
+    assertThat(m.weights().get("italic")).isGreaterThan(1.5);
+    assertThat(m.weights().get("ambiguousWord")).isLessThan(-1.5);
+    assertThat(Math.abs(m.bias())).isLessThan(0.3); // the "rest" are 50/50
+    assertThat(m.weights().get("taxonMarkup")).isZero(); // never fires: no weight
+  }
+
+  @Test
+  void strongerRegularisationShrinksTheWeights() {
+    var ex = synthetic(600);
+    double weak = JudgeTrainer.fit(ex, 0.01).weights().get("italic");
+    double strong = JudgeTrainer.fit(ex, 100).weights().get("italic");
+    assertThat(strong).isLessThan(weak).isGreaterThan(0);
+  }
+
+  @Test
+  void crossValidationPrefersALambdaThatGeneralises() {
+    var ex = synthetic(900);
+    assertThat(JudgeTrainer.crossValidate(ex, 0.1)).isLessThan(JudgeTrainer.crossValidate(ex, 1000));
+  }
+
+  @Test
+  void solvesALinearSystem() {
+    double[] x = JudgeTrainer.solve(new double[][] {{2, 1}, {1, 3}}, new double[] {3, 5});
+    assertThat(x[0]).isCloseTo(0.8, org.assertj.core.data.Offset.offset(1e-9));
+    assertThat(x[1]).isCloseTo(1.4, org.assertj.core.data.Offset.offset(1e-9));
+  }
+}
