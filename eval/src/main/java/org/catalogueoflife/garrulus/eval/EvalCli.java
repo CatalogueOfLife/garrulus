@@ -477,6 +477,7 @@ public class EvalCli implements Runnable {
     @Option(names = "--low", defaultValue = "0.2", description = "gray zone: lowest trained score the model decides, default ${DEFAULT-VALUE}") double low;
     @Option(names = "--high", defaultValue = "0.8", description = "gray zone: highest trained score the model decides, default ${DEFAULT-VALUE}") double high;
     @Option(names = "--cache", defaultValue = "eval/work/llm", description = "answer cache directory, default ${DEFAULT-VALUE}") Path cache;
+    @Option(names = "--export", description = "also write the gray-zone prompts with this model's answers as JSON lines, for eval/scripts/llm-bench.py") Path export;
     @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
 
     @Override
@@ -488,6 +489,7 @@ public class EvalCli implements Runnable {
       PipelineConfig cfg = finder.config().withOverrides(json);
       var judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
       var eval = new LlmJudgeEval(ollama, model, cache);
+      if (export != null) eval.exportTo(export);
       System.out.printf(Locale.ROOT, "model %s, gray zone [%.2f, %.2f], trained threshold %.2f%n", model, low, high, cfg.judgeThreshold());
       for (String split : splits) {
         for (JudgeTuner.Target t : new TrainJudge().targetsFor(finder, corpora, split)) {
@@ -500,6 +502,7 @@ public class EvalCli implements Runnable {
               o.flippedToAccept(), o.flippedToReject());
         }
       }
+      eval.closeExport();
       return 0;
     }
   }

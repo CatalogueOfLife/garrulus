@@ -62,6 +62,28 @@ public final class LlmJudgeEval {
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
   private int asked;
   private int hits;
+  private java.io.@Nullable Writer export;
+
+  /**
+   * Also writes every gray-zone candidate to {@code file} as JSON lines, for {@code eval/scripts/llm-bench.py}: a first
+   * line with the model, the system prompt and the options, then one line per candidate with the prompt, this model's
+   * answer here, the trained score and whether the span is gold. Close with {@link #closeExport()}.
+   */
+  public void exportTo(Path file) throws IOException {
+    Files.createDirectories(file.toAbsolutePath().getParent());
+    export = Files.newBufferedWriter(file, StandardCharsets.UTF_8);
+    ObjectNode head = FinderJson.mapper().createObjectNode();
+    head.put("model", model);
+    head.put("promptVersion", PROMPT_VERSION);
+    head.put("system", SYSTEM);
+    head.set("options", options());
+    export.write(FinderJson.mapper().writeValueAsString(head) + "\n");
+  }
+
+  public void closeExport() throws IOException {
+    if (export != null) export.close();
+    export = null;
+  }
 
   public LlmJudgeEval(String baseUrl, String model, Path cacheDir) throws IOException {
     this.baseUrl = baseUrl.replaceAll("/+$", "");
@@ -109,6 +131,14 @@ public final class LlmJudgeEval {
           if (s >= low && s <= high && b != null) {
             gray++;
             after = ask(b.text(), c);
+            if (export != null) {
+              ObjectNode line = FinderJson.mapper().createObjectNode();
+              line.put("prompt", prompt(b.text(), c.start(), c.end()));
+              line.put("answer", after);
+              line.put("score", Math.round(s * 1000) / 1000.0);
+              line.put("gold", hit);
+              export.write(FinderJson.mapper().writeValueAsString(line) + "\n");
+            }
             if (after && !before) toAccept++;
             if (!after && before) toReject++;
           }
@@ -174,9 +204,7 @@ public final class LlmJudgeEval {
     body.put("stream", false);
     body.put("format", "json");
     body.put("think", false); // reasoning models answer directly
-    ObjectNode options = body.putObject("options");
-    options.put("temperature", 0);
-    options.put("seed", 1);
+    body.set("options", options());
     var messages = body.putArray("messages");
     messages.addObject().put("role", "system").put("content", SYSTEM);
     messages.addObject().put("role", "user").put("content", prompt);
@@ -189,6 +217,14 @@ public final class LlmJudgeEval {
     if (res.statusCode() != 200) throw new IOException("Ollama answered " + res.statusCode() + ": " + res.body());
     String content = FinderJson.mapper().readTree(res.body()).path("message").path("content").asString("");
     return verdict(content);
+  }
+
+  /** The sampling options of every call: deterministic. */
+  static ObjectNode options() {
+    ObjectNode o = FinderJson.mapper().createObjectNode();
+    o.put("temperature", 0);
+    o.put("seed", 1);
+    return o;
   }
 
   /** The model's answer: {"name": true|false}; anything unreadable counts as false (never adds a name). */

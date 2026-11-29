@@ -89,3 +89,23 @@ will be several times slower than the laptop's GPU.
 3. **Next judge features** come from the work trees (issues #1 and #2): a lone uninomial whose COL branch splits from
    every main subject at kingdom or phylum, a capitalised word before "settlement", "district", "province". They need a
    feature in the finder or a check after matching, then a retrain.
+
+## Benchmark on the VM
+
+`eval llm-judge --corpus eval/corpus/pensoft --splits test --model <m> --export <file>` writes the gray zone of the
+Pensoft test split (CC-BY articles only) with the laptop's answers as JSON lines. `eval/scripts/llm-bench.py` replays it
+against any Ollama server (Python standard library only) and prints seconds per candidate, agreement with the laptop
+and correctness against the gold. Exported 2026-11-29 for the final trained judge (2,634 prompts each):
+`eval/work/llm/bench-pensoft-test-qwen3.5_9b.jsonl` and `bench-pensoft-test-qwen3_30b-a3b.jsonl` (not committed;
+copy them over). On the laptop `qwen3.5:9b` takes 0.24 s per candidate (median); with it the trained judge's Pensoft
+test F1 goes from .951 to .958.
+
+On the VM (Ollama bound to 127.0.0.1, `OLLAMA_NUM_PARALLEL=1`):
+
+```
+ollama pull qwen3.5:9b && ollama pull qwen3:30b-a3b          # 7.6 and 18.6 GB
+python3 llm-bench.py bench-pensoft-test-qwen3.5_9b.jsonl --limit 300 --threads <half the cores>
+python3 llm-bench.py bench-pensoft-test-qwen3_30b-a3b.jsonl --limit 300 --threads <half the cores>
+```
+
+The live harvest needs roughly 500 to 2,000 calls a day; the script prints the minutes 1,000 candidates take there.
