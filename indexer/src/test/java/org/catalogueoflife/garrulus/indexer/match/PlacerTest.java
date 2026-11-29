@@ -36,6 +36,20 @@ class PlacerTest {
   }
 
   @Test
+  void verbatimFallbackNeverPlacesANameBelowItsOwnOrALowerRank() {
+    ClbMatch family = new ClbMatch("exact", "F1", "Bacillariaceae", "family", "accepted", null, "BOTANICAL",
+        List.of("F1"), List.of());
+    // issue #2: the phylum Bacillariophyta was placed under the family of the article's classification
+    assertThat(Placer.place(ns("Bacillariophyta", "UNINOMIAL", "PHYLUM"), NONE, List.of(family)).method()).isEqualTo("NONE");
+    assertThat(Placer.place(ns("Nitzschiaceae", "UNINOMIAL", "FAMILY"), NONE, List.of(family)).method()).isEqualTo("NONE");
+    // a lower rank, or an unknown one, still falls back
+    assertThat(Placer.place(ns("N. tropica", "ABBREVIATED", "SPECIES"), NONE, List.of(family)).method())
+        .isEqualTo("VERBATIM_CONTEXT");
+    assertThat(Placer.place(ns("Lauterbornia", "UNINOMIAL", null), NONE, List.of(family)).method())
+        .isEqualTo("VERBATIM_CONTEXT");
+  }
+
+  @Test
   void higherrankToGenusIsGenus() throws Exception {
     Placement p = Placer.place(ns("Carabus xyzzyus", "BINOMIAL", "SPECIES"), fixture("match-carabus-xyzzyus.json"),
         null);

@@ -11,6 +11,9 @@ import org.jspecify.annotations.Nullable;
  * Decides where a name goes on the XR. An exact, variant or canonical match is a MATCH. A higherrank match to a genus
  * for a binomial, trinomial, infrageneric or abbreviated name (an expanded "U. microps") is GENUS. Otherwise the lowest matched classification context taxon
  * is the VERBATIM_CONTEXT fallback, else NONE. A name that is an OTU is never matched.
+ *
+ * <p>The fallback never puts a name below a taxon of its own or a lower rank: a name whose parsed rank is known and not
+ * below the context taxon's (the phylum "Bacillariophyta" under the family Bacillariaceae, issue #2) stays NONE.
  */
 public final class Placer {
 
@@ -38,7 +41,16 @@ public final class Placer {
     if (isMatch(own)) return of(Placement.MATCH, own);
     if (isGenus(n, own)) return of(Placement.GENUS, own);
     ClbMatch ctx = lowest(contextMatches);
-    return ctx == null ? none() : of(Placement.VERBATIM_CONTEXT, ctx);
+    if (ctx == null || !below(n, ctx)) return none();
+    return of(Placement.VERBATIM_CONTEXT, ctx);
+  }
+
+  /** False only when both ranks are known (not unranked or "other") and the name's is not below the taxon's. */
+  static boolean below(NameString n, ClbMatch taxon) {
+    Rank own = TaxGroups.rank(n.rank());
+    Rank at = TaxGroups.rank(taxon.usageRank());
+    if (own == null || at == null || own.otherOrUnranked() || at.otherOrUnranked()) return true;
+    return own.ordinal() > at.ordinal(); // Rank lists the higher ranks first
   }
 
   private static boolean isMatch(ClbMatch m) {

@@ -114,6 +114,8 @@ migration of one table; nothing outside `IndexMapper` depends on its layout.
   or canonical match wins; unranked and "other" ranks never beat a ranked one, and of equal ranks the later one wins
   (a verbatim classification lists higher names first). The context is the one of the name's first mention that has
   one, else the work's document-scope context. Without a matched context the name is `NONE`.
+  **Amended 2026-11-29 (issue #2):** a name whose parsed rank is known and not below the chosen context taxon's rank
+  (a phylum under a family, a family under a family) stays `NONE`; unknown and unranked ranks still fall back.
 - All contexts are matched even when every name matches directly, so the "how does the literature classify X" view has
   its data. A context element is asked with the rank stored on its `name_string` (the first rank it was seen with),
   not the rank of the context at hand: the cache key has no rank, so a cached match must always answer the same query.
