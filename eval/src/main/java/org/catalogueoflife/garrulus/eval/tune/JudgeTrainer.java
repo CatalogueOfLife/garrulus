@@ -33,6 +33,9 @@ import org.catalogueoflife.garrulus.finder.pipeline.ThresholdJudge;
  *   of the held-out candidates), from a fixed list.</li>
  *   <li><b>Threshold:</b> swept from 0.05 to 0.95 in steps of 0.05 on the full fit, for the best mean names F1 over the
  *   targets ({@link JudgeTuner}); ties go to the threshold nearest 0.5.</li>
+ *   <li><b>Unseen features keep their weight:</b> a feature that is 0 on every training candidate cannot be learned and
+ *   keeps the base config's weight (TaxPub taxon-name markup is stripped from the eval corpora, so {@code taxonMarkup}
+ *   keeps its hand-set 8.0 instead of the 0 a fit would give).</li>
  * </ul>
  */
 public final class JudgeTrainer {
@@ -94,7 +97,7 @@ public final class JudgeTrainer {
         bestLambda = lambda;
       }
     }
-    Model m = fit(ex, bestLambda);
+    Model m = keepUnseen(fit(ex, bestLambda), ex, base);
     // score the thresholds with the tuner's fast counts: every weight tuned, the trained bias as its fixed part
     PipelineConfig withBias = base.withOverrides("{\"judgeBias\":" + m.bias() + "}");
     JudgeTuner tuner = new JudgeTuner(withBias, List.copyOf(ThresholdJudge.FEATURES), targets);
@@ -112,6 +115,18 @@ public final class JudgeTrainer {
     }
     int pos = (int) ex.stream().filter(Example::y).count();
     return new Result(m, bestLambda, bestT, best, cv, ex.size(), pos);
+  }
+
+  /** The model with the base weight for every feature that is 0 on all examples (it was not learned). */
+  static Model keepUnseen(Model m, List<Example> ex, PipelineConfig base) {
+    double[] w = m.w().clone();
+    int k = 0;
+    for (String f : ThresholdJudge.FEATURES) {
+      final int idx = k;
+      if (ex.stream().allMatch(e -> e.x()[idx] == 0)) w[idx] = base.judgeWeights().getOrDefault(f, 0.0);
+      k++;
+    }
+    return new Model(m.bias(), w);
   }
 
   /** The judged candidates of a target with their labels, counted as {@link JudgeTuner} counts them. */

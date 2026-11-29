@@ -1,0 +1,85 @@
+# M7 judging: the trained judge and a local LLM judge (2026-11-29)
+
+M7 replaces the hand-tuned weights of the pipeline judge by trained ones and measures whether a local LLM, deciding
+the candidates the judge is unsure of, adds anything. No paid service is used (decided 2026-11-29): the LLM runs in
+Ollama on the laptop.
+
+## The trained judge
+
+The judge stays the same model in production: `ThresholdJudge`, `logistic(bias + Σ w·x) >= threshold` over the
+features of `ThresholdJudge.FEATURES`. Only its numbers change, in
+`finder-core/src/main/resources/org/catalogueoflife/garrulus/finder/pipeline/pipeline-defaults.json`.
+
+`eval train-judge` (`JudgeTrainer`) fits them:
+
+- **Examples:** the candidates the judge decides on (not certain), outside each target's excluded blocks, labelled the
+  way the scorer counts (an exact gold span in mode A, a gold name of the document in mode B).
+- **Data:** the dev splits only: curated (31 documents), Pensoft mode A (100) and Pensoft mode B (the GROBID TEI of the
+  same PDFs, no italics; from the PDF cache). 72,083 judged candidates, 22,877 of them gold.
+- **Fit:** L2-regularised logistic regression by Newton's method, every weight and the bias. `lambda` by 5-fold
+  cross-validation over documents (chosen: 0.1), the threshold by the mean names F1 over the three targets (0.50).
+- **Unseen features keep their hand-set weight.** TaxPub taxon-name markup is stripped from the eval corpora (it is
+  where the Pensoft gold comes from), so a fit would give `taxonMarkup` 0. It keeps 8.0.
+
+```
+export FINDER_DICTIONARY=$PWD/eval/work/dictionary-316691.bin   # and gnfinder on 8778, GROBID for mode B
+mvn -q -pl eval exec:java -Dexec.args="train-judge --corpus eval/corpus/curated --corpus eval/corpus/pensoft --mode-b --test"
+```
+
+### Results (test splits, never trained on)
+
+Names F1, STRICT, both judges on the same documents. Six curated abstracts are left out of every run since 2026-11-29:
+OpenAlex changed their text after they were annotated, so their spans no longer fit (the eval now warns and skips
+them). The curated numbers are therefore not comparable with the 2026-11-19 reports.
+
+| Target | Hand-tuned P / R / F1 | Trained P / R / F1 |
+|---|---|---|
+| curated test (74 documents) | .863 / .881 / **.872** | .890 / .875 / **.882** |
+| Pensoft test, mode A (200) | .923 / .948 / **.935** | .958 / .944 / **.951** |
+| Pensoft test, mode B (196 with a cached PDF) | .781 / .790 / **.785** | .805 / .781 / **.793** |
+
+The trained judge mainly removes false positives (Pensoft mode A: 3,094 to 1,630) at a small cost in recall. Acts,
+contexts and authorship do not get worse (curated test: acts .681 both, contexts .441 to .448, authorship .590 to
+.586). Reports: `eval/reports/2026-11-29-pipeline-{curated,pensoft}-{dev,test}-A-STRICT.*`.
+
+**Deploying changes the finder.** The weights are part of the finder `configHash`, so the first indexer start after
+the deploy enqueues `REPROCESS_NAMES {"all":true}` (`garrulus.finder.rollout-on-start`). Every named work is found again
+with the trained judge.
+
+## A local LLM on the gray zone
+
+`eval llm-judge` (`LlmJudgeEval`) lets an Ollama model decide the candidates the trained judge scores between 0.2 and
+0.8; everything else keeps the trained decision, and certain names stay accepted. The model sees about 60 words on
+either side with the candidate marked `[[…]]`, and answers JSON `{"name": true|false}` (temperature 0). It may only
+accept or reject the span; it never adds a name. Answers are cached per model in `eval/work/llm/`.
+
+```
+mvn -q -pl eval exec:java -Dexec.args="llm-judge --corpus eval/corpus/curated --corpus eval/corpus/pensoft --overrides-file <train-judge overrides> --model qwen3.5:9b"
+```
+
+Names F1 on the test splits (mode A; the gray zone held 75 curated and 2,660 Pensoft candidates). Time per candidate on
+the laptop (Apple M4 Pro, 48 GB, Metal GPU), Pensoft test:
+
+| Judge | curated test | Pensoft test | s per candidate |
+|---|---|---|---|
+| trained alone | .882 | .951 | – |
+| + `qwen3:30b-a3b` | .896 | .957 | 0.35 |
+| + `qwen3.5:9b` | .899 | .959 | 0.51 |
+| + `qwen3:8b` | .899 | .957 | 0.54 |
+| + `qwen2.5:32b-instruct` | .901 | .959 | 2.6 |
+
+Every model helps a little: about +1.5 points on the curated gold, +0.6 to +0.8 on Pensoft. The small new `qwen3.5:9b`
+is as good as the 32B model at a fifth of its time; `qwen3:30b-a3b` is the fastest.
+
+**Not measured:** mode B (the TEI path, where the trained judge is weakest) and the speed on the CPU-only GBIF VM, which
+will be several times slower than the laptop's GPU.
+
+## Recommendation
+
+1. **Deploy the trained judge** (done in `pipeline-defaults.json`). It is better on every test target and costs nothing.
+2. **Keep the LLM judge off for now.** Its gain is real but small, and a full reprocessing or the backfill would need
+   hundreds of thousands of calls. Worth it for the live harvest only, and only if the VM answers fast enough: measure
+   `qwen3.5:9b` and `qwen3:30b-a3b` on the VM first. The production judge (`llmJudgeEnabled`) is not built yet.
+3. **Next judge features** come from the work trees (issues #1 and #2): a lone uninomial whose COL branch splits from
+   every main subject at kingdom or phylum, a capitalised word before "settlement", "district", "province". They need a
+   feature in the finder or a check after matching, then a retrain.

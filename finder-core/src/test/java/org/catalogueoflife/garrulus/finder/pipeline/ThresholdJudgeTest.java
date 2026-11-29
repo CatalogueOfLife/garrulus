@@ -126,8 +126,9 @@ class ThresholdJudgeTest {
     CandidateFeatures weak = new CandidateFeatures(true, false, false, null, DictHit.AMBIGUOUS_WORD, false, true, 0.0,
         BlockType.PARAGRAPH, true, false, 2, 0);
     assertThat(defaults().judge(MAJOR, weak).accepted()).isFalse();
-    // ... and accept the same word inside a sentence when gnfinder also gives it positive odds
-    CandidateFeatures supported = new CandidateFeatures(true, false, false, 4.0, DictHit.AMBIGUOUS_WORD, false, true, 0.0,
+    // ... and accept the same word inside a sentence when gnfinder also gives it clear odds (the trained judge of M7
+    // weighs an ambiguous word heavily, so modest odds such as 4 no longer suffice)
+    CandidateFeatures supported = new CandidateFeatures(true, false, false, 8.0, DictHit.AMBIGUOUS_WORD, false, true, 0.0,
         BlockType.PARAGRAPH, false, false, 3, 0);
     assertThat(defaults().judge(MAJOR, supported).accepted()).isTrue();
   }

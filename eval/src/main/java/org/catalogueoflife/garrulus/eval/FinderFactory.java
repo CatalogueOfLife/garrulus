@@ -20,7 +20,8 @@ import java.util.function.UnaryOperator;
  *   <li>{@code remote:<url>} calls a finder service (finder-service, or any implementation of finder-api.yaml), e.g.
  *       {@code remote:http://localhost:8095}.</li>
  *   <li>pipeline needs the COL dictionary file built by {@code eval build-dictionary}: the given path, else the environment
- *       variable FINDER_DICTIONARY. It runs with the defaults of {@link PipelineConfig} and is assembled by
+ *       variable FINDER_DICTIONARY. It runs with the defaults of {@link PipelineConfig}, with the overrides of the JSON file
+ *       FINDER_CONFIG merged in when that is set, and is assembled by
  *       {@link PipelineFactory}, as in the finder service.</li>
  * </ul>
  */
@@ -51,13 +52,24 @@ public final class FinderFactory {
     return switch (name) {
       case "italics" -> new ItalicsFinder();
       case "gnfinder" -> new GnfinderOnlyFinder(PipelineFactory.gnfinder(env.apply(GNFINDER_ENV)));
-      case "pipeline" -> PipelineFactory.create(dictionaryFile(dictionary, env), env.apply(GNFINDER_ENV), null);
+      case "pipeline" -> PipelineFactory.create(dictionaryFile(dictionary, env), env.apply(GNFINDER_ENV), configOverrides(env));
       default -> throw new IllegalArgumentException("Unknown finder '" + name + "'. Available finders: " + String.join(", ", available())
           + ", " + REMOTE_PREFIX + "<url>");
     };
   }
 
-  private static NameFinder remote(String url) {
+  /** The pipeline config overrides of the JSON file FINDER_CONFIG, as the finder service reads them; null without it. */
+  static @Nullable String configOverrides(UnaryOperator<String> env) {
+    String file = env.apply("FINDER_CONFIG");
+    if (file == null || file.isBlank()) return null;
+    try {
+      return java.nio.file.Files.readString(Path.of(file));
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("Cannot read FINDER_CONFIG " + file, e);
+    }
+  }
+
+    private static NameFinder remote(String url) {
     URI u;
     try {
       u = URI.create(url.strip());

@@ -88,6 +88,9 @@ Curated reports have extra `acts`, `contexts`, `authorship` and `mainSubject` ro
 
 ## 4. Judge tuning
 
+**Superseded 2026-11-29 by the trained judge (M7):** `train-judge` fits all weights by logistic regression instead of
+this grid; see `docs/m7-judging.md`. The grid below is kept for reference.
+
 ```
 mvn -q -pl eval exec:java -Dexec.args="tune --corpus eval/corpus/curated --split dev --modes A"
 mvn -q -pl eval exec:java -Dexec.args="tune --corpus eval/corpus/pensoft --split dev --modes A,B --cache-only"

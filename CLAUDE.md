@@ -34,7 +34,8 @@ registration, admins and admin pages, candidate sampling, ceased journals, disci
 dev check is `docs/m6b-dev-check.md` (local run done 2026-11-20 except the browser steps, GBIF checklist). M6c (crosslinks, languages and English titles,
 abstract and full-text fallbacks, the mentioned-in filter, the KU route, off: ADR-0010) is built locally; its dev check
 is `docs/m6c-dev-check.md` (local run done 2026-11-21 except LibreTranslate and the browser steps; GBIF checklist; open:
-one question for Markus and the language findings L1 to L3 there). Next: M7.
+one question for Markus; the language findings L1 to L3 there are fixed). M7 (judging) started 2026-11-29: the trained
+judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`).
 
 ## Commands
 
@@ -689,6 +690,14 @@ on any command lists its options.
   names against the curated labels (documents with at least one label only). It prints `garrulus.salience.*`
   overrides; copy them into `indexer/src/main/resources/application.yml` by hand. A document with only TITLE/ABSTRACT blocks counts as abstract-only.
 - **Tuning stage hand-over** (fixing the gold, import, baselines, tune, tune-salience, rescore): `docs/tuning-stage.md`.
+- **Trained judge (M7, `docs/m7-judging.md`):** `train-judge --corpus eval/corpus/curated --corpus eval/corpus/pensoft
+  --mode-b --test` fits every judge weight and the bias by logistic regression on the dev candidates (mode B from the PDF
+  cache, GROBID running) and prints the overrides for `pipeline-defaults.json`; a feature no training candidate has
+  keeps its weight. `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
+  (`--ollama`, default `http://localhost:11434`) deciding the trained judge's gray zone (`--low 0.2 --high 0.8`);
+  answers are cached in `eval/work/llm/`. `run --finder pipeline` merges the JSON file `FINDER_CONFIG` into the defaults,
+  to compare judges on the same documents. A curated abstract whose OpenAlex text changed since its annotation is left
+  out with a warning.
 - **Tuning:** `tune --corpus eval/corpus/pensoft --split dev --modes A,B` is a grid search over the judge threshold and
   weights.
   - It prints the best overrides; copy them into

@@ -53,6 +53,15 @@ class JudgeTrainerTest {
   }
 
   @Test
+  void aFeatureNoCandidateHasKeepsItsBaseWeight() {
+    var ex = synthetic(300);
+    var m = JudgeTrainer.keepUnseen(JudgeTrainer.fit(ex, 0.1), ex,
+        org.catalogueoflife.garrulus.finder.pipeline.PipelineConfig.defaults());
+    assertThat(m.weights().get("taxonMarkup")).isEqualTo(8.0); // stripped from the eval corpora: not learnable
+    assertThat(m.weights().get("italic")).isGreaterThan(1.5);
+  }
+
+  @Test
   void solvesALinearSystem() {
     double[] x = JudgeTrainer.solve(new double[][] {{2, 1}, {1, 3}}, new double[] {3, 5});
     assertThat(x[0]).isCloseTo(0.8, org.assertj.core.data.Offset.offset(1e-9));
