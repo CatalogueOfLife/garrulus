@@ -34,11 +34,6 @@
   color: var(--gr-ink);
 }
 
-/* The gap trails each part, so a part that wraps to a new line starts flush left. */
-.subPart:not(:last-child) {
-  margin-right: var(--gr-space-2);
-}
-
 /* the space between the page head and the two columns; also read by the wide grid (list.module.css .page) */
 .body {
   --page-top: var(--gr-space-5);

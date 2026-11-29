@@ -13,7 +13,8 @@ export function DetailHead({ title, parts, actions }: { title: ReactNode; parts:
       <h1 className={classes.title}>{title}</h1>
       {shown.length ? (
         <p className={classes.sub}>
-          {shown.map((p, i) => <Fragment key={i}>{i > 0 && ' '}<span className={classes.subPart}>{p}</span></Fragment>)}
+          {/* joined by dots like the citation line; the dot trails a part, so a wrapped line starts flush left */}
+          {shown.map((p, i) => <Fragment key={i}><span>{p}</span>{i < shown.length - 1 ? ' · ' : null}</Fragment>)}
         </p>
       ) : null}
     </HeadRow>

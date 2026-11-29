@@ -65,6 +65,22 @@ describe('NamePage', () => {
     expect(document.body.textContent).not.toMatch(/_/);
   });
 
+  it('mentionedInFacetCountsPerPart', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get('/api/names/5', () => HttpResponse.json({ id: 5, name: 'Foo bar', kind: 'SCIENTIFIC', match: null, timeline: [], firstAppearance: null })),
+      http.get('/api/works', ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        seen.push(q);
+        return HttpResponse.json({ ...emptyPage, total: q.getAll('mentionedIn').join() === 'ABSTRACT' ? 4 : 1 });
+      }),
+    );
+    renderApp(<Routes><Route path="/name/:id" element={<NamePage />} /></Routes>, '/name/5?mentionedIn=ABSTRACT');
+    const facet = await screen.findByRole('list', { name: 'Mentioned in' });
+    expect(await within(facet).findByRole('button', { name: 'Abstract 4' })).toHaveAttribute('aria-current', 'true');
+    expect(seen.filter((q) => q.get('limit') === '1').every((q) => q.get('name') === '5')).toBe(true);
+  });
+
   it('unmatchedNameSaysSo', async () => {
     server.use(
       http.get('/api/names/5', () => HttpResponse.json({ id: 5, name: 'Foo bar', kind: 'SCIENTIFIC', match: null, timeline: [], firstAppearance: null })),

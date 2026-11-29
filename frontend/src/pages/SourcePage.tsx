@@ -1,5 +1,5 @@
 import { Alert, Loader, Text } from '@mantine/core';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getSource, getTaxGroups, searchWorks } from '../api';
 import { CeasedBadge } from '../components/CeasedBadge';
@@ -9,8 +9,8 @@ import { FollowActions } from '../components/FollowActions';
 import { Section } from '../components/Section';
 import { TaxGroupIcon } from '../components/TaxGroupIcon';
 import { YearBars } from '../components/YearBars';
-import { FULL_TEXT_HINT, PARTS, withMentionedIn } from '../components/MentionedInFilter';
-import { FacetGroup } from '../ui/FacetGroup';
+import { withMentionedIn } from '../components/MentionedInFilter';
+import { MentionedInFacet } from '../components/MentionedInFacet';
 import { WorkList } from '../components/WorkList';
 import { DetailHead } from '../ui/DetailHead';
 import { NotFound, isNotFound } from '../ui/NotFound';
@@ -40,13 +40,6 @@ export function SourcePage() {
   const works = useQuery({
     queryKey: ['source-works', id, mentionedIn, language],
     queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language }),
-  });
-  // the works per part (title, abstract, full text) as facet counts
-  const partCounts = useQueries({
-    queries: PARTS.map((p) => ({
-      queryKey: ['source-part', id, p.value, language],
-      queryFn: () => searchWorks({ source: id, limit: '1', mentionedIn: [p.value], language }),
-    })),
   });
   const source = useQuery({ queryKey: ['source', id], queryFn: () => getSource(id) });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
@@ -155,11 +148,8 @@ export function SourcePage() {
             </Section>
           ) : null}
 
-          {/* a facet without a backend facet: one count query per part, the language filter applied, the part's own not */}
-          <FacetGroup title="Mentioned in" current={mentionedIn.length === 1 ? mentionedIn[0] : undefined}
-            onSelect={(v) => setList('mentionedIn', v ? [v] : [])}
-            items={PARTS.map((p, i) => ({ value: p.value, label: p.label, count: partCounts[i].data?.total }))} />
-          <Text size="xs" c="dimmed" mt={4}>{FULL_TEXT_HINT}</Text>
+          <MentionedInFacet filter={{ source: id, language }} queryKey={['source', id, language]} value={mentionedIn}
+            onChange={(v) => setList('mentionedIn', v)} />
         </SideColumn>
       </div>
     </article>

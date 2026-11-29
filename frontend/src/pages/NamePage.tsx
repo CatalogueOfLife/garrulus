@@ -6,7 +6,8 @@ import { getName, searchWorks } from '../api';
 import { FollowActions } from '../components/FollowActions';
 import { Section } from '../components/Section';
 import { rootFirst } from '../components/ClassificationPath';
-import { MentionedInFilter, withMentionedIn } from '../components/MentionedInFilter';
+import { withMentionedIn } from '../components/MentionedInFilter';
+import { MentionedInFacet } from '../components/MentionedInFacet';
 import { WorkList } from '../components/WorkList';
 import { YearBars } from '../components/YearBars';
 import { DetailHead } from '../ui/DetailHead';
@@ -96,9 +97,7 @@ export function NamePage() {
           A name as written in papers.{' '}
           <Anchor component={Link} to="/about#names" inherit>What is this?</Anchor>
         </>}>
-          <Section title="Mentioned in">
-            <MentionedInFilter legend={null} value={mentionedIn} onChange={setMentioned} />
-          </Section>
+          <MentionedInFacet filter={{ name: id }} queryKey={['name', id]} value={mentionedIn} onChange={setMentioned} />
           <Section title="Papers per year">
             <YearBars years={n.timeline} />
           </Section>

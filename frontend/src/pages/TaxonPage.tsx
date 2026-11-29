@@ -5,7 +5,8 @@ import { getClbClassification, getClbTaxon, getTaxonStats, getWork, getXr, searc
 import type { Context } from '../api';
 import { ClassificationPath } from '../components/ClassificationPath';
 import { LanguageBreakdown } from '../components/LanguageBreakdown';
-import { MentionedInFilter, withMentionedIn } from '../components/MentionedInFilter';
+import { withMentionedIn } from '../components/MentionedInFilter';
+import { MentionedInFacet } from '../components/MentionedInFacet';
 import { WorkList } from '../components/WorkList';
 import { YearBars } from '../components/YearBars';
 import { FollowActions } from '../components/FollowActions';
@@ -117,9 +118,8 @@ export function TaxonPage() {
           A taxon in the Catalogue of Life, with everything below it.{' '}
           <Anchor component={Link} to="/about#taxa" inherit>What is this?</Anchor>
         </>}>
-          <Section title="Mentioned in">
-            <MentionedInFilter legend={null} value={mentionedIn} onChange={setMentioned} />
-          </Section>
+          <MentionedInFacet filter={{ taxon: id, mainSubjectOnly: 'true' }} queryKey={['taxon', id]} value={mentionedIn}
+            onChange={setMentioned} />
           {stats.data ? (
             <Section title="Papers">
               <StatRows rows={[

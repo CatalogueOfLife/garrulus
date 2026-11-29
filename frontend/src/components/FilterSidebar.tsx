@@ -145,7 +145,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
       ) : null}
 
       <Field title="Mentioned in">
-        <MentionedInFilter legend="Name occurs in" value={filter.mentionedIn ?? []}
+        <MentionedInFilter legend={null} value={filter.mentionedIn ?? []}
           onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />
       </Field>
 

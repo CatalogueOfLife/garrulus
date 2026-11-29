@@ -37,6 +37,15 @@
   margin-top: 30px;
 }
 
+/* a facet group standing in a detail page's side column: spaced like the Sections around it */
+.sideFacet {
+  margin-bottom: var(--gr-space-5);
+}
+
+.sideFacet > .facet {
+  margin-top: 0;
+}
+
 .facetTitle {
   margin: 0;
   padding: var(--gr-space-2) 0;
