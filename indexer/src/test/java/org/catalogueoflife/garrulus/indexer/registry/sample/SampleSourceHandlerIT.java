@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.math.BigDecimal;
@@ -97,7 +98,10 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
   };
 
   @BeforeEach
-  void clean() {
+  void clean(WireMockRuntimeInfo w) {
+    // the static stubFor/verify must reach this class's server: AbstractBackfillIT points the static default at its
+    // own server and leaves it there, which once made every stub of this class miss in a full run (2026-11-29)
+    WireMock.configureFor(w.getWireMock());
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source_signal");
