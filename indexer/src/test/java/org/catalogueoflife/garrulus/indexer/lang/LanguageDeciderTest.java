@@ -84,19 +84,42 @@ class LanguageDeciderTest {
   }
 
   @Test
-  void openalexLanguageOutsideTheDetectorIsKeptOnlyWithTheJournal() {
-    // Uzbek is not among the 40 detected languages: a stray OpenAlex "uz" on a Latin-name title is not trusted
-    assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "uz", null)), List.of("en")))
-        .isEqualTo(new LanguageDecider.Decision("en", "JOURNAL"));
+  void openalexLanguageOutsideTheDetectorIsKeptUnlessTheJournalExcludesIt() {
+    // L1: Uzbek is not among the detected languages, so the detector cannot refute OpenAlex's "uz"
     assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "uz", null)), List.of()))
-        .isEqualTo(new LanguageDecider.Decision(null, "UNDECIDED"));
-    assertThat(D.decide(List.of(ev("LEGACY", "V21", "uz", null)), List.of("en", "fr")))
-        .isEqualTo(new LanguageDecider.Decision(null, "UNDECIDED"));
+        .isEqualTo(new LanguageDecider.Decision("uz", "OPENALEX"));
     assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "uz", null)), List.of("uz", "ru")))
         .isEqualTo(new LanguageDecider.Decision("uz", "OPENALEX"));
+    // ... but a journal whose languages are known and lack it does
+    assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "uz", null)), List.of("en")))
+        .isEqualTo(new LanguageDecider.Decision("en", "JOURNAL"));
+    assertThat(D.decide(List.of(ev("LEGACY", "V21", "uz", null)), List.of("en", "fr")))
+        .isEqualTo(new LanguageDecider.Decision(null, "UNDECIDED"));
     // a detector language stays without the journal
     assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "pt", null)), List.of()))
         .isEqualTo(new LanguageDecider.Decision("pt", "OPENALEX"));
+  }
+
+  @Test
+  void onlyAClearEnglishDetectionOverridesALanguageTheDetectorLacks() {
+    // L1: the 5 Uzbek works that a Turkish detection turned into "tr"
+    assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "uz", null), ev("DETECTED", "TITLE", "tr", 0.40f)), List.of()))
+        .isEqualTo(new LanguageDecider.Decision("uz", "OPENALEX"));
+    assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "uz", null), ev("DETECTED", "ABSTRACT", "en", 0.30f)), List.of()))
+        .isEqualTo(new LanguageDecider.Decision("en", "DETECTED"));
+  }
+
+  @Test
+  void aWeakTitleDoesNotOutvoteTheAbstract() {
+    // L2: a title margin under title-margin (0.20) no longer decides alone
+    assertThat(D.decide(List.of(ev("DETECTED", "TITLE", "de", 0.12f), ev("DETECTED", "ABSTRACT", "en", 0.50f)), List.of()))
+        .isEqualTo(new LanguageDecider.Decision("en", "DETECTED"));
+    // the detection agreeing with OpenAlex wins among the rest
+    assertThat(D.decide(List.of(ev("OPENALEX", "OPENALEX", "de", null), ev("DETECTED", "TITLE", "de", 0.12f),
+        ev("DETECTED", "ABSTRACT", "en", 0.50f)), List.of())).isEqualTo(new LanguageDecider.Decision("de", "DETECTED"));
+    // a weak title alone still decides
+    assertThat(D.decide(List.of(ev("DETECTED", "TITLE", "no", 0.12f)), List.of()))
+        .isEqualTo(new LanguageDecider.Decision("no", "DETECTED"));
   }
 
   @Test

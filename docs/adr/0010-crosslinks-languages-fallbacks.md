@@ -283,6 +283,17 @@ expand-only migrations: **V21 to V24**.
   ignores its `mainSubjectOnly` flag (the UI shows it as always on); with `mentionedIn` the row must be a main-subject
   name of the group and in the part. Taxon, name and source semantics are unchanged.
 
+### Language decision amended (2026-11-29, M6c findings L1 to L3)
+
+- **L1:** an OpenAlex (or legacy) language the detector does not know (Uzbek) is kept unless the journal's languages
+  are known and lack it; only a clear English detection overrides it (before, it was dropped unless the journal had it,
+  and any detection overrode it: 143 Uzbek works ended UNDECIDED, 5 became Turkish).
+- **L2:** a title's detection decides alone only from `garrulus.language.title-margin` (0.20); below it the detection
+  agreeing with OpenAlex, then one from the abstract or body, then the larger margin wins (before, any clear title won).
+- **L3:** the `DETECT_LANGUAGE` continuation is keyed `detect-language:next:<all|undecided>:<afterId of this task>`,
+  so a retried batch that ends at another id does not start a second chain. Run `DETECT_LANGUAGE {"all":true}` after
+  deploying to re-decide existing works.
+
 ### Languages in the API and statistics
 
 - `language` filter (repeatable) and facet on works: **`language=none` selects undecided works** (an empty value binds

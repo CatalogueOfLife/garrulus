@@ -9,11 +9,20 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides the language of a work from its evidence. The first that applies: FULLTEXT (confidence at least the
- * minimum), DECLARED (by layer MAGTECH, SCIELO, OAI, EUROPEPMC, other layers after them), DETECTED (its stored
- * confidence is the detector's margin over the second best language, at least {@code min-margin}; evidence from the
- * title ranks before the abstract, whatever the margin), OPENALEX or else LEGACY (both reported as {@code OPENALEX}: the legacy values came from the first layer,
- * almost always OpenAlex), JOURNAL (the journal has exactly one language), else UNDECIDED with no language.
+ * Decides the language of a work from its evidence. The first that applies:
+ * <ol>
+ *   <li>FULLTEXT (confidence at least the minimum);</li>
+ *   <li>DECLARED (by layer MAGTECH, SCIELO, OAI, EUROPEPMC, other layers after them);</li>
+ *   <li>an OPENALEX/LEGACY language the detector does not know (Uzbek), unless the journal's languages are known and
+ *   lack it: kept against any detection but a clear English one (M6c finding L1; reported as {@code OPENALEX}, or
+ *   {@code DETECTED} for the English);</li>
+ *   <li>DETECTED (its stored confidence is the detector's margin over the second best language, at least
+ *   {@code min-margin}): a title with at least {@code title-margin} decides alone; else the detection agreeing with
+ *   OpenAlex, then one from the abstract or body, then the larger margin (finding L2);</li>
+ *   <li>OPENALEX or else LEGACY (both reported as {@code OPENALEX}: the legacy values came from the first layer, almost
+ *   always OpenAlex), a detector language or one the journal has;</li>
+ *   <li>JOURNAL (the journal has exactly one language), else UNDECIDED with no language.</li>
+ * </ol>
  */
 @Component
 public class LanguageDecider {
@@ -37,14 +46,32 @@ public class LanguageDecider {
         .min(Comparator.comparingInt(e -> rank(e.source())));
     if (declared.isPresent()) return decision(declared.get(), "DECLARED");
 
-    Optional<LanguageEvidence> detected = ev.stream()
-        .filter(e -> "DETECTED".equals(e.kind()) && clear(e))
-        .min(Comparator.<LanguageEvidence>comparingInt(e -> e.source().contains("TITLE") ? 0 : 1)
-            .thenComparing(Comparator.comparing(LanguageEvidence::confidence).reversed()));
-    if (detected.isPresent()) return decision(detected.get(), "DETECTED");
-
     List<String> journal = journalLanguages.stream().map(LanguageCodes::normalise).filter(l -> l != null)
         .distinct().toList();
+    List<LanguageEvidence> detections = ev.stream().filter(e -> "DETECTED".equals(e.kind()) && clear(e)).toList();
+
+    // L1: the detector cannot tell this language, so its detections do not refute OpenAlex, except a clear English
+    Optional<LanguageEvidence> unknown = openalex(ev)
+        .filter(e -> !LanguageDetector.supports(LanguageCodes.normalise(e.lang())))
+        .filter(e -> journal.isEmpty() || journal.contains(LanguageCodes.normalise(e.lang())));
+    if (unknown.isPresent()) {
+      Optional<LanguageEvidence> english = detections.stream()
+          .filter(e -> "en".equals(LanguageCodes.normalise(e.lang())))
+          .max(Comparator.comparing(LanguageEvidence::confidence));
+      return english.isPresent() ? decision(english.get(), "DETECTED") : decision(unknown.get(), "OPENALEX");
+    }
+
+    Optional<LanguageEvidence> strongTitle = detections.stream()
+        .filter(e -> title(e) && e.confidence() >= props.titleMargin())
+        .max(Comparator.comparing(LanguageEvidence::confidence));
+    if (strongTitle.isPresent()) return decision(strongTitle.get(), "DETECTED");
+    // L2: a weak title does not outvote the rest
+    String oa = openalex(ev).map(e -> LanguageCodes.normalise(e.lang())).orElse(null);
+    Optional<LanguageEvidence> detected = detections.stream()
+        .min(Comparator.<LanguageEvidence>comparingInt(e -> LanguageCodes.normalise(e.lang()).equals(oa) ? 0 : 1)
+            .thenComparingInt(e -> title(e) ? 1 : 0)
+            .thenComparing(Comparator.comparing(LanguageEvidence::confidence).reversed()));
+    if (detected.isPresent()) return decision(detected.get(), "DETECTED");
     for (String kind : List.of("OPENALEX", "LEGACY")) {
       Optional<LanguageEvidence> e = ev.stream()
           .filter(x -> kind.equals(x.kind()) && LanguageCodes.normalise(x.lang()) != null)
@@ -57,6 +84,20 @@ public class LanguageDecider {
 
     if (journal.size() == 1) return new Decision(journal.get(0), "JOURNAL");
     return new Decision(null, "UNDECIDED");
+  }
+
+  /** The first OpenAlex evidence with a language, else the first legacy one. */
+  private static Optional<LanguageEvidence> openalex(List<LanguageEvidence> ev) {
+    for (String kind : List.of("OPENALEX", "LEGACY")) {
+      Optional<LanguageEvidence> e = ev.stream()
+          .filter(x -> kind.equals(x.kind()) && LanguageCodes.normalise(x.lang()) != null).findFirst();
+      if (e.isPresent()) return e;
+    }
+    return Optional.empty();
+  }
+
+  private static boolean title(LanguageEvidence e) {
+    return e.source().contains("TITLE");
   }
 
   private Optional<LanguageEvidence> confident(List<LanguageEvidence> ev, String kind) {

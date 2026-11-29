@@ -72,8 +72,9 @@ public class IndexerConfig {
       @Value("${garrulus.language.min-margin:0.10}") float minMargin,
       @Value("${garrulus.language.min-title-words:3}") int minTitleWords,
       @Value("${garrulus.language.min-text-letters:100}") int minTextLetters,
-      @Value("${garrulus.language.high-accuracy:false}") boolean highAccuracy) {
-    return new LanguageProperties(minConfidence, minMargin, minTitleWords, minTextLetters, highAccuracy);
+      @Value("${garrulus.language.high-accuracy:false}") boolean highAccuracy,
+      @Value("${garrulus.language.title-margin:0.20}") float titleMargin) {
+    return new LanguageProperties(minConfidence, minMargin, minTitleWords, minTextLetters, highAccuracy, titleMargin);
   }
 
   /** For scheduled jobs that must run once even with several instances. */

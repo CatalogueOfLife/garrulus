@@ -54,7 +54,7 @@ class DetectLanguageHandlerIT extends AbstractPostgresIT {
     assertThat(count("language = 'uz'")).isEqualTo(50);
     long last = jdbc.queryForObject("SELECT id FROM work WHERE language = 'en' ORDER BY id DESC LIMIT 1", Long.class);
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'DETECT_LANGUAGE'", String.class))
-        .containsExactly("detect-language:" + last);
+        .containsExactly("detect-language:next:undecided:0"); // keyed on the batch, not on its last id (L3)
     assertThat(jdbc.queryForObject("SELECT payload->>'afterId' FROM task WHERE type = 'DETECT_LANGUAGE'", String.class))
         .isEqualTo(Long.toString(last));
 

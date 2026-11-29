@@ -98,14 +98,15 @@ class LanguageServiceIT extends AbstractPostgresIT {
   @Test
   void openAlexUzOverruledByDetection() {
     long id = store("10.1000/uz", EN_TITLE, EN_ABSTRACT, "uz", Layer.OPENALEX, null);
-    // Uzbek is not a language the detector can tell, and no journal has it: not trusted before detection either
-    assertThat(decision(id).get("language")).isNull();
+    // Uzbek is not a language the detector can tell, so nothing refutes OpenAlex before detection (M6c finding L1)
+    assertThat(decision(id)).containsEntry("language", "uz").containsEntry("language_source", "OPENALEX");
     assertThat(jdbc.queryForObject("SELECT lang FROM work_language_evidence WHERE work_id = ? AND kind = 'OPENALEX'",
         String.class, id)).isEqualTo("uz");
 
     languages.detectFromWork(works.get(id));
     languages.decide(id);
 
+    // a clear English detection is the one thing that overrides it
     assertThat(decision(id)).containsEntry("language", "en").containsEntry("language_source", "DETECTED");
     // the stored confidence is the margin, not Lingua's max-normalised top value
     float stored = jdbc.queryForObject("SELECT confidence FROM work_language_evidence WHERE work_id = ? AND "

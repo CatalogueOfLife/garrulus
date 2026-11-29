@@ -25,7 +25,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * {@code DETECT_LANGUAGE}, payload {@code {"afterId":0,"batch":1000,"all":false}} (all optional) or {@code {"workIds":[…]}}:
  * detects the language of each work from its title and abstract and, when the full text is retained (open licence), from that
- * as well, then decides again. A full batch enqueues the continuation {@code detect-language:<lastId>} at this task's
+ * as well, then decides again. A full batch enqueues the continuation (from its last id) with the key
+ * {@code detect-language:next:<all|undecided>:<this task's afterId>} at this task's
  * priority and run_after. By default only works whose language was never decided (no {@code language_source}, the legacy
  * rows) or is UNDECIDED are read, so a repeated run costs little; {@code "all":true} decides every work again (after a
  * change of the detector or its thresholds); {@code workIds} always decides the works named. A FULLTEXT row whose
@@ -60,6 +61,11 @@ public class DetectLanguageHandler implements TaskHandler {
   @Override
   public String type() {
     return TYPE;
+  }
+
+  /** The dedup key of the continuation of the batch after {@code afterId}: one per batch, whatever the batch read. */
+  static String continuationKey(boolean all, long afterId) {
+    return "detect-language:next:" + (all ? "all" : "undecided") + ":" + afterId;
   }
 
   /** The dedup key of a {@code workIds} task: {@code detect-language:ids:<sha12 of the sorted ids>}. */
@@ -98,9 +104,11 @@ public class DetectLanguageHandler implements TaskHandler {
     LOG.info("Detected the language of {} works after work id {}", ws.size(), afterId);
     if (ws.size() == batch) {
       long last = ws.get(ws.size() - 1).id();
+      // keyed on this task's own afterId, not on the last id read: the default mode selects by state, so a retried
+      // batch can end at another id, and a key from that id would start a second chain (M6c finding L3)
       queue.enqueue(TYPE, "{\"afterId\":" + last + ",\"batch\":" + batch + (all ? ",\"all\":true" : "") + "}",
           task.priority(),
-          "detect-language:" + last, task.runAfter());
+          continuationKey(all, afterId), task.runAfter());
     }
   }
 

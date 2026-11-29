@@ -142,7 +142,7 @@ models are several GB over a travel connection: run it on the GBIF VM); step 7 i
   (and its window filters the processing date), so it could never find an article. The PID now comes from
   Crossref's `alternative-id`; the article is accepted only when its DOI equals the work's.
 
-**Findings left open** (recommendations; no code changed after the closed review):
+**Findings** (recommendations of the closed review; **all three fixed 2026-11-29**, see ADR-0010 "Languages" amendment):
 - **L1, languages the detector lacks.** Lingua's set has no Uzbek, so the rare-language rule dropped OpenAlex's
   correct `uz` (143 UNDECIDED) and a Turkish detection overrode it 5 times. Recommended: keep OpenAlex's language
   when the detector does not support it, unless the detector is confident of English; and never let a DETECTED
