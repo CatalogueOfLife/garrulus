@@ -109,6 +109,12 @@ Measured on the keyless pool (2026-11-15):
   `retained=false`, and the text is re-fetched when names are found (M3).
 - The PMC open data bucket is laid out as `PMC<id>.<v>/` holding `.xml`, `.json`, `.txt` and `.pdf`. The licence is the
   `license_code` in the JSON; we read it before fetching the XML.
+- **Amended 2026-11-29: the work's licence is the article's.** From OpenAlex it is the best open-access location's
+  licence only when that location is the published version (or gives no version), else the publisher's own location's
+  (`primary_location`), which may have none. OpenAlex labelled closed Zootaxa articles `public-domain` because their
+  best OA location is the Plazi treatment on Zenodo (a submitted version); that licence opened the OpenAlex TEI of the
+  article for retention. Migration `V3` drops such stored licences (best OA URL on plazi.org or Zenodo, DOI not a Zenodo
+  one) and un-retains an OpenAlex TEI kept on them.
 
 ### Local GROBID on publisher PDFs is not in M2
 

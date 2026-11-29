@@ -40,8 +40,7 @@ public final class OpenAlexWorks {
       abstractText = a.isBlank() ? null : a;
     }
 
-    String license = text(w.path("best_oa_location"), "license");
-    if (license == null) license = text(w.path("primary_location"), "license");
+    String license = license(w);
 
     return new WorkRecord(
         shortId(text(w, "id")),
@@ -120,5 +119,21 @@ public final class OpenAlexWorks {
     if (v.isMissingNode() || v.isNull()) return null;
     String s = v.asString().strip();
     return s.isEmpty() ? null : s;
+  }
+
+  /**
+   * The licence of the article itself. The best open-access location counts only when it is the published version (or
+   * says no version): a submitted or accepted copy elsewhere (a Plazi treatment on Zenodo, a preprint) has its own
+   * licence, which must not open the published article's text (OpenAlex labelled closed Zootaxa articles
+   * "public-domain" from their Plazi treatments). Else the publisher's own location, which may have none.
+   */
+  static @Nullable String license(JsonNode w) {
+    JsonNode best = w.path("best_oa_location");
+    String version = text(best, "version");
+    if (version == null || "publishedVersion".equals(version)) {
+      String l = text(best, "license");
+      if (l != null) return l;
+    }
+    return text(w.path("primary_location"), "license");
   }
 }

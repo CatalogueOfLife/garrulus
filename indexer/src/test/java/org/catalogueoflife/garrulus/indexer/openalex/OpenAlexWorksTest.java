@@ -60,6 +60,20 @@ class OpenAlexWorksTest {
   }
 
   @Test
+  void licenceOfAnotherVersionDoesNotCount() {
+    // a closed Zootaxa article whose best OA location is its Plazi treatment on Zenodo (W7202147510)
+    JsonNode n = FinderJson.mapper().readTree("""
+        {"id":"https://openalex.org/W7202147510","doi":"https://doi.org/10.11646/zootaxa.5866.2.14",
+         "best_oa_location":{"license":"public-domain","version":"submittedVersion","is_oa":true},
+         "primary_location":{"license":null,"version":"publishedVersion","is_oa":false}}""");
+    assertNull(OpenAlexWorks.parse(n).license());
+    JsonNode published = FinderJson.mapper().readTree("""
+        {"id":"https://openalex.org/W2","best_oa_location":{"license":"cc-by","version":"publishedVersion"},
+         "primary_location":{"license":null}}""");
+    assertEquals("cc-by", OpenAlexWorks.parse(published).license());
+  }
+
+  @Test
   void licenceFallsBackToPrimaryLocationAndNormalises() {
     JsonNode n = FinderJson.mapper().readTree("""
         {"id":"https://openalex.org/W1","doi":"HTTPS://DOI.ORG/10.1/ABC",

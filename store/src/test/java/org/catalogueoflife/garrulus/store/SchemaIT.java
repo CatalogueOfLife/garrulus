@@ -42,6 +42,26 @@ class SchemaIT extends AbstractPostgresIT {
   }
 
   @Test
+  void v3DropsALicenceTakenFromAPlaziOrZenodoCopy() throws Exception {
+    String insert = "INSERT INTO work (origin, doi, license, best_oa_url) VALUES ('LIVE', ?, ?, ?) RETURNING id";
+    long plazi = jdbc.queryForObject(insert, Long.class, "10.11646/zootaxa.v3", "public-domain",
+        "http://treatment.plazi.org/id/03A2");
+    long zenodoWork = jdbc.queryForObject(insert, Long.class, "10.5281/zenodo.123", "cc0", "https://zenodo.org/records/123");
+    long own = jdbc.queryForObject(insert, Long.class, "10.3897/zookeys.v3", "cc-by", "https://zookeys.pensoft.net/x.pdf");
+    jdbc.update("INSERT INTO content (work_id, route, kind, license, retained) VALUES (?, 'OPENALEX_TEI', 'TEI', "
+        + "'public-domain', true)", plazi);
+    String sql = new String(getClass().getResourceAsStream("/db/migration/V3__licence_not_from_another_version.sql")
+        .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    jdbc.execute(sql);
+    String licence = "SELECT license FROM work WHERE id = ?";
+    assertThat(jdbc.queryForObject(licence, String.class, plazi)).isNull();
+    assertThat(jdbc.queryForObject("SELECT retained FROM content WHERE work_id = ?", Boolean.class, plazi)).isFalse();
+    assertThat(jdbc.queryForObject(licence, String.class, zenodoWork)).isEqualTo("cc0"); // its own record on Zenodo
+    assertThat(jdbc.queryForObject(licence, String.class, own)).isEqualTo("cc-by");
+    jdbc.update("DELETE FROM work WHERE id IN (?, ?, ?)", plazi, zenodoWork, own);
+  }
+
+  @Test
   void workMayHaveNeitherOpenAlexIdNorDoi() {
     // identity lives in work_identifier, so a work known by other identifiers only is valid
     long id = jdbc.queryForObject("INSERT INTO work (origin) VALUES ('LIVE') RETURNING id", Long.class);
