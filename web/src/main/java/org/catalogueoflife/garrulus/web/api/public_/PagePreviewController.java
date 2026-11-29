@@ -13,6 +13,7 @@ import org.catalogueoflife.garrulus.store.names.NameMapper;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.web.api.public_.dto.Author;
@@ -177,9 +178,13 @@ public class PagePreviewController {
     return tag.matcher(html).replaceFirst("$1" + Matcher.quoteReplacement(escape(value)) + "$2");
   }
 
-  /** Text without markup (titles and abstracts may carry inline tags), whitespace collapsed. */
+  /**
+   * Text without markup and with its HTML entities decoded (OpenAlex abstracts carry "&amp;"), whitespace collapsed:
+   * {@link TitleText#clean}, so {@link #escape} encodes each character once.
+   */
   static String plain(String s) {
-    return s.replaceAll("<[^>]{0,200}>", " ").replaceAll("\\s+", " ").strip();
+    String c = TitleText.clean(s);
+    return c == null ? "" : c;
   }
 
   /** At most {@value #DESCRIPTION_LENGTH} code points, cut at a word with an ellipsis. */

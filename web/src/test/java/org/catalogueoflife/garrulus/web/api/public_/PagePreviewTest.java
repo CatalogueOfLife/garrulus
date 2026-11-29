@@ -27,6 +27,16 @@ class PagePreviewTest {
   }
 
   @Test
+  void entitiesInTheSourceAreEscapedOnce() {
+    // live 2026-11-29: an OpenAlex abstract with "Liang &amp; Wang" came out as "&amp;amp;"
+    String html = PagePreviewController.withPreview(INDEX,
+        new PagePreviewController.Preview("Liang &amp; Wang", "a &lt;b&gt; c &#39;d&#39;", "/work/1"), "https://g.app");
+    assertThat(html).contains("<title>Garrulus — Liang &amp; Wang</title>")
+        .contains("content=\"a c 'd'\"") // an encoded tag is decoded and stripped like markup, as in titles
+        .doesNotContain("&amp;amp;");
+  }
+
+  @Test
   void replacementCharactersAreLiteral() {
     String html = PagePreviewController.withPreview(INDEX,
         new PagePreviewController.Preview("$1 \\ x", "$2", "/name/1"), "https://g.app");
