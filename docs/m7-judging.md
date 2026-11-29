@@ -109,3 +109,13 @@ python3 llm-bench.py bench-pensoft-test-qwen3_30b-a3b.jsonl --limit 300 --thread
 ```
 
 The live harvest needs roughly 500 to 2,000 calls a day; the script prints the minutes 1,000 candidates take there.
+
+### Result on the GBIF VM (2026-11-29)
+
+The VM has 8 cores (AVX2, no AVX-512), 31 GB RAM, no swap. `qwen3.5:9b`, Ollama CPU-only, 4 threads, 100 candidates:
+**14.1 s per candidate (median), 24.7 s at the 90th percentile**, mean 12.4 s; 241 prompt tokens, 6 answer tokens; the
+answers agree 100% with the laptop's. 1,000 candidates take about 3.4 hours of half the VM, for about +0.7 points of
+Pensoft F1. `qwen3:30b-a3b` (about 20 GB loaded) does not fit next to the stack without swap.
+
+**Decision: the production LLM judge is not built.** The trained judge carries the M7 gain at no cost. Revisit with a
+GPU, a much faster small model (measure its quality on the gold first), or a gold set where the LLM gains clearly more.
