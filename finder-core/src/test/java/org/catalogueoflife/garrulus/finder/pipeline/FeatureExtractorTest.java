@@ -95,6 +95,18 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void placeWordFollows() {
+    // issue #1: a village name kept as the genus Pushta
+    Block b = block("Reserve (Pushta settlement, Temnikovsky District), with Carabus on walls and Rosa riverbanks.");
+    assertThat(f(b, cand(b, "Pushta")).placeWordFollows()).isTrue();
+    assertThat(f(b, cand(b, "Temnikovsky")).placeWordFollows()).as("any case").isTrue();
+    assertThat(f(b, cand(b, "Carabus")).placeWordFollows()).isFalse();
+    assertThat(f(b, cand(b, "Rosa")).placeWordFollows()).as("a whole word only").isFalse();
+    Block end = block("found at Pushta");
+    assertThat(f(end, cand(end, "Pushta")).placeWordFollows()).isFalse();
+  }
+
+  @Test
   void sentenceInitial() {
     Block b = block("Carabus runs. Rosa grows! Major? Minor too, and Procarabus. (Carabidae) ... i.e.Ater");
     assertThat(f(b, cand(b, "Carabus")).sentenceInitial()).as("block start").isTrue();

@@ -4,33 +4,33 @@ Date: 2026-11-29
 
 Documents: 31
 
-Finder: pipeline 0.1.0-SNAPSHOT, config `4952653844a4fa6b1853a3ab3e9d1b3f08a8a850c383671f317e4587557801f0`, dictionary `316691`
+Finder: pipeline 0.1.0-SNAPSHOT, config `5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c`, dictionary `316691`
 
 OTU mentions (BOLD BINs and UNITE SHs, not scored as names): 0
 
 | Metric | TP | FP | FN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|
-| names | 191 | 7 | 21 | 0.965 | 0.901 | 0.932 |
+| names | 191 | 8 | 21 | 0.960 | 0.901 | 0.929 |
 | &nbsp;&nbsp;block:ABSTRACT | 56 | 2 | 6 | 0.966 | 0.903 | 0.933 |
 | &nbsp;&nbsp;block:CAPTION | 21 | 0 | 10 | 1.000 | 0.677 | 0.808 |
 | &nbsp;&nbsp;block:HEADING | 8 | 0 | 1 | 1.000 | 0.889 | 0.941 |
 | &nbsp;&nbsp;block:PARAGRAPH | 95 | 2 | 2 | 0.979 | 0.979 | 0.979 |
 | &nbsp;&nbsp;block:TABLE_CELL | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| &nbsp;&nbsp;block:TITLE | 9 | 3 | 2 | 0.750 | 0.818 | 0.783 |
+| &nbsp;&nbsp;block:TITLE | 9 | 4 | 2 | 0.692 | 0.818 | 0.750 |
 | &nbsp;&nbsp;kind:ABBREVIATED | 66 | 1 | 11 | 0.985 | 0.857 | 0.917 |
 | &nbsp;&nbsp;kind:BINOMIAL | 78 | 1 | 5 | 0.987 | 0.940 | 0.963 |
-| &nbsp;&nbsp;kind:UNINOMIAL | 47 | 5 | 5 | 0.904 | 0.904 | 0.904 |
-| &nbsp;&nbsp;lang:en | 132 | 7 | 21 | 0.950 | 0.863 | 0.904 |
+| &nbsp;&nbsp;kind:UNINOMIAL | 47 | 6 | 5 | 0.887 | 0.904 | 0.895 |
+| &nbsp;&nbsp;lang:en | 132 | 8 | 21 | 0.943 | 0.863 | 0.901 |
 | &nbsp;&nbsp;lang:es | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | &nbsp;&nbsp;lang:fr | 19 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | &nbsp;&nbsp;lang:und | 37 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| &nbsp;&nbsp;stratum:ACTS | 5 | 4 | 1 | 0.556 | 0.833 | 0.667 |
+| &nbsp;&nbsp;stratum:ACTS | 5 | 5 | 1 | 0.500 | 0.833 | 0.625 |
 | &nbsp;&nbsp;stratum:BROAD_EN | 38 | 1 | 7 | 0.974 | 0.844 | 0.905 |
 | &nbsp;&nbsp;stratum:NON_EN | 22 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | &nbsp;&nbsp;stratum:PENSOFT | 126 | 2 | 13 | 0.984 | 0.906 | 0.944 |
 | acts | 6 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | contexts | 2 | 8 | 0 | 0.200 | 1.000 | 0.333 |
-| main subject | 4 | 13 | 5 | 0.235 | 0.444 | 0.308 |
+| main subject | 4 | 14 | 5 | 0.222 | 0.444 | 0.296 |
 | authorship | 15 | 6 | 9 | 0.714 | 0.625 | 0.667 |
 
 Authorship: on the matched spans of curated documents, the gold authorship against the mention's, whitespace ignored (a wrong one counts as FP and FN).
@@ -41,12 +41,13 @@ Name correct: of the matched spans whose gold has a full name, how many mentions
 |---|---:|---:|---:|
 | names | 0 | 0 | 0.000 |
 
-## False positives (7 of 7 recorded)
+## False positives (8 of 8 recorded)
 
 - `openalex:W7114795836` [ABBREVIATED] probiotic candidates L. acidophilus and «L. delbrueckii» spp. bulgaricus, along with assessments
 - `pensoft:zookeys.1253.163155` [UNINOMIAL]  on each side, each row with 5–6 setae. «Scutellum» 1.4 × as broad as long, anterior pair o
 - `pensoft:zookeys.1243.152263` [BINOMIAL] ng, Dasi; 16 Aug. 2016; NCHUZOOL 16034. «Ptychognathus lipkei» NK Ng, 2010: Philippines • 4 males (par
 - `openalex:W4405013555` [UNINOMIAL] angensis, a new species of the subgenus «Culiciomyia» Theobald of the genus Culex Linnaeus (D
+- `openalex:W4405013555` [UNINOMIAL] Culiciomyia Theobald of the genus Culex «Linnaeus» (Diptera: Culicidae) from Bhutan
 - `openalex:W4405013555` [UNINOMIAL] a Theobald of the genus Culex Linnaeus («Diptera»: Culicidae) from Bhutan
 - `openalex:W4405013555` [UNINOMIAL] d of the genus Culex Linnaeus (Diptera: «Culicidae») from Bhutan
 - `openalex:W4405013555` [UNINOMIAL] sp. nov. The species is a member of the «Fragilis» Group. The fourth-instar larva is descr

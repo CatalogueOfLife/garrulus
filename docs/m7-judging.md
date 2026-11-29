@@ -17,7 +17,7 @@ features of `ThresholdJudge.FEATURES`. Only its numbers change, in
 - **Data:** the dev splits only: curated (31 documents), Pensoft mode A (100) and Pensoft mode B (the GROBID TEI of the
   same PDFs, no italics; from the PDF cache). 72,083 judged candidates, 22,877 of them gold.
 - **Fit:** L2-regularised logistic regression by Newton's method, every weight and the bias. `lambda` by 5-fold
-  cross-validation over documents (chosen: 0.1), the threshold by the mean names F1 over the three targets (0.50).
+  cross-validation over documents (chosen: 0.1), the threshold by the mean names F1 over the three targets (0.45).
 - **Unseen features keep their hand-set weight.** TaxPub taxon-name markup is stripped from the eval corpora (it is
   where the Pensoft gold comes from), so a fit would give `taxonMarkup` 0. It keeps 8.0.
 
@@ -34,13 +34,18 @@ them). The curated numbers are therefore not comparable with the 2026-11-19 repo
 
 | Target | Hand-tuned P / R / F1 | Trained P / R / F1 |
 |---|---|---|
-| curated test (74 documents) | .863 / .881 / **.872** | .890 / .875 / **.882** |
-| Pensoft test, mode A (200) | .923 / .948 / **.935** | .958 / .944 / **.951** |
-| Pensoft test, mode B (196 with a cached PDF) | .781 / .790 / **.785** | .805 / .781 / **.793** |
+| curated test (74 documents) | .863 / .881 / **.872** | .885 / .878 / **.881** |
+| Pensoft test, mode A (200) | .923 / .948 / **.935** | .956 / .946 / **.951** |
+| Pensoft test, mode B (196 with a cached PDF) | .781 / .790 / **.785** | .802 / .784 / **.793** |
 
-The trained judge mainly removes false positives (Pensoft mode A: 3,094 to 1,630) at a small cost in recall. Acts,
-contexts and authorship do not get worse (curated test: acts .681 both, contexts .441 to .448, authorship .590 to
-.586). Reports: `eval/reports/2026-11-29-pipeline-{curated,pensoft}-{dev,test}-A-STRICT.*`.
+The trained judge mainly removes false positives (Pensoft mode A: 3,094 to 1,708) and keeps the recall. Acts,
+contexts and authorship are unchanged (curated test: acts .681, contexts .441, authorship .590 with both judges).
+Reports: `eval/reports/2026-11-29-pipeline-{curated,pensoft}-{dev,test}-A-STRICT.*`.
+
+**New feature `placeWordFollows`** (issue #1): the word after the span is a place word ("Pushta settlement",
+"Temnikovsky District"). It is learned clearly negative (-3.6) and lowers the cross-validated log loss, but the gold
+has too few place names to move F1 (dev mean .9125 with and without it, test .8753 without, .8749 with). It is kept,
+since it targets a real error class of the live index.
 
 **Deploying changes the finder.** The weights are part of the finder `configHash`, so the first indexer start after
 the deploy enqueues `REPROCESS_NAMES {"all":true}` (`garrulus.finder.rollout-on-start`). Every named work is found again
@@ -57,7 +62,8 @@ accept or reject the span; it never adds a name. Answers are cached per model in
 mvn -q -pl eval exec:java -Dexec.args="llm-judge --corpus eval/corpus/curated --corpus eval/corpus/pensoft --overrides-file <train-judge overrides> --model qwen3.5:9b"
 ```
 
-Names F1 on the test splits (mode A; the gray zone held 75 curated and 2,660 Pensoft candidates). Time per candidate on
+Names F1 on the test splits (mode A; the gray zone held 75 curated and 2,660 Pensoft candidates), measured with the first
+trained judge (before `placeWordFollows`; its test F1 differs from the final one by at most .001). Time per candidate on
 the laptop (Apple M4 Pro, 48 GB, Metal GPU), Pensoft test:
 
 | Judge | curated test | Pensoft test | s per candidate |

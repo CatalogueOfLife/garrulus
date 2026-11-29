@@ -3,7 +3,7 @@
   "info" : {
     "name" : "pipeline",
     "version" : "0.1.0-SNAPSHOT",
-    "configHash" : "4952653844a4fa6b1853a3ab3e9d1b3f08a8a850c383671f317e4587557801f0",
+    "configHash" : "5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c",
     "dictionaryKey" : "316691"
   },
   "corpus" : "curated",
@@ -11,25 +11,25 @@
   "mode" : "A",
   "documents" : 74,
   "names" : {
-    "tp" : 551,
-    "fp" : 68,
-    "fn" : 79
+    "tp" : 553,
+    "fp" : 72,
+    "fn" : 77
   },
   "byCategory" : {
     "block:ABSTRACT" : {
       "tp" : 134,
-      "fp" : 16,
+      "fp" : 20,
       "fn" : 11
     },
     "block:CAPTION" : {
-      "tp" : 182,
+      "tp" : 183,
       "fp" : 4,
-      "fn" : 61
+      "fn" : 60
     },
     "block:HEADING" : {
-      "tp" : 20,
+      "tp" : 21,
       "fp" : 0,
-      "fn" : 1
+      "fn" : 0
     },
     "block:PARAGRAPH" : {
       "tp" : 184,
@@ -53,7 +53,7 @@
     },
     "kind:BINOMIAL" : {
       "tp" : 171,
-      "fp" : 6,
+      "fp" : 7,
       "fn" : 4
     },
     "kind:TRINOMIAL" : {
@@ -62,18 +62,18 @@
       "fn" : 3
     },
     "kind:UNINOMIAL" : {
-      "tp" : 217,
-      "fp" : 62,
-      "fn" : 69
+      "tp" : 219,
+      "fp" : 65,
+      "fn" : 67
     },
     "lang:en" : {
-      "tp" : 473,
-      "fp" : 46,
-      "fn" : 75
+      "tp" : 475,
+      "fp" : 48,
+      "fn" : 73
     },
     "lang:es" : {
       "tp" : 17,
-      "fp" : 6,
+      "fp" : 7,
       "fn" : 4
     },
     "lang:fr" : {
@@ -88,13 +88,13 @@
     },
     "lang:und" : {
       "tp" : 40,
-      "fp" : 14,
+      "fp" : 15,
       "fn" : 0
     },
     "stratum:ACTS" : {
-      "tp" : 211,
-      "fp" : 33,
-      "fn" : 72
+      "tp" : 212,
+      "fp" : 37,
+      "fn" : 71
     },
     "stratum:BROAD_EN" : {
       "tp" : 47,
@@ -107,9 +107,9 @@
       "fn" : 1
     },
     "stratum:PENSOFT" : {
-      "tp" : 270,
+      "tp" : 271,
       "fp" : 24,
-      "fn" : 3
+      "fn" : 2
     }
   },
   "nameCorrect" : {
@@ -125,7 +125,7 @@
   },
   "contexts" : {
     "tp" : 15,
-    "fp" : 20,
+    "fp" : 21,
     "fn" : 17
   },
   "mainSubject" : {
@@ -197,14 +197,6 @@
     "text" : "Insecta",
     "category" : "UNINOMIAL",
     "context" : "ientificName: Cervaphis quercus; class: «Insecta»; order: Hemiptera; family: Aphididae; g"
-  }, {
-    "docId" : "pensoft:zookeys.1280.182768",
-    "blockId" : "b281",
-    "start" : 440,
-    "end" : 446,
-    "text" : "Chamba",
-    "category" : "UNINOMIAL",
-    "context" : "was represented by individuals from the «Chamba» region in the northwestern Himalaya of "
   }, {
     "docId" : "pensoft:phytokeys.271.181141",
     "blockId" : "b85",
@@ -448,11 +440,11 @@
   }, {
     "docId" : "openalex:W4415449747",
     "blockId" : "b2",
-    "start" : 308,
-    "end" : 318,
-    "text" : "Aniba para",
+    "start" : 26,
+    "end" : 34,
+    "text" : "Aniba es",
     "category" : "BINOMIAL",
-    "context" : "ecímenes para el tratamiento del género «Aniba para» Colombia, se han identificado algunos e"
+    "context" : "Antecedentes y Objetivos: «Aniba es» un género de árboles y arbustos pertene"
   }, {
     "docId" : "openalex:W4414511084",
     "blockId" : "b1",
@@ -536,19 +528,19 @@
   }, {
     "docId" : "openalex:W4415449747",
     "blockId" : "b2",
-    "start" : 1113,
-    "end" : 1123,
+    "start" : 308,
+    "end" : 318,
     "text" : "Aniba para",
     "category" : "BINOMIAL",
-    "context" : "ustran cinco nuevas especies del género «Aniba para» Colombia pertenecientes al grupo “affin"
+    "context" : "ecímenes para el tratamiento del género «Aniba para» Colombia, se han identificado algunos e"
   }, {
     "docId" : "pensoft:bdj.14.e190624",
-    "blockId" : "b29",
-    "start" : 347,
-    "end" : 354,
-    "text" : "Insecta",
+    "blockId" : "b20",
+    "start" : 392,
+    "end" : 401,
+    "text" : "Cervaphis",
     "category" : "UNINOMIAL",
-    "context" : "icName: Eutrichosiphum pasaniae; class: «Insecta»; order: Hemiptera; family: Aphididae; g"
+    "context" : "r: Hemiptera; family: Aphididae; genus: «Cervaphis»; taxonomicStatus: accepted; Location: h"
   }, {
     "docId" : "pensoft:phytokeys.271.181141",
     "blockId" : "b93",
@@ -576,11 +568,11 @@
   }, {
     "docId" : "openalex:W4403772617",
     "blockId" : "b2",
-    "start" : 807,
-    "end" : 817,
-    "text" : "Goniocotes",
+    "start" : 535,
+    "end" : 540,
+    "text" : "Gould",
     "category" : "UNINOMIAL",
-    "context" : "vision between a primarily low-altitude «Goniocotes» and an exclusively high-altitude Dictyo"
+    "context" : "alis sp. nov. ex Tetraogallus tibetanus «Gould», 1854; Goniocotes caoi sp. nov. ex Chry"
   }, {
     "docId" : "openalex:W4403399836",
     "blockId" : "b2",
@@ -600,19 +592,19 @@
   }, {
     "docId" : "openalex:W4415449747",
     "blockId" : "b2",
-    "start" : 1574,
-    "end" : 1584,
-    "text" : "Cordillera",
-    "category" : "UNINOMIAL",
-    "context" : "nsis sp. nov. crecen en los Andes de la «Cordillera» Oriental, A. anuliglandulosa y A. carde"
+    "start" : 1113,
+    "end" : 1123,
+    "text" : "Aniba para",
+    "category" : "BINOMIAL",
+    "context" : "ustran cinco nuevas especies del género «Aniba para» Colombia pertenecientes al grupo “affin"
   }, {
     "docId" : "pensoft:bdj.14.e190624",
     "blockId" : "b29",
-    "start" : 363,
-    "end" : 372,
-    "text" : "Hemiptera",
+    "start" : 347,
+    "end" : 354,
+    "text" : "Insecta",
     "category" : "UNINOMIAL",
-    "context" : "siphum pasaniae; class: Insecta; order: «Hemiptera»; family: Aphididae; genus: Eutrichosiph"
+    "context" : "icName: Eutrichosiphum pasaniae; class: «Insecta»; order: Hemiptera; family: Aphididae; g"
   }, {
     "docId" : "pensoft:bdj.12.e123575",
     "blockId" : "b23",
@@ -632,11 +624,11 @@
   }, {
     "docId" : "openalex:W4403772617",
     "blockId" : "b2",
-    "start" : 851,
-    "end" : 862,
-    "text" : "Dictyocotes",
+    "start" : 597,
+    "end" : 605,
+    "text" : "Linnaeus",
     "category" : "UNINOMIAL",
-    "context" : "ocotes and an exclusively high-altitude «Dictyocotes». The driving force behind this division"
+    "context" : "s caoi sp. nov. ex Chrysolophus pictus («Linnaeus», 1758); Goniocotes sarissa sp. nov. ex "
   }, {
     "docId" : "openalex:W4403399836",
     "blockId" : "b2",
@@ -646,13 +638,21 @@
     "category" : "UNINOMIAL",
     "context" : "d males collected from Astragalus sp., («Fabaceae»). A diagnostic key to Schizotetranychus"
   }, {
+    "docId" : "openalex:W4415449747",
+    "blockId" : "b2",
+    "start" : 1574,
+    "end" : 1584,
+    "text" : "Cordillera",
+    "category" : "UNINOMIAL",
+    "context" : "nsis sp. nov. crecen en los Andes de la «Cordillera» Oriental, A. anuliglandulosa y A. carde"
+  }, {
     "docId" : "pensoft:bdj.14.e190624",
     "blockId" : "b29",
-    "start" : 382,
-    "end" : 391,
-    "text" : "Aphididae",
+    "start" : 363,
+    "end" : 372,
+    "text" : "Hemiptera",
     "category" : "UNINOMIAL",
-    "context" : "ass: Insecta; order: Hemiptera; family: «Aphididae»; genus: Eutrichosiphum; taxonomicStatus"
+    "context" : "siphum pasaniae; class: Insecta; order: «Hemiptera»; family: Aphididae; genus: Eutrichosiph"
   }, {
     "docId" : "pensoft:bdj.12.e123575",
     "blockId" : "b23",
@@ -670,6 +670,30 @@
     "category" : "UNINOMIAL",
     "context" : " currently known species of C. subgenus «Telamonia». In recent years they have also include"
   }, {
+    "docId" : "openalex:W4403772617",
+    "blockId" : "b2",
+    "start" : 662,
+    "end" : 667,
+    "text" : "Gould",
+    "category" : "UNINOMIAL",
+    "context" : "es sarissa sp. nov. ex Tragopan caboti («Gould», 1857). The altitudinal distribution of"
+  }, {
+    "docId" : "pensoft:bdj.14.e190624",
+    "blockId" : "b29",
+    "start" : 382,
+    "end" : 391,
+    "text" : "Aphididae",
+    "category" : "UNINOMIAL",
+    "context" : "ass: Insecta; order: Hemiptera; family: «Aphididae»; genus: Eutrichosiphum; taxonomicStatus"
+  }, {
+    "docId" : "openalex:W4403772617",
+    "blockId" : "b2",
+    "start" : 807,
+    "end" : 817,
+    "text" : "Goniocotes",
+    "category" : "UNINOMIAL",
+    "context" : "vision between a primarily low-altitude «Goniocotes» and an exclusively high-altitude Dictyo"
+  }, {
     "docId" : "pensoft:bdj.14.e190624",
     "blockId" : "b29",
     "start" : 400,
@@ -677,6 +701,14 @@
     "text" : "Eutrichosiphum",
     "category" : "UNINOMIAL",
     "context" : "r: Hemiptera; family: Aphididae; genus: «Eutrichosiphum»; taxonomicStatus: accepted; Location: h"
+  }, {
+    "docId" : "openalex:W4403772617",
+    "blockId" : "b2",
+    "start" : 851,
+    "end" : 862,
+    "text" : "Dictyocotes",
+    "category" : "UNINOMIAL",
+    "context" : "ocotes and an exclusively high-altitude «Dictyocotes». The driving force behind this division"
   } ],
   "falseNegatives" : [ {
     "docId" : "openalex:W7117713044",
@@ -718,14 +750,6 @@
     "text" : "Himalaya",
     "category" : "UNINOMIAL",
     "context" : "stan, and (iii) the western and central «Himalaya» of Nepal. Notably, the Himalayan clades"
-  }, {
-    "docId" : "pensoft:zookeys.1216.135258",
-    "blockId" : "b17",
-    "start" : 0,
-    "end" : 5,
-    "text" : "Aruga",
-    "category" : "UNINOMIAL",
-    "context" : "«Aruga» Holmes, 1908"
   }, {
     "docId" : "pensoft:mycokeys.124.171541",
     "blockId" : "b1412",
@@ -870,14 +894,6 @@
     "text" : "Gracilicutes",
     "category" : "UNINOMIAL",
     "context" : "mith 2019 (sister group to infrakingdom «Gracilicutes») Class 1. Aquificia** cl. n. Cavalier-S"
-  }, {
-    "docId" : "doi:10.1007/s00709-019-01442-7",
-    "blockId" : "b430",
-    "start" : 2478,
-    "end" : 2485,
-    "text" : "Aquifex",
-    "category" : "UNINOMIAL",
-    "context" : "icia** cl. n. Cavalier-Smith 2019 (e.g. «Aquifex», Persephonella, Hydrogenivirga) Class 2"
   }, {
     "docId" : "doi:10.1007/s00709-019-01442-7",
     "blockId" : "b430",
@@ -1317,7 +1333,7 @@
   "otuMentions" : 0,
   "otuByScheme" : { },
   "authorship" : {
-    "tp" : 58,
+    "tp" : 59,
     "fp" : 15,
     "fn" : 67
   }

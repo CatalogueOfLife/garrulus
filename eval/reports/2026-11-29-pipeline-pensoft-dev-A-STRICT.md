@@ -4,43 +4,43 @@ Date: 2026-11-29
 
 Documents: 100
 
-Finder: pipeline 0.1.0-SNAPSHOT, config `4952653844a4fa6b1853a3ab3e9d1b3f08a8a850c383671f317e4587557801f0`, dictionary `316691`
+Finder: pipeline 0.1.0-SNAPSHOT, config `5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c`, dictionary `316691`
 
-- The JSON keeps the first 500 error samples of each kind: 500 of 1258 recorded false positives, 500 of 1353 false negatives. All counts are complete.
+- The JSON keeps the first 500 error samples of each kind: 500 of 1280 recorded false positives, 500 of 1295 false negatives. All counts are complete.
 
 OTU mentions (BOLD BINs and UNITE SHs, not scored as names): 0
 
 | Metric | TP | FP | FN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|
-| names | 25763 | 1258 | 1353 | 0.953 | 0.950 | 0.952 |
-| &nbsp;&nbsp;block:ABSTRACT | 883 | 12 | 38 | 0.987 | 0.959 | 0.972 |
-| &nbsp;&nbsp;block:CAPTION | 2074 | 61 | 96 | 0.971 | 0.956 | 0.964 |
-| &nbsp;&nbsp;block:FOOTNOTE | 67 | 4 | 2 | 0.944 | 0.971 | 0.957 |
-| &nbsp;&nbsp;block:HEADING | 780 | 16 | 20 | 0.980 | 0.975 | 0.977 |
-| &nbsp;&nbsp;block:PARAGRAPH | 13982 | 674 | 763 | 0.954 | 0.948 | 0.951 |
-| &nbsp;&nbsp;block:TABLE_CELL | 7690 | 486 | 424 | 0.941 | 0.948 | 0.944 |
-| &nbsp;&nbsp;block:TITLE | 287 | 5 | 10 | 0.983 | 0.966 | 0.975 |
-| &nbsp;&nbsp;kind:ABBREVIATED | 7618 | 38 | 208 | 0.995 | 0.973 | 0.984 |
-| &nbsp;&nbsp;kind:BINOMIAL | 6935 | 508 | 61 | 0.932 | 0.991 | 0.961 |
+| names | 25821 | 1280 | 1295 | 0.953 | 0.952 | 0.953 |
+| &nbsp;&nbsp;block:ABSTRACT | 886 | 11 | 35 | 0.988 | 0.962 | 0.975 |
+| &nbsp;&nbsp;block:CAPTION | 2075 | 61 | 95 | 0.971 | 0.956 | 0.964 |
+| &nbsp;&nbsp;block:FOOTNOTE | 67 | 5 | 2 | 0.931 | 0.971 | 0.950 |
+| &nbsp;&nbsp;block:HEADING | 780 | 17 | 20 | 0.979 | 0.975 | 0.977 |
+| &nbsp;&nbsp;block:PARAGRAPH | 14027 | 694 | 718 | 0.953 | 0.951 | 0.952 |
+| &nbsp;&nbsp;block:TABLE_CELL | 7698 | 487 | 416 | 0.941 | 0.949 | 0.945 |
+| &nbsp;&nbsp;block:TITLE | 288 | 5 | 9 | 0.983 | 0.970 | 0.976 |
+| &nbsp;&nbsp;kind:ABBREVIATED | 7629 | 38 | 197 | 0.995 | 0.975 | 0.985 |
+| &nbsp;&nbsp;kind:BINOMIAL | 6935 | 509 | 61 | 0.932 | 0.991 | 0.961 |
 | &nbsp;&nbsp;kind:TRINOMIAL | 337 | 23 | 79 | 0.936 | 0.810 | 0.869 |
-| &nbsp;&nbsp;kind:UNINOMIAL | 10873 | 689 | 1005 | 0.940 | 0.915 | 0.928 |
-| &nbsp;&nbsp;lang:en | 19835 | 729 | 1132 | 0.965 | 0.946 | 0.955 |
-| &nbsp;&nbsp;lang:und | 5928 | 529 | 221 | 0.918 | 0.964 | 0.941 |
-| acts | 156 | 135 | 9 | 0.536 | 0.945 | 0.684 |
+| &nbsp;&nbsp;kind:UNINOMIAL | 10920 | 710 | 958 | 0.939 | 0.919 | 0.929 |
+| &nbsp;&nbsp;lang:en | 19863 | 748 | 1104 | 0.964 | 0.947 | 0.955 |
+| &nbsp;&nbsp;lang:und | 5958 | 532 | 191 | 0.918 | 0.969 | 0.943 |
+| acts | 156 | 136 | 9 | 0.534 | 0.945 | 0.683 |
 | contexts | 190 | 468 | 1106 | 0.289 | 0.147 | 0.194 |
-| main subject | 218 | 281 | 23 | 0.437 | 0.905 | 0.589 |
+| main subject | 218 | 283 | 23 | 0.435 | 0.905 | 0.588 |
 
 Name correct: of the matched spans whose gold has a full name, how many mentions carry that name (whitespace normalised). It does not change the name P/R/F1 above.
 
 | Name correct | Correct | Matched | Rate |
 |---|---:|---:|---:|
-| names | 20600 | 21431 | 0.961 |
-| &nbsp;&nbsp;kind:ABBREVIATED | 7012 | 7618 | 0.920 |
+| names | 20611 | 21453 | 0.961 |
+| &nbsp;&nbsp;kind:ABBREVIATED | 7012 | 7629 | 0.919 |
 | &nbsp;&nbsp;kind:BINOMIAL | 6769 | 6905 | 0.980 |
 | &nbsp;&nbsp;kind:TRINOMIAL | 336 | 337 | 0.997 |
-| &nbsp;&nbsp;kind:UNINOMIAL | 6483 | 6571 | 0.987 |
+| &nbsp;&nbsp;kind:UNINOMIAL | 6494 | 6582 | 0.987 |
 
-## False positives (30 of 1258 recorded)
+## False positives (30 of 1280 recorded)
 
 - `pensoft:mycokeys.128.172807` [BINOMIAL] six clades and one singleton within the «Hyphodermella core»; three of these correspond to species a
 - `pensoft:mycokeys.104.117872` [BINOMIAL] , Al-Rejaie S, Tanaka K, Dai D-Q (2024) «Paramphibambusa bambusicola» gen. et. sp. nov., Arecophila xishuangb
@@ -73,17 +73,17 @@ Name correct: of the matched spans whose gold has a full name, how many mentions
 - `pensoft:mycokeys.127.173361` [BINOMIAL]  and morphology reveal two new species, «Ophiocordyceps ramosa» sp. nov. (Ophiocordycipitaceae) and Lep
 - `pensoft:zookeys.1264.140174` [BINOMIAL] r N, Dulias K, Wang J, Schwalb A (2025) «Heterocypris exodonta» sp. nov. (Ostracoda, Cyprididae), morph
 
-## False negatives (30 of 1353 recorded)
+## False negatives (30 of 1295 recorded)
 
 - `pensoft:mycokeys.128.172807` [UNINOMIAL] six clades and one singleton within the «Hyphodermella» core; three of these correspond to spec
 - `pensoft:phytokeys.275.192014` [UNINOMIAL]  J.L. Contr., Gleadovia Gamble & Prain, «Kopsiopsis» (Beck) Beck, Mannagettaea Harry Sm., Or
 - `pensoft:zookeys.1251.145353` [UNINOMIAL] ake and transferred it to the new genus «Eversmannia.» The distribution of Eversmannia is main
 - `pensoft:mycokeys.113.140932` [ABBREVIATED] X. guttulata sp. nov. is clustered with «X. pruinosum.» The morphology and multi-gene phylogene
-- `pensoft:zookeys.1273.176856` [UNINOMIAL]  copepod family Canuellidae Lang, 1944 («Copepoda», Canuelloida) are described from the We
+- `pensoft:zookeys.1273.176856` [UNINOMIAL] tionships among the copepod families of «Harpacticoida», originally grouped these families into
 - `pensoft:zookeys.1195.115889` [UNINOMIAL] Key to species of «Leptogenys» found in China based on the worker cast
 - `pensoft:zookeys.1217.125780` [UNINOMIAL] es name is derived from the Latin word “«striola»”, referring to forewing with a dark bro
 - `pensoft:bdj.12.e130385` [ABBREVIATED] cular markers has hampered the study of «D. mun»’s genetic diversity and population stru
-- `pensoft:zookeys.1254.168429` [UNINOMIAL] w genus is placed in the banchine tribe «Atrophini».
+- `pensoft:zookeys.1254.168429` [UNINOMIAL]  name is derived from the Spanish word “«selva»”, meaning rainforest in South America. 
 - `pensoft:bdj.12.e132915` [UNINOMIAL] «APOMYRMINAE»
 - `pensoft:zookeys.1218.126535` [UNINOMIAL] Deer «mice», Peromyscus, thrive in diverse environm
 - `pensoft:phytokeys.247.131353` [UNINOMIAL] s paper aims to typify the names of two «Cocconeis» taxa and to study their taxonomy and mo
@@ -101,7 +101,7 @@ Name correct: of the matched spans whose gold has a full name, how many mentions
 - `pensoft:bdj.12.e115464` [TRINOMIAL] e Archipelago, to which the citation of «Devade cf. indistincta» is added after a survey in the Island o
 - `pensoft:mycokeys.127.173361` [UNINOMIAL]  During the natural infection of hosts, «Ophiocordyceps» fungi, along with other fungal species,
 - `pensoft:zookeys.1264.140174` [TRINOMIAL]  to specimens previously referred to as «Heterocypris aff. salina» by Vences et al. (2024) and as Heterocy
-- `pensoft:phytokeys.252.135155` [UNINOMIAL] Lilium, a genus in the tribe «Lilieae» of the family Liliaceae, comprises herb
 - `pensoft:zookeys.1223.138220` [TRINOMIAL] = «Sandracottus rotundus ab. reductus» Zimmermann, 1926
 - `pensoft:zookeys.1293.201884` [UNINOMIAL] examination of many museum collections, «Nipponomyia» crane flies from the Korean Peninsula w
 - `pensoft:zookeys.1204.123909` [UNINOMIAL] ing species are transferred to subgenus «Paradelius (Sculptomyriola)»: P. (Sc.) extremiorientalis (Belokobyls
+- `pensoft:zookeys.1201.123141` [UNINOMIAL] «Pectapalcohrus»

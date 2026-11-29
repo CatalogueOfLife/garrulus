@@ -3,7 +3,7 @@
   "info" : {
     "name" : "pipeline",
     "version" : "0.1.0-SNAPSHOT",
-    "configHash" : "4952653844a4fa6b1853a3ab3e9d1b3f08a8a850c383671f317e4587557801f0",
+    "configHash" : "5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c",
     "dictionaryKey" : "316691"
   },
   "corpus" : "curated",
@@ -12,7 +12,7 @@
   "documents" : 31,
   "names" : {
     "tp" : 191,
-    "fp" : 7,
+    "fp" : 8,
     "fn" : 21
   },
   "byCategory" : {
@@ -43,7 +43,7 @@
     },
     "block:TITLE" : {
       "tp" : 9,
-      "fp" : 3,
+      "fp" : 4,
       "fn" : 2
     },
     "kind:ABBREVIATED" : {
@@ -58,12 +58,12 @@
     },
     "kind:UNINOMIAL" : {
       "tp" : 47,
-      "fp" : 5,
+      "fp" : 6,
       "fn" : 5
     },
     "lang:en" : {
       "tp" : 132,
-      "fp" : 7,
+      "fp" : 8,
       "fn" : 21
     },
     "lang:es" : {
@@ -83,7 +83,7 @@
     },
     "stratum:ACTS" : {
       "tp" : 5,
-      "fp" : 4,
+      "fp" : 5,
       "fn" : 1
     },
     "stratum:BROAD_EN" : {
@@ -120,7 +120,7 @@
   },
   "mainSubject" : {
     "tp" : 4,
-    "fp" : 13,
+    "fp" : 14,
     "fn" : 5
   },
   "falsePositives" : [ {
@@ -155,6 +155,14 @@
     "text" : "Culiciomyia",
     "category" : "UNINOMIAL",
     "context" : "angensis, a new species of the subgenus «Culiciomyia» Theobald of the genus Culex Linnaeus (D"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b1",
+    "start" : 90,
+    "end" : 98,
+    "text" : "Linnaeus",
+    "category" : "UNINOMIAL",
+    "context" : "Culiciomyia Theobald of the genus Culex «Linnaeus» (Diptera: Culicidae) from Bhutan"
   }, {
     "docId" : "openalex:W4405013555",
     "blockId" : "b1",

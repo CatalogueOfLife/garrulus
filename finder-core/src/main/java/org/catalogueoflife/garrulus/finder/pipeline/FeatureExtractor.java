@@ -46,11 +46,20 @@ import java.util.Set;
  *   <li>{@code partialSupport}: how many of them saw only a part of the span ({@link MergedCandidate#partialSupport()}),
  *       not counting the dictionary when it saw just the leading genus, as it does for every new species.
  *       {@code gnfinderOdds}, {@code dictHit} and {@code suffixRule} may come from such a part.</li>
+ *   <li>{@code placeWordFollows}: the word right after the span, separated from it by whitespace only, is a place word
+ *       ({@link #PLACE_WORDS}, any case: "Pushta settlement", "Temnikovsky District", "Karnataka State"), so the span is
+ *       probably a place name (issue #1).</li>
  * </ul>
  */
 public final class FeatureExtractor {
   private static final Set<Integer> OPENERS = Set.of((int) '(', (int) '[', (int) '{', (int) '"', (int) '\'', (int) '“',
       (int) '‘', (int) '«', (int) '„');
+
+  /** Words that follow a place name (English; the corpora are mostly English). */
+  static final Set<String> PLACE_WORDS = Set.of("settlement", "village", "town", "city", "district", "province",
+      "region", "county", "municipality", "oblast", "raion", "rayon", "prefecture", "state", "river", "lake", "mountain",
+      "mountains", "mts", "island", "islands", "reserve", "park", "valley", "bay", "peninsula", "department", "canton",
+      "commune", "governorate", "territory", "forest", "desert", "plateau", "creek", "gorge", "cave", "street", "road");
 
   private final Map<String, Block> blocks;
   private final Map<String, int[]> codePoints;
@@ -100,7 +109,21 @@ public final class FeatureExtractor {
         sentenceInitial(cps, c.start()),
         c.authorship() != null,
         gens.size(),
-        c.partialSupport());
+        c.partialSupport(),
+        placeWordFollows(cps, c.end()));
+  }
+
+  static boolean placeWordFollows(int[] cps, int end) {
+    int i = Math.max(0, end);
+    int ws = 0;
+    while (i < cps.length && isSpace(cps[i])) {
+      i++;
+      ws++;
+    }
+    if (ws == 0 || i >= cps.length || !Character.isLetter(cps[i])) return false;
+    int start = i;
+    while (i < cps.length && Character.isLetter(cps[i])) i++;
+    return PLACE_WORDS.contains(new String(cps, start, i - start).toLowerCase(java.util.Locale.ROOT));
   }
 
 

@@ -3,7 +3,7 @@
   "info" : {
     "name" : "pipeline",
     "version" : "0.1.0-SNAPSHOT",
-    "configHash" : "4952653844a4fa6b1853a3ab3e9d1b3f08a8a850c383671f317e4587557801f0",
+    "configHash" : "5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c",
     "dictionaryKey" : "316691"
   },
   "corpus" : "pensoft",
@@ -11,54 +11,54 @@
   "mode" : "A",
   "documents" : 100,
   "names" : {
-    "tp" : 25763,
-    "fp" : 1258,
-    "fn" : 1353
+    "tp" : 25821,
+    "fp" : 1280,
+    "fn" : 1295
   },
   "byCategory" : {
     "block:ABSTRACT" : {
-      "tp" : 883,
-      "fp" : 12,
-      "fn" : 38
+      "tp" : 886,
+      "fp" : 11,
+      "fn" : 35
     },
     "block:CAPTION" : {
-      "tp" : 2074,
+      "tp" : 2075,
       "fp" : 61,
-      "fn" : 96
+      "fn" : 95
     },
     "block:FOOTNOTE" : {
       "tp" : 67,
-      "fp" : 4,
+      "fp" : 5,
       "fn" : 2
     },
     "block:HEADING" : {
       "tp" : 780,
-      "fp" : 16,
+      "fp" : 17,
       "fn" : 20
     },
     "block:PARAGRAPH" : {
-      "tp" : 13982,
-      "fp" : 674,
-      "fn" : 763
+      "tp" : 14027,
+      "fp" : 694,
+      "fn" : 718
     },
     "block:TABLE_CELL" : {
-      "tp" : 7690,
-      "fp" : 486,
-      "fn" : 424
+      "tp" : 7698,
+      "fp" : 487,
+      "fn" : 416
     },
     "block:TITLE" : {
-      "tp" : 287,
+      "tp" : 288,
       "fp" : 5,
-      "fn" : 10
+      "fn" : 9
     },
     "kind:ABBREVIATED" : {
-      "tp" : 7618,
+      "tp" : 7629,
       "fp" : 38,
-      "fn" : 208
+      "fn" : 197
     },
     "kind:BINOMIAL" : {
       "tp" : 6935,
-      "fp" : 508,
+      "fp" : 509,
       "fn" : 61
     },
     "kind:TRINOMIAL" : {
@@ -67,31 +67,31 @@
       "fn" : 79
     },
     "kind:UNINOMIAL" : {
-      "tp" : 10873,
-      "fp" : 689,
-      "fn" : 1005
+      "tp" : 10920,
+      "fp" : 710,
+      "fn" : 958
     },
     "lang:en" : {
-      "tp" : 19835,
-      "fp" : 729,
-      "fn" : 1132
+      "tp" : 19863,
+      "fp" : 748,
+      "fn" : 1104
     },
     "lang:und" : {
-      "tp" : 5928,
-      "fp" : 529,
-      "fn" : 221
+      "tp" : 5958,
+      "fp" : 532,
+      "fn" : 191
     }
   },
   "nameCorrect" : {
-    "correct" : 20600,
-    "matched" : 21431,
-    "rate" : 0.9612243945686155
+    "correct" : 20611,
+    "matched" : 21453,
+    "rate" : 0.9607514100591992
   },
   "nameCorrectByKind" : {
     "kind:ABBREVIATED" : {
       "correct" : 7012,
-      "matched" : 7618,
-      "rate" : 0.9204515620897874
+      "matched" : 7629,
+      "rate" : 0.9191243937606501
     },
     "kind:BINOMIAL" : {
       "correct" : 6769,
@@ -104,14 +104,14 @@
       "rate" : 0.9970326409495549
     },
     "kind:UNINOMIAL" : {
-      "correct" : 6483,
-      "matched" : 6571,
-      "rate" : 0.9866078222492771
+      "correct" : 6494,
+      "matched" : 6582,
+      "rate" : 0.9866302035855363
     }
   },
   "acts" : {
     "tp" : 156,
-    "fp" : 135,
+    "fp" : 136,
     "fn" : 9
   },
   "contexts" : {
@@ -121,7 +121,7 @@
   },
   "mainSubject" : {
     "tp" : 218,
-    "fp" : 281,
+    "fp" : 283,
     "fn" : 23
   },
   "falsePositives" : [ {
@@ -493,13 +493,21 @@
     "category" : "UNINOMIAL",
     "context" : " and species from Zhejiang, East China («Eupulmonata», Helicoidea). ZooKeys 1202: 135–154. ht"
   }, {
+    "docId" : "pensoft:bdj.12.e137989",
+    "blockId" : "b29",
+    "start" : 270,
+    "end" : 278,
+    "text" : "Mycelium",
+    "category" : "UNINOMIAL",
+    "context" : "th whitish conidial masses at the apex. «Mycelium» mostly immersed, composed of branched, "
+  }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b510",
-    "start" : 36,
-    "end" : 42,
+    "blockId" : "b694",
+    "start" : 237,
+    "end" : 243,
     "text" : "Malipo",
     "category" : "UNINOMIAL",
-    "context" : "Paratypes. China. Yunnan Province • «Malipo» County, Tien-chang, alt. 1200 m, in woo"
+    "context" : "L-H corner has T.T. Yu as collector]. • «Malipo» Co., Hwang-jin-in, alt. 1200–1600 m, tr"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b1",
@@ -630,12 +638,12 @@
     "context" : "us, namely Z. dennysi, Z. dorsoviridis, «Z. duboisi», Z. dugritei, Z. feae, Z. franki, Z. hu"
   }, {
     "docId" : "pensoft:bdj.12.e124720",
-    "blockId" : "b171",
-    "start" : 18,
-    "end" : 31,
-    "text" : "Stara planina",
-    "category" : "BINOMIAL",
-    "context" : "New data: Western «Stara planina» Mts.; Rila Mts.; Strandzha Mts.; Southe"
+    "blockId" : "b178",
+    "start" : 82,
+    "end" : 87,
+    "text" : "Vigna",
+    "category" : "UNINOMIAL",
+    "context" : "fied according to the classification of «Vigna» Taglianti et al. (1999) in the followin"
   }, {
     "docId" : "pensoft:mycokeys.108.128197",
     "blockId" : "b6",
@@ -838,12 +846,12 @@
     "context" : "s of the genus Forcipomyia and subgenus «Forcipomyia» Meigen, 1818 are included in de Meillon"
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
-    "blockId" : "b4",
-    "start" : 160,
-    "end" : 167,
-    "text" : "Huizhou",
+    "blockId" : "b6",
+    "start" : 77,
+    "end" : 88,
+    "text" : "Megapleonum",
     "category" : "UNINOMIAL",
-    "context" : ", China: Megapleonum falx sp. nov. from «Huizhou» City, M. yangdongense sp. nov. from Yan"
+    "context" : "ew freshwater crab species of the genus «Megapleonum» Huang, Shih & Ahyong, 2018 (Crustacea, "
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b26",
@@ -1143,11 +1151,11 @@
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
     "blockId" : "b6",
-    "start" : 160,
-    "end" : 170,
-    "text" : "Cyprinidae",
+    "start" : 145,
+    "end" : 158,
+    "text" : "Cypriniformes",
     "category" : "UNINOMIAL",
-    "context" : "blind subterranean fish (Cypriniformes, «Cyprinidae») from Klapanunggal karst area, West Jav"
+    "context" : "new species of blind subterranean fish («Cypriniformes», Cyprinidae) from Klapanunggal karst ar"
   }, {
     "docId" : "pensoft:zookeys.1258.145290",
     "blockId" : "b6",
@@ -1222,12 +1230,12 @@
     "context" : "from Zhejiang, East China (Eupulmonata, «Helicoidea»). ZooKeys 1202: 135–154. https://doi.or"
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b694",
-    "start" : 237,
-    "end" : 243,
-    "text" : "Malipo",
+    "blockId" : "b889",
+    "start" : 78,
+    "end" : 86,
+    "text" : "Michelia",
     "category" : "UNINOMIAL",
-    "context" : "L-H corner has T.T. Yu as collector]. • «Malipo» Co., Hwang-jin-in, alt. 1200–1600 m, tr"
+    "context" : ". Wang is noted as a “dubious species = «Michelia» ?leveilleana Dandy” in Chen and Nootebo"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b6",
@@ -1324,14 +1332,6 @@
     "text" : "Typhlocybini",
     "category" : "UNINOMIAL",
     "context" : "new species of the genus Edwardsiana of «Typhlocybini» (Hemiptera, Cicadellidae, Typhlocybinae"
-  }, {
-    "docId" : "pensoft:bdj.12.e124720",
-    "blockId" : "b178",
-    "start" : 82,
-    "end" : 87,
-    "text" : "Vigna",
-    "category" : "UNINOMIAL",
-    "context" : "fied according to the classification of «Vigna» Taglianti et al. (1999) in the followin"
   }, {
     "docId" : "pensoft:mycokeys.108.128197",
     "blockId" : "b6",
@@ -1485,13 +1485,21 @@
     "category" : "UNINOMIAL",
     "context" : "d of the genus Nephrotoma Meigen, 1803 («Diptera», Tipulidae) from Northwest China, with "
   }, {
+    "docId" : "pensoft:zookeys.1285.190753",
+    "blockId" : "b173",
+    "start" : 326,
+    "end" : 332,
+    "text" : "Zerene",
+    "category" : "UNINOMIAL",
+    "context" : " microscope with a Nikon DS-Ri2 camera. «Zerene» Stacker (v. 1.04) was used for image st"
+  }, {
     "docId" : "pensoft:phytokeys.271.174506",
-    "blockId" : "b20",
-    "start" : 16,
-    "end" : 28,
-    "text" : "Raphia palms",
-    "category" : "BINOMIAL",
-    "context" : "Growth habit of «Raphia palms». A. Leaves arising directly from the gr"
+    "blockId" : "b12",
+    "start" : 377,
+    "end" : 388,
+    "text" : "Flabellatae",
+    "category" : "UNINOMIAL",
+    "context" : "ions: Moniliformes, Temulentae, Raphia, «Flabellatae», and Obclavatae and one subsection, Ere"
   }, {
     "docId" : "pensoft:bdj.12.e137043",
     "blockId" : "b27",
@@ -1527,11 +1535,11 @@
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
     "blockId" : "b6",
-    "start" : 77,
-    "end" : 88,
-    "text" : "Megapleonum",
+    "start" : 117,
+    "end" : 126,
+    "text" : "Crustacea",
     "category" : "UNINOMIAL",
-    "context" : "ew freshwater crab species of the genus «Megapleonum» Huang, Shih & Ahyong, 2018 (Crustacea, "
+    "context" : "Megapleonum Huang, Shih & Ahyong, 2018 («Crustacea», Decapoda, Potamidae) from Guangdong, C"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b26",
@@ -1726,12 +1734,12 @@
     "context" : "welling coral, Pavona giannii sp. nov. («Scleractinia», Agariciidae), with an overview of the "
   }, {
     "docId" : "pensoft:zookeys.1276.183701",
-    "blockId" : "b142",
-    "start" : 63,
-    "end" : 68,
-    "text" : "Sunda",
-    "category" : "UNINOMIAL",
-    "context" : "insular Malaysia, Java, Sumatra, Lesser «Sunda» Islands, Philippines, India (Kerala: Em"
+    "blockId" : "b156",
+    "start" : 18,
+    "end" : 30,
+    "text" : "G. sumatrana",
+    "category" : "ABBREVIATED",
+    "context" : "Burr (1902: 480) “«G. sumatrana» Borm. (fig. 2. ♂). – Singapore (Biró).”"
   }, {
     "docId" : "pensoft:zookeys.1283.169111",
     "blockId" : "b8",
@@ -1806,12 +1814,12 @@
     "context" : "atyintybia, a new genus of Apalochrini («Coleoptera», Melyridae, Malachiinae) from China. Zo"
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
-    "blockId" : "b298",
-    "start" : 196,
-    "end" : 204,
-    "text" : "Barbodes",
+    "blockId" : "b6",
+    "start" : 160,
+    "end" : 170,
+    "text" : "Cyprinidae",
     "category" : "UNINOMIAL",
-    "context" : "odes binotatus, MZB.17843, 78.7 mm SL D «Barbodes» cf. microps, MZB.60, 89.8 mm SL. Arrow "
+    "context" : "blind subterranean fish (Cypriniformes, «Cyprinidae») from Klapanunggal karst area, West Jav"
   }, {
     "docId" : "pensoft:zookeys.1258.145290",
     "blockId" : "b6",
@@ -1820,6 +1828,14 @@
     "text" : "Vespertilionidae",
     "category" : "UNINOMIAL",
     "context" : "siligorensis species group (Chiroptera, «Vespertilionidae»). ZooKeys 1258: 333–356. https://doi.or"
+  }, {
+    "docId" : "pensoft:bdj.14.e189256",
+    "blockId" : "b45",
+    "start" : 892,
+    "end" : 904,
+    "text" : "Augusta area",
+    "category" : "BINOMIAL",
+    "context" : "ots include the Gulf of Catania and the «Augusta area» (Siracusa), which are characterised by "
   }, {
     "docId" : "pensoft:zookeys.1230.141900",
     "blockId" : "b41",
@@ -1878,12 +1894,12 @@
     "context" : " found it in nearby Tonglu and Lutzepu. «Satsuma (?) uncopila» (Heude, 1882), a species common in the "
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b889",
-    "start" : 78,
-    "end" : 86,
-    "text" : "Michelia",
+    "blockId" : "b891",
+    "start" : 293,
+    "end" : 305,
+    "text" : "Metamichelia",
     "category" : "UNINOMIAL",
-    "context" : ". Wang is noted as a “dubious species = «Michelia» ?leveilleana Dandy” in Chen and Nootebo"
+    "context" : "jiangensis is placed in Michelia series «Metamichelia» of subsection Michelia, whereas Micheli"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b6",
@@ -2046,12 +2062,12 @@
     "context" : "species of Myriospora (Lecanoromycetes, «Acarosporomycetidae», Acarosporales, Acarosporaceae) from Eu"
   }, {
     "docId" : "pensoft:mycokeys.101.114872",
-    "blockId" : "b8",
-    "start" : 1442,
-    "end" : 1470,
-    "text" : "C. universitatis-gandavensis",
-    "category" : "ABBREVIATED",
-    "context" : "nidiata, C. fennica, C. microspora, and «C. universitatis-gandavensis» isolated from the hymenium of Peniophor"
+    "blockId" : "b6",
+    "start" : 96,
+    "end" : 112,
+    "text" : "Pucciniomycotina",
+    "category" : "UNINOMIAL",
+    "context" : "pecies of Colacogloea (Colacogloeaceae, «Pucciniomycotina») identified in China. MycoKeys 101: 81–"
   }, {
     "docId" : "pensoft:bdj.13.e163127",
     "blockId" : "b13",
@@ -2126,12 +2142,12 @@
     "context" : "genus Nephrotoma Meigen, 1803 (Diptera, «Tipulidae») from Northwest China, with a key to sp"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
-    "blockId" : "b22",
-    "start" : 32,
-    "end" : 44,
-    "text" : "Raphia palms",
-    "category" : "BINOMIAL",
-    "context" : "Types of fibres on the stipe of «Raphia palms». A. Straight and oriented upwards (R. l"
+    "blockId" : "b12",
+    "start" : 608,
+    "end" : 619,
+    "text" : "Flabellatae",
+    "category" : "UNINOMIAL",
+    "context" : "e sections of Otedoh, sunk one section, «Flabellatae», into Moniliformes, and elevated subsec"
   }, {
     "docId" : "pensoft:bdj.12.e137043",
     "blockId" : "b732",
@@ -2167,11 +2183,11 @@
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
     "blockId" : "b6",
-    "start" : 117,
-    "end" : 126,
-    "text" : "Crustacea",
+    "start" : 128,
+    "end" : 136,
+    "text" : "Decapoda",
     "category" : "UNINOMIAL",
-    "context" : "Megapleonum Huang, Shih & Ahyong, 2018 («Crustacea», Decapoda, Potamidae) from Guangdong, C"
+    "context" : " Huang, Shih & Ahyong, 2018 (Crustacea, «Decapoda», Potamidae) from Guangdong, China. ZooK"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b27",
@@ -2293,14 +2309,6 @@
     "category" : "UNINOMIAL",
     "context" : "a Hebard, 1929 (Blattodea, Corydioidea, «Corydiidae») from China, with notes on female genit"
   }, {
-    "docId" : "pensoft:zookeys.1219.134970",
-    "blockId" : "b34",
-    "start" : 868,
-    "end" : 874,
-    "text" : "Tokara",
-    "category" : "UNINOMIAL",
-    "context" : " of Kiriishi Port, Suwanee-jima Island, «Tokara» Islands, Ryukyu Islands, Japan, 29°36′3"
-  }, {
     "docId" : "pensoft:mycokeys.123.161540",
     "blockId" : "b13",
     "start" : 188,
@@ -2350,12 +2358,12 @@
     "context" : " Pavona giannii sp. nov. (Scleractinia, «Agariciidae»), with an overview of the skeletal morp"
   }, {
     "docId" : "pensoft:zookeys.1276.183701",
-    "blockId" : "b149",
-    "start" : 6,
-    "end" : 11,
-    "text" : "Sunda",
-    "category" : "UNINOMIAL",
-    "context" : "Java, «Sunda» Islands, Philippines (Luzon), Singapore"
+    "blockId" : "b269",
+    "start" : 45,
+    "end" : 59,
+    "text" : "A. hawaiiensis",
+    "category" : "ABBREVIATED",
+    "context" : "(1902: 486) as Apterygida hawaiiensis: “«A. hawaiiensis» (Borm.). – Singapore (Biró).”"
   }, {
     "docId" : "pensoft:zookeys.1283.169111",
     "blockId" : "b292",
@@ -2430,20 +2438,20 @@
     "context" : "a new genus of Apalochrini (Coleoptera, «Melyridae», Malachiinae) from China. ZooKeys 1201:"
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
-    "blockId" : "b309",
-    "start" : 240,
-    "end" : 248,
+    "blockId" : "b298",
+    "start" : 196,
+    "end" : 204,
     "text" : "Barbodes",
     "category" : "UNINOMIAL",
-    "context" : " Barbodes microps (closed circles), and «Barbodes» cf. microps (opened circles)."
+    "context" : "odes binotatus, MZB.17843, 78.7 mm SL D «Barbodes» cf. microps, MZB.60, 89.8 mm SL. Arrow "
   }, {
     "docId" : "pensoft:zookeys.1258.145290",
-    "blockId" : "b388",
-    "start" : 0,
-    "end" : 7,
-    "text" : "Baculum",
+    "blockId" : "b11",
+    "start" : 931,
+    "end" : 938,
+    "text" : "Karatas",
     "category" : "UNINOMIAL",
-    "context" : "«Baculum». The baculum of M. kalkoae sp. nov. was"
+    "context" : "ank of Myotis nipalensis...” (Benda and «Karatas» 2005). Later, P. Benda accepted M. davi"
   }, {
     "docId" : "pensoft:zookeys.1230.141900",
     "blockId" : "b41",
@@ -2495,11 +2503,11 @@
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
     "blockId" : "b891",
-    "start" : 293,
-    "end" : 305,
-    "text" : "Metamichelia",
+    "start" : 320,
+    "end" : 328,
+    "text" : "Michelia",
     "category" : "UNINOMIAL",
-    "context" : "jiangensis is placed in Michelia series «Metamichelia» of subsection Michelia, whereas Micheli"
+    "context" : "helia series Metamichelia of subsection «Michelia», whereas Michelia leveilleana is placed"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b6",
@@ -2622,12 +2630,12 @@
     "context" : " (Lecanoromycetes, Acarosporomycetidae, «Acarosporales», Acarosporaceae) from Europe, one last "
   }, {
     "docId" : "pensoft:mycokeys.101.114872",
-    "blockId" : "b9",
-    "start" : 252,
-    "end" : 280,
+    "blockId" : "b8",
+    "start" : 1442,
+    "end" : 1470,
     "text" : "C. universitatis-gandavensis",
     "category" : "ABBREVIATED",
-    "context" : "spora, C. papilionacea, C. philyla, and «C. universitatis-gandavensis» are known from their sexual states, whi"
+    "context" : "nidiata, C. fennica, C. microspora, and «C. universitatis-gandavensis» isolated from the hymenium of Peniophor"
   }, {
     "docId" : "pensoft:bdj.13.e163127",
     "blockId" : "b51",
@@ -2694,12 +2702,12 @@
     "context" : "iddle, each lobe with large black spot. «Scutellum brown», variegated with a round black stripe a"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
-    "blockId" : "b302",
-    "start" : 519,
-    "end" : 532,
-    "text" : "Rhynchophorus",
-    "category" : "UNINOMIAL",
-    "context" : "n order to harvest the edible larvae of «Rhynchophorus» cf. phoenicis."
+    "blockId" : "b20",
+    "start" : 16,
+    "end" : 28,
+    "text" : "Raphia palms",
+    "category" : "BINOMIAL",
+    "context" : "Growth habit of «Raphia palms». A. Leaves arising directly from the gr"
   }, {
     "docId" : "pensoft:mycokeys.119.143714",
     "blockId" : "b13",
@@ -2727,11 +2735,11 @@
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
     "blockId" : "b6",
-    "start" : 128,
-    "end" : 136,
-    "text" : "Decapoda",
+    "start" : 138,
+    "end" : 147,
+    "text" : "Potamidae",
     "category" : "UNINOMIAL",
-    "context" : " Huang, Shih & Ahyong, 2018 (Crustacea, «Decapoda», Potamidae) from Guangdong, China. ZooK"
+    "context" : "ih & Ahyong, 2018 (Crustacea, Decapoda, «Potamidae») from Guangdong, China. ZooKeys 1244: 1"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b31",
@@ -2748,6 +2756,14 @@
     "text" : "Hyphodermella",
     "category" : "UNINOMIAL",
     "context" : "am et al. 2009), which were reported as «Hyphodermella» aff. corrugata due to the smaller size "
+  }, {
+    "docId" : "pensoft:mycokeys.104.117872",
+    "blockId" : "b789",
+    "start" : 179,
+    "end" : 187,
+    "text" : "Peridium",
+    "category" : "UNINOMIAL",
+    "context" : "ubglobose, ostiolate, with a long neck. «Peridium» composed of several layers, thick-walle"
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
     "blockId" : "b23",
@@ -2814,12 +2830,12 @@
     "context" : "The variety «Cocconeis placentula» Ehrenberg var. baicalensis B.V. Skvortz"
   }, {
     "docId" : "pensoft:phytokeys.263.163351",
-    "blockId" : "b11",
-    "start" : 328,
-    "end" : 338,
+    "blockId" : "b9",
+    "start" : 883,
+    "end" : 893,
     "text" : "Dryopteris",
     "category" : "UNINOMIAL",
-    "context" : " in the wild. Comparisons to species of «Dryopteris» sect. Splendentes (D. rubrobrunnea, D. "
+    "context" : "s Fraser-Jenkins under Dryopteris subg. «Dryopteris» (Fraser-Jenkins 1986, 1989; Fraser-Jenk"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b222",
@@ -2828,14 +2844,6 @@
     "text" : "Ootheca",
     "category" : "UNINOMIAL",
     "context" : "«Ootheca». Unknown."
-  }, {
-    "docId" : "pensoft:zookeys.1219.134970",
-    "blockId" : "b34",
-    "start" : 1324,
-    "end" : 1328,
-    "text" : "Jola",
-    "category" : "UNINOMIAL",
-    "context" : "paena mcadamsi, 37.6 mm SL, vicinity of «Jola» Island, Sulu Archipelago, Philippines, "
   }, {
     "docId" : "pensoft:mycokeys.123.161540",
     "blockId" : "b245",
@@ -2870,12 +2878,12 @@
     "context" : "logy of the type specimens of the genus «Pavona». ZooKeys 1260: 123–147. https://doi.org"
   }, {
     "docId" : "pensoft:zookeys.1276.183701",
-    "blockId" : "b156",
-    "start" : 18,
-    "end" : 30,
-    "text" : "G. sumatrana",
-    "category" : "ABBREVIATED",
-    "context" : "Burr (1902: 480) “«G. sumatrana» Borm. (fig. 2. ♂). – Singapore (Biró).”"
+    "blockId" : "b317",
+    "start" : 20,
+    "end" : 29,
+    "text" : "Latreille",
+    "category" : "UNINOMIAL",
+    "context" : "Family Forficulidae «Latreille», 1810"
   }, {
     "docId" : "pensoft:zookeys.1283.169111",
     "blockId" : "b294",
@@ -2942,20 +2950,20 @@
     "context" : " of Apalochrini (Coleoptera, Melyridae, «Malachiinae») from China. ZooKeys 1201: 345–356. htt"
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
-    "blockId" : "b324",
-    "start" : 106,
-    "end" : 114,
+    "blockId" : "b309",
+    "start" : 240,
+    "end" : 248,
     "text" : "Barbodes",
     "category" : "UNINOMIAL",
-    "context" : "cted much earlier—herein referred to as «Barbodes» cf. microps (MZB 60)—is also likely to "
+    "context" : " Barbodes microps (closed circles), and «Barbodes» cf. microps (opened circles)."
   }, {
     "docId" : "pensoft:zookeys.1258.145290",
-    "blockId" : "b389",
+    "blockId" : "b388",
     "start" : 0,
     "end" : 7,
     "text" : "Baculum",
     "category" : "UNINOMIAL",
-    "context" : "«Baculum» of Myotis kalkoae sp. nov., dorsal, ven"
+    "context" : "«Baculum». The baculum of M. kalkoae sp. nov. was"
   }, {
     "docId" : "pensoft:zookeys.1230.141900",
     "blockId" : "b56",
@@ -2974,12 +2982,12 @@
     "context" : "S. nigrofasciata, S. mengjialensis, and «S. sihama». Additionally, the origin of the duct-l"
   }, {
     "docId" : "pensoft:zookeys.1218.134413",
-    "blockId" : "b8",
-    "start" : 412,
-    "end" : 417,
-    "text" : "Sunda",
+    "blockId" : "b45",
+    "start" : 218,
+    "end" : 228,
+    "text" : "Anthicidae",
     "category" : "UNINOMIAL",
-    "context" : "d to include a species from the Greater «Sunda» Islands, Sumatra (Pic 1901). Numerous s"
+    "context" : "thern Ukraine and is the author of some «Anthicidae» species from the region."
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b914",
@@ -3007,11 +3015,11 @@
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
     "blockId" : "b891",
-    "start" : 320,
-    "end" : 328,
-    "text" : "Michelia",
+    "start" : 388,
+    "end" : 397,
+    "text" : "Dichlamys",
     "category" : "UNINOMIAL",
-    "context" : "helia series Metamichelia of subsection «Michelia», whereas Michelia leveilleana is placed"
+    "context" : "eveilleana is placed in Michelia series «Dichlamys» of subsection Micheliopsis (Sima 2011: "
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b6",
@@ -3118,12 +3126,12 @@
     "context" : "es, Acarosporomycetidae, Acarosporales, «Acarosporaceae») from Europe, one last observed in 1925"
   }, {
     "docId" : "pensoft:mycokeys.101.114872",
-    "blockId" : "b13",
-    "start" : 264,
-    "end" : 273,
-    "text" : "Takashima",
-    "category" : "UNINOMIAL",
-    "context" : "escribed in previous papers (Nakase and «Takashima» 1993; Hu et al. 2022). Vaseline was use"
+    "blockId" : "b9",
+    "start" : 252,
+    "end" : 280,
+    "text" : "C. universitatis-gandavensis",
+    "category" : "ABBREVIATED",
+    "context" : "spora, C. papilionacea, C. philyla, and «C. universitatis-gandavensis» are known from their sexual states, whi"
   }, {
     "docId" : "pensoft:bdj.13.e163127",
     "blockId" : "b51",
@@ -3166,12 +3174,12 @@
     "context" : "ellow spot at posterior-lateral margin. «Nasus obvious». Head with black setae. Antenna 13-segm"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
-    "blockId" : "b450",
-    "start" : 756,
-    "end" : 769,
-    "text" : "Rhynchophorus",
-    "category" : "UNINOMIAL",
-    "context" : "f palms for the harvesting of larvae of «Rhynchophorus» cf. phoenicis represents a threat to pa"
+    "blockId" : "b22",
+    "start" : 32,
+    "end" : 44,
+    "text" : "Raphia palms",
+    "category" : "BINOMIAL",
+    "context" : "Types of fibres on the stipe of «Raphia palms». A. Straight and oriented upwards (R. l"
   }, {
     "docId" : "pensoft:mycokeys.119.143714",
     "blockId" : "b13",
@@ -3197,14 +3205,6 @@
     "category" : "UNINOMIAL",
     "context" : "itutes the first record of the subgenus «Forcipomyia» from the Department of Caquetá in Colom"
   }, {
-    "docId" : "pensoft:zookeys.1244.148112",
-    "blockId" : "b6",
-    "start" : 138,
-    "end" : 147,
-    "text" : "Potamidae",
-    "category" : "UNINOMIAL",
-    "context" : "ih & Ahyong, 2018 (Crustacea, Decapoda, «Potamidae») from Guangdong, China. ZooKeys 1244: 1"
-  }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b36",
     "start" : 95,
@@ -3220,6 +3220,14 @@
     "text" : "Melo",
     "category" : "UNINOMIAL",
     "context" : "MA-Fungi 75541, 5703IM (H. densa «Melo» & Hjortstam) paratype"
+  }, {
+    "docId" : "pensoft:mycokeys.104.117872",
+    "blockId" : "b800",
+    "start" : 281,
+    "end" : 289,
+    "text" : "Peridium",
+    "category" : "UNINOMIAL",
+    "context" : "neck, 50–125 µm diam., 240–260 µm long. «Peridium» 15–25 µm thick, composed of several lay"
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
     "blockId" : "b24",
@@ -3286,12 +3294,12 @@
     "context" : "udy, cited the authorship of this name “«Cocconeis placentula» Ehr. var. baicalensis Skvortz.” (Meyer "
   }, {
     "docId" : "pensoft:phytokeys.263.163351",
-    "blockId" : "b12",
-    "start" : 198,
-    "end" : 208,
+    "blockId" : "b11",
+    "start" : 328,
+    "end" : 338,
     "text" : "Dryopteris",
     "category" : "UNINOMIAL",
-    "context" : "ng strategy included representatives of «Dryopteris» sect. Splendentes from the Sino-Himalay"
+    "context" : " in the wild. Comparisons to species of «Dryopteris» sect. Splendentes (D. rubrobrunnea, D. "
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b245",
@@ -3334,12 +3342,12 @@
     "context" : ", Bir Ali, Yemen, prior to sampling and «B. corallum» of the sampled fragment. C. Top view of"
   }, {
     "docId" : "pensoft:zookeys.1276.183701",
-    "blockId" : "b269",
-    "start" : 45,
-    "end" : 59,
-    "text" : "A. hawaiiensis",
+    "blockId" : "b334",
+    "start" : 46,
+    "end" : 58,
+    "text" : "O. minuscula",
     "category" : "ABBREVIATED",
-    "context" : "(1902: 486) as Apterygida hawaiiensis: “«A. hawaiiensis» (Borm.). – Singapore (Biró).”"
+    "context" : "1902: 485) as Opisthocosmia minuscula: “«O. minuscula» Dohrn. – Singapore (Xántus).”"
   }, {
     "docId" : "pensoft:zookeys.1283.169111",
     "blockId" : "b509",
@@ -3366,12 +3374,12 @@
     "context" : "830927, and MT830928 were registered as «Heterocypris» cf. salina in Echeverría-Galindo et al."
   }, {
     "docId" : "pensoft:zookeys.1223.138220",
-    "blockId" : "b69",
-    "start" : 55,
-    "end" : 60,
-    "text" : "Sunda",
-    "category" : "UNINOMIAL",
-    "context" : "evrolati (Aubé, 1838) Indonesia: Lesser «Sunda» Islands, Timor, Tanimbar, Central and S"
+    "blockId" : "b101",
+    "start" : 87,
+    "end" : 108,
+    "text" : "Epipleura ferrugineus",
+    "category" : "BINOMIAL",
+    "context" : "l and apical elytral markings (Fig. 1). «Epipleura ferrugineus» brown. Surface distinctly shagreened an"
   }, {
     "docId" : "pensoft:zookeys.1291.189894",
     "blockId" : "b100",
@@ -3405,13 +3413,21 @@
     "category" : "UNINOMIAL",
     "context" : "n, covered with dense, depressed setae. «Prosternum» short, with deep incision anteriorly be"
   }, {
+    "docId" : "pensoft:zookeys.1229.135950",
+    "blockId" : "b324",
+    "start" : 106,
+    "end" : 114,
+    "text" : "Barbodes",
+    "category" : "UNINOMIAL",
+    "context" : "cted much earlier—herein referred to as «Barbodes» cf. microps (MZB 60)—is also likely to "
+  }, {
     "docId" : "pensoft:zookeys.1258.145290",
-    "blockId" : "b399",
+    "blockId" : "b389",
     "start" : 0,
     "end" : 7,
     "text" : "Baculum",
     "category" : "UNINOMIAL",
-    "context" : "«Baculum». The penial bone was small and spoon-li"
+    "context" : "«Baculum» of Myotis kalkoae sp. nov., dorsal, ven"
   }, {
     "docId" : "pensoft:zookeys.1230.141900",
     "blockId" : "b201",
@@ -3429,14 +3445,6 @@
     "category" : "ABBREVIATED",
     "context" : " parvisquamis and three or four rows in «S. sinica». Additionally, S. persica can be empiri"
   }, {
-    "docId" : "pensoft:zookeys.1218.134413",
-    "blockId" : "b8",
-    "start" : 824,
-    "end" : 829,
-    "text" : "Sunda",
-    "category" : "UNINOMIAL",
-    "context" : "ndo–Australian Archipelago (the Greater «Sunda» Islands southwards including Java), mai"
-  }, {
     "docId" : "pensoft:zookeys.1253.157027",
     "blockId" : "b47",
     "start" : 298,
@@ -3447,11 +3455,11 @@
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
     "blockId" : "b891",
-    "start" : 388,
-    "end" : 397,
-    "text" : "Dichlamys",
+    "start" : 412,
+    "end" : 424,
+    "text" : "Micheliopsis",
     "category" : "UNINOMIAL",
-    "context" : "eveilleana is placed in Michelia series «Dichlamys» of subsection Micheliopsis (Sima 2011: "
+    "context" : "Michelia series Dichlamys of subsection «Micheliopsis» (Sima 2011: 204; 240). Also, Sima illus"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b6",
@@ -3534,12 +3542,12 @@
     "context" : " of Myriospora hilitzeri by Hilitzer as «A. smaragdula var. lesdainii». But var. lesdainii is a synonym of A. "
   }, {
     "docId" : "pensoft:mycokeys.101.114872",
-    "blockId" : "b179",
-    "start" : 42,
-    "end" : 48,
-    "text" : "Celtis",
+    "blockId" : "b13",
+    "start" : 264,
+    "end" : 273,
+    "text" : "Takashima",
     "category" : "UNINOMIAL",
-    "context" : "e specific epithet “celtidis” refers to «Celtis», the plant genus, from which the type s"
+    "context" : "escribed in previous papers (Nakase and «Takashima» 1993; Hu et al. 2022). Vaseline was use"
   }, {
     "docId" : "pensoft:bdj.13.e163127",
     "blockId" : "b55",
@@ -3566,12 +3574,12 @@
     "context" : "«Gnathosoma» (Fig. 5A and B) 118 µm long (114–118 µm"
   }, {
     "docId" : "pensoft:mycokeys.112.133472",
-    "blockId" : "b3091",
-    "start" : 24,
-    "end" : 29,
-    "text" : "Sanya",
-    "category" : "UNINOMIAL",
-    "context" : "China, Hainan Province, «Sanya» City"
+    "blockId" : "b3128",
+    "start" : 0,
+    "end" : 13,
+    "text" : "Beta vulgaris",
+    "category" : "BINOMIAL",
+    "context" : "«Beta vulgaris»"
   }, {
     "docId" : "pensoft:zookeys.1251.144156",
     "blockId" : "b305",
@@ -3582,12 +3590,12 @@
     "context" : "iddle, each lobe with large black spot. «Scutellum black». Mediotergite dark yellow with two dark"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
-    "blockId" : "b464",
-    "start" : 142,
-    "end" : 148,
-    "text" : "Raphia",
+    "blockId" : "b302",
+    "start" : 519,
+    "end" : 532,
+    "text" : "Rhynchophorus",
     "category" : "UNINOMIAL",
-    "context" : "n 2019 in support to the project «Genre «Raphia» P.Beauv. dans le Bassin du Congo: taxin"
+    "context" : "n order to harvest the edible larvae of «Rhynchophorus» cf. phoenicis."
   }, {
     "docId" : "pensoft:mycokeys.119.143714",
     "blockId" : "b1312",
@@ -3606,12 +3614,12 @@
     "context" : "an,Y.P. Chen & C.L. Xiang, -, OR576876; «Paraphlomis intermedia» C.Y. Wu & H.W. Li, MW602135, MW602105; "
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b37",
-    "start" : 91,
-    "end" : 102,
-    "text" : "Forcipomyia",
+    "blockId" : "b35",
+    "start" : 387,
+    "end" : 396,
+    "text" : "Latreille",
     "category" : "UNINOMIAL",
-    "context" : "rcipomyia and the first of the subgenus «Forcipomyia» from the Department of Caquetá. However"
+    "context" : "5; Clinohelea Kieffer, 1917; Culicoides «Latreille», 1809; Downeshelea Wirth & Grogan, 1988"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b36",
@@ -3629,6 +3637,14 @@
     "category" : "BINOMIAL",
     "context" : "oncentricus were used as outgroup taxa. «Maximum parsimony» bootstrap percentages, maximum likeliho"
   }, {
+    "docId" : "pensoft:mycokeys.104.117872",
+    "blockId" : "b817",
+    "start" : 319,
+    "end" : 327,
+    "text" : "Peridium",
+    "category" : "UNINOMIAL",
+    "context" : "ck. Ostioles papillate, central, black. «Peridium» 15–25 µm thick, comprised of several la"
+  }, {
     "docId" : "pensoft:phytokeys.275.192014",
     "blockId" : "b31",
     "start" : 470,
@@ -3639,11 +3655,11 @@
   }, {
     "docId" : "pensoft:zookeys.1251.145353",
     "blockId" : "b26",
-    "start" : 360,
-    "end" : 366,
-    "text" : "Saccus",
+    "start" : 112,
+    "end" : 117,
+    "text" : "Valva",
     "category" : "UNINOMIAL",
-    "context" : "seshoe-shaped. Vinculum V- or U-shaped. «Saccus» broad and V or U-shaped. Aedeagus cylin"
+    "context" : "t- or spike-shaped. Tegumen triangular. «Valva» bar-shaped, covered with dense hair; co"
   }, {
     "docId" : "pensoft:mycokeys.113.140932",
     "blockId" : "b822",
@@ -3686,12 +3702,12 @@
     "context" : "Oz. Baikal, u Kultuk‘, «Chara»"
   }, {
     "docId" : "pensoft:phytokeys.263.163351",
-    "blockId" : "b16",
-    "start" : 128,
-    "end" : 138,
+    "blockId" : "b12",
+    "start" : 198,
+    "end" : 208,
     "text" : "Dryopteris",
     "category" : "UNINOMIAL",
-    "context" : "e some key characters with specimens of «Dryopteris» sect. Splendentes from the Sino-Himalay"
+    "context" : "ng strategy included representatives of «Dryopteris» sect. Splendentes from the Sino-Himalay"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b262",
@@ -3718,12 +3734,12 @@
     "context" : ". debilipalpis Lutz, 1913. San Andrés y «Providencia»: Providencia (n = 2); Meta: Villavicenc"
   }, {
     "docId" : "pensoft:zookeys.1276.183701",
-    "blockId" : "b334",
-    "start" : 46,
-    "end" : 58,
-    "text" : "O. minuscula",
-    "category" : "ABBREVIATED",
-    "context" : "1902: 485) as Opisthocosmia minuscula: “«O. minuscula» Dohrn. – Singapore (Xántus).”"
+    "blockId" : "b337",
+    "start" : 6,
+    "end" : 15,
+    "text" : "ZORAPTERA",
+    "category" : "UNINOMIAL",
+    "context" : "Order «ZORAPTERA» Silvestri, 1913"
   }, {
     "docId" : "pensoft:zookeys.1283.169111",
     "blockId" : "b509",
@@ -3750,12 +3766,12 @@
     "context" : " However, for the species identified as «Heterocypris» cf. salina, the abbreviation “cf.” and "
   }, {
     "docId" : "pensoft:zookeys.1223.138220",
-    "blockId" : "b101",
-    "start" : 87,
-    "end" : 108,
-    "text" : "Epipleura ferrugineus",
+    "blockId" : "b119",
+    "start" : 0,
+    "end" : 21,
+    "text" : "Sandracottus rotundus",
     "category" : "BINOMIAL",
-    "context" : "l and apical elytral markings (Fig. 1). «Epipleura ferrugineus» brown. Surface distinctly shagreened an"
+    "context" : "«Sandracottus rotundus» ab. reductus Zimmermann, 1926: 1 female"
   }, {
     "docId" : "pensoft:zookeys.1293.201884",
     "blockId" : "b62",
@@ -3782,12 +3798,12 @@
     "context" : "rojecting, with protrochantins exposed. «Scutellum» with visible part subtrapezoidal, poste"
   }, {
     "docId" : "pensoft:zookeys.1258.145290",
-    "blockId" : "b400",
+    "blockId" : "b399",
     "start" : 0,
-    "end" : 6,
-    "text" : "Bacula",
+    "end" : 7,
+    "text" : "Baculum",
     "category" : "UNINOMIAL",
-    "context" : "«Bacula» of the selected Myotis siligorensis spe"
+    "context" : "«Baculum». The penial bone was small and spoon-li"
   }, {
     "docId" : "pensoft:zookeys.1230.141900",
     "blockId" : "b258",
@@ -3805,21 +3821,13 @@
     "category" : "ABBREVIATED",
     "context" : "types of S. indica and one haplotype of «S. suezensis». Additionally, the three haplotypes fro"
   }, {
-    "docId" : "pensoft:zookeys.1218.134413",
-    "blockId" : "b45",
-    "start" : 218,
-    "end" : 228,
-    "text" : "Anthicidae",
-    "category" : "UNINOMIAL",
-    "context" : "thern Ukraine and is the author of some «Anthicidae» species from the region."
-  }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b891",
-    "start" : 412,
-    "end" : 424,
-    "text" : "Micheliopsis",
+    "blockId" : "b910",
+    "start" : 152,
+    "end" : 156,
+    "text" : "Sima",
     "category" : "UNINOMIAL",
-    "context" : "Michelia series Dichlamys of subsection «Micheliopsis» (Sima 2011: 204; 240). Also, Sima illus"
+    "context" : "ature Reserve, Xilong Shan, April 2004, «Sima» Y.K.2004040. holotype: YAF n.v."
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b33",
@@ -3901,6 +3909,14 @@
     "category" : "ABBREVIATED",
     "context" : "a a form of A. smaragdula and published «A. smaragdula f. macrophylla». Myriospora macrophylla differs from M."
   }, {
+    "docId" : "pensoft:mycokeys.101.114872",
+    "blockId" : "b179",
+    "start" : 42,
+    "end" : 48,
+    "text" : "Celtis",
+    "category" : "UNINOMIAL",
+    "context" : "e specific epithet “celtidis” refers to «Celtis», the plant genus, from which the type s"
+  }, {
     "docId" : "pensoft:bdj.13.e163127",
     "blockId" : "b55",
     "start" : 1338,
@@ -3918,7 +3934,7 @@
     "context" : "«Idiosoma» (Fig. 5H), 294 µm long (294–311 µm, mea"
   }, {
     "docId" : "pensoft:mycokeys.112.133472",
-    "blockId" : "b3128",
+    "blockId" : "b3137",
     "start" : 0,
     "end" : 13,
     "text" : "Beta vulgaris",
@@ -3934,12 +3950,12 @@
     "context" : "posterior-lateral margin of a tubercle. «Nasus obvious». Occiput postero-laterally with grey se"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
-    "blockId" : "b464",
-    "start" : 608,
-    "end" : 614,
-    "text" : "Raphia",
+    "blockId" : "b344",
+    "start" : 27,
+    "end" : 31,
+    "text" : "Baya",
     "category" : "UNINOMIAL",
-    "context" : "tivities of the research project «Genre «Raphia» R.Beauv. en République du Congo: taxino"
+    "context" : "Mabuku in Ngombe (Sangha); «Baya», plural Abaya, in Téké (Cuvette-Ouest);"
   }, {
     "docId" : "pensoft:mycokeys.119.143714",
     "blockId" : "b1312",
@@ -3958,12 +3974,12 @@
     "context" : "rain var. javanica, MW602121, MW602088; «Paraphlomis javanica var. pteropoda» D. Fang & K.J. Yan, MW602140, MW602110;"
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b75",
-    "start" : 144,
-    "end" : 153,
-    "text" : "Scutellum",
+    "blockId" : "b37",
+    "start" : 91,
+    "end" : 102,
+    "text" : "Forcipomyia",
     "category" : "UNINOMIAL",
-    "context" : "rodorsal view; C Thorax, dorsal view; D «Scutellum», lateral view; E Wing, dorsal view; F H"
+    "context" : "rcipomyia and the first of the subgenus «Forcipomyia» from the Department of Caquetá. However"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b36",
@@ -3981,6 +3997,14 @@
     "category" : "BINOMIAL",
     "context" : "oncentricus were used as outgroup taxa. «Maximum parsimony» bootstrap percentages, maximum likeliho"
   }, {
+    "docId" : "pensoft:mycokeys.104.117872",
+    "blockId" : "b829",
+    "start" : 338,
+    "end" : 346,
+    "text" : "Peridium",
+    "category" : "UNINOMIAL",
+    "context" : "ose, papillate, with a central ostiole. «Peridium» 15–25 µm thick, comprising several laye"
+  }, {
     "docId" : "pensoft:phytokeys.275.192014",
     "blockId" : "b39",
     "start" : 651,
@@ -3990,12 +4014,12 @@
     "context" : " Aphididae) on C. flava, Azerbaijan; H. «Neoheegeria» cf. gigantea (Thysanoptera, Phlaeothrip"
   }, {
     "docId" : "pensoft:zookeys.1251.145353",
-    "blockId" : "b27",
-    "start" : 84,
-    "end" : 105,
-    "text" : "Apophysis posterioris",
-    "category" : "BINOMIAL",
-    "context" : " hoof-shaped, covered with short setae. «Apophysis posterioris» longer than apophysis anterioris. Ostiu"
+    "blockId" : "b26",
+    "start" : 360,
+    "end" : 366,
+    "text" : "Saccus",
+    "category" : "UNINOMIAL",
+    "context" : "seshoe-shaped. Vinculum V- or U-shaped. «Saccus» broad and V or U-shaped. Aedeagus cylin"
   }, {
     "docId" : "pensoft:mycokeys.113.140932",
     "blockId" : "b836",
@@ -4031,11 +4055,11 @@
   }, {
     "docId" : "pensoft:phytokeys.263.163351",
     "blockId" : "b16",
-    "start" : 513,
-    "end" : 523,
+    "start" : 128,
+    "end" : 138,
     "text" : "Dryopteris",
     "category" : "UNINOMIAL",
-    "context" : " of Dryopteris with non-bullate scales («Dryopteris» subg. Dryopteris sensu Fraser-Jenkins)."
+    "context" : "e some key characters with specimens of «Dryopteris» sect. Splendentes from the Sino-Himalay"
   }, {
     "docId" : "pensoft:zookeys.1232.141693",
     "blockId" : "b218",
@@ -4054,12 +4078,12 @@
     "context" : "s Lutz, 1913. San Andrés y Providencia: «Providencia» (n = 2); Meta: Villavicencio (n = 2); C"
   }, {
     "docId" : "pensoft:zookeys.1276.183701",
-    "blockId" : "b337",
-    "start" : 6,
-    "end" : 15,
-    "text" : "ZORAPTERA",
-    "category" : "UNINOMIAL",
-    "context" : "Order «ZORAPTERA» Silvestri, 1913"
+    "blockId" : "b352",
+    "start" : 490,
+    "end" : 510,
+    "text" : "Euborellia annulipes",
+    "category" : "BINOMIAL",
+    "context" : "s not included in our records, namely, “«Euborellia annulipes»,” “Labia sp.,” “Chelisoches momo,” and "
   }, {
     "docId" : "pensoft:zookeys.1283.169111",
     "blockId" : "b620",
@@ -4086,12 +4110,12 @@
     "context" : " the sequences originally attributed to «Heterocypris» cf. salina belong to H. exodonta sp. no"
   }, {
     "docId" : "pensoft:zookeys.1223.138220",
-    "blockId" : "b119",
-    "start" : 0,
-    "end" : 21,
-    "text" : "Sandracottus rotundus",
-    "category" : "BINOMIAL",
-    "context" : "«Sandracottus rotundus» ab. reductus Zimmermann, 1926: 1 female"
+    "blockId" : "b138",
+    "start" : 1446,
+    "end" : 1451,
+    "text" : "Bario",
+    "category" : "UNINOMIAL",
+    "context" : " J.Horák leg.” (NMW); 4 exs., “Sarawak, «Bario» env., Pa Ukat, 24.VI. 2003, J. Šťastný "
   }, {
     "docId" : "pensoft:zookeys.1293.201884",
     "blockId" : "b67",
@@ -4100,30 +4124,6 @@
     "text" : "Hypostoma",
     "category" : "UNINOMIAL",
     "context" : "with very long setae and a sensory pit. «Hypostoma» heavily sclerotised, divided into two p"
-  }, {
-    "docId" : "pensoft:zookeys.1204.123909",
-    "blockId" : "b118",
-    "start" : 0,
-    "end" : 19,
-    "text" : "P. (S.) ussuriensis",
-    "category" : "BINOMIAL",
-    "context" : "«P. (S.) ussuriensis» Belokobylskij, 1988"
-  }, {
-    "docId" : "pensoft:zookeys.1258.145290",
-    "blockId" : "b405",
-    "start" : 0,
-    "end" : 7,
-    "text" : "Baculum",
-    "category" : "UNINOMIAL",
-    "context" : "«Baculum». The penial bone was very small, ~0.35 "
-  }, {
-    "docId" : "pensoft:zookeys.1230.141900",
-    "blockId" : "b287",
-    "start" : 38,
-    "end" : 44,
-    "text" : "Tanina",
-    "category" : "UNINOMIAL",
-    "context" : "Morocco. • 1 ♂; Rif, Jbel Kelti, Oued «Tanina»; 6 June 2021; L. Zouhair leg.; sweep ne"
   } ],
   "falseNegatives" : [ {
     "docId" : "pensoft:mycokeys.128.172807",
@@ -4159,12 +4159,12 @@
     "context" : "X. guttulata sp. nov. is clustered with «X. pruinosum.» The morphology and multi-gene phylogene"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
-    "blockId" : "b4",
-    "start" : 64,
-    "end" : 72,
-    "text" : "Copepoda",
+    "blockId" : "b6",
+    "start" : 271,
+    "end" : 284,
+    "text" : "Harpacticoida",
     "category" : "UNINOMIAL",
-    "context" : " copepod family Canuellidae Lang, 1944 («Copepoda», Canuelloida) are described from the We"
+    "context" : "tionships among the copepod families of «Harpacticoida», originally grouped these families into"
   }, {
     "docId" : "pensoft:zookeys.1195.115889",
     "blockId" : "b74",
@@ -4191,12 +4191,12 @@
     "context" : "cular markers has hampered the study of «D. mun»’s genetic diversity and population stru"
   }, {
     "docId" : "pensoft:zookeys.1254.168429",
-    "blockId" : "b10",
-    "start" : 185,
-    "end" : 194,
-    "text" : "Atrophini",
+    "blockId" : "b40",
+    "start" : 52,
+    "end" : 57,
+    "text" : "selva",
     "category" : "UNINOMIAL",
-    "context" : "w genus is placed in the banchine tribe «Atrophini»."
+    "context" : " name is derived from the Spanish word “«selva»”, meaning rainforest in South America. "
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b295",
@@ -4334,14 +4334,6 @@
     "category" : "TRINOMIAL",
     "context" : " to specimens previously referred to as «Heterocypris aff. salina» by Vences et al. (2024) and as Heterocy"
   }, {
-    "docId" : "pensoft:phytokeys.252.135155",
-    "blockId" : "b8",
-    "start" : 29,
-    "end" : 36,
-    "text" : "Lilieae",
-    "category" : "UNINOMIAL",
-    "context" : "Lilium, a genus in the tribe «Lilieae» of the family Liliaceae, comprises herb"
-  }, {
     "docId" : "pensoft:zookeys.1223.138220",
     "blockId" : "b67",
     "start" : 2,
@@ -4415,20 +4407,20 @@
     "context" : "rinted] // “Macrotomoderus sp.? n. aff. «monstrificabilis» [handwritten] A. Kovalev det. 20 [print"
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
-    "blockId" : "b4",
-    "start" : 711,
-    "end" : 736,
-    "text" : "Papuanatula (Fijifiliola)",
+    "blockId" : "b9",
+    "start" : 279,
+    "end" : 283,
+    "text" : "Isca",
     "category" : "UNINOMIAL",
-    "context" : "a-2 parameter). A key to all species of «Papuanatula (Fijifiliola)» subgen. nov. is provided. Amongst the n"
+    "context" : "mayfly genera Baetis, Pseudocloeon, and «Isca» (Leptophlebiidae). According to Flowers"
   }, {
     "docId" : "pensoft:bdj.13.e159810",
     "blockId" : "b25",
-    "start" : 35,
-    "end" : 48,
-    "text" : "Cypriniformes",
+    "start" : 114,
+    "end" : 126,
+    "text" : "Siluriformes",
     "category" : "UNINOMIAL",
-    "context" : "The taxonomic orders observed were «Cypriniformes» (9 species), Perciformes (2 species), S"
+    "context" : "(2 species), Salmoniformes (2 species), «Siluriformes» (2 species) and Osmeriformes (1 species"
   }, {
     "docId" : "pensoft:zookeys.1253.157027",
     "blockId" : "b53",
@@ -4679,12 +4671,12 @@
     "context" : " 1992), this new taxon belongs to sect. «Pterigenae». Section Pterigenae was initially class"
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
-    "blockId" : "b1",
-    "start" : 141,
-    "end" : 152,
-    "text" : "Oligochaeta",
+    "blockId" : "b4",
+    "start" : 1604,
+    "end" : 1612,
+    "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : "etaphire agrestis (Goto & Hatai, 1899) («Oligochaeta», Megascolecidae) in northeastern China"
+    "context" : " and illustrations of the male pores of «agrestis» indicates that this species should be a"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
     "blockId" : "b8",
@@ -4701,14 +4693,6 @@
     "text" : "Ceratophyllum",
     "category" : "UNINOMIAL",
     "context" : "«Ceratophyllum» demersum L."
-  }, {
-    "docId" : "pensoft:zookeys.1218.137275",
-    "blockId" : "b34",
-    "start" : 54,
-    "end" : 63,
-    "text" : "Lycosinae",
-    "category" : "UNINOMIAL",
-    "context" : "rilikauskas (2019) placed this genus in «Lycosinae» due to “the latero-median origin of the"
   }, {
     "docId" : "pensoft:bdj.12.e135719",
     "blockId" : "b1",
@@ -4741,6 +4725,14 @@
     "text" : "Nephrotoma",
     "category" : "UNINOMIAL",
     "context" : "Checklist of «Nephrotoma» crane flies from Northwest China"
+  }, {
+    "docId" : "pensoft:zookeys.1285.190753",
+    "blockId" : "b320",
+    "start" : 439,
+    "end" : 447,
+    "text" : "Fagaceae",
+    "category" : "UNINOMIAL",
+    "context" : "(石柱子), 2137 m, 31.53750°N, 109.69711°E, «Fagaceae» forest; 2024.VIII.11; Jiaheng Chen & Lu"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
     "blockId" : "b4",
@@ -4824,19 +4816,11 @@
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
     "blockId" : "b6",
-    "start" : 271,
-    "end" : 284,
+    "start" : 533,
+    "end" : 546,
     "text" : "Harpacticoida",
     "category" : "UNINOMIAL",
-    "context" : "tionships among the copepod families of «Harpacticoida», originally grouped these families into"
-  }, {
-    "docId" : "pensoft:zookeys.1254.168429",
-    "blockId" : "b40",
-    "start" : 52,
-    "end" : 57,
-    "text" : "selva",
-    "category" : "UNINOMIAL",
-    "context" : " name is derived from the Spanish word “«selva»”, meaning rainforest in South America. "
+    "context" : "et al. 2024). However, the monophyly of «Harpacticoida», as defined by Lang, was later challeng"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b302",
@@ -4871,12 +4855,12 @@
     "context" : "ikkimensis in northern Vietnam. Section «Splendentes» is shown to be geographically restricte"
   }, {
     "docId" : "pensoft:mycokeys.141.209886",
-    "blockId" : "b643",
-    "start" : 0,
-    "end" : 9,
-    "text" : "Macadamia",
-    "category" : "UNINOMIAL",
-    "context" : "«Macadamia» sp. (this study), Magnolia candolii (de"
+    "blockId" : "b709",
+    "start" : 534,
+    "end" : 548,
+    "text" : "Coffea arabica",
+    "category" : "BINOMIAL",
+    "context" : "lerodendrum multiflorum (Aptroot 1995), «Coffea arabica» var. catimor (Aptroot 1995), Coffea ara"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b128",
@@ -5039,20 +5023,12 @@
     "context" : " update to Telnov (2022) and covers all «Macrotomoderus» taxa from the zoogeographic area as def"
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
-    "blockId" : "b4",
-    "start" : 790,
-    "end" : 815,
-    "text" : "Papuanatula (Fijifiliola)",
+    "blockId" : "b9",
+    "start" : 332,
+    "end" : 338,
+    "text" : "Baetis",
     "category" : "UNINOMIAL",
-    "context" : "is provided. Amongst the new species of «Papuanatula (Fijifiliola)» subgen. nov., a case of parthenogenesis"
-  }, {
-    "docId" : "pensoft:bdj.13.e159810",
-    "blockId" : "b25",
-    "start" : 87,
-    "end" : 100,
-    "text" : "Salmoniformes",
-    "category" : "UNINOMIAL",
-    "context" : "s (9 species), Perciformes (2 species), «Salmoniformes» (2 species), Siluriformes (2 species) a"
+    "context" : "lebiidae). According to Flowers (1990), «Baetis» refers to species of the former group m"
   }, {
     "docId" : "pensoft:zookeys.1251.157981",
     "blockId" : "b37",
@@ -5079,12 +5055,12 @@
     "context" : "50BB-8A11-8FA4C5C39F82; Taxon: kingdom: «Fungi»; phylum: Ascomycota; class: Dothideomyc"
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b703",
-    "start" : 342,
-    "end" : 350,
-    "text" : "Magnolia",
+    "blockId" : "b891",
+    "start" : 277,
+    "end" : 285,
+    "text" : "Michelia",
     "category" : "UNINOMIAL",
-    "context" : "ised as separate species growing in the «Magnolia» Garden."
+    "context" : ", Michelia chongjiangensis is placed in «Michelia» series Metamichelia of subsection Miche"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b1",
@@ -5239,20 +5215,20 @@
     "context" : "on belongs to sect. Pterigenae. Section «Pterigenae» was initially classified into the subse"
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
-    "blockId" : "b4",
-    "start" : 1604,
-    "end" : 1612,
-    "text" : "agrestis",
+    "blockId" : "b10",
+    "start" : 1431,
+    "end" : 1443,
+    "text" : "tschiliensis",
     "category" : "UNINOMIAL",
-    "context" : " and illustrations of the male pores of «agrestis» indicates that this species should be a"
+    "context" : "e discussion. For instance, the species «tschiliensis» currently assigned to the genus Metaphi"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
     "blockId" : "b8",
-    "start" : 1000,
-    "end" : 1009,
-    "text" : "Laeliinae",
+    "start" : 1608,
+    "end" : 1615,
+    "text" : "Dracula",
     "category" : "UNINOMIAL",
-    "context" : "yrtopodium: Batista and Medeiros 2022), «Laeliinae» (Cattleya: Braem 1995; Castro Neto and "
+    "context" : "zal-Ix et al. 2018), Pleurothallidinae («Dracula»: Zambrano and Solano-Gómez 2011; Masdev"
   }, {
     "docId" : "pensoft:bdj.14.e190669",
     "blockId" : "b492",
@@ -5262,21 +5238,13 @@
     "category" : "TRINOMIAL",
     "context" : "«Populus × canadensis» Moench"
   }, {
-    "docId" : "pensoft:zookeys.1218.137275",
-    "blockId" : "b34",
-    "start" : 208,
-    "end" : 217,
-    "text" : "Lycosinae",
-    "category" : "UNINOMIAL",
-    "context" : " placement appears to be incorrect. All «Lycosinae» have palea (lacking in Halocosa), the m"
-  }, {
     "docId" : "pensoft:bdj.12.e135719",
     "blockId" : "b20",
-    "start" : 312,
-    "end" : 326,
-    "text" : "Trombidiformes",
+    "start" : 391,
+    "end" : 399,
+    "text" : "angustus",
     "category" : "UNINOMIAL",
-    "context" : "m: Arthropoda; class: Arachnida; order: «Trombidiformes»; family: Halacaridae; genus: Anomalohal"
+    "context" : "nus: Anomalohalacarus; specificEpithet: «angustus»; scientificNameAuthorship: Shin, Chang "
   }, {
     "docId" : "pensoft:mycokeys.112.133472",
     "blockId" : "b8",
@@ -5285,6 +5253,14 @@
     "text" : "F. venfricosum",
     "category" : "ABBREVIATED",
     "context" : " decemcellulare causes basal rot, while «F. venfricosum» is responsible for brown spot disease; "
+  }, {
+    "docId" : "pensoft:zookeys.1285.190753",
+    "blockId" : "b341",
+    "start" : 159,
+    "end" : 167,
+    "text" : "Fagaceae",
+    "category" : "UNINOMIAL",
+    "context" : "ng was collected on wooden trestle in a «Fagaceae» forest. The body surface of the specime"
   }, {
     "docId" : "pensoft:phytokeys.271.174506",
     "blockId" : "b11",
@@ -5351,28 +5327,20 @@
     "context" : "H. corrugata, deposited in the CANB, MA-«Fungi», O, and PDD herbaria, as well as the le"
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b39",
-    "start" : 1382,
-    "end" : 1390,
-    "text" : "Reptilia",
+    "blockId" : "b155",
+    "start" : 0,
+    "end" : 10,
+    "text" : "Plecoptera",
     "category" : "UNINOMIAL",
-    "context" : ". flava, Azerbaijan; P. Testudo graeca («Reptilia», Testudinidae) near C. flava, Azerbaija"
+    "context" : "«Plecoptera»"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
     "blockId" : "b6",
-    "start" : 533,
-    "end" : 546,
+    "start" : 1076,
+    "end" : 1089,
     "text" : "Harpacticoida",
     "category" : "UNINOMIAL",
-    "context" : "et al. 2024). However, the monophyly of «Harpacticoida», as defined by Lang, was later challeng"
-  }, {
-    "docId" : "pensoft:zookeys.1254.168429",
-    "blockId" : "b44",
-    "start" : 372,
-    "end" : 381,
-    "text" : "Atrophini",
-    "category" : "UNINOMIAL",
-    "context" : " may further be classified in the tribe «Atrophini» by the following set of characters: 1) "
+    "context" : "04a) ultimately removed Polyarthra from «Harpacticoida»."
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b319",
@@ -5407,12 +5375,12 @@
     "context" : "nterspecific relationships within sect. «Splendentes» is highlighted and briefly discussed. T"
   }, {
     "docId" : "pensoft:mycokeys.141.209886",
-    "blockId" : "b709",
-    "start" : 534,
-    "end" : 548,
+    "blockId" : "b720",
+    "start" : 42,
+    "end" : 56,
     "text" : "Coffea arabica",
     "category" : "BINOMIAL",
-    "context" : "lerodendrum multiflorum (Aptroot 1995), «Coffea arabica» var. catimor (Aptroot 1995), Coffea ara"
+    "context" : "romolaena odorata (Mapook et al. 2020), «Coffea arabica» var. catimor (Lu et al. 2022), Hevea br"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b130",
@@ -5552,19 +5520,11 @@
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b9",
-    "start" : 279,
-    "end" : 283,
-    "text" : "Isca",
+    "start" : 494,
+    "end" : 506,
+    "text" : "Pseudocloeon",
     "category" : "UNINOMIAL",
-    "context" : "mayfly genera Baetis, Pseudocloeon, and «Isca» (Leptophlebiidae). According to Flowers"
-  }, {
-    "docId" : "pensoft:bdj.13.e159810",
-    "blockId" : "b25",
-    "start" : 114,
-    "end" : 126,
-    "text" : "Siluriformes",
-    "category" : "UNINOMIAL",
-    "context" : "(2 species), Salmoniformes (2 species), «Siluriformes» (2 species) and Osmeriformes (1 species"
+    "context" : "ame Labiobaetis Novikova & Kluge, 1987; «Pseudocloeon» refers to New Genus “A”, which is descr"
   }, {
     "docId" : "pensoft:zookeys.1202.118964",
     "blockId" : "b12",
@@ -5584,11 +5544,11 @@
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
     "blockId" : "b891",
-    "start" : 277,
-    "end" : 285,
+    "start" : 372,
+    "end" : 380,
     "text" : "Michelia",
     "category" : "UNINOMIAL",
-    "context" : ", Michelia chongjiangensis is placed in «Michelia» series Metamichelia of subsection Miche"
+    "context" : "ereas Michelia leveilleana is placed in «Michelia» series Dichlamys of subsection Michelio"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b33",
@@ -5599,12 +5559,12 @@
     "context" : "«Populus × canadensis»"
   }, {
     "docId" : "pensoft:zookeys.1226.136987",
-    "blockId" : "b96",
+    "blockId" : "b195",
     "start" : 0,
-    "end" : 12,
-    "text" : "Platypodinae",
+    "end" : 7,
+    "text" : "Tilinae",
     "category" : "UNINOMIAL",
-    "context" : "«Platypodinae»"
+    "context" : "«Tilinae»"
   }, {
     "docId" : "pensoft:zookeys.1287.187795",
     "blockId" : "b1019",
@@ -5720,32 +5680,24 @@
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
     "blockId" : "b10",
-    "start" : 1431,
-    "end" : 1443,
+    "start" : 1654,
+    "end" : 1666,
     "text" : "tschiliensis",
     "category" : "UNINOMIAL",
-    "context" : "e discussion. For instance, the species «tschiliensis» currently assigned to the genus Metaphi"
+    "context" : "018) further confirmed and stated that “«tschiliensis» possesses copulatory pouches (Chen et a"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
-    "blockId" : "b8",
-    "start" : 1479,
-    "end" : 1489,
-    "text" : "Oncidiinae",
+    "blockId" : "b10",
+    "start" : 517,
+    "end" : 530,
+    "text" : "Chondroscaphe",
     "category" : "UNINOMIAL",
-    "context" : "4; Tetramicra: Soto Calvo et al. 2019), «Oncidiinae» (Cohniella: Cetzal-Ix et al. 2013; Iono"
-  }, {
-    "docId" : "pensoft:zookeys.1218.137275",
-    "blockId" : "b34",
-    "start" : 586,
-    "end" : 595,
-    "text" : "Lycosinae",
-    "category" : "UNINOMIAL",
-    "context" : "times longer than high in comparison to «Lycosinae» (c. 2.4 longer than wide). To the best "
+    "context" : "ana (Schltr.) Dressler and a species of «Chondroscaphe» (Dressler) Senghas & G. Gerlach, which "
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b20",
-    "start" : 391,
-    "end" : 399,
+    "blockId" : "b21",
+    "start" : 378,
+    "end" : 386,
     "text" : "angustus",
     "category" : "UNINOMIAL",
     "context" : "nus: Anomalohalacarus; specificEpithet: «angustus»; scientificNameAuthorship: Shin, Chang "
@@ -5792,11 +5744,11 @@
   }, {
     "docId" : "pensoft:bdj.14.e186552",
     "blockId" : "b9",
-    "start" : 74,
-    "end" : 87,
-    "text" : "Forcipomyiini",
-    "category" : "UNINOMIAL",
-    "context" : "ptera, Ceratopogonidae, Forcipomyiinae, «Forcipomyiini») has approximately 38 subgenera and apr"
+    "start" : 429,
+    "end" : 449,
+    "text" : "subgenus Forcipomyia",
+    "category" : "BINOMIAL",
+    "context" : "ing midges of the genus Forcipomyia and «subgenus Forcipomyia» Meigen, 1818 are included in de Meillon"
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
     "blockId" : "b239",
@@ -5823,20 +5775,20 @@
     "context" : "r analyses do not place them within the «Hyphodermella» core."
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b155",
+    "blockId" : "b183",
     "start" : 0,
-    "end" : 10,
-    "text" : "Plecoptera",
+    "end" : 11,
+    "text" : "Spirobolida",
     "category" : "UNINOMIAL",
-    "context" : "«Plecoptera»"
+    "context" : "«Spirobolida»"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
-    "blockId" : "b6",
-    "start" : 1076,
-    "end" : 1089,
+    "blockId" : "b7",
+    "start" : 191,
+    "end" : 204,
     "text" : "Harpacticoida",
     "category" : "UNINOMIAL",
-    "context" : "04a) ultimately removed Polyarthra from «Harpacticoida»."
+    "context" : "elloida, confirming its separation from «Harpacticoida» sensu stricto (Oligoarthra). Although t"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b355",
@@ -5869,14 +5821,6 @@
     "text" : "Nothoperanema",
     "category" : "UNINOMIAL",
     "context" : " Blume, Dryopsis Holttum & P.J.Edwards, «Nothoperanema» (Tagawa) Ching, Peranema D.Don, and Ste"
-  }, {
-    "docId" : "pensoft:mycokeys.141.209886",
-    "blockId" : "b720",
-    "start" : 42,
-    "end" : 56,
-    "text" : "Coffea arabica",
-    "category" : "BINOMIAL",
-    "context" : "romolaena odorata (Mapook et al. 2020), «Coffea arabica» var. catimor (Lu et al. 2022), Hevea br"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b130",
@@ -6000,19 +5944,11 @@
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b9",
-    "start" : 332,
-    "end" : 338,
-    "text" : "Baetis",
+    "start" : 568,
+    "end" : 593,
+    "text" : "Papuanatula (Fijifiliola)",
     "category" : "UNINOMIAL",
-    "context" : "lebiidae). According to Flowers (1990), «Baetis» refers to species of the former group m"
-  }, {
-    "docId" : "pensoft:bdj.13.e159810",
-    "blockId" : "b25",
-    "start" : 143,
-    "end" : 155,
-    "text" : "Osmeriformes",
-    "category" : "UNINOMIAL",
-    "context" : " species), Siluriformes (2 species) and «Osmeriformes» (1 species) (Fig. 2). At the family lev"
+    "context" : "A”, which is described in this study as «Papuanatula (Fijifiliola)» subgen. nov.; and Isca, which was based"
   }, {
     "docId" : "pensoft:zookeys.1202.118964",
     "blockId" : "b12",
@@ -6023,12 +5959,12 @@
     "context" : "ast Anhui and South Jiangsu (Yen 1948). «Satsuma» (?) latilabris (Möllendorff, 1874) is d"
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b891",
-    "start" : 372,
-    "end" : 380,
-    "text" : "Michelia",
-    "category" : "UNINOMIAL",
-    "context" : "ereas Michelia leveilleana is placed in «Michelia» series Dichlamys of subsection Michelio"
+    "blockId" : "b2127",
+    "start" : 160,
+    "end" : 179,
+    "text" : "Manglietia conifera",
+    "category" : "BINOMIAL",
+    "context" : ")1 and Tiêṕ (1980: 557)2, with those of «Manglietia conifera» cited from Dandy (1930: 205), supplemen"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b123",
@@ -6039,12 +5975,12 @@
     "context" : "«Populus × canadensis»"
   }, {
     "docId" : "pensoft:zookeys.1226.136987",
-    "blockId" : "b195",
-    "start" : 0,
-    "end" : 7,
-    "text" : "Tilinae",
+    "blockId" : "b231",
+    "start" : 135,
+    "end" : 138,
+    "text" : "Ips",
     "category" : "UNINOMIAL",
-    "context" : "«Tilinae»"
+    "context" : "ound in the subfamily Scolytinae (60%). «Ips», Temnoscheila, and Xyleborus displayed "
   }, {
     "docId" : "pensoft:zookeys.1228.129419",
     "blockId" : "b8",
@@ -6151,36 +6087,28 @@
     "context" : "d into the subsect. Pterigenae of sect. «Luculentae». Maas Geesteranus later discovered the "
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
-    "blockId" : "b10",
-    "start" : 1654,
-    "end" : 1666,
-    "text" : "tschiliensis",
+    "blockId" : "b827",
+    "start" : 41,
+    "end" : 49,
+    "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : "018) further confirmed and stated that “«tschiliensis» possesses copulatory pouches (Chen et a"
+    "context" : "he generic re-assignment of the species «agrestis» to Metaphire"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
-    "blockId" : "b8",
-    "start" : 1608,
-    "end" : 1615,
-    "text" : "Dracula",
+    "blockId" : "b10",
+    "start" : 1032,
+    "end" : 1045,
+    "text" : "Chondroscaphe",
     "category" : "UNINOMIAL",
-    "context" : "zal-Ix et al. 2018), Pleurothallidinae («Dracula»: Zambrano and Solano-Gómez 2011; Masdev"
-  }, {
-    "docId" : "pensoft:zookeys.1218.137275",
-    "blockId" : "b34",
-    "start" : 754,
-    "end" : 763,
-    "text" : "Evippinae",
-    "category" : "UNINOMIAL",
-    "context" : " carapace, fit well with those known in «Evippinae». Therefore, we consider Halocosa in Evi"
+    "context" : "ara (Royal Horticultural Society 2017). «Chondroscaphe» has been artificially crossed with Pesc"
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b21",
-    "start" : 299,
-    "end" : 313,
-    "text" : "Trombidiformes",
+    "blockId" : "b22",
+    "start" : 380,
+    "end" : 388,
+    "text" : "angustus",
     "category" : "UNINOMIAL",
-    "context" : "m: Arthropoda; class: Arachnida; order: «Trombidiformes»; family: Halacaridae; genus: Anomalohal"
+    "context" : "nus: Anomalohalacarus; specificEpithet: «angustus»; scientificNameAuthorship: Shin, Chang "
   }, {
     "docId" : "pensoft:mycokeys.112.133472",
     "blockId" : "b9",
@@ -6223,12 +6151,12 @@
     "context" : "(Fig. 1: PP = 0.87, BS = 67%). Both the «P. anisochila»-P. yingdeensis clade and the P. setical"
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b9",
-    "start" : 429,
-    "end" : 449,
-    "text" : "subgenus Forcipomyia",
-    "category" : "BINOMIAL",
-    "context" : "ing midges of the genus Forcipomyia and «subgenus Forcipomyia» Meigen, 1818 are included in de Meillon"
+    "blockId" : "b10",
+    "start" : 225,
+    "end" : 230,
+    "text" : "cacao",
+    "category" : "UNINOMIAL",
+    "context" : "012). However, interactions amongst the «cacao» tree - pollinator Forcipomyia spp. are "
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
     "blockId" : "b247",
@@ -6255,20 +6183,20 @@
     "context" : "MA-«Fungi» 5527, 817Tell."
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b176",
+    "blockId" : "b228",
     "start" : 0,
-    "end" : 14,
-    "text" : "Sarcoptiformes",
+    "end" : 4,
+    "text" : "Aves",
     "category" : "UNINOMIAL",
-    "context" : "«Sarcoptiformes»"
+    "context" : "«Aves»"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
     "blockId" : "b7",
-    "start" : 191,
-    "end" : 204,
+    "start" : 775,
+    "end" : 788,
     "text" : "Harpacticoida",
     "category" : "UNINOMIAL",
-    "context" : "elloida, confirming its separation from «Harpacticoida» sensu stricto (Oligoarthra). Although t"
+    "context" : "uelloida as a valid order distinct from «Harpacticoida» (Bernot et al. 2025). In light of these"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b405",
@@ -6301,14 +6229,6 @@
     "text" : "Splendentes",
     "category" : "UNINOMIAL",
     "context" : "a few eastern species, constitute sect. «Splendentes» Fraser-Jenkins under Dryopteris subg. D"
-  }, {
-    "docId" : "pensoft:mycokeys.141.209886",
-    "blockId" : "b730",
-    "start" : 0,
-    "end" : 9,
-    "text" : "Macadamia",
-    "category" : "UNINOMIAL",
-    "context" : "«Macadamia» sp. (this study), Tamarindus sp. (Boonm"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b131",
@@ -6424,19 +6344,19 @@
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b9",
-    "start" : 494,
-    "end" : 506,
-    "text" : "Pseudocloeon",
+    "start" : 612,
+    "end" : 616,
+    "text" : "Isca",
     "category" : "UNINOMIAL",
-    "context" : "ame Labiobaetis Novikova & Kluge, 1987; «Pseudocloeon» refers to New Genus “A”, which is descr"
+    "context" : "anatula (Fijifiliola) subgen. nov.; and «Isca», which was based on adults only, refers"
   }, {
     "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b2127",
-    "start" : 160,
-    "end" : 179,
-    "text" : "Manglietia conifera",
-    "category" : "BINOMIAL",
-    "context" : ")1 and Tiêṕ (1980: 557)2, with those of «Manglietia conifera» cited from Dandy (1930: 205), supplemen"
+    "blockId" : "b2196",
+    "start" : 72,
+    "end" : 80,
+    "text" : "Magnolia",
+    "category" : "UNINOMIAL",
+    "context" : "s of Manglietia conifera growing in the «Magnolia» Garden at South China Botanical Garden "
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b213",
@@ -6447,12 +6367,12 @@
     "context" : "«Populus × canadensis»"
   }, {
     "docId" : "pensoft:zookeys.1226.136987",
-    "blockId" : "b231",
-    "start" : 135,
-    "end" : 138,
+    "blockId" : "b239",
+    "start" : 408,
+    "end" : 411,
     "text" : "Ips",
     "category" : "UNINOMIAL",
-    "context" : "ound in the subfamily Scolytinae (60%). «Ips», Temnoscheila, and Xyleborus displayed "
+    "context" : "all were identified to the genus level. «Ips», Temnoscheila, Xyleborus, Hypothenemus,"
   }, {
     "docId" : "pensoft:zookeys.1228.129419",
     "blockId" : "b8",
@@ -6551,31 +6471,23 @@
     "context" : "overed the only species of the subsect. «Pterigenae», M. pterigena, lacks pleurocystidia, wh"
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
-    "blockId" : "b827",
-    "start" : 41,
-    "end" : 49,
+    "blockId" : "b830",
+    "start" : 34,
+    "end" : 42,
     "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : "he generic re-assignment of the species «agrestis» to Metaphire"
+    "context" : "As with the generic assignment of «agrestis» to Amynthas, we find those previous tax"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
-    "blockId" : "b9",
-    "start" : 94,
-    "end" : 104,
-    "text" : "Oncidiinae",
+    "blockId" : "b10",
+    "start" : 1245,
+    "end" : 1257,
+    "text" : "Cochloscaphe",
     "category" : "UNINOMIAL",
-    "context" : "elonging to different genera. Among the «Oncidiinae», natural hybrids between Comparettia an"
-  }, {
-    "docId" : "pensoft:zookeys.1218.137275",
-    "blockId" : "b34",
-    "start" : 800,
-    "end" : 809,
-    "text" : "Evippinae",
-    "category" : "UNINOMIAL",
-    "context" : "nae. Therefore, we consider Halocosa in «Evippinae»."
+    "context" : "ted as ×Bolleoscaphe), Cochleanthes (= ×«Cochloscaphe»), Warscewiczella Rchb.f. (= ×Warczewsca"
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b21",
+    "blockId" : "b23",
     "start" : 378,
     "end" : 386,
     "text" : "angustus",
@@ -6624,11 +6536,11 @@
   }, {
     "docId" : "pensoft:bdj.14.e186552",
     "blockId" : "b10",
-    "start" : 225,
-    "end" : 230,
+    "start" : 433,
+    "end" : 438,
     "text" : "cacao",
     "category" : "UNINOMIAL",
-    "context" : "012). However, interactions amongst the «cacao» tree - pollinator Forcipomyia spp. are "
+    "context" : "nold et al. 2019). Pollination rates in «cacao» are often low and yields are poor in ma"
   }, {
     "docId" : "pensoft:zookeys.1244.148112",
     "blockId" : "b262",
@@ -6655,20 +6567,20 @@
     "context" : "MA-«Fungi» 5529, 759Tell."
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b183",
+    "blockId" : "b244",
     "start" : 0,
-    "end" : 11,
-    "text" : "Spirobolida",
+    "end" : 8,
+    "text" : "Reptilia",
     "category" : "UNINOMIAL",
-    "context" : "«Spirobolida»"
+    "context" : "«Reptilia»"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
-    "blockId" : "b7",
-    "start" : 775,
-    "end" : 788,
-    "text" : "Harpacticoida",
-    "category" : "UNINOMIAL",
-    "context" : "uelloida as a valid order distinct from «Harpacticoida» (Bernot et al. 2025). In light of these"
+    "blockId" : "b323",
+    "start" : 898,
+    "end" : 915,
+    "text" : "S. longipes sensu",
+    "category" : "ABBREVIATED",
+    "context" : "ipes (Thompson I. C. & Scott A., 1903), «S. longipes sensu» Por (1964), S. dissimilis (Fiers, 1982)"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b496",
@@ -6701,14 +6613,6 @@
     "text" : "Dryopteris subg. Dryopteris",
     "category" : "TRINOMIAL",
     "context" : " sect. Splendentes Fraser-Jenkins under «Dryopteris subg. Dryopteris» (Fraser-Jenkins 1986, 1989; Fraser-Jenk"
-  }, {
-    "docId" : "pensoft:mycokeys.141.209886",
-    "blockId" : "b753",
-    "start" : 0,
-    "end" : 9,
-    "text" : "Macadamia",
-    "category" : "UNINOMIAL",
-    "context" : "«Macadamia» sp. (this study), Tamarind sp. (Jayasir"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b132",
@@ -6783,12 +6687,12 @@
     "context" : "ny records of Sandracottus fasciatus [= «hunteri»] east of the Wallace’s line. Therefore,"
   }, {
     "docId" : "pensoft:zookeys.1204.123909",
-    "blockId" : "b79",
+    "blockId" : "b118",
     "start" : 0,
-    "end" : 15,
-    "text" : "P. (Sc.) rubrus",
+    "end" : 2,
+    "text" : "P.",
     "category" : "ABBREVIATED",
-    "context" : "«P. (Sc.) rubrus» Whitfield, 1988"
+    "context" : "«P.» (S.) ussuriensis Belokobylskij, 1988"
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
     "blockId" : "b298",
@@ -6824,19 +6728,11 @@
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b9",
-    "start" : 568,
-    "end" : 593,
+    "start" : 1538,
+    "end" : 1563,
     "text" : "Papuanatula (Fijifiliola)",
     "category" : "UNINOMIAL",
-    "context" : "A”, which is described in this study as «Papuanatula (Fijifiliola)» subgen. nov.; and Isca, which was based"
-  }, {
-    "docId" : "pensoft:phytokeys.277.195893",
-    "blockId" : "b2196",
-    "start" : 72,
-    "end" : 80,
-    "text" : "Magnolia",
-    "category" : "UNINOMIAL",
-    "context" : "s of Manglietia conifera growing in the «Magnolia» Garden at South China Botanical Garden "
+    "context" : "cies; New Genus “A” described herein as «Papuanatula (Fijifiliola)» subgen. nov. with eight species; and Ne"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b222",
@@ -6845,14 +6741,6 @@
     "text" : "Populus × sibirica",
     "category" : "TRINOMIAL",
     "context" : "«Populus × sibirica»"
-  }, {
-    "docId" : "pensoft:zookeys.1226.136987",
-    "blockId" : "b239",
-    "start" : 408,
-    "end" : 411,
-    "text" : "Ips",
-    "category" : "UNINOMIAL",
-    "context" : "all were identified to the genus level. «Ips», Temnoscheila, Xyleborus, Hypothenemus,"
   }, {
     "docId" : "pensoft:zookeys.1228.129419",
     "blockId" : "b8",
@@ -6944,27 +6832,27 @@
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
     "blockId" : "b830",
-    "start" : 34,
-    "end" : 42,
+    "start" : 973,
+    "end" : 981,
     "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : "As with the generic assignment of «agrestis» to Amynthas, we find those previous tax"
+    "context" : "most certainly not superficial and that «agrestis» does not belong in any genus defined as"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
     "blockId" : "b10",
-    "start" : 517,
-    "end" : 530,
-    "text" : "Chondroscaphe",
+    "start" : 1329,
+    "end" : 1339,
+    "text" : "Zygoscaphe",
     "category" : "UNINOMIAL",
-    "context" : "ana (Schltr.) Dressler and a species of «Chondroscaphe» (Dressler) Senghas & G. Gerlach, which "
+    "context" : "rczewscaphe), and Zygopetalum Hook. (= ×«Zygoscaphe») (Royal Horticultural Society 2017)."
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b22",
-    "start" : 301,
-    "end" : 315,
-    "text" : "Trombidiformes",
+    "blockId" : "b24",
+    "start" : 378,
+    "end" : 386,
+    "text" : "angustus",
     "category" : "UNINOMIAL",
-    "context" : "m: Arthropoda; class: Arachnida; order: «Trombidiformes»; family: Halacaridae; genus: Anomalohal"
+    "context" : "nus: Anomalohalacarus; specificEpithet: «angustus»; scientificNameAuthorship: Shin, Chang "
   }, {
     "docId" : "pensoft:mycokeys.112.133472",
     "blockId" : "b92",
@@ -7007,12 +6895,12 @@
     "context" : "anisochila-P. yingdeensis clade and the «P. seticalyx»-P. longicalyx clade were distinct linea"
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b10",
-    "start" : 433,
-    "end" : 438,
-    "text" : "cacao",
-    "category" : "UNINOMIAL",
-    "context" : "nold et al. 2019). Pollination rates in «cacao» are often low and yields are poor in ma"
+    "blockId" : "b11",
+    "start" : 200,
+    "end" : 220,
+    "text" : "subgenus Forcipomyia",
+    "category" : "BINOMIAL",
+    "context" : "Wolff 2016). Amongst those species, the «subgenus Forcipomyia» is represented by the species Forcipomy"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b27",
@@ -7031,20 +6919,20 @@
     "context" : "MA-«Fungi» 7653, 4638Tell."
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b197",
+    "blockId" : "b252",
     "start" : 0,
-    "end" : 14,
-    "text" : "Trombidiformes",
+    "end" : 10,
+    "text" : "Testudines",
     "category" : "UNINOMIAL",
-    "context" : "«Trombidiformes»"
+    "context" : "«Testudines»"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
     "blockId" : "b323",
-    "start" : 898,
-    "end" : 915,
+    "start" : 1524,
+    "end" : 1541,
     "text" : "S. longipes sensu",
     "category" : "ABBREVIATED",
-    "context" : "ipes (Thompson I. C. & Scott A., 1903), «S. longipes sensu» Por (1964), S. dissimilis (Fiers, 1982)"
+    "context" : "Song, Kangtia, Khim & Chullasorn, 2018, «S. longipes sensu» Wells (1967), and S. longipes sensu Wel"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
     "blockId" : "b558",
@@ -7077,14 +6965,6 @@
     "text" : "Splendentes",
     "category" : "UNINOMIAL",
     "context" : "is unknown species and members of sect. «Splendentes». The results are reported here."
-  }, {
-    "docId" : "pensoft:mycokeys.141.209886",
-    "blockId" : "b783",
-    "start" : 0,
-    "end" : 9,
-    "text" : "Macadamia",
-    "category" : "UNINOMIAL",
-    "context" : "«Macadamia» sp. (this study), on dead branches of a"
   }, {
     "docId" : "pensoft:zookeys.1293.199475",
     "blockId" : "b249",
@@ -7159,12 +7039,12 @@
     "context" : "identified S. festivus and S. mixtus [= «hunteri»] (S. Zhao, in litt. 2020). The single h"
   }, {
     "docId" : "pensoft:zookeys.1204.123909",
-    "blockId" : "b100",
-    "start" : 0,
-    "end" : 15,
-    "text" : "P. (Sc.) nigrus",
+    "blockId" : "b118",
+    "start" : 4,
+    "end" : 6,
+    "text" : "S.",
     "category" : "ABBREVIATED",
-    "context" : "«P. (Sc.) nigrus» Whitfield, 1988"
+    "context" : "P. («S.») ussuriensis Belokobylskij, 1988"
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
     "blockId" : "b305",
@@ -7200,11 +7080,11 @@
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b9",
-    "start" : 612,
-    "end" : 616,
-    "text" : "Isca",
+    "start" : 2121,
+    "end" : 2127,
+    "text" : "Cloeon",
     "category" : "UNINOMIAL",
-    "context" : "anatula (Fijifiliola) subgen. nov.; and «Isca», which was based on adults only, refers"
+    "context" : "anatula, but it remains unclear to what «Cloeon» refers. Neither McLean (1974) nor Flowe"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b285",
@@ -7303,23 +7183,23 @@
     "context" : "vated it to section rank (Robich 2016). «Mycena sect. Pterigenae» (Maas G.) Maas G. is characterised by a"
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
-    "blockId" : "b830",
-    "start" : 973,
-    "end" : 981,
+    "blockId" : "b831",
+    "start" : 35,
+    "end" : 43,
     "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : "most certainly not superficial and that «agrestis» does not belong in any genus defined as"
+    "context" : "Furthermore, the classification of «agrestis» to genus Amynthas by Blakemore (2007a, "
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
-    "blockId" : "b10",
-    "start" : 1032,
-    "end" : 1045,
-    "text" : "Chondroscaphe",
-    "category" : "UNINOMIAL",
-    "context" : "ara (Royal Horticultural Society 2017). «Chondroscaphe» has been artificially crossed with Pesc"
+    "blockId" : "b33",
+    "start" : 1,
+    "end" : 22,
+    "text" : "Benzoscaphe stelleri.",
+    "category" : "BINOMIAL",
+    "context" : "×«Benzoscaphe stelleri.» A. Habit B. Flower C. Dissected periant"
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b22",
+    "blockId" : "b25",
     "start" : 380,
     "end" : 388,
     "text" : "angustus",
@@ -7367,12 +7247,12 @@
     "context" : " yingdeensis clade and the P. seticalyx-«P. longicalyx» clade were distinct lineages within Par"
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b11",
-    "start" : 200,
-    "end" : 220,
+    "blockId" : "b12",
+    "start" : 231,
+    "end" : 251,
     "text" : "subgenus Forcipomyia",
     "category" : "BINOMIAL",
-    "context" : "Wolff 2016). Amongst those species, the «subgenus Forcipomyia» is represented by the species Forcipomy"
+    "context" : "ork constitutes the first record of the «subgenus Forcipomyia» from the Department of Caquetá in Colom"
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b29",
@@ -7391,28 +7271,28 @@
     "context" : "MA-«Fungi» 11076, 3349MD"
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b228",
+    "blockId" : "b319",
     "start" : 0,
-    "end" : 4,
-    "text" : "Aves",
+    "end" : 6,
+    "text" : "Thrips",
     "category" : "UNINOMIAL",
-    "context" : "«Aves»"
+    "context" : "«Thrips» were recorded in relatively large numbe"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
     "blockId" : "b323",
-    "start" : 1524,
-    "end" : 1541,
+    "start" : 1560,
+    "end" : 1577,
     "text" : "S. longipes sensu",
     "category" : "ABBREVIATED",
-    "context" : "Song, Kangtia, Khim & Chullasorn, 2018, «S. longipes sensu» Wells (1967), and S. longipes sensu Wel"
+    "context" : "18, S. longipes sensu Wells (1967), and «S. longipes sensu» Wells & Rao (1987). The second assembla"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
-    "blockId" : "b567",
+    "blockId" : "b994",
     "start" : 0,
-    "end" : 16,
-    "text" : "PSEUDOMYRMECINAE",
-    "category" : "UNINOMIAL",
-    "context" : "«PSEUDOMYRMECINAE»"
+    "end" : 22,
+    "text" : "Dorylus kohli indocili",
+    "category" : "TRINOMIAL",
+    "context" : "«Dorylus kohli indocili» s Santschi, 1933"
   }, {
     "docId" : "pensoft:zookeys.1218.126535",
     "blockId" : "b32",
@@ -7512,11 +7392,11 @@
   }, {
     "docId" : "pensoft:zookeys.1204.123909",
     "blockId" : "b118",
-    "start" : 0,
-    "end" : 2,
-    "text" : "P.",
-    "category" : "ABBREVIATED",
-    "context" : "«P.» (S.) ussuriensis Belokobylskij, 1988"
+    "start" : 8,
+    "end" : 19,
+    "text" : "ussuriensis",
+    "category" : "UNINOMIAL",
+    "context" : "P. (S.) «ussuriensis» Belokobylskij, 1988"
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
     "blockId" : "b307",
@@ -7552,11 +7432,11 @@
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
     "blockId" : "b9",
-    "start" : 1538,
-    "end" : 1563,
-    "text" : "Papuanatula (Fijifiliola)",
+    "start" : 2258,
+    "end" : 2264,
+    "text" : "Cloeon",
     "category" : "UNINOMIAL",
-    "context" : "cies; New Genus “A” described herein as «Papuanatula (Fijifiliola)» subgen. nov. with eight species; and Ne"
+    "context" : "t this does not exclude their presence. «Cloeon» has a worldwide distribution, some spec"
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b303",
@@ -7640,27 +7520,27 @@
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
     "blockId" : "b831",
-    "start" : 35,
-    "end" : 43,
+    "start" : 578,
+    "end" : 586,
     "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : "Furthermore, the classification of «agrestis» to genus Amynthas by Blakemore (2007a, "
+    "context" : " species. In addition, the placement of «agrestis» to Amynthas by Ito et al. (2011) was in"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
-    "blockId" : "b10",
-    "start" : 1245,
-    "end" : 1257,
-    "text" : "Cochloscaphe",
-    "category" : "UNINOMIAL",
-    "context" : "ted as ×Bolleoscaphe), Cochleanthes (= ×«Cochloscaphe»), Warscewiczella Rchb.f. (= ×Warczewsca"
+    "blockId" : "b34",
+    "start" : 38,
+    "end" : 59,
+    "text" : "Benzoscaphe stelleri.",
+    "category" : "BINOMIAL",
+    "context" : "Lankester Composite Digital Plate of ×«Benzoscaphe stelleri.» A. Habit; B. Flower; C. Dissected peria"
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b23",
-    "start" : 299,
-    "end" : 313,
-    "text" : "Trombidiformes",
+    "blockId" : "b26",
+    "start" : 378,
+    "end" : 386,
+    "text" : "angustus",
     "category" : "UNINOMIAL",
-    "context" : "m: Arthropoda; class: Arachnida; order: «Trombidiformes»; family: Halacaridae; genus: Anomalohal"
+    "context" : "nus: Anomalohalacarus; specificEpithet: «angustus»; scientificNameAuthorship: Shin, Chang "
   }, {
     "docId" : "pensoft:mycokeys.112.133472",
     "blockId" : "b221",
@@ -7703,12 +7583,12 @@
     "context" : "The specific epithet “«anisochila»” refers to the distinct corolla morphol"
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b12",
-    "start" : 231,
-    "end" : 251,
-    "text" : "subgenus Forcipomyia",
-    "category" : "BINOMIAL",
-    "context" : "ork constitutes the first record of the «subgenus Forcipomyia» from the Department of Caquetá in Colom"
+    "blockId" : "b13",
+    "start" : 416,
+    "end" : 421,
+    "text" : "cacao",
+    "category" : "UNINOMIAL",
+    "context" : "ata to facilitate its identification in «cacao» agroecosystems."
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b35",
@@ -7727,28 +7607,28 @@
     "context" : "MA-«Fungi» 24238, 3969IM"
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b244",
-    "start" : 0,
-    "end" : 8,
-    "text" : "Reptilia",
+    "blockId" : "b323",
+    "start" : 474,
+    "end" : 484,
+    "text" : "Plecoptera",
     "category" : "UNINOMIAL",
-    "context" : "«Reptilia»"
+    "context" : "onata (Libellulidae, Brachydiplax sp.), «Plecoptera», Polyxenida (Polyxenidae, Propolyxenus "
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
-    "blockId" : "b323",
-    "start" : 1560,
-    "end" : 1577,
+    "blockId" : "b332",
+    "start" : 599,
+    "end" : 616,
     "text" : "S. longipes sensu",
     "category" : "ABBREVIATED",
-    "context" : "18, S. longipes sensu Wells (1967), and «S. longipes sensu» Wells & Rao (1987). The second assembla"
+    "context" : "e Red Sea and Mediterranean basin (with «S. longipes sensu» Por from the Mediterranean coast of Isr"
   }, {
     "docId" : "pensoft:bdj.12.e132915",
-    "blockId" : "b994",
+    "blockId" : "b1307",
     "start" : 0,
-    "end" : 22,
-    "text" : "Dorylus kohli indocili",
-    "category" : "TRINOMIAL",
-    "context" : "«Dorylus kohli indocili» s Santschi, 1933"
+    "end" : 17,
+    "text" : "Camponotus caesar",
+    "category" : "BINOMIAL",
+    "context" : "«Camponotus caesar» imperator Emery, 1899"
   }, {
     "docId" : "pensoft:zookeys.1218.126535",
     "blockId" : "b35",
@@ -7839,12 +7719,12 @@
     "context" : "pical transverse band were described as «var. crucialis» Régimbart, 1899. Vazirani (1969) descri"
   }, {
     "docId" : "pensoft:zookeys.1204.123909",
-    "blockId" : "b118",
-    "start" : 4,
-    "end" : 6,
-    "text" : "S.",
+    "blockId" : "b121",
+    "start" : 0,
+    "end" : 2,
+    "text" : "P.",
     "category" : "ABBREVIATED",
-    "context" : "P. («S.») ussuriensis Belokobylskij, 1988"
+    "context" : "«P.» (S.) nigricans (He & Chen, 2000), comb."
   }, {
     "docId" : "pensoft:zookeys.1229.135950",
     "blockId" : "b307",
@@ -7879,12 +7759,12 @@
     "context" : "6 «S. sihama»-G1"
   }, {
     "docId" : "pensoft:zookeys.1259.168521",
-    "blockId" : "b9",
-    "start" : 2121,
-    "end" : 2127,
-    "text" : "Cloeon",
-    "category" : "UNINOMIAL",
-    "context" : "anatula, but it remains unclear to what «Cloeon» refers. Neither McLean (1974) nor Flowe"
+    "blockId" : "b24",
+    "start" : 0,
+    "end" : 11,
+    "text" : "P. (F.) aji",
+    "category" : "ABBREVIATED",
+    "context" : "«P. (F.) aji» sp. nov."
   }, {
     "docId" : "pensoft:mycokeys.118.152880",
     "blockId" : "b328",
@@ -7959,23 +7839,23 @@
     "context" : "56EE-86AD-CF320C05CC3E; Taxon: kingdom: «Fungi»; phylum: Basidiomycota; class: Agaricom"
   }, {
     "docId" : "pensoft:zookeys.1266.161903",
-    "blockId" : "b831",
-    "start" : 578,
-    "end" : 586,
+    "blockId" : "b832",
+    "start" : 442,
+    "end" : 450,
     "text" : "agrestis",
     "category" : "UNINOMIAL",
-    "context" : " species. In addition, the placement of «agrestis» to Amynthas by Ito et al. (2011) was in"
+    "context" : "ea (not superficial), we stand that the «agrestis» species should be placed in the genus M"
   }, {
     "docId" : "pensoft:phytokeys.266.159892",
-    "blockId" : "b10",
-    "start" : 1329,
-    "end" : 1339,
-    "text" : "Zygoscaphe",
+    "blockId" : "b46",
+    "start" : 333,
+    "end" : 347,
+    "text" : "Chondrorhynhca",
     "category" : "UNINOMIAL",
-    "context" : "rczewscaphe), and Zygopetalum Hook. (= ×«Zygoscaphe») (Royal Horticultural Society 2017)."
+    "context" : "azon B. caudata (Ackerman) Dressler (as «Chondrorhynhca» Lindl.) is pollinated by Euglossa sp., "
   }, {
     "docId" : "pensoft:bdj.12.e135719",
-    "blockId" : "b23",
+    "blockId" : "b27",
     "start" : 378,
     "end" : 386,
     "text" : "angustus",
@@ -8023,12 +7903,12 @@
     "context" : "Paraphlomis albida Hand.-Mazz. var. «albida», MW602124, MW602091; Paraphlomis albida"
   }, {
     "docId" : "pensoft:bdj.14.e186552",
-    "blockId" : "b13",
-    "start" : 416,
-    "end" : 421,
+    "blockId" : "b15",
+    "start" : 216,
+    "end" : 221,
     "text" : "cacao",
     "category" : "UNINOMIAL",
-    "context" : "ata to facilitate its identification in «cacao» agroecosystems."
+    "context" : " Colombia. A 400g sample of decomposing «cacao» fruit husks at the El Paraíso farm was "
   }, {
     "docId" : "pensoft:bdj.12.e120304",
     "blockId" : "b39",
@@ -8047,28 +7927,20 @@
     "context" : "MA-«Fungi» 26185, 11457Tell."
   }, {
     "docId" : "pensoft:phytokeys.275.192014",
-    "blockId" : "b252",
-    "start" : 0,
-    "end" : 10,
-    "text" : "Testudines",
+    "blockId" : "b323",
+    "start" : 575,
+    "end" : 586,
+    "text" : "Spirobolida",
     "category" : "UNINOMIAL",
-    "context" : "«Testudines»"
+    "context" : ", Psocodea (Lachesillidae, Lachesilla), «Spirobolida» (Pseudospirobolellidae, Pseudospirobole"
   }, {
     "docId" : "pensoft:zookeys.1273.176856",
-    "blockId" : "b332",
-    "start" : 599,
-    "end" : 616,
+    "blockId" : "b336",
+    "start" : 8,
+    "end" : 25,
     "text" : "S. longipes sensu",
     "category" : "ABBREVIATED",
-    "context" : "e Red Sea and Mediterranean basin (with «S. longipes sensu» Por from the Mediterranean coast of Isr"
-  }, {
-    "docId" : "pensoft:bdj.12.e132915",
-    "blockId" : "b1307",
-    "start" : 0,
-    "end" : 17,
-    "text" : "Camponotus caesar",
-    "category" : "BINOMIAL",
-    "context" : "«Camponotus caesar» imperator Emery, 1899"
+    "context" : "Notes: †«S. longipes sensu» Por (1964) also lacks the modified pore"
   }, {
     "docId" : "pensoft:zookeys.1218.126535",
     "blockId" : "b36",
@@ -8125,10 +7997,138 @@
     "text" : "Bovista",
     "category" : "UNINOMIAL",
     "context" : "«Bovista»-type or Bovista-Lycoperdon type"
+  }, {
+    "docId" : "pensoft:zookeys.1283.169111",
+    "blockId" : "b509",
+    "start" : 219,
+    "end" : 221,
+    "text" : "M.",
+    "category" : "ABBREVIATED",
+    "context" : ". (M.) integrum W. M. Tattersall, 1951, «M.» (M.) cubanense Băcescu & Ortiz, 1984, M"
+  }, {
+    "docId" : "pensoft:mycokeys.127.173361",
+    "blockId" : "b227",
+    "start" : 0,
+    "end" : 21,
+    "text" : "Hirsutella thompsonii",
+    "category" : "BINOMIAL",
+    "context" : "«Hirsutella thompsonii» var. synnematosa"
+  }, {
+    "docId" : "pensoft:zookeys.1264.140174",
+    "blockId" : "b432",
+    "start" : 442,
+    "end" : 451,
+    "text" : "C. dubrea",
+    "category" : "ABBREVIATED",
+    "context" : "oanes 2013), while H. sarakhamensis and «C. dubrea» show intermediate lengths of 41 µm and "
+  }, {
+    "docId" : "pensoft:zookeys.1223.138220",
+    "blockId" : "b293",
+    "start" : 30,
+    "end" : 37,
+    "text" : "ornatus",
+    "category" : "UNINOMIAL",
+    "context" : "Holotype: Female: “Borneo 986 «ornatus»”, “Type H.T.”, “Sharp coll. 1905-313”, "
+  }, {
+    "docId" : "pensoft:zookeys.1204.123909",
+    "blockId" : "b121",
+    "start" : 4,
+    "end" : 6,
+    "text" : "S.",
+    "category" : "ABBREVIATED",
+    "context" : "P. («S.») nigricans (He & Chen, 2000), comb. nov"
+  }, {
+    "docId" : "pensoft:zookeys.1229.135950",
+    "blockId" : "b308",
+    "start" : 127,
+    "end" : 141,
+    "text" : "B. cf. microps",
+    "category" : "ABBREVIATED",
+    "context" : " of B. binotatus, B. microps (including «B. cf. microps»), and B. pyrpholeos (Fig. 6), including"
+  }, {
+    "docId" : "pensoft:zookeys.1258.145290",
+    "blockId" : "b11",
+    "start" : 1033,
+    "end" : 1042,
+    "text" : "aurascens",
+    "category" : "UNINOMIAL",
+    "context" : "and senior name for the M. nipalensis / «aurascens» complex (Benda et al. 2012), placing it"
+  }, {
+    "docId" : "pensoft:zookeys.1230.141900",
+    "blockId" : "b431",
+    "start" : 145,
+    "end" : 150,
+    "text" : "Thuya",
+    "category" : "UNINOMIAL",
+    "context" : "oleander, Ficus carica, Mentha sp., and «Thuya» sp."
+  }, {
+    "docId" : "pensoft:zookeys.1255.162247",
+    "blockId" : "b348",
+    "start" : 2,
+    "end" : 11,
+    "text" : "S. sihama",
+    "category" : "ABBREVIATED",
+    "context" : "7 «S. sihama»-G2"
+  }, {
+    "docId" : "pensoft:zookeys.1259.168521",
+    "blockId" : "b482",
+    "start" : 0,
+    "end" : 24,
+    "text" : "Fijifiliola subgen. nov.",
+    "category" : "TRINOMIAL",
+    "context" : "«Fijifiliola subgen. nov.»"
+  }, {
+    "docId" : "pensoft:mycokeys.118.152880",
+    "blockId" : "b337",
+    "start" : 0,
+    "end" : 16,
+    "text" : "C. michailidesia",
+    "category" : "ABBREVIATED",
+    "context" : "«C. michailidesia»"
+  }, {
+    "docId" : "pensoft:zookeys.1228.129419",
+    "blockId" : "b10",
+    "start" : 986,
+    "end" : 997,
+    "text" : "Dexpollenia",
+    "category" : "UNINOMIAL",
+    "context" : "ch, 1930; and X. uniapicalis Fan, 1992. «Dexpollenia» and Xanthotryxus are distinct from West"
+  }, {
+    "docId" : "pensoft:phytokeys.248.130311",
+    "blockId" : "b12",
+    "start" : 386,
+    "end" : 412,
+    "text" : "Garcinia section Brindonia",
+    "category" : "TRINOMIAL",
+    "context" : "ruay (2022) recognized three species in «Garcinia section Brindonia» (Thouars) Choisy in Thailand: G. atrovi"
+  }, {
+    "docId" : "pensoft:bdj.12.e137528",
+    "blockId" : "b186",
+    "start" : 0,
+    "end" : 11,
+    "text" : "Oligochaeta",
+    "category" : "UNINOMIAL",
+    "context" : "«Oligochaeta»"
+  }, {
+    "docId" : "pensoft:zookeys.1247.137606",
+    "blockId" : "b26",
+    "start" : 1107,
+    "end" : 1118,
+    "text" : "Myzostomida",
+    "category" : "UNINOMIAL",
+    "context" : "terature having keys to the families of «Myzostomida» are provided under that name in the sec"
+  }, {
+    "docId" : "pensoft:mycokeys.134.197559",
+    "blockId" : "b269",
+    "start" : 0,
+    "end" : 14,
+    "text" : "C. cf. venetus",
+    "category" : "ABBREVIATED",
+    "context" : "«C. cf. venetus»"
   } ],
   "matchMode" : "STRICT",
   "documentLevel" : false,
-  "notes" : [ "The JSON keeps the first 500 error samples of each kind: 500 of 1258 recorded false positives, 500 of 1353 false negatives. All counts are complete." ],
+  "notes" : [ "The JSON keeps the first 500 error samples of each kind: 500 of 1280 recorded false positives, 500 of 1295 false negatives. All counts are complete." ],
   "otuMentions" : 0,
   "otuByScheme" : { }
 }

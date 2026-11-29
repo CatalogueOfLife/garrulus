@@ -25,6 +25,7 @@ import java.util.TreeSet;
  *   <li>{@code docNameDensity}: names per 100 tokens clamped to [0, 20], divided by 20</li>
  *   <li>{@code generatorCount}: the count divided by the number of name generators (5; OTU never judges a name), so at most 1</li>
  *   <li>{@code partialSupport}: the count clamped to [0, 3], divided by 3</li>
+ *   <li>{@code placeWordFollows}: 1 or 0</li>
  * </ul>
  * A weight that is not given is 0. A weight for an unknown feature name is an error, so typos fail at startup.
  */
@@ -56,6 +57,7 @@ public final class ThresholdJudge implements CandidateJudge {
     f.add("authorshipFollows");
     f.add("generatorCount");
     f.add("partialSupport");
+    f.add("placeWordFollows");
     FEATURES = Collections.unmodifiableSet(f);
   }
 
@@ -116,6 +118,7 @@ public final class ThresholdJudge implements CandidateJudge {
     v.put("authorshipFollows", bit(f.authorshipFollows()));
     v.put("generatorCount", Math.min(f.generatorCount(), NAME_GENERATORS) / (double) NAME_GENERATORS);
     v.put("partialSupport", Math.max(0, Math.min(f.partialSupport(), MAX_PARTIAL)) / (double) MAX_PARTIAL);
+    v.put("placeWordFollows", bit(f.placeWordFollows()));
     return v;
   }
 
