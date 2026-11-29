@@ -296,7 +296,7 @@ public class WorkController {
         titleMentions, h.language(), h.titleLang(), h.titleEn(), h.titleEnKind());
   }
 
-  private static List<Author> authors(@Nullable String json) {
+  static List<Author> authors(@Nullable String json) {
     if (json == null || json.isBlank()) {
       return List.of();
     }

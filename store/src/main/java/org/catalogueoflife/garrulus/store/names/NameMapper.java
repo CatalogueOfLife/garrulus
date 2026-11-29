@@ -23,6 +23,12 @@ public interface NameMapper {
    */
   @Nullable NameMatchRow currentMatch(@Param("id") long id);
 
+  /** The name and rank of a COL usage as matched in the current release, or null when no name matched to it. */
+  @Nullable UsageName usage(@Param("usageId") String usageId);
+
+  /** A COL usage's name and rank. */
+  record UsageName(String name, @Nullable String rank) {}
+
   /** Indexed works per year that mention the name, ascending; works without a year are left out. */
   List<YearCount> timeline(@Param("id") long id);
 

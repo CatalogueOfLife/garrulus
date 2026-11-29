@@ -94,3 +94,6 @@ garrulus:
   web:
     # origins allowed to call /api/taxa/** from a browser (comma-separated)
     cors-origins: ${GARRULUS_WEB_CORS_ORIGINS:https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://preview.catalogueoflife.org}
+    # the deployed SPA index.html (Apache's docroot): with it, /work/*, /name/*, /taxon/* and /source/* answer that file
+    # with the page's own link preview (title, description, og:url); blank = off (404, Apache serves the static file)
+    spa-index: ${GARRULUS_WEB_SPA_INDEX:}

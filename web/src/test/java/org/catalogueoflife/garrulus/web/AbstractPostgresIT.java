@@ -15,7 +15,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     // no scheduled digests, admin or registration mails in tests: the ITs call the jobs directly
     properties = {"garrulus.admin.token=test-token", "garrulus.digest.cron=-",
         "garrulus.admin.mail-cron=-", "garrulus.registrations.mail-cron=-",
-        "garrulus.registrations.admin-note-cron=-"})
+        "garrulus.registrations.admin-note-cron=-",
+        // the page previews (PagePreviewController) read this index.html; the module directory is the working one
+        "garrulus.web.spa-index=src/test/resources/spa-index.html"})
 public abstract class AbstractPostgresIT {
 
   @ServiceConnection

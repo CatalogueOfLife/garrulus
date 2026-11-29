@@ -23,6 +23,13 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="usageName" type="org.catalogueoflife.garrulus.store.names.NameMapper$UsageName">
+    <constructor>
+      <arg column="name" javaType="string"/>
+      <arg column="rank" javaType="string"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="year" type="org.catalogueoflife.garrulus.store.names.YearCount">
     <constructor>
       <arg column="year" javaType="_int"/>
@@ -76,6 +83,13 @@
   <!-- A name is matched once per hint set (context hints, authorship), so it may have several rows and none with
        hint_key ''. The row of the usage the name is placed on most often (MATCH or GENUS) wins; then the hintless row,
        then any row with a usage, then the first hint key. -->
+  <select id="usage" resultMap="usageName">
+    SELECT m.usage_name AS name, m.usage_rank AS rank
+    FROM name_match m JOIN xr_release r ON r.key = m.release_key AND r.current
+    WHERE m.usage_id = #{usageId} AND m.usage_name IS NOT NULL
+    LIMIT 1
+  </select>
+
   <select id="currentMatch" resultMap="match">
     WITH placed AS (
       SELECT wn.usage_id, count(*) AS n FROM work_name wn
