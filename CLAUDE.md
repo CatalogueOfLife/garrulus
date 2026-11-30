@@ -128,7 +128,9 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   page titles). Account merges
   move registrations; `/api/me/export` includes them with their notes. `GARRULUS_WEB_ADDRESS` is the bind address
   (default `127.0.0.1`, loopback only like the indexer; `0.0.0.0` to serve other hosts).
-- `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS`, `GARRULUS_INDEXER_POLL_INTERVAL`,
+- `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS` (8), `GARRULUS_INDEXER_DB_POOL` (24, the
+  connection pool; keep it above the workers, each may hold one; `web` keeps Spring Boot's 10),
+  `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m). Task delivery is
   at-least-once, so handlers must be idempotent. A finished task claims for the free workers at once; the poll

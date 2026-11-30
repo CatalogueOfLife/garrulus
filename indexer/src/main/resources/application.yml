@@ -5,6 +5,10 @@ spring:
     url: ${GARRULUS_DB_URL:jdbc:postgresql://localhost:5434/garrulus}
     username: ${GARRULUS_DB_USER:garrulus}
     password: ${GARRULUS_DB_PASSWORD:garrulus}
+    hikari:
+      # every worker may hold a connection, plus the scheduler, heartbeat and requeue: keep it above
+      # garrulus.indexer.workers (Spring Boot's default of 10 would cap 16 workers at about 8 running tasks)
+      maximum-pool-size: ${GARRULUS_INDEXER_DB_POOL:24}
   config:
     # local .env (see .env.example); the second entry covers running from a module directory (spring-boot:run).
     # garrulus.dotenv replaces the list; the ITs set it to a file that never exists, so they never read a .env
