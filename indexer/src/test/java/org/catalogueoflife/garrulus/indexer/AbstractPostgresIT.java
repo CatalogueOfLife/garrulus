@@ -17,6 +17,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest(classes = IndexerApplication.class, properties = {
     "garrulus.indexer.poll-interval=100ms",
     "garrulus.indexer.workers=0",
+    // several cached contexts share the test Postgres (100 connections): keep each pool at Spring Boot's 10
+    "spring.datasource.hikari.maximum-pool-size=10",
     "garrulus.dotenv=optional:file:/nonexistent/garrulus-tests.env[.properties]",
     "garrulus.harvest.enabled=false",
     "garrulus.http.trusted-hosts=localhost,127.0.0.1",
