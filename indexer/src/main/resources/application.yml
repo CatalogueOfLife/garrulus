@@ -34,6 +34,9 @@ management:
 garrulus:
   indexer:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
+    # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;
+    # blank = no caps
+    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
     max-attempts: ${GARRULUS_INDEXER_MAX_ATTEMPTS:5}
     backoff: ${GARRULUS_INDEXER_BACKOFF:1m}

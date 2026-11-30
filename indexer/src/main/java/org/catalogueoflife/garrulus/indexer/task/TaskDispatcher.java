@@ -38,6 +38,13 @@ import org.springframework.stereotype.Component;
  * failure: the task is QUEUED again at its {@code retryAt} without using an attempt. An outage deferral of a task first
  * enqueued more than 24 hours ago is logged as a WARN, so a task that only ever meets "outages" does not wait unseen.
  * Completion, failure and that deferral are fenced by the attempt number.
+ *
+ * <p><b>Caps per type</b> ({@code garrulus.indexer.type-limits}, e.g. {@code RESOLVE_CONTENT=10,LINK_WORK=4}): at most
+ * that many tasks of the type run at once, so a long run of slow, network-bound tasks cannot take every worker while
+ * tasks of other types wait. A claim leaves the types at their cap out and takes at most as many tasks as the tightest
+ * remaining cap among the others allows, so no batch can take a type past its cap; it claims again while batches come
+ * back full and workers are free. The queue order (priority, run_after, id) is kept among the types that may run. When
+ * no cap is near, that is one batch, as without caps.
  */
 @Component
 public class TaskDispatcher implements DisposableBean {
@@ -55,6 +62,10 @@ public class TaskDispatcher implements DisposableBean {
   private final AtomicInteger inFlight = new AtomicInteger();
   /** Ids of tasks being handled right now, for the heartbeat. */
   private final Set<Long> running = ConcurrentHashMap.newKeySet();
+  /** Tasks being handled right now, per type, for the caps. */
+  private final Map<String, AtomicInteger> runningByType = new ConcurrentHashMap<>();
+  /** The caps of {@code garrulus.indexer.type-limits}; empty = none. */
+  private final Map<String, Integer> limits;
   private final int workers;
   private final int maxAttempts;
   private final Duration backoff;
@@ -63,13 +74,22 @@ public class TaskDispatcher implements DisposableBean {
   private volatile boolean ready;
   private boolean stopped; // guarded by this
 
+  /** Without caps per type. */
+  public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans, int workers, int maxAttempts, Duration backoff,
+                        Duration staleAfter, Clock clock) {
+    this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, "", clock);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
   public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans,
                         @Value("${garrulus.indexer.workers:8}") int workers,
                         @Value("${garrulus.indexer.max-attempts:5}") int maxAttempts,
                         @Value("${garrulus.indexer.backoff:1m}") Duration backoff,
                         @Value("${garrulus.indexer.stale-after:1h}") Duration staleAfter,
+                        @Value("${garrulus.indexer.type-limits:}") String typeLimits,
                         Clock clock) {
     this.queue = queue;
+    this.limits = parseLimits(typeLimits);
     this.workers = workers;
     this.maxAttempts = maxAttempts;
     this.backoff = backoff;
@@ -84,6 +104,25 @@ public class TaskDispatcher implements DisposableBean {
         throw new IllegalStateException("Several task handlers for type " + h.type());
       }
     }
+    for (String type : limits.keySet()) {
+      if (!handlers.containsKey(type)) LOG.warn("garrulus.indexer.type-limits names {}, which this process does not handle", type);
+    }
+    if (!limits.isEmpty()) LOG.info("Running tasks capped per type: {} (of {} workers)", limits, workers);
+  }
+
+  /** {@code TYPE=n,TYPE=n}; blank = no caps. */
+  static Map<String, Integer> parseLimits(String spec) {
+    Map<String, Integer> out = new java.util.TreeMap<>();
+    if (spec == null || spec.isBlank()) return out;
+    for (String part : spec.split(",")) {
+      if (part.isBlank()) continue;
+      int eq = part.indexOf('=');
+      if (eq < 0) throw new IllegalArgumentException("garrulus.indexer.type-limits entries look like TYPE=n: " + part);
+      int n = Integer.parseInt(part.substring(eq + 1).strip());
+      if (n < 1) throw new IllegalArgumentException("garrulus.indexer.type-limits needs a cap of at least 1: " + part);
+      out.put(part.substring(0, eq).strip(), n);
+    }
+    return out;
   }
 
   /** Requeues what a previous process left RUNNING; polling only starts after this. */
@@ -106,11 +145,41 @@ public class TaskDispatcher implements DisposableBean {
     if (free <= 0) {
       return;
     }
-    for (Task task : queue.claim(Set.copyOf(handlers.keySet()), workerId, free)) {
-      inFlight.incrementAndGet();
-      running.add(task.id());
-      executor.submit(() -> run(task));
+    while (free > 0) {
+      Set<String> types = claimable();
+      if (types.isEmpty()) return;
+      int batch = free;
+      for (String t : types) {
+        Integer cap = limits.get(t);
+        if (cap != null) batch = Math.min(batch, cap - runningCount(t));
+      }
+      List<Task> got = queue.claim(types, workerId, batch);
+      for (Task task : got) start(task);
+      if (got.size() < batch) return; // nothing more of these types is due
+      free -= got.size();
     }
+  }
+
+  /** The handled types that are below their cap. */
+  private Set<String> claimable() {
+    Set<String> out = new java.util.HashSet<>();
+    for (String type : handlers.keySet()) {
+      Integer cap = limits.get(type);
+      if (cap == null || runningCount(type) < cap) out.add(type);
+    }
+    return out;
+  }
+
+  int runningCount(String type) {
+    AtomicInteger n = runningByType.get(type);
+    return n == null ? 0 : n.get();
+  }
+
+  private void start(Task task) {
+    inFlight.incrementAndGet();
+    running.add(task.id());
+    runningByType.computeIfAbsent(task.type(), t -> new AtomicInteger()).incrementAndGet();
+    executor.submit(() -> run(task));
   }
 
   /** Tasks whose worker vanished without a restart, e.g. a hung handler. */
@@ -167,6 +236,7 @@ public class TaskDispatcher implements DisposableBean {
       }
     } finally {
       running.remove(task.id());
+      runningByType.get(task.type()).decrementAndGet();
       inFlight.decrementAndGet();
       refill();
     }
