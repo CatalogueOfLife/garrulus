@@ -5,6 +5,8 @@ spring:
     url: ${GARRULUS_DB_URL:jdbc:postgresql://localhost:5434/garrulus}
     username: ${GARRULUS_DB_USER:garrulus}
     password: ${GARRULUS_DB_PASSWORD:garrulus}
+    hikari:
+      maximum-pool-size: 10
   config:
     # local .env (see .env.example); the second entry covers running from a module directory (spring-boot:run)
     import: optional:file:.env[.properties],optional:file:../.env[.properties]
