@@ -686,6 +686,9 @@ on any command lists its options.
     with a 95% interval (paired bootstrap over documents, `--iterations 10000`, `--seed 42`) and a verdict (better, worse,
     no significant difference).
   - `tune`, `train-judge` and `llm-judge` start from the defaults with `FINDER_CONFIG` merged in, like `run`.
+  - `gap --corpus <dir> --split dev|test [--finder <name>]` counts the gold names whose first word (all caps read as
+    "Carabidae") the COL dictionary knows as neither genus nor uninomial, abbreviations apart, and with `--finder` how
+    many of those that finder finds with the exact span (mode A).
 - **Mode B** (PDF path):
   - Start GROBID with `docker compose --profile grobid up -d grobid` (`GROBID_URL`, default `http://localhost:8070`).
   - `fetch-pdf --corpus eval/corpus/pensoft` fills `eval/work/pdf/`: per document the PDF, GROBID's TEI and the source

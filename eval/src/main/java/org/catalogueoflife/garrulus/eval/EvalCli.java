@@ -70,7 +70,7 @@ import java.util.stream.Collectors;
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
     EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
-    EvalCli.Compare.class},
+    EvalCli.Compare.class, EvalCli.Gap.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -706,6 +706,40 @@ public class EvalCli implements Runnable {
     private static void line(String label, Metrics x) {
       System.out.printf(Locale.ROOT, "%-30s P=%.4f R=%.4f F1=%.4f (tp %d, fp %d, fn %d)%n", label, x.precision(), x.recall(),
           x.f1(), x.tp(), x.fp(), x.fn());
+    }
+  }
+
+  @Command(name = "gap", mixinStandardHelpOptions = true,
+      description = "Counts the gold names whose first word the COL dictionary does not know as a genus or uninomial, and how many of those a finder finds (mode A, exact span)")
+  public static class Gap implements Callable<Integer> {
+    @Option(names = "--corpus", required = true, description = "corpus directory holding gold.jsonl.gz") Path corpus;
+    @Option(names = "--split", required = true, description = "dev or test") String split;
+    @Option(names = "--finder", description = "a finder to run in mode A (italics, gnfinder, pipeline, remote:<url>); none by default") String finder;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+
+    @Override
+    public Integer call() throws Exception {
+      checkSplit(split);
+      ColDictionary dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      List<GoldDocument> docs = readSplit(corpus, split);
+      Map<String, FinderResult> found = null;
+      if (finder != null) {
+        NameFinder f = FinderFactory.create(finder, dictionary);
+        found = new LinkedHashMap<>();
+        for (GoldDocument d : docs) found.put(d.docId(), f.find(d.document(), FinderOptions.defaults()));
+      }
+      String corpusName = corpus.toAbsolutePath().normalize().getFileName().toString();
+      ScoreOptions opts = corpusName.equals("pensoft") ? ScoreOptions.pensoft(MatchMode.STRICT) : ScoreOptions.curated(MatchMode.STRICT);
+      var r = org.catalogueoflife.garrulus.eval.score.DictionaryGap.measure(docs, dict, found, opts);
+      int full = r.known() + r.unknown();
+      System.out.printf(Locale.ROOT, "%s/%s: %d gold names, %d abbreviated; of the %d others %d start with a COL genus or uninomial "
+              + "(%.1f%%), %d do not (%.1f%%)%n", corpusName, split, r.names(), r.abbreviated(), full, r.known(),
+          full == 0 ? 0 : 100.0 * r.known() / full, r.unknown(), full == 0 ? 0 : 100.0 * r.unknown() / full);
+      if (finder != null) {
+        System.out.printf(Locale.ROOT, "%s finds %d of the %d unknown ones with the exact span%n", finder, r.unknownFound(), r.unknown());
+      }
+      System.out.println("unknown first words: " + String.join(", ", r.unknownExamples()));
+      return 0;
     }
   }
 
