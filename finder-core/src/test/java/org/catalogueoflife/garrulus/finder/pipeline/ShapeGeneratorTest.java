@@ -102,6 +102,23 @@ class ShapeGeneratorTest {
   }
 
   @Test
+  void aNameAboveGenusTakesNoEpithet() {
+    assertThat(run("Coleoptera larva buried in soil")).containsExactly("Coleoptera");
+    assertThat(run("a small Carabidae genome")).containsExactly("Carabidae");
+    assertThat(run("The Broscini genus Broscosoma")).containsExactly("Broscini", "Broscosoma");
+  }
+
+  @Test
+  void scienceWordsAreNoEpithetEvenWhenColListsThem() {
+    assertThat(run("the Carabus genus and the Carabus clade")).containsExactly("Carabus", "Carabus");
+  }
+
+  @Test
+  void anAmbiguousGenusIsNoStrongEvidence() {
+    assertThat(features("Major minor")).containsEntry("shapeStrong", false).containsEntry("shapeKnownGenus", true);
+  }
+
+  @Test
   void referencesAreSkipped() {
     assertThat(candidates(BlockType.REFERENCE, "Carabus nigrus Smith")).isEmpty();
   }

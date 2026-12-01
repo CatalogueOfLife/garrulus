@@ -17,10 +17,15 @@ final class LatinShape {
   /** Epithet endings, longest first for readability; any one of them is enough. */
   static final List<String> ENDINGS = List.of("ensis", "ense", "oides", "orum", "arum", "ii", "ae", "us", "um", "is", "a", "e", "i");
 
-  /** Latin and English words of scientific prose that follow a genus without being an epithet ("Carabus taxa"). */
-  static final Set<String> SCIENCE_WORDS = Set.of("taxa", "data", "fungi", "larvae", "larva", "algae", "bacteria", "media",
-      "criteria", "phenomena", "formula", "formulae", "area", "areas", "nova", "lato", "stricto", "incertae", "sedis", "vitae",
-      "via", "versus", "ca", "circa", "alia");
+  /**
+   * Latin and English words of scientific prose that follow a name without being an epithet ("Carabus taxa", "Xylochrysis
+   * clade", "Pediciinae larvae"), also when COL happens to list them as epithets.
+   */
+  static final Set<String> SCIENCE_WORDS = Set.of("taxa", "taxon", "data", "fungi", "larvae", "larva", "algae", "bacteria",
+      "media", "criteria", "phenomena", "formula", "formulae", "area", "areas", "nova", "lato", "stricto", "incertae", "sedis",
+      "vitae", "via", "versus", "ca", "circa", "alia", "clade", "clades", "genus", "genera", "genome", "genomes", "lineage",
+      "lineages", "strain", "strains", "isolate", "isolates", "specimens", "populations", "samples", "sequences", "nymphs",
+      "adults");
 
   static boolean epithetLike(String w) {
     if (w == null || !WORD.matcher(w).matches() || SCIENCE_WORDS.contains(w)) return false;
