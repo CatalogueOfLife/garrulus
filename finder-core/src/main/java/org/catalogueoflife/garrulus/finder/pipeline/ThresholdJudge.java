@@ -23,7 +23,8 @@ import java.util.TreeSet;
  *   <li>{@code gnfinderOdds}: oddsLog10 clamped to [0, 20], divided by 20; 0 without gnfinder</li>
  *   <li>{@code dictHit.<DictHit>} and {@code blockType.<BlockType>}: one-hot</li>
  *   <li>{@code docNameDensity}: names per 100 tokens clamped to [0, 20], divided by 20</li>
- *   <li>{@code generatorCount}: the count divided by the number of name generators (5; OTU never judges a name), so at most 1</li>
+ *   <li>{@code generatorCount}: the count divided by the number of name generators that run together (5: GNFINDER or SHAPE, DICTIONARY,
+ *       SUFFIX, ITALIC, TAXON_MARKUP; OTU never judges a name), clamped to at most 1</li>
  *   <li>{@code partialSupport}: the count clamped to [0, 3], divided by 3</li>
  *   <li>{@code placeWordFollows}: 1 or 0</li>
  * </ul>
@@ -35,9 +36,13 @@ public final class ThresholdJudge implements CandidateJudge {
   static final double MAX_DENSITY = 20;
   static final int MAX_PARTIAL = 3;
   /** The generators that propose names, all but OTU: fixed so that adding the OTU generator changes no score. */
-  static final java.util.Set<Generator> NAME_GENERATOR_SET = java.util.EnumSet.of(Generator.GNFINDER, Generator.DICTIONARY, Generator.SUFFIX,
+  static final java.util.Set<Generator> NAME_GENERATOR_SET = java.util.EnumSet.of(Generator.GNFINDER, Generator.SHAPE, Generator.DICTIONARY, Generator.SUFFIX,
       Generator.ITALIC, Generator.TAXON_MARKUP);
-  static final int NAME_GENERATORS = NAME_GENERATOR_SET.size();
+  /**
+   * The most name generators that run together, the divisor of {@code generatorCount}: GNFINDER and SHAPE are
+   * alternatives (gnfinder's and our own dictionary-free generator), so five, as before SHAPE existed.
+   */
+  static final int NAME_GENERATORS = NAME_GENERATOR_SET.size() - 1;
 
   /** Every feature name a weight may be given for, in vector order. */
   public static final Set<String> FEATURES;

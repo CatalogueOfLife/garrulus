@@ -1,0 +1,156 @@
+package org.catalogueoflife.garrulus.finder.pipeline;
+
+import org.catalogueoflife.garrulus.finder.api.Block;
+import org.catalogueoflife.garrulus.finder.api.BlockType;
+import org.catalogueoflife.garrulus.finder.api.Document;
+import org.catalogueoflife.garrulus.finder.api.Generator;
+import org.catalogueoflife.garrulus.finder.dict.ColDictionary;
+import org.catalogueoflife.garrulus.finder.dict.CommonWords;
+import org.catalogueoflife.garrulus.finder.doc.FlatText;
+import org.catalogueoflife.garrulus.finder.pipeline.Tokenizer.Token;
+import org.gbif.nameparser.api.NomCode;
+import org.gbif.nameparser.api.Rank;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/**
+ * Name-shaped spans that need no COL word: the generator that finds what the dictionary cannot know (new genera, new
+ * epithets, misspellings), on the same {@link NameShape#follow walker} as the dictionary and italic generators. Starts:
+ * <ul>
+ *   <li>a capitalised word of two letters or more whose other letters are lower case (no "GenBank", "McDonald"), unless it
+ *       is a common word that COL knows neither as genus nor as uninomial ("The", "However"; "Major" starts);</li>
+ *   <li>an abbreviated genus "X." / "Xy." followed by an epithet or an infrageneric name;</li>
+ *   <li>an all-caps word of three letters or more whose cased form ("CARABIDAE" as "Carabidae") is a COL genus or
+ *       uninomial or carries a suprageneric rank suffix: a one-word candidate named by the cased form. All-caps pairs stay
+ *       with {@link AllCapsNames}.</li>
+ * </ul>
+ * An epithet is a COL epithet, or a word that is {@link LatinShape#epithetLike Latin-shaped} and no common word of the
+ * five languages. A bare infraspecific epithet follows the dictionary generator's rule (a COL epithet, outside italics no
+ * common English word), so that SHAPE spans never run further than the dictionary's over known words. REFERENCE blocks
+ * are skipped. Features (all Boolean): {@code shapeKnownGenus} the first word is a COL genus or uninomial (false for an
+ * abbreviation), {@code shapeLatinEpithet} an epithet of the span is no COL epithet, {@code shapeStrong} the span has an
+ * epithet and starts with an abbreviation or a COL genus or uninomial.
+ */
+public class ShapeGenerator implements CandidateGenerator {
+  private final ColDictionary dict;
+  private final CommonWords common;
+  private final CommonWords english = NameShape.english();
+
+  /** @param common ordinary words, never an unknown epithet nor, unless COL knows them, a start */
+  public ShapeGenerator(ColDictionary dict, CommonWords common) {
+    this.dict = dict;
+    this.common = common;
+  }
+
+  @Override
+  public Generator id() {
+    return Generator.SHAPE;
+  }
+
+  @Override
+  public List<Candidate> generate(Document doc, FlatText flat, GenerationContext ctx) {
+    List<Candidate> out = new ArrayList<>();
+    NomCode code = ctx == null ? null : ctx.codeHint();
+    Predicate<String> subgenus = NameShape.subgenusRule(dict, code);
+    for (Block b : doc.blocks()) {
+      if (b.type() != BlockType.REFERENCE) scan(b, subgenus, code, out);
+    }
+    return out;
+  }
+
+  private boolean epithet(String w) {
+    return dict.isEpithet(w) || LatinShape.epithetLike(w) && !common.contains(w);
+  }
+
+  private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, List<Candidate> out) {
+    int[] cps = b.text().codePoints().toArray();
+    List<Token> toks = Tokenizer.tokens(cps);
+    NameShape.Markers markers = NameShape.actMarkers(cps);
+    NameShape.Rules rules = new NameShape.Rules(this::epithet,
+        t -> dict.isEpithet(t.text()) && (!english.contains(t.text()) || NameShape.allItalic(b, cps, t.start(), t.end())),
+        subgenus, markers::at, end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt));
+    int i = 0;
+    while (i < toks.size()) {
+      Token t = toks.get(i);
+      String w = t.text();
+      int next = i + 1;
+      if (!NameShape.isCapitalised(w)) {
+        i = next;
+        continue;
+      }
+      if (allCaps(w)) {
+        String cased = cased(w);
+        if (letters(w) >= 3 && (known(cased) || SuffixRules.rankFor(cased, code).map(Rank::isSuprageneric).orElse(false))) {
+          out.add(candidate(b, cps, t.start(), t.end(), cased, known(cased), false, false));
+        }
+      } else if (NameShape.isAbbreviation(w)) {
+        NameShape.Run r = NameShape.follow(cps, toks, i, rules);
+        if (r.epithets() > 0 || r.infrageneric()) {
+          out.add(run(b, cps, toks, t, r, false));
+          next = r.lastToken() + 1;
+        }
+      } else if (properCase(w) && letters(w) >= 2 && (known(w) || !common.contains(w))) {
+        NameShape.Run r = NameShape.follow(cps, toks, i, rules);
+        out.add(run(b, cps, toks, t, r, known(w)));
+        next = r.lastToken() + 1;
+      }
+      i = next;
+    }
+  }
+
+  private boolean known(String w) {
+    return dict.isGenus(w) || dict.isUninomial(w);
+  }
+
+  private Candidate run(Block b, int[] cps, List<Token> toks, Token start, NameShape.Run r, boolean knownGenus) {
+    boolean latin = false;
+    if (r.epithets() > 0) {
+      for (int k = r.firstEpithetToken(); k <= r.lastToken(); k++) {
+        String e = toks.get(k).text();
+        if (NameShape.isLowerWord(e) && !NameShape.RANK_MARKERS.contains(e) && !NameShape.QUALIFIERS.contains(e) && !e.equals("x")
+            && !dict.isEpithet(e)) {
+          latin = true;
+        }
+      }
+    }
+    boolean strong = r.epithets() > 0 && (NameShape.isAbbreviation(start.text()) || knownGenus);
+    String verbatim = new String(cps, start.start(), r.endCp() - start.start());
+    return candidate(b, cps, start.start(), r.endCp(), NameShape.collapse(verbatim), knownGenus, latin, strong);
+  }
+
+  private static Candidate candidate(Block b, int[] cps, int start, int end, String name, boolean knownGenus, boolean latin,
+                                     boolean strong) {
+    Map<String, Object> f = new LinkedHashMap<>();
+    f.put("shapeKnownGenus", knownGenus);
+    f.put("shapeLatinEpithet", latin);
+    f.put("shapeStrong", strong);
+    return new Candidate(b.id(), start, end, new String(cps, start, end - start), name, Generator.SHAPE, f);
+  }
+
+  private static int letters(String w) {
+    return (int) w.codePoints().filter(Character::isLetter).count();
+  }
+
+  /** Two letters or more, all upper case. */
+  private static boolean allCaps(String w) {
+    return letters(w) >= 2 && w.codePoints().filter(Character::isLetter).allMatch(Character::isUpperCase);
+  }
+
+  /** Upper-case first letter, every other letter lower case. */
+  private static boolean properCase(String w) {
+    int first = w.codePointAt(0);
+    return Character.isUpperCase(first) && w.substring(Character.charCount(first)).codePoints().filter(Character::isLetter)
+        .allMatch(Character::isLowerCase);
+  }
+
+  private static String cased(String w) {
+    int first = w.offsetByCodePoints(0, 1);
+    return w.substring(0, first) + w.substring(first).toLowerCase(Locale.ROOT);
+  }
+}

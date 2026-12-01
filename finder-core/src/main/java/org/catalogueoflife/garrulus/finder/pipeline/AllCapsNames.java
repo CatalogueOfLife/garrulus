@@ -52,7 +52,7 @@ final class AllCapsNames {
   /** Feature of a copy: the {@link AbbreviationExpander.Span} of the candidate it was copied from. */
   static final String CASE_FROM_SPAN = "caseFromSpan";
   /** The generators that read the case of words, and so mistake an all-caps name. */
-  private static final Set<Generator> WORD_GENERATORS = EnumSet.of(Generator.GNFINDER, Generator.DICTIONARY, Generator.SUFFIX);
+  private static final Set<Generator> WORD_GENERATORS = EnumSet.of(Generator.GNFINDER, Generator.SHAPE, Generator.DICTIONARY, Generator.SUFFIX);
   private static final Set<NameKind> SOURCE_KINDS = EnumSet.of(NameKind.BINOMIAL, NameKind.TRINOMIAL, NameKind.INFRAGENERIC);
   private static final Pattern FULL_GENUS = Pattern.compile("\\p{Lu}[\\p{Ll}-]*\\p{Ll}");
 

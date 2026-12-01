@@ -728,7 +728,9 @@ class PipelineNameFinderTest {
     assertThat(c.actMaxDistance()).isEqualTo(10);
     assertThat(c.judgeBias()).isEqualTo(d.judgeBias());
     assertThat(d.actMaxDistance()).isEqualTo(40);
-    assertThat(d.enabledGenerators()).containsExactlyInAnyOrder(Generator.values());
+    // SHAPE stays off in the defaults until it replaces GNFINDER (docs/replace-gnfinder-results.md)
+    assertThat(d.enabledGenerators()).containsExactlyInAnyOrder(Generator.OTU, Generator.GNFINDER, Generator.DICTIONARY,
+        Generator.SUFFIX, Generator.ITALIC, Generator.TAXON_MARKUP);
     assertThat(d.llmJudgeEnabled()).isFalse();
     assertThatThrownBy(() -> PipelineConfig.load("{\"judgeTreshold\": 0.6}")).isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("judgeTreshold");

@@ -207,7 +207,7 @@ components:
       properties:
         generators:
           type: array
-          items: {type: string, enum: [OTU, GNFINDER, DICTIONARY, SUFFIX, ITALIC, TAXON_MARKUP]}
+          items: {type: string, enum: [OTU, GNFINDER, SHAPE, DICTIONARY, SUFFIX, ITALIC, TAXON_MARKUP]}
         gnfinderOddsLog10: {type: number}
         judge: {$ref: '#/components/schemas/JudgeVerdict'}
     JudgeVerdict:
