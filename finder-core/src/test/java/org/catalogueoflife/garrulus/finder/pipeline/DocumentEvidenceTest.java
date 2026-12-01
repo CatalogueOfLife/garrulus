@@ -1,0 +1,92 @@
+package org.catalogueoflife.garrulus.finder.pipeline;
+
+import org.catalogueoflife.garrulus.finder.api.Block;
+import org.catalogueoflife.garrulus.finder.api.BlockType;
+import org.catalogueoflife.garrulus.finder.api.Document;
+import org.catalogueoflife.garrulus.finder.api.Generator;
+import org.catalogueoflife.garrulus.finder.api.NameKind;
+import org.catalogueoflife.garrulus.finder.dict.DictHit;
+import org.gbif.nameparser.api.Rank;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class DocumentEvidenceTest {
+  private static Block block(String text) {
+    return new Block("b1", BlockType.PARAGRAPH, 0, text, List.of(), List.of());
+  }
+
+  private static Document doc(Block b) {
+    return new Document("d", "en", List.of(b), Map.of());
+  }
+
+  /** The candidate at the n-th occurrence (0-based) of its text. */
+  private static ParsedCandidate cand(Block b, String text, int occurrence, Set<Generator> gens, Map<String, Object> f) {
+    int s = -1;
+    for (int i = 0; i <= occurrence; i++) s = b.text().indexOf(text, s + 1);
+    MergedCandidate m = new MergedCandidate(b.id(), s, s + text.length(), text, text, gens, f, null, null);
+    return new ParsedCandidate(m, text, text.contains(" ") ? NameKind.BINOMIAL : NameKind.UNINOMIAL, Rank.UNRANKED, null);
+  }
+
+  private static ParsedCandidate lone(Block b, String text, int occurrence) {
+    return cand(b, text, occurrence, Set.of(Generator.DICTIONARY), Map.of("dictHit", DictHit.GENUS));
+  }
+
+  @Test
+  void aLoneGenusIsSupportedByAVouchedBinomialOfIt() {
+    Block b = block("Pilumnus is large. We list Pilumnus vespertilio here.");
+    ParsedCandidate loneOne = lone(b, "Pilumnus", 0);
+    ParsedCandidate binomial = cand(b, "Pilumnus vespertilio", 0, Set.of(Generator.ITALIC), Map.of());
+    DocumentEvidence e = DocumentEvidence.of(doc(b), List.of(loneOne, binomial));
+    assertThat(e.supported(loneOne)).isTrue();
+  }
+
+  @Test
+  void anUnvouchedBinomialIsNoSupport() {
+    Block b = block("Pilumnus is large. We list Pilumnus vespertilio here.");
+    ParsedCandidate loneOne = lone(b, "Pilumnus", 0);
+    ParsedCandidate binomial = cand(b, "Pilumnus vespertilio", 0, Set.of(Generator.SHAPE), Map.of("shapeStrong", false));
+    assertThat(DocumentEvidence.of(doc(b), List.of(loneOne, binomial)).supported(loneOne)).isFalse();
+  }
+
+  @Test
+  void aCandidateIsNotItsOwnSupport() {
+    Block b = block("Pilumnus is large.");
+    ParsedCandidate italic = cand(b, "Pilumnus", 0, Set.of(Generator.ITALIC), Map.of());
+    assertThat(DocumentEvidence.of(doc(b), List.of(italic)).supported(italic)).isFalse();
+    Block two = block("Pilumnus is large; Pilumnus is red.");
+    ParsedCandidate first = lone(two, "Pilumnus", 0);
+    ParsedCandidate italicSecond = cand(two, "Pilumnus", 1, Set.of(Generator.ITALIC), Map.of());
+    DocumentEvidence e = DocumentEvidence.of(doc(two), List.of(first, italicSecond));
+    assertThat(e.supported(first)).isTrue();
+    assertThat(e.supported(italicSecond)).isFalse();
+  }
+
+  @Test
+  void aWordAlsoWrittenInLowerCase() {
+    Block b = block("Peridium black. The peridium is thick.");
+    ParsedCandidate p = lone(b, "Peridium", 0);
+    assertThat(DocumentEvidence.of(doc(b), List.of(p)).lowercaseElsewhere(p)).isTrue();
+  }
+
+  @Test
+  void aLowerCaseWordInsideANameDoesNotCount() {
+    Block b = block("Nigrus is a word; Carabus nigrus here.");
+    ParsedCandidate p = lone(b, "Nigrus", 0);
+    ParsedCandidate binomial = cand(b, "Carabus nigrus", 0, Set.of(Generator.DICTIONARY), Map.of("dictHit", DictHit.BINOMIAL));
+    assertThat(DocumentEvidence.of(doc(b), List.of(p, binomial)).lowercaseElsewhere(p)).isFalse();
+  }
+
+  @Test
+  void multiWordCandidatesGetNeither() {
+    Block b = block("Carabus nigrus and carabus nigrus.");
+    ParsedCandidate binomial = cand(b, "Carabus nigrus", 0, Set.of(Generator.ITALIC), Map.of());
+    DocumentEvidence e = DocumentEvidence.of(doc(b), List.of(binomial));
+    assertThat(e.supported(binomial)).isFalse();
+    assertThat(e.lowercaseElsewhere(binomial)).isFalse();
+  }
+}

@@ -380,7 +380,7 @@ public class PipelineNameFinder implements NameFinder {
     CommonWords words = commonWords(doc.language());
     // SHAPE proposes every name-shaped word; only candidates with other evidence count as names for the density
     int namesInDoc = (int) parsed.stream().filter(p -> !p.c().generators().equals(Set.of(Generator.SHAPE))).count();
-    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance());
+    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed));
     List<CandidateFeatures> features = new ArrayList<>(parsed.size());
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {

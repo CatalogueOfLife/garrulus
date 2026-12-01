@@ -18,13 +18,27 @@ import org.jspecify.annotations.Nullable;
  * @param groupWordFollows a word for a group of organisms follows ("Pestalotiopsis fungi", "Xylochrysis clade")
  * @param newActFollows a new-name act marker follows within the act distance, past an authorship at most
  * @param classificationParens the span lies in parentheses that hold a classification ("(Hypocreales, Nectriaceae)")
+ * @param docSupport a one-word span whose word is vouched for elsewhere in the document ({@link DocumentEvidence})
+ * @param docLowercase a one-word span whose word is an ordinary lower-case word elsewhere in the document
  */
 public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
                                 DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
                                 BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
                                 int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
                                 boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
-                                boolean classificationParens) {
+                                boolean classificationParens, boolean docSupport, boolean docLowercase) {
+
+  /** Without the document features (false). */
+  public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
+                           DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
+                           BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
+                           int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
+                           boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
+                           boolean classificationParens) {
+    this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
+        sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
+        citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, false, false);
+  }
 
   /** Without the context features (false). */
   public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
@@ -33,7 +47,7 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
                            int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet) {
     this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
         sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
-        false, false, false, false, false);
+        false, false, false, false, false, false, false);
   }
 
   /** Without the SHAPE features (false). */

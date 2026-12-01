@@ -85,6 +85,7 @@ public final class FeatureExtractor {
   private final Map<String, int[]> codePoints;
   private final double density;
   private final int actMaxDistance;
+  private final DocumentEvidence evidence;
   /** The act markers of each block, found on first use. */
   private final Map<String, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch>> acts = new HashMap<>();
 
@@ -98,7 +99,13 @@ public final class FeatureExtractor {
    * @param actMaxDistance how far after a span a new-name act marker may start, for {@code newActFollows}
    */
   public FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance) {
+    this(doc, namesInDoc, actMaxDistance, DocumentEvidence.EMPTY);
+  }
+
+  /** @param evidence what the rest of the document says about one-word candidates, for {@code docSupport} and {@code docLowercase} */
+  FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence) {
     this.actMaxDistance = actMaxDistance;
+    this.evidence = evidence;
     Map<String, Block> byId = new HashMap<>();
     Map<String, int[]> cps = new HashMap<>();
     long tokens = 0;
@@ -149,7 +156,9 @@ public final class FeatureExtractor {
         initialBefore(cps, c.start()),
         groupWordFollows(cps, c.end()),
         newActFollows(b, cps, c.end()),
-        classificationParens(cps, c.start(), c.end()));
+        classificationParens(cps, c.start(), c.end()),
+        evidence.supported(p),
+        evidence.lowercaseElsewhere(p));
   }
 
   /** A capital initial with its dot right before the span, after whitespace ("H. Milne", "C.Y. Wuana"). */

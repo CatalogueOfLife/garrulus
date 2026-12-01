@@ -916,6 +916,16 @@ class PipelineNameFinderTest {
   }
 
   @Test
+  void aLoneGenusGetsDocumentSupportFromABinomialOfIt() {
+    Document d = doc(block("b1", BlockType.PARAGRAPH, "Carabus is a genus. We found Carabus nigrus here, in a carabus case."));
+    PipelineNameFinder.PreparedCandidate lone = withShape().prepare(d, FinderOptions.defaults()).candidates().stream()
+        .filter(c -> c.verbatim().equals("Carabus")).findFirst().orElseThrow();
+    assertThat(lone.features().docSupport()).isTrue();
+    assertThat(lone.features().docLowercase()).isTrue();
+    assertThat(ThresholdJudge.FEATURES).contains("docSupport", "docLowercase");
+  }
+
+  @Test
   void shapeOnlyCandidatesDoNotCountForTheNameDensity() {
     Document d = doc(block("b1", BlockType.PARAGRAPH,
         "Zorblax Quimbly Frandor Plinthar Grommet Vexalor Brindle Tarnish Wobbleton Quaxar met Carabus nigrus there."));
