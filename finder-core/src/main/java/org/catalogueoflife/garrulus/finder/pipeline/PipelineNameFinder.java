@@ -88,6 +88,13 @@ import java.util.Set;
  * {@code scheme}, in document order among the names, and are counted in diagnostic {@code otu} (not in {@code candidates},
  * {@code accepted} or {@code certain}).
  *
+ * <p><b>All-caps text.</b> gnfinder reads every all-caps word as a capitalised uninomial, so "PEGANUM HARMALA" would be
+ * the genera Peganum and Harmala. {@link AllCapsNames} joins two all-caps words that are a COL genus-epithet pair into
+ * one candidate before merging, and after the features copies a multi-word name found in mixed case elsewhere in the
+ * document onto its all-caps occurrences. A copy is not judged: it is certain if its source is, else it takes the
+ * source's verdict and confidence. Its mention carries hint {@code caseFrom} with the id of the source's mention, if that
+ * one was accepted. Copies count in {@code candidates} instead of the candidates they replaced.
+ *
  * <p><b>Output.</b> Mention name is the expanded, verbatim-shaped name with the qualifier removed; the parser's lossy
  * canonical form is kept in hint {@code canonical}. Mention kind is ABBREVIATED when the verbatim is an abbreviation
  * ("O. limacina"), even when it was expanded, else the parsed kind; the rank is the parsed one. An expanded abbreviation
@@ -154,6 +161,7 @@ public class PipelineNameFinder implements NameFinder {
   private final EpithetGuard epithetGuard;
   private final AuthorshipAttacher authorship;
   private final AbbreviationExpander abbreviations = new AbbreviationExpander();
+  private final AllCapsNames allCaps;
   private final ParserStage parserStage;
   private final CandidateJudge judge;
   private final ActTagger actTagger;
@@ -186,6 +194,7 @@ public class PipelineNameFinder implements NameFinder {
     this.generators = List.copyOf(gens);
     this.otuGenerator = on.contains(Generator.OTU) ? new OtuIdentifierGenerator() : null;
     this.epithetGuard = new EpithetGuard(dict);
+    this.allCaps = new AllCapsNames(dict);
     this.authorship = new AuthorshipAttacher(parser);
     this.parserStage = new ParserStage(parser, dict);
     this.judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
@@ -240,10 +249,11 @@ public class PipelineNameFinder implements NameFinder {
     private final int misaligned;
     private final int gnTrimmed;
     private final List<Candidate> otus;
+    private final int[] sourceOf; // the index of the candidate a case copy follows, -1 for every other candidate
 
     private Prepared(Document doc, Document masked, FinderOptions opts, List<ParsedCandidate> parsed,
                      List<CandidateFeatures> features, boolean[] certain, double[] confidence, int merged, long gnfinderMs,
-                     int misaligned, int gnTrimmed, List<Candidate> otus) {
+                     int misaligned, int gnTrimmed, List<Candidate> otus, int[] sourceOf) {
       this.doc = doc;
       this.masked = masked;
       this.opts = opts;
@@ -256,6 +266,7 @@ public class PipelineNameFinder implements NameFinder {
       this.misaligned = misaligned;
       this.gnTrimmed = gnTrimmed;
       this.otus = otus;
+      this.sourceOf = sourceOf;
     }
 
     /** The document as given, label lines unmasked. */
@@ -295,7 +306,8 @@ public class PipelineNameFinder implements NameFinder {
   public Prepared prepare(Document source, FinderOptions opts) {
     FinderOptions o = opts == null ? FinderOptions.defaults() : opts;
     if (source.blocks().stream().allMatch(b -> b.text().isBlank())) {
-      return new Prepared(source, source, o, List.of(), List.of(), new boolean[0], new double[0], 0, 0, 0, 0, List.of());
+      return new Prepared(source, source, o, List.of(), List.of(), new boolean[0], new double[0], 0, 0, 0, 0, List.of(),
+          new int[0]);
     }
     Document doc = LabelSeparators.mask(source); // see "Label lines": everything below reads the masked text
     Map<String, Block> blocks = new HashMap<>();
@@ -333,6 +345,8 @@ public class PipelineNameFinder implements NameFinder {
     if (!otus.isEmpty()) {
       cands.removeIf(c -> otus.stream().anyMatch(x -> x.blockId().equals(c.blockId()) && c.start() >= x.start() && c.end() <= x.end()));
     }
+    // all-caps text: COL pairs whose words gnfinder took for uninomials become one candidate
+    cands = allCaps.join(cands, doc, cfg.enabledGenerators());
 
     // 2.-5. merge, authorship, abbreviations, parse
     List<MergedCandidate> merged = CandidateMerger.merge(cands, doc);
@@ -357,17 +371,27 @@ public class PipelineNameFinder implements NameFinder {
       kept.add(p);
       features.add(f);
     }
-    parsed = kept;
+    // all-caps occurrences of the names found in mixed case become copies that follow them
+    AllCapsNames.Copies copies = allCaps.copy(kept, features, doc);
+    parsed = copies.parsed();
+    features = copies.features();
+    int[] sourceOf = copies.sourceOf();
     Set<ParsedCandidate> newNames = newNames(parsed, features, doc);
     boolean[] certain = new boolean[parsed.size()];
     double[] confidence = new double[parsed.size()];
     for (int i = 0; i < parsed.size(); i++) {
+      if (sourceOf[i] >= 0) continue;
       Hints h = new Hints(newNames.contains(parsed.get(i)), commonWordEpithet(parsed.get(i), features.get(i), words));
       certain[i] = isCertain(parsed.get(i), features.get(i), cfg.certainOdds(), h);
       if (certain[i]) confidence[i] = certainConfidence(parsed.get(i), features.get(i), h);
     }
-    return new Prepared(source, doc, o, List.copyOf(parsed), List.copyOf(features), certain, confidence, merged.size(), gnMs,
-        misaligned, gnTrimmed, otus);
+    for (int i = 0; i < parsed.size(); i++) {
+      if (sourceOf[i] < 0) continue;
+      certain[i] = certain[sourceOf[i]];
+      confidence[i] = confidence[sourceOf[i]];
+    }
+    return new Prepared(source, doc, o, List.copyOf(parsed), List.copyOf(features), certain, confidence,
+        merged.size() - copies.removed() + copies.added(), gnMs, misaligned, gnTrimmed, otus, sourceOf);
   }
 
   /** Act types whose name did not exist before: a following marker of one of these makes a new name. */
@@ -425,16 +449,30 @@ public class PipelineNameFinder implements NameFinder {
     List<Judged> accepted = new ArrayList<>();
     List<Judged> rejected = new ArrayList<>();
     int certain = 0;
-    for (int i = 0; i < prepared.parsed.size(); i++) {
+    int n = prepared.parsed.size();
+    Judged[] outcome = new Judged[n];
+    boolean[] ok = new boolean[n];
+    for (int i = 0; i < n; i++) {
+      if (prepared.sourceOf[i] >= 0) continue;
       ParsedCandidate p = prepared.parsed.get(i);
       CandidateFeatures f = prepared.features.get(i);
       if (prepared.certain[i]) {
         certain++;
-        accepted.add(new Judged(p, prepared.confidence[i], null));
+        outcome[i] = new Judged(p, prepared.confidence[i], null);
+        ok[i] = true;
       } else {
         JudgeVerdict v = judge.judge(p, f);
-        (v.accepted() ? accepted : rejected).add(new Judged(p, v.score(), v));
+        outcome[i] = new Judged(p, v.score(), v);
+        ok[i] = v.accepted();
       }
+      (ok[i] ? accepted : rejected).add(outcome[i]);
+    }
+    // a case copy is not judged: it takes the outcome of the candidate it was copied from
+    for (int i = 0; i < n; i++) {
+      int s = prepared.sourceOf[i];
+      if (s < 0) continue;
+      if (prepared.certain[i]) certain++;
+      (ok[s] ? accepted : rejected).add(new Judged(prepared.parsed.get(i), outcome[s].confidence(), outcome[s].verdict()));
     }
     List<ParsedCandidate> names = accepted.stream().map(Judged::p).toList();
 
@@ -524,6 +562,9 @@ public class PipelineNameFinder implements NameFinder {
     hints.put("canonical", p.canonical());
     if (c.features().get("expandedFromSpan") instanceof AbbreviationExpander.Span s && idBySpan.containsKey(s)) {
       hints.put("expandedFrom", idBySpan.get(s));
+    }
+    if (c.features().get(AllCapsNames.CASE_FROM_SPAN) instanceof AbbreviationExpander.Span s && idBySpan.containsKey(s)) {
+      hints.put("caseFrom", idBySpan.get(s));
     }
     NameKind kind = ParserStage.isAbbreviated(c.verbatim()) ? NameKind.ABBREVIATED : p.kind();
     String verbatim = prepared.verbatim(c.blockId(), c.start(), c.end(), c.verbatim());

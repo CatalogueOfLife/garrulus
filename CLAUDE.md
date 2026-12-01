@@ -722,7 +722,10 @@ on any command lists its options.
 - `finder-core`: `PipelineNameFinder` (built by `PipelineFactory`), the generators (gnfinder client, COL dictionary,
   suffix, markup), the stages, the judge SPI, the JATS/TEI converters and `RemoteNameFinder`. `OtuIdentifierGenerator`
   emits BOLD BINs and UNITE SH codes as certain `NameKind.OTU` mentions (`hints.scheme`) that bypass merge, parser and judge;
-  the eval scorer counts them apart from names.
+  the eval scorer counts them apart from names. `AllCapsNames` handles all-caps text, where gnfinder reads every word as
+  a uninomial ("PEGANUM HARMALA" as Peganum and Harmala): a COL genus-epithet pair is joined into one binomial, and a
+  multi-word name found in mixed case elsewhere in the document is copied (`hints.caseFrom`; the copy takes its source's
+  outcome and is never judged on its own). Title case is not handled.
 - `finder-service`: thin HTTP wrapper exposing `/v1/find` (plus `/find/text`, `/find/jats`), reusable by CLB and Blixa.
 - `store`: the shared schema, Flyway migrations and MyBatis mappers; used by both apps.
   The migrations were squashed into one baseline `V1__initial_schema.sql` on 2026-11-26, before the first deploy;

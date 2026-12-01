@@ -72,6 +72,9 @@ class PipelineNameFinderTest {
       114\taccepted\tLoma es Smith, 1900\tspecies\t\tLoma\t\tes\t\tzoological\tLoma\t\t\t\tAnimalia\t
       115\taccepted\tThemus Motschulsky, 1858\tgenus\tThemus\t\t\t\t\tzoological\t\tCantharidae\t\t\tAnimalia\t
       116\taccepted\tThemus coelestis (Gorham, 1889)\tspecies\t\tThemus\t\tcoelestis\t\tzoological\tThemus\tCantharidae\t\t\tAnimalia\t
+      117\taccepted\tPeganum L.\tgenus\tPeganum\t\t\t\t\tbotanical\t\tNitrariaceae\t\t\tPlantae\t
+      118\taccepted\tPeganum harmala L.\tspecies\t\tPeganum\t\tharmala\t\tbotanical\tPeganum\tNitrariaceae\t\t\tPlantae\t
+      119\tsynonym\tHarmala Mill.\tgenus\tHarmala\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
       """;
   private static final ColDictionary DICT;
   private static final NameParserRust PARSER = new NameParserRust();
@@ -271,6 +274,77 @@ class PipelineNameFinderTest {
     assertThat(m.evidence().generators()).containsExactly(Generator.DICTIONARY);
     assertThat(m.evidence().judge()).isNotNull();
     assertThat(m.evidence().judge().accepted()).isFalse();
+  }
+
+  /** The flat-text offsets gnfinder reports for a word of block {@code blockIndex}: blocks are joined by "\n\n". */
+  private static GnName gnWord(Document d, int blockIndex, String word, String name, int cardinality, double odds) {
+    int offset = 0;
+    for (int i = 0; i < blockIndex; i++) offset += d.blocks().get(i).text().codePointCount(0, d.blocks().get(i).text().length()) + 2;
+    String text = d.blocks().get(blockIndex).text();
+    int start = offset + text.codePointCount(0, text.indexOf(word));
+    return new GnName(cardinality, word, name, null, odds, start, start + word.codePointCount(0, word.length()), null, "NO_ANNOT");
+  }
+
+  @Test
+  void allCapsTitleBinomialIsOneCertainNameNotTwoGenera() {
+    // work 45477: gnfinder reads the all-caps title as two uninomials, the synonym genus Harmala among them
+    Document d = doc(
+        block("t", BlockType.TITLE, "EFFECT OF PEGANUM HARMALA EXTRACTS ON ROOT-KNOT DISEASE OF SUGAR BEET IN EGYPT"),
+        block("a", BlockType.ABSTRACT, "The alkaloids of the Harmal plant (Peganum harmala) were tested."));
+    RecordedGnfinder gn = new RecordedGnfinder().answer(org.catalogueoflife.garrulus.finder.doc.FlatText.of(d).text(),
+        new GnfinderResponse(Map.of(), List.of(gnWord(d, 0, "PEGANUM", "Peganum", 1, 4.66),
+            gnWord(d, 0, "HARMALA", "Harmala", 1, 4.16), gnWord(d, 1, "Peganum harmala", "Peganum harmala", 2, 9.5))));
+    FinderResult r = finder(gn).find(d, FinderOptions.defaults());
+
+    assertThat(r.mentions()).extracting(Mention::name).containsExactly("Peganum harmala", "Peganum harmala");
+    Mention title = r.mentions().getFirst();
+    assertThat(title.blockId()).isEqualTo("t");
+    assertThat(title.verbatim()).isEqualTo("PEGANUM HARMALA");
+    assertThat(title.kind()).isEqualTo(NameKind.BINOMIAL);
+    assertThat(title.rank()).isEqualTo(Rank.SPECIES);
+    assertThat(title.evidence().judge()).as("certain: a COL pair gnfinder saw word by word").isNull();
+    assertThat(title.evidence().generators()).contains(Generator.GNFINDER, Generator.DICTIONARY);
+    assertThat(title.hints()).as("joined in the title itself, not copied from the abstract").doesNotContainKey("caseFrom");
+  }
+
+  @Test
+  void allCapsTitleTakesTheCaseOfANewNameInTheAbstract() {
+    // Ophelia yangi is new, so no COL pair: only the abstract tells how the title's words are cased
+    Document d = doc(
+        block("t", BlockType.TITLE, "OPHELIA YANGI SP. NOV., A NEW SPECIES FROM CHINA"),
+        block("a", BlockType.ABSTRACT, "Ophelia yangi sp. nov. is described from the Yellow Sea.",
+            new StyleSpan(0, 13, Style.ITALIC)));
+    FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, FinderOptions.defaults());
+
+    List<Mention> yangi = named(r, "Ophelia yangi");
+    assertThat(yangi).hasSize(2);
+    Mention title = yangi.getFirst();
+    Mention abstr = yangi.get(1);
+    assertThat(title.blockId()).isEqualTo("t");
+    assertThat(title.verbatim()).isEqualTo("OPHELIA YANGI");
+    assertThat(title.kind()).isEqualTo(NameKind.BINOMIAL);
+    assertThat(title.rank()).isEqualTo(Rank.SPECIES);
+    assertThat(title.hints()).containsEntry("caseFrom", abstr.id());
+    assertThat(title.confidence()).isEqualTo(abstr.confidence());
+    assertThat(r.mentions()).extracting(Mention::blockId, Mention::name).doesNotContain(
+        org.assertj.core.groups.Tuple.tuple("t", "Ophelia"));
+  }
+
+  @Test
+  void allCapsCopyFollowsItsSourceIntoRejection() {
+    // "The baculum" is a dictionary candidate the judge rejects; its all-caps title copy must not fare better
+    Document d = doc(
+        block("t", BlockType.TITLE, "THE BACULUM OF BATS"),
+        block("p", BlockType.PARAGRAPH, "The baculum of bats is a bone."));
+    FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, new FinderOptions(true, null));
+
+    assertThat(r.mentions()).extracting(Mention::name).doesNotContain("The baculum");
+    Mention source = r.rejected().stream().filter(m -> m.verbatim().equals("The baculum")).findFirst().orElseThrow();
+    Mention copy = r.rejected().stream().filter(m -> m.verbatim().equals("THE BACULUM")).findFirst().orElseThrow();
+    assertThat(copy.name()).isEqualTo("The baculum");
+    assertThat(copy.evidence().judge()).isEqualTo(source.evidence().judge());
+    assertThat(Integer.parseInt(r.diagnostics().get("candidates"))).isEqualTo(Integer.parseInt(r.diagnostics().get("unparsed"))
+        + Integer.parseInt(r.diagnostics().get("accepted")) + Integer.parseInt(r.diagnostics().get("rejected")));
   }
 
   @Test

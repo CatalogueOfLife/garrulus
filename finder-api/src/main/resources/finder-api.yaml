@@ -200,7 +200,7 @@ components:
         evidence: {$ref: '#/components/schemas/Evidence'}
         actId: {type: string}
         contextId: {type: string}
-        hints: {type: object, additionalProperties: {type: string}, description: 'free-form string hints; an OTU mention carries scheme BOLD_BIN or UNITE_SH'}
+        hints: {type: object, additionalProperties: {type: string}, description: 'free-form string hints; an OTU mention carries scheme BOLD_BIN or UNITE_SH, an expanded abbreviation expandedFrom and a name in all-caps text cased after a mention elsewhere in the document caseFrom (the id of that mention)'}
     Evidence:
       type: object
       required: [generators]
