@@ -69,7 +69,8 @@ import java.util.stream.Collectors;
 
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
-    EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class},
+    EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
+    EvalCli.Compare.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -665,6 +666,45 @@ public class EvalCli implements Runnable {
 
     private static void line(String label, Metrics x) {
       System.out.printf(Locale.ROOT, "%-12s P=%.3f R=%.3f F1=%.3f (tp %d, fp %d, fn %d)%n", label, x.precision(), x.recall(),
+          x.f1(), x.tp(), x.fp(), x.fn());
+    }
+  }
+
+  @Command(name = "compare", mixinStandardHelpOptions = true,
+      description = "Compares the names F1 of two reports of the same documents (run's JSON) by a paired bootstrap over documents: the difference new - base with its 95% interval")
+  public static class Compare implements Callable<Integer> {
+    @Option(names = "--base", required = true, description = "report JSON of the base run") Path base;
+    @Option(names = "--new", required = true, description = "report JSON of the run compared with it") Path candidate;
+    @Option(names = "--iterations", defaultValue = "10000", description = "bootstrap resamples, default ${DEFAULT-VALUE}") int iterations;
+    @Option(names = "--seed", defaultValue = "42", description = "seed of the resampling, default ${DEFAULT-VALUE}") long seed;
+
+    @Override
+    public Integer call() throws Exception {
+      EvalReport a = read(base);
+      EvalReport b = read(candidate);
+      if (!a.namesByDocument().keySet().equals(b.namesByDocument().keySet())) {
+        System.out.println("WARN the reports scored different documents (" + a.namesByDocument().size() + " and "
+            + b.namesByDocument().size() + "); only the common ones are compared");
+      }
+      var d = org.catalogueoflife.garrulus.eval.score.PairedBootstrap.f1(a.namesByDocument(), b.namesByDocument(), iterations, seed);
+      line("base " + a.finder(), a.names());
+      line("new  " + b.finder(), b.names());
+      System.out.printf(Locale.ROOT, "names F1 on %d common documents: base %.4f, new %.4f, difference %+.4f, 95%% interval [%+.4f, %+.4f]: %s%n",
+          d.documents(), d.baseF1(), d.newF1(), d.observed(), d.low(), d.high(), d.verdict());
+      if (!a.documentLevel()) System.out.println("absorbed: base " + a.absorbed() + ", new " + b.absorbed());
+      return 0;
+    }
+
+    static EvalReport read(Path file) throws IOException {
+      EvalReport r = FinderJson.mapper().readValue(Files.readString(file), EvalReport.class);
+      if (r.namesByDocument().isEmpty()) {
+        throw new IllegalArgumentException("re-run this report: it predates per-document counts: " + file);
+      }
+      return r;
+    }
+
+    private static void line(String label, Metrics x) {
+      System.out.printf(Locale.ROOT, "%-30s P=%.4f R=%.4f F1=%.4f (tp %d, fp %d, fn %d)%n", label, x.precision(), x.recall(),
           x.f1(), x.tp(), x.fp(), x.fn());
     }
   }

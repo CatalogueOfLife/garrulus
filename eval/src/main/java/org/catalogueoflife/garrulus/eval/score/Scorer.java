@@ -80,6 +80,8 @@ public final class Scorer {
     String split = null;
     int otuMentions = 0;
     Map<String, Integer> otuByScheme = new TreeMap<>();
+    Map<String, Metrics> byDocument = new LinkedHashMap<>();
+    int[] absorbed = new int[1];
 
     for (GoldDocument d : docs) {
       FinderResult r = results.get(d.docId());
@@ -104,14 +106,18 @@ public final class Scorer {
         }
       }
 
+      Metrics before = names.metrics();
       if (opts.documentLevel()) {
         scoreDocumentLevel(d, gold, pred, lang, stratum, names, cats, fps, fns);
       } else {
         boolean withAuthorship = AUTHORSHIP_CORPORA.contains(d.corpus());
         authorshipScored |= withAuthorship;
-        scoreSpans(d, blocks, predBlocks, gold, pred, lang, stratum, opts.mode(), names, cats, nameCorrect,
+        boolean[] goldUsed = scoreSpans(d, blocks, predBlocks, gold, pred, lang, stratum, opts.mode(), names, cats, nameCorrect,
             withAuthorship ? authorship : null, fps, fns);
+        if (r != null) absorbed[0] += absorbed(gold, goldUsed, r.rejected());
       }
+      Metrics after = names.metrics();
+      byDocument.put(d.docId(), new Metrics(after.tp() - before.tp(), after.fp() - before.fp(), after.fn() - before.fn()));
       scoreActs(d, r, opts, blocks, predBlocks, acts);
       scoreContexts(d, r, opts, blocks, predBlocks, ctxs);
       scoreSubjects(d, r, opts, predBlocks, subj);
@@ -121,7 +127,24 @@ public final class Scorer {
     return new EvalReport(finderName, info, corpus, split == null ? "" : split, mode, docs.size(), names.metrics(), byCat,
         opts.documentLevel() ? null : nameCorrect.overall, opts.documentLevel() ? Map.of() : nameCorrect.byKind, acts.metrics(),
         ctxs.metrics(), subj.metrics(), spread(fps), spread(fns), opts.mode(), opts.documentLevel(), List.of(), otuMentions, otuByScheme,
-        authorshipScored ? authorship.metrics() : null);
+        authorshipScored ? authorship.metrics() : null, byDocument, opts.documentLevel() ? 0 : absorbed[0]);
+  }
+
+  /** The missed gold names inside a strictly longer rejected candidate of the same block. */
+  private static int absorbed(List<GoldName> gold, boolean[] goldUsed, List<Mention> rejected) {
+    int n = 0;
+    for (int g = 0; g < gold.size(); g++) {
+      if (goldUsed[g]) continue;
+      GoldName gn = gold.get(g);
+      for (Mention m : rejected) {
+        if (m.blockId().equals(gn.blockId()) && m.start() <= gn.start() && gn.end() <= m.end()
+            && m.end() - m.start() > gn.end() - gn.start()) {
+          n++;
+          break;
+        }
+      }
+    }
+    return n;
   }
 
   private static Map<String, Block> blocks(Document doc) {
@@ -137,7 +160,8 @@ public final class Scorer {
 
   // ---- names
 
-  private static void scoreSpans(GoldDocument d, Map<String, Block> blocks, Map<String, Block> predBlocks, List<GoldName> gold, List<Mention> pred,
+  /** @return which gold names were matched */
+  private static boolean[] scoreSpans(GoldDocument d, Map<String, Block> blocks, Map<String, Block> predBlocks, List<GoldName> gold, List<Mention> pred,
                                  String lang, @Nullable String stratum, MatchMode mode, Acc names, Map<String, Acc> cats,
                                  NameAcc nameCorrect, @Nullable Acc authorship, List<ErrorSample> fps, List<ErrorSample> fns) {
     boolean[] goldUsed = new boolean[gold.size()];
@@ -179,6 +203,7 @@ public final class Scorer {
       for (String c : categories(m.kind(), blockType(predBlocks, m.blockId()), lang, stratum)) cats.computeIfAbsent(c, k -> new Acc()).fp++;
       sample(fps, d.docId(), predBlocks.get(m.blockId()), m.blockId(), m.start(), m.end(), m.verbatim(), m.kind().name());
     }
+    return goldUsed;
   }
 
   private static void scoreAuthorship(@Nullable String gold, @Nullable String pred, Acc acc) {

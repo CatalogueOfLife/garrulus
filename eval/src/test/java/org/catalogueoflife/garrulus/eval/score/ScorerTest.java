@@ -72,6 +72,38 @@ class ScorerTest {
     }
   }
 
+  private static GoldDocument docWithId(String id) {
+    Document d = new Document(id, "en", List.of(new Block("b1", BlockType.PARAGRAPH, 0, TEXT, List.of(), List.of())), Map.of());
+    return new GoldDocument(id, "pensoft", "dev", "CC-BY", true, GoldDocument.textHash(d), d,
+        List.of(new GoldName("b1", 0, 16, "Ophelia limacina", null, null), new GoldName("b1", 21, 32, "O. limacina", "Ophelia limacina", null)),
+        List.of(), List.of(), Set.of());
+  }
+
+  @Test
+  void namesByDocumentSumsToNames() {
+    // d1: one hit, one miss; d2: one hit, one stray; d3: no result at all
+    Map<String, FinderResult> results = Map.of(
+        "d1", result(m("1", "b1", 0, 16, "Ophelia limacina", "Ophelia limacina")),
+        "d2", result(m("1", "b1", 21, 32, "O. limacina", "O. limacina"), m("2", "b1", 34, 38, "live", "live")));
+    EvalReport r = Scorer.score(List.of(docWithId("d1"), docWithId("d2"), docWithId("d3")), results, opts(MatchMode.STRICT, false));
+    assertThat(r.namesByDocument()).containsOnlyKeys("d1", "d2", "d3");
+    assertThat(r.namesByDocument().get("d1")).isEqualTo(new Metrics(1, 0, 1));
+    assertThat(r.namesByDocument().get("d2")).isEqualTo(new Metrics(1, 1, 1));
+    assertThat(r.namesByDocument().get("d3")).isEqualTo(new Metrics(0, 0, 2));
+    assertThat(r.namesByDocument().values().stream().reduce(Metrics.ZERO, Metrics::plus)).isEqualTo(r.names());
+  }
+
+  @Test
+  void absorbedCountsGoldInsideALongerRejectedMention() {
+    // gold "Ophelia limacina" [0,16) is missed; a rejected "Ophelia limacina and" [0,20) covers it; gold "O. limacina" is
+    // missed and only an equally long rejected mention covers it, which does not count
+    Mention longer = m("r1", "b1", 0, 20, "Ophelia limacina and", "Ophelia limacina and");
+    Mention same = m("r2", "b1", 21, 32, "O. limacina", "O. limacina");
+    FinderResult r = new FinderResult(INFO, List.of(), List.of(), List.of(), List.of(longer, same), Map.of());
+    assertThat(Scorer.score(List.of(doc()), Map.of("d1", r), opts(MatchMode.STRICT, false)).absorbed()).isEqualTo(1);
+    assertThat(Scorer.score(List.of(doc()), Map.of("d1", r), opts(MatchMode.STRICT, true)).absorbed()).isZero();
+  }
+
   @Test
   void strictMatchCountsExactSpansOnly() {
     // exact for the first, shifted by one for the second, plus one stray
@@ -214,7 +246,7 @@ class ScorerTest {
     EvalReport base = Scorer.score(List.of(doc()), Map.of(), opts(MatchMode.STRICT, false), "pipeline", "pensoft", "A");
     EvalReport rep = new EvalReport(base.finder(), base.info(), base.corpus(), base.split(), base.mode(), base.documents(), base.names(),
         base.byCategory(), base.nameCorrect(), base.nameCorrectByKind(), base.acts(), base.contexts(), base.mainSubject(), many,
-        many.subList(0, 3), base.matchMode(), base.documentLevel(), List.of("a note"), 0, Map.of(), null);
+        many.subList(0, 3), base.matchMode(), base.documentLevel(), List.of("a note"), 0, Map.of(), null, Map.of(), 0);
     java.nio.file.Path md = ReportWriter.write(rep, tmp, java.time.LocalDate.of(2026, 11, 15));
     String json = java.nio.file.Files.readString(tmp.resolve(md.getFileName().toString().replace(".md", ".json")));
     var tree = org.catalogueoflife.garrulus.finder.api.FinderJson.mapper().readTree(json);

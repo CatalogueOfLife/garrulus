@@ -98,6 +98,9 @@ public final class ReportWriter {
     row(sb, "contexts", r.contexts());
     row(sb, "main subject", r.mainSubject());
     if (r.authorship() != null) row(sb, "authorship", r.authorship());
+    if (!r.documentLevel()) {
+      sb.append("\nGold names inside a longer rejected candidate (absorbed): ").append(r.absorbed()).append('\n');
+    }
     if (r.authorship() != null) {
       sb.append("\nAuthorship: on the matched spans of curated documents, the gold authorship against the mention's,"
           + " whitespace ignored (a wrong one counts as FP and FN).\n");

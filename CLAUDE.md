@@ -678,9 +678,14 @@ on any command lists its options.
     commas, `*`, `+`, `\` and linked `Act` regions may lie between, "Bacillidae* subcl. n. Cavalier-Smith"). Reports on the
     curated corpus add an `authorship` row (matched spans only, whitespace ignored); other corpora have none.
 - **Runs:** `run --finder italics|gnfinder|pipeline|remote:<url> --corpus eval/corpus/pensoft --split dev|test --mode A|B`
-  (`--match STRICT|OVERLAP`, `--doc-level`).
-  - Reports land in `eval/reports/{date}-{finder}-{corpus}-{split}-{mode}-{match}[-doc].md` plus `.json`, and are
-    committed.
+  (`--match STRICT|OVERLAP`, `--doc-level`, `--label <variant>`).
+  - Reports land in `eval/reports/{date}-{finder}[-{label}]-{corpus}-{split}-{mode}-{match}[-doc].md` plus `.json`, and
+    are committed. The JSON holds the names counts per document (`namesByDocument`); span reports also count `absorbed`,
+    the missed gold names lying inside a longer rejected candidate.
+  - `compare --base <report.json> --new <report.json>` gives the names F1 difference of two runs on the same documents
+    with a 95% interval (paired bootstrap over documents, `--iterations 10000`, `--seed 42`) and a verdict (better, worse,
+    no significant difference).
+  - `tune`, `train-judge` and `llm-judge` start from the defaults with `FINDER_CONFIG` merged in, like `run`.
 - **Mode B** (PDF path):
   - Start GROBID with `docker compose --profile grobid up -d grobid` (`GROBID_URL`, default `http://localhost:8070`).
   - `fetch-pdf --corpus eval/corpus/pensoft` fills `eval/work/pdf/`: per document the PDF, GROBID's TEI and the source

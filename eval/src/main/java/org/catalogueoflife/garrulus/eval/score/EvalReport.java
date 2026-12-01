@@ -17,14 +17,18 @@ import java.util.Map;
  * and main subject metrics. authorship (span scoring only) compares, on the matched spans of documents from a corpus that
  * annotates authorship ({@link Scorer#AUTHORSHIP_CORPORA}), the gold authorship with the mention's, whitespace ignored:
  * equal is a TP, a predicted one that is missing or different in the gold an FP, a gold one not predicted equally an FN.
- * It is null when no such document was scored.
+ * It is null when no such document was scored. namesByDocument holds the names counts of every scored document by id
+ * (a document without a result counts all its gold as missed), for paired comparisons ({@link PairedBootstrap}).
+ * absorbed (span scoring only, 0 at document level) counts the missed gold names that lie inside a strictly longer
+ * rejected candidate of the same block, i.e. names a longer span took away before judging.
  */
 public record EvalReport(String finder, FinderInfo info, String corpus, String split, String mode, int documents, Metrics names,
                          Map<String, Metrics> byCategory, @Nullable NameAccuracy nameCorrect,
                          Map<String, NameAccuracy> nameCorrectByKind, Metrics acts, Metrics contexts, Metrics mainSubject,
                          List<ErrorSample> falsePositives, List<ErrorSample> falseNegatives,
                          MatchMode matchMode, boolean documentLevel, List<String> notes, int otuMentions,
-                         Map<String, Integer> otuByScheme, @Nullable Metrics authorship) {
+                         Map<String, Integer> otuByScheme, @Nullable Metrics authorship,
+                         Map<String, Metrics> namesByDocument, int absorbed) {
   public EvalReport {
     byCategory = byCategory == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(byCategory));
     nameCorrectByKind = nameCorrectByKind == null ? Map.of()
@@ -33,15 +37,19 @@ public record EvalReport(String finder, FinderInfo info, String corpus, String s
     falseNegatives = falseNegatives == null ? List.of() : List.copyOf(falseNegatives);
     notes = notes == null ? List.of() : List.copyOf(notes);
     otuByScheme = otuByScheme == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(otuByScheme));
+    namesByDocument = namesByDocument == null ? Map.of()
+        : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(namesByDocument));
   }
 
   public EvalReport withSamples(List<ErrorSample> fps, List<ErrorSample> fns) {
     return new EvalReport(finder, info, corpus, split, mode, documents, names, byCategory, nameCorrect, nameCorrectByKind, acts,
-        contexts, mainSubject, fps, fns, matchMode, documentLevel, notes, otuMentions, otuByScheme, authorship);
+        contexts, mainSubject, fps, fns, matchMode, documentLevel, notes, otuMentions, otuByScheme, authorship,
+        namesByDocument, absorbed);
   }
 
   public EvalReport withNotes(List<String> newNotes) {
     return new EvalReport(finder, info, corpus, split, mode, documents, names, byCategory, nameCorrect, nameCorrectByKind, acts,
-        contexts, mainSubject, falsePositives, falseNegatives, matchMode, documentLevel, newNotes, otuMentions, otuByScheme, authorship);
+        contexts, mainSubject, falsePositives, falseNegatives, matchMode, documentLevel, newNotes, otuMentions, otuByScheme, authorship,
+        namesByDocument, absorbed);
   }
 }
