@@ -78,3 +78,69 @@ Gold names inside a longer rejected candidate:
 - curated: 0.
 
 Well below the 1% at which the plan adds a fallback for absorbed spans.
+
+## Phase 1 (2026-12-01): the grammar and the SHAPE generator
+
+The variants:
+- `shape-p1`: SHAPE instead of GNFINDER, judge retrained (`eval/configs/shape-p1.json`).
+  - It was significantly worse than `nognf` on curated dev (-.012, 3 names), which tripped the plan's gate.
+  - The error diff showed defects of the new generator:
+    - names above genus extended by the next word ("Lepidoptera larva", "Tetrigidae genome", "Broscini genus");
+    - science words that COL lists as epithets ("Xylochrysis clade", "Pediciinae larvae");
+    - `shapeStrong` vouching for ambiguous genera ("The habitus").
+  - Fixed test-first in 6ebb153.
+- `shape-p1b`: the fixed generator, judge retrained (`eval/configs/shape-p1b.json`: bias -2.814, threshold 0.55;
+  `shapeStrong` +2.98, `shapeLatinEpithet` -0.62).
+
+### Names F1
+
+| Target | base | nognf | shape-p1b | vs nognf [95% interval] | vs base [95% interval] |
+|---|---:|---:|---:|---|---|
+| curated dev | .932 | .924 | .917 | -.007 [-.017, .000] n.s. | -.016 [-.033, -.002] worse |
+| Pensoft dev A | .953 | .936 | .938 | +.002 [-.003, +.006] n.s. | -.015 [-.022, -.008] worse |
+| Pensoft dev B | .856 | .821 | .837 | +.017 [+.002, +.037] better | -.018 [-.031, -.007] worse |
+| curated test | .883 | .832 | .834 | +.002 [-.003, +.009] n.s. | -.049 [-.096, -.000] worse |
+| Pensoft test A | .951 | .943 | .941 | -.002 [-.008, +.003] n.s. | -.010 [-.018, -.002] worse |
+| Pensoft test B | .793 | .767 | .775 | +.009 [+.001, +.016] better | -.017 [-.028, -.005] worse |
+
+Mean dev F1 is .8973 for shape-p1b and .8937 for nognf, so the gate passes and Phase 2 goes ahead.
+
+### What moved
+
+- **Trinomials gain the most**, from the grammar: Pensoft test A trinomial F1 .722 → .901 (recall .576 → .828).
+  These are "Trimeresurus cf. stejnegeri", "Lepiota sect. Lepiota", "Salix × fragilis" and the like.
+- **Uninomials remain the gap to gnfinder:**
+
+  | Target | base | shape-p1b |
+  |---|---:|---:|
+  | curated test | .770 | .649 |
+  | Pensoft test A | .894 | .864 |
+  | Pensoft test B | .822 | .751 |
+
+  The names gnfinder's odds rescued:
+  - lone known genera and higher taxa in running text ("Cortinarius is the largest genus", "small Diptera", "Hypocreales");
+  - new genera before their act ("Serralanguria Huang gen. nov.").
+
+  The false positives SHAPE adds:
+  - person names before a year or after an initial ("Sander 1985", "H. Milne Edwards", "Meigen, 1818");
+  - places ("Namibia", "Pilbara", "Murcia");
+  - capitalised description terms at the start of a sentence ("Peridium", "Calyx", "Paratype").
+- **The Pensoft gold is inconsistent on infrageneric names.** It tags "Lepiota sect. Lepiota" and "Monstera sect.
+  Monstera" as one name, but "Dryopteris sect. Splendentes", "Mycena sect. Pterigenae" and "Cortinarius subg.
+  Cortinarius" as the genus alone. The 50 INFRAGENERIC false positives of Pensoft test A come from the second kind.
+- **Absorbed names are back to base levels** (Pensoft test A 167 against base 157).
+- **Speed:** the eval runs take as long as with gnfinder (11 to 16 s per target), with no gnfinder service.
+
+### Consequences for Phase 2 and 3
+
+The remaining gap is the evidence for single words. Ranked by what the error lists show, the evidence still missing is:
+1. **Context:**
+   - a citation or year follows (author, not taxon);
+   - an initial comes before;
+   - a new-name act follows a uninomial ("gen. nov.");
+   - a cue word: "genus", "species of", "X clade", "X species".
+2. **Document support:**
+   - the word is the genus of a binomial or italic elsewhere in the document;
+   - the word also occurs in lower case elsewhere in the document ("peridium").
+3. **Lexicons as negatives:** taxonomic author surnames (from COL authorships) and places (GeoNames).
+4. **A character model** for unknown words (new genera against surnames and places). It is less urgent than 1 to 3.
