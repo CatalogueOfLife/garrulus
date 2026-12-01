@@ -70,4 +70,18 @@ class FinderFactoryTest {
     assertThat(f.info().configHash()).isEqualTo(PipelineConfig.defaults().configHash());
     assertThat(FinderFactory.create("pipeline", given, env::get).info().dictionaryKey()).isEqualTo("arg2");
   }
+
+  @Test
+  void baseConfigReadsFinderConfig(@TempDir Path dir) throws IOException {
+    Path f = dir.resolve("c.json");
+    java.nio.file.Files.writeString(f, "{\"enabledGenerators\":[\"DICTIONARY\",\"ITALIC\"]}");
+    PipelineConfig c = FinderFactory.baseConfig(k -> k.equals("FINDER_CONFIG") ? f.toString() : null);
+    assertThat(c.enabledGenerators()).containsExactlyInAnyOrder(
+        org.catalogueoflife.garrulus.finder.api.Generator.DICTIONARY, org.catalogueoflife.garrulus.finder.api.Generator.ITALIC);
+  }
+
+  @Test
+  void baseConfigWithoutFinderConfigIsTheDefault() {
+    assertThat(FinderFactory.baseConfig(k -> null).configHash()).isEqualTo(PipelineConfig.defaults().configHash());
+  }
 }

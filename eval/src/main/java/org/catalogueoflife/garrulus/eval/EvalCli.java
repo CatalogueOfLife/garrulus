@@ -287,7 +287,7 @@ public class EvalCli implements Runnable {
       ColDictionary dict = PipelineFactory.readDictionary(dictFile);
       var finder = PipelineFactory.create(dict,
           PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
-          PipelineConfig.defaults());
+          FinderFactory.baseConfig(System::getenv));
       var base = finder.config();
       List<GoldDocument> docs = readSplit(corpus, split);
       String corpusName = corpus.toAbsolutePath().normalize().getFileName().toString();
@@ -395,7 +395,7 @@ public class EvalCli implements Runnable {
       if (!split.equals("dev")) throw new IllegalArgumentException("Training runs on the dev split only; reports quote test");
       dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
       var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
-          PipelineConfig.defaults());
+          FinderFactory.baseConfig(System::getenv));
       var base = finder.config();
       List<JudgeTuner.Target> dev = targets(finder, split);
       var r = JudgeTrainer.train(base, dev);
@@ -484,7 +484,7 @@ public class EvalCli implements Runnable {
     public Integer call() throws Exception {
       ColDictionary dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
       var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
-          PipelineConfig.defaults());
+          FinderFactory.baseConfig(System::getenv));
       String json = overridesFile != null ? Files.readString(overridesFile) : overrides == null ? "{}" : overrides;
       PipelineConfig cfg = finder.config().withOverrides(json);
       var judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
@@ -590,6 +590,12 @@ public class EvalCli implements Runnable {
     @Option(names = "--pdf-cache", defaultValue = "eval/work/pdf", description = "mode B: PDF and TEI cache, default ${DEFAULT-VALUE}") Path pdfCache;
     @Option(names = "--parallel", defaultValue = "4", description = "mode B: documents downloaded and converted at once, default ${DEFAULT-VALUE}") int parallel;
     @Option(names = "--cache-only", description = "mode B: use only PDFs already in the cache, skip the others") boolean cacheOnly;
+    @Option(names = "--label", description = "a variant name appended to the finder in the report title and file name, e.g. nognf") String label;
+
+    /** The finder name of the report: the finder, plus "-label" when a label is given. */
+    static String reportName(String finder, @Nullable String label) {
+      return label == null || label.isBlank() ? finder : finder + "-" + label.strip();
+    }
 
     @Override
     public Integer call() throws Exception {
@@ -603,7 +609,8 @@ public class EvalCli implements Runnable {
       List<String> notes = new ArrayList<>();
       boolean doc = docLevel;
       if (m.equals("A")) {
-        for (GoldDocument d : docs) results.put(d.docId(), f.find(d.document(), FinderOptions.defaults()));
+        // rejected candidates too: the scorer counts gold names absorbed by a longer rejected candidate; mentions are unchanged
+        for (GoldDocument d : docs) results.put(d.docId(), f.find(d.document(), new FinderOptions(true, null)));
       } else {
         doc = true; // converted blocks cannot be aligned with the gold spans
         ColDictionary dict = PipelineFactory.readDictionary(
@@ -627,7 +634,7 @@ public class EvalCli implements Runnable {
       ScoreOptions opts = corpusName.equals("pensoft")
           ? new ScoreOptions(match, ScoreOptions.pensoft(match).excludedBlocks(), doc)
           : new ScoreOptions(match, ScoreOptions.curated(match).excludedBlocks(), doc);
-      EvalReport r = Scorer.score(docs, results, opts, finder, corpusName, m, predicted).withNotes(notes);
+      EvalReport r = Scorer.score(docs, results, opts, reportName(finder, label), corpusName, m, predicted).withNotes(notes);
       Path md = ReportWriter.write(r, out);
       notes.forEach(System.out::println);
       System.out.println(docs.size() + " documents, match " + match + (doc ? ", document level" : ""));

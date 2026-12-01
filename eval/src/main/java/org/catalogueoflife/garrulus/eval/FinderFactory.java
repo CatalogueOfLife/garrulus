@@ -58,6 +58,11 @@ public final class FinderFactory {
     };
   }
 
+  /** The pipeline config the eval commands start from: the defaults with the overrides of FINDER_CONFIG merged in. */
+  public static PipelineConfig baseConfig(UnaryOperator<String> env) {
+    return PipelineFactory.config(configOverrides(env));
+  }
+
   /** The pipeline config overrides of the JSON file FINDER_CONFIG, as the finder service reads them; null without it. */
   static @Nullable String configOverrides(UnaryOperator<String> env) {
     String file = env.apply("FINDER_CONFIG");
