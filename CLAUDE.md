@@ -731,8 +731,14 @@ on any command lists its options.
 
 - `finder-api`: `NameFinder` SPI, the document model and its JSON contract `finder-api.yaml`, and the act marker
   table `ActPatterns` (also used by `web`).
-- `finder-core`: `PipelineNameFinder` (built by `PipelineFactory`), the generators (gnfinder client, COL dictionary,
-  suffix, markup), the stages, the judge SPI, the JATS/TEI converters and `RemoteNameFinder`. `OtuIdentifierGenerator`
+- `finder-core`: `PipelineNameFinder` (built by `PipelineFactory`), the generators (gnfinder client or our own
+  dictionary-free `ShapeGenerator` (SHAPE, off in the defaults while it is measured, see
+  `docs/replace-gnfinder-results.md`), COL dictionary, suffix, markup), the stages, the judge SPI, the JATS/TEI converters
+  and `RemoteNameFinder`. `NameShape.follow` is the name grammar the dictionary, italic and SHAPE generators share
+  (subgenus also after an abbreviated genus, interposed qualifiers cf./aff./nr./gr., infrageneric ranks sect./ser./subg.,
+  named hybrids ×). Judge evidence beyond the generators: context (`Citations`, initials, group and rank words, act
+  markers, classification parentheses, example cues), `DocumentEvidence` (the word vouched for elsewhere in the document,
+  or written in lower case there) and the `Lexicon` of author surnames and places. `OtuIdentifierGenerator`
   emits BOLD BINs and UNITE SH codes as certain `NameKind.OTU` mentions (`hints.scheme`) that bypass merge, parser and judge;
   the eval scorer counts them apart from names. `AllCapsNames` handles all-caps text, where gnfinder reads every word as
   a uninomial ("PEGANUM HARMALA" as Peganum and Harmala): a COL genus-epithet pair is joined into one binomial, and a
