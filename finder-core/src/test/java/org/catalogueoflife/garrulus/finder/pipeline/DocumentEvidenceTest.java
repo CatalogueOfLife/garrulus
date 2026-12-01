@@ -82,6 +82,33 @@ class DocumentEvidenceTest {
   }
 
   @Test
+  void aBinomialOfANewGenusIsSupported() {
+    Block b = block("Longipediperdon Wang gen. nov. is new. Longipediperdon spineum differs.");
+    ParsedCandidate genus = cand(b, "Longipediperdon", 0, Set.of(Generator.SHAPE), Map.of());
+    ParsedCandidate species = cand(b, "Longipediperdon spineum", 0, Set.of(Generator.SHAPE), Map.of("shapeStrong", false));
+    DocumentEvidence e = DocumentEvidence.of(doc(b), List.of(genus, species));
+    assertThat(e.supported(species)).isTrue();
+    assertThat(e.supported(genus)).as("not by itself").isFalse();
+  }
+
+  @Test
+  void aNameIntroducedWithAnActSupportsItsOtherOccurrences() {
+    Block b = block("Durabilispora carpatica sp. nov. is described. Durabilispora carpatica differs.");
+    ParsedCandidate first = cand(b, "Durabilispora carpatica", 0, Set.of(Generator.SHAPE), Map.of());
+    ParsedCandidate second = cand(b, "Durabilispora carpatica", 1, Set.of(Generator.SHAPE), Map.of());
+    DocumentEvidence e = DocumentEvidence.of(doc(b), List.of(first, second));
+    assertThat(e.supported(second)).isTrue();
+    assertThat(e.supported(first)).as("its own act is not other support").isFalse();
+  }
+
+  @Test
+  void aBinomialWithoutSupportIsNotSupported() {
+    Block b = block("We found Durabilispora carpatica here.");
+    ParsedCandidate species = cand(b, "Durabilispora carpatica", 0, Set.of(Generator.SHAPE), Map.of());
+    assertThat(DocumentEvidence.of(doc(b), List.of(species)).supported(species)).isFalse();
+  }
+
+  @Test
   void multiWordCandidatesGetNeither() {
     Block b = block("Carabus nigrus and carabus nigrus.");
     ParsedCandidate binomial = cand(b, "Carabus nigrus", 0, Set.of(Generator.ITALIC), Map.of());
