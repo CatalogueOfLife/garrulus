@@ -95,16 +95,22 @@ public class EvalCli implements Runnable {
       description = "Samples open access Pensoft articles via OpenAlex, downloads their TaxPub XML and builds the silver corpus")
   public static class FetchPensoft implements Callable<Integer> {
     @Option(names = "--n", required = true, description = "number of documents") int n;
-    @Option(names = "--dev", required = true, description = "how many of them go to the dev split") int dev;
+    @Option(names = "--dev", defaultValue = "0", description = "how many of them go to the dev split (the rest to test), unless --split is given") int dev;
+    @Option(names = "--split", description = "one split for every document instead of dev and test, e.g. train") String split;
+    @Option(names = "--from-date", defaultValue = "2024-01-01", description = "works published from this date on, default ${DEFAULT-VALUE}") String fromDate;
+    @Option(names = "--exclude", description = "a manifest whose DOIs are left out (repeatable), e.g. the eval corpora's") List<Path> exclude;
     @Option(names = "--seed", required = true, description = "seed of the deterministic shuffle") long seed;
     @Option(names = "--out", required = true, description = "output directory") Path out;
 
     @Override
     public Integer call() throws Exception {
       if (dev < 0 || dev > n) throw new IllegalArgumentException("--dev must be between 0 and --n");
+      if (split != null && split.equals("test")) throw new IllegalArgumentException("--split test: test documents come from the eval corpora only");
       HttpClient http = PensoftFetcher.defaultClient();
       PensoftFetcher fetcher = new PensoftFetcher(http, new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY")));
-      List<CorpusManifest.Row> candidates = fetcher.candidates(seed);
+      java.util.Set<String> excluded = new java.util.HashSet<>();
+      for (Path m : exclude == null ? List.<Path>of() : exclude) excluded.addAll(PensoftFetcher.manifestDois(m));
+      List<CorpusManifest.Row> candidates = PensoftFetcher.without(fetcher.candidates(seed, fromDate), excluded, "");
       System.err.println(candidates.size() + " candidate documents with a CC-BY or CC0 licence");
       List<CorpusManifest.Row> rows = new ArrayList<>();
       List<GoldDocument> docs = new ArrayList<>();
@@ -112,7 +118,7 @@ public class EvalCli implements Runnable {
       for (CorpusManifest.Row cand : candidates) {
         if (docs.size() >= n) break;
         // the split depends on the number of successes so far, so skipped documents do not unbalance it
-        CorpusManifest.Row row = cand.withSplit(docs.size() < dev ? "dev" : "test");
+        CorpusManifest.Row row = cand.withSplit(split != null ? split : docs.size() < dev ? "dev" : "test");
         try {
           docs.add(fetcher.fetch(row));
           rows.add(row);
@@ -205,13 +211,36 @@ public class EvalCli implements Runnable {
     List<GoldDocument> docs = CorpusStore.read(corpus.resolve("gold.jsonl.gz"),
         new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
         m -> System.err.println("WARN " + m)).stream()
-        .filter(d -> split == null || split.equals(d.split())).toList();
+        .filter(d -> split == null || splits(split).contains(d.split())).toList();
     if (docs.isEmpty()) throw new IllegalArgumentException("No documents" + (split == null ? "" : " in split " + split) + " in " + corpus);
     return docs;
   }
 
   static void checkSplit(String split) {
-    if (!split.equals("dev") && !split.equals("test")) throw new IllegalArgumentException("--split must be dev or test");
+    for (String s : splits(split)) {
+      if (!s.equals("dev") && !s.equals("test") && !s.equals("train")) {
+        throw new IllegalArgumentException("--split must be dev, test or train (comma-separated)");
+      }
+    }
+  }
+
+  /** A comma-separated list of splits. */
+  static List<String> splits(String split) {
+    return java.util.Arrays.stream(split.split(",")).map(String::strip).filter(x -> !x.isEmpty()).toList();
+  }
+
+  /** The splits to train or tune on: dev and train, never test (reports quote test). */
+  static List<String> trainingSplits(String split) {
+    List<String> out = splits(split);
+    if (out.isEmpty() || out.stream().anyMatch(x -> !x.equals("dev") && !x.equals("train"))) {
+      throw new IllegalArgumentException("Training and tuning run on dev and train only, never test: " + split);
+    }
+    return out;
+  }
+
+  /** The documents are Pensoft articles (their corpus, not the directory name): Pensoft scoring rules and mode B apply. */
+  static boolean isPensoft(List<GoldDocument> docs) {
+    return !docs.isEmpty() && docs.stream().allMatch(d -> "pensoft".equals(d.corpus()));
   }
 
   /** GROBID at GROBID_URL, default http://localhost:8070 (docker compose --profile grobid up -d grobid). */
@@ -283,7 +312,7 @@ public class EvalCli implements Runnable {
 
     @Override
     public Integer call() throws Exception {
-      if (!split.equals("dev")) throw new IllegalArgumentException("Tuning runs on the dev split only; reports quote test");
+      trainingSplits(split);
       Path dictFile = FinderFactory.dictionaryFile(dictionary, System::getenv);
       ColDictionary dict = PipelineFactory.readDictionary(dictFile);
       var finder = PipelineFactory.create(dict,
@@ -292,7 +321,7 @@ public class EvalCli implements Runnable {
       var base = finder.config();
       List<GoldDocument> docs = readSplit(corpus, split);
       String corpusName = corpus.toAbsolutePath().normalize().getFileName().toString();
-      java.util.Set<BlockType> excluded = corpusName.equals("pensoft")
+      java.util.Set<BlockType> excluded = isPensoft(docs)
           ? ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks() : ScoreOptions.curated(MatchMode.STRICT).excludedBlocks();
 
       List<JudgeTuner.Target> targets = new ArrayList<>();
@@ -393,7 +422,7 @@ public class EvalCli implements Runnable {
 
     @Override
     public Integer call() throws Exception {
-      if (!split.equals("dev")) throw new IllegalArgumentException("Training runs on the dev split only; reports quote test");
+      trainingSplits(split);
       dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
       var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
           FinderFactory.baseConfig(System::getenv));
@@ -423,8 +452,8 @@ public class EvalCli implements Runnable {
       List<JudgeTuner.Target> out = new ArrayList<>(targetsFor(finder, corpora, s));
       if (modeB) {
         for (Path corpus : corpora) {
-          if (!corpus.toAbsolutePath().normalize().getFileName().toString().equals("pensoft")) continue;
           List<GoldDocument> docs = readSplit(corpus, s);
+          if (!isPensoft(docs)) continue;
           var converted = EvalCli.modeB(dict::isKnownWord, 4, true).convert(docs, pdfCache);
           Map<String, PipelineNameFinder.Prepared> prepared = new LinkedHashMap<>();
           converted.documents().forEach((id, d) -> prepared.put(id, finder.prepare(d, FinderOptions.defaults())));
@@ -442,10 +471,10 @@ public class EvalCli implements Runnable {
       List<JudgeTuner.Target> out = new ArrayList<>();
       for (Path corpus : corpora) {
         String name = corpus.toAbsolutePath().normalize().getFileName().toString();
-        java.util.Set<BlockType> excluded = name.equals("pensoft")
-            ? ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks() : ScoreOptions.curated(MatchMode.STRICT).excludedBlocks();
         long t0 = System.nanoTime();
         List<GoldDocument> docs = readSplit(corpus, s);
+        java.util.Set<BlockType> excluded = isPensoft(docs)
+            ? ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks() : ScoreOptions.curated(MatchMode.STRICT).excludedBlocks();
         Map<String, PipelineNameFinder.Prepared> prepared = new LinkedHashMap<>();
         for (GoldDocument d : docs) prepared.put(d.docId(), finder.prepare(d.document(), FinderOptions.defaults()));
         System.err.printf(Locale.ROOT, "%s/%s: %d documents prepared in %.0f s%n", name, s, docs.size(), (System.nanoTime() - t0) / 1e9);
@@ -632,7 +661,7 @@ public class EvalCli implements Runnable {
         if (docs.isEmpty()) throw new IllegalStateException("No document could be converted from PDF");
       }
       String corpusName = corpus.toAbsolutePath().normalize().getFileName().toString();
-      ScoreOptions opts = corpusName.equals("pensoft")
+      ScoreOptions opts = isPensoft(docs)
           ? new ScoreOptions(match, ScoreOptions.pensoft(match).excludedBlocks(), doc)
           : new ScoreOptions(match, ScoreOptions.curated(match).excludedBlocks(), doc);
       EvalReport r = Scorer.score(docs, results, opts, reportName(finder, label), corpusName, m, predicted).withNotes(notes);
@@ -757,7 +786,7 @@ public class EvalCli implements Runnable {
         for (GoldDocument d : docs) found.put(d.docId(), f.find(d.document(), FinderOptions.defaults()));
       }
       String corpusName = corpus.toAbsolutePath().normalize().getFileName().toString();
-      ScoreOptions opts = corpusName.equals("pensoft") ? ScoreOptions.pensoft(MatchMode.STRICT) : ScoreOptions.curated(MatchMode.STRICT);
+      ScoreOptions opts = isPensoft(docs) ? ScoreOptions.pensoft(MatchMode.STRICT) : ScoreOptions.curated(MatchMode.STRICT);
       var r = org.catalogueoflife.garrulus.eval.score.DictionaryGap.measure(docs, dict, found, opts);
       int full = r.known() + r.unknown();
       System.out.printf(Locale.ROOT, "%s/%s: %d gold names, %d abbreviated; of the %d others %d start with a COL genus or uninomial "

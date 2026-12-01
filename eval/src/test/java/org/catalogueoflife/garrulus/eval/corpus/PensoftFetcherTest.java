@@ -69,6 +69,28 @@ class PensoftFetcherTest {
   }
 
   @Test
+  void manifestDoisOfBothManifestFormats(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+    Path pensoft = dir.resolve("p.tsv");
+    Files.writeString(pensoft, CorpusManifest.HEADER + "\npensoft:zookeys.1297.1001\t10.3897/zookeys.1297.1001\tzookeys\tCC-BY\ttest\tx\ty\n");
+    Path curated = dir.resolve("c.tsv");
+    Files.writeString(curated, "docId\tstratum\tsplit\tlanguage\tlicense\ttextRetained\tdoi\tsource\ttextSha256\n"
+        + "pensoft:zookeys.1297.1002\tPENSOFT\ttest\ten\tCC-BY\ttrue\t10.3897/ZooKeys.1297.1002\thttps://x\tabc\n");
+    assertThat(PensoftFetcher.manifestDois(pensoft)).containsExactly("10.3897/zookeys.1297.1001");
+    assertThat(PensoftFetcher.manifestDois(curated)).containsExactly("10.3897/zookeys.1297.1002");
+  }
+
+  @Test
+  void aTrainSampleSkipsExcludedDoisAndHasOneSplit() {
+    stubOpenAlex();
+    var all = fetcher("secret").candidates(42, "2018-01-01");
+    var excluded = java.util.Set.of(all.get(0).doi().toLowerCase(java.util.Locale.ROOT), all.get(1).doi().toLowerCase(java.util.Locale.ROOT));
+    var rows = PensoftFetcher.trainRows(all, excluded, 5, "train");
+    assertThat(rows).hasSize(5).extracting(CorpusManifest.Row::split).containsOnly("train");
+    assertThat(rows).extracting(CorpusManifest.Row::doi).doesNotContain(all.get(0).doi(), all.get(1).doi());
+    wm.verify(getRequestedFor(urlPathEqualTo("/works")).withQueryParam("filter", containing("from_publication_date:2018-01-01")));
+  }
+
+  @Test
   void sampleIsDeterministic() {
     stubOpenAlex();
     List<CorpusManifest.Row> a = fetcher("secret").sample(20, 5, 42);

@@ -82,8 +82,14 @@ public class PensoftFetcher {
    * Sorting first makes the result independent of the API's page order.
    */
   public List<CorpusManifest.Row> candidates(long seed) {
+    return candidates(seed, "2024-01-01");
+  }
+
+  /** As {@link #candidates(long)}, for works published from {@code fromDate} (ISO date) on. */
+  public List<CorpusManifest.Row> candidates(long seed, String fromDate) {
+    String filter = FILTER.replace("from_publication_date:2024-01-01", "from_publication_date:" + fromDate);
     Map<String, CorpusManifest.Row> byDoi = new LinkedHashMap<>();
-    for (JsonNode w : openAlex.listWorks(FILTER, Integer.MAX_VALUE, "doi,primary_location")) {
+    for (JsonNode w : openAlex.listWorks(filter, Integer.MAX_VALUE, "doi,primary_location")) {
       String doi = w.path("doi").asString("").replaceFirst("^https?://doi.org/", "");
       if (!doi.startsWith("10.3897/")) continue;
       String lic = licenseLabel(w.path("primary_location").path("license").asString(""));
@@ -100,6 +106,34 @@ public class PensoftFetcher {
     all.sort((a, b) -> a.doi().compareTo(b.doi()));
     Collections.shuffle(all, new Random(seed));
     return all;
+  }
+
+  /** The DOIs, lower case, of a manifest of any format: every cell that starts with "10.". */
+  public static java.util.Set<String> manifestDois(java.nio.file.Path manifest) throws java.io.IOException {
+    java.util.Set<String> out = new java.util.LinkedHashSet<>();
+    for (String line : java.nio.file.Files.readAllLines(manifest)) {
+      for (String cell : line.split("\t", -1)) {
+        if (cell.startsWith("10.")) out.add(cell.toLowerCase(Locale.ROOT));
+      }
+    }
+    return out;
+  }
+
+  /** The candidates whose DOI (lower case) is not excluded, in order, every one with the given split. */
+  public static List<CorpusManifest.Row> without(List<CorpusManifest.Row> candidates, java.util.Set<String> excluded,
+                                                 String split) {
+    List<CorpusManifest.Row> out = new ArrayList<>();
+    for (CorpusManifest.Row r : candidates) {
+      if (!excluded.contains(r.doi().toLowerCase(Locale.ROOT))) out.add(r.withSplit(split));
+    }
+    return out;
+  }
+
+  /** The first n candidates that are not excluded, every one with the given split. */
+  public static List<CorpusManifest.Row> trainRows(List<CorpusManifest.Row> candidates, java.util.Set<String> excluded, int n,
+                                                   String split) {
+    List<CorpusManifest.Row> all = without(candidates, excluded, split);
+    return all.subList(0, Math.min(n, all.size()));
   }
 
   /** n distinct candidates; the first devCount are "dev", the rest "test". */

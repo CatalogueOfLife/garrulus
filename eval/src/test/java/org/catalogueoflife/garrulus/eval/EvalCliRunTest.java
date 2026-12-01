@@ -13,6 +13,26 @@ class EvalCliRunTest {
   }
 
   @Test
+  void splitsAreACommaSeparatedListWithoutTestForTraining() {
+    assertThat(EvalCli.splits("dev,train")).containsExactly("dev", "train");
+    assertThat(EvalCli.splits("dev")).containsExactly("dev");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> EvalCli.trainingSplits("dev,test"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(EvalCli.trainingSplits("dev,train")).containsExactly("dev", "train");
+  }
+
+  @Test
+  void thePensoftRulesFollowTheDocumentsCorpus() {
+    var d = new org.catalogueoflife.garrulus.finder.api.Document("d", "en", java.util.List.of(), java.util.Map.of());
+    var g = new org.catalogueoflife.garrulus.eval.corpus.GoldDocument("pensoft:x", "pensoft", "train", "CC-BY", true, "h", d,
+        java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.Set.of());
+    assertThat(EvalCli.isPensoft(java.util.List.of(g))).isTrue();
+    var c = new org.catalogueoflife.garrulus.eval.corpus.GoldDocument("openalex:W1", "curated", "dev", "CC-BY", true, "h", d,
+        java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.Set.of());
+    assertThat(EvalCli.isPensoft(java.util.List.of(c))).isFalse();
+  }
+
+  @Test
   void compareReadsAReportJsonBack(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
     var info = new org.catalogueoflife.garrulus.finder.api.FinderInfo("pipeline", "1", "h", "316691");
     var m = new org.catalogueoflife.garrulus.eval.score.Metrics(3, 1, 2);
