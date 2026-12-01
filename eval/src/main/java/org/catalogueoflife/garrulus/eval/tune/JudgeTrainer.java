@@ -31,8 +31,9 @@ import org.catalogueoflife.garrulus.finder.pipeline.ThresholdJudge;
  *   50 steps, stopping when the largest change is below 1e-8. Deterministic.</li>
  *   <li><b>Regularisation:</b> the strength {@code lambda} is chosen by 5-fold cross-validation over documents (log loss
  *   of the held-out candidates), from a fixed list.</li>
- *   <li><b>Threshold:</b> swept from 0.05 to 0.95 in steps of 0.05 on the full fit, for the best mean names F1 over the
- *   targets ({@link JudgeTuner}); ties go to the threshold nearest 0.5.</li>
+ *   <li><b>Threshold:</b> swept from 0.05 to 0.95 in steps of 0.05 on held-out predictions (the same 5 folds of
+ *   documents, each counted with the model fitted on the other folds), for the best mean names F1 over the targets
+ *   ({@link JudgeTuner}); ties go to the threshold nearest 0.5. See {@link #outOfFoldThreshold}.</li>
  *   <li><b>Unseen features keep their weight:</b> a feature that is 0 on every training candidate cannot be learned and
  *   keeps the base config's weight (TaxPub taxon-name markup is stripped from the eval corpora, so {@code taxonMarkup}
  *   keeps its hand-set 8.0 instead of the 0 a fit would give).</li>
@@ -98,23 +99,84 @@ public final class JudgeTrainer {
       }
     }
     Model m = keepUnseen(fit(ex, bestLambda), ex, base);
-    // score the thresholds with the tuner's fast counts: every weight tuned, the trained bias as its fixed part
+    double bestT = outOfFoldThreshold(base, targets, ex, bestLambda);
+    // the outcome of the final model on all training documents at that threshold, for the report
     PipelineConfig withBias = base.withOverrides("{\"judgeBias\":" + m.bias() + "}");
-    JudgeTuner tuner = new JudgeTuner(withBias, List.copyOf(ThresholdJudge.FEATURES), targets);
-    JudgeTuner.Outcome best = null;
+    JudgeTuner.Outcome best = new JudgeTuner(withBias, List.copyOf(ThresholdJudge.FEATURES), targets)
+        .evaluate(new JudgeTuner.Setting(bestT, unrounded(m)));
+    int pos = (int) ex.stream().filter(Example::y).count();
+    return new Result(m, bestLambda, bestT, best, cv, ex.size(), pos);
+  }
+
+  /** The thresholds tried: 0.05 to 0.95 in steps of 0.05. */
+  static final double[] THRESHOLDS = java.util.stream.IntStream.rangeClosed(1, 19).mapToDouble(i -> i / 20.0).toArray();
+
+  /**
+   * The threshold chosen on held-out predictions: for each of {@value #FOLDS} folds of documents a model is fitted on
+   * the other folds and the documents of the fold are counted at every threshold with it; the counts are summed per
+   * target over the folds and the threshold with the best mean F1 over the targets wins ({@link #chooseThreshold}). On
+   * the training documents themselves a small target (29 curated documents) fits so well that it pulled the threshold to
+   * 0.2 and cost the large targets their precision.
+   */
+  static double outOfFoldThreshold(PipelineConfig base, List<JudgeTuner.Target> targets, List<Example> ex, double lambda) {
+    Map<String, Integer> fold = new HashMap<>();
+    for (Example e : ex) fold.computeIfAbsent(e.docId(), k -> fold.size() % FOLDS);
+    List<org.catalogueoflife.garrulus.eval.score.Metrics[]> sums = new ArrayList<>();
+    for (int i = 0; i < THRESHOLDS.length; i++) {
+      org.catalogueoflife.garrulus.eval.score.Metrics[] z = new org.catalogueoflife.garrulus.eval.score.Metrics[targets.size()];
+      java.util.Arrays.fill(z, org.catalogueoflife.garrulus.eval.score.Metrics.ZERO);
+      sums.add(z);
+    }
+    for (int f = 0; f < FOLDS; f++) {
+      final int ff = f;
+      List<Example> train = ex.stream().filter(e -> fold.get(e.docId()) != ff).toList();
+      if (train.isEmpty()) continue;
+      Model mf = keepUnseen(fit(train, lambda), train, base);
+      List<JudgeTuner.Target> held = new ArrayList<>();
+      for (JudgeTuner.Target t : targets) {
+        List<GoldDocument> gold = t.gold().stream()
+            .filter(g -> foldOf(fold, t.label() + "/" + g.docId()) == ff).toList();
+        Map<String, PipelineNameFinder.Prepared> prepared = new java.util.LinkedHashMap<>();
+        for (GoldDocument g : gold) {
+          if (t.prepared().containsKey(g.docId())) prepared.put(g.docId(), t.prepared().get(g.docId()));
+        }
+        held.add(new JudgeTuner.Target(t.label(), gold, prepared, t.opts()));
+      }
+      JudgeTuner tuner = new JudgeTuner(base.withOverrides("{\"judgeBias\":" + mf.bias() + "}"),
+          List.copyOf(ThresholdJudge.FEATURES), held);
+      for (int i = 0; i < THRESHOLDS.length; i++) {
+        JudgeTuner.Outcome o = tuner.evaluate(new JudgeTuner.Setting(THRESHOLDS[i], unrounded(mf)));
+        for (int k = 0; k < targets.size(); k++) sums.get(i)[k] = sums.get(i)[k].plus(o.names().get(k));
+      }
+    }
+    return chooseThreshold(THRESHOLDS, sums);
+  }
+
+  /** The fold of a document; one without judged candidates gets one by its key, so that every document is counted once. */
+  private static int foldOf(Map<String, Integer> fold, String key) {
+    Integer f = fold.get(key);
+    return f != null ? f : Math.floorMod(key.hashCode(), FOLDS);
+  }
+
+  /**
+   * The threshold with the best mean names F1 over the targets; ties go to the threshold nearest 0.5.
+   *
+   * @param perThreshold for each threshold, the names counts of every target
+   */
+  static double chooseThreshold(double[] thresholds, List<org.catalogueoflife.garrulus.eval.score.Metrics[]> perThreshold) {
     double bestT = 0.5;
-    for (int i = 1; i <= 19; i++) {
-      double t = i / 20.0;
-      JudgeTuner.Outcome o = tuner.evaluate(new JudgeTuner.Setting(t, unrounded(m)));
-      boolean better = best == null || o.objective() > best.objective() + 1e-12
-          || (Math.abs(o.objective() - best.objective()) <= 1e-12 && Math.abs(t - 0.5) < Math.abs(bestT - 0.5));
-      if (better) {
-        best = o;
+    double best = Double.NEGATIVE_INFINITY;
+    for (int i = 0; i < thresholds.length; i++) {
+      double mean = 0;
+      for (var mt : perThreshold.get(i)) mean += mt.f1();
+      mean /= Math.max(1, perThreshold.get(i).length);
+      double t = thresholds[i];
+      if (mean > best + 1e-12 || Math.abs(mean - best) <= 1e-12 && Math.abs(t - 0.5) < Math.abs(bestT - 0.5)) {
+        best = mean;
         bestT = t;
       }
     }
-    int pos = (int) ex.stream().filter(Example::y).count();
-    return new Result(m, bestLambda, bestT, best, cv, ex.size(), pos);
+    return bestT;
   }
 
   /** The model with the base weight for every feature that is 0 on all examples (it was not learned). */

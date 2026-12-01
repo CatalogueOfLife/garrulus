@@ -62,6 +62,29 @@ class JudgeTrainerTest {
   }
 
   @Test
+  void theThresholdMaximisesTheMeanF1OverTargets() {
+    double[] ts = {0.3, 0.5, 0.7};
+    var m = org.catalogueoflife.garrulus.eval.score.Metrics.class;
+    List<org.catalogueoflife.garrulus.eval.score.Metrics[]> per = List.of(
+        // 0.3: a small target loves it, the big one suffers
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(10, 0, 0),
+            new org.catalogueoflife.garrulus.eval.score.Metrics(900, 400, 100)},
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(9, 0, 1),
+            new org.catalogueoflife.garrulus.eval.score.Metrics(950, 50, 50)},
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(5, 0, 5),
+            new org.catalogueoflife.garrulus.eval.score.Metrics(800, 10, 200)});
+    assertThat(JudgeTrainer.chooseThreshold(ts, per)).isEqualTo(0.5);
+    assertThat(m).isNotNull();
+  }
+
+  @Test
+  void aThresholdTieGoesToTheOneNearestHalf() {
+    double[] ts = {0.3, 0.45, 0.6};
+    var same = new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(5, 1, 1)};
+    assertThat(JudgeTrainer.chooseThreshold(ts, List.of(same, same, same))).isEqualTo(0.45);
+  }
+
+  @Test
   void solvesALinearSystem() {
     double[] x = JudgeTrainer.solve(new double[][] {{2, 1}, {1, 3}}, new double[] {3, 5});
     assertThat(x[0]).isCloseTo(0.8, org.assertj.core.data.Offset.offset(1e-9));
