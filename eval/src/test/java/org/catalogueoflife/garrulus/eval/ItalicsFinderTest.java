@@ -61,9 +61,11 @@ class ItalicsFinderTest {
   @Test
   void badModeSplitOrTuneSplitFailClearly() {
     assertThat(runErr("run", "--finder", "italics", "--corpus", "x", "--split", "dev", "--mode", "C")).contains("--mode must be A or B");
-    assertThat(runErr("run", "--finder", "italics", "--corpus", "x", "--split", "train", "--mode", "B")).contains("--split must be dev or test");
+    assertThat(runErr("run", "--finder", "italics", "--corpus", "x", "--split", "nope", "--mode", "B"))
+        .contains("--split must be dev, test or train");
     // tuning on test would leak the held-out split into the defaults
-    assertThat(runErr("tune", "--corpus", "x", "--split", "test")).contains("dev split only");
+    assertThat(runErr("tune", "--corpus", "x", "--split", "test")).contains("never test");
+    assertThat(runErr("train-judge", "--corpus", "x", "--split", "dev,test")).contains("never test");
   }
 
   private static String runErr(String... args) {

@@ -416,6 +416,7 @@ public class EvalCli implements Runnable {
     @Option(names = "--split", defaultValue = "dev", description = "the split to train on; never test, default ${DEFAULT-VALUE}") String split;
     @Option(names = "--test", description = "also score the test split of each corpus with the base and the trained judge (no fitting on it)") boolean test;
     @Option(names = "--mode-b", description = "also add mode B (GROBID TEI of the PDFs, no italics; per document) of the pensoft corpus, from the PDF cache only") boolean modeB;
+    @Option(names = "--abstracts", description = "also add an abstract-only target (TITLE and ABSTRACT blocks) of every Pensoft corpus") boolean abstracts;
     @Option(names = "--pdf-cache", defaultValue = "eval/work/pdf", description = "mode B: PDF and TEI cache, default ${DEFAULT-VALUE}") Path pdfCache;
     @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
     private @Nullable ColDictionary dict;
@@ -479,6 +480,13 @@ public class EvalCli implements Runnable {
         for (GoldDocument d : docs) prepared.put(d.docId(), finder.prepare(d.document(), FinderOptions.defaults()));
         System.err.printf(Locale.ROOT, "%s/%s: %d documents prepared in %.0f s%n", name, s, docs.size(), (System.nanoTime() - t0) / 1e9);
         out.add(new JudgeTuner.Target(name, docs, prepared, new ScoreOptions(MatchMode.STRICT, excluded, false)));
+        if (abstracts && isPensoft(docs)) {
+          List<GoldDocument> abs = docs.stream().map(org.catalogueoflife.garrulus.eval.corpus.AbstractOnly::of)
+              .filter(g -> !g.document().blocks().isEmpty()).toList();
+          Map<String, PipelineNameFinder.Prepared> absPrepared = new LinkedHashMap<>();
+          for (GoldDocument g : abs) absPrepared.put(g.docId(), finder.prepare(g.document(), FinderOptions.defaults()));
+          out.add(new JudgeTuner.Target(name + "-abs", abs, absPrepared, new ScoreOptions(MatchMode.STRICT, excluded, false)));
+        }
       }
       return out;
     }
