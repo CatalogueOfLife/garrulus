@@ -141,15 +141,15 @@ export function SourcePage() {
             ) : <Text c="dimmed">No taxonomic groups recorded.</Text>}
           </Section>
 
+          <MentionedInFacet counts={works.data?.facets.mentionedIn} value={mentionedIn}
+            onChange={(v) => setList('mentionedIn', v)} />
+
           {s.languages?.length || language.length ? (
             <Section title="Languages">
               <LanguageBreakdown languages={s.languages} current={language[0]}
                 onSelect={(v) => setList('language', v ? [v] : [])} />
             </Section>
           ) : null}
-
-          <MentionedInFacet counts={works.data?.facets.mentionedIn} value={mentionedIn}
-            onChange={(v) => setList('mentionedIn', v)} />
         </SideColumn>
       </div>
     </article>

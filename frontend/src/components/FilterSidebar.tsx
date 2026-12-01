@@ -132,23 +132,23 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
           ),
         }))} />
 
+      <FacetGroup title="Acts" current={filter.hasActs === 'true' ? 'true' : undefined} onSelect={set('hasActs')}
+        items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />
+
       <FacetGroup title="Nomenclatural code" current={filter.code} onSelect={set('code')}
         items={codes.map((c) => ({ value: c, label: sentence(c), count: codeCounts.get(c) }))} />
 
       <FacetGroup title="Journal type" current={filter.journalType} onSelect={set('journalType')}
         items={['TAXONOMIC', 'GENERAL'].map((t) => ({ value: t, label: sentence(t), count: typeCounts.get(t) }))} />
 
+      <MentionedInFacet bare counts={facets.mentionedIn} value={filter.mentionedIn ?? []}
+        onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />
+
       {facets.language?.length || filter.language?.length ? (
         <FacetGroup title="Language" current={filter.language?.[0]}
           onSelect={(v) => onChange({ language: v ? [v] : undefined, offset: undefined })}
           items={languageItems(facets.language, filter.language)} />
       ) : null}
-
-      <MentionedInFacet bare counts={facets.mentionedIn} value={filter.mentionedIn ?? []}
-        onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />
-
-      <FacetGroup title="Acts" current={filter.hasActs === 'true' ? 'true' : undefined} onSelect={set('hasActs')}
-        items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />
 
       <Field title="Discipline">
         <NativeSelect aria-label="Discipline" value={filter.subfield ? resolveDiscipline(filter.subfield, disciplines.data) : ''} onChange={(e) => onChange({ subfield: e.currentTarget.value || undefined, offset: undefined })}>

@@ -125,12 +125,12 @@ function Form({ onClose, type, target, label, existing, onExists, initialMention
       </UnstyledButton>
       <Collapse in={open}>
         <Stack gap="xs">
-          <NativeSelect label="Nomenclatural code" value={narrow.code ?? ''}
-            data={[{ value: '', label: 'Any' }, ...CODES.map((c) => ({ value: c, label: sentence(c) }))]}
-            onChange={(e) => set('code', e.currentTarget.value)} />
           <NativeSelect label="Taxonomic group" value={narrow.taxgroup ?? ''}
             data={[{ value: '', label: 'Any' }, ...(groups.data ?? []).map((g) => ({ value: g.name, label: g.name }))]}
             onChange={(e) => set('taxgroup', e.currentTarget.value)} />
+          <NativeSelect label="Nomenclatural code" value={narrow.code ?? ''}
+            data={[{ value: '', label: 'Any' }, ...CODES.map((c) => ({ value: c, label: sentence(c) }))]}
+            onChange={(e) => set('code', e.currentTarget.value)} />
           <NativeSelect label="Journal type" value={narrow.journalType ?? ''}
             data={[{ value: '', label: 'Any' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'GENERAL', label: 'General' }]}
             onChange={(e) => set('journalType', e.currentTarget.value)} />
