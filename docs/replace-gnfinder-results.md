@@ -220,6 +220,21 @@ The test mean is .8749 against .8754.
 - **The curated test deficit is concentrated in one document**, a bacterial classification (doi:10.1007/s00709-019-01442-7)
   with dozens of lone genera in "e.g." lists. `exampleCueBefore` did not move it.
 
+### What gnfinder still adds (base-final)
+
+`base-final` is today's production config with gnfinder, plus everything this branch added: the grammar, the evidence
+features and the new threshold rule. Retrained the same way, its test F1 is .895, .958 and .795 (mean .8825).
+
+- **Against today's production:** better, with Pensoft A +.007 significant. The branch's work improves the gnfinder
+  pipeline too.
+- **Against evidence-p9:** gnfinder still adds a little.
+  - Pensoft A: test -.006 and dev -.005, both significant.
+  - Pensoft B: dev -.005, significant; test +.002, not significant.
+  - Curated: test -.019, not significant.
+
+So without gnfinder the pipeline now matches today's production. Keeping gnfinder on top of the new evidence would be
+about half a point better still on the Pensoft targets.
+
 ### What the learned weights say (evidence-p4)
 
 - **Strong negatives:**
