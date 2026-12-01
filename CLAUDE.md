@@ -686,6 +686,10 @@ on any command lists its options.
     with a 95% interval (paired bootstrap over documents, `--iterations 10000`, `--seed 42`) and a verdict (better, worse,
     no significant difference).
   - `tune`, `train-judge` and `llm-judge` start from the defaults with `FINDER_CONFIG` merged in, like `run`.
+  - `build-lexicon --xr <XR zip> --geonames <dir> --out <file>` builds the finder's lexicon resource of author surnames
+    (authorship columns of the XR, seen twice) and one-word places (GeoNames cities1000, admin1/admin2 codes,
+    countryInfo; download them from https://download.geonames.org/export/dump/). The config key `lexicon` names the
+    resource (`lexicon-v1`); a rebuilt resource gets a new name, which changes the configHash.
   - `gap --corpus <dir> --split dev|test [--finder <name>]` counts the gold names whose first word (all caps read as
     "Carabidae") the COL dictionary knows as neither genus nor uninomial, abbreviations apart, and with `--finder` how
     many of those that finder finds with the exact span (mode A).

@@ -20,13 +20,29 @@ import org.jspecify.annotations.Nullable;
  * @param classificationParens the span lies in parentheses that hold a classification ("(Hypocreales, Nectriaceae)")
  * @param docSupport a one-word span whose word is vouched for elsewhere in the document ({@link DocumentEvidence})
  * @param docLowercase a one-word span whose word is an ordinary lower-case word elsewhere in the document
+ * @param surname the span's first word, unless an abbreviation, is a taxonomic author surname ({@link org.catalogueoflife.garrulus.finder.dict.Lexicon})
+ * @param place the span's first word, unless an abbreviation, is a place name
  */
 public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
                                 DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
                                 BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
                                 int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
                                 boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
-                                boolean classificationParens, boolean docSupport, boolean docLowercase) {
+                                boolean classificationParens, boolean docSupport, boolean docLowercase, boolean surname,
+                                boolean place) {
+
+  /** Without the lexicon features (false). */
+  public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
+                           DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
+                           BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
+                           int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
+                           boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
+                           boolean classificationParens, boolean docSupport, boolean docLowercase) {
+    this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
+        sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
+        citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, docSupport, docLowercase,
+        false, false);
+  }
 
   /** Without the document features (false). */
   public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
@@ -37,7 +53,7 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
                            boolean classificationParens) {
     this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
         sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
-        citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, false, false);
+        citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, false, false, false, false);
   }
 
   /** Without the context features (false). */

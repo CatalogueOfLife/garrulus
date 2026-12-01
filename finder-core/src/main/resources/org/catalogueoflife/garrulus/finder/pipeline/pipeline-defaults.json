@@ -41,5 +41,6 @@
     "TAXON_MARKUP"
   ],
   "llmJudgeEnabled": false,
-  "epoch": 1
+  "epoch": 1,
+  "lexicon": "lexicon-v1"
 }

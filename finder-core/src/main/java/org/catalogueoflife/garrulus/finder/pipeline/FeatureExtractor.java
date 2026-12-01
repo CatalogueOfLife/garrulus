@@ -86,6 +86,7 @@ public final class FeatureExtractor {
   private final double density;
   private final int actMaxDistance;
   private final DocumentEvidence evidence;
+  private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
   /** The act markers of each block, found on first use. */
   private final Map<String, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch>> acts = new HashMap<>();
 
@@ -104,8 +105,15 @@ public final class FeatureExtractor {
 
   /** @param evidence what the rest of the document says about one-word candidates, for {@code docSupport} and {@code docLowercase} */
   FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence) {
+    this(doc, namesInDoc, actMaxDistance, evidence, org.catalogueoflife.garrulus.finder.dict.Lexicon.EMPTY);
+  }
+
+  /** @param lexicon author surnames and places, for {@code surname} and {@code place} */
+  FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
+                   org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon) {
     this.actMaxDistance = actMaxDistance;
     this.evidence = evidence;
+    this.lexicon = lexicon;
     Map<String, Block> byId = new HashMap<>();
     Map<String, int[]> cps = new HashMap<>();
     long tokens = 0;
@@ -158,7 +166,15 @@ public final class FeatureExtractor {
         newActFollows(b, cps, c.end()),
         classificationParens(cps, c.start(), c.end()),
         evidence.supported(p),
-        evidence.lowercaseElsewhere(p));
+        evidence.lowercaseElsewhere(p),
+        firstWord(c) != null && lexicon.isSurname(firstWord(c)),
+        firstWord(c) != null && lexicon.isPlace(firstWord(c)));
+  }
+
+  /** The first word of the span as printed, null for an abbreviation ("C. nigrus"). */
+  private static String firstWord(MergedCandidate c) {
+    String w = c.verbatim().strip().split("\\s+", 2)[0];
+    return NameShape.isAbbreviation(w) ? null : w;
   }
 
   /** A capital initial with its dot right before the span, after whitespace ("H. Milne", "C.Y. Wuana"). */

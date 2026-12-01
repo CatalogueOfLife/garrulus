@@ -14,3 +14,16 @@ lower case, and keep the first 20,000 of them.
 
 These five files are data files under CC-BY-SA 4.0 and stay separable from the code; share-alike applies to them
 and to adaptations of them, not to the code that reads them.
+
+lexicon-v1.bin
+
+A list of hashed words (no text), built by `eval build-lexicon` on 2026-12-02 from two sources:
+
+- Author surnames: the capitalised words of the authorship columns (col:authorship, col:combinationAuthorship,
+  col:basionymAuthorship) of the Catalogue of Life eXtended Release, key 316691 (issued 2026-10-16), that occur at least
+  twice. Catalogue of Life, https://www.catalogueoflife.org, licence CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+- Places: the one-word names (name and ASCII name) of the GeoNames dump files cities1000.txt, admin1CodesASCII.txt,
+  admin2Codes.txt and countryInfo.txt, retrieved 2026-12-02 from https://download.geonames.org/export/dump/.
+  GeoNames, https://www.geonames.org, licence CC BY 4.0.
+
+Changes: only single words are kept, as 64-bit FNV-1a hashes; nothing else of either source is included.

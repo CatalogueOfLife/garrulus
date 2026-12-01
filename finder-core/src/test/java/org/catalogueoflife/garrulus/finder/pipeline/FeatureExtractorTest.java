@@ -154,6 +154,20 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void surnameAndPlaceOfTheFirstWord() throws java.io.IOException {
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.write(Set.of("Sander", "Carabus"), Set.of("Namibia"), out);
+    var lex = org.catalogueoflife.garrulus.finder.dict.Lexicon.read(new java.io.ByteArrayInputStream(out.toByteArray()));
+    Block b = block("Sander 1985 saw Carabus nigrus in Namibia, and C. nigrus.");
+    FeatureExtractor fx = new FeatureExtractor(doc(b), 1, 40, DocumentEvidence.EMPTY, lex);
+    assertThat(fx.features(cand(b, "Sander")).surname()).isTrue();
+    assertThat(fx.features(cand(b, "Namibia")).place()).isTrue();
+    // a surname list that holds a genus word only sets the feature; the judge weighs it, the candidate stays
+    assertThat(fx.features(cand(b, "Carabus nigrus")).surname()).isTrue();
+    assertThat(fx.features(cand(b, "C. nigrus")).surname()).isFalse();
+  }
+
+  @Test
   void placeWordFollows() {
     // issue #1: a village name kept as the genus Pushta
     Block b = block("Reserve (Pushta settlement, Temnikovsky District), with Carabus on walls and Rosa riverbanks.");

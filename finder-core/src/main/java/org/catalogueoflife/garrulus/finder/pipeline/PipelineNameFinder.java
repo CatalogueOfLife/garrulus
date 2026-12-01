@@ -181,6 +181,7 @@ public class PipelineNameFinder implements NameFinder {
   private final CandidateJudge judge;
   private final ActTagger actTagger;
   private final ContextExtractor contextExtractor;
+  private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
   private final FinderInfo info;
 
   /** Uses the default common word lists for the suffix rules. */
@@ -216,6 +217,7 @@ public class PipelineNameFinder implements NameFinder {
     this.judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
     this.actTagger = new ActTagger(cfg.actMaxDistance());
     this.contextExtractor = new ContextExtractor(dict);
+    this.lexicon = org.catalogueoflife.garrulus.finder.dict.Lexicon.load(cfg.lexicon());
     this.info = new FinderInfo(NAME, version(), cfg.configHash(), dict.releaseKey());
   }
 
@@ -380,7 +382,7 @@ public class PipelineNameFinder implements NameFinder {
     CommonWords words = commonWords(doc.language());
     // SHAPE proposes every name-shaped word; only candidates with other evidence count as names for the density
     int namesInDoc = (int) parsed.stream().filter(p -> !p.c().generators().equals(Set.of(Generator.SHAPE))).count();
-    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed));
+    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed), lexicon);
     List<CandidateFeatures> features = new ArrayList<>(parsed.size());
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {

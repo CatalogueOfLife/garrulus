@@ -70,7 +70,7 @@ import java.util.stream.Collectors;
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
     EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
-    EvalCli.Compare.class, EvalCli.Gap.class},
+    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.BuildLexicon.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -711,6 +711,29 @@ public class EvalCli implements Runnable {
     private static void line(String label, Metrics x) {
       System.out.printf(Locale.ROOT, "%-30s P=%.4f R=%.4f F1=%.4f (tp %d, fp %d, fn %d)%n", label, x.precision(), x.recall(),
           x.f1(), x.tp(), x.fp(), x.fn());
+    }
+  }
+
+  @Command(name = "build-lexicon", mixinStandardHelpOptions = true,
+      description = "Builds the lexicon of author surnames (from the authorships of an XR zip) and one-word places (from GeoNames dump files) that the finder reads as a resource")
+  public static class BuildLexicon implements Callable<Integer> {
+    @Option(names = "--xr", required = true, description = "XR zip, a local path") Path xr;
+    @Option(names = "--geonames", required = true, description = "directory with cities1000.txt, admin1CodesASCII.txt, admin2Codes.txt, countryInfo.txt") Path geonames;
+    @Option(names = "--out", required = true, description = "the lexicon file to write, e.g. finder-core/.../dict/lexicon-v1.bin") Path out;
+
+    @Override
+    public Integer call() throws Exception {
+      java.util.Set<String> surnames;
+      try (InputStream in = Files.newInputStream(xr)) {
+        surnames = org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.surnamesFromXrZip(in);
+      }
+      java.util.Set<String> places = org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.placesFromGeoNames(geonames);
+      try (var os = new java.io.BufferedOutputStream(Files.newOutputStream(out))) {
+        org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.write(surnames, places, os);
+      }
+      System.out.printf(Locale.ROOT, "%d surnames, %d places; %s, %.1f MB%n", surnames.size(), places.size(), out,
+          Files.size(out) / 1048576.0);
+      return 0;
     }
   }
 
