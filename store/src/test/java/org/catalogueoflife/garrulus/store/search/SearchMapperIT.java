@@ -305,4 +305,65 @@ class SearchMapperIT extends AbstractPostgresIT {
     assertThat(years).filteredOn(y -> y.year() == 2000).singleElement().satisfies(y -> assertThat(y.works()).isEqualTo(2));
     assertThat(years).extracting(org.catalogueoflife.garrulus.store.names.YearCount::year).isSorted();
   }
+
+  /** A name in the work with explicit parts; returns its name_string id. */
+  long partName(long work, String path, String group, boolean title, boolean abs, int body, boolean heading,
+      boolean onlyRef, boolean main) {
+    long ns = jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES (?, 'SCIENTIFIC') RETURNING id",
+        Long.class, "Part " + SEQ.incrementAndGet());
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, "
+        + "in_heading, only_reference, best_snippet, placement_method, usage_id, taxon_path, taxgroup, salience, main_subject) "
+        + "VALUES (?, ?, 1, ?, ?, ?, ?, ?, 's', 'MATCH', ?, ?, ?, 0.5, ?)",
+        work, ns, body, title, abs, heading, onlyRef, path, new String[] {path, "ROOT"}, group, main);
+    return ns;
+  }
+
+  @Test
+  void mentionedInFacetCountsEachPartAsItsFilter() {
+    long taxonomic = source("TAXONOMIC");
+    String[] insects = {"Animals", "Arthropods", "Insects"};
+    // 1: an insect main subject in the title, a minor plant in the body
+    long w1 = work("INDEXED", "2024-01-01", "W1", null, new String[] {"ZOOLOGICAL"}, insects, taxonomic);
+    long shared = partName(w1, "INS", "Insects", true, false, 0, false, false, true);
+    partName(w1, "PLA", "Angiosperms", false, false, 3, false, false, false);
+    // 2: the insect, minor, in the abstract; a heading-only plant main subject
+    long w2 = work("INDEXED", "2024-01-02", "W2", null, new String[] {"BOTANICAL"}, new String[] {"Plants", "Angiosperms"}, null);
+    partName(w2, "INS", "Insects", false, true, 0, false, false, false);
+    partName(w2, "PLA", "Angiosperms", false, false, 0, true, false, true);
+    // 3: the shared name in title and abstract, but only in the references: never counts
+    long w3 = work("INDEXED", "2024-01-03", "W3", null, new String[] {"ZOOLOGICAL"}, insects, taxonomic);
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, in_heading, "
+        + "only_reference, best_snippet, placement_method, usage_id, taxon_path, taxgroup, salience, main_subject) "
+        + "VALUES (?, ?, 1, 0, true, true, false, true, 's', 'MATCH', 'INS', '{INS,ROOT}', 'Insects', 0.5, true)", w3, shared);
+    // 4: the insect in the title (minor) and a plant main subject in the abstract
+    long w4 = work("INDEXED", "2024-01-04", "W4", null, new String[] {"ZOOLOGICAL"}, new String[] {"Plants", "Angiosperms"}, taxonomic);
+    partName(w4, "INS", "Insects", true, false, 0, false, false, false);
+    partName(w4, "PLA", "Angiosperms", false, true, 0, false, false, true);
+    // 5: not listed
+    long w5 = work("MATCHED", "2024-01-05", "W5", null, new String[] {"ZOOLOGICAL"}, insects, null);
+    partName(w5, "INS", "Insects", true, true, 1, false, false, true);
+    // 6: no names at all
+    work("INDEXED", "2024-01-06", "W6", null, new String[] {"ZOOLOGICAL"}, new String[0], null);
+
+    List<WorkFilter> filters = List.of(
+        filter(x -> x), filter(x -> x.main()), filter(x -> x.taxon("INS")), filter(x -> x.taxon("INS").main()),
+        filter(x -> x.taxon("ROOT")), filter(x -> x.taxgroup("Arthropods")), filter(x -> x.taxgroup("Plants").main()),
+        filter(x -> x.taxgroup("Insects").taxon("PLA")), filter(x -> x.journalType("TAXONOMIC")), filter(x -> x.code("BOTANICAL")),
+        WorkFilter.builder().name(shared).build(), WorkFilter.builder().name(shared).mainSubjectOnly(true).build(),
+        WorkFilter.builder().name(shared).taxon("INS").build(), WorkFilter.builder().name(shared).taxon("PLA").build());
+    for (WorkFilter f : filters) {
+      List<FacetCount> expected = List.of("TITLE", "ABSTRACT", "BODY").stream()
+          .map(p -> new FacetCount(p, search.count(f.withMentionedIn(List.of(p))))).toList();
+      assertThat(search.facet(f, "mentionedIn")).as(f.toString()).isEqualTo(expected);
+      // its own value is ignored
+      assertThat(search.facet(f.withMentionedIn(List.of("BODY")), "mentionedIn")).as(f.toString()).isEqualTo(expected);
+    }
+    // the comparison is not vacuous
+    assertThat(search.facet(filter(x -> x), "mentionedIn")).containsExactly(
+        new FacetCount("TITLE", 2), new FacetCount("ABSTRACT", 2), new FacetCount("BODY", 2));
+    assertThat(search.facet(filter(x -> x.taxon("INS").main()), "mentionedIn")).containsExactly(
+        new FacetCount("TITLE", 1), new FacetCount("ABSTRACT", 0), new FacetCount("BODY", 0));
+    assertThat(search.facet(filter(x -> x.taxgroup("Plants").main()), "mentionedIn")).containsExactly(
+        new FacetCount("TITLE", 0), new FacetCount("ABSTRACT", 1), new FacetCount("BODY", 1));
+  }
 }

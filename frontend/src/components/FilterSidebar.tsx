@@ -3,7 +3,7 @@ import { Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import type { FacetCount, FacetName, TaxGroup, WorkFilter } from '../api';
 import { TaxGroupIcon } from './TaxGroupIcon';
 import { TaxonPicker } from './TaxonPicker';
-import { MentionedInFilter } from './MentionedInFilter';
+import { MentionedInFacet } from './MentionedInFacet';
 import { languageName } from '../languages';
 import { disciplineOptions, resolveDiscipline, useDisciplines } from '../disciplines';
 import { FacetGroup } from '../ui/FacetGroup';
@@ -144,10 +144,8 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
           items={languageItems(facets.language, filter.language)} />
       ) : null}
 
-      <Field title="Mentioned in">
-        <MentionedInFilter legend={null} value={filter.mentionedIn ?? []}
-          onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />
-      </Field>
+      <MentionedInFacet bare counts={facets.mentionedIn} value={filter.mentionedIn ?? []}
+        onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />
 
       <FacetGroup title="Acts" current={filter.hasActs === 'true' ? 'true' : undefined} onSelect={set('hasActs')}
         items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />

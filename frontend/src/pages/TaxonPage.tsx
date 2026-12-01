@@ -48,7 +48,7 @@ export function TaxonPage() {
   });
   const stats = useQuery({ queryKey: ['taxon-stats', id], queryFn: () => getTaxonStats(id) });
   const recent = useQuery({
-    queryKey: ['taxon-recent', id, mentionedIn], queryFn: () => searchWorks({ taxon: id, mainSubjectOnly: 'true', limit: '10', mentionedIn }),
+    queryKey: ['taxon-recent', id, mentionedIn], queryFn: () => searchWorks({ taxon: id, mainSubjectOnly: 'true', limit: '10', mentionedIn }, ['mentionedIn']),
   });
   const acts = useQuery({
     queryKey: ['taxon-acts', id, mentionedIn],
@@ -118,7 +118,7 @@ export function TaxonPage() {
           A taxon in the Catalogue of Life, with everything below it.{' '}
           <Anchor component={Link} to="/about#taxa" inherit>What is this?</Anchor>
         </>}>
-          <MentionedInFacet filter={{ taxon: id, mainSubjectOnly: 'true' }} queryKey={['taxon', id]} value={mentionedIn}
+          <MentionedInFacet counts={recent.data?.facets.mentionedIn} value={mentionedIn}
             onChange={setMentioned} />
           {stats.data ? (
             <Section title="Papers">

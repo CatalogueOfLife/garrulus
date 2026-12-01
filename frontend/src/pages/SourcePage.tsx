@@ -39,7 +39,7 @@ export function SourcePage() {
   });
   const works = useQuery({
     queryKey: ['source-works', id, mentionedIn, language],
-    queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language }),
+    queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language }, ['mentionedIn']),
   });
   const source = useQuery({ queryKey: ['source', id], queryFn: () => getSource(id) });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
@@ -148,7 +148,7 @@ export function SourcePage() {
             </Section>
           ) : null}
 
-          <MentionedInFacet filter={{ source: id, language }} queryKey={['source', id, language]} value={mentionedIn}
+          <MentionedInFacet counts={works.data?.facets.mentionedIn} value={mentionedIn}
             onChange={(v) => setList('mentionedIn', v)} />
         </SideColumn>
       </div>

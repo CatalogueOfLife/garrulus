@@ -11,7 +11,7 @@ import org.catalogueoflife.garrulus.store.names.YearCount;
 @Mapper
 public interface SearchMapper {
 
-  Set<String> FACETS = Set.of("code", "taxgroup", "journalType", "year", "source", "hasActs", "language");
+  Set<String> FACETS = Set.of("code", "taxgroup", "journalType", "year", "source", "hasActs", "language", "mentionedIn");
 
   /** Newest first: publication_date DESC NULLS LAST, id DESC. */
   List<WorkHit> search(@Param("f") WorkFilter f, @Param("limit") int limit, @Param("offset") int offset);
@@ -35,13 +35,27 @@ public interface SearchMapper {
   /** Listed works passing the filter per publication year, ascending, uncapped; works without a year are left out. */
   List<YearCount> yearCounts(@Param("f") WorkFilter f);
 
-  /** The 100 most frequent values of the facet within the filtered set, most frequent first. */
+  /**
+   * The 100 most frequent values of the facet within the filtered set, most frequent first. {@code mentionedIn} is the
+   * exception, see {@link #mentionedInFacet}.
+   */
   default List<FacetCount> facet(WorkFilter f, String facet) {
     if (!FACETS.contains(facet)) {
       throw new IllegalArgumentException("unknown facet " + facet);
     }
+    if (facet.equals("mentionedIn")) {
+      return mentionedInFacet(f.withMentionedIn(List.of()));
+    }
     return facetRows(f, facet);
   }
+
+  /**
+   * Per part (TITLE, ABSTRACT, BODY, always all three in that order, zeros included) the {@link #count} of the filter
+   * with {@code mentionedIn} set to that part alone. The filter's own {@code mentionedIn} is ignored (pass it empty), so
+   * the counts stay the choices on offer while one part is selected. One scan: the parts of each work's qualifying
+   * names are aggregated once.
+   */
+  List<FacetCount> mentionedInFacet(@Param("f") WorkFilter f);
 
   List<FacetCount> facetRows(@Param("f") WorkFilter f, @Param("facet") String facet);
 

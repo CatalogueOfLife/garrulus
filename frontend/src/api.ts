@@ -3,7 +3,7 @@
 export type JournalType = 'TAXONOMIC' | 'GENERAL';
 export type Tier = 'CORE' | 'BROAD' | 'CANDIDATE' | 'EXCLUDED';
 export type OaModel = 'DIAMOND' | 'GOLD' | 'HYBRID' | 'CLOSED';
-export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'language';
+export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'language' | 'mentionedIn';
 
 export interface Error400 {
   status: number;

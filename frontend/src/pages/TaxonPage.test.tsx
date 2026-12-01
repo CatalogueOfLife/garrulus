@@ -87,22 +87,24 @@ describe('TaxonPage', () => {
       http.get('/api/taxa/T1/stats', () => HttpResponse.json({ taxonId: 'T1', total: 6, mainSubjectTotal: 3, years: [],
         languages: [{ language: 'de', year: 2025, works: 4 }, { language: 'en', year: 2025, works: 2 }] })),
       http.get('/api/works', ({ request }) => {
-        seen.push(new URL(request.url).searchParams);
-        return HttpResponse.json(emptyPage);
+        const q = new URL(request.url).searchParams;
+        seen.push(q);
+        return HttpResponse.json(q.getAll('facet').includes('mentionedIn')
+          ? { ...emptyPage, facets: { mentionedIn: [{ value: 'TITLE', count: 2 }, { value: 'ABSTRACT', count: 5 }, { value: 'BODY', count: 1 }] } }
+          : emptyPage);
       }),
     );
     renderApp(<Routes><Route path="/taxon/:id" element={<TaxonPage />} /></Routes>, '/taxon/T1?mentionedIn=TITLE');
     const langs = await screen.findByRole('region', { name: 'Languages' });
     expect(within(langs).getByRole('rowheader', { name: 'German' })).toBeInTheDocument();
     const facet = screen.getByRole('list', { name: 'Mentioned in' });
-    expect(await within(facet).findByRole('button', { name: /^Title/ })).toHaveAttribute('aria-current', 'true');
+    expect(await within(facet).findByRole('button', { name: 'Title 2' })).toHaveAttribute('aria-current', 'true');
+    expect(within(facet).getByRole('button', { name: 'Abstract 5' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxon/T1.atom?mentionedIn=TITLE');
-    // the lists (limit 10) filter by the part; the facet counts one query per part (limit 1), main subjects only
-    const lists = seen.filter((q) => q.get('limit') === '10');
-    expect(lists.length).toBeGreaterThan(0);
-    expect(lists.every((q) => q.getAll('mentionedIn').join() === 'TITLE')).toBe(true);
-    const counts = seen.filter((q) => q.get('limit') === '1');
-    expect(new Set(counts.map((q) => q.getAll('mentionedIn').join()))).toEqual(new Set(['TITLE', 'ABSTRACT', 'BODY']));
-    expect(counts.every((q) => q.get('taxon') === 'T1' && q.get('mainSubjectOnly') === 'true')).toBe(true);
+    // the lists (limit 10) filter by the part; no separate count queries: the recent list (main subjects) asks for the facet
+    expect(seen.every((q) => q.get('limit') === '10' && q.getAll('mentionedIn').join() === 'TITLE')).toBe(true);
+    const withFacet = seen.filter((q) => q.getAll('facet').includes('mentionedIn'));
+    expect(withFacet.length).toBeGreaterThan(0);
+    expect(withFacet.every((q) => q.get('taxon') === 'T1' && q.get('mainSubjectOnly') === 'true' && !q.has('hasActs'))).toBe(true);
   });
 });

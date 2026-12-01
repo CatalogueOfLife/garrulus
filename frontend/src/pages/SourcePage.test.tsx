@@ -151,21 +151,20 @@ describe('SourcePage', () => {
         const q = new URL(request.url).searchParams;
         seen.push(q);
         return HttpResponse.json({ ...emptyPage, total: 1, results: [work(2, 'Filtered one')],
-          facets: { language: [{ value: 'de', count: 1 }] } });
+          facets: { mentionedIn: [{ value: 'TITLE', count: 0 }, { value: 'ABSTRACT', count: 1 }, { value: 'BODY', count: 0 }] } });
       }),
     );
     renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7?mentionedIn=ABSTRACT&language=de');
     expect(await screen.findByText('Filtered one')).toBeInTheDocument();
     expect(screen.queryByText('Recent one')).toBeNull();
-    // the list (limit 10) and one count per part for the facet (limit 1), each with the language filter
-    const listQ = seen.filter((x) => x.get('limit') === '10');
-    const q = listQ[listQ.length - 1];
+    // one request: the list (limit 10) with the language filter, and the facet with it
+    expect(seen).toHaveLength(1);
+    const q = seen[0];
+    expect(q.get('limit')).toBe('10');
     expect(q.get('source')).toBe('7');
     expect(q.getAll('mentionedIn')).toEqual(['ABSTRACT']);
     expect(q.getAll('language')).toEqual(['de']);
-    const counts = seen.filter((x) => x.get('limit') === '1');
-    expect(new Set(counts.map((x) => x.getAll('mentionedIn').join()))).toEqual(new Set(['TITLE', 'ABSTRACT', 'BODY']));
-    expect(counts.every((x) => x.getAll('language').join() === 'de')).toBe(true);
+    expect(q.getAll('facet')).toEqual(['mentionedIn']);
     const facet = screen.getByRole('list', { name: 'Mentioned in' });
     expect(await within(facet).findByRole('button', { name: 'Abstract 1' })).toHaveAttribute('aria-current', 'true');
     // the selected language has no row in the journal's language table: it can still be cleared there

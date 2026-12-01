@@ -40,6 +40,12 @@ public record WorkFilter(
     taxgroupMembers = taxgroup == null ? List.of() : MentionedIn.groupMembers(taxgroup);
   }
 
+  /** The same filter with other parts (an empty list: anywhere). */
+  public WorkFilter withMentionedIn(List<String> parts) {
+    return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo,
+        hasActs, actType, mainSubjectOnly, q, identifier, parts, languages, null);
+  }
+
   /** The language codes of the filter, without the {@code ''} that selects works without a decision. */
   public List<String> languageCodes() {
     return languages.stream().filter(l -> !l.isEmpty()).toList();

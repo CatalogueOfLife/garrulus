@@ -72,13 +72,18 @@ describe('NamePage', () => {
       http.get('/api/works', ({ request }) => {
         const q = new URL(request.url).searchParams;
         seen.push(q);
-        return HttpResponse.json({ ...emptyPage, total: q.getAll('mentionedIn').join() === 'ABSTRACT' ? 4 : 1 });
+        return HttpResponse.json({ ...emptyPage, total: 4,
+          facets: { mentionedIn: [{ value: 'TITLE', count: 1 }, { value: 'ABSTRACT', count: 4 }, { value: 'BODY', count: 0 }] } });
       }),
     );
     renderApp(<Routes><Route path="/name/:id" element={<NamePage />} /></Routes>, '/name/5?mentionedIn=ABSTRACT');
     const facet = await screen.findByRole('list', { name: 'Mentioned in' });
     expect(await within(facet).findByRole('button', { name: 'Abstract 4' })).toHaveAttribute('aria-current', 'true');
-    expect(seen.filter((q) => q.get('limit') === '1').every((q) => q.get('name') === '5')).toBe(true);
+    // one request: the list, filtered by the part, carries the facet
+    expect(seen).toHaveLength(1);
+    expect(seen[0].get('name')).toBe('5');
+    expect(seen[0].getAll('mentionedIn')).toEqual(['ABSTRACT']);
+    expect(seen[0].getAll('facet')).toEqual(['mentionedIn']);
   });
 
   it('unmatchedNameSaysSo', async () => {

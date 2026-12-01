@@ -175,12 +175,14 @@ describe('SearchPage', () => {
     }));
     renderApp(<SearchPage />, '/?mentionedIn=TITLE&mentionedIn=BODY');
     await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    // an old link with several parts still filters by all of them; the facet then shows none as current
     expect(new URLSearchParams(seen[0]).getAll('mentionedIn')).toEqual(['TITLE', 'BODY']);
-    expect(screen.getByLabelText('Title')).toBeChecked();
-    expect(screen.getByLabelText('Abstract')).not.toBeChecked();
-    await userEvent.click(screen.getByLabelText('Abstract'));
+    expect(new URLSearchParams(seen[0]).getAll('facet')).toContain('mentionedIn');
+    const facet = screen.getByRole('list', { name: 'Mentioned in' });
+    expect(within(facet).getByRole('button', { name: /^Title/ })).not.toHaveAttribute('aria-current');
+    await userEvent.click(within(facet).getByRole('button', { name: /^Abstract/ }));
     await waitFor(() => expect(new URLSearchParams(screen.getByTestId('location').textContent!.split('?')[1]).getAll('mentionedIn'))
-      .toEqual(['TITLE', 'ABSTRACT', 'BODY']));
+      .toEqual(['ABSTRACT']));
   });
 
   it('languageInRequest', async () => {

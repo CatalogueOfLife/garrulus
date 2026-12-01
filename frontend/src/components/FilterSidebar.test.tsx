@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FilterSidebar } from './FilterSidebar';
 import { renderApp } from '../test/render';
@@ -70,12 +70,19 @@ describe('FilterSidebar', () => {
     expect(seen).toEqual([{ language: ['none'], offset: undefined }, { language: ['de'], offset: undefined }]);
   });
 
-  it('mentionedInCheckboxesChangeTheFilter', async () => {
+  it('mentionedInIsAFacetWithCounts', async () => {
     server.use(xrHandler);
-    const seen: object[] = [];
-    renderApp(<FilterSidebar filter={{ mentionedIn: ['TITLE'] }} taxGroups={taxGroups} facets={{}} onChange={(p) => seen.push(p)} />);
-    expect(screen.getByLabelText('Title')).toBeChecked();
-    await userEvent.click(screen.getByLabelText('Full text'));
-    expect(seen).toEqual([{ mentionedIn: ['TITLE', 'BODY'], offset: undefined }]);
+    const changes: object[] = [];
+    renderApp(<FilterSidebar filter={{ taxgroup: 'Insects', mentionedIn: ['TITLE'] }} taxGroups={taxGroups}
+      facets={{ mentionedIn: [{ value: 'TITLE', count: 3 }, { value: 'ABSTRACT', count: 8 }, { value: 'BODY', count: 0 }] }}
+      onChange={(p) => changes.push(p)} />);
+    const facet = screen.getByRole('list', { name: 'Mentioned in' });
+    expect(within(facet).queryByRole('checkbox')).toBeNull();
+    expect(within(facet).getByRole('button', { name: 'Title 3' })).toHaveAttribute('aria-current', 'true');
+    expect(within(facet).getByRole('button', { name: 'Full text 0' })).toBeInTheDocument();
+    await userEvent.click(within(facet).getByRole('button', { name: 'Abstract 8' }));
+    // a second click on the current part clears it
+    await userEvent.click(within(facet).getByRole('button', { name: 'Title 3' }));
+    expect(changes).toEqual([{ mentionedIn: ['ABSTRACT'], offset: undefined }, { mentionedIn: undefined, offset: undefined }]);
   });
 });

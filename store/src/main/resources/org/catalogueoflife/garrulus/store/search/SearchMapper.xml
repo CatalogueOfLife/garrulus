@@ -103,7 +103,8 @@
     </trim>
   </sql>
 
-  <!-- The one filter shared by search, count and facet. Parameter object is "f". -->
+  <!-- The one filter shared by search, count and facet. Parameter object is "f". The mentionedIn facet repeats its
+       name-row conditions in "partFlag": change both together. -->
   <sql id="where">
     WHERE w.state IN ('INDEXED', 'NOTIFIED')
     <if test="f.code != null"> AND w.codes @&gt; ARRAY[#{f.code}]::text[]</if>
@@ -240,6 +241,38 @@
     WHERE value IS NOT NULL
     GROUP BY value ORDER BY cnt DESC, value
     LIMIT 100
+  </select>
+
+  <!-- Whether one of the work's names (alias wn, rows not only in references) occurs in the part ${part} and qualifies the
+       way the mentionedIn filter of "where" requires: per taxon and per name (both when both are set, as the two EXISTS
+       there), else main subjects of the group or any name. Keep it in step with "where". -->
+  <sql id="partFlag">
+    <choose>
+      <when test="f.taxon != null or f.name != null">
+        <if test="f.taxon != null">COALESCE(bool_or(${part} AND wn.taxon_path @&gt; ARRAY[#{f.taxon}]::text[]<if test="f.mainSubjectOnly"> AND wn.main_subject</if>), false)</if>
+        <if test="f.taxon != null and f.name != null"> AND </if>
+        <if test="f.name != null">COALESCE(bool_or(${part} AND wn.name_string_id = #{f.name}<if test="f.mainSubjectOnly"> AND wn.main_subject</if>), false)</if>
+      </when>
+      <otherwise>COALESCE(bool_or(${part}<if test="f.mainSubjectOnly or f.taxgroup != null"> AND wn.main_subject</if><if test="f.taxgroup != null"> AND wn.taxgroup IN
+        <foreach collection="f.taxgroupMembers" item="g" open="(" separator="," close=")">#{g}</foreach></if>), false)</otherwise>
+    </choose>
+  </sql>
+
+  <!-- f comes without mentionedIn (SearchMapper.facet): "where" then keeps the work.taxgroups test, which a main-subject
+       name of the group implies -->
+  <select id="mentionedInFacet" resultMap="facetCount">
+    SELECT v.value, v.cnt FROM (
+      SELECT count(*) FILTER (WHERE x.t) AS t, count(*) FILTER (WHERE x.a) AS a, count(*) FILTER (WHERE x.b) AS b
+      <include refid="from"/>
+      CROSS JOIN LATERAL (
+        SELECT <include refid="partFlag"><property name="part" value="wn.in_title"/></include> AS t,
+               <include refid="partFlag"><property name="part" value="wn.in_abstract"/></include> AS a,
+               <include refid="partFlag"><property name="part" value="(wn.body_count &gt; 0 OR wn.in_heading)"/></include> AS b
+        FROM work_name wn WHERE wn.work_id = w.id AND NOT wn.only_reference
+      ) x
+      <include refid="where"/>
+    ) c CROSS JOIN LATERAL (VALUES ('TITLE', c.t, 1), ('ABSTRACT', c.a, 2), ('BODY', c.b, 3)) AS v(value, cnt, ord)
+    ORDER BY v.ord
   </select>
 
   <select id="mainNames" resultMap="mainName">

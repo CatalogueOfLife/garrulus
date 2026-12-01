@@ -507,6 +507,10 @@ class WorkControllerIT extends AbstractPostgresIT {
     partsWork("10.9/title", true, false, false, 0, false, true);
     assertThat(sortedDois("/api/works?taxon=MI&mentionedIn=TITLE&mentionedIn=ABSTRACT")).containsExactly("10.9/abs", "10.9/title");
     assertThat(sortedDois("/api/works?taxon=MI")).hasSize(3);
+    // the facet: each part as its own filter, the request's mentionedIn ignored, all three parts in a fixed order
+    JsonNode facet = JSON.readTree(get("/api/works?taxon=MI&mentionedIn=TITLE&facet=mentionedIn").body()).at("/facets/mentionedIn");
+    assertThat(facet.valueStream().map(n -> n.path("value").asString() + "=" + n.path("count").asLong()).toList())
+        .containsExactly("TITLE=1", "ABSTRACT=1", "BODY=1");
     assertThat(sortedDois("/api/works?name=" + jdbc.queryForObject("SELECT name_string_id FROM work_name wn JOIN work w ON w.id = wn.work_id WHERE w.doi = '10.9/title'", Long.class)
         + "&mentionedIn=ABSTRACT")).isEmpty();
   }

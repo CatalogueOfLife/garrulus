@@ -75,10 +75,13 @@ paths:
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
         - name: facet
           in: query
-          description: Repeatable.
+          description: >
+            Repeatable. `mentionedIn` always reports TITLE, ABSTRACT and BODY in that order, zeros included: per part the
+            total of this search with `mentionedIn` set to that part alone (the request's own `mentionedIn` is ignored
+            for it).
           schema:
             type: array
-            items: {type: string, enum: [code, taxgroup, journalType, year, source, hasActs, language]}
+            items: {type: string, enum: [code, taxgroup, journalType, year, source, hasActs, language, mentionedIn]}
           explode: true
       responses:
         "200":
@@ -753,7 +756,7 @@ components:
         results: {type: array, items: {$ref: "#/components/schemas/WorkSummary"}}
         facets:
           type: object
-          description: The requested facets, each the 100 most frequent values.
+          description: The requested facets, each the 100 most frequent values (`mentionedIn`, see the `facet` parameter).
           additionalProperties:
             type: array
             items: {$ref: "#/components/schemas/FacetCount"}

@@ -26,7 +26,7 @@ export function NamePage() {
   const mentionedIn = params.getAll('mentionedIn').filter(Boolean);
   const setMentioned = (v: string[]) => setParams((p) => { const n = new URLSearchParams(p); n.delete('mentionedIn'); v.forEach((x) => n.append('mentionedIn', x)); return n; });
   const name = useQuery({ queryKey: ['name', id], queryFn: () => getName(id) });
-  const works = useQuery({ queryKey: ['name-works', id, mentionedIn], queryFn: () => searchWorks({ name: id, limit: '20', mentionedIn }) });
+  const works = useQuery({ queryKey: ['name-works', id, mentionedIn], queryFn: () => searchWorks({ name: id, limit: '20', mentionedIn }, ['mentionedIn']) });
   const n = name.data;
   usePageTitle(n?.name ?? `Name ${id}`);
 
@@ -97,7 +97,7 @@ export function NamePage() {
           A name as written in papers.{' '}
           <Anchor component={Link} to="/about#names" inherit>What is this?</Anchor>
         </>}>
-          <MentionedInFacet filter={{ name: id }} queryKey={['name', id]} value={mentionedIn} onChange={setMentioned} />
+          <MentionedInFacet counts={works.data?.facets.mentionedIn} value={mentionedIn} onChange={setMentioned} />
           <Section title="Papers per year">
             <YearBars years={n.timeline} />
           </Section>
