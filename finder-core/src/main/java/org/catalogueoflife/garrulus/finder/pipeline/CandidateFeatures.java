@@ -13,11 +13,28 @@ import org.jspecify.annotations.Nullable;
  * @param placeWordFollows the word after the span is a place word ("Pushta settlement", "Temnikovsky District")
  * @param shapeStrong the SHAPE generator proposed exactly this span with an epithet after an abbreviation or a COL genus
  * @param shapeLatinEpithet the SHAPE generator proposed exactly this span, and an epithet of it is no COL epithet
+ * @param citationFollows a literature citation follows the span ("Sander 1985", "Meigen, 1818", "Hyde et al.")
+ * @param initialBefore an initial stands right before the span ("H. Milne")
+ * @param groupWordFollows a word for a group of organisms follows ("Pestalotiopsis fungi", "Xylochrysis clade")
+ * @param newActFollows a new-name act marker follows within the act distance, past an authorship at most
+ * @param classificationParens the span lies in parentheses that hold a classification ("(Hypocreales, Nectriaceae)")
  */
 public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
                                 DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
                                 BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
-                                int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet) {
+                                int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
+                                boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
+                                boolean classificationParens) {
+
+  /** Without the context features (false). */
+  public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
+                           DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
+                           BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
+                           int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet) {
+    this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
+        sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
+        false, false, false, false, false);
+  }
 
   /** Without the SHAPE features (false). */
   public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,

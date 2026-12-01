@@ -6,6 +6,7 @@ import org.catalogueoflife.garrulus.finder.api.Generator;
 import org.catalogueoflife.garrulus.finder.dict.DictHit;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -63,12 +64,41 @@ public final class FeatureExtractor {
       "mountains", "mts", "island", "islands", "reserve", "park", "valley", "bay", "peninsula", "department", "canton",
       "commune", "governorate", "territory", "forest", "desert", "plateau", "creek", "gorge", "cave", "street", "road");
 
+  /** Words for a group of organisms that follow a name ("Pestalotiopsis fungi", "Xylochrysis clade"), any case. */
+  static final Set<String> GROUP_WORDS = Set.of("species", "spp", "sp", "genus", "genera", "clade", "clades", "group", "complex",
+      "taxa", "lineage", "lineages", "fungi", "larvae", "populations", "specimens", "sequences", "strains", "isolates", "members",
+      "subgenus", "section", "sect");
+
+  /** The acts that create a name: one of them right after a word makes it a new name ("Serralanguria Huang gen. nov."). */
+  static final Set<org.catalogueoflife.garrulus.finder.api.ActType> NEW_ACTS = java.util.EnumSet.of(
+      org.catalogueoflife.garrulus.finder.api.ActType.SP_NOV, org.catalogueoflife.garrulus.finder.api.ActType.SSP_NOV,
+      org.catalogueoflife.garrulus.finder.api.ActType.VAR_NOV, org.catalogueoflife.garrulus.finder.api.ActType.GEN_NOV,
+      org.catalogueoflife.garrulus.finder.api.ActType.SUBGEN_NOV, org.catalogueoflife.garrulus.finder.api.ActType.FAM_NOV,
+      org.catalogueoflife.garrulus.finder.api.ActType.HIGHER_NOV, org.catalogueoflife.garrulus.finder.api.ActType.COMB_NOV,
+      org.catalogueoflife.garrulus.finder.api.ActType.NOM_NOV, org.catalogueoflife.garrulus.finder.api.ActType.STAT_NOV);
+  /** Text an authorship may consist of, between a name and its act marker. */
+  private static final java.util.regex.Pattern AUTHORSHIP_GAP = java.util.regex.Pattern.compile("[\\p{L}\\p{M}\\s.,&'’()\\-\\d]*");
+  /** How far to look for the parentheses around a span. */
+  private static final int PARENS_REACH = 200;
+
   private final Map<String, Block> blocks;
   private final Map<String, int[]> codePoints;
   private final double density;
+  private final int actMaxDistance;
+  /** The act markers of each block, found on first use. */
+  private final Map<String, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch>> acts = new HashMap<>();
 
-  /** @param namesInDoc the number of names in the document, used for {@code docNameDensity} */
+  /** With the default act distance (40), see {@link #FeatureExtractor(Document, int, int)}. */
   public FeatureExtractor(Document doc, int namesInDoc) {
+    this(doc, namesInDoc, 40);
+  }
+
+  /**
+   * @param namesInDoc the number of names in the document, used for {@code docNameDensity}
+   * @param actMaxDistance how far after a span a new-name act marker may start, for {@code newActFollows}
+   */
+  public FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance) {
+    this.actMaxDistance = actMaxDistance;
     Map<String, Block> byId = new HashMap<>();
     Map<String, int[]> cps = new HashMap<>();
     long tokens = 0;
@@ -114,7 +144,89 @@ public final class FeatureExtractor {
         c.partialSupport(),
         placeWordFollows(cps, c.end()),
         c.exactGenerators().contains(Generator.SHAPE) && Boolean.TRUE.equals(f.get("shapeStrong")),
-        c.exactGenerators().contains(Generator.SHAPE) && Boolean.TRUE.equals(f.get("shapeLatinEpithet")));
+        c.exactGenerators().contains(Generator.SHAPE) && Boolean.TRUE.equals(f.get("shapeLatinEpithet")),
+        Citations.citationFollows(cps, c.end()),
+        initialBefore(cps, c.start()),
+        groupWordFollows(cps, c.end()),
+        newActFollows(b, cps, c.end()),
+        classificationParens(cps, c.start(), c.end()));
+  }
+
+  /** A capital initial with its dot right before the span, after whitespace ("H. Milne", "C.Y. Wuana"). */
+  static boolean initialBefore(int[] cps, int start) {
+    int i = Math.min(start, cps.length) - 1;
+    int ws = 0;
+    while (i >= 0 && isSpace(cps[i])) {
+      i--;
+      ws++;
+    }
+    return ws > 0 && i >= 1 && cps[i] == '.' && Character.isUpperCase(cps[i - 1]) && (i < 2 || !Character.isLetter(cps[i - 2]));
+  }
+
+  /** The word right after the span, after whitespace only, is a {@link #GROUP_WORDS group word}. */
+  static boolean groupWordFollows(int[] cps, int end) {
+    int i = Math.max(0, end);
+    int ws = 0;
+    while (i < cps.length && isSpace(cps[i])) {
+      i++;
+      ws++;
+    }
+    if (ws == 0 || i >= cps.length || !Character.isLetter(cps[i])) return false;
+    int start = i;
+    while (i < cps.length && Character.isLetter(cps[i])) i++;
+    return GROUP_WORDS.contains(new String(cps, start, i - start).toLowerCase(java.util.Locale.ROOT));
+  }
+
+  /** A {@link #NEW_ACTS new-name act} marker starts within the act distance after the span, past an authorship at most. */
+  private boolean newActFollows(Block b, int[] cps, int end) {
+    List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> ms =
+        acts.computeIfAbsent(b.id(), id -> org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text()));
+    for (var m : ms) {
+      if (m.start() < end || m.start() - end > actMaxDistance) continue;
+      if (NEW_ACTS.contains(m.type()) && AUTHORSHIP_GAP.matcher(new String(cps, end, m.start() - end)).matches()) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The span lies in one pair of parentheses whose content holds a classification: letters, whitespace and , : ; only,
+   * at least one , or :, and capitalised words ("(Hypocreales, Nectriaceae)", "(Crustacea: Mysida)").
+   */
+  static boolean classificationParens(int[] cps, int start, int end) {
+    int open = -1;
+    for (int i = start - 1; i >= Math.max(0, start - PARENS_REACH); i--) {
+      if (cps[i] == ')') return false;
+      if (cps[i] == '(') {
+        open = i;
+        break;
+      }
+    }
+    int close = -1;
+    for (int i = end; i < Math.min(cps.length, end + PARENS_REACH); i++) {
+      if (cps[i] == '(') return false;
+      if (cps[i] == ')') {
+        close = i;
+        break;
+      }
+    }
+    if (open < 0 || close < 0) return false;
+    boolean separator = false;
+    boolean wordStart = true;
+    for (int i = open + 1; i < close; i++) {
+      int ch = cps[i];
+      if (Character.isLetter(ch)) {
+        if (wordStart && !Character.isUpperCase(ch)) return false;
+        wordStart = false;
+      } else if (ch == ',' || ch == ':' || ch == ';') {
+        separator |= ch != ';';
+        wordStart = true;
+      } else if (isSpace(ch)) {
+        wordStart = true;
+      } else {
+        return false;
+      }
+    }
+    return separator;
   }
 
   static boolean placeWordFollows(int[] cps, int end) {

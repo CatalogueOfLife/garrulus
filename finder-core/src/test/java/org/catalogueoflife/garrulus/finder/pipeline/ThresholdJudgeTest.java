@@ -143,6 +143,13 @@ class ThresholdJudgeTest {
   }
 
   @Test
+  void contextFeaturesAreBits() {
+    assertThat(ThresholdJudge.FEATURES).contains("citationFollows", "initialBefore", "groupWordFollows", "newActFollows",
+        "classificationParens");
+    assertThat(ThresholdJudge.vector(plain())).containsEntry("citationFollows", 0.0).containsEntry("newActFollows", 0.0);
+  }
+
+  @Test
   void generatorCountIsNormalisedByTheFiveNameGenerators() {
     assertThat(ThresholdJudge.NAME_GENERATORS).isEqualTo(5);
   }

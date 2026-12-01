@@ -26,7 +26,8 @@ import java.util.TreeSet;
  *   <li>{@code generatorCount}: the count divided by the number of name generators that run together (5: GNFINDER or SHAPE, DICTIONARY,
  *       SUFFIX, ITALIC, TAXON_MARKUP; OTU never judges a name), clamped to at most 1</li>
  *   <li>{@code partialSupport}: the count clamped to [0, 3], divided by 3</li>
- *   <li>{@code placeWordFollows}, {@code shapeStrong}, {@code shapeLatinEpithet}: 1 or 0</li>
+ *   <li>{@code placeWordFollows}, {@code shapeStrong}, {@code shapeLatinEpithet}, {@code citationFollows},
+ *       {@code initialBefore}, {@code groupWordFollows}, {@code newActFollows}, {@code classificationParens}: 1 or 0</li>
  * </ul>
  * A weight that is not given is 0. A weight for an unknown feature name is an error, so typos fail at startup.
  */
@@ -65,6 +66,11 @@ public final class ThresholdJudge implements CandidateJudge {
     f.add("placeWordFollows");
     f.add("shapeStrong");
     f.add("shapeLatinEpithet");
+    f.add("citationFollows");
+    f.add("initialBefore");
+    f.add("groupWordFollows");
+    f.add("newActFollows");
+    f.add("classificationParens");
     FEATURES = Collections.unmodifiableSet(f);
   }
 
@@ -128,6 +134,11 @@ public final class ThresholdJudge implements CandidateJudge {
     v.put("placeWordFollows", bit(f.placeWordFollows()));
     v.put("shapeStrong", bit(f.shapeStrong()));
     v.put("shapeLatinEpithet", bit(f.shapeLatinEpithet()));
+    v.put("citationFollows", bit(f.citationFollows()));
+    v.put("initialBefore", bit(f.initialBefore()));
+    v.put("groupWordFollows", bit(f.groupWordFollows()));
+    v.put("newActFollows", bit(f.newActFollows()));
+    v.put("classificationParens", bit(f.classificationParens()));
     return v;
   }
 

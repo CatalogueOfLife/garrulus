@@ -47,15 +47,6 @@ public class AbbreviationExpander {
   private static final Pattern FULL_GENUS = Pattern.compile("\\p{Lu}\\p{Ll}+");
   private static final Pattern SUBGENUS = Pattern.compile("\\(\\p{Lu}\\p{Ll}+\\)");
   private static final Pattern EPITHET = Pattern.compile("\\p{Ll}[\\p{Ll}-]+");
-  /** A year 1500-2099 that is not part of a longer number. */
-  private static final String YEAR = "(?:1[5-9]|20)\\d{2}(?!\\d)";
-  /**
-   * What follows an author name in a citation: "et al.", {@code &}, an author-style comma (before a year, an initial or
-   * a further author followed by {@code &}, "et al." or a year), or a year.
-   */
-  private static final Pattern CITATION = Pattern.compile("\\s*(?:et\\s*al\\b|&|,\\s*(?:\\(?" + YEAR + "|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]+"
-      + "\\s*(?:&|et\\s*al\\b|,?\\s*\\(?" + YEAR + "))|\\(?" + YEAR + ")");
-  private static final int CITATION_LOOKAHEAD = 40;
 
   private record Source(int index, String blockId, int start, int end, String genus, @Nullable String species,
                         @Nullable String infra) {
@@ -98,7 +89,7 @@ public class AbbreviationExpander {
       Block b = blocks.get(c.blockId());
       if (b == null) return null;
       int[] cps = codePoints.computeIfAbsent(b.id(), k -> b.text().codePoints().toArray());
-      if (!nameEvidence(c, b, cps) || citationFollows(cps, c.end())) return null;
+      if (!nameEvidence(c, b, cps) || Citations.citationFollows(cps, c.end())) return null;
       return new Source(index, c.blockId(), c.start(), c.end(), t[0], null, null);
     }
     int e = SUBGENUS.matcher(t[1]).matches() ? 2 : 1;
@@ -112,12 +103,6 @@ public class AbbreviationExpander {
     Set<Generator> exact = c.exactGenerators();
     return exact.contains(Generator.ITALIC) || exact.contains(Generator.TAXON_MARKUP) || exact.contains(Generator.GNFINDER)
         || NameShape.allItalic(b, cps, c.start(), c.end());
-  }
-
-  private static boolean citationFollows(int[] cps, int end) {
-    if (end >= cps.length) return false;
-    String after = new String(cps, end, Math.min(cps.length, end + CITATION_LOOKAHEAD) - end);
-    return CITATION.matcher(after).lookingAt();
   }
 
   private static MergedCandidate expandOne(int index, MergedCandidate c, Map<Integer, List<Source>> byInitial) {

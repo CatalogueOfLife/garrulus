@@ -109,6 +109,51 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void citationFollows() {
+    Block b = block("as shown (Bremer and Sander 1985) for Pilumnus Leach, 1816 and Forcipomyia Meigen, 1818.");
+    assertThat(f(b, cand(b, "Sander")).citationFollows()).isTrue();
+    assertThat(f(b, cand(b, "Meigen")).citationFollows()).isTrue();
+    assertThat(f(b, cand(b, "Pilumnus")).citationFollows()).isFalse();
+    assertThat(f(b, cand(b, "Forcipomyia")).citationFollows()).isFalse();
+  }
+
+  @Test
+  void initialBefore() {
+    Block b = block("Ericthonius difformis H. Milne Edwards, 1830 and C.Y. Wuana and C. nigrus here.");
+    assertThat(f(b, cand(b, "Milne")).initialBefore()).isTrue();
+    assertThat(f(b, cand(b, "Wuana")).initialBefore()).isTrue();
+    assertThat(f(b, cand(b, "C. nigrus")).initialBefore()).isFalse();
+    assertThat(f(b, cand(b, "Ericthonius difformis")).initialBefore()).isFalse();
+  }
+
+  @Test
+  void groupWordFollows() {
+    Block b = block("Pestalotiopsis fungi are common, the Xylochrysis clade too, unlike Carabus nigrus.");
+    assertThat(f(b, cand(b, "Pestalotiopsis")).groupWordFollows()).isTrue();
+    assertThat(f(b, cand(b, "Xylochrysis")).groupWordFollows()).isTrue();
+    assertThat(f(b, cand(b, "Carabus nigrus")).groupWordFollows()).isFalse();
+  }
+
+  @Test
+  void newActFollows() {
+    Block b = block("Serralanguria Huang gen. nov. and Longipediperdon gen. nov. differ from Carabus; gen. nov. elsewhere.");
+    assertThat(f(b, cand(b, "Serralanguria")).newActFollows()).isTrue();
+    assertThat(f(b, cand(b, "Longipediperdon")).newActFollows()).isTrue();
+    assertThat(f(b, cand(b, "Carabus")).newActFollows()).as("a semicolon ends the authorship").isFalse();
+  }
+
+  @Test
+  void classificationParens() {
+    Block b = block("Fusarium (Hypocreales, Nectriaceae) and Mysidae (Crustacea: Mysida), see (Fig. 1, Table 2) and (see Smith).");
+    assertThat(f(b, cand(b, "Hypocreales")).classificationParens()).isTrue();
+    assertThat(f(b, cand(b, "Nectriaceae")).classificationParens()).isTrue();
+    assertThat(f(b, cand(b, "Crustacea")).classificationParens()).isTrue();
+    assertThat(f(b, cand(b, "Fig")).classificationParens()).isFalse();
+    assertThat(f(b, cand(b, "Smith")).classificationParens()).isFalse();
+    assertThat(f(b, cand(b, "Fusarium")).classificationParens()).isFalse();
+  }
+
+  @Test
   void placeWordFollows() {
     // issue #1: a village name kept as the genus Pushta
     Block b = block("Reserve (Pushta settlement, Temnikovsky District), with Carabus on walls and Rosa riverbanks.");
