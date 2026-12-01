@@ -118,6 +118,28 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void rankWordAgrees() {
+    Block b = block("the subfamily Lycosinae, the tribe Atrophini, family Carabidae, but subfamily Rosaceae and genus Carabus.");
+    assertThat(f(b, ranked(b, "Lycosinae", Rank.SUBFAMILY)).rankWordAgrees()).isTrue();
+    assertThat(f(b, ranked(b, "Atrophini", Rank.TRIBE)).rankWordAgrees()).isTrue();
+    assertThat(f(b, ranked(b, "Carabidae", Rank.FAMILY)).rankWordAgrees()).isTrue();
+    assertThat(f(b, ranked(b, "Rosaceae", Rank.FAMILY)).rankWordAgrees()).isFalse();
+    assertThat(f(b, ranked(b, "Carabus", Rank.GENUS)).rankWordAgrees()).isTrue();
+  }
+
+  @Test
+  void aRankWordAfterTheNameIsAGroupWord() {
+    Block b = block("in Xylariomycetidae family incertae sedis");
+    assertThat(f(b, cand(b, "Xylariomycetidae")).groupWordFollows()).isTrue();
+  }
+
+  private static ParsedCandidate ranked(Block b, String name, Rank rank) {
+    int s = b.text().indexOf(name);
+    MergedCandidate m = new MergedCandidate(b.id(), s, s + name.length(), name, name, Set.of(Generator.SUFFIX), Map.of(), null, null);
+    return new ParsedCandidate(m, name, NameKind.UNINOMIAL, rank, null);
+  }
+
+  @Test
   void initialBefore() {
     Block b = block("Ericthonius difformis H. Milne Edwards, 1830 and C.Y. Wuana and C. nigrus here.");
     assertThat(f(b, cand(b, "Milne")).initialBefore()).isTrue();
@@ -140,6 +162,7 @@ class FeatureExtractorTest {
     assertThat(f(b, cand(b, "Serralanguria")).newActFollows()).isTrue();
     assertThat(f(b, cand(b, "Longipediperdon")).newActFollows()).isTrue();
     assertThat(f(b, cand(b, "Carabus")).newActFollows()).as("a semicolon ends the authorship").isFalse();
+    assertThat(f(b, cand(b, "Huang")).newActFollows()).as("the author before the marker, after the name").isFalse();
   }
 
   @Test

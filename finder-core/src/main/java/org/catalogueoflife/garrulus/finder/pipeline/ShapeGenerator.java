@@ -26,7 +26,8 @@ import java.util.function.Predicate;
  *   <li>a capitalised word of two letters or more whose other letters are lower case (no "GenBank", "McDonald"), unless it
  *       is a common word that COL knows neither as genus nor as uninomial ("The", "However"; "Major" starts);</li>
  *   <li>an abbreviated genus "X." / "Xy." followed by an epithet or an infrageneric name;</li>
- *   <li>an all-caps word of three letters or more whose cased form ("CARABIDAE" as "Carabidae") is a COL genus or
+ *   <li>an all-caps word of five letters or more, no digit right before or after it (gene and other acronyms: "COI",
+ *       "RPB1"), whose cased form ("CARABIDAE" as "Carabidae") is a COL genus or
  *       uninomial or carries a suprageneric rank suffix: a one-word candidate named by the cased form. All-caps pairs stay
  *       with {@link AllCapsNames}.</li>
  * </ul>
@@ -104,7 +105,9 @@ public class ShapeGenerator implements CandidateGenerator {
       if (allCaps(w)) {
         String cased = cased(w);
         boolean ordinary = dict.isAmbiguousWord(cased) || common.contains(cased);
-        if (letters(w) >= 3 && !ordinary
+        boolean acronym = letters(w) < 5 || t.start() > 0 && Character.isDigit(cps[t.start() - 1])
+            || t.end() < cps.length && Character.isDigit(cps[t.end()]);
+        if (!acronym && !ordinary
             && (known(cased) || SuffixRules.rankFor(cased, code).map(Rank::isSuprageneric).orElse(false))) {
           out.add(candidate(b, cps, t.start(), t.end(), cased, known(cased), false, false));
         }

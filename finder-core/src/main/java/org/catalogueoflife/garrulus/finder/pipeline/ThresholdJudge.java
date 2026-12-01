@@ -28,7 +28,8 @@ import java.util.TreeSet;
  *   <li>{@code partialSupport}: the count clamped to [0, 3], divided by 3</li>
  *   <li>{@code placeWordFollows}, {@code shapeStrong}, {@code shapeLatinEpithet}, {@code citationFollows},
  *       {@code initialBefore}, {@code groupWordFollows}, {@code newActFollows}, {@code classificationParens}, {@code docSupport},
- *       {@code docLowercase}, {@code surname}, {@code place}: 1 or 0</li>
+ *       {@code docLowercase}, {@code surname}, {@code place},
+ *       {@code rankWordAgrees}: 1 or 0</li>
  * </ul>
  * A weight that is not given is 0. A weight for an unknown feature name is an error, so typos fail at startup.
  */
@@ -76,6 +77,7 @@ public final class ThresholdJudge implements CandidateJudge {
     f.add("docLowercase");
     f.add("surname");
     f.add("place");
+    f.add("rankWordAgrees");
     FEATURES = Collections.unmodifiableSet(f);
   }
 
@@ -148,6 +150,7 @@ public final class ThresholdJudge implements CandidateJudge {
     v.put("docLowercase", bit(f.docLowercase()));
     v.put("surname", bit(f.surname()));
     v.put("place", bit(f.place()));
+    v.put("rankWordAgrees", bit(f.rankWordAgrees()));
     return v;
   }
 

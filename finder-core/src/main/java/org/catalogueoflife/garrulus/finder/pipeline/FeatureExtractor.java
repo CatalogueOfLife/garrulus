@@ -163,12 +163,13 @@ public final class FeatureExtractor {
         Citations.citationFollows(cps, c.end()),
         initialBefore(cps, c.start()),
         groupWordFollows(cps, c.end()),
-        newActFollows(b, cps, c.end()),
+        newActFollows(b, cps, c.start(), c.end()),
         classificationParens(cps, c.start(), c.end()),
         evidence.supported(p),
         evidence.lowercaseElsewhere(p),
         firstWord(c) != null && lexicon.isSurname(firstWord(c)),
-        firstWord(c) != null && lexicon.isPlace(firstWord(c)));
+        firstWord(c) != null && lexicon.isPlace(firstWord(c)),
+        rankWordAgrees(cps, c.start(), p.rank()));
   }
 
   /** The first word of the span as printed, null for an abbreviation ("C. nigrus"). */
@@ -188,7 +189,35 @@ public final class FeatureExtractor {
     return ws > 0 && i >= 1 && cps[i] == '.' && Character.isUpperCase(cps[i - 1]) && (i < 2 || !Character.isLetter(cps[i - 2]));
   }
 
-  /** The word right after the span, after whitespace only, is a {@link #GROUP_WORDS group word}. */
+  /** The word before the span, after whitespace only, starts with a capital. */
+  private static boolean capitalisedWordBefore(int[] cps, int start) {
+    int i = Math.min(start, cps.length) - 1;
+    int ws = 0;
+    while (i >= 0 && isSpace(cps[i])) {
+      i--;
+      ws++;
+    }
+    if (ws == 0 || i < 0 || !Character.isLetter(cps[i])) return false;
+    while (i > 0 && Character.isLetter(cps[i - 1])) i--;
+    return Character.isUpperCase(cps[i]);
+  }
+
+  /** The rank word right before the span names the candidate's rank ("subfamily Lycosinae", "tribe Atrophini"). */
+  static boolean rankWordAgrees(int[] cps, int start, org.gbif.nameparser.api.Rank rank) {
+    if (rank == null) return false;
+    int i = Math.min(start, cps.length) - 1;
+    int ws = 0;
+    while (i >= 0 && isSpace(cps[i])) {
+      i--;
+      ws++;
+    }
+    if (ws == 0 || i < 0 || !Character.isLetter(cps[i])) return false;
+    int end = i + 1;
+    while (i >= 0 && (Character.isLetter(cps[i]) || cps[i] == '-')) i--;
+    return RankWords.rank(new String(cps, i + 1, end - i - 1)).map(r -> r == rank).orElse(false);
+  }
+
+  /** The word right after the span, after whitespace only, is a {@link #GROUP_WORDS group word} or a rank word. */
   static boolean groupWordFollows(int[] cps, int end) {
     int i = Math.max(0, end);
     int ws = 0;
@@ -199,11 +228,17 @@ public final class FeatureExtractor {
     if (ws == 0 || i >= cps.length || !Character.isLetter(cps[i])) return false;
     int start = i;
     while (i < cps.length && Character.isLetter(cps[i])) i++;
-    return GROUP_WORDS.contains(new String(cps, start, i - start).toLowerCase(java.util.Locale.ROOT));
+    String w = new String(cps, start, i - start);
+    return GROUP_WORDS.contains(w.toLowerCase(java.util.Locale.ROOT)) || RankWords.rank(w).isPresent();
   }
 
-  /** A {@link #NEW_ACTS new-name act} marker starts within the act distance after the span, past an authorship at most. */
-  private boolean newActFollows(Block b, int[] cps, int end) {
+  /**
+   * A {@link #NEW_ACTS new-name act} marker starts within the act distance after the span, past an authorship at most,
+   * and the span is no author between a name and the marker: no capitalised word stands right before it ("Serralanguria
+   * Huang gen. nov." gives Serralanguria, not Huang).
+   */
+  private boolean newActFollows(Block b, int[] cps, int start, int end) {
+    if (capitalisedWordBefore(cps, start)) return false;
     List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> ms =
         acts.computeIfAbsent(b.id(), id -> org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text()));
     for (var m : ms) {

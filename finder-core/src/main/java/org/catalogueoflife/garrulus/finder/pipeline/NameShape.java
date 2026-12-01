@@ -100,6 +100,8 @@ final class NameShape {
   }
 
   private static final Pattern SUBGENUS_SHAPE = Pattern.compile("\\p{Lu}\\p{Ll}+");
+  /** An abbreviated subgenus in parentheses ("P. (Sc.) ghilarovi"). */
+  private static final Pattern ABBREVIATED_SUBGENUS = Pattern.compile("\\p{Lu}\\p{Ll}{0,2}\\.");
 
   /**
    * A subgenus is a capital plus lower-case letters ("Megodontus"; not "G", "PACA", "GoC") and never a family-group or
@@ -186,7 +188,9 @@ final class NameShape {
    * word that starts an act marker ("gen. nov."). A bare epithet has at least two letters, a bare infraspecific one at
    * least three ("Curculio s.l.", "Heteromysoides spongicola n.g." are binomials) and must pass
    * {@link Rules#bareInfraspecific()}, unless a new subspecies or variety marker follows it. Runs stop at any gap that is not
-   * plain whitespace, with two exceptions before the specific epithet: a hybrid sign ("Salix × fragilis", "Salix ×fragilis";
+   * plain whitespace, with two exceptions before the specific epithet. The subgenus may follow an abbreviated genus too
+ * ("C. (Dizygomyza) luctuosa") and may itself be abbreviated ("P. (Sc.) ghilarovi"); an abbreviated one counts only when
+ * an epithet follows. The two exceptions: a hybrid sign ("Salix × fragilis", "Salix ×fragilis";
    * also the letter "x" between spaces) and a qualifier of {@link #QUALIFIERS} with an optional dot ("Alpheus cf.
    * crassimanus"); both are taken into the run only when an epithet follows. A hybrid sign before a capitalised word is a
    * hybrid formula ("Mentha aquatica × M. spicata") and ends the run. Right after the genus (no subgenus), a rank word of
@@ -198,11 +202,14 @@ final class NameShape {
     int k = i;
     int end = toks.get(i).end();
     boolean sub = false;
-    if (!isAbbreviation(toks.get(i).text()) && k + 1 < n) {
+    boolean abbreviatedSub = false;
+    if (k + 1 < n) {
       Token t = toks.get(k + 1);
-      if (isCapitalised(t.text()) && !isAbbreviation(t.text()) && openGap(cps, end, t.start())
-          && t.end() < cps.length && cps[t.end()] == ')' && rules.subgenus().test(t.text())) {
+      boolean abbr = isAbbreviation(t.text());
+      if (isCapitalised(t.text()) && openGap(cps, end, t.start()) && t.end() < cps.length && cps[t.end()] == ')'
+          && (abbr ? ABBREVIATED_SUBGENUS.matcher(t.text()).matches() : rules.subgenus().test(t.text()))) {
         sub = true;
+        abbreviatedSub = abbr;
         k++;
         end = t.end() + 1;
       }
@@ -282,6 +289,8 @@ final class NameShape {
         break;
       }
     }
+    // an abbreviated subgenus ("(Sc.)") is one only before an epithet: "Carabus (L.)" is a genus and an authorship
+    if (abbreviatedSub && count == 0) return new Run(i, toks.get(i).end(), false, 0, -1);
     return new Run(k, end, sub, count, first, false, qualifier, hybrid);
   }
 

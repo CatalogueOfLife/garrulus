@@ -37,7 +37,8 @@ import java.util.regex.Pattern;
  */
 public class ParserStage {
   private static final Pattern ABBREVIATED = Pattern.compile(
-      "^\\p{Lu}\\p{Ll}{0,2}\\.\\s+(?:\\p{Ll}{1,3}\\.\\s+)?\\p{Ll}[\\p{Ll}-]+(?:\\s.*)?$", Pattern.DOTALL);
+      "^\\p{Lu}\\p{Ll}{0,2}\\.\\s+(?:\\(\\p{Lu}\\p{Ll}*\\.?\\)\\s+)?(?:\\p{Ll}{1,3}\\.\\s+)?\\p{Ll}[\\p{Ll}-]+(?:\\s.*)?$",
+      Pattern.DOTALL);
   private static final Pattern LEADING_DOT_WORD = Pattern.compile("^\\p{Lu}\\p{Ll}{0,2}\\.");
   private static final System.Logger LOG = System.getLogger(ParserStage.class.getName());
 

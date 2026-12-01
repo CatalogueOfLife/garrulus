@@ -86,6 +86,14 @@ class NameShapeTest {
   }
 
   @Test
+  void aSubgenusAfterAnAbbreviatedGenusAndAnAbbreviatedSubgenus() {
+    assertThat(span("C. (Dizygomyza) luctuosa Melander")).isEqualTo("C. (Dizygomyza) luctuosa");
+    assertThat(span("P. (Sc.) ghilarovi (Belokobylskij, 1988)")).isEqualTo("P. (Sc.) ghilarovi");
+    assertThat(span("Paradelius (Sc.) extremiorientalis")).isEqualTo("Paradelius (Sc.) extremiorientalis");
+    assertThat(span("C. (Fig. 2) shows")).isEqualTo("C.");
+  }
+
+  @Test
   void unchangedForms() {
     assertThat(span("Carabus (Megodontus) violaceus")).isEqualTo("Carabus (Megodontus) violaceus");
     assertThat(follow("Carabus (Megodontus) violaceus").subgenus()).isTrue();

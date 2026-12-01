@@ -159,6 +159,11 @@ class ShapeGeneratorTest {
   }
 
   @Test
+  void shortAllCapsWordsAndWordsBesideDigitsAreAcronyms() {
+    assertThat(run("ROSA and CARABIDAE but CARABIDAE1 and 2CARABIDAE")).containsExactly("CARABIDAE");
+  }
+
+  @Test
   void anAllCapsOrdinaryWordIsNoName() {
     assertThat(run("MAJOR CHANGES IN CARABIDAE")).containsExactly("CARABIDAE");
   }

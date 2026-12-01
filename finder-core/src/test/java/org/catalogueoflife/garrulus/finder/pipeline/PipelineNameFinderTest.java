@@ -857,6 +857,7 @@ class PipelineNameFinderTest {
     assertThat(onlyItalicMention("Salix x fragilis").name()).isEqualTo("Salix x fragilis");
     assertThat(onlyItalicMention("Rosa canina nothovar. glandulosa").kind()).isEqualTo(NameKind.TRINOMIAL);
     assertThat(onlyItalicMention("C. subgenus Telamonia").verbatim()).isEqualTo("C. subgenus Telamonia");
+    assertThat(onlyItalicMention("C. (Dizygomyza) luctuosa").kind()).isEqualTo(NameKind.ABBREVIATED);
   }
 
   @Test
