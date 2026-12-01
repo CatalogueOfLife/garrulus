@@ -101,7 +101,8 @@ public class MarkupGenerator implements CandidateGenerator {
     while (i < toks.size()) {
       Token t = toks.get(i);
       String w = t.text();
-      if (!NameShape.isCapitalised(w)) {
+      // italic gene names and acronyms ("RPB1", "CaM") are no names
+      if (!NameShape.isCapitalised(w) || NameShape.isAcronym(cps, t)) {
         i++;
         continue;
       }

@@ -58,6 +58,13 @@ class MarkupGeneratorTest {
   }
 
   @Test
+  void italicGeneNamesAndAcronymsAreNoNames() {
+    String t = "the RPB1 and CaM genes of CARABIDAE";
+    List<Candidate> cs = run(t, span(t, "RPB1", Style.ITALIC), span(t, "CaM", Style.ITALIC), span(t, "CARABIDAE", Style.ITALIC));
+    assertThat(cs).extracting(Candidate::verbatim).containsExactly("CARABIDAE");
+  }
+
+  @Test
   void oneItalicSpanWithSeveralNames() {
     String t = "Carabus (Megodontus) nigrus, Rosa canina var. glandulosa and C. alpinus";
     List<Candidate> cs = run(t, span(t, t, Style.ITALIC));

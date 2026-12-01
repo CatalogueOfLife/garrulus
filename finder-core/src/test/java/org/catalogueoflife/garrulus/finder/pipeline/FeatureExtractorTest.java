@@ -140,6 +140,17 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void properNounBefore() {
+    Block b = block("in Saudi Arabia and Viti Levu. The Broscini genus, the genus Carabus, Genus Rosa and H. Milne.");
+    assertThat(f(b, cand(b, "Arabia")).properNounBefore()).isTrue();
+    assertThat(f(b, cand(b, "Levu")).properNounBefore()).isTrue();
+    assertThat(f(b, cand(b, "Broscini")).properNounBefore()).as("a common word before").isFalse();
+    assertThat(f(b, cand(b, "Carabus")).properNounBefore()).isFalse();
+    assertThat(f(b, cand(b, "Rosa")).properNounBefore()).as("a rank word before").isFalse();
+    assertThat(f(b, cand(b, "Milne")).properNounBefore()).as("an initial is no proper noun").isFalse();
+  }
+
+  @Test
   void initialBefore() {
     Block b = block("Ericthonius difformis H. Milne Edwards, 1830 and C.Y. Wuana and C. nigrus here.");
     assertThat(f(b, cand(b, "Milne")).initialBefore()).isTrue();

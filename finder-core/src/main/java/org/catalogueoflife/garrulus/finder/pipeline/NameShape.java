@@ -150,6 +150,21 @@ final class NameShape {
     return letters;
   }
 
+  /**
+   * An acronym or gene name, no taxon name: a token with two or more capital letters that is shorter than five letters,
+   * touches a digit ("RPB1", "COI", "TEF1") or mixes capitals into lower case ("CaM", "GenBank"). A long all-caps word
+   * ("CARABIDAE") is no acronym.
+   */
+  static boolean isAcronym(int[] cps, Token t) {
+    String w = t.text();
+    long upper = w.codePoints().filter(Character::isUpperCase).count();
+    if (upper < 2) return false;
+    long letters = w.codePoints().filter(Character::isLetter).count();
+    boolean allCaps = upper == letters;
+    boolean digit = t.start() > 0 && Character.isDigit(cps[t.start() - 1]) || t.end() < cps.length && Character.isDigit(cps[t.end()]);
+    return !allCaps || letters < 5 || digit;
+  }
+
   static boolean isCapitalised(String t) {
     return !t.isEmpty() && Character.isUpperCase(t.codePointAt(0));
   }

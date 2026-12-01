@@ -110,9 +110,7 @@ public class ShapeGenerator implements CandidateGenerator {
       if (allCaps(w)) {
         String cased = cased(w);
         boolean ordinary = dict.isAmbiguousWord(cased) || common.contains(cased);
-        boolean acronym = letters(w) < 5 || t.start() > 0 && Character.isDigit(cps[t.start() - 1])
-            || t.end() < cps.length && Character.isDigit(cps[t.end()]);
-        if (!acronym && !ordinary
+        if (!NameShape.isAcronym(cps, t) && !ordinary
             && (known(cased) || SuffixRules.rankFor(cased, code).map(Rank::isSuprageneric).orElse(false))) {
           out.add(candidate(b, cps, t.start(), t.end(), cased, known(cased), false, false));
         }

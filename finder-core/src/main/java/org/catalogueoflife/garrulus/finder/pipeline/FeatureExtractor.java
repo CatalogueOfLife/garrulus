@@ -169,13 +169,43 @@ public final class FeatureExtractor {
         evidence.lowercaseElsewhere(p),
         firstWord(c) != null && lexicon.isSurname(firstWord(c)),
         firstWord(c) != null && lexicon.isPlace(firstWord(c)),
-        rankWordAgrees(cps, c.start(), p.rank()));
+        rankWordAgrees(cps, c.start(), p.rank()),
+        properNounBefore(cps, c.start(), c.end()));
   }
 
   /** The first word of the span as printed, null for an abbreviation ("C. nigrus"). */
   private static String firstWord(MergedCandidate c) {
     String w = c.verbatim().strip().split("\\s+", 2)[0];
     return NameShape.isAbbreviation(w) ? null : w;
+  }
+
+  private static final class Ordinary {
+    static final org.catalogueoflife.garrulus.finder.dict.CommonWords WORDS =
+        org.catalogueoflife.garrulus.finder.dict.CommonWords.load(org.catalogueoflife.garrulus.finder.dict.CommonWords.DEFAULT_LANGS);
+  }
+
+  /**
+   * A one-word span follows, after whitespace only, a capitalised word that is no rank word, no abbreviation and no common
+   * word (of the five languages) capitalised for the start of a sentence: the span is part of a multi-word proper name
+   * ("Saudi Arabia", "Viti Levu", "Academia Sinica"; not "The Broscini").
+   */
+  static boolean properNounBefore(int[] cps, int start, int end) {
+    for (int k = start; k < end; k++) {
+      if (Character.isWhitespace(cps[k])) return false;
+    }
+    int i = Math.min(start, cps.length) - 1;
+    int ws = 0;
+    while (i >= 0 && isSpace(cps[i])) {
+      i--;
+      ws++;
+    }
+    if (ws == 0 || i < 0 || !Character.isLetter(cps[i])) return false;
+    int wordEnd = i + 1;
+    while (i > 0 && (Character.isLetter(cps[i - 1]) || cps[i - 1] == '-')) i--;
+    String w = new String(cps, i, wordEnd - i);
+    // a common word is capitalised only for the start of a sentence ("The Broscini"); mid-sentence it is a name ("Saudi")
+    boolean ordinaryStart = Ordinary.WORDS.contains(w) && sentenceInitial(cps, i);
+    return w.length() >= 2 && Character.isUpperCase(w.codePointAt(0)) && !ordinaryStart && RankWords.rank(w).isEmpty();
   }
 
   /** A capital initial with its dot right before the span, after whitespace ("H. Milne", "C.Y. Wuana"). */
