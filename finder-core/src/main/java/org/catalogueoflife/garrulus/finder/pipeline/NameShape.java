@@ -24,7 +24,15 @@ import java.util.regex.Pattern;
 final class NameShape {
   private NameShape() {}
 
-  static final Set<String> RANK_MARKERS = Set.of("subsp", "ssp", "var", "f", "forma", "fo", "subvar", "subf");
+  static final Set<String> RANK_MARKERS = Set.of("subsp", "ssp", "var", "f", "forma", "fo", "subvar", "subf", "nothosubsp",
+      "nothovar");
+
+  /** Qualifiers that may stand between the genus and the specific epithet ("Trimeresurus cf. stejnegeri"). */
+  static final Set<String> QUALIFIERS = Set.of("cf", "aff", "nr", "gr");
+
+  /** Rank words of an infrageneric name after the genus ("Lepiota sect. Lepiota"), lower case and without their dot. */
+  static final Set<String> INFRAGENERIC_MARKERS = Set.of("sect", "subsect", "ser", "subser", "section", "sectio", "series",
+      "subg", "subgen", "subgenus");
 
   /** Function words that must never count as an epithet, although a permissive dictionary may know them. */
   static final Set<String> STOP = Set.of("and", "the", "of", "in", "on", "for", "with", "from", "by", "to", "is", "are", "was",
@@ -47,8 +55,19 @@ final class NameShape {
     return English.WORDS;
   }
 
-  /** The end of a name run that starts at token {@code first}. */
-  record Run(int lastToken, int endCp, boolean subgenus, int epithets, int firstEpithetToken) {}
+  /**
+   * The end of a name run that starts at token {@code first}.
+   *
+   * @param infrageneric the run is a genus, an infrageneric rank word and the infrageneric name ("Lepiota sect. Lepiota")
+   * @param qualifier a qualifier stands between the genus and the specific epithet ("Trimeresurus cf. stejnegeri")
+   * @param hybrid a hybrid sign stands before the specific epithet ("Salix × fragilis", "Salix x fragilis")
+   */
+  record Run(int lastToken, int endCp, boolean subgenus, int epithets, int firstEpithetToken, boolean infrageneric,
+             boolean qualifier, boolean hybrid) {
+    Run(int lastToken, int endCp, boolean subgenus, int epithets, int firstEpithetToken) {
+      this(lastToken, endCp, subgenus, epithets, firstEpithetToken, false, false, false);
+    }
+  }
 
   /**
    * What may continue a name.
@@ -164,7 +183,12 @@ final class NameShape {
    * word that starts an act marker ("gen. nov."). A bare epithet has at least two letters, a bare infraspecific one at
    * least three ("Curculio s.l.", "Heteromysoides spongicola n.g." are binomials) and must pass
    * {@link Rules#bareInfraspecific()}, unless a new subspecies or variety marker follows it. Runs stop at any gap that is not
-   * plain whitespace.
+   * plain whitespace, with two exceptions before the specific epithet: a hybrid sign ("Salix × fragilis", "Salix ×fragilis";
+   * also the letter "x" between spaces) and a qualifier of {@link #QUALIFIERS} with an optional dot ("Alpheus cf.
+   * crassimanus"); both are taken into the run only when an epithet follows. A hybrid sign before a capitalised word is a
+   * hybrid formula ("Mentha aquatica × M. spicata") and ends the run. Right after the genus (no subgenus), a rank word of
+   * {@link #INFRAGENERIC_MARKERS} with an optional dot and a capitalised name of three letters or more make an infrageneric
+   * name ("Lepiota sect. Lepiota", "Scutellaria Ser. Javanicae"), which ends the run; no epithet follows it.
    */
   static Run follow(int[] cps, List<Token> toks, int i, Rules rules) {
     int n = toks.size();
@@ -180,10 +204,48 @@ final class NameShape {
         end = t.end() + 1;
       }
     }
+    if (!sub && k + 2 < n) {
+      Token m = toks.get(k + 1);
+      Token e = toks.get(k + 2);
+      int mEnd = m.end();
+      if (!m.text().endsWith(".") && mEnd < cps.length && cps[mEnd] == '.') mEnd++;
+      if (INFRAGENERIC_MARKERS.contains(withoutDot(m.text()).toLowerCase(java.util.Locale.ROOT)) && spaceGap(cps, end, m.start())
+          && !rules.markerAt().test(m.start()) && spaceGap(cps, mEnd, e.start()) && !isAbbreviation(e.text())
+          && SUBGENUS_SHAPE.matcher(e.text()).matches() && e.text().length() >= 3) {
+        return new Run(k + 2, e.end(), false, 0, -1, true, false, false);
+      }
+    }
     int count = 0;
     int first = -1;
+    boolean qualifier = false;
+    boolean hybrid = false;
     while (count < 2 && k + 1 < n) {
       Token t = toks.get(k + 1);
+      if (count == 0) {
+        if (hybridSign(cps, end, t.start()) && specificEpithet(t, rules)) {
+          first = k + 1;
+          k++;
+          end = t.end();
+          count++;
+          hybrid = true;
+          continue;
+        }
+        if (k + 2 < n && spaceGap(cps, end, t.start())) {
+          Token e = toks.get(k + 2);
+          int mEnd = t.end();
+          boolean qual = QUALIFIERS.contains(t.text());
+          if (qual && mEnd < cps.length && cps[mEnd] == '.') mEnd++;
+          if ((qual || t.text().equals("x")) && spaceGap(cps, mEnd, e.start()) && specificEpithet(e, rules)) {
+            first = k + 2;
+            k += 2;
+            end = e.end();
+            count++;
+            qualifier = qual;
+            hybrid = !qual;
+            continue;
+          }
+        }
+      }
       if (!spaceGap(cps, end, t.start()) || rules.markerAt().test(t.start())) break;
       String w = t.text();
       if (RANK_MARKERS.contains(w)) {
@@ -201,7 +263,7 @@ final class NameShape {
         break;
       }
       int len = w.codePointCount(0, w.length());
-      boolean ok = isLowerWord(w) && !STOP.contains(w) && len >= 2 && rules.epithet().test(w);
+      boolean ok = isLowerWord(w) && !STOP.contains(w) && !notEpithet(w) && len >= 2 && rules.epithet().test(w);
       if (ok && count > 0 && !rules.newInfraspecificAfter().test(t.end())) {
         ok = len >= 3 && rules.bareInfraspecific().test(t);
       }
@@ -214,7 +276,34 @@ final class NameShape {
         break;
       }
     }
-    return new Run(k, end, sub, count, first);
+    return new Run(k, end, sub, count, first, false, qualifier, hybrid);
+  }
+
+  /** A word that may be the specific epithet: lower case, not a function word, two letters or more, and passing the rule. */
+  private static boolean specificEpithet(Token t, Rules rules) {
+    String w = t.text();
+    return isLowerWord(w) && !STOP.contains(w) && !notEpithet(w) && w.codePointCount(0, w.length()) >= 2 && rules.epithet().test(w)
+        && !rules.markerAt().test(t.start());
+  }
+
+  /** Whitespace, then one hybrid sign (U+00D7), then optional whitespace in cps[from, to). */
+  private static boolean hybridSign(int[] cps, int from, int to) {
+    if (to <= from || !(Character.isWhitespace(cps[from]) || Character.isSpaceChar(cps[from]))) return false;
+    int signs = 0;
+    for (int i = from; i < to; i++) {
+      if (cps[i] == '×') signs++;
+      else if (!Character.isWhitespace(cps[i]) && !Character.isSpaceChar(cps[i])) return false;
+    }
+    return signs == 1;
+  }
+
+  /** Qualifiers and infrageneric rank words are never an epithet themselves ("Lepiota sect. based on", "Solenopsis gr"). */
+  private static boolean notEpithet(String w) {
+    return QUALIFIERS.contains(w) || INFRAGENERIC_MARKERS.contains(w);
+  }
+
+  private static String withoutDot(String t) {
+    return t.endsWith(".") ? t.substring(0, t.length() - 1) : t;
   }
 
   static String collapse(String s) {

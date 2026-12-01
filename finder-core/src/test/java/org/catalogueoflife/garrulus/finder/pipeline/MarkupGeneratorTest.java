@@ -51,6 +51,13 @@ class MarkupGeneratorTest {
   }
 
   @Test
+  void italicInfragenericNamesAlsoAfterAnAbbreviatedGenus() {
+    String t = "species of C. subgenus Telamonia and of Lepiota sect. Lepiota";
+    List<Candidate> cs = run(t, span(t, "C. subgenus Telamonia", Style.ITALIC), span(t, "Lepiota sect. Lepiota", Style.ITALIC));
+    assertThat(cs).extracting(Candidate::verbatim).containsExactly("C. subgenus Telamonia", "Lepiota sect. Lepiota");
+  }
+
+  @Test
   void oneItalicSpanWithSeveralNames() {
     String t = "Carabus (Megodontus) nigrus, Rosa canina var. glandulosa and C. alpinus";
     List<Candidate> cs = run(t, span(t, t, Style.ITALIC));

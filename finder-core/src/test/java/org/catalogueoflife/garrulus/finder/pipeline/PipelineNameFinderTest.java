@@ -814,6 +814,36 @@ class PipelineNameFinderTest {
         && a.rejected().equals(b.rejected()) && da.equals(db);
   }
 
+  /** The finder without gnfinder: the dictionary, suffix and markup generators only. */
+  private static PipelineNameFinder withoutGnfinder() {
+    PipelineConfig cfg = PipelineConfig.defaults().withOverrides(
+        "{\"enabledGenerators\": [\"OTU\", \"DICTIONARY\", \"SUFFIX\", \"ITALIC\", \"TAXON_MARKUP\"]}");
+    return new PipelineNameFinder(cfg, null, DICT, PARSER);
+  }
+
+  /** The one candidate of an italic name in plain text, accepted or not: what the parser made of the span. */
+  private static Mention onlyItalicMention(String text) {
+    Document d = doc(block("b1", BlockType.PARAGRAPH, "We studied " + text + " here.",
+        new StyleSpan(11, 11 + text.codePointCount(0, text.length()), Style.ITALIC)));
+    FinderResult r = withoutGnfinder().find(d, new FinderOptions(true, null));
+    assertThat(r.diagnostics()).containsEntry("unparsed", "0");
+    List<Mention> all = new ArrayList<>(r.mentions());
+    all.addAll(r.rejected());
+    assertThat(all).as(text).hasSize(1);
+    Mention m = all.get(0);
+    assertThat(m.verbatim()).isEqualTo(text);
+    return m;
+  }
+
+  @Test
+  void infragenericQualifiedAndHybridNamesSurviveTheParser() {
+    assertThat(onlyItalicMention("Lepiota sect. Lepiota").kind()).isEqualTo(NameKind.INFRAGENERIC);
+    Mention cf = onlyItalicMention("Trimeresurus cf. stejnegeri");
+    assertThat(cf.name()).isEqualTo("Trimeresurus stejnegeri");
+    assertThat(cf.qualifier()).isEqualTo("cf.");
+    assertThat(onlyItalicMention("Salix × fragilis").name()).isEqualTo("Salix × fragilis");
+  }
+
   @Test
   void enabledGeneratorsSetIsNormalised() {
     PipelineConfig c = PipelineConfig.defaults().withOverrides("{\"enabledGenerators\": [\"SUFFIX\", \"DICTIONARY\"]}");

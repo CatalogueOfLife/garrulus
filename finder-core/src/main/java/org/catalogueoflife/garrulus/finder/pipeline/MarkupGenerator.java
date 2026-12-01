@@ -107,7 +107,7 @@ public class MarkupGenerator implements CandidateGenerator {
       }
       NameShape.Run r = NameShape.follow(cps, toks, i, rules);
       boolean abbr = NameShape.isAbbreviation(w);
-      boolean ok = abbr ? r.epithets() > 0 : (r.epithets() > 0 || r.subgenus() || w.length() >= 3);
+      boolean ok = abbr ? r.epithets() > 0 || r.infrageneric() : (r.epithets() > 0 || r.subgenus() || w.length() >= 3);
       if (ok) {
         int s = from + t.start();
         int e = from + r.endCp();
