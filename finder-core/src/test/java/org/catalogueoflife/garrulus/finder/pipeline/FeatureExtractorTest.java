@@ -140,6 +140,16 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void exampleCueBefore() {
+    Block b = block("bacteria (e.g. Myxococcus, Geobacter), such as Neisseria, including Bacillus, i.e.Thermus, unlike Caldithrix.");
+    assertThat(f(b, cand(b, "Myxococcus")).exampleCueBefore()).isTrue();
+    assertThat(f(b, cand(b, "Neisseria")).exampleCueBefore()).isTrue();
+    assertThat(f(b, cand(b, "Bacillus")).exampleCueBefore()).isTrue();
+    assertThat(f(b, cand(b, "Geobacter")).exampleCueBefore()).isFalse();
+    assertThat(f(b, cand(b, "Caldithrix")).exampleCueBefore()).as("unlike is no cue").isFalse();
+  }
+
+  @Test
   void properNounBefore() {
     Block b = block("in Saudi Arabia and Viti Levu. The Broscini genus, the genus Carabus, Genus Rosa and H. Milne.");
     assertThat(f(b, cand(b, "Arabia")).properNounBefore()).isTrue();

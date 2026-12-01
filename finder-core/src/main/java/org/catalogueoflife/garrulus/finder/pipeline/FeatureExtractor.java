@@ -170,7 +170,8 @@ public final class FeatureExtractor {
         firstWord(c) != null && lexicon.isSurname(firstWord(c)),
         firstWord(c) != null && lexicon.isPlace(firstWord(c)),
         rankWordAgrees(cps, c.start(), p.rank()),
-        properNounBefore(cps, c.start(), c.end()));
+        properNounBefore(cps, c.start(), c.end()),
+        exampleCueBefore(cps, c.start()));
   }
 
   /** The first word of the span as printed, null for an abbreviation ("C. nigrus"). */
@@ -206,6 +207,16 @@ public final class FeatureExtractor {
     // a common word is capitalised only for the start of a sentence ("The Broscini"); mid-sentence it is a name ("Saudi")
     boolean ordinaryStart = Ordinary.WORDS.contains(w) && sentenceInitial(cps, i);
     return w.length() >= 2 && Character.isUpperCase(w.codePointAt(0)) && !ordinaryStart && RankWords.rank(w).isEmpty();
+  }
+
+  /** A cue that examples follow, at the end of the text before a span. */
+  private static final java.util.regex.Pattern EXAMPLE_CUE = java.util.regex.Pattern.compile(
+      "(?iu)(?:\\be\\.\\s?g\\.|\\bi\\.\\s?e\\.|\\bsuch as|\\bincluding|\\bespecially|\\bnamely|\\bviz\\.|\\blike|\\bnotably)[,:]?\\s+$");
+
+  /** An example cue stands right before the span ("e.g. Myxococcus", "such as Neisseria", "including Bacillus"). */
+  static boolean exampleCueBefore(int[] cps, int start) {
+    int from = Math.max(0, start - 24);
+    return EXAMPLE_CUE.matcher(new String(cps, from, Math.min(start, cps.length) - from)).find();
   }
 
   /** A capital initial with its dot right before the span, after whitespace ("H. Milne", "C.Y. Wuana"). */

@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
  * @param place the span's first word, unless an abbreviation, is a place name
  * @param rankWordAgrees the rank word right before the span names the candidate's rank ("subfamily Lycosinae")
  * @param properNounBefore a one-word span follows a capitalised word that is no common or rank word ("Saudi Arabia")
+ * @param exampleCueBefore an example cue stands right before the span ("e.g. Myxococcus", "such as Neisseria")
  */
 public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
                                 DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
@@ -31,7 +32,21 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
                                 int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
                                 boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
                                 boolean classificationParens, boolean docSupport, boolean docLowercase, boolean surname,
-                                boolean place, boolean rankWordAgrees, boolean properNounBefore) {
+                                boolean place, boolean rankWordAgrees, boolean properNounBefore, boolean exampleCueBefore) {
+
+  /** Without exampleCueBefore (false). */
+  public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
+                           DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
+                           BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
+                           int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
+                           boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
+                           boolean classificationParens, boolean docSupport, boolean docLowercase, boolean surname,
+                           boolean place, boolean rankWordAgrees, boolean properNounBefore) {
+    this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
+        sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
+        citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, docSupport, docLowercase,
+        surname, place, rankWordAgrees, properNounBefore, false);
+  }
 
   /** Without properNounBefore (false). */
   public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
@@ -44,7 +59,7 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
     this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
         sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
         citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, docSupport, docLowercase,
-        surname, place, rankWordAgrees, false);
+        surname, place, rankWordAgrees, false, false);
   }
 
   /** Without the rank agreement (false). */
@@ -58,7 +73,7 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
     this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
         sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
         citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, docSupport, docLowercase,
-        surname, place, false, false);
+        surname, place, false, false, false);
   }
 
   /** Without the lexicon features (false). */
@@ -71,7 +86,7 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
     this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
         sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
         citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, docSupport, docLowercase,
-        false, false, false, false);
+        false, false, false, false, false);
   }
 
   /** Without the document features (false). */
@@ -84,7 +99,7 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
     this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
         sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
         citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, false, false, false, false,
-        false, false);
+        false, false, false);
   }
 
   /** Without the context features (false). */
