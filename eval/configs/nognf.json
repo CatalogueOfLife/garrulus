@@ -1,0 +1,38 @@
+{
+  "enabledGenerators": [
+    "OTU",
+    "DICTIONARY",
+    "SUFFIX",
+    "ITALIC",
+    "TAXON_MARKUP"
+  ],
+  "judgeBias": 2.943,
+  "judgeThreshold": 0.65,
+  "judgeWeights": {
+    "ambiguousWord": -4.296,
+    "authorshipFollows": 0.684,
+    "blockType.ABSTRACT": 0.626,
+    "blockType.CAPTION": -0.556,
+    "blockType.FOOTNOTE": -0.941,
+    "blockType.HEADING": 0.398,
+    "blockType.PARAGRAPH": -0.602,
+    "blockType.REFERENCE": 0.0,
+    "blockType.TABLE_CELL": -0.016,
+    "blockType.TITLE": 1.092,
+    "dictHit.AMBIGUOUS_WORD": -1.181,
+    "dictHit.BINOMIAL": 3.368,
+    "dictHit.EPITHET": 2.336,
+    "dictHit.GENUS": 0.309,
+    "dictHit.NONE": -6.992,
+    "dictHit.UNINOMIAL": 2.161,
+    "docNameDensity": 2.467,
+    "generatorCount": -17.224,
+    "italic": 5.984,
+    "partialSupport": -8.412,
+    "placeWordFollows": -4.106,
+    "rankWordBefore": 1.309,
+    "sentenceInitial": -1.1,
+    "suffixRule": 5.575,
+    "taxonMarkup": 8.0
+  }
+}

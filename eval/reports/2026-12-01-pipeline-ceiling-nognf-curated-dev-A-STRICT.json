@@ -1,0 +1,2342 @@
+{
+  "finder" : "pipeline-ceiling-nognf",
+  "info" : {
+    "name" : "pipeline",
+    "version" : "0.1.0-SNAPSHOT",
+    "configHash" : "1224131292d79ac8ef080c2b7c21f3cd9a4d6ac143805ba5eacf884da4e05ef9",
+    "dictionaryKey" : "316691"
+  },
+  "corpus" : "curated",
+  "split" : "dev",
+  "mode" : "A",
+  "documents" : 29,
+  "names" : {
+    "tp" : 198,
+    "fp" : 250,
+    "fn" : 7
+  },
+  "byCategory" : {
+    "block:ABSTRACT" : {
+      "tp" : 53,
+      "fp" : 69,
+      "fn" : 2
+    },
+    "block:CAPTION" : {
+      "tp" : 31,
+      "fp" : 26,
+      "fn" : 0
+    },
+    "block:HEADING" : {
+      "tp" : 8,
+      "fp" : 4,
+      "fn" : 1
+    },
+    "block:PARAGRAPH" : {
+      "tp" : 96,
+      "fp" : 144,
+      "fn" : 1
+    },
+    "block:TABLE_CELL" : {
+      "tp" : 2,
+      "fp" : 2,
+      "fn" : 0
+    },
+    "block:TITLE" : {
+      "tp" : 8,
+      "fp" : 5,
+      "fn" : 3
+    },
+    "kind:ABBREVIATED" : {
+      "tp" : 74,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "kind:BINOMIAL" : {
+      "tp" : 78,
+      "fp" : 15,
+      "fn" : 2
+    },
+    "kind:UNINOMIAL" : {
+      "tp" : 46,
+      "fp" : 234,
+      "fn" : 4
+    },
+    "lang:en" : {
+      "tp" : 139,
+      "fp" : 183,
+      "fn" : 7
+    },
+    "lang:es" : {
+      "tp" : 3,
+      "fp" : 2,
+      "fn" : 0
+    },
+    "lang:fr" : {
+      "tp" : 19,
+      "fp" : 12,
+      "fn" : 0
+    },
+    "lang:und" : {
+      "tp" : 37,
+      "fp" : 53,
+      "fn" : 0
+    },
+    "stratum:ACTS" : {
+      "tp" : 5,
+      "fp" : 8,
+      "fn" : 1
+    },
+    "stratum:BROAD_EN" : {
+      "tp" : 34,
+      "fp" : 52,
+      "fn" : 4
+    },
+    "stratum:NON_EN" : {
+      "tp" : 22,
+      "fp" : 14,
+      "fn" : 0
+    },
+    "stratum:PENSOFT" : {
+      "tp" : 137,
+      "fp" : 176,
+      "fn" : 2
+    }
+  },
+  "nameCorrect" : {
+    "correct" : 0,
+    "matched" : 0,
+    "rate" : 0.0
+  },
+  "nameCorrectByKind" : { },
+  "acts" : {
+    "tp" : 6,
+    "fp" : 0,
+    "fn" : 0
+  },
+  "contexts" : {
+    "tp" : 2,
+    "fp" : 8,
+    "fn" : 0
+  },
+  "mainSubject" : {
+    "tp" : 4,
+    "fp" : 14,
+    "fn" : 5
+  },
+  "falsePositives" : [ {
+    "docId" : "openalex:W4413229983",
+    "blockId" : "b2",
+    "start" : 0,
+    "end" : 4,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "«This» study presents the first molecularly co"
+  }, {
+    "docId" : "openalex:W4409207899",
+    "blockId" : "b2",
+    "start" : 156,
+    "end" : 159,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " sexual dimorphism in plumage patterns. «The» monophyletic clade ‘booted eagles’ gene"
+  }, {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 409,
+    "end" : 412,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "e economical than enzymatic hydrolysis. «The» study aimed to optimize the hydrolysis "
+  }, {
+    "docId" : "openalex:W4408161575",
+    "blockId" : "b1",
+    "start" : 96,
+    "end" : 100,
+    "text" : "Data",
+    "category" : "UNINOMIAL",
+    "context" : "ks With Environmental DNA Metabarcoding «Data» in a Coastal Marine Food Web"
+  }, {
+    "docId" : "openalex:W4414865928",
+    "blockId" : "b2",
+    "start" : 346,
+    "end" : 348,
+    "text" : "No",
+    "category" : "UNINOMIAL",
+    "context" : "us with only an ultrasound (US) report. «No» serology reports were furnished. He had"
+  }, {
+    "docId" : "openalex:W4410837196",
+    "blockId" : "b2",
+    "start" : 287,
+    "end" : 294,
+    "text" : "Morocco",
+    "category" : "UNINOMIAL",
+    "context" : "rticularly in endemic areas, notably in «Morocco». Despite its generally benign nature du"
+  }, {
+    "docId" : "openalex:W4411735138",
+    "blockId" : "b2",
+    "start" : 279,
+    "end" : 283,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "nfectious agents (IA) in a host system. «This» technology allows large batches of samp"
+  }, {
+    "docId" : "openalex:W7117900258",
+    "blockId" : "b2",
+    "start" : 330,
+    "end" : 333,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ened immune response in infected birds. «The» field survey was conducted from Novembe"
+  }, {
+    "docId" : "openalex:W4411326215",
+    "blockId" : "b2",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» main objective of the Project is Abstra"
+  }, {
+    "docId" : "openalex:W4415684239",
+    "blockId" : "b2",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» study of vegetation net primary product"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 0,
+    "end" : 11,
+    "text" : "The opossum",
+    "category" : "BINOMIAL",
+    "context" : "«The opossum» has been recognized as an intermediate "
+  }, {
+    "docId" : "openalex:W7128759777",
+    "blockId" : "b2",
+    "start" : 893,
+    "end" : 896,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ficantly affect the response variables. «The» relatively high sediment mass observed "
+  }, {
+    "docId" : "openalex:W4406679611",
+    "blockId" : "b2",
+    "start" : 464,
+    "end" : 471,
+    "text" : "Namibia",
+    "category" : "UNINOMIAL",
+    "context" : " four eastern communal conservancies in «Namibia» using questionnaire surveys administere"
+  }, {
+    "docId" : "openalex:W4417208930",
+    "blockId" : "b2",
+    "start" : 22,
+    "end" : 24,
+    "text" : "La",
+    "category" : "UNINOMIAL",
+    "context" : "Resumen Introducción: «La» parasitosis infantil persiste como un p"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 811,
+    "end" : 813,
+    "text" : "La",
+    "category" : "UNINOMIAL",
+    "context" : "alis a été mis en évidence.. Résultats. «La» fréquence de l’infection à T. vaginalis"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b18",
+    "start" : 77,
+    "end" : 82,
+    "text" : "Costa",
+    "category" : "UNINOMIAL",
+    "context" : " Mogensen Wildlife Refuge, northwestern «Costa» Rica. The areas bordered by dashed line"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b32",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» obtained statistics data are presented "
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b25",
+    "start" : 46,
+    "end" : 51,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : " subgenera of Aprostocetus Girault from «China» (females)"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b131",
+    "start" : 29,
+    "end" : 33,
+    "text" : "Otto",
+    "category" : "UNINOMIAL",
+    "context" : "Cytisus ruthenicus Fisch. ex «Otto» in Allg. Gartenzeit. 12: 347 (1844)"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b22",
+    "start" : 21,
+    "end" : 25,
+    "text" : "Hong",
+    "category" : "UNINOMIAL",
+    "context" : "Metarhizium puerense «Hong» Yu bis, J. M. Ma & Z.Q. Wang sp. nov."
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b263",
+    "start" : 0,
+    "end" : 6,
+    "text" : "Scales",
+    "category" : "UNINOMIAL",
+    "context" : "«Scales» oval, 5.8–7.1 × 4.1–4.6 µm. A wide post"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» collection sites of Ptychognathus dajie"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b17",
+    "start" : 10,
+    "end" : 12,
+    "text" : "No",
+    "category" : "UNINOMIAL",
+    "context" : "Accession «No»."
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b10",
+    "start" : 52,
+    "end" : 57,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : " native Selaginella species to Guizhou, «China» and their infrageneric assignments."
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b1",
+    "start" : 50,
+    "end" : 61,
+    "text" : "Culiciomyia",
+    "category" : "UNINOMIAL",
+    "context" : "angensis, a new species of the subgenus «Culiciomyia» Theobald of the genus Culex Linnaeus (D"
+  }, {
+    "docId" : "openalex:W4413229983",
+    "blockId" : "b2",
+    "start" : 305,
+    "end" : 308,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " were recovered from three individuals. «The» morphological characteristics of these "
+  }, {
+    "docId" : "openalex:W4409207899",
+    "blockId" : "b2",
+    "start" : 613,
+    "end" : 618,
+    "text" : "There",
+    "category" : "UNINOMIAL",
+    "context" : " to facilitate a systematic comparison. «There» was significant individual variation in"
+  }, {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 561,
+    "end" : 564,
+    "text" : "Box",
+    "category" : "UNINOMIAL",
+    "context" : "c potential of resulting hydrolysate. A «Box»–Behnken design under the Response Surfa"
+  }, {
+    "docId" : "openalex:W4408161575",
+    "blockId" : "b2",
+    "start" : 557,
+    "end" : 561,
+    "text" : "Here",
+    "category" : "UNINOMIAL",
+    "context" : "nt biotic interactions remains unclear. «Here», we tackle this challenge and compare s"
+  }, {
+    "docId" : "openalex:W4414865928",
+    "blockId" : "b2",
+    "start" : 1130,
+    "end" : 1133,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "o multivesicular bone and spinal cysts. «The» patient was managed with oral albendazo"
+  }, {
+    "docId" : "openalex:W4410837196",
+    "blockId" : "b2",
+    "start" : 549,
+    "end" : 552,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " incidence of recurrence and morbidity. «The» vertebro-medullary location affects the"
+  }, {
+    "docId" : "openalex:W4411735138",
+    "blockId" : "b2",
+    "start" : 450,
+    "end" : 452,
+    "text" : "As",
+    "category" : "UNINOMIAL",
+    "context" : "ts a promising tool in disease ecology. «As» a proof of concept, we present here the"
+  }, {
+    "docId" : "openalex:W7117900258",
+    "blockId" : "b2",
+    "start" : 745,
+    "end" : 748,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "sentation of birds in the studied area. «The» results of the current study indicated "
+  }, {
+    "docId" : "openalex:W4411326215",
+    "blockId" : "b2",
+    "start" : 151,
+    "end" : 154,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "for Human-Wildlife Conflict Mitigation. «The» escalating issue of human-wildlife conf"
+  }, {
+    "docId" : "openalex:W4415684239",
+    "blockId" : "b2",
+    "start" : 204,
+    "end" : 209,
+    "text" : "Hebei",
+    "category" : "UNINOMIAL",
+    "context" : "ecurity barrier for the Beijing–Tianjin–«Hebei» region, understanding the spatiotempora"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 323,
+    "end" : 325,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "he presence of B. darlingi in opossums. «In» the present study, samples from three o"
+  }, {
+    "docId" : "openalex:W4417208930",
+    "blockId" : "b2",
+    "start" : 1091,
+    "end" : 1093,
+    "text" : "La",
+    "category" : "UNINOMIAL",
+    "context" : "tructurales y educativos. Conclusiones: «La» parasitosis infantil en zonas altoandin"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 983,
+    "end" : 985,
+    "text" : "La",
+    "category" : "UNINOMIAL",
+    "context" : "19 avec une fréquence de 6,1% (10/164). «La» tranche d’âge la plus représentée était"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b18",
+    "start" : 89,
+    "end" : 98,
+    "text" : "The areas",
+    "category" : "BINOMIAL",
+    "context" : "ldlife Refuge, northwestern Costa Rica. «The areas» bordered by dashed lines are parts of t"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b32",
+    "start" : 304,
+    "end" : 307,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "counts within the grid cells (Fig. 3b). «The» study has revealed that there are cells"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b28",
+    "start" : 15,
+    "end" : 22,
+    "text" : "Ashmead",
+    "category" : "UNINOMIAL",
+    "context" : "Tetrastichodes «Ashmead»"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b133",
+    "start" : 12,
+    "end" : 18,
+    "text" : "Tauria",
+    "category" : "UNINOMIAL",
+    "context" : "Crimea. “Ex «Tauria»”, P.S. Pallas in Herb. Bieberstein (lec"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b22",
+    "start" : 50,
+    "end" : 54,
+    "text" : "Wang",
+    "category" : "UNINOMIAL",
+    "context" : "m puerense Hong Yu bis, J. M. Ma & Z.Q. «Wang» sp. nov."
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b263",
+    "start" : 150,
+    "end" : 162,
+    "text" : "The anterior",
+    "category" : "BINOMIAL",
+    "context" : "cale’s perimeter on its posterior part. «The anterior» part of the scale is bordered by a narr"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 250,
+    "end" : 256,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "ences. 1–11 refer to Table 1; 12, Lanyu «Island», Taiwan; 13, Miyako Islands, Japan; 14,"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b192",
+    "start" : 0,
+    "end" : 5,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "«China» • Guangdong Province: Shaoguan City, Re"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b170",
+    "start" : 75,
+    "end" : 80,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "a specimens newly collected in Guizhou, «China»."
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b1",
+    "start" : 90,
+    "end" : 98,
+    "text" : "Linnaeus",
+    "category" : "UNINOMIAL",
+    "context" : "Culiciomyia Theobald of the genus Culex «Linnaeus» (Diptera: Culicidae) from Bhutan"
+  }, {
+    "docId" : "openalex:W4413229983",
+    "blockId" : "b2",
+    "start" : 613,
+    "end" : 617,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "h strong posterior probability support. «This» finding expands the known host range an"
+  }, {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 820,
+    "end" : 823,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "drolysis time (10, 20, and 30 minutes). «The» response variable measured was the redu"
+  }, {
+    "docId" : "openalex:W4408161575",
+    "blockId" : "b2",
+    "start" : 785,
+    "end" : 796,
+    "text" : "Sea coastal",
+    "category" : "BINOMIAL",
+    "context" : "ebrates and other eukaryotes in a North «Sea coastal» ecosystem. We compare topological chara"
+  }, {
+    "docId" : "openalex:W4414865928",
+    "blockId" : "b2",
+    "start" : 1231,
+    "end" : 1235,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : " are currently unavailable. Conclusion: «This» case highlights disseminated hydatid di"
+  }, {
+    "docId" : "openalex:W4410837196",
+    "blockId" : "b2",
+    "start" : 897,
+    "end" : 900,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " is recommended to prevent recurrences. «The» prognosis is uncertain due to the risk "
+  }, {
+    "docId" : "openalex:W4411735138",
+    "blockId" : "b2",
+    "start" : 790,
+    "end" : 794,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "80 mammals from Southern Ocean islands. «This» ecosystem is of particular interest for"
+  }, {
+    "docId" : "openalex:W7117900258",
+    "blockId" : "b2",
+    "start" : 907,
+    "end" : 910,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " while in laughing doves it was 29.82%. «The» density of the parasite under the wing "
+  }, {
+    "docId" : "openalex:W4411326215",
+    "blockId" : "b2",
+    "start" : 293,
+    "end" : 295,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "tect both human and animal populations. «In» response, the Wild Animal Detection and"
+  }, {
+    "docId" : "openalex:W4415684239",
+    "blockId" : "b2",
+    "start" : 442,
+    "end" : 447,
+    "text" : "Human",
+    "category" : "UNINOMIAL",
+    "context" : "temperature and precipitation), and the «Human» Footprint Index (HFP, a comprehensive m"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 472,
+    "end" : 479,
+    "text" : "Florida",
+    "category" : "UNINOMIAL",
+    "context" : "a, n = 33) from urban/suburban areas of «Florida», USA admitted to rehabilitation centers"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 1174,
+    "end" : 1176,
+    "text" : "La",
+    "category" : "UNINOMIAL",
+    "context" : " étaient abondantes dans 42,2% (19/45). «La» quantité de leucocytes présente dans le"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b262",
+    "start" : 0,
+    "end" : 5,
+    "text" : "Costa",
+    "category" : "UNINOMIAL",
+    "context" : "«Costa» Rica • Puntarenas Province, Karen Mogen"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b32",
+    "start" : 450,
+    "end" : 453,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "total number of species) as high as 44. «The» study has shown that Carex species occu"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 0,
+    "end" : 8,
+    "text" : "Holotype",
+    "category" : "UNINOMIAL",
+    "context" : "«Holotype», female [on card], China • Hainan Provi"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b133",
+    "start" : 26,
+    "end" : 32,
+    "text" : "Pallas",
+    "category" : "UNINOMIAL",
+    "context" : "Crimea. “Ex Tauria”, P.S. «Pallas» in Herb. Bieberstein (lectotype LE01043"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b24",
+    "start" : 160,
+    "end" : 165,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "m puerense sp. nov.; Location: country: «China»; stateProvince: Yunnan; locality: Pu'er"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b263",
+    "start" : 435,
+    "end" : 444,
+    "text" : "This area",
+    "category" : "BINOMIAL",
+    "context" : "y from two-thirds to four-fifths of it. «This area» contains numerous base plate pores and "
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 303,
+    "end" : 309,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "n; 13, Miyako Islands, Japan; 14, Amami «Island», Japan; 15, Kochi and Ehime, Japan; 16,"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b192",
+    "start" : 129,
+    "end" : 139,
+    "text" : "Jian-Qiang",
+    "category" : "UNINOMIAL",
+    "context" : ".l., in moist valleys, 4 December 2024, «Jian-Qiang» Guo and Bao-Huan Wu Lg2024179 (holotype"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b327",
+    "start" : 0,
+    "end" : 2,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "«In» this study, we identified the 26 popula"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b1",
+    "start" : 100,
+    "end" : 107,
+    "text" : "Diptera",
+    "category" : "UNINOMIAL",
+    "context" : "a Theobald of the genus Culex Linnaeus («Diptera»: Culicidae) from Bhutan"
+  }, {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 883,
+    "end" : 886,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "easured was the reducing sugar content. «The» probiotic activity of the hydrolysate w"
+  }, {
+    "docId" : "openalex:W4408161575",
+    "blockId" : "b2",
+    "start" : 1269,
+    "end" : 1272,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "minority of significant co-occurrences. «The» lack of significant trophic interaction"
+  }, {
+    "docId" : "openalex:W4410837196",
+    "blockId" : "b2",
+    "start" : 989,
+    "end" : 993,
+    "text" : "Here",
+    "category" : "UNINOMIAL",
+    "context" : "recurrence and spinal cord compression. «Here» in, we present a retrospective study of"
+  }, {
+    "docId" : "openalex:W4411735138",
+    "blockId" : "b2",
+    "start" : 1162,
+    "end" : 1165,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ng. Fourteen targeted IA were detected. «The» approach allowed an efficient screening"
+  }, {
+    "docId" : "openalex:W7117900258",
+    "blockId" : "b2",
+    "start" : 1293,
+    "end" : 1297,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : " diseases common to humans and animals. «This» species of lice was first recorded in t"
+  }, {
+    "docId" : "openalex:W4411326215",
+    "blockId" : "b2",
+    "start" : 548,
+    "end" : 552,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "and identify wild animals in real-time. «This» comprehensive system is designed to pro"
+  }, {
+    "docId" : "openalex:W4415684239",
+    "blockId" : "b2",
+    "start" : 458,
+    "end" : 463,
+    "text" : "Index",
+    "category" : "UNINOMIAL",
+    "context" : "precipitation), and the Human Footprint «Index» (HFP, a comprehensive metric of anthrop"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 1004,
+    "end" : 1007,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "sum from Brazil showed such reactivity. «The» three Besnoitia-seropositive samples we"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 1391,
+    "end" : 1393,
+    "text" : "La",
+    "category" : "UNINOMIAL",
+    "context" : "anismes dans 28,9% des cas. Conclusion. «La» fréquence de l’infection à T. vaginalis"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b264",
+    "start" : 115,
+    "end" : 118,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "d by a half-white and half-furred tail. «The» body is slender, with a prehensile tail"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b33",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» Carex hotspots that indicate the areas "
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 28,
+    "end" : 33,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "Holotype, female [on card], «China» • Hainan Province, Hainan Limushan Fore"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b138",
+    "start" : 185,
+    "end" : 191,
+    "text" : "Russia",
+    "category" : "UNINOMIAL",
+    "context" : "onchuk 2019, 2022), Crimea (Yena 2012), «Russia» (central, southern and south-eastern pa"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b24",
+    "start" : 182,
+    "end" : 188,
+    "text" : "Yunnan",
+    "category" : "UNINOMIAL",
+    "context" : "ocation: country: China; stateProvince: «Yunnan»; locality: Pu'er City, Simao District; "
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b263",
+    "start" : 539,
+    "end" : 541,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : " surface of the secondary silica layer. «In» the proximal part of the scale, the sec"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 322,
+    "end" : 327,
+    "text" : "Kochi",
+    "category" : "UNINOMIAL",
+    "context" : "ds, Japan; 14, Amami Island, Japan; 15, «Kochi» and Ehime, Japan; 16, Kanagawa, Japan; "
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b192",
+    "start" : 140,
+    "end" : 143,
+    "text" : "Guo",
+    "category" : "UNINOMIAL",
+    "context" : "st valleys, 4 December 2024, Jian-Qiang «Guo» and Bao-Huan Wu Lg2024179 (holotype: SY"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b327",
+    "start" : 388,
+    "end" : 390,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "esults of morphological identification. «In» all cases where multiple populations id"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b1",
+    "start" : 109,
+    "end" : 118,
+    "text" : "Culicidae",
+    "category" : "UNINOMIAL",
+    "context" : "d of the genus Culex Linnaeus (Diptera: «Culicidae») from Bhutan"
+  }, {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 1018,
+    "end" : 1032,
+    "text" : "L. delbrueckii",
+    "category" : "ABBREVIATED",
+    "context" : "probiotic candidates L. acidophilus and «L. delbrueckii» spp. bulgaricus, along with assessments"
+  }, {
+    "docId" : "openalex:W4410837196",
+    "blockId" : "b2",
+    "start" : 1185,
+    "end" : 1189,
+    "text" : "Data",
+    "category" : "UNINOMIAL",
+    "context" : "he period from 2009 to January of 2024. «Data» from radiological, clinical, therapeuti"
+  }, {
+    "docId" : "openalex:W4411326215",
+    "blockId" : "b2",
+    "start" : 1006,
+    "end" : 1008,
+    "text" : "As",
+    "category" : "UNINOMIAL",
+    "context" : "resulting from human-wildlife conflict. «As» a groundbreaking solution, the Wild Ani"
+  }, {
+    "docId" : "openalex:W4415684239",
+    "blockId" : "b2",
+    "start" : 1074,
+    "end" : 1077,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "relative to eastern and southern areas. «The» interannual variability of vegetation N"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 1064,
+    "end" : 1072,
+    "text" : "Virginia",
+    "category" : "UNINOMIAL",
+    "context" : "seropositive samples were obtained from «Virginia» opossums clinically suspected to have b"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 2021,
+    "end" : 2024,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "h affects millions of people worldwide. «The» objective was to describe the epidemiol"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b268",
+    "start" : 0,
+    "end" : 5,
+    "text" : "Costa",
+    "category" : "UNINOMIAL",
+    "context" : "«Costa» Rica • Puntarenas Province, Karen Mogen"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b33",
+    "start" : 196,
+    "end" : 199,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "cies richness within a given grid cell. «The» analysis of Carex species counts yielde"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 36,
+    "end" : 42,
+    "text" : "Hainan",
+    "category" : "UNINOMIAL",
+    "context" : "Holotype, female [on card], China • «Hainan» Province, Hainan Limushan Forest Park, "
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b138",
+    "start" : 300,
+    "end" : 308,
+    "text" : "Abdulina",
+    "category" : "UNINOMIAL",
+    "context" : "n (north-western part: Tulaganova 1981; «Abdulina» 1999). Asia: Russia (south-western Sibe"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b24",
+    "start" : 347,
+    "end" : 351,
+    "text" : "Hong",
+    "category" : "UNINOMIAL",
+    "context" : "°95.57'E; Identification: identifiedBy: «Hong» Yu bis; Event: year: 2023; month: Augus"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b263",
+    "start" : 699,
+    "end" : 711,
+    "text" : "This central",
+    "category" : "BINOMIAL",
+    "context" : "ed pore located centrally in this area. «This central» rimmed pore is surrounded by a “cloud” "
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 406,
+    "end" : 411,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : " 17, Izu Islands, Japan; 18, Guangdong, «China»; 19, Negros, the Philippines; 20, Cebu,"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b192",
+    "start" : 148,
+    "end" : 156,
+    "text" : "Bao-Huan",
+    "category" : "UNINOMIAL",
+    "context" : "ys, 4 December 2024, Jian-Qiang Guo and «Bao-Huan» Wu Lg2024179 (holotype: SYS!; isotype: "
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b327",
+    "start" : 854,
+    "end" : 858,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "ristata clade, were not direct sisters. «This» suggests the presence of genetic diverg"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b2",
+    "start" : 70,
+    "end" : 78,
+    "text" : "Linnaeus",
+    "category" : "UNINOMIAL",
+    "context" : "Culiciomyia Theobald of the genus Culex «Linnaeus» is described from larvae found in a str"
+  }, {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 1118,
+    "end" : 1121,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "e prebiotic effect and prebiotic index. «The» optimized hydrolysis conditions predict"
+  }, {
+    "docId" : "openalex:W4410837196",
+    "blockId" : "b2",
+    "start" : 1272,
+    "end" : 1274,
+    "text" : "As",
+    "category" : "UNINOMIAL",
+    "context" : "and evolutionary studies were reviewed. «As» a conclusion, the objective of this wor"
+  }, {
+    "docId" : "openalex:W4411326215",
+    "blockId" : "b2",
+    "start" : 1530,
+    "end" : 1533,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "gricultural fields, or protected areas. «The» system typically uses a combination of "
+  }, {
+    "docId" : "openalex:W4415684239",
+    "blockId" : "b2",
+    "start" : 1646,
+    "end" : 1650,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "getation carbon sequestration patterns. «This» study provides critical insights into v"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 1356,
+    "end" : 1363,
+    "text" : "Florida",
+    "category" : "UNINOMIAL",
+    "context" : "mited infection in the opossum of South «Florida», USA, and southern and southeastern Bra"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 2208,
+    "end" : 2212,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "g Hospital of Brazzaville. Methodology. «This» was a retrospective descriptive cross-s"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b270",
+    "start" : 97,
+    "end" : 100,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ggy grey guard hairs and pale underfur. «The» cheeks are characterised by a dirty yel"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b33",
+    "start" : 451,
+    "end" : 454,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "uster rate in each grid cell (Fig. 3b). «The» classes range from 1-6 counts (the lowe"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 53,
+    "end" : 59,
+    "text" : "Hainan",
+    "category" : "UNINOMIAL",
+    "context" : "ale [on card], China • Hainan Province, «Hainan» Limushan Forest Park, 30.IV.2021, Gang "
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b138",
+    "start" : 322,
+    "end" : 328,
+    "text" : "Russia",
+    "category" : "UNINOMIAL",
+    "context" : " Tulaganova 1981; Abdulina 1999). Asia: «Russia» (south-western Siberia: Kurbatsky 1994;"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b25",
+    "start" : 166,
+    "end" : 171,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "m puerense sp. nov.; Location: country: «China»; stateProvince: Yunnan; locality: Pu'er"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b266",
+    "start" : 23,
+    "end" : 29,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "Philippines • Mindanao «Island», Bukidnon, Don Carlos, Barangay Pinamal"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 473,
+    "end" : 479,
+    "text" : "Tioman",
+    "category" : "UNINOMIAL",
+    "context" : "ippines; 20, Cebu, the Philippines; 21, «Tioman» Island, Malaysia; 22, Penang, Malaysia;"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b197",
+    "start" : 992,
+    "end" : 997,
+    "text" : "Calyx",
+    "category" : "UNINOMIAL",
+    "context" : "densely white-hirsute on both surfaces. «Calyx» 5-lobed almost to base; lobes linear, 0"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b327",
+    "start" : 1068,
+    "end" : 1071,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "divergence in plastid regions analysed. «The» strong concordance between molecular ph"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b2",
+    "start" : 174,
+    "end" : 179,
+    "text" : "Based",
+    "category" : "UNINOMIAL",
+    "context" : "ling Gewog, Sarpang District of Bhutan. «Based» on morphology, the larvae are sufficien"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 2552,
+    "end" : 2555,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " T. vaginalis was highlighted. Results. «The» frequency of T. vaginalis infection was"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b270",
+    "start" : 179,
+    "end" : 182,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "llow colour and its whiskers are black. «The» tail is longer than the head and body, "
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b33",
+    "start" : 593,
+    "end" : 596,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "the highest range of species hotspots). «The» blank grid cells indicate where there a"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 148,
+    "end" : 157,
+    "text" : "Paratypes",
+    "category" : "UNINOMIAL",
+    "context" : "Rui Li, by sweeping. Deposited in YCTU. «Paratypes»: • 5 females, 3 males: [2 females, 2 ma"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b138",
+    "start" : 344,
+    "end" : 351,
+    "text" : "Siberia",
+    "category" : "UNINOMIAL",
+    "context" : "lina 1999). Asia: Russia (south-western «Siberia»: Kurbatsky 1994; northern Caucasus: Zer"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b25",
+    "start" : 188,
+    "end" : 194,
+    "text" : "Yunnan",
+    "category" : "UNINOMIAL",
+    "context" : "ocation: country: China; stateProvince: «Yunnan»; locality: Pu'er City, Simao District; "
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b266",
+    "start" : 41,
+    "end" : 44,
+    "text" : "Don",
+    "category" : "UNINOMIAL",
+    "context" : "hilippines • Mindanao Island, Bukidnon, «Don» Carlos, Barangay Pinamaloy, Lake Pinama"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 480,
+    "end" : 486,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "; 20, Cebu, the Philippines; 21, Tioman «Island», Malaysia; 22, Penang, Malaysia; 23, Ph"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b197",
+    "start" : 1120,
+    "end" : 1127,
+    "text" : "Corolla",
+    "category" : "UNINOMIAL",
+    "context" : "ubescent on both surfaces, apex obtuse. «Corolla» pale purple to whitish, funnel-shaped, "
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b327",
+    "start" : 1258,
+    "end" : 1262,
+    "text" : "Wang",
+    "category" : "UNINOMIAL",
+    "context" : "requently employed in previous studies («Wang» and Wang 2001; Chang et al. 2012; Zhang"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b2",
+    "start" : 379,
+    "end" : 382,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "sis Somboon, Namgay & Harbach, sp. nov. «The» species is a member of the Fragilis Gro"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 2708,
+    "end" : 2711,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "2019 with a frequency of 6.1% (10/164). «The» most represented age group was [26-35 y"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b270",
+    "start" : 476,
+    "end" : 481,
+    "text" : "Costa",
+    "category" : "UNINOMIAL",
+    "context" : "iana Kerr, 1792) occurs in northwestern «Costa» Rica, and it is distinguished by a tail"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b33",
+    "start" : 670,
+    "end" : 673,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "here are no species occurrence records. «The» hotspot analysis considered the species"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 266,
+    "end" : 272,
+    "text" : "Hainan",
+    "category" : "UNINOMIAL",
+    "context" : "olotype; [1 female, 1 male on cards], • «Hainan» Province, Chengmai County, Jinjiang Tow"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b138",
+    "start" : 402,
+    "end" : 409,
+    "text" : "Georgia",
+    "category" : "UNINOMIAL",
+    "context" : " 1994; northern Caucasus: Zernov 2006), «Georgia», Kazakhstan (north-western and northern"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b25",
+    "start" : 353,
+    "end" : 357,
+    "text" : "Hong",
+    "category" : "UNINOMIAL",
+    "context" : "°95.57'E; Identification: identifiedBy: «Hong» Yu bis; Event: year: 2023; month: Augus"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b266",
+    "start" : 145,
+    "end" : 153,
+    "text" : "Holotype",
+    "category" : "UNINOMIAL",
+    "context" : "00.063'E; 21 June 2025; E.S. Gusev leg. «Holotype». Portion of a single gathering of cells"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 532,
+    "end" : 540,
+    "text" : "Thailand",
+    "category" : "UNINOMIAL",
+    "context" : "ysia; 22, Penang, Malaysia; 23, Phuket, «Thailand»; 24, Ternate, Indonesia; 25, Ambon Isla"
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b201",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» specific epithet “danxiaensis” refers t"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b327",
+    "start" : 1267,
+    "end" : 1271,
+    "text" : "Wang",
+    "category" : "UNINOMIAL",
+    "context" : " employed in previous studies (Wang and «Wang» 2001; Chang et al. 2012; Zhang et al. 2"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b2",
+    "start" : 426,
+    "end" : 429,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "cies is a member of the Fragilis Group. «The» fourth-instar larva is described, illus"
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 2856,
+    "end" : 2859,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "nfection was abundant in 42.2% (19/45). «The» number of leukocytes present in vaginal"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b270",
+    "start" : 569,
+    "end" : 575,
+    "text" : "Zamora",
+    "category" : "UNINOMIAL",
+    "context" : " than the head and body (Reid and Gόmez «Zamora» 2022 and literature therein)."
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b33",
+    "start" : 849,
+    "end" : 852,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "have been classified into three ranges. «The» interpolated surface (Fig. 3c) highligh"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b270",
+    "start" : 398,
+    "end" : 404,
+    "text" : "Hainan",
+    "category" : "UNINOMIAL",
+    "context" : "-pan trapping; [2 females on slides], • «Hainan» Province, Wuzhishan City, Qianchi Villa"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b138",
+    "start" : 644,
+    "end" : 651,
+    "text" : "Romania",
+    "category" : "UNINOMIAL",
+    "context" : "en revised. Its presence in Hungary and «Romania» is also expected."
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b26",
+    "start" : 166,
+    "end" : 171,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "m puerense sp. nov.; Location: country: «China»; stateProvince: Yunnan; locality: Pu'er"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b270",
+    "start" : 0,
+    "end" : 2,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "«In» addition to the type locality, this spe"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 555,
+    "end" : 564,
+    "text" : "Indonesia",
+    "category" : "UNINOMIAL",
+    "context" : "sia; 23, Phuket, Thailand; 24, Ternate, «Indonesia»; 25, Ambon Island, Indonesia."
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b201",
+    "start" : 103,
+    "end" : 108,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : " Danxia Mountain in Guangdong Province, «China», to commemorate this unique landform an"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b329",
+    "start" : 114,
+    "end" : 118,
+    "text" : "Here",
+    "category" : "UNINOMIAL",
+    "context" : "ecies are prevalent across Selaginella. «Here», the concept of cryptic species refers "
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 3040,
+    "end" : 3043,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "rganisms in 28.9% of cases. Conclusion. «The» frequency of T. vaginalis infection is "
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b274",
+    "start" : 0,
+    "end" : 5,
+    "text" : "Costa",
+    "category" : "UNINOMIAL",
+    "context" : "«Costa» Rica • Puntarenas Province, Karen Mogen"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 0,
+    "end" : 9,
+    "text" : "Elevation",
+    "category" : "UNINOMIAL",
+    "context" : "«Elevation» (ELEV). The box plot (Fig. 4a) highligh"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b272",
+    "start" : 0,
+    "end" : 8,
+    "text" : "Mesosoma",
+    "category" : "UNINOMIAL",
+    "context" : "«Mesosoma» with area surrounding median line black"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b140",
+    "start" : 0,
+    "end" : 2,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "«In» the forest zone, the species is largely"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b26",
+    "start" : 188,
+    "end" : 194,
+    "text" : "Yunnan",
+    "category" : "UNINOMIAL",
+    "context" : "ocation: country: China; stateProvince: «Yunnan»; locality: Pu'er City, Simao District; "
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b270",
+    "start" : 248,
+    "end" : 252,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "gay Lunotan, 8°42.263'N, 125°00.923'E). «This» species has also been previously record"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 576,
+    "end" : 582,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "land; 24, Ternate, Indonesia; 25, Ambon «Island», Indonesia."
+  }, {
+    "docId" : "pensoft:phytokeys.268.172546",
+    "blockId" : "b203",
+    "start" : 82,
+    "end" : 87,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "om Danxia Mountain, Guangdong Province, «China». Only three populations have been disco"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b329",
+    "start" : 423,
+    "end" : 425,
+    "text" : "As",
+    "category" : "UNINOMIAL",
+    "context" : "represent distinct phylogenetic clades. «As» shown in the analysis of 82 accessions "
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 3107,
+    "end" : 3111,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "is infection is low in our environment. «This» infection is more found in women in gen"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 11,
+    "end" : 15,
+    "text" : "ELEV",
+    "category" : "UNINOMIAL",
+    "context" : "Elevation («ELEV»). The box plot (Fig. 4a) highlights the"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b275",
+    "start" : 78,
+    "end" : 86,
+    "text" : "Paratype",
+    "category" : "UNINOMIAL",
+    "context" : "otype, female, habitus, dorsal view; 2. «Paratype», male, habitus, lateral view; 3. Mesoso"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b142",
+    "start" : 315,
+    "end" : 329,
+    "text" : "Dubious record",
+    "category" : "BINOMIAL",
+    "context" : "tions in Gomel Region; vouchers at MSK. «Dubious record»: 2n = 100 (Forissier 1973, as Chamaecyt"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b26",
+    "start" : 353,
+    "end" : 357,
+    "text" : "Hong",
+    "category" : "UNINOMIAL",
+    "context" : "°95.57'E; Identification: identifiedBy: «Hong» Yu bis; Event: year: 2023; month: Augus"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 115,
+    "end" : 117,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "all number of waterbodies investigated. «In» terms of species richness, the flora of"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b13",
+    "start" : 584,
+    "end" : 593,
+    "text" : "Indonesia",
+    "category" : "UNINOMIAL",
+    "context" : ", Ternate, Indonesia; 25, Ambon Island, «Indonesia»."
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b332",
+    "start" : 124,
+    "end" : 127,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "inferred exclusively from plastid data. «The» plastid sequence divergence underlying "
+  }, {
+    "docId" : "openalex:W7126047464",
+    "blockId" : "b2",
+    "start" : 3216,
+    "end" : 3219,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "mpanied by an abundance of leucorrhoea. «The» factors that are associated were the ag"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 18,
+    "end" : 25,
+    "text" : "The box",
+    "category" : "BINOMIAL",
+    "context" : "Elevation (ELEV). «The box» plot (Fig. 4a) highlights the variation"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b275",
+    "start" : 120,
+    "end" : 128,
+    "text" : "Mesosoma",
+    "category" : "UNINOMIAL",
+    "context" : "ratype, male, habitus, lateral view; 3. «Mesosoma», dorsal view; 4. Antenna, lateral view;"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b142",
+    "start" : 493,
+    "end" : 499,
+    "text" : "Russia",
+    "category" : "UNINOMIAL",
+    "context" : "ating from Moscow and Riazan Regions of «Russia»; vouchers unknown."
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b29",
+    "start" : 649,
+    "end" : 656,
+    "text" : "Conidia",
+    "category" : "UNINOMIAL",
+    "context" : "nidial peduncle, 6.1-17.6 × 1.5-2.9 µm. «Conidia» were smooth-walled, ellipsoid to column"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 167,
+    "end" : 173,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "species richness, the flora of Mindanao «Island» (36 taxa) is comparable to the known fl"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b16",
+    "start" : 0,
+    "end" : 3,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "«The» haplotypes of the cytochrome c oxidase "
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b334",
+    "start" : 246,
+    "end" : 251,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : "S. effusa populations found in southern «China». This finding suggests that specimens p"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 291,
+    "end" : 298,
+    "text" : "The low",
+    "category" : "BINOMIAL",
+    "context" : "it supports a diverse group of species. «The low» (206-455 m) and high (641-1386 m) eleva"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b277",
+    "start" : 0,
+    "end" : 8,
+    "text" : "Mesosoma",
+    "category" : "UNINOMIAL",
+    "context" : "«Mesosoma» (Figs 1, 3) 1.3–1.5 × (1.4×) as long as"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b30",
+    "start" : 124,
+    "end" : 127,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ffers in morphological characteristics. «The» morphological characteristics of M. pue"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 283,
+    "end" : 292,
+    "text" : "Indonesia",
+    "category" : "UNINOMIAL",
+    "context" : "ytes of other tropical regions, such as «Indonesia» (45 taxa, Kapustin et al. (2019); Gusev"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b16",
+    "start" : 125,
+    "end" : 128,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ognathus species used in present study. «The» numbers in parentheses following the lo"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b334",
+    "start" : 253,
+    "end" : 257,
+    "text" : "This",
+    "category" : "UNINOMIAL",
+    "context" : "sa populations found in southern China. «This» finding suggests that specimens previou"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 465,
+    "end" : 467,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "g highly prevalent at lower elevations. «In» the case of species count (Fig. 4b), th"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b277",
+    "start" : 239,
+    "end" : 248,
+    "text" : "Scutellum",
+    "category" : "UNINOMIAL",
+    "context" : " on each side, each row with 5–6 setae. «Scutellum» 1.4 × as broad as long, anterior pair o"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b30",
+    "start" : 595,
+    "end" : 598,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "than that of M. album (5-8 × 2-2.5 µm). «The» phialides of M. puerense (6.1-17.6 × 1."
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 488,
+    "end" : 500,
+    "text" : "Franceschini",
+    "category" : "UNINOMIAL",
+    "context" : "cal areas of Brazil (47 taxa, Couté and «Franceschini» (1998); Franceschini and Kristiansen (2"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b323",
+    "start" : 0,
+    "end" : 8,
+    "text" : "Holotype",
+    "category" : "UNINOMIAL",
+    "context" : "«Holotype». Malaysia • 1 male (13.2 × 11.6 mm); Pa"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b334",
+    "start" : 497,
+    "end" : 503,
+    "text" : "Yunnan",
+    "category" : "UNINOMIAL",
+    "context" : "ty Survey 22153 (GH) from north-western «Yunnan» (Weststrand and Korall 2016a) and D5485"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 671,
+    "end" : 674,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "r in the 641-1386 m range (68 species). «The» middle elevation range (456-640 m) has "
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b291",
+    "start" : 20,
+    "end" : 26,
+    "text" : "Walker",
+    "category" : "UNINOMIAL",
+    "context" : "Aprostocetus ligus («Walker»), female. 7. Habitus, dorsal view; 8. F"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b65",
+    "start" : 96,
+    "end" : 102,
+    "text" : "Fungus",
+    "category" : "UNINOMIAL",
+    "context" : "a arising from hosts buried in soil. B. «Fungus» on the larvae of Lepidoptera. C. Apical"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 509,
+    "end" : 521,
+    "text" : "Franceschini",
+    "category" : "UNINOMIAL",
+    "context" : "47 taxa, Couté and Franceschini (1998); «Franceschini» and Kristiansen (2004) etc.), Sri Lanka"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b323",
+    "start" : 54,
+    "end" : 60,
+    "text" : "Tioman",
+    "category" : "UNINOMIAL",
+    "context" : "ysia • 1 male (13.2 × 11.6 mm); Pahang, «Tioman» Island, Paya River; 7–12 Sep. 2002; ZRC"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b334",
+    "start" : 570,
+    "end" : 576,
+    "text" : "Yunnan",
+    "category" : "UNINOMIAL",
+    "context" : "6a) and D5485 (IBSC) from south-eastern «Yunnan» (Huang et al. 2022). To our knowledge, "
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 1024,
+    "end" : 1031,
+    "text" : "The low",
+    "category" : "BINOMIAL",
+    "context" : "0 m) where eight grids are in hotspots. «The low» elevation range (206-455 m) has 84 grid"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b65",
+    "start" : 279,
+    "end" : 286,
+    "text" : "Conidia",
+    "category" : "UNINOMIAL",
+    "context" : "idiophores, phialides and conidia. J-K. «Conidia». Scale bars: A-E = 1 cm. F-J = 10 µm. K"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 556,
+    "end" : 561,
+    "text" : "Lanka",
+    "category" : "UNINOMIAL",
+    "context" : "chini and Kristiansen (2004) etc.), Sri «Lanka» (29 taxa, Dürrschmidt and Cronberg (198"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b323",
+    "start" : 61,
+    "end" : 67,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "1 male (13.2 × 11.6 mm); Pahang, Tioman «Island», Paya River; 7–12 Sep. 2002; ZRC 2024.0"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b334",
+    "start" : 770,
+    "end" : 774,
+    "text" : "Wang",
+    "category" : "UNINOMIAL",
+    "context" : "hyll dimorphism) used to separate them («Wang» and Wang 2001; Zhang 2004; Zhang et al."
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 1153,
+    "end" : 1156,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : " the high elevation range (641-1386 m). «The» grid map (Fig. 4d) shows a species coun"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b65",
+    "start" : 312,
+    "end" : 315,
+    "text" : "F-J",
+    "category" : "UNINOMIAL",
+    "context" : ". J-K. Conidia. Scale bars: A-E = 1 cm. «F-J» = 10 µm. K = 5 µm."
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 646,
+    "end" : 651,
+    "text" : "Papua",
+    "category" : "UNINOMIAL",
+    "context" : "nd more than in such Asian countries as «Papua» New Guinea (19 taxa, Vyverman and Cronb"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b323",
+    "start" : 112,
+    "end" : 121,
+    "text" : "Paratypes",
+    "category" : "UNINOMIAL",
+    "context" : "a River; 7–12 Sep. 2002; ZRC 2024.0072. «Paratypes». Malaysia • 19 males (14.8 × 13.0–6.9 ×"
+  }, {
+    "docId" : "pensoft:phytokeys.274.184803",
+    "blockId" : "b334",
+    "start" : 779,
+    "end" : 783,
+    "text" : "Wang",
+    "category" : "UNINOMIAL",
+    "context" : "rphism) used to separate them (Wang and «Wang» 2001; Zhang 2004; Zhang et al. 2013) ex"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b35",
+    "start" : 1276,
+    "end" : 1279,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "favourable elevation for Carex species. «The» interpolated diversity hotspot map (Fig"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b66",
+    "start" : 169,
+    "end" : 172,
+    "text" : "RPB",
+    "category" : "UNINOMIAL",
+    "context" : "ased on six loci (ITS, SSU, LSU, EF-1α, «RPB»1 and RPB2)."
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 656,
+    "end" : 662,
+    "text" : "Guinea",
+    "category" : "UNINOMIAL",
+    "context" : "an in such Asian countries as Papua New «Guinea» (19 taxa, Vyverman and Cronberg (1993))"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 114,
+    "end" : 120,
+    "text" : "Ryukyu",
+    "category" : "UNINOMIAL",
+    "context" : ".4 mm), 1 ovig. female (10.8 × 9.7 mm); «Ryukyu» Islands, Okinawa, Miyako, Urasoko; 11 A"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 0,
+    "end" : 11,
+    "text" : "Temperature",
+    "category" : "UNINOMIAL",
+    "context" : "«Temperature» (MAT). The box plot (Fig. 5a) shows the"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b66",
+    "start" : 178,
+    "end" : 181,
+    "text" : "RPB",
+    "category" : "UNINOMIAL",
+    "context" : "ix loci (ITS, SSU, LSU, EF-1α, RPB1 and «RPB»2)."
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 953,
+    "end" : 958,
+    "text" : "India",
+    "category" : "UNINOMIAL",
+    "context" : " (108 taxa, Gusev et al. (2023a) etc.), «India» (58 taxa, Saha and Wujek (1990); Wujek "
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 130,
+    "end" : 137,
+    "text" : "Okinawa",
+    "category" : "UNINOMIAL",
+    "context" : "female (10.8 × 9.7 mm); Ryukyu Islands, «Okinawa», Miyako, Urasoko; 11 Apr. 2002; NCHUZOO"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 13,
+    "end" : 16,
+    "text" : "MAT",
+    "category" : "UNINOMIAL",
+    "context" : "Temperature («MAT»). The box plot (Fig. 5a) shows the vari"
+  }, {
+    "docId" : "pensoft:phytokeys.268.176758",
+    "blockId" : "b272",
+    "start" : 1041,
+    "end" : 1046,
+    "text" : "China",
+    "category" : "UNINOMIAL",
+    "context" : " Saha (1996)) and the tropical areas of «China» (58 taxa, Wei and Yuan (2001); Wei et a"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 222,
+    "end" : 228,
+    "text" : "Ryukyu",
+    "category" : "UNINOMIAL",
+    "context" : "35. 28 males (10.0 × 8.9–4.5 × 4.0 mm); «Ryukyu» Islands, Okinawa, Benoki, Benoki River;"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 19,
+    "end" : 26,
+    "text" : "The box",
+    "category" : "BINOMIAL",
+    "context" : "Temperature (MAT). «The box» plot (Fig. 5a) shows the variability in"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 238,
+    "end" : 245,
+    "text" : "Okinawa",
+    "category" : "UNINOMIAL",
+    "context" : ".0 × 8.9–4.5 × 4.0 mm); Ryukyu Islands, «Okinawa», Benoki, Benoki River; 7 Jul. 1990; ZRC"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 495,
+    "end" : 497,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "m occurrence is one, the maximum is 48. «In» the case of species count (Fig. 5b), th"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 628,
+    "end" : 631,
+    "text" : "Jun",
+    "category" : "UNINOMIAL",
+    "context" : "1.3 mm); Hualien, Shoufeng, Yanliao; 29 «Jun». 2016; NCHUZOOL 16064. 2 females (7.4 ×"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 766,
+    "end" : 776,
+    "text" : "The medium",
+    "category" : "BINOMIAL",
+    "context" : "perature range (<=1°C) with 54 species. «The medium» temperature range (2-10°C) has three sp"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 2606,
+    "end" : 2612,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "es (14.2 × 12.7, 11.3 × 10.3 mm); Lanyu «Island», Yeyou; 13 Mar. 2023; NCHUZOOL 17341. P"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 1131,
+    "end" : 1134,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "grids, where six grids are in hotspots. «The» high temperature range (11-46°C) has 88"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 2786,
+    "end" : 2792,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "(16.8 × 14.5, 13.6 × 12.1 mm); Camiguin «Island»; 30 Aug. 2003; NCHUZOOL 17336. Indonesi"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 1283,
+    "end" : 1286,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "°C) has 40 grids with none in hotspots. «The» species count map (Fig. 5d) shows the n"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 2824,
+    "end" : 2833,
+    "text" : "Indonesia",
+    "category" : "UNINOMIAL",
+    "context" : "n Island; 30 Aug. 2003; NCHUZOOL 17336. «Indonesia» • 1 ovig. female (8.1 × 7.2 mm); Bali I"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b36",
+    "start" : 1453,
+    "end" : 1456,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ourable temperatures for Carex species. «The» interpolated diversity hotspot map (Fig"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 2872,
+    "end" : 2878,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "a • 1 ovig. female (8.1 × 7.2 mm); Bali «Island»; 18 Jul. 2014; NCHUZOOL 16504."
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 0,
+    "end" : 13,
+    "text" : "Precipitation",
+    "category" : "UNINOMIAL",
+    "context" : "«Precipitation» (MAP). The box plot (Fig. 6a) presents "
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 89,
+    "end" : 95,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "1 male (holotype, 15.8 × 13.6 mm); Gaua «Island», Kirilou River; 18 Jul. 2005; MNHN-B298"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 15,
+    "end" : 18,
+    "text" : "MAP",
+    "category" : "UNINOMIAL",
+    "context" : "Precipitation («MAP»). The box plot (Fig. 6a) presents the v"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 181,
+    "end" : 187,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "female (paratype, 17.4 × 14.6 mm), Gaua «Island», Lembot River; 20 July 2005; MNHN-B2985"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 21,
+    "end" : 28,
+    "text" : "The box",
+    "category" : "BINOMIAL",
+    "context" : "Precipitation (MAP). «The box» plot (Fig. 6a) presents the variability"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 363,
+    "end" : 372,
+    "text" : "Caledonia",
+    "category" : "UNINOMIAL",
+    "context" : "3 females (8.5 × 6.9–7.0 × 6.1 mm); New «Caledonia»; 8 Nov. 2006; ZRC 2019.1806. Ptychognat"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 472,
+    "end" : 474,
+    "text" : "In",
+    "category" : "UNINOMIAL",
+    "context" : "ighly prevalent under these conditions. «In» the case of species count (Fig. 6b), th"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 523,
+    "end" : 532,
+    "text" : "Ogasawara",
+    "category" : "UNINOMIAL",
+    "context" : " 2 females (11.4 × 9.6, 11.0 × 9.1 mm); «Ogasawara» Islands, Chichi-jima Island, Futami, Ki"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 739,
+    "end" : 749,
+    "text" : "The medium",
+    "category" : "BINOMIAL",
+    "context" : "ion range (463-547 mm) with 71 species. «The medium» precipitation range (397-461 mm) has th"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 554,
+    "end" : 560,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "9.1 mm); Ogasawara Islands, Chichi-jima «Island», Futami, Kiyose River; 10 Dec. 2005; ZR"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 1306,
+    "end" : 1309,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "grids in hotspots for the medium range. «The» species count map (Fig. 6d) illustrates"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 654,
+    "end" : 663,
+    "text" : "Indonesia",
+    "category" : "UNINOMIAL",
+    "context" : "tychognathus guijulugani Rathbun, 1914: «Indonesia» • 14 males (9.1 × 7.9–6.6 × 5.8 mm), 6 "
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b37",
+    "start" : 1485,
+    "end" : 1488,
+    "text" : "The",
+    "category" : "UNINOMIAL",
+    "context" : "ipitation conditions for Carex species. «The» interpolated diversity hotspot map (Fig"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 784,
+    "end" : 790,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "females (7.2 × 6.3, 6.9 × 6.2 mm); Bali «Island»; 18 Jul. 2014; NCHUZOOL 17334. Ptychogn"
+  }, {
+    "docId" : "pensoft:bdj.13.e144840",
+    "blockId" : "b95",
+    "start" : 93,
+    "end" : 99,
+    "text" : "Canada",
+    "category" : "UNINOMIAL",
+    "context" : "iomes in the Province with reference to «Canada» (Source: https://www.friendlyforest.ca/"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 972,
+    "end" : 975,
+    "text" : "Jun",
+    "category" : "UNINOMIAL",
+    "context" : "5.4 mm); Hualien, Shoufeng, Yanliao; 29 «Jun». 2016; NCHUZOOL 15809. Ptychognathus in"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 1143,
+    "end" : 1146,
+    "text" : "Jun",
+    "category" : "UNINOMIAL",
+    "context" : " 4.6 mm); Taitung, Donghe, Dulanwan; 29 «Jun». 2016; NCHUZOOL 16041. Ptychognathus is"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 1338,
+    "end" : 1358,
+    "text" : "Ptychognathus lipkei",
+    "category" : "BINOMIAL",
+    "context" : "ng, Dasi; 16 Aug. 2016; NCHUZOOL 16034. «Ptychognathus lipkei» NK Ng, 2010: Philippines • 4 males (par"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 1439,
+    "end" : 1445,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "types, 14.6 × 11.6–11.0 × 9.2 mm); Cebu «Island», Matutinao, Matutinao River mouth, Kawa"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 1663,
+    "end" : 1669,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "14.2 × 12.0, 13.2 × 11.3 mm); Christmas «Island», Dolly Beach; 29 Jan. 2010; ZRC 2023.18"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 2247,
+    "end" : 2253,
+    "text" : "Island",
+    "category" : "UNINOMIAL",
+    "context" : "ales (8.8 × 7.2–7.5 × 6.3 mm); Camiguin «Island»; 31 Aug. 2003; NCHUZOOL 16502. Ptychogn"
+  } ],
+  "falseNegatives" : [ {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 1018,
+    "end" : 1048,
+    "text" : "L. delbrueckii spp. bulgaricus",
+    "category" : "ABBREVIATED",
+    "context" : "probiotic candidates L. acidophilus and «L. delbrueckii spp. bulgaricus», along with assessments of the prebioti"
+  }, {
+    "docId" : "openalex:W4414865928",
+    "blockId" : "b2",
+    "start" : 714,
+    "end" : 728,
+    "text" : "Echinococcosis",
+    "category" : "UNINOMIAL",
+    "context" : "the WHO-IWGE (Informal Working Group on «Echinococcosis») CE1-CE3 hydatid cysts. Differentials i"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b1",
+    "start" : 14,
+    "end" : 23,
+    "text" : "BESNOITIA",
+    "category" : "UNINOMIAL",
+    "context" : "ANTIBODIES TO «BESNOITIA» SPP. IN THREE SPECIES OF FREERANGING OP"
+  }, {
+    "docId" : "pensoft:zookeys.1260.128800",
+    "blockId" : "b257",
+    "start" : 6,
+    "end" : 20,
+    "text" : "Didelphimorpha",
+    "category" : "UNINOMIAL",
+    "context" : "Order «Didelphimorpha» Gill, 1872"
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b327",
+    "start" : 1338,
+    "end" : 1359,
+    "text" : "Ptychognathus lipkei ",
+    "category" : "BINOMIAL",
+    "context" : "ng, Dasi; 16 Aug. 2016; NCHUZOOL 16034. «Ptychognathus lipkei »NK Ng, 2010: Philippines • 4 males (para"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b1",
+    "start" : 41,
+    "end" : 61,
+    "text" : "subgenus Culiciomyia",
+    "category" : "BINOMIAL",
+    "context" : "ulex sarpangensis, a new species of the «subgenus Culiciomyia» Theobald of the genus Culex Linnaeus (D"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b1",
+    "start" : 70,
+    "end" : 79,
+    "text" : "DIDELPHIS",
+    "category" : "UNINOMIAL",
+    "context" : "N THREE SPECIES OF FREERANGING OPOSSUM («DIDELPHIS» SPP.) IN FLORIDA, USA, AND BRAZIL"
+  } ],
+  "matchMode" : "STRICT",
+  "documentLevel" : false,
+  "notes" : [ ],
+  "otuMentions" : 0,
+  "otuByScheme" : { },
+  "authorship" : {
+    "tp" : 15,
+    "fp" : 6,
+    "fn" : 9
+  },
+  "namesByDocument" : {
+    "openalex:W4413229983" : {
+      "tp" : 9,
+      "fp" : 3,
+      "fn" : 0
+    },
+    "openalex:W4409207899" : {
+      "tp" : 2,
+      "fp" : 2,
+      "fn" : 0
+    },
+    "openalex:W7114795836" : {
+      "tp" : 5,
+      "fp" : 6,
+      "fn" : 1
+    },
+    "openalex:W4408161575" : {
+      "tp" : 0,
+      "fp" : 4,
+      "fn" : 0
+    },
+    "openalex:W4414865928" : {
+      "tp" : 0,
+      "fp" : 3,
+      "fn" : 1
+    },
+    "openalex:W4410837196" : {
+      "tp" : 1,
+      "fp" : 6,
+      "fn" : 0
+    },
+    "openalex:W4411735138" : {
+      "tp" : 3,
+      "fp" : 4,
+      "fn" : 0
+    },
+    "openalex:W7117900258" : {
+      "tp" : 5,
+      "fp" : 4,
+      "fn" : 0
+    },
+    "openalex:W4411326215" : {
+      "tp" : 0,
+      "fp" : 6,
+      "fn" : 0
+    },
+    "openalex:W4415684239" : {
+      "tp" : 0,
+      "fp" : 6,
+      "fn" : 0
+    },
+    "openalex:W4408298287" : {
+      "tp" : 8,
+      "fp" : 6,
+      "fn" : 2
+    },
+    "openalex:W7128759777" : {
+      "tp" : 0,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "openalex:W4409765352" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4406679611" : {
+      "tp" : 0,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "openalex:W4417208930" : {
+      "tp" : 3,
+      "fp" : 2,
+      "fn" : 0
+    },
+    "openalex:W7117474803" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7126047464" : {
+      "tp" : 19,
+      "fp" : 12,
+      "fn" : 0
+    },
+    "openalex:W7126510610" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7220164984" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1260.128800" : {
+      "tp" : 7,
+      "fp" : 10,
+      "fn" : 1
+    },
+    "pensoft:bdj.13.e144840" : {
+      "tp" : 16,
+      "fp" : 34,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1253.163155" : {
+      "tp" : 9,
+      "fp" : 15,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.238.118031" : {
+      "tp" : 16,
+      "fp" : 12,
+      "fn" : 0
+    },
+    "pensoft:bdj.12.e129087" : {
+      "tp" : 21,
+      "fp" : 19,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.268.176758" : {
+      "tp" : 4,
+      "fp" : 20,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1243.152263" : {
+      "tp" : 15,
+      "fp" : 39,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.268.172546" : {
+      "tp" : 13,
+      "fp" : 10,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.274.184803" : {
+      "tp" : 36,
+      "fp" : 17,
+      "fn" : 0
+    },
+    "openalex:W4405013555" : {
+      "tp" : 5,
+      "fp" : 8,
+      "fn" : 1
+    }
+  },
+  "absorbed" : 0
+}
