@@ -134,6 +134,37 @@ Mean dev F1 is .8973 for shape-p1b and .8937 for nognf, so the gate passes and P
 - **Absorbed names are back to base levels** (Pensoft test A 167 against base 157).
 - **Speed:** the eval runs take as long as with gnfinder (11 to 16 s per target), with no gnfinder service.
 
+### Re-baseline after the branch review (2026-12-02)
+
+The review found that `base` and `nognf` predate the grammar change of Task 1.1, which also changes the dictionary and
+italic generators. A shape-p1b gain over them could therefore be the grammar's, not SHAPE's.
+
+The review fixes (700df53) also tightened SHAPE:
+- `shapeStrong` needs COL epithets that are no common words;
+- unknown Latin-shaped epithets only in en, de, fr, es, pt or unknown-language documents;
+- more science words.
+
+Re-measured on the current code, with every judge retrained:
+- `base-g`: today's production config (gnfinder), current grammar, same weights as `base`;
+- `nognf-g`;
+- `shape-p1c`.
+
+| Target | base → base-g | nognf-g → shape-p1c | base-g → shape-p1c |
+|---|---|---|---|
+| curated dev | +.000 n.s. | -.007 [-.017, .000] n.s. | -.016 worse |
+| Pensoft dev A | **+.002 better** | -.001 n.s. | -.017 worse |
+| Pensoft dev B | **+.001 better** | **+.016 better** | -.019 worse |
+| curated test | +.001 n.s. | +.004 n.s. | -.048 [-.095, +.000] n.s. |
+| Pensoft test A | **+.004 better** | -.006 [-.011, -.001] worse | -.014 worse |
+| Pensoft test B | **+.001 better** | **+.009 better** | -.017 worse |
+
+- **The grammar is a gain on its own, with gnfinder as well.** base-g is significantly better than base on all Pensoft
+  targets.
+- **SHAPE against the plain ablation on the same grammar** is better on mode B (dev and test), level on curated and
+  Pensoft dev A, and slightly worse on Pensoft test A. Mean dev F1: .8973 (shape-p1c) against .8948 (nognf-g). The gate
+  passes.
+- **base-g is now the reference of the replacement gate.** The gap is test -.048 / -.014 / -.017.
+
 ### Consequences for Phase 2 and 3
 
 The remaining gap is the evidence for single words. Ranked by what the error lists show, the evidence still missing is:
