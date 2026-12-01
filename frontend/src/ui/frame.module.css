@@ -95,6 +95,8 @@
   max-width: 34em;
   font-size: var(--gr-type-lede-size);
   line-height: var(--gr-type-lede-line);
+  font-style: italic;
+  color: var(--gr-red);
 }
 
 .searchSlot {
