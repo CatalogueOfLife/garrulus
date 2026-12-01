@@ -73,15 +73,28 @@ class JudgeTrainerTest {
             new org.catalogueoflife.garrulus.eval.score.Metrics(950, 50, 50)},
         new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(5, 0, 5),
             new org.catalogueoflife.garrulus.eval.score.Metrics(800, 10, 200)});
-    assertThat(JudgeTrainer.chooseThreshold(ts, per)).isEqualTo(0.5);
+    assertThat(JudgeTrainer.chooseThreshold(ts, per, new int[] {1, 1})).isEqualTo(0.5);
     assertThat(m).isNotNull();
+  }
+
+  @Test
+  void targetsWeighByTheirDocuments() {
+    double[] ts = {0.2, 0.5};
+    // a small target (10 documents) gains 0.10 at 0.2, a large one (100 documents) loses 0.02: the large one decides
+    List<org.catalogueoflife.garrulus.eval.score.Metrics[]> per = List.of(
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(95, 5, 5),
+            new org.catalogueoflife.garrulus.eval.score.Metrics(900, 60, 40)},
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(85, 5, 15),
+            new org.catalogueoflife.garrulus.eval.score.Metrics(930, 30, 40)});
+    assertThat(JudgeTrainer.chooseThreshold(ts, per, new int[] {10, 100})).isEqualTo(0.5);
+    assertThat(JudgeTrainer.chooseThreshold(ts, per, new int[] {1, 1})).isEqualTo(0.2);
   }
 
   @Test
   void aThresholdTieGoesToTheOneNearestHalf() {
     double[] ts = {0.3, 0.45, 0.6};
     var same = new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(5, 1, 1)};
-    assertThat(JudgeTrainer.chooseThreshold(ts, List.of(same, same, same))).isEqualTo(0.45);
+    assertThat(JudgeTrainer.chooseThreshold(ts, List.of(same, same, same), new int[] {3})).isEqualTo(0.45);
   }
 
   @Test

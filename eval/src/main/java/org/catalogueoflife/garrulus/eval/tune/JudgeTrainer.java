@@ -32,8 +32,9 @@ import org.catalogueoflife.garrulus.finder.pipeline.ThresholdJudge;
  *   <li><b>Regularisation:</b> the strength {@code lambda} is chosen by 5-fold cross-validation over documents (log loss
  *   of the held-out candidates), from a fixed list.</li>
  *   <li><b>Threshold:</b> swept from 0.05 to 0.95 in steps of 0.05 on held-out predictions (the same 5 folds of
- *   documents, each counted with the model fitted on the other folds), for the best mean names F1 over the targets
- *   ({@link JudgeTuner}); ties go to the threshold nearest 0.5. See {@link #outOfFoldThreshold}.</li>
+ *   documents, each counted with the model fitted on the other folds), for the best mean names F1 over the targets, each
+ *   weighted by its number of documents ({@link JudgeTuner}); ties go to the threshold nearest 0.5. See
+ *   {@link #outOfFoldThreshold}.</li>
  *   <li><b>Unseen features keep their weight:</b> a feature that is 0 on every training candidate cannot be learned and
  *   keeps the base config's weight (TaxPub taxon-name markup is stripped from the eval corpora, so {@code taxonMarkup}
  *   keeps its hand-set 8.0 instead of the 0 a fit would give).</li>
@@ -149,7 +150,7 @@ public final class JudgeTrainer {
         for (int k = 0; k < targets.size(); k++) sums.get(i)[k] = sums.get(i)[k].plus(o.names().get(k));
       }
     }
-    return chooseThreshold(THRESHOLDS, sums);
+    return chooseThreshold(THRESHOLDS, sums, targets.stream().mapToInt(t -> t.gold().size()).toArray());
   }
 
   /** The fold of a document; one without judged candidates gets one by its key, so that every document is counted once. */
@@ -159,17 +160,25 @@ public final class JudgeTrainer {
   }
 
   /**
-   * The threshold with the best mean names F1 over the targets; ties go to the threshold nearest 0.5.
+   * The threshold with the best mean names F1 over the targets, each target weighted by its number of documents, so every
+   * training document counts the same (an equal weight let the 29 curated dev documents outvote 100 Pensoft ones); ties go
+   * to the threshold nearest 0.5.
    *
    * @param perThreshold for each threshold, the names counts of every target
+   * @param weights the weight of each target, its number of documents
    */
-  static double chooseThreshold(double[] thresholds, List<org.catalogueoflife.garrulus.eval.score.Metrics[]> perThreshold) {
+  static double chooseThreshold(double[] thresholds, List<org.catalogueoflife.garrulus.eval.score.Metrics[]> perThreshold,
+                                int[] weights) {
     double bestT = 0.5;
     double best = Double.NEGATIVE_INFINITY;
     for (int i = 0; i < thresholds.length; i++) {
       double mean = 0;
-      for (var mt : perThreshold.get(i)) mean += mt.f1();
-      mean /= Math.max(1, perThreshold.get(i).length);
+      double total = 0;
+      for (int k = 0; k < perThreshold.get(i).length; k++) {
+        mean += weights[k] * perThreshold.get(i)[k].f1();
+        total += weights[k];
+      }
+      mean /= Math.max(1e-12, total);
       double t = thresholds[i];
       if (mean > best + 1e-12 || Math.abs(mean - best) <= 1e-12 && Math.abs(t - 0.5) < Math.abs(bestT - 0.5)) {
         best = mean;
