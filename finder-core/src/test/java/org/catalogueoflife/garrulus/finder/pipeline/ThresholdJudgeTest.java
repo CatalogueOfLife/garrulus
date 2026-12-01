@@ -134,6 +134,15 @@ class ThresholdJudgeTest {
   }
 
   @Test
+  void shapeFeaturesAreBits() {
+    assertThat(ThresholdJudge.FEATURES).contains("shapeStrong", "shapeLatinEpithet");
+    CandidateFeatures f = new CandidateFeatures(false, false, false, null, DictHit.NONE, false, false, 0, BlockType.PARAGRAPH,
+        false, false, 1, 0, false, true, false);
+    assertThat(ThresholdJudge.vector(f)).containsEntry("shapeStrong", 1.0).containsEntry("shapeLatinEpithet", 0.0);
+    assertThat(ThresholdJudge.vector(plain())).containsEntry("shapeStrong", 0.0).containsEntry("shapeLatinEpithet", 0.0);
+  }
+
+  @Test
   void generatorCountIsNormalisedByTheFiveNameGenerators() {
     assertThat(ThresholdJudge.NAME_GENERATORS).isEqualTo(5);
   }

@@ -42,8 +42,8 @@ import java.util.Set;
  * tagging and classification contexts, in that order. Thread safe: {@link #find} keeps all per-call state local; the
  * dictionary, parser and stages are shared read-only.
  *
- * <p><b>Generators.</b> gnfinder (its spans checked by the {@link EpithetGuard}), the COL dictionary, rank suffixes and
- * markup, as enabled by
+ * <p><b>Generators.</b> gnfinder (its spans checked by the {@link EpithetGuard}) or our own dictionary-free
+ * {@link ShapeGenerator} (SHAPE), the COL dictionary, rank suffixes and markup, as enabled by
  * {@link PipelineConfig#enabledGenerators()}. Rule for the markup generator, whose {@code id()} is ITALIC but which emits
  * both ITALIC and TAXON_MARKUP candidates: a generator runs if any generator value it emits is enabled, and every
  * candidate whose own {@link Candidate#generator()} is not enabled is dropped. So {@code [ITALIC]} yields italic candidates
@@ -53,14 +53,16 @@ import java.util.Set;
  * and bypass the judge; everything else, all uninomials included, is judged. A generator that saw just a part of the span
  * (see {@link MergedCandidate#exactGenerators()}) never certifies it on its own: a certain name needs markup, gnfinder or
  * italics on the whole span, or the dictionary on exactly this span. Once gnfinder or italics cover the whole span, the
- * others may support it from a part, e.g. a dictionary pair inside a gnfinder trinomial. In order:
+ * others may support it from a part, e.g. a dictionary pair inside a gnfinder trinomial. SHAPE counts like gnfinder when
+ * it vouches for exactly this span ({@code shapeStrong}: an epithet after an abbreviation or a COL genus). In order:
  * <ol>
  *   <li>publisher markup of exactly this span: certain;</li>
- *   <li><em>full support</em> is gnfinder on exactly this span or a wholly italic span. A <em>new name</em> with full
- *       support is certain, whatever the dictionary says: a new species is never a COL pair, and its genus may be an
- *       ordinary word ("Viola yuelingensis sp. nov."). It is a new name if gnfinder annotated exactly this span as new
- *       (an {@code annotationNomenType} ending in {@code _NOV}), or if the {@link ActTagger}, run over the multi-word
- *       candidates with full support, attaches a new-name act to it: SP_NOV, SSP_NOV, VAR_NOV, SUBGEN_NOV, COMB_NOV or
+ *   <li><em>full support</em> is gnfinder on exactly this span, a wholly italic span, or {@code shapeStrong}. A
+ *       <em>new name</em> with full support, or with SHAPE on exactly this span, is certain, whatever the dictionary says:
+ *       a new species is never a COL pair, its genus may be an ordinary word ("Viola yuelingensis sp. nov.") or new itself
+ *       ("Durabilispora carpatica gen. et sp. nov."). It is a new name if gnfinder annotated exactly this span as new
+ *       (an {@code annotationNomenType} ending in {@code _NOV}), or if the {@link ActTagger}, run over those multi-word
+ *       candidates, attaches a new-name act to it: SP_NOV, SSP_NOV, VAR_NOV, SUBGEN_NOV, COMB_NOV or
  *       NOM_NOV, in any language {@link ActPatterns} knows, at most {@link PipelineConfig#actMaxDistance()} code points
  *       after the name and of a fitting kind;</li>
  *   <li>without full support only the generators that saw exactly this span count, with it all of them. Fewer than two
@@ -186,6 +188,7 @@ public class PipelineNameFinder implements NameFinder {
     }
     this.gnfinder = gn;
     List<Gen> gens = new ArrayList<>();
+    if (on.contains(Generator.SHAPE)) gens.add(new Gen(new ShapeGenerator(dict, common), EnumSet.of(Generator.SHAPE)));
     if (on.contains(Generator.DICTIONARY)) gens.add(new Gen(new DictionaryGenerator(dict), EnumSet.of(Generator.DICTIONARY)));
     if (on.contains(Generator.SUFFIX)) gens.add(new Gen(new SuffixRuleGenerator(common), EnumSet.of(Generator.SUFFIX)));
     if (on.contains(Generator.ITALIC) || on.contains(Generator.TAXON_MARKUP)) {
@@ -362,7 +365,9 @@ public class PipelineNameFinder implements NameFinder {
 
     // features; abbreviations with a common-word epithet that only the dictionary saw are dropped
     CommonWords words = commonWords(doc.language());
-    FeatureExtractor fx = new FeatureExtractor(doc, parsed.size());
+    // SHAPE proposes every name-shaped word; only candidates with other evidence count as names for the density
+    int namesInDoc = (int) parsed.stream().filter(p -> !p.c().generators().equals(Set.of(Generator.SHAPE))).count();
+    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc);
     List<CandidateFeatures> features = new ArrayList<>(parsed.size());
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {
@@ -408,7 +413,7 @@ public class PipelineNameFinder implements NameFinder {
     List<ParsedCandidate> eligible = new ArrayList<>();
     for (int i = 0; i < parsed.size(); i++) {
       ParsedCandidate p = parsed.get(i);
-      if (p.kind() == NameKind.UNINOMIAL || !fullSupport(p, features.get(i))) continue;
+      if (p.kind() == NameKind.UNINOMIAL || !newNameEligible(p, features.get(i))) continue;
       eligible.add(p);
       if (gnfinderNov(p)) out.add(p);
     }
@@ -619,7 +624,7 @@ public class PipelineNameFinder implements NameFinder {
     if (f.taxonMarkup()) return true;
     Set<Generator> exact = p.c().exactGenerators();
     boolean full = fullSupport(p, f);
-    if (full && h.newName()) return true;
+    if (h.newName() && newNameEligible(p, f)) return true;
     int support = full ? f.generatorCount() : exact.size();
     if (support <= 1 && !f.italic()) return false;
     boolean strongGn = exact.contains(Generator.GNFINDER) && f.gnfinderOdds() != null && f.gnfinderOdds() >= certainOdds;
@@ -635,7 +640,7 @@ public class PipelineNameFinder implements NameFinder {
   static double certainConfidence(ParsedCandidate p, CandidateFeatures f, Hints h) {
     double c = 0;
     if (f.taxonMarkup()) c = Math.max(c, MARKUP_CONFIDENCE);
-    if (h.newName() && fullSupport(p, f)) c = Math.max(c, NEW_NAME_CONFIDENCE);
+    if (h.newName() && newNameEligible(p, f)) c = Math.max(c, NEW_NAME_CONFIDENCE);
     if (dictionaryVouches(p, f, fullSupport(p, f), h)) c = Math.max(c, DICTIONARY_CONFIDENCE);
     if (p.c().exactGenerators().contains(Generator.GNFINDER) && f.gnfinderOdds() != null) {
       c = Math.max(c, Math.max(0, Math.min(1, f.gnfinderOdds() / 10)));
@@ -644,9 +649,17 @@ public class PipelineNameFinder implements NameFinder {
     return c;
   }
 
-  /** gnfinder saw exactly this span, or all of it is italic. */
+  /** gnfinder saw exactly this span, all of it is italic, or SHAPE saw exactly this span and vouches for it (shapeStrong). */
   private static boolean fullSupport(ParsedCandidate p, CandidateFeatures f) {
-    return p.c().exactGenerators().contains(Generator.GNFINDER) || f.italic();
+    return p.c().exactGenerators().contains(Generator.GNFINDER) || f.italic() || f.shapeStrong();
+  }
+
+  /**
+   * A multi-word candidate that a following new-name act makes certain: full support, or SHAPE on exactly this span, also
+   * for a new genus that COL cannot know ("Durabilispora carpatica gen. et sp. nov.").
+   */
+  private static boolean newNameEligible(ParsedCandidate p, CandidateFeatures f) {
+    return fullSupport(p, f) || p.c().exactGenerators().contains(Generator.SHAPE);
   }
 
   private static boolean dictionaryVouches(ParsedCandidate p, CandidateFeatures f, boolean full, Hints h) {

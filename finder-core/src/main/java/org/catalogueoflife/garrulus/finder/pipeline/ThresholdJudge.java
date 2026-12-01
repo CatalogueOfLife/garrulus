@@ -26,7 +26,7 @@ import java.util.TreeSet;
  *   <li>{@code generatorCount}: the count divided by the number of name generators that run together (5: GNFINDER or SHAPE, DICTIONARY,
  *       SUFFIX, ITALIC, TAXON_MARKUP; OTU never judges a name), clamped to at most 1</li>
  *   <li>{@code partialSupport}: the count clamped to [0, 3], divided by 3</li>
- *   <li>{@code placeWordFollows}: 1 or 0</li>
+ *   <li>{@code placeWordFollows}, {@code shapeStrong}, {@code shapeLatinEpithet}: 1 or 0</li>
  * </ul>
  * A weight that is not given is 0. A weight for an unknown feature name is an error, so typos fail at startup.
  */
@@ -63,6 +63,8 @@ public final class ThresholdJudge implements CandidateJudge {
     f.add("generatorCount");
     f.add("partialSupport");
     f.add("placeWordFollows");
+    f.add("shapeStrong");
+    f.add("shapeLatinEpithet");
     FEATURES = Collections.unmodifiableSet(f);
   }
 
@@ -124,6 +126,8 @@ public final class ThresholdJudge implements CandidateJudge {
     v.put("generatorCount", Math.min(f.generatorCount(), NAME_GENERATORS) / (double) NAME_GENERATORS);
     v.put("partialSupport", Math.max(0, Math.min(f.partialSupport(), MAX_PARTIAL)) / (double) MAX_PARTIAL);
     v.put("placeWordFollows", bit(f.placeWordFollows()));
+    v.put("shapeStrong", bit(f.shapeStrong()));
+    v.put("shapeLatinEpithet", bit(f.shapeLatinEpithet()));
     return v;
   }
 

@@ -11,11 +11,22 @@ import org.jspecify.annotations.Nullable;
  * @param docNameDensity parsed candidates of the whole document per 100 word tokens
  * @param partialSupport generators that saw only a part of the span
  * @param placeWordFollows the word after the span is a place word ("Pushta settlement", "Temnikovsky District")
+ * @param shapeStrong the SHAPE generator proposed exactly this span with an epithet after an abbreviation or a COL genus
+ * @param shapeLatinEpithet the SHAPE generator proposed exactly this span, and an epithet of it is no COL epithet
  */
 public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
                                 DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
                                 BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
-                                int partialSupport, boolean placeWordFollows) {
+                                int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet) {
+
+  /** Without the SHAPE features (false). */
+  public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
+                           DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
+                           BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
+                           int partialSupport, boolean placeWordFollows) {
+    this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
+        sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, false, false);
+  }
 
   /** Without {@code placeWordFollows} (false). */
   public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,

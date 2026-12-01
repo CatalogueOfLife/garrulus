@@ -846,6 +846,54 @@ class PipelineNameFinderTest {
     assertThat(onlyItalicMention("Salix × fragilis").name()).isEqualTo("Salix × fragilis");
   }
 
+  /** The finder with SHAPE instead of gnfinder. */
+  private static PipelineNameFinder withShape() {
+    PipelineConfig cfg = PipelineConfig.defaults().withOverrides(
+        "{\"enabledGenerators\": [\"OTU\", \"SHAPE\", \"DICTIONARY\", \"SUFFIX\", \"ITALIC\", \"TAXON_MARKUP\"]}");
+    return new PipelineNameFinder(cfg, null, DICT, PARSER);
+  }
+
+  /** The names of the mentions that bypassed the judge. */
+  private static List<String> certainNames(FinderResult r) {
+    return r.mentions().stream().filter(m -> m.evidence().judge() == null).map(Mention::name).toList();
+  }
+
+  private static FinderResult shapeRun(String text) {
+    return withShape().find(doc(block("b1", BlockType.PARAGRAPH, text)), FinderOptions.defaults());
+  }
+
+  @Test
+  void shapeGivesFullSupportToANewSpeciesOfAKnownGenus() {
+    FinderResult r = shapeRun("Carabus yuelingensis sp. nov. (Coleoptera: Carabidae) is new.");
+    assertThat(certainNames(r)).contains("Carabus yuelingensis");
+    Mention m = named(r, "Carabus yuelingensis").get(0);
+    assertThat(r.acts()).anyMatch(a -> a.type() == ActType.SP_NOV && a.mentionId().equals(m.id()));
+  }
+
+  @Test
+  void shapeAndTheDictionaryTogetherCertifyAColBinomial() {
+    assertThat(certainNames(shapeRun("We found Carabus nigrus here."))).contains("Carabus nigrus");
+  }
+
+  @Test
+  void anUnknownBinomialIsJudgedUnlessANewNameActFollows() {
+    assertThat(certainNames(shapeRun("We found Durabilispora carpatica here."))).doesNotContain("Durabilispora carpatica");
+    assertThat(certainNames(shapeRun("Durabilispora carpatica gen. et sp. nov. is new."))).contains("Durabilispora carpatica");
+  }
+
+  @Test
+  void shapeOnlyCandidatesDoNotCountForTheNameDensity() {
+    Document d = doc(block("b1", BlockType.PARAGRAPH,
+        "Zorblax Quimbly Frandor Plinthar Grommet Vexalor Brindle Tarnish Wobbleton Quaxar met Carabus nigrus there."));
+    double without = withoutGnfinder().prepare(d, FinderOptions.defaults()).candidates().stream()
+        .filter(c -> c.name().equals("Carabus nigrus")).findFirst().orElseThrow().features().docNameDensity();
+    List<PipelineNameFinder.PreparedCandidate> withShape = withShape().prepare(d, FinderOptions.defaults()).candidates();
+    assertThat(withShape).hasSizeGreaterThan(1);
+    double with = withShape.stream().filter(c -> c.name().equals("Carabus nigrus")).findFirst().orElseThrow().features()
+        .docNameDensity();
+    assertThat(with).isEqualTo(without);
+  }
+
   @Test
   void enabledGeneratorsSetIsNormalised() {
     PipelineConfig c = PipelineConfig.defaults().withOverrides("{\"enabledGenerators\": [\"SUFFIX\", \"DICTIONARY\"]}");

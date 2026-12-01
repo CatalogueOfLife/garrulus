@@ -43,6 +43,20 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void shapeFlagsOnlyWhenShapeSawExactlyTheSpan() {
+    Block b = block("We found Carabus yuelingensis here.");
+    Map<String, Object> flags = Map.of("shapeStrong", true, "shapeLatinEpithet", true);
+    ParsedCandidate exact = cand(b, "Carabus yuelingensis", Set.of(Generator.SHAPE, Generator.DICTIONARY), flags, null);
+    assertThat(f(b, exact).shapeStrong()).isTrue();
+    assertThat(f(b, exact).shapeLatinEpithet()).isTrue();
+    MergedCandidate part = new MergedCandidate(b.id(), 9, 29, "Carabus yuelingensis", "Carabus yuelingensis",
+        Set.of(Generator.SHAPE, Generator.ITALIC), Set.of(Generator.ITALIC), flags, null, null);
+    ParsedCandidate p = new ParsedCandidate(part, "Carabus yuelingensis", NameKind.BINOMIAL, Rank.SPECIES, null);
+    assertThat(f(b, p).shapeStrong()).isFalse();
+    assertThat(f(b, p).shapeLatinEpithet()).isFalse();
+  }
+
+  @Test
   void italicFromGeneratorOrStyle() {
     Block b = block("We found Carabus and Rosa here.", new StyleSpan(21, 25, Style.ITALIC));
     assertThat(f(b, cand(b, "Carabus", Set.of(Generator.ITALIC, Generator.GNFINDER), Map.of(), null)).italic()).isTrue();

@@ -49,6 +49,8 @@ import java.util.Set;
  *   <li>{@code placeWordFollows}: the word right after the span, separated from it by whitespace only, is a place word
  *       ({@link #PLACE_WORDS}, any case: "Pushta settlement", "Temnikovsky District", "Karnataka State"), so the span is
  *       probably a place name (issue #1).</li>
+ *   <li>{@code shapeStrong}, {@code shapeLatinEpithet}: the {@link ShapeGenerator} features of the same name, only when
+ *       SHAPE proposed exactly this span.</li>
  * </ul>
  */
 public final class FeatureExtractor {
@@ -110,7 +112,9 @@ public final class FeatureExtractor {
         c.authorship() != null,
         gens.size(),
         c.partialSupport(),
-        placeWordFollows(cps, c.end()));
+        placeWordFollows(cps, c.end()),
+        c.exactGenerators().contains(Generator.SHAPE) && Boolean.TRUE.equals(f.get("shapeStrong")),
+        c.exactGenerators().contains(Generator.SHAPE) && Boolean.TRUE.equals(f.get("shapeLatinEpithet")));
   }
 
   static boolean placeWordFollows(int[] cps, int end) {
