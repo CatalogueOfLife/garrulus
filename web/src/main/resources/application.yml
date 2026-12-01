@@ -99,3 +99,5 @@ garrulus:
     # the deployed SPA index.html (Apache's docroot): with it, /work/*, /name/*, /taxon/* and /source/* answer that file
     # with the page's own link preview (title, description, og:url); blank = off (404, Apache serves the static file)
     spa-index: ${GARRULUS_WEB_SPA_INDEX:}
+    # how long the total and facets of the unfiltered work search (the front page) are kept in memory; 0 = off
+    front-counts-ttl: ${GARRULUS_WEB_FRONT_COUNTS_TTL:10m}

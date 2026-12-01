@@ -81,10 +81,12 @@ public class WorkController {
   private final DisciplineMapper disciplines;
   private final IdentifierViews identifiers;
   private final WorkTextMapper texts;
+  private final FrontPageCounts front;
 
   public WorkController(SearchMapper search, WorkMapper works, SourceMapper sources, ContentMapper contents,
       IndexMapper index, BlobStore blobs, DisciplineMapper disciplines, IdentifierViews identifiers,
-      WorkTextMapper texts) {
+      WorkTextMapper texts, FrontPageCounts front) {
+    this.front = front;
     this.texts = texts;
     this.identifiers = identifiers;
     this.disciplines = disciplines;
@@ -165,14 +167,18 @@ public class WorkController {
     }
   }
 
-  /** The search, count and facets of one filter: the code path of /api/works, shared by the taxon and source endpoints. */
+  /**
+   * The search, count and facets of one filter: the code path of /api/works, shared by the taxon and source endpoints.
+   * The unfiltered search (the front page) takes its count and facets from {@link FrontPageCounts}.
+   */
   WorkPage page(WorkFilter f, int limit, int offset, List<String> facets) {
     List<WorkSummary> results = summarise(search.search(f, limit, offset));
+    boolean cached = front.covers(f);
     Map<String, List<FacetCount>> facetMap = new LinkedHashMap<>();
     for (String name1 : facets) {
-      facetMap.put(name1, search.facet(f, name1));
+      facetMap.put(name1, cached ? front.facet(name1) : search.facet(f, name1));
     }
-    return new WorkPage(search.count(f), limit, offset, results, facetMap);
+    return new WorkPage(cached ? front.count() : search.count(f), limit, offset, results, facetMap);
   }
 
   /** The summaries of the listed works among the ids, by work id; works that are not listed are absent. */
