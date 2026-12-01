@@ -681,7 +681,7 @@ on any command lists its options.
   (`--match STRICT|OVERLAP`, `--doc-level`, `--label <variant>`).
   - Reports land in `eval/reports/{date}-{finder}[-{label}]-{corpus}-{split}-{mode}-{match}[-doc].md` plus `.json`, and
     are committed. The JSON holds the names counts per document (`namesByDocument`); span reports also count `absorbed`,
-    the missed gold names lying inside a longer rejected candidate.
+    the missed gold names lying inside a longer candidate (accepted or rejected).
   - `compare --base <report.json> --new <report.json>` gives the names F1 difference of two runs on the same documents
     with a 95% interval (paired bootstrap over documents, `--iterations 10000`, `--seed 42`) and a verdict (better, worse,
     no significant difference).

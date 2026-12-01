@@ -52,6 +52,12 @@ class NameShapeTest {
   }
 
   @Test
+  void aSentenceEndAfterAWrittenOutRankWordIsNoInfragenericName() {
+    assertThat(span("Pinus section. The pines")).isEqualTo("Pinus");
+    assertThat(span("Pinus sect. Pinus")).isEqualTo("Pinus sect. Pinus");
+  }
+
+  @Test
   void aRankWordWithoutACapitalisedNameIsNoInfragenericName() {
     assertThat(span("Lepiota sect. based on")).isEqualTo("Lepiota");
   }

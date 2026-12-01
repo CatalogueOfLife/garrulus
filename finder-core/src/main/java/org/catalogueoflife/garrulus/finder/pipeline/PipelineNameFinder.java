@@ -146,6 +146,19 @@ public class PipelineNameFinder implements NameFinder {
   private static final Map<String, String> ISO639_2 = Map.of("eng", "en", "deu", "de", "ger", "de", "fra", "fr", "fre", "fr",
       "spa", "es", "por", "pt");
 
+  /** The generators that read words only: an abbreviation with a common-word epithet seen by no other is dropped. */
+  private static final Set<Generator> WORD_GENERATORS = EnumSet.of(Generator.DICTIONARY, Generator.SHAPE);
+
+  /**
+   * Whether a document language has a common word list: true for en, de, fr, es, pt (also as "es-CU", "spa") and for an
+   * unknown language (null, blank, "und"), which the finder reads as English.
+   */
+  static boolean hasCommonWords(@Nullable String language) {
+    String lang = language == null ? "" : language.strip().toLowerCase(java.util.Locale.ROOT).split("[-_]", 2)[0];
+    lang = ISO639_2.getOrDefault(lang, lang);
+    return lang.isEmpty() || lang.equals("und") || WordsByLanguage.WORDS.containsKey(lang);
+  }
+
   /** The common words of a document language ("es", "es-CU", "spa"); English when unknown or without a list. */
   static CommonWords commonWords(@Nullable String language) {
     String lang = language == null ? "" : language.strip().toLowerCase(java.util.Locale.ROOT).split("[-_]", 2)[0];
@@ -372,7 +385,7 @@ public class PipelineNameFinder implements NameFinder {
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {
       CandidateFeatures f = fx.features(p);
-      if (commonWordEpithet(p, f, words) && p.c().generators().equals(Set.of(Generator.DICTIONARY))) continue;
+      if (commonWordEpithet(p, f, words) && WORD_GENERATORS.containsAll(p.c().generators())) continue;
       kept.add(p);
       features.add(f);
     }

@@ -26,4 +26,16 @@ class EvalCliRunTest {
     assertThat(back.namesByDocument()).containsExactly(java.util.Map.entry("d1", m));
     assertThat(back.absorbed()).isEqualTo(4);
   }
+
+  @Test
+  void compareRefusesAReportFromBeforePerDocumentCounts(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    // the shape of a 2026-11-29 report: no namesByDocument, no absorbed
+    String old = "{\"finder\":\"pipeline\",\"corpus\":\"pensoft\",\"split\":\"test\",\"mode\":\"A\",\"documents\":1,"
+        + "\"names\":{\"tp\":1,\"fp\":0,\"fn\":0},\"acts\":{\"tp\":0,\"fp\":0,\"fn\":0},\"contexts\":{\"tp\":0,\"fp\":0,\"fn\":0},"
+        + "\"mainSubject\":{\"tp\":0,\"fp\":0,\"fn\":0},\"matchMode\":\"STRICT\",\"documentLevel\":false,\"otuMentions\":0}";
+    var file = dir.resolve("old.json");
+    java.nio.file.Files.writeString(file, old);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> EvalCli.Compare.read(file))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("predates per-document counts");
+  }
 }

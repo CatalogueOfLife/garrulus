@@ -33,7 +33,15 @@ class ShapeGeneratorTest {
   }
 
   private static List<Candidate> candidates(BlockType type, String text) {
-    Document d = new Document("d", "en", List.of(new Block("b1", type, 0, text, List.of(), List.of())), null);
+    return candidates(type, text, "en");
+  }
+
+  private static List<String> runIn(String language, String text) {
+    return candidates(BlockType.PARAGRAPH, text, language).stream().map(Candidate::verbatim).toList();
+  }
+
+  private static List<Candidate> candidates(BlockType type, String text, String language) {
+    Document d = new Document("d", language, List.of(new Block("b1", type, 0, text, List.of(), List.of())), null);
     List<Candidate> cs = new ShapeGenerator(dict, COMMON).generate(d, FlatText.of(d), new GenerationContext(null));
     for (Candidate c : cs) {
       assertThat(CodePoints.slice(text, c.start(), c.end())).isEqualTo(c.verbatim());
@@ -53,7 +61,8 @@ class ShapeGeneratorTest {
   @Test
   void aNewSpeciesOfAKnownGenus() {
     assertThat(run("Carabus yuelingensis sp. nov. is described")).containsExactly("Carabus yuelingensis");
-    assertThat(features("Carabus yuelingensis sp. nov.")).containsEntry("shapeStrong", true)
+    // an unknown epithet never vouches: a new species becomes certain through its act marker instead
+    assertThat(features("Carabus yuelingensis sp. nov.")).containsEntry("shapeStrong", false)
         .containsEntry("shapeLatinEpithet", true).containsEntry("shapeKnownGenus", true);
   }
 
@@ -86,7 +95,8 @@ class ShapeGeneratorTest {
   @Test
   void anAbbreviationWithAnEpithet() {
     assertThat(run("V. yuelingensis differs")).containsExactly("V. yuelingensis");
-    assertThat(features("V. yuelingensis differs")).containsEntry("shapeStrong", true);
+    assertThat(features("V. yuelingensis differs")).containsEntry("shapeStrong", false);
+    assertThat(features("C. nigrus differs")).containsEntry("shapeStrong", true);
     assertThat(run("In V. the")).isEmpty();
   }
 
@@ -116,6 +126,41 @@ class ShapeGeneratorTest {
   @Test
   void anAmbiguousGenusIsNoStrongEvidence() {
     assertThat(features("Major minor")).containsEntry("shapeStrong", false).containsEntry("shapeKnownGenus", true);
+  }
+
+  @Test
+  void aColBinomialVouches() {
+    assertThat(features("Carabus nigrus here")).containsEntry("shapeStrong", true).containsEntry("shapeLatinEpithet", false);
+  }
+
+  @Test
+  void aCommonWordEpithetNeverVouches() throws Exception {
+    String tsv = "col:ID\tcol:rank\tcol:uninomial\tcol:genericName\tcol:specificEpithet\tcol:infraspecificEpithet\n"
+        + "1\tgenus\tLinum\t\t\t\n2\tspecies\t\tLinum\tes\t\n";
+    ColDictionary withEs = ColDictionaryBuilder.fromNameUsageTsv(new java.io.StringReader(tsv), "1", COMMON);
+    Document d = new Document("d", "es", List.of(new Block("b1", BlockType.PARAGRAPH, 0, "L. es un género", List.of(), List.of())), null);
+    List<Candidate> cs = new ShapeGenerator(withEs, COMMON).generate(d, FlatText.of(d), new GenerationContext(null));
+    assertThat(cs).extracting(Candidate::verbatim).containsExactly("L. es");
+    assertThat(cs.get(0).features()).containsEntry("shapeStrong", false);
+  }
+
+  @Test
+  void unknownEpithetsOnlyInLanguagesWithAWordList() {
+    assertThat(runIn("id", "Rafflesia adalah genus tumbuhan")).containsExactly("Rafflesia");
+    assertThat(runIn("it", "Drosophila nella foresta")).containsExactly("Drosophila");
+    assertThat(runIn("id", "Carabus nigrus di hutan")).containsExactly("Carabus nigrus");
+    assertThat(runIn("es", "Elaeis oleifera presenta variabilidad")).containsExactly("Elaeis oleifera");
+  }
+
+  @Test
+  void moreScienceWordsAreNoEpithet() {
+    assertThat(run("Drosophila pupae and Fusarium conidia, Fusarium mycelia, Carabus fauna"))
+        .containsExactly("Drosophila", "Fusarium", "Fusarium", "Carabus");
+  }
+
+  @Test
+  void anAllCapsOrdinaryWordIsNoName() {
+    assertThat(run("MAJOR CHANGES IN CARABIDAE")).containsExactly("CARABIDAE");
   }
 
   @Test

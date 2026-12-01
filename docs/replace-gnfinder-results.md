@@ -127,7 +127,10 @@ Mean dev F1 is .8973 for shape-p1b and .8937 for nognf, so the gate passes and P
   - capitalised description terms at the start of a sentence ("Peridium", "Calyx", "Paratype").
 - **The Pensoft gold is inconsistent on infrageneric names.** It tags "Lepiota sect. Lepiota" and "Monstera sect.
   Monstera" as one name, but "Dryopteris sect. Splendentes", "Mycena sect. Pterigenae" and "Cortinarius subg.
-  Cortinarius" as the genus alone. The 50 INFRAGENERIC false positives of Pensoft test A come from the second kind.
+  Cortinarius" as the genus alone. The 50 INFRAGENERIC false positives of Pensoft test A (shape-p1b) do not come from
+  that: nognf, which predates the grammar change, already has 45 (base 1). They are mostly a word followed by a word in
+  parentheses that the dictionary generator reads as a genus and subgenus ("Wamba (Kwilu)"); gnfinder's names used to
+  cover these spans.
 - **Absorbed names are back to base levels** (Pensoft test A 167 against base 157).
 - **Speed:** the eval runs take as long as with gnfinder (11 to 16 s per target), with no gnfinder service.
 

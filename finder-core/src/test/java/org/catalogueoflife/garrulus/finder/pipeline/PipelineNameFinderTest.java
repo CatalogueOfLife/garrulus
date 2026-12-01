@@ -846,6 +846,31 @@ class PipelineNameFinderTest {
     assertThat(onlyItalicMention("Salix × fragilis").name()).isEqualTo("Salix × fragilis");
   }
 
+  @Test
+  void everyNewGrammarFormSurvivesTheParser() {
+    assertThat(onlyItalicMention("Solenopsis gr. pygmaea").qualifier()).isEqualTo("gr.");
+    assertThat(onlyItalicMention("Solenopsis gr. pygmaea").name()).isEqualTo("Solenopsis pygmaea");
+    assertThat(onlyItalicMention("Trimeresurus cf stejnegeri").name()).isEqualTo("Trimeresurus stejnegeri");
+    assertThat(onlyItalicMention("Scutellaria Ser. Javanicae").kind()).isEqualTo(NameKind.INFRAGENERIC);
+    assertThat(onlyItalicMention("Conocybe section Pilosellae").kind()).isEqualTo(NameKind.INFRAGENERIC);
+    assertThat(onlyItalicMention("Entoloma subg. Cubospora").kind()).isEqualTo(NameKind.INFRAGENERIC);
+    assertThat(onlyItalicMention("Salix x fragilis").name()).isEqualTo("Salix x fragilis");
+    assertThat(onlyItalicMention("Rosa canina nothovar. glandulosa").kind()).isEqualTo(NameKind.TRINOMIAL);
+    assertThat(onlyItalicMention("C. subgenus Telamonia").verbatim()).isEqualTo("C. subgenus Telamonia");
+  }
+
+  @Test
+  void newGrammarFormsInPlainTextThroughTheDictionary() {
+    for (String text : List.of("Carabus cf. nigrus", "Carabus cf nigrus", "Rosa canina nothovar. glandulosa")) {
+      Document d = doc(block("b1", BlockType.PARAGRAPH, "We studied " + text + " here."));
+      FinderResult r = withoutGnfinder().find(d, new FinderOptions(true, null));
+      assertThat(r.diagnostics()).as(text).containsEntry("unparsed", "0");
+      List<Mention> all = new ArrayList<>(r.mentions());
+      all.addAll(r.rejected());
+      assertThat(all).as(text).extracting(Mention::verbatim).containsExactly(text);
+    }
+  }
+
   /** The finder with SHAPE instead of gnfinder. */
   private static PipelineNameFinder withShape() {
     PipelineConfig cfg = PipelineConfig.defaults().withOverrides(
@@ -873,6 +898,15 @@ class PipelineNameFinderTest {
   @Test
   void shapeAndTheDictionaryTogetherCertifyAColBinomial() {
     assertThat(certainNames(shapeRun("We found Carabus nigrus here."))).contains("Carabus nigrus");
+  }
+
+  @Test
+  void anAbbreviationWithACommonWordEpithetIsDroppedWithShapeToo() {
+    Document d = new Document("d", "es", List.of(block("b1", BlockType.PARAGRAPH, "Nombre propuesto por L. es un género.")),
+        Map.of());
+    FinderResult r = withShape().find(d, new FinderOptions(true, null));
+    assertThat(r.mentions()).extracting(Mention::verbatim).doesNotContain("L. es");
+    assertThat(r.rejected()).extracting(Mention::verbatim).doesNotContain("L. es");
   }
 
   @Test

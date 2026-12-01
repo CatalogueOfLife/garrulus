@@ -99,7 +99,7 @@ public final class ReportWriter {
     row(sb, "main subject", r.mainSubject());
     if (r.authorship() != null) row(sb, "authorship", r.authorship());
     if (!r.documentLevel()) {
-      sb.append("\nGold names inside a longer rejected candidate (absorbed): ").append(r.absorbed()).append('\n');
+      sb.append("\nGold names inside a longer candidate, accepted or rejected (absorbed): ").append(r.absorbed()).append('\n');
     }
     if (r.authorship() != null) {
       sb.append("\nAuthorship: on the matched spans of curated documents, the gold authorship against the mention's,"

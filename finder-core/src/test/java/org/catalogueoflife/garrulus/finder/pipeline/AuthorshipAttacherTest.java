@@ -70,6 +70,19 @@ class AuthorshipAttacherTest {
   }
 
   @Test
+  void everyInterposedQualifierOfTheGrammarIsRemovedFromTheName() {
+    var gr = attach("Solenopsis gr. pygmaea Forel", "Solenopsis gr. pygmaea");
+    assertThat(gr.name()).isEqualTo("Solenopsis pygmaea");
+    assertThat(gr.qualifier()).isEqualTo("gr.");
+    var dotless = attach("Trimeresurus cf stejnegeri was found", "Trimeresurus cf stejnegeri");
+    assertThat(dotless.name()).isEqualTo("Trimeresurus stejnegeri");
+    assertThat(dotless.qualifier()).isEqualTo("cf.");
+    var aff = attach("Alpheus aff crassimanus was found", "Alpheus aff crassimanus");
+    assertThat(aff.name()).isEqualTo("Alpheus crassimanus");
+    assertThat(aff.qualifier()).isEqualTo("aff.");
+  }
+
+  @Test
   void cfQualifierRemovedFromName() {
     var r = attach("Carabus cf. nigrus was found.", "Carabus cf. nigrus");
     assertThat(r.name()).isEqualTo("Carabus nigrus");

@@ -35,7 +35,11 @@ import java.util.function.Predicate;
  * common English word), so that SHAPE spans never run further than the dictionary's over known words. REFERENCE blocks
  * are skipped. Features (all Boolean): {@code shapeKnownGenus} the first word is a COL genus or uninomial (false for an
  * abbreviation), {@code shapeLatinEpithet} an epithet of the span is no COL epithet, {@code shapeStrong} the span has an
- * epithet and starts with an abbreviation or a COL genus or uninomial that is no ordinary word too. A name above genus
+ * epithet, every epithet is a COL epithet and no common word, and it starts with an abbreviation or a COL genus or
+ * uninomial that is no ordinary word too (a new species is made certain by its act marker instead). Unknown Latin-shaped
+ * epithets are taken only in documents of a language with a common word list (en, de, fr, es, pt, or unknown): in other
+ * languages ("Rafflesia adalah") the list cannot tell them from ordinary words. An all-caps word that is an ordinary word
+ * as well is no candidate. A name above genus
  * (COL's rank, else a rank suffix: "Carabidae", "Broscini") that is no genus as well takes no epithet ("Carabidae genome").
  * {@link LatinShape#SCIENCE_WORDS} are never an epithet, even when COL lists them.
  */
@@ -60,14 +64,17 @@ public class ShapeGenerator implements CandidateGenerator {
     List<Candidate> out = new ArrayList<>();
     NomCode code = ctx == null ? null : ctx.codeHint();
     Predicate<String> subgenus = NameShape.subgenusRule(dict, code);
+    // unknown Latin-shaped epithets only where a common word list can tell them from the language's own words
+    boolean latin = PipelineNameFinder.hasCommonWords(doc.language());
     for (Block b : doc.blocks()) {
-      if (b.type() != BlockType.REFERENCE) scan(b, subgenus, code, out);
+      if (b.type() != BlockType.REFERENCE) scan(b, subgenus, code, latin, out);
     }
     return out;
   }
 
-  private boolean epithet(String w) {
-    return !LatinShape.SCIENCE_WORDS.contains(w) && (dict.isEpithet(w) || LatinShape.epithetLike(w) && !common.contains(w));
+  private boolean epithet(String w, boolean latin) {
+    return !LatinShape.SCIENCE_WORDS.contains(w)
+        && (dict.isEpithet(w) || latin && LatinShape.epithetLike(w) && !common.contains(w));
   }
 
   /** A name above genus that is no genus too: COL's rank of it, else its rank suffix. Such a name takes no epithet. */
@@ -77,11 +84,11 @@ public class ShapeGenerator implements CandidateGenerator {
     return SuffixRules.rankFor(w, code).map(Rank::isSuprageneric).orElse(false);
   }
 
-  private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, List<Candidate> out) {
+  private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, boolean latin, List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps);
     NameShape.Markers markers = NameShape.actMarkers(cps);
-    NameShape.Rules rules = new NameShape.Rules(this::epithet,
+    NameShape.Rules rules = new NameShape.Rules(w -> epithet(w, latin),
         t -> dict.isEpithet(t.text()) && !LatinShape.SCIENCE_WORDS.contains(t.text())
             && (!english.contains(t.text()) || NameShape.allItalic(b, cps, t.start(), t.end())),
         subgenus, markers::at, end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt));
@@ -96,7 +103,9 @@ public class ShapeGenerator implements CandidateGenerator {
       }
       if (allCaps(w)) {
         String cased = cased(w);
-        if (letters(w) >= 3 && (known(cased) || SuffixRules.rankFor(cased, code).map(Rank::isSuprageneric).orElse(false))) {
+        boolean ordinary = dict.isAmbiguousWord(cased) || common.contains(cased);
+        if (letters(w) >= 3 && !ordinary
+            && (known(cased) || SuffixRules.rankFor(cased, code).map(Rank::isSuprageneric).orElse(false))) {
           out.add(candidate(b, cps, t.start(), t.end(), cased, known(cased), false, false));
         }
       } else if (NameShape.isAbbreviation(w)) {
@@ -130,16 +139,18 @@ public class ShapeGenerator implements CandidateGenerator {
   private Candidate run(Block b, int[] cps, List<Token> toks, Token start, NameShape.Run r, boolean knownGenus,
                         boolean vouchedGenus) {
     boolean latin = false;
+    boolean vouchedEpithets = true;
     if (r.epithets() > 0) {
       for (int k = r.firstEpithetToken(); k <= r.lastToken(); k++) {
         String e = toks.get(k).text();
-        if (NameShape.isLowerWord(e) && !NameShape.RANK_MARKERS.contains(e) && !NameShape.QUALIFIERS.contains(e) && !e.equals("x")
-            && !dict.isEpithet(e)) {
-          latin = true;
+        if (!NameShape.isLowerWord(e) || NameShape.RANK_MARKERS.contains(e) || NameShape.QUALIFIERS.contains(e) || e.equals("x")) {
+          continue;
         }
+        if (!dict.isEpithet(e)) latin = true;
+        if (!dict.isEpithet(e) || common.contains(e)) vouchedEpithets = false;
       }
     }
-    boolean strong = r.epithets() > 0 && (NameShape.isAbbreviation(start.text()) || vouchedGenus);
+    boolean strong = r.epithets() > 0 && vouchedEpithets && (NameShape.isAbbreviation(start.text()) || vouchedGenus);
     String verbatim = new String(cps, start.start(), r.endCp() - start.start());
     return candidate(b, cps, start.start(), r.endCp(), NameShape.collapse(verbatim), knownGenus, latin, strong);
   }

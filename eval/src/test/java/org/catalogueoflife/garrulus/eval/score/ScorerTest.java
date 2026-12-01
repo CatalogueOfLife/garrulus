@@ -105,6 +105,14 @@ class ScorerTest {
   }
 
   @Test
+  void absorbedAlsoCountsGoldInsideALongerAcceptedMention() {
+    // an accepted over-long span is a false positive that hides the gold name inside it
+    Mention accepted = m("1", "b1", 0, 20, "Ophelia limacina and", "Ophelia limacina and");
+    FinderResult r = new FinderResult(INFO, List.of(accepted), List.of(), List.of(), List.of(), Map.of());
+    assertThat(Scorer.score(List.of(doc()), Map.of("d1", r), opts(MatchMode.STRICT, false)).absorbed()).isEqualTo(1);
+  }
+
+  @Test
   void strictMatchCountsExactSpansOnly() {
     // exact for the first, shifted by one for the second, plus one stray
     FinderResult r = result(m("1", "b1", 0, 16, "Ophelia limacina", "Ophelia limacina"), m("2", "b1", 21, 33, "O. limacina ", "O. limacina"),

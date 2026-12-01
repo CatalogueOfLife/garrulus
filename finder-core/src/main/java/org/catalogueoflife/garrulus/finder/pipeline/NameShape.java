@@ -34,6 +34,9 @@ final class NameShape {
   static final Set<String> INFRAGENERIC_MARKERS = Set.of("sect", "subsect", "ser", "subser", "section", "sectio", "series",
       "subg", "subgen", "subgenus");
 
+  /** The infrageneric rank words that are whole words: a dot after them ends a sentence ("the Pinus section. The"). */
+  private static final Set<String> WRITTEN_OUT = Set.of("section", "sectio", "series", "subgenus");
+
   /** Function words that must never count as an epithet, although a permissive dictionary may know them. */
   static final Set<String> STOP = Set.of("and", "the", "of", "in", "on", "for", "with", "from", "by", "to", "is", "are", "was",
       "as", "at", "or", "et", "der", "die", "das", "und", "von", "de", "la", "le", "les", "du", "des", "el", "los", "las", "en",
@@ -208,7 +211,10 @@ final class NameShape {
       Token m = toks.get(k + 1);
       Token e = toks.get(k + 2);
       int mEnd = m.end();
-      if (!m.text().endsWith(".") && mEnd < cps.length && cps[mEnd] == '.') mEnd++;
+      if (!m.text().endsWith(".") && !WRITTEN_OUT.contains(m.text().toLowerCase(java.util.Locale.ROOT)) && mEnd < cps.length
+          && cps[mEnd] == '.') {
+        mEnd++;
+      }
       if (INFRAGENERIC_MARKERS.contains(withoutDot(m.text()).toLowerCase(java.util.Locale.ROOT)) && spaceGap(cps, end, m.start())
           && !rules.markerAt().test(m.start()) && spaceGap(cps, mEnd, e.start()) && !isAbbreviation(e.text())
           && SUBGENUS_SHAPE.matcher(e.text()).matches() && e.text().length() >= 3) {

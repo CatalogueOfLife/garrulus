@@ -114,7 +114,11 @@ public final class Scorer {
         authorshipScored |= withAuthorship;
         boolean[] goldUsed = scoreSpans(d, blocks, predBlocks, gold, pred, lang, stratum, opts.mode(), names, cats, nameCorrect,
             withAuthorship ? authorship : null, fps, fns);
-        if (r != null) absorbed[0] += absorbed(gold, goldUsed, r.rejected());
+        if (r != null) {
+          List<Mention> spans = new ArrayList<>(pred);
+          spans.addAll(r.rejected());
+          absorbed[0] += absorbed(gold, goldUsed, spans);
+        }
       }
       Metrics after = names.metrics();
       byDocument.put(d.docId(), new Metrics(after.tp() - before.tp(), after.fp() - before.fp(), after.fn() - before.fn()));
@@ -130,7 +134,7 @@ public final class Scorer {
         authorshipScored ? authorship.metrics() : null, byDocument, opts.documentLevel() ? 0 : absorbed[0]);
   }
 
-  /** The missed gold names inside a strictly longer rejected candidate of the same block. */
+  /** The missed gold names inside a strictly longer candidate of the same block, accepted or rejected. */
   private static int absorbed(List<GoldName> gold, boolean[] goldUsed, List<Mention> rejected) {
     int n = 0;
     for (int g = 0; g < gold.size(); g++) {

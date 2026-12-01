@@ -20,7 +20,7 @@ import java.util.Map;
  * It is null when no such document was scored. namesByDocument holds the names counts of every scored document by id
  * (a document without a result counts all its gold as missed), for paired comparisons ({@link PairedBootstrap}).
  * absorbed (span scoring only, 0 at document level) counts the missed gold names that lie inside a strictly longer
- * rejected candidate of the same block, i.e. names a longer span took away before judging.
+ * candidate of the same block, accepted or rejected, i.e. names a longer span took away.
  */
 public record EvalReport(String finder, FinderInfo info, String corpus, String split, String mode, int documents, Metrics names,
                          Map<String, Metrics> byCategory, @Nullable NameAccuracy nameCorrect,

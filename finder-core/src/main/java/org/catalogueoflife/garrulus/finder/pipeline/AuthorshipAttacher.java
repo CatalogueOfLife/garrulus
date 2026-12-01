@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
  * authorship is a separate field. A bare surname without a year or an abbreviation dot is deliberately not accepted
  * ("Rosa canina Adults were ..." must not yield the author "Adults").
  *
- * <p>Qualifiers: cf., aff., nr., sp., spp., s.l., s.str. found in the span are removed from the name ("Carabus cf.
+ * <p>Qualifiers: cf., aff., nr., gr., sp., spp., s.l., s.str. (the first four also without their dot) found in the span
+ * are removed from the name ("Carabus cf.
  * nigrus" becomes "Carabus nigrus" with qualifier "cf."); the verbatim text and the span are untouched. A "sp." or
  * "spp." directly after a lone genus, even when just outside the span, is recorded as a qualifier as well. "sp. nov."
  * and "sp. n." are nomenclatural act markers and never a qualifier.
@@ -32,7 +33,9 @@ import java.util.regex.Pattern;
  */
 public class AuthorshipAttacher {
   static final int LOOKAHEAD = 80;
-  private static final Set<String> QUALIFIERS = Set.of("cf.", "aff.", "nr.", "sp.", "spp.", "s.l.", "s.str.");
+  private static final Set<String> QUALIFIERS = Set.of("cf.", "aff.", "nr.", "gr.", "sp.", "spp.", "s.l.", "s.str.");
+  /** The interposed qualifiers of the name grammar ({@link NameShape#QUALIFIERS}), which may also come without a dot. */
+  private static final Set<String> DOTLESS = Set.of("cf", "aff", "nr", "gr");
   private static final Set<String> NOV = Set.of("nov.", "nov", "n.", "nova", "novum", "n.sp.", "sp.nov.");
 
   private static final String LOWER_PARTICLE = "(?:(?:de|van|von|der|den|di|da|du|le|la|del|zu|ter)\\s)*";
@@ -92,10 +95,13 @@ public class AuthorshipAttacher {
     String[] vtokens = c.verbatim().split("\\s+");
     String found = null;
     int idx = -1;
+    String raw = null;
     for (int i = 1; i < vtokens.length; i++) {
       String t = vtokens[i].toLowerCase();
-      if (QUALIFIERS.contains(t) && !isNov(vtokens, i)) {
-        found = t;
+      String norm = DOTLESS.contains(t) ? t + "." : t;
+      if (QUALIFIERS.contains(norm) && !isNov(vtokens, i)) {
+        found = norm;
+        raw = t;
         idx = i;
         break;
       }
@@ -103,7 +109,7 @@ public class AuthorshipAttacher {
     if (found != null) {
       List<String> keep = new ArrayList<>();
       for (String t : tokens) {
-        if (!t.equalsIgnoreCase(found)) keep.add(t);
+        if (!t.equalsIgnoreCase(raw)) keep.add(t);
       }
       return c.withQualifier(String.join(" ", keep), found);
     }

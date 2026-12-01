@@ -696,7 +696,12 @@ public class EvalCli implements Runnable {
     }
 
     static EvalReport read(Path file) throws IOException {
-      EvalReport r = FinderJson.mapper().readValue(Files.readString(file), EvalReport.class);
+      String json = Files.readString(file);
+      // a report from before the per-document counts lacks the fields altogether: say so instead of failing in the mapper
+      if (!FinderJson.mapper().readTree(json).has("namesByDocument")) {
+        throw new IllegalArgumentException("re-run this report: it predates per-document counts: " + file);
+      }
+      EvalReport r = FinderJson.mapper().readValue(json, EvalReport.class);
       if (r.namesByDocument().isEmpty()) {
         throw new IllegalArgumentException("re-run this report: it predates per-document counts: " + file);
       }

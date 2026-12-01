@@ -25,7 +25,9 @@ final class LatinShape {
       "media", "criteria", "phenomena", "formula", "formulae", "area", "areas", "nova", "lato", "stricto", "incertae", "sedis",
       "vitae", "via", "versus", "ca", "circa", "alia", "clade", "clades", "genus", "genera", "genome", "genomes", "lineage",
       "lineages", "strain", "strains", "isolate", "isolates", "specimens", "populations", "samples", "sequences", "nymphs",
-      "adults");
+      "adults", "pupa", "pupae", "hypha", "hyphae", "conidium", "conidia", "mycelium", "mycelia", "microbiota", "microbiome",
+      "haplotype", "haplotypes", "phenotype", "genotype", "mitogenome", "transcriptome", "assemblage", "assemblages", "fauna",
+      "faunae", "biota", "flora", "florae", "spora", "sporae");
 
   static boolean epithetLike(String w) {
     if (w == null || !WORD.matcher(w).matches() || SCIENCE_WORDS.contains(w)) return false;

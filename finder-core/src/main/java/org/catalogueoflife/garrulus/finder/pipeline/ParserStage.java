@@ -112,9 +112,28 @@ public class ParserStage {
         .orElse(dict.isGenus(word) ? Rank.GENUS : Rank.UNRANKED);
   }
 
+  /** Infrageneric rank words written out, with the abbreviation the parser knows. */
+  private static final java.util.Map<String, String> SPELLED_RANKS = java.util.Map.of("section", "sect.", "sectio", "sect.",
+      "series", "ser.", "subgenus", "subgen.");
+
+  /**
+   * The name as the parser understands it: an infrageneric rank word after the genus in lower case and abbreviated
+   * ("Scutellaria Ser. Javanicae" is parsed as "Scutellaria ser. Javanicae", "Conocybe section Pilosellae" as "Conocybe
+   * sect. Pilosellae"). The candidate's name itself is unchanged.
+   */
+  static String forParser(String name) {
+    String[] t = name.split(" ");
+    for (int i = 1; i < t.length; i++) {
+      String w = (t[i].endsWith(".") ? t[i].substring(0, t[i].length() - 1) : t[i]).toLowerCase(java.util.Locale.ROOT);
+      if (!NameShape.INFRAGENERIC_MARKERS.contains(w)) continue;
+      t[i] = SPELLED_RANKS.getOrDefault(w, t[i].toLowerCase(java.util.Locale.ROOT));
+    }
+    return String.join(" ", t);
+  }
+
   private ParseResult run(MergedCandidate c, String name, @Nullable NomCode codeHint) {
     try {
-      return parser.parse(name, c.authorship(), null, codeHint);
+      return parser.parse(forParser(name), c.authorship(), null, codeHint);
     } catch (RuntimeException e) {
       LOG.log(System.Logger.Level.DEBUG, "name parser failed on '" + name + "'", e);
       return null;
