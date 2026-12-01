@@ -929,7 +929,7 @@ class PipelineNameFinderTest {
   @Test
   void shapeOnlyCandidatesDoNotCountForTheNameDensity() {
     Document d = doc(block("b1", BlockType.PARAGRAPH,
-        "Zorblax Quimbly Frandor Plinthar Grommet Vexalor Brindle Tarnish Wobbleton Quaxar met Carabus nigrus there."));
+        "Zorblax species, Quimbly species, Frandor species and Plinthar species met Carabus nigrus there."));
     double without = withoutGnfinder().prepare(d, FinderOptions.defaults()).candidates().stream()
         .filter(c -> c.name().equals("Carabus nigrus")).findFirst().orElseThrow().features().docNameDensity();
     List<PipelineNameFinder.PreparedCandidate> withShape = withShape().prepare(d, FinderOptions.defaults()).candidates();

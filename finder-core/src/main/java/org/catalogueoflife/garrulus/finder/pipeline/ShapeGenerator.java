@@ -24,7 +24,10 @@ import java.util.function.Predicate;
  * epithets, misspellings), on the same {@link NameShape#follow walker} as the dictionary and italic generators. Starts:
  * <ul>
  *   <li>a capitalised word of two letters or more whose other letters are lower case (no "GenBank", "McDonald"), unless it
- *       is a common word that COL knows neither as genus nor as uninomial ("The", "However"; "Major" starts);</li>
+ *       is a common word that COL knows neither as genus nor as uninomial ("The", "However"; "Major" starts). A word COL
+ *       does not know that stays alone (no epithet, subgenus or infrageneric name) is proposed only with context: a rank
+ *       word before it, a group or rank word after it, or a new-name act after it; places, software and names of people
+ *       ("Macaronesia", "Helicon") stay out;</li>
  *   <li>an abbreviated genus "X." / "Xy." followed by an epithet or an infrageneric name;</li>
  *   <li>an all-caps word of five letters or more, no digit right before or after it (gene and other acronyms: "COI",
  *       "RPB1"), whose cased form ("CARABIDAE" as "Carabidae") is a COL genus or
@@ -89,6 +92,8 @@ public class ShapeGenerator implements CandidateGenerator {
     int[] cps = b.text().codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps);
     NameShape.Markers markers = NameShape.actMarkers(cps);
+    List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts =
+        org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text());
     NameShape.Rules rules = new NameShape.Rules(w -> epithet(w, latin),
         t -> dict.isEpithet(t.text()) && !LatinShape.SCIENCE_WORDS.contains(t.text())
             && (!english.contains(t.text()) || NameShape.allItalic(b, cps, t.start(), t.end())),
@@ -122,13 +127,28 @@ public class ShapeGenerator implements CandidateGenerator {
           out.add(candidate(b, cps, t.start(), t.end(), w, known(w), false, false));
         } else {
           NameShape.Run r = NameShape.follow(cps, toks, i, rules);
-          out.add(run(b, cps, toks, t, r, known(w), vouched(w)));
-          next = r.lastToken() + 1;
+          boolean lone = r.epithets() == 0 && !r.subgenus() && !r.infrageneric();
+          if (!lone || known(w) || context(cps, t, acts)) {
+            out.add(run(b, cps, toks, t, r, known(w), vouched(w)));
+            next = r.lastToken() + 1;
+          }
         }
       }
       i = next;
     }
   }
+
+  /**
+   * Context that makes an unknown lone word worth judging: a rank word before it ("genus Durabilispora"), a group or rank
+   * word after it ("Durabilispora species") or a new-name act after it ("Serralanguria Huang gen. nov.").
+   */
+  private static boolean context(int[] cps, Token t, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts) {
+    return FeatureExtractor.rankWordBefore(cps, t.start()) || FeatureExtractor.groupWordFollows(cps, t.end())
+        || FeatureExtractor.newActAfter(cps, t.start(), t.end(), acts, NEW_ACT_DISTANCE);
+  }
+
+  /** How far after a lone word a new-name act may start, as the default {@code actMaxDistance}. */
+  private static final int NEW_ACT_DISTANCE = 40;
 
   private boolean known(String w) {
     return dict.isGenus(w) || dict.isUninomial(w);

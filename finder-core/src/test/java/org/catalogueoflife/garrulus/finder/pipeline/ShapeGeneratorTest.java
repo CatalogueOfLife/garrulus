@@ -102,7 +102,7 @@ class ShapeGeneratorTest {
 
   @Test
   void aVerbAfterTheGenusInOtherLanguages() {
-    assertThat(run("Aniba es un género de árboles")).containsExactly("Aniba");
+    assertThat(run("Carabus es un género de árboles")).containsExactly("Carabus");
   }
 
   @Test
@@ -146,16 +146,16 @@ class ShapeGeneratorTest {
 
   @Test
   void unknownEpithetsOnlyInLanguagesWithAWordList() {
-    assertThat(runIn("id", "Rafflesia adalah genus tumbuhan")).containsExactly("Rafflesia");
-    assertThat(runIn("it", "Drosophila nella foresta")).containsExactly("Drosophila");
+    assertThat(runIn("id", "Carabus adalah genus tumbuhan")).containsExactly("Carabus");
+    assertThat(runIn("it", "Carabus nella foresta")).containsExactly("Carabus");
     assertThat(runIn("id", "Carabus nigrus di hutan")).containsExactly("Carabus nigrus");
     assertThat(runIn("es", "Elaeis oleifera presenta variabilidad")).containsExactly("Elaeis oleifera");
   }
 
   @Test
   void moreScienceWordsAreNoEpithet() {
-    assertThat(run("Drosophila pupae and Fusarium conidia, Fusarium mycelia, Carabus fauna"))
-        .containsExactly("Drosophila", "Fusarium", "Fusarium", "Carabus");
+    assertThat(run("Carabus pupae and Carabus conidia, Carabus mycelia, Carabus fauna"))
+        .containsExactly("Carabus", "Carabus", "Carabus", "Carabus");
   }
 
   @Test
@@ -166,6 +166,15 @@ class ShapeGeneratorTest {
   @Test
   void anAllCapsOrdinaryWordIsNoName() {
     assertThat(run("MAJOR CHANGES IN CARABIDAE")).containsExactly("CARABIDAE");
+  }
+
+  @Test
+  void anUnknownLoneWordNeedsContext() {
+    assertThat(run("stacked using Helicon software and Macaronesia")).isEmpty();
+    assertThat(run("the genus Durabilispora is new")).containsExactly("Durabilispora");
+    assertThat(run("all Durabilispora species are")).containsExactly("Durabilispora");
+    assertThat(run("Serralanguria Huang gen. nov.")).containsExactly("Serralanguria");
+    assertThat(run("Carabus is large")).containsExactly("Carabus");
   }
 
   @Test

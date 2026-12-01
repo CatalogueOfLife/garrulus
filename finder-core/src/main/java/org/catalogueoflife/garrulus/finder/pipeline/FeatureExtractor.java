@@ -238,11 +238,16 @@ public final class FeatureExtractor {
    * Huang gen. nov." gives Serralanguria, not Huang).
    */
   private boolean newActFollows(Block b, int[] cps, int start, int end) {
+    return newActAfter(cps, start, end,
+        acts.computeIfAbsent(b.id(), id -> org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text())), actMaxDistance);
+  }
+
+  /** {@code newActFollows} on the act markers of the block, see {@link #newActFollows}. */
+  static boolean newActAfter(int[] cps, int start, int end, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts,
+                             int maxDistance) {
     if (capitalisedWordBefore(cps, start)) return false;
-    List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> ms =
-        acts.computeIfAbsent(b.id(), id -> org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text()));
-    for (var m : ms) {
-      if (m.start() < end || m.start() - end > actMaxDistance) continue;
+    for (var m : acts) {
+      if (m.start() < end || m.start() - end > maxDistance) continue;
       if (NEW_ACTS.contains(m.type()) && AUTHORSHIP_GAP.matcher(new String(cps, end, m.start() - end)).matches()) return true;
     }
     return false;
