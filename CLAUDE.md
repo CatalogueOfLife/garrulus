@@ -412,7 +412,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   only from `title-margin`; below it the detection agreeing with OpenAlex, then the abstract's, wins. An OpenAlex
   language the detector lacks (Uzbek) is kept unless the journal's known languages lack it, and only a clear English
   detection overrides it. Lingua's confidence is max-normalised, so the margin
-  over the second language is the gate; `high-accuracy` costs about 1 GB of heap. After a change, `DETECT_LANGUAGE
+  over the second language is the gate; `high-accuracy` costs about 1 GB of heap. The body, when read, decides first:
+  a vote of its PARAGRAPH blocks by letters (up to 20,000), its FULLTEXT confidence the winner's share, used from
+  `min-confidence`, so a translated summary at the top does not decide. A title is read with its found names masked
+  (`FIND_NAMES`: the finder's TITLE mentions; `DETECT_LANGUAGE`: the stored ones). After a change, `DETECT_LANGUAGE
   {"all":true}`. Titles: `GARRULUS_TRANSLATION_ENABLED` (false), `GARRULUS_TRANSLATION_URL` (blank = off),
   `GARRULUS_TRANSLATION_MODEL` (`libretranslate-1.9.6/argos`), `GARRULUS_TRANSLATION_TIMEOUT` (30s); see
   "LibreTranslate".

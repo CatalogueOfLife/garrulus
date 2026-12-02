@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -19,6 +20,7 @@ class DetectLanguageHandlerIT extends AbstractPostgresIT {
   @Autowired DetectLanguageHandler handler;
   @Autowired TaskQueue queue;
   @Autowired JdbcTemplate jdbc;
+  @Autowired IndexMapper index;
 
   @BeforeEach
   void clean() {
@@ -123,4 +125,37 @@ class DetectLanguageHandlerIT extends AbstractPostgresIT {
     DetectLanguageHandler.enqueueIds(queue, ids, TaskPriority.REPROCESS);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'DETECT_LANGUAGE'", Long.class)).isEqualTo(1);
   }
+
+  private static final String MASKED_TITLE = "First record of Macrothele calpeiana (Araneae: Macrothelidae) in Austria";
+
+  /** An abstract-only work with OpenAlex's German and the title above. */
+  private long openAlexGerman() {
+    long id = jdbc.queryForObject("INSERT INTO work (doi, title, language, origin, state, text_level) VALUES "
+        + "('10.1000/m' || nextval('work_id_seq'), ?, 'de', 'LIVE', 'INDEXED', 'ABSTRACT_ONLY') RETURNING id",
+        Long.class, MASKED_TITLE);
+    jdbc.update("INSERT INTO work_language_evidence (work_id, kind, source, lang, raw) VALUES (?, 'OPENALEX', "
+        + "'OPENALEX', 'de', 'de')", id);
+    return id;
+  }
+
+  private void titleMention(long work, String verbatim) {
+    int start = MASKED_TITLE.indexOf(verbatim);
+    jdbc.update("INSERT INTO mention (work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, "
+        + "confidence, snippet, evidence) VALUES (?, ?, 'title', 'TITLE', ?, ?, ?, 0.9, ?, '{}'::jsonb)", work,
+        index.nameStringId(verbatim, "SCIENTIFIC", null), start, start + verbatim.length(), verbatim, verbatim);
+  }
+
+  @Test
+  void storedTitleNamesAreMasked() throws Exception {
+    long named = openAlexGerman();
+    for (String n : List.of("Macrothele calpeiana", "Araneae", "Macrothelidae")) titleMention(named, n);
+    long unnamed = openAlexGerman();
+    handler.handle(task("{\"workIds\":[" + named + "," + unnamed + "]}"));
+    // masked, the title is clearly English; with its names it says nothing, and OpenAlex's German stands
+    assertThat(jdbc.queryForMap("SELECT language, language_source FROM work WHERE id = ?", named))
+        .containsEntry("language", "en").containsEntry("language_source", "DETECTED");
+    assertThat(jdbc.queryForMap("SELECT language, language_source FROM work WHERE id = ?", unnamed))
+        .containsEntry("language", "de").containsEntry("language_source", "OPENALEX");
+  }
 }
+

@@ -2,6 +2,9 @@ package org.catalogueoflife.garrulus.indexer.lang;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -141,5 +144,83 @@ class LanguageDetectorTest {
     LanguageDetector high = new LanguageDetector(new LanguageProperties(0.80f, 0.10f, 3, 100, true));
     assertThat(high.titleAndAbstract("Dos especies nuevas de cucarachas del suroeste de China", null, List.of()).lang())
         .isEqualTo("es");
+  }
+
+  /** The spans of the given names in a title, as code points (the offsets mentions carry). */
+  private static List<LanguageDetector.Span> names(String title, String... verbatims) {
+    List<LanguageDetector.Span> out = new ArrayList<>();
+    for (String v : verbatims) {
+      int i = title.indexOf(v);
+      assertThat(i).as(v).isGreaterThanOrEqualTo(0);
+      int start = title.codePointCount(0, i);
+      out.add(new LanguageDetector.Span(start, start + v.codePointCount(0, v.length()), v));
+    }
+    return out;
+  }
+
+  @Test
+  void foundNamesAreMaskedInTitles() {
+    // the names drown the language of the title: Lingua cannot tell it (margin under 0.10) until they are masked
+    String record = "First record of Macrothele calpeiana (Araneae: Macrothelidae) in Austria";
+    assertThat(D.detectTitle(record)).isNull();
+    LanguageDetector.Detection d = D.detectTitle(record, names(record, "Macrothele calpeiana", "Araneae",
+        "Macrothelidae"));
+    assertThat(d).isNotNull();
+    assertThat(d.lang()).isEqualTo("en");
+
+    String series = "Morphological and historical evidence provides new insights into the type series of Chrysobrycon "
+        + "hesperus, the type species of the genus Chrysobrycon (Characiformes: Stevardiidae)";
+    assertThat(D.detectTitle(series)).isNull();
+    List<LanguageDetector.Span> spans = new ArrayList<>(names(series, "Chrysobrycon hesperus", "Characiformes",
+        "Stevardiidae"));
+    int genus = series.lastIndexOf("Chrysobrycon");
+    spans.add(new LanguageDetector.Span(genus, genus + "Chrysobrycon".length(), "Chrysobrycon"));
+    assertThat(D.detectTitle(series, spans).lang()).isEqualTo("en");
+  }
+
+  @Test
+  void aSpanThatIsNotInTheTitleMasksNothing() {
+    String record = "First record of Macrothele calpeiana (Araneae: Macrothelidae) in Austria";
+    // offsets of another text (a title cleaned since it was named), out of range, or empty: nothing is masked
+    assertThat(D.detectTitle(record, List.of(new LanguageDetector.Span(16, 36, "Macrothele calpeianus"),
+        new LanguageDetector.Span(60, 500, "Austria"), new LanguageDetector.Span(5, 5, "")))).isNull();
+    assertThat(LanguageDetector.mask(record, List.of(new LanguageDetector.Span(16, 36, "Macrothele calpeianus"))))
+        .isEqualTo(record);
+    // overlapping spans are each checked against the title as it was
+    assertThat(LanguageDetector.mask("Carabus auratus in Spain", List.of(new LanguageDetector.Span(0, 15,
+        "Carabus auratus"), new LanguageDetector.Span(0, 7, "Carabus")))).isEqualTo("                in Spain");
+    // code points, not chars: a name after an astral character
+    assertThat(LanguageDetector.mask("\uD835\uDC00 Poa annua", List.of(new LanguageDetector.Span(2, 11, "Poa annua"))))
+        .isEqualTo("\uD835\uDC00          ");
+  }
+
+  @Test
+  void aBodyIsAVoteOfItsParagraphsWeightedByLetters() throws Exception {
+    // an English Wiley article (work 98743, CC BY) whose first paragraph is its Japanese summary: read as one text,
+    // the first 5,000 letters were called Japanese
+    List<String> body = Files.readAllLines(Path.of(getClass().getResource("/lang/body-ja-summary-98743.txt").toURI()));
+    assertThat(body.get(0)).startsWith("外来種の侵入は");
+    LanguageDetector.Detection d = D.detectBody(body);
+    assertThat(d).isNotNull();
+    assertThat(d.lang()).isEqualTo("en");
+    assertThat(d.confidence()).isGreaterThan(0.90f).isLessThan(1.0f); // the share of the counted letters
+    assertThat(d.margin()).isGreaterThan(0.80f);
+  }
+
+  @Test
+  void aBodyWithoutAClearMajorityHasALowShare() {
+    LanguageDetector.Detection d = D.detectBody(List.of(ES_ABSTRACT, EN_ABSTRACT));
+    assertThat(d).isNotNull();
+    assertThat(d.confidence()).isLessThan(0.80f);
+    assertThat(d.margin()).isLessThan(0.20f);
+    assertThat(D.detectBody(List.of(ES_ABSTRACT, ES_ABSTRACT, ES_ABSTRACT, ES_ABSTRACT, ES_ABSTRACT, EN_ABSTRACT))
+        .confidence()).isGreaterThan(0.80f);
+  }
+
+  @Test
+  void shortBodyParagraphsCountForNothing() {
+    assertThat(D.detectBody(List.of("Too short to say anything.", "Fig. 1. Habitus, dorsal view."))).isNull();
+    assertThat(D.detectBody(List.of())).isNull();
+    assertThat(D.detectBody(List.of("Fig. 1. Habitus, dorsal view.", ES_ABSTRACT)).confidence()).isEqualTo(1.0f);
   }
 }

@@ -46,9 +46,6 @@ public class LanguageService {
     return "TRANSLATE:" + model;
   }
 
-  /** Letters of the body the detector reads. */
-  static final int BODY_LETTERS = 5000;
-
   private final LanguageEvidenceMapper evidence;
   private final WorkTextMapper texts;
   private final WorkMapper works;
@@ -139,42 +136,49 @@ public class LanguageService {
     queue.enqueue(TRANSLATE_TITLE, "{\"workId\":" + w.id() + "}", TaskPriority.BACKFILL, "translate:" + w.id());
   }
 
+  /** {@link #detectFromWork(Work, List)} without the title's names. */
+  public void detectFromWork(Work w) {
+    detectFromWork(w, List.of());
+  }
+
   /**
    * DETECTED evidence (source {@code TITLE} and {@code ABSTRACT}) from the title and abstract; the detection's margin
    * is the stored confidence. The original title and abstract versions in {@code work_text} are read when there are
    * any, and the work's own columns are skipped when a layer gave their language ({@code title_lang},
    * {@code abstract_lang}: Magtech's title and abstract are the English parallel, which says nothing of the article).
-   * Parallel texts are removed from the abstract before it is read. A signal that yields nothing removes its old row.
+   * {@code titleNames} are the names found in {@code work.title}; they are masked when that title is the one read
+   * (never in an original version, which was not named). Parallel texts are removed from the abstract before it is
+   * read. A signal that yields nothing removes its old row.
    */
-  public void detectFromWork(Work w) {
+  public void detectFromWork(Work w, List<LanguageDetector.Span> titleNames) {
     List<WorkText> versions = texts.forWork(w.id());
     String title = original(versions, "TITLE");
-    if (title == null && w.titleLang() == null) title = w.title();
+    List<LanguageDetector.Span> names = List.of();
+    if (title == null && w.titleLang() == null) {
+      title = w.title();
+      names = titleNames;
+    }
     String abs = original(versions, "ABSTRACT");
     if (abs == null && w.abstractLang() == null) abs = w.abstractText() != null ? w.abstractText() : w.abstractJats();
     List<String> parallels = new ArrayList<>();
     for (WorkText t : versions) if ("PARALLEL".equals(t.kind())) parallels.add(t.text());
-    record(w.id(), "DETECTED", "TITLE", detector.detectTitle(title), true);
+    record(w.id(), "DETECTED", "TITLE", detector.detectTitle(title, names), true);
     record(w.id(), "DETECTED", "ABSTRACT", detector.detectAbstract(abs, parallels), true);
   }
 
   /**
-   * FULLTEXT evidence from the first 5,000 letters of the PARAGRAPH blocks, only when the document has a PARAGRAPH
-   * block (an abstract document has none). Only the language and the confidence are kept.
+   * FULLTEXT evidence from the PARAGRAPH blocks ({@link LanguageDetector#detectBody}: a vote of the paragraphs by
+   * letters), only when the document has a PARAGRAPH block (an abstract document has none). Only the language and the
+   * confidence are kept; the confidence is the winning language's share of the body's letters, so a body without a
+   * clear majority (under {@code min-confidence}) does not decide.
    */
   public void detectFromDocument(long workId, Document doc) {
-    StringBuilder body = new StringBuilder();
-    boolean paragraphs = false;
-    int letters = 0;
+    List<String> paragraphs = new ArrayList<>();
     for (Block b : doc.blocks()) {
-      if (b.type() != BlockType.PARAGRAPH) continue;
-      paragraphs = true;
-      body.append(b.text()).append('\n');
-      letters += (int) b.text().codePoints().filter(Character::isLetter).count();
-      if (letters >= BODY_LETTERS) break;
+      if (b.type() == BlockType.PARAGRAPH) paragraphs.add(b.text());
     }
-    if (!paragraphs) return;
-    record(workId, "FULLTEXT", "BODY", detector.detectText(body.toString()), false);
+    if (paragraphs.isEmpty()) return;
+    record(workId, "FULLTEXT", "BODY", detector.detectBody(paragraphs), false);
   }
 
   private void record(long workId, String kind, String source, LanguageDetector.@Nullable Detection d,

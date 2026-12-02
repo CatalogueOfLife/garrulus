@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * Decides the language of a work from its evidence. The first that applies:
  * <ol>
- *   <li>FULLTEXT (confidence at least the minimum);</li>
+ *   <li>FULLTEXT (its stored confidence is the winning language's share of the body's letters,
+ *   {@link LanguageDetector#detectBody}; at least {@code min-confidence}): the body decides whenever it is read;</li>
  *   <li>DECLARED (by layer MAGTECH, SCIELO, OAI, EUROPEPMC, other layers after them);</li>
  *   <li>an OPENALEX/LEGACY language the detector does not know (Uzbek), unless the journal's languages are known and
  *   lack it: kept against any detection but a clear English one (M6c finding L1; reported as {@code OPENALEX}, or

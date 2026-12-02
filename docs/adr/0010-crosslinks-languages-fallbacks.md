@@ -146,7 +146,7 @@ expand-only migrations: **V21 to V24**.
   the translator** (LibreTranslate's `/languages` codes such as `zh-Hans` and `nb` are compared as `zh` and `no`; the
   service's own code is sent back on `/translate`; the plain code wins over a `Hans` variant, which wins over the rest).
 - **Evidence** (`work_language_evidence`, one row per work, kind and source): `FULLTEXT` (detected on the body the finder
-  read), `DECLARED` (OAI `dc:language` and JATS `xml:lang`, Europe PMC `language`, SciELO's original language, Magtech),
+  read; a vote of its paragraphs since 2026-12-01, see below), `DECLARED` (OAI `dc:language` and JATS `xml:lang`, Europe PMC `language`, SciELO's original language, Magtech),
   `DETECTED` (title, abstract), `OPENALEX`, `LEGACY` (V21's copy of the old value). `raw` holds at most a declared code,
   never text. Crossref declares no language. A journal's languages are `source.languages` (DOAJ), not evidence rows.
 - **Magtech's language comes from the `xml:lang` of a non-English `citation_title`**, not from `citation_language`,
@@ -293,6 +293,27 @@ expand-only migrations: **V21 to V24**.
 - **L3:** the `DETECT_LANGUAGE` continuation is keyed `detect-language:next:<all|undecided>:<afterId of this task>`,
   so a retried batch that ends at another id does not start a second chain. Run `DETECT_LANGUAGE {"all":true}` after
   deploying to re-decide existing works.
+
+### Body vote and masked title names (2026-12-01)
+
+Prompted by English works listed under `language=de` (work 25446, Integrative Systematics on BioOne): an English
+article whose Crossref record holds only its German summary.
+
+- **The body decides whenever it is read, by a vote of its paragraphs.** `LanguageDetector.detectBody` detects each
+  PARAGRAPH block (from `min-text-letters` letters, the usual margin gate) and counts its letters for its language, up
+  to 20,000 letters; the FULLTEXT evidence is the language with most letters and its **share of the counted letters**
+  as confidence, so `min-confidence` (0.80) now means "at least 80 % of the body". Before, one detection over the first
+  5,000 letters called Wiley's English articles Japanese (98743, 132225: their first paragraph block is the Japanese
+  要旨), and the stored confidence, Lingua's max-normalised top value, never fell under the gate.
+- **The names found in a title are masked before its detection.** Lingua read taxonomic titles poorly (the 103 `de`
+  titles had margins of mostly 0.00 to 0.15, English titles were called Spanish, Romanian or Italian); without their
+  names most English titles come out English with a higher margin. `FIND_NAMES` masks the TITLE mentions of its finder
+  result, `DETECT_LANGUAGE` the stored ones; a span is masked only where the title has its verbatim at its offsets, and
+  never in an `ORIGINAL` title version. High-accuracy mode was measured on the same titles and did not help.
+- **Unchanged: without a body the abstract keeps deciding** against a weak title (L2). An English title with a summary in
+  another language stays in that language until the body is read (decided by Markus, 2026-12-01); Crossref's REST API
+  shows one abstract per DOI, and journals with summaries in two languages are common (German Zusammenfassung, French
+  résumé, Spanish resumen, Japanese 要旨). Run `DETECT_LANGUAGE {"all":true}` after deploying.
 
 ### Languages in the API and statistics
 

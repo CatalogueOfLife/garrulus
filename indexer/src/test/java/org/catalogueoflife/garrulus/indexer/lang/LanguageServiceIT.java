@@ -2,8 +2,11 @@ package org.catalogueoflife.garrulus.indexer.lang;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.Block;
@@ -137,6 +140,45 @@ class LanguageServiceIT extends AbstractPostgresIT {
     assertThat(decision(id)).containsEntry("language", "es").containsEntry("language_source", "FULLTEXT");
     assertThat(jdbc.queryForObject("SELECT raw FROM work_language_evidence WHERE work_id = ? AND kind = 'FULLTEXT'",
         String.class, id)).isNull();
+  }
+
+  @Test
+  void aTranslatedSummaryAtTheTopOfTheBodyDoesNotDecide() throws Exception {
+    // work 98743 (Ecological Applications, CC BY): an English article whose first paragraph is its Japanese summary
+    long id = store("10.1000/yoshi", EN_TITLE, EN_ABSTRACT, "ja", Layer.OPENALEX, null);
+    List<Block> blocks = new ArrayList<>(List.of(new Block("t", BlockType.TITLE, 0, EN_TITLE, List.of(), List.of())));
+    List<String> body = Files.readAllLines(Path.of(getClass().getResource("/lang/body-ja-summary-98743.txt").toURI()));
+    for (int i = 0; i < body.size(); i++) {
+      blocks.add(new Block("p" + i, BlockType.PARAGRAPH, 0, body.get(i), List.of(), List.of()));
+    }
+    languages.detectFromDocument(id, new Document("work:" + id, null, blocks, Map.of()));
+    languages.decide(id);
+    assertThat(decision(id)).containsEntry("language", "en").containsEntry("language_source", "FULLTEXT");
+    // the stored confidence is the share of the body's letters in English
+    assertThat(jdbc.queryForObject("SELECT confidence FROM work_language_evidence WHERE work_id = ? AND kind = "
+        + "'FULLTEXT'", Float.class, id)).isGreaterThan(0.90f).isLessThan(1.0f);
+  }
+
+  @Test
+  void theTitlesFoundNamesAreMasked() {
+    String title = "First record of Macrothele calpeiana (Araneae: Macrothelidae) in Austria";
+    long id = store("10.1000/masked", title, null, "de", Layer.OPENALEX, null);
+    languages.detectFromWork(works.get(id));
+    languages.decide(id);
+    // with its names the title says nothing (margin under 0.10), and OpenAlex's language stands
+    assertThat(decision(id)).containsEntry("language", "de").containsEntry("language_source", "OPENALEX");
+
+    languages.detectFromWork(works.get(id), List.of(new LanguageDetector.Span(16, 36, "Macrothele calpeiana"),
+        new LanguageDetector.Span(38, 45, "Araneae"), new LanguageDetector.Span(47, 60, "Macrothelidae")));
+    languages.decide(id);
+    assertThat(decision(id)).containsEntry("language", "en").containsEntry("language_source", "DETECTED");
+
+    // an original-language title in work_text is read instead, and the work title's names are not applied to it
+    jdbc.update("INSERT INTO work_text (work_id, field, lang, kind, text, source) VALUES (?, 'TITLE', 'de', "
+        + "'ORIGINAL', 'Erstnachweis der Tapezierspinne Macrothele calpeiana in Österreich', 'CROSSREF')", id);
+    languages.detectFromWork(works.get(id), List.of(new LanguageDetector.Span(16, 36, "Macrothele calpeiana")));
+    assertThat(jdbc.queryForObject("SELECT lang FROM work_language_evidence WHERE work_id = ? AND source = 'TITLE'",
+        String.class, id)).isEqualTo("de");
   }
 
   @Test

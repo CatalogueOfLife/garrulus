@@ -3,6 +3,8 @@ package org.catalogueoflife.garrulus.indexer.lang;
 import com.github.pemistahl.lingua.api.Language;
 import com.github.pemistahl.lingua.api.LanguageDetectorBuilder;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -15,9 +17,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * Offline language detection with Lingua over 40 languages. The models are built on first use, once. Low-accuracy
- * mode (the default) uses a fraction of the memory of high-accuracy mode and is adequate for titles of three or more
- * words; {@code garrulus.language.high-accuracy} switches it. Names are not removed from the text: they are a small
- * share of a title or abstract.
+ * mode (the default) uses a fraction of the memory of high-accuracy mode; {@code garrulus.language.high-accuracy}
+ * switches it (it did not separate taxonomic titles better, measured 2026-12-01). The scientific names found in a
+ * title are masked before it is read ({@link #detectTitle(String, List)}): in a taxonomic title they are a large share
+ * and make Lingua guess Spanish, Romanian or Italian for an English title. A body is read paragraph by paragraph
+ * ({@link #detectBody}), so a translated summary at its top does not decide the language of the article.
  */
 @Component
 public class LanguageDetector {
@@ -28,6 +32,15 @@ public class LanguageDetector {
    * measure that says how clear the call is.
    */
   public record Detection(@Nullable String lang, float confidence, float margin) {}
+
+  /**
+   * A found name in a title: code point offsets, end exclusive (as {@code Mention} and the stored mentions carry them),
+   * and its verbatim text, which must equal the title's text there for the span to be masked.
+   */
+  public record Span(int start, int end, String verbatim) {}
+
+  /** Letters of a body {@link #detectBody} reads at most. */
+  static final int BODY_LETTERS = 20_000;
 
   private static final Language[] LANGUAGES = {
       Language.ENGLISH, Language.CHINESE, Language.JAPANESE, Language.KOREAN, Language.RUSSIAN, Language.UKRAINIAN,
@@ -127,8 +140,63 @@ public class LanguageDetector {
 
   /** The language of a title when it is long enough and the call is clear, else null. */
   public @Nullable Detection detectTitle(@Nullable String title) {
-    String t = clean(title);
+    return detectTitle(title, List.of());
+  }
+
+  /** As {@link #detectTitle(String)}, with the found names of the title masked first ({@link #mask}). */
+  public @Nullable Detection detectTitle(@Nullable String title, List<Span> names) {
+    String t = clean(title == null ? null : mask(title, names));
     return titleQualifies(t) ? decided(t) : null;
+  }
+
+  /**
+   * The title with the code points of each name span replaced by spaces. A span is masked only when the title's text
+   * at its offsets is its verbatim (a title cleaned or changed since it was named keeps its words); each span is
+   * checked against the title as given, so overlapping spans are fine.
+   */
+  static String mask(String title, List<Span> names) {
+    if (names.isEmpty()) return title;
+    int[] cps = title.codePoints().toArray();
+    int[] out = cps.clone();
+    boolean masked = false;
+    for (Span s : names) {
+      if (s.start() < 0 || s.end() > cps.length || s.start() >= s.end()) continue;
+      if (!new String(cps, s.start(), s.end() - s.start()).equals(s.verbatim())) continue;
+      for (int i = s.start(); i < s.end(); i++) out[i] = ' ';
+      masked = true;
+    }
+    return masked ? new String(out, 0, out.length) : title;
+  }
+
+  /**
+   * The language of a body from its paragraphs, in order, up to {@link #BODY_LETTERS} letters: each paragraph with at
+   * least {@code min-text-letters} letters and a clear detection counts its letters for its language (others count for
+   * nothing). The language with most letters wins; {@code confidence} is its share of the counted letters,
+   * {@code margin} its share minus the second's. Null when no paragraph counted. A translated summary at the top of an
+   * English article (Wiley's Japanese 要旨) is then a small share, where one detection over the concatenated text
+   * called the article Japanese.
+   */
+  public @Nullable Detection detectBody(List<String> paragraphs) {
+    Map<String, Integer> byLang = new HashMap<>();
+    int read = 0;
+    int counted = 0;
+    for (String p : paragraphs) {
+      if (read >= BODY_LETTERS) break;
+      String t = clean(p);
+      int n = letters(t);
+      read += n;
+      if (n < props.minTextLetters()) continue;
+      Detection d = decided(t);
+      if (d == null) continue;
+      byLang.merge(d.lang(), n, Integer::sum);
+      counted += n;
+    }
+    if (counted == 0) return null;
+    List<Map.Entry<String, Integer>> ranked = new ArrayList<>(byLang.entrySet());
+    ranked.sort(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()));
+    float share = ranked.get(0).getValue() / (float) counted;
+    float second = ranked.size() > 1 ? ranked.get(1).getValue() / (float) counted : 0f;
+    return new Detection(ranked.get(0).getKey(), share, share - second);
   }
 
   /** The language of an abstract after its parallel texts were removed ({@link #detectText}), null when unclear. */
