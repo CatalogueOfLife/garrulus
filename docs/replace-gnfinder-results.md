@@ -308,3 +308,48 @@ evidence (base-final) is .007 above today.
 Every number in this section has been looked at on test several times. Further tuning against these test splits would
 start to fit them. The next real gains need new data: more curated-style gold (abstracts, several languages), or a
 character model judged on new data.
+
+## After the second review (2026-12-02)
+
+A fresh review of Phases 2 to 4 found three problems in how the evidence was defined or trained:
+
+1. **`newActFollows` was too loose.** Any text could stand between a word and a new-name act marker, and an author after
+   an epithet counted ("Aus bus Huang, sp. nov."). Now the gap must look like an authorship: at most eight words, each
+   capitalised, a year or a name particle.
+2. **The lexicon held common genera.** Rana, Rosa, Canis, Felis, Viola, Lima, Mus and Iris were listed as surnames or
+   places, which blocked a lone genus. `lexicon-v2` leaves out every uninomial of an accepted COL usage.
+   - Generic names seen only in species rows stay in, as do synonym genera. COL has "Germany basifasciata",
+     "Yunnan orbivirus" and "Linnaeus Pickering, 1861", and those words are nearly always the place or the person.
+3. **The training folds split the variants of one article.** Mode A, mode B and the abstract of one article could fall in
+   different folds. The fold key is now the article.
+
+With honest folds the held-out F1 curve turned out flat: every threshold from 0.20 to 0.60 lies within 0.002. Its
+maximum (0.25) is noise, and it cost precision. The threshold is now the one nearest 0.5 within one bootstrap standard
+error of the best (the error is about 0.011, so 0.50 in both runs). This rule was made after seeing the test numbers of
+the 0.25 runs; it can only move the threshold towards 0.5.
+
+Both configurations were retrained once, the same way as before (dev splits only):
+
+| Variant | Test curated | Test Pensoft A | Test Pensoft B | Test mean |
+|---|---:|---:|---:|---:|
+| base (today) | .883 | .951 | .793 | .8754 |
+| evidence-p12 (no gnfinder) | .882 | .950 | .794 | .8752 |
+| base-final2 (gnfinder + new evidence) | .893 | .957 | .796 | .8818 |
+
+- **evidence-p12 against today:** no target differs significantly, and the mean is .0002 lower. The replacement gate
+  (a higher mean) is missed by a hair: parity, not a gain.
+- **base-final2 against today:** +.006 on the mean. Significantly better on dev for Pensoft A and B; on test the
+  intervals touch 0.
+- **base-final2 against evidence-p12:** gnfinder still adds about half a point on Pensoft. That is significant on
+  Pensoft test A (+.007) and on dev for A and B.
+
+### The decision this leaves
+
+- **Remove gnfinder (Phase 5 with evidence-p12):**
+  - Gains: one service, one Go install and the outage handling fewer, and no external dependency.
+  - Accuracy: unchanged against today.
+- **Keep gnfinder and adopt the new evidence (base-final2):**
+  - Gains: about .006 F1, so more names found at the same precision.
+  - Costs: the service stays.
+- **Either way:** the grammar, the evidence features and lexicon-v2 can go into production. With gnfinder kept they only
+  add.

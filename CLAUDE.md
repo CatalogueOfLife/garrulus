@@ -712,7 +712,11 @@ on any command lists its options.
 - **Trained judge (M7, `docs/m7-judging.md`):** `train-judge --corpus eval/corpus/curated --corpus eval/corpus/pensoft
   --mode-b --test` fits every judge weight and the bias by logistic regression on the dev candidates (mode B from the PDF
   cache, GROBID running) and prints the overrides for `pipeline-defaults.json`; a feature no training candidate has
-  keeps its weight. `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
+  keeps its weight. The threshold comes from held-out predictions (5 folds by article, so mode A, mode B and the `#abs`
+  variant of one article share a fold): of the thresholds within one bootstrap standard error of the best held-out F1,
+  the one nearest 0.5 (the curve is flat around its top). Also `--split dev,train` (with `eval/work/pensoft-train`, see
+  `eval/corpus/pensoft-train-manifest.tsv`), `--abstracts` (abstract-only targets) and `--balance` (every target weighs
+  the same). `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
   (`--ollama`, default `http://localhost:11434`) deciding the trained judge's gray zone (`--low 0.2 --high 0.8`);
   answers are cached in `eval/work/llm/`. `run --finder pipeline` merges the JSON file `FINDER_CONFIG` into the defaults,
   to compare judges on the same documents. A curated abstract whose OpenAlex text changed since its annotation is left
