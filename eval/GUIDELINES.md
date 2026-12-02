@@ -60,7 +60,7 @@ table cells, references.
 | "(Coleoptera: Carabidae)" | `Coleoptera` and `Carabidae` as two names, brackets, colon and comma outside |
 | *Ophelia* spp. | `Ophelia` |
 | Escherichia coli K-12 | `Escherichia coli` (strain left out) |
-| ‘Candidatus Liberibacter asiaticus’, ‘Ca. L. africanus’ | `Candidatus Liberibacter asiaticus`, `Ca. L. africanus` ("Candidatus" or "Ca." is the status of a provisional bacterial name: it belongs to the span, the quotes stay outside) |
+| ‘Candidatus Liberibacter asiaticus’, ‘Ca. L. africanus’ | `Liberibacter asiaticus`, `L. africanus` ("Candidatus" or "Ca." is the status of a provisional bacterial name, not part of it: it stays outside the span, like the quotes) |
 | the subgenus Culiciomyia, section Strigiles | `Culiciomyia`, `Strigiles` (a rank word before the name stays outside, as in "the genus Culex"; between genus and epithet it belongs to the name, see "var." above) |
 | Magnaporthe oryzae Triticum pathotype | `Magnaporthe oryzae` (a pathotype or race label stays out and is not tagged on its own, even when it is a genus name) |
 

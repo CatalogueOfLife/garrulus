@@ -39,5 +39,6 @@ Steps:
    (with `FINDER_DICTIONARY` set for context ranks) and commit the gold.
 
 Two conventions the reviewers could not settle were decided on 2026-12-02 and are applied in the drafts (GUIDELINES §2):
-"Candidatus" or "Ca." belongs to the span ("Candidatus Liberibacter asiaticus"; it is the name's status), and a
-pathotype label that is a genus ("M. oryzae Triticum") is neither part of the span nor tagged on its own.
+"Candidatus" or "Ca." stays out of the span (‘Candidatus Liberibacter asiaticus’ is tagged `Liberibacter asiaticus`; it is
+the name's status, not part of it), and a pathotype label that is a genus ("M. oryzae Triticum") is neither part of the
+span nor tagged on its own.
