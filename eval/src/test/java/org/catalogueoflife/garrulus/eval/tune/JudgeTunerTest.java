@@ -102,6 +102,28 @@ class JudgeTunerTest {
   }
 
   @Test
+  void theVariantsOfOneArticleShareTheirFold() throws Exception {
+    PipelineNameFinder f = finder();
+    GoldDocument g = gold();
+    PipelineNameFinder.Prepared p = f.prepare(g.document(), FinderOptions.defaults());
+    GoldDocument abs = new GoldDocument("d1#abs", g.corpus(), g.split(), g.license(), g.textRetained(), g.textSha256(),
+        g.document(), g.names(), g.acts(), g.contexts(), g.mainSubjectNames());
+    var opts = ScoreOptions.pensoft(MatchMode.STRICT);
+    Set<String> keys = new HashSet<>();
+    int n = 0;
+    for (var t : List.of(new JudgeTuner.Target("pensoft", List.of(g), Map.of("d1", p), opts),
+        new JudgeTuner.Target("pensoft-B", List.of(g), Map.of("d1", p), opts),
+        new JudgeTuner.Target("pensoft-abs", List.of(abs), Map.of("d1#abs", p), opts))) {
+      for (var e : JudgeTrainer.examples(t)) {
+        keys.add(e.docId());
+        n++;
+      }
+    }
+    assertThat(n).isPositive();
+    assertThat(keys).as("mode A, mode B and the abstract of one article fall in one fold").containsExactly("d1");
+  }
+
+  @Test
   void searchPutsTheBestFirstAndBreaksTiesTowardsTheBase() throws Exception {
     PipelineNameFinder f = finder();
     GoldDocument g = gold();

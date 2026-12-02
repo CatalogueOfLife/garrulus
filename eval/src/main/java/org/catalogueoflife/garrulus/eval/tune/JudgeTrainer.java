@@ -47,7 +47,7 @@ public final class JudgeTrainer {
   static final int FOLDS = 5;
   private static final int MAX_STEPS = 50;
 
-  /** One judged candidate: its document (for folds), features in {@link ThresholdJudge#FEATURES} order, and label. */
+  /** One judged candidate: its article ({@link #foldKey}, for folds), features in {@link ThresholdJudge#FEATURES} order, and label. */
   public record Example(String docId, double[] x, boolean y, double weight) {
     /** An example of weight 1. */
     public Example(String docId, double[] x, boolean y) {
@@ -162,7 +162,7 @@ public final class JudgeTrainer {
       List<JudgeTuner.Target> held = new ArrayList<>();
       for (JudgeTuner.Target t : targets) {
         List<GoldDocument> gold = t.gold().stream()
-            .filter(g -> foldOf(fold, t.label() + "/" + g.docId()) == ff).toList();
+            .filter(g -> foldOf(fold, foldKey(g.docId())) == ff).toList();
         Map<String, PipelineNameFinder.Prepared> prepared = new java.util.LinkedHashMap<>();
         for (GoldDocument g : gold) {
           if (t.prepared().containsKey(g.docId())) prepared.put(g.docId(), t.prepared().get(g.docId()));
@@ -177,6 +177,14 @@ public final class JudgeTrainer {
       }
     }
     return chooseThreshold(THRESHOLDS, sums, targets.stream().mapToInt(t -> t.gold().size()).toArray());
+  }
+
+  /**
+   * The fold key of a training document: the article, whatever the target. Mode A, mode B and the abstract-only variant
+   * ({@code #abs}) of one article share their fold, so that no held-out document has a variant in the training folds.
+   */
+  static String foldKey(String docId) {
+    return docId.endsWith("#abs") ? docId.substring(0, docId.length() - 4) : docId;
   }
 
   /** The fold of a document; one without judged candidates gets one by its key, so that every document is counted once. */
@@ -249,7 +257,7 @@ public final class JudgeTrainer {
         if (b != null && t.opts().excludedBlocks().contains(b.type())) continue;
         boolean y = docLevel ? names.contains(JudgeTuner.norm(c.name()))
             : spans.contains(c.blockId() + ":" + c.start() + ":" + c.end());
-        out.add(new Example(t.label() + "/" + g.docId(), vector(c), y));
+        out.add(new Example(foldKey(g.docId()), vector(c), y));
       }
     }
     return out;
