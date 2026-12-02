@@ -689,7 +689,8 @@ on any command lists its options.
   - `build-lexicon --xr <XR zip> --geonames <dir> --out <file>` builds the finder's lexicon resource of author surnames
     (authorship columns of the XR, seen twice) and one-word places (GeoNames cities1000, admin1/admin2 codes,
     countryInfo; download them from https://download.geonames.org/export/dump/). The config key `lexicon` names the
-    resource (`lexicon-v1`); a rebuilt resource gets a new name, which changes the configHash.
+    resource (`lexicon-v2`); a rebuilt resource gets a new name, which changes the configHash. A word that is the uninomial
+    of an accepted COL usage (genus or higher) is in neither list (else a genus such as Rana or Rosa would be blocked).
   - `gap --corpus <dir> --split dev|test [--finder <name>]` counts the gold names whose first word (all caps read as
     "Carabidae") the COL dictionary knows as neither genus nor uninomial, abbreviations apart, and with `--finder` how
     many of those that finder finds with the exact span (mode A).

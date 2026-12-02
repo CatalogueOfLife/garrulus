@@ -15,7 +15,7 @@ lower case, and keep the first 20,000 of them.
 These five files are data files under CC-BY-SA 4.0 and stay separable from the code; share-alike applies to them
 and to adaptations of them, not to the code that reads them.
 
-lexicon-v1.bin
+lexicon-v2.bin
 
 A list of hashed words (no text), built by `eval build-lexicon` on 2026-12-02 from two sources:
 
@@ -26,4 +26,6 @@ A list of hashed words (no text), built by `eval build-lexicon` on 2026-12-02 fr
   admin2Codes.txt and countryInfo.txt, retrieved 2026-12-02 from https://download.geonames.org/export/dump/.
   GeoNames, https://www.geonames.org, licence CC BY 4.0.
 
-Changes: only single words are kept, as 64-bit FNV-1a hashes; nothing else of either source is included.
+Changes: only single words are kept, as 64-bit FNV-1a hashes; nothing else of either source is included. Words that
+are the uninomial of an accepted or provisionally accepted usage of that release (a genus or higher taxon) are left out
+of both lists.

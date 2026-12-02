@@ -757,15 +757,18 @@ public class EvalCli implements Runnable {
   public static class BuildLexicon implements Callable<Integer> {
     @Option(names = "--xr", required = true, description = "XR zip, a local path") Path xr;
     @Option(names = "--geonames", required = true, description = "directory with cities1000.txt, admin1CodesASCII.txt, admin2Codes.txt, countryInfo.txt") Path geonames;
-    @Option(names = "--out", required = true, description = "the lexicon file to write, e.g. finder-core/.../dict/lexicon-v1.bin") Path out;
+    @Option(names = "--out", required = true, description = "the lexicon file to write, e.g. finder-core/.../dict/lexicon-v2.bin") Path out;
 
     @Override
     public Integer call() throws Exception {
-      java.util.Set<String> surnames;
+      org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.Words words;
       try (InputStream in = Files.newInputStream(xr)) {
-        surnames = org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.surnamesFromXrZip(in);
+        words = org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.fromXrZip(in);
       }
-      java.util.Set<String> places = org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.placesFromGeoNames(geonames);
+      // a COL name is never a surname or place of the lexicon, else a genus such as Rana or Rosa would be blocked
+      java.util.Set<String> surnames = words.surnames();
+      java.util.Set<String> places = org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.withoutNames(
+          org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.placesFromGeoNames(geonames), words.names());
       try (var os = new java.io.BufferedOutputStream(Files.newOutputStream(out))) {
         org.catalogueoflife.garrulus.finder.dict.LexiconBuilder.write(surnames, places, os);
       }

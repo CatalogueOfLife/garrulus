@@ -42,5 +42,5 @@
   ],
   "llmJudgeEnabled": false,
   "epoch": 1,
-  "lexicon": "lexicon-v1"
+  "lexicon": "lexicon-v2"
 }
