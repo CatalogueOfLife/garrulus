@@ -137,6 +137,12 @@ class JatsConverterTest {
     assertThat(c.document().blocks().get(0).text()).isEqualTo("a b&c");
   }
 
+  /** JDK 25's jaxp.properties stops a document after 100,000 characters from entity references, the predefined ones too. */
+  @Test void moreThanAHundredThousandEscapedCharactersAreRead() {
+    Conversion c = convertXml("<article><body><p>" + "a &lt; b &amp; ".repeat(60_000) + "</p></body></article>");
+    assertThat(c.document().blocks().get(0).text()).startsWith("a < b & a < b &").hasSize(60_000 * 8 - 1);
+  }
+
   @Test void doesNotResolveExternalDtd() {
     String xml = "<?xml version=\"1.0\"?><!DOCTYPE article SYSTEM \"http://unresolvable.invalid/x.dtd\">"
       + "<article><body><p>Hello <italic>world</italic></p></body></article>";

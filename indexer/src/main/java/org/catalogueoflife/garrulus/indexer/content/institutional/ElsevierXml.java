@@ -22,6 +22,7 @@ import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.api.Style;
 import org.catalogueoflife.garrulus.finder.api.StyleSpan;
 import org.catalogueoflife.garrulus.finder.doc.TextNormalizer;
+import org.catalogueoflife.garrulus.finder.doc.XmlLimits;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -77,7 +78,7 @@ public final class ElsevierXml {
     } catch (IllegalArgumentException ignored) {
       // not supported by this implementation
     }
-    return f;
+    return XmlLimits.lift(f);
   }
 
   private static final class Run {

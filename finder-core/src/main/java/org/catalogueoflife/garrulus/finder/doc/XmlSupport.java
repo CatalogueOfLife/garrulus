@@ -28,7 +28,7 @@ final class XmlSupport {
     } catch (IllegalArgumentException ignored) {
       // not supported by this implementation
     }
-    return f;
+    return XmlLimits.lift(f);
   }
 
   /** Opens a reader on a fresh factory (XMLInputFactory is not guaranteed to be thread safe and converters run concurrently). */
