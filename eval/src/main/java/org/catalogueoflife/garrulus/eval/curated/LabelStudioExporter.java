@@ -33,6 +33,20 @@ public final class LabelStudioExporter {
     write(picks, pretags, Map.of(), tasksJson);
   }
 
+  private static void region(ArrayNode result, String id, int start, int end, String text, String label, double score) {
+    ObjectNode r = result.addObject();
+    r.put("id", id);
+    r.put("from_name", "label");
+    r.put("to_name", "text");
+    r.put("type", "labels");
+    ObjectNode v = r.putObject("value");
+    v.put("start", start);
+    v.put("end", end);
+    v.put("text", text);
+    v.putArray("labels").add(label);
+    r.put("score", score);
+  }
+
   /** The act_type choice of the Label Studio config for an act type. */
   static String actChoice(ActType t) {
     return switch (t) {
@@ -54,9 +68,20 @@ public final class LabelStudioExporter {
 
   public static void write(List<CuratedSelector.Pick> picks, Map<String, List<PreTagger.PreTag>> pretags,
                            Map<String, List<PreTagger.ActTag>> acts, Path tasksJson) {
+    write(picks, pretags, acts, Map.of(), tasksJson);
+  }
+
+  /**
+   * As {@link #write(List, Map, Map, Path)}, with the {@link PreTagger.Extras} of each document: an Authorship region per
+   * authorship, a Context region with its {@code ranks} text per context, and {@code main_subject=yes} on every Name region
+   * whose name is a main subject.
+   */
+  public static void write(List<CuratedSelector.Pick> picks, Map<String, List<PreTagger.PreTag>> pretags,
+                           Map<String, List<PreTagger.ActTag>> acts, Map<String, PreTagger.Extras> extras, Path tasksJson) {
     ArrayNode tasks = MAPPER.createArrayNode();
     for (CuratedSelector.Pick p : picks) {
       FlatText flat = FlatText.of(p.document());
+      PreTagger.Extras ex = extras.getOrDefault(p.docId(), PreTagger.Extras.NONE);
       ObjectNode task = tasks.addObject();
       ObjectNode data = task.putObject("data");
       data.put("text", flat.text());
@@ -88,6 +113,41 @@ public final class LabelStudioExporter {
         v.put("text", CodePoints.slice(flat.text(), start, end));
         v.putArray("labels").add("Name");
         r.put("score", tag.score());
+        if (ex.mainSubjects().contains(org.catalogueoflife.garrulus.eval.score.Scorer.norm(m.name() == null ? m.verbatim() : m.name()))) {
+          ObjectNode c = result.addObject();
+          c.put("id", "r" + n);
+          c.put("from_name", "main_subject");
+          c.put("to_name", "text");
+          c.put("type", "choices");
+          ObjectNode cv = c.putObject("value");
+          cv.put("start", start);
+          cv.put("end", end);
+          cv.put("text", CodePoints.slice(flat.text(), start, end));
+          cv.putArray("choices").add("yes");
+        }
+      }
+      int u = 0;
+      for (PreTagger.Span a : ex.authorships()) {
+        int start = flat.toFlat(a.blockId(), a.start());
+        int end = flat.toFlat(a.blockId(), a.end());
+        region(result, "u" + (++u), start, end, CodePoints.slice(flat.text(), start, end), "Authorship", 1.0);
+      }
+      int q = 0;
+      for (PreTagger.ContextTag t : ex.contexts()) {
+        int start = flat.toFlat(t.blockId(), t.start());
+        int end = flat.toFlat(t.blockId(), t.end());
+        String id = "c" + (++q);
+        String text = CodePoints.slice(flat.text(), start, end);
+        region(result, id, start, end, text, "Context", 1.0);
+        ObjectNode ta = result.addObject();
+        ta.put("id", id);
+        ta.put("from_name", "ranks");
+        ta.put("to_name", "text");
+        ta.put("type", "textarea");
+        ObjectNode tv = ta.putObject("value");
+        tv.put("start", start);
+        tv.put("end", end);
+        tv.putArray("text").add(t.ranks());
       }
       int k = 0;
       for (PreTagger.ActTag a : acts.getOrDefault(p.docId(), List.of())) {

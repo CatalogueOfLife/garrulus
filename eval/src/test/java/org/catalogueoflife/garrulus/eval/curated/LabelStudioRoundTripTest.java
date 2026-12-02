@@ -150,6 +150,48 @@ class LabelStudioRoundTripTest {
   }
 
   @Test
+  void authorshipsContextsAndMainSubjectsArePreFilledAndImportAsAccepted() throws Exception {
+    String t = "Ophelia yangi Smith, 2020 (Annelida: Opheliidae) from China, with Cus dus";
+    Document doc = new Document("garrulus:5", "en", List.of(new Block("b1", BlockType.TITLE, 0, t, List.of(), List.of())), Map.of());
+    Mention ophelia = new Mention("m1", "b1", 0, 13, "Ophelia yangi", "Ophelia yangi", NameKind.BINOMIAL, null, "Smith, 2020", null,
+        0.9, new Evidence(Set.of(Generator.DICTIONARY), null, null), null, "c1", Map.of());
+    Mention annelida = m2("m2", t, "Annelida");
+    Mention opheliidae = m2("m3", t, "Opheliidae");
+    Mention cus = m2("m4", t, "Cus dus");
+    var ctx = new org.catalogueoflife.garrulus.finder.api.ClassificationContext("c1", "Annelida: Opheliidae",
+        List.of(new RankedName(Rank.PHYLUM, "Annelida"), new RankedName(Rank.FAMILY, "Opheliidae")),
+        org.catalogueoflife.garrulus.finder.api.ContextScope.values()[0], "b1", null);
+    FinderResult r = new FinderResult(new FinderInfo("t", "1", "h", null), List.of(ophelia, annelida, opheliidae, cus), List.of(),
+        List.of(ctx), List.of(), Map.of());
+    NameFinder f = new NameFinder() {
+      @Override public FinderInfo info() { return r.info(); }
+      @Override public FinderResult find(Document d, FinderOptions o) { return r; }
+    };
+    PreTagger.PreTags tags = PreTagger.pretagAll(doc, List.of(f));
+    PreTagger.Extras extras = PreTagger.extras(doc, r, Set.of("Ophelia yangi"));
+    assertThat(extras.authorships()).containsExactly(new PreTagger.Span("b1", 14, 25));
+    CuratedSelector.Pick p = new CuratedSelector.Pick("garrulus:5", "LIVE_EN", "dev", "en", "CC-BY", true, "10.1/y",
+        "https://garrulus.app/api/works/5", GoldDocument.textHash(doc), doc);
+    Path tasks = dir.resolve("tasks.json");
+    LabelStudioExporter.write(List.of(p), Map.of(p.docId(), tags.names()), Map.of(p.docId(), tags.acts()),
+        Map.of(p.docId(), extras), tasks);
+
+    List<GoldDocument> gold = LabelStudioImporter.read(accepted(tasks), LabelStudioImporter.Options.STRICT);
+    GoldDocument g = gold.get(0);
+    assertThat(g.names()).extracting(n -> n.text() + "|" + n.authorship())
+        .containsExactly("Ophelia yangi|Smith, 2020", "Annelida|null", "Opheliidae|null", "Cus dus|null");
+    assertThat(g.contexts()).containsExactly(new org.catalogueoflife.garrulus.eval.corpus.GoldContext("b1",
+        List.of(new RankedName(Rank.PHYLUM, "Annelida"), new RankedName(Rank.FAMILY, "Opheliidae"))));
+    assertThat(g.mainSubjectNames()).containsExactly("Ophelia yangi");
+  }
+
+  private static Mention m2(String id, String text, String word) {
+    int s = text.indexOf(word);
+    return new Mention(id, "b1", s, s + word.length(), word, word, NameKind.UNINOMIAL, null, null, null, 0.9,
+        new Evidence(Set.of(Generator.DICTIONARY), null, null), null, null, Map.of());
+  }
+
+  @Test
   void importMapsActRelationAndMainSubject() throws Exception {
     // b1 = "Ophelia yangi sp. nov. from China": name 0-13, act 14-22; b2 starts at flat 35
     String result = String.join(",",

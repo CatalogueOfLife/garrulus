@@ -69,7 +69,7 @@ import java.util.stream.Collectors;
 
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
-    EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
+    EvalCli.LiveSelect.class, EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
     EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.BuildLexicon.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
@@ -209,7 +209,9 @@ public class EvalCli implements Runnable {
   static List<GoldDocument> readSplit(Path corpus, @Nullable String split) throws IOException {
     HttpClient http = PensoftFetcher.defaultClient();
     List<GoldDocument> docs = CorpusStore.read(corpus.resolve("gold.jsonl.gz"),
-        new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
+        new org.catalogueoflife.garrulus.eval.corpus.RoutingRefetcher(
+            new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
+            new org.catalogueoflife.garrulus.eval.corpus.LiveAbstractRefetcher(org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.defaults(http))),
         m -> System.err.println("WARN " + m)).stream()
         .filter(d -> split == null || splits(split).contains(d.split())).toList();
     if (docs.isEmpty()) throw new IllegalArgumentException("No documents" + (split == null ? "" : " in split " + split) + " in " + corpus);
@@ -855,6 +857,127 @@ public class EvalCli implements Runnable {
         w.write(FinderJson.mapper().writeValueAsString(p));
         w.write('\n');
       }
+    }
+  }
+
+  @Command(name = "live-select", mixinStandardHelpOptions = true,
+      description = "Selects curated documents from a running Garrulus (title and abstract as production reads them), one per journal, "
+          + "pre-tags them and writes the manifest, the picks and the Label Studio tasks. Test documents are a random sample; dev "
+          + "documents are the most uncertain of a larger random pool (two judges: gray zone and disagreement).")
+  public static class LiveSelect implements Callable<Integer> {
+    @Option(names = "--api", defaultValue = org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_API, description = "Garrulus, default ${DEFAULT-VALUE}") String api;
+    @Option(names = "--languages", defaultValue = "en:50:50,zh:8:8,es:8:8,fr:8:8,de:8:8,pt:8:8,ru:8:8",
+        description = "language:test:dev, comma-separated, default ${DEFAULT-VALUE}") String languages;
+    @Option(names = "--pool", defaultValue = "3", description = "dev documents are chosen among this many times as many random works, default ${DEFAULT-VALUE}") int pool;
+    @Option(names = "--seed", defaultValue = "42", description = "seed, default ${DEFAULT-VALUE}") long seed;
+    @Option(names = "--judges", split = ",", defaultValue = "eval/configs/base-final2.json,eval/configs/evidence-p12.json",
+        description = "pipeline overrides of the judges that pre-tag and measure uncertainty; the first also gives authorships and contexts, default ${DEFAULT-VALUE}") List<Path> judges;
+    @Option(names = "--exclude", split = ",", defaultValue = "eval/corpus/curated/manifest.tsv,eval/corpus/pensoft/manifest.tsv,eval/corpus/pensoft-train-manifest.tsv",
+        description = "manifests whose DOIs are never selected, default ${DEFAULT-VALUE}") List<Path> exclude;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+    @Option(names = "--out", defaultValue = "eval/corpus/live", description = "corpus directory for manifest.tsv, default ${DEFAULT-VALUE}") Path out;
+    @Option(names = "--picks", defaultValue = "eval/work/live-picks.jsonl.gz", description = "default ${DEFAULT-VALUE}") Path picks;
+    @Option(names = "--tasks", defaultValue = "eval/work/live-tasks.json", description = "Label Studio tasks, default ${DEFAULT-VALUE}") Path tasks;
+    @Option(names = "--cache", defaultValue = "eval/work/live-cache", description = "API and Crossref answers, default ${DEFAULT-VALUE}") Path cache;
+    @Option(names = "--min-score", defaultValue = "0.1", description = "name pre-tags scoring below this are left out, default ${DEFAULT-VALUE}") double minScore;
+
+    @Override
+    public Integer call() throws Exception {
+      HttpClient http = PensoftFetcher.defaultClient();
+      var client = new org.catalogueoflife.garrulus.eval.corpus.GarrulusClient(http, api,
+          org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_CROSSREF, cache, 100);
+      java.util.Set<String> dois = new java.util.HashSet<>();
+      for (Path m : exclude) {
+        if (!Files.exists(m)) continue;
+        if (Files.readString(m).startsWith("docId\tstratum")) CuratedManifest.read(m).rows().forEach(r -> dois.add(r.doi()));
+        else CorpusManifest.read(m).rows().forEach(r -> dois.add(r.doi()));
+      }
+      org.catalogueoflife.garrulus.eval.curated.LiveSelector selector = new org.catalogueoflife.garrulus.eval.curated.LiveSelector(client, api, dois);
+      List<CuratedSelector.Pick> testPicks = new ArrayList<>();
+      Map<String, List<CuratedSelector.Pick>> pools = new LinkedHashMap<>();
+      Map<String, Integer> devWanted = new LinkedHashMap<>();
+      for (String spec : languages.split(",")) {
+        String[] c = spec.strip().split(":");
+        if (c.length != 3) throw new IllegalArgumentException("--languages needs language:test:dev, got " + spec);
+        int nTest = Integer.parseInt(c[1]);
+        int nDev = Integer.parseInt(c[2]);
+        List<CuratedSelector.Pick> sample = selector.sample(c[0], nTest + pool * nDev, seed);
+        System.err.println(c[0] + ": " + sample.size() + " works sampled");
+        int t = Math.min(nTest, sample.size());
+        for (CuratedSelector.Pick p : sample.subList(0, t)) testPicks.add(withSplit(p, "test"));
+        pools.put(c[0], sample.subList(t, sample.size()));
+        devWanted.put(c[0], nDev);
+      }
+      var dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      var gn = PipelineFactory.gnfinder(System.getenv("GNFINDER_URL"));
+      List<NameFinder> pipelines = new ArrayList<>();
+      for (Path j : judges) pipelines.add(PipelineFactory.create(dict, gn, PipelineFactory.config(Files.readString(j))));
+      List<NameFinder> pretaggers = new ArrayList<>(List.of(new ItalicsFinder(), FinderFactory.create("gnfinder")));
+      pretaggers.addAll(pipelines);
+      var withRejected = new org.catalogueoflife.garrulus.finder.api.FinderOptions(true, null);
+
+      Map<String, Integer> uncertainty = new LinkedHashMap<>();
+      Map<String, org.catalogueoflife.garrulus.finder.api.FinderResult> first = new LinkedHashMap<>();
+      List<CuratedSelector.Pick> all = new ArrayList<>(testPicks);
+      pools.values().forEach(all::addAll);
+      int done = 0;
+      for (CuratedSelector.Pick p : all) {
+        List<org.catalogueoflife.garrulus.finder.api.FinderResult> rs = new ArrayList<>();
+        for (NameFinder f : pipelines) rs.add(f.find(p.document(), withRejected));
+        uncertainty.put(p.docId(), org.catalogueoflife.garrulus.eval.curated.LiveSelector.uncertainty(rs, 0.15, 0.85));
+        first.put(p.docId(), rs.get(0));
+        if (++done % 50 == 0) System.err.println(done + "/" + all.size() + " judged");
+      }
+      List<CuratedSelector.Pick> selected = new ArrayList<>(testPicks);
+      for (var e : pools.entrySet()) {
+        for (CuratedSelector.Pick p : org.catalogueoflife.garrulus.eval.curated.LiveSelector.mostUncertain(e.getValue(), uncertainty,
+            devWanted.get(e.getKey()))) {
+          selected.add(withSplit(p, "dev"));
+        }
+      }
+      selected.sort(java.util.Comparator.comparing(CuratedSelector.Pick::split).thenComparing(CuratedSelector.Pick::language)
+          .thenComparing(CuratedSelector.Pick::docId));
+
+      Map<String, List<PreTagger.PreTag>> pretags = new LinkedHashMap<>();
+      Map<String, List<PreTagger.ActTag>> acts = new LinkedHashMap<>();
+      Map<String, PreTagger.Extras> extras = new LinkedHashMap<>();
+      int regions = 0;
+      for (CuratedSelector.Pick p : selected) {
+        PreTagger.PreTags tags = PreTagger.pretagAll(p.document(), pretaggers);
+        List<PreTagger.PreTag> names = tags.names().stream().filter(x -> x.score() >= minScore).toList();
+        pretags.put(p.docId(), names);
+        acts.put(p.docId(), tags.acts());
+        var work = client.work(org.catalogueoflife.garrulus.eval.corpus.LiveDocuments.workId(p.docId()));
+        extras.put(p.docId(), PreTagger.extras(p.document(), first.get(p.docId()),
+            org.catalogueoflife.garrulus.eval.curated.LiveSelector.mainSubjects(work)));
+        regions += names.size();
+      }
+      Files.createDirectories(out);
+      CuratedManifest.of(selected).write(out.resolve("manifest.tsv"));
+      writePicks(picks, selected);
+      LabelStudioExporter.write(selected, pretags, acts, extras, tasks);
+
+      Map<String, Long> counts = new java.util.TreeMap<>();
+      for (CuratedSelector.Pick p : selected) {
+        counts.merge(p.split() + " " + p.language(), 1L, Long::sum);
+        counts.merge("licence " + p.license() + (p.textRetained() ? " (text stored)" : " (text re-fetched)"), 1L, Long::sum);
+        counts.merge("styled (JATS) abstract " + p.document().blocks().stream().anyMatch(b -> !b.styles().isEmpty()), 1L, Long::sum);
+      }
+      counts.forEach((k, v) -> System.out.println("  " + k + ": " + v));
+      System.out.printf(Locale.ROOT, "%d documents (%d test, %d dev), %d name pre-tags, %d authorships, %d contexts, %d with main subjects%n",
+          selected.size(), testPicks.size(), selected.size() - testPicks.size(), regions,
+          extras.values().stream().mapToInt(x -> x.authorships().size()).sum(), extras.values().stream().mapToInt(x -> x.contexts().size()).sum(),
+          extras.values().stream().filter(x -> !x.mainSubjects().isEmpty()).count());
+      System.out.printf(Locale.ROOT, "uncertainty: test mean %.1f, dev mean %.1f%n",
+          selected.stream().filter(p -> p.split().equals("test")).mapToInt(p -> uncertainty.get(p.docId())).average().orElse(0),
+          selected.stream().filter(p -> p.split().equals("dev")).mapToInt(p -> uncertainty.get(p.docId())).average().orElse(0));
+      System.out.println("Wrote " + out.resolve("manifest.tsv") + ", " + picks + " and " + tasks);
+      return 0;
+    }
+
+    private static CuratedSelector.Pick withSplit(CuratedSelector.Pick p, String split) {
+      return new CuratedSelector.Pick(p.docId(), p.stratum(), split, p.language(), p.license(), p.textRetained(), p.doi(), p.source(),
+          p.textSha256(), p.document());
     }
   }
 
