@@ -90,7 +90,7 @@ public class ShapeGenerator implements CandidateGenerator {
 
   private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, boolean latin, List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
-    List<Token> toks = Tokenizer.tokens(cps);
+    List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
     NameShape.Markers markers = NameShape.actMarkers(cps);
     List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts =
         org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text());

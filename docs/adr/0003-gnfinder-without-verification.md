@@ -28,6 +28,17 @@ Observed while building the pipeline (Task 7 onwards):
   `tp:taxon-status`. gnfinder's `annotationNomen` is not used.
 - De-hyphenation runs **before** gnfinder. `TeiConverter` joins with the COL dictionary on raw block text (Ruling M).
   Converters map a `<break/>` to a space.
+- (Amendment 2026-12-02.) A line-break hyphen whose line break is gone, as in Wiley abstracts, which write
+  "Glyptostroboxy‐lon" with U+2010, is repaired for lookups and in the name, never in the text.
+  - `Tokenizer.tokens(cps, isKnownWord)`, used by the dictionary, SHAPE and italic generators, makes the written word
+    one token. Its text is the joined word when only that is known to COL, or the word with a plain hyphen when COL
+    knows it hyphenated ("bursa-pastoris").
+  - `PipelineNameFinder` joins such a word in every merged candidate's name (`Dehyphenator.joinInName`).
+  - Only a word a line break can leave is joined: one hyphen, at least 2 letters before it and 3 after. Romanised place
+    names such as «Ta-li» or «Ba-na» would otherwise join to COL words.
+  - The span and the verbatim keep the hyphen. A name joined to an ordinary word ("Scutula-Art") is not changed.
+  - Measured on 2026-12-02 (reports `*-hy-*`): curated unchanged; on Pensoft two line-break leftovers in its own text
+    ("Tricho-santhes", "Pho-tinia") are now found, which its silver gold does not tag.
 - The `GnfinderGenerator` trims punctuation from verbatims and keeps a matched closing parenthesis (subgenus). The
   mention's verbatim and offsets therefore cover all of "Carabus (Megodontus) violaceus". When it checks gnfinder's
   verbatim against the text, it maps ␤ back to a line break. The `EpithetGuard` cuts over-long gnfinder spans.

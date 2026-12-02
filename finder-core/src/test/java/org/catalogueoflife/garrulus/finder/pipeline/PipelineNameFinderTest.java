@@ -75,6 +75,8 @@ class PipelineNameFinderTest {
       117\taccepted\tPeganum L.\tgenus\tPeganum\t\t\t\t\tbotanical\t\tNitrariaceae\t\t\tPlantae\t
       118\taccepted\tPeganum harmala L.\tspecies\t\tPeganum\t\tharmala\t\tbotanical\tPeganum\tNitrariaceae\t\t\tPlantae\t
       119\tsynonym\tHarmala Mill.\tgenus\tHarmala\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
+      120\taccepted\tGlyptostroboxylon Conwentz\tgenus\tGlyptostroboxylon\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
+      121\taccepted\tGlyptostroboxylon tenerum (Kraus) Conwentz\tspecies\t\tGlyptostroboxylon\t\ttenerum\t\tbotanical\tGlyptostroboxylon\t\t\t\tPlantae\t
       """;
   private static final ColDictionary DICT;
   private static final NameParserRust PARSER = new NameParserRust();
@@ -448,6 +450,31 @@ class PipelineNameFinderTest {
     ParsedCandidate genus = pc(NameKind.UNINOMIAL, "Viola", gd, gd);
     assertThat(PipelineNameFinder.isCertain(genus, feats(true, false, 9.0, DictHit.GENUS, true, genus), 8.0, newName))
         .as("uninomials are always judged").isFalse();
+  }
+
+  @Test
+  void aLineBreakHyphenLeftInsideAWordIsJoinedInTheNameButStaysInTheSpan() {
+    // Wiley abstracts keep the hyphen of a line break as U+2010 (garrulus:73828)
+    String verbatim = "Glyptostroboxy\u2010lon tenerum";
+    String text = "neue Holzarten wurden festgestellt: " + verbatim + ", G. rudolphii sp. nova";
+    int at = text.indexOf(verbatim);
+    Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(at, at + verbatim.length(), Style.ITALIC)));
+    FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, FinderOptions.defaults());
+    List<Mention> m = named(r, "Glyptostroboxylon tenerum");
+    assertThat(m).hasSize(1);
+    assertThat(m.get(0).verbatim()).isEqualTo(verbatim);
+    assertThat(m.get(0).start()).isEqualTo(at);
+    assertThat(m.get(0).end()).isEqualTo(at + verbatim.length());
+    assertThat(m.get(0).kind()).isEqualTo(NameKind.BINOMIAL);
+  }
+
+  @Test
+  void theDictionaryFindsANameWhoseWordABreakHyphenSplits() {
+    String verbatim = "Glyptostroboxy‐lon tenerum";
+    String text = "neue Holzarten wurden festgestellt: " + verbatim + " und andere";
+    Document d = doc(block("b1", BlockType.PARAGRAPH, text));
+    FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, FinderOptions.defaults());
+    assertThat(named(r, "Glyptostroboxylon tenerum")).extracting(Mention::verbatim).containsExactly(verbatim);
   }
 
   @Test

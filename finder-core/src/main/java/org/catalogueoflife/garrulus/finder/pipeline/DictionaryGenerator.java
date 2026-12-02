@@ -59,7 +59,7 @@ public class DictionaryGenerator implements CandidateGenerator {
 
   private void scan(Block b, Predicate<String> subgenus, List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
-    List<Token> toks = Tokenizer.tokens(cps);
+    List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
     NameShape.Markers markers = NameShape.actMarkers(cps);
     NameShape.Rules rules = new NameShape.Rules(dict::isEpithet,
         t -> dict.isEpithet(t.text()) && (!english.contains(t.text()) || NameShape.allItalic(b, cps, t.start(), t.end())),

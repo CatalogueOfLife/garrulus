@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.finder.api.Mention;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.api.NameKind;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionary;
+import org.catalogueoflife.garrulus.finder.doc.Dehyphenator;
 import org.catalogueoflife.garrulus.finder.dict.CommonWords;
 import org.catalogueoflife.garrulus.finder.dict.DictHit;
 import org.catalogueoflife.garrulus.finder.doc.FlatText;
@@ -182,6 +183,7 @@ public class PipelineNameFinder implements NameFinder {
   private final ActTagger actTagger;
   private final ContextExtractor contextExtractor;
   private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
+  private final java.util.function.Predicate<String> knownWord;
   private final FinderInfo info;
 
   /** Uses the default common word lists for the suffix rules. */
@@ -217,6 +219,7 @@ public class PipelineNameFinder implements NameFinder {
     this.judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
     this.actTagger = new ActTagger(cfg.actMaxDistance());
     this.contextExtractor = new ContextExtractor(dict);
+    this.knownWord = dict::isKnownWord;
     this.lexicon = org.catalogueoflife.garrulus.finder.dict.Lexicon.load(cfg.lexicon());
     this.info = new FinderInfo(NAME, version(), cfg.configHash(), dict.releaseKey());
   }
@@ -366,8 +369,12 @@ public class PipelineNameFinder implements NameFinder {
     // all-caps text: COL pairs whose words gnfinder took for uninomials become one candidate
     cands = allCaps.join(cands, doc, cfg.enabledGenerators());
 
-    // 2.-5. merge, authorship, abbreviations, parse
-    List<MergedCandidate> merged = CandidateMerger.merge(cands, doc);
+    // 2.-5. merge, authorship, abbreviations, parse; a line break's hyphen left inside a word leaves the name
+    List<MergedCandidate> merged = new ArrayList<>();
+    for (MergedCandidate m : CandidateMerger.merge(cands, doc)) {
+      String name = Dehyphenator.joinInName(m.name(), knownWord);
+      merged.add(name.equals(m.name()) ? m : m.withName(name, m.features()));
+    }
     List<MergedCandidate> attached = new ArrayList<>(merged.size());
     Map<String, int[]> codePoints = new HashMap<>(); // once per block, not once per candidate
     for (MergedCandidate m : merged) {

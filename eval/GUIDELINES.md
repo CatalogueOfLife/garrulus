@@ -63,6 +63,8 @@ table cells, references.
 | ‘Candidatus Liberibacter asiaticus’, ‘Ca. L. africanus’ | `Liberibacter asiaticus`, `L. africanus` ("Candidatus" or "Ca." is the status of a provisional bacterial name, not part of it: it stays outside the span, like the quotes) |
 | the subgenus Culiciomyia, section Strigiles | `Culiciomyia`, `Strigiles` (a rank word before the name stays outside, as in "the genus Culex"; between genus and epithet it belongs to the name, see "var." above) |
 | Magnaporthe oryzae Triticum pathotype | `Magnaporthe oryzae` (a pathotype or race label stays out and is not tagged on its own, even when it is a genus name) |
+| Glyptostroboxy‐lon tenerum (the hyphen of a line break left in the text) | `Glyptostroboxy‐lon tenerum`, one region with the hyphen inside (a region cannot skip a character; the finder joins the word in the name it stores) |
+| eine Scutula-Art, Glyptostrobus‐ähnliche Hölzer, Calvatia-type | `Scutula`, `Glyptostrobus`, `Calvatia` (a name joined to an ordinary word by a hyphen: the name only, the hyphen outside) |
 
 No surrounding brackets, quotes, commas, full stops or spaces in a span. The only punctuation inside a span is what belongs
 to the name: the full stop of an abbreviation or rank marker, the parentheses of a subgenus, the hybrid sign.

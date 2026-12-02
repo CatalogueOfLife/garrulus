@@ -93,7 +93,7 @@ public class MarkupGenerator implements CandidateGenerator {
   private void italic(Block b, int[] full, int from, int to, Predicate<String> subgenus, NameShape.Markers markers,
                       List<Candidate> out) {
     int[] cps = java.util.Arrays.copyOfRange(full, from, to);
-    List<Token> toks = Tokenizer.tokens(cps);
+    List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
     // token offsets are relative to the italic span; markers and the look-ahead use the whole block
     NameShape.Rules rules = new NameShape.Rules(x -> x.length() >= 3, t -> dict.isEpithet(t.text()), subgenus,
         k -> markers.at(from + k), end -> NameShape.followedBy(full, from + end, markers::newInfraspecificAt));
