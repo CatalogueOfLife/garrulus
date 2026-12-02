@@ -1,0 +1,7063 @@
+{
+  "finder" : "pipeline-evidence-p11",
+  "info" : {
+    "name" : "pipeline",
+    "version" : "0.1.0-SNAPSHOT",
+    "configHash" : "efd874493a26af035f8149b50a664fa301c4419d074a585f454623ab5b6288cd",
+    "dictionaryKey" : "316691"
+  },
+  "corpus" : "pensoft",
+  "split" : "test",
+  "mode" : "B",
+  "documents" : 196,
+  "names" : {
+    "tp" : 8771,
+    "fp" : 2066,
+    "fn" : 2436
+  },
+  "byCategory" : {
+    "kind:ABBREVIATED" : {
+      "tp" : 2245,
+      "fp" : 568,
+      "fn" : 799
+    },
+    "kind:BINOMIAL" : {
+      "tp" : 3901,
+      "fp" : 1059,
+      "fn" : 859
+    },
+    "kind:INFRAGENERIC" : {
+      "tp" : 0,
+      "fp" : 21,
+      "fn" : 0
+    },
+    "kind:TRINOMIAL" : {
+      "tp" : 156,
+      "fp" : 84,
+      "fn" : 76
+    },
+    "kind:UNINOMIAL" : {
+      "tp" : 2469,
+      "fp" : 334,
+      "fn" : 702
+    },
+    "lang:en" : {
+      "tp" : 7684,
+      "fp" : 1783,
+      "fn" : 2056
+    },
+    "lang:und" : {
+      "tp" : 1087,
+      "fp" : 283,
+      "fn" : 380
+    }
+  },
+  "nameCorrectByKind" : { },
+  "acts" : {
+    "tp" : 285,
+    "fp" : 177,
+    "fn" : 20
+  },
+  "contexts" : {
+    "tp" : 266,
+    "fp" : 474,
+    "fn" : 1275
+  },
+  "mainSubject" : {
+    "tp" : 416,
+    "fp" : 513,
+    "fn" : 29
+  },
+  "falsePositives" : [ {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Heterogynis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Platystolus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e191590",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Canis aureus moreoticus",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Wang tris",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ischnochiton (Ischnochiton) boninensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aspergillus subgenus Nidulantes",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ceratophyllaceae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.168474",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oceania",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1236.145914",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Teredorus hainanensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1225.125030",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Armadillidium",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anemina arcaeformi",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.160960",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hy. fuscum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.251.135126",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Trichosporeae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Semiorbis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoenix spathulata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1275.178507",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. (Geckoella) nebulosus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.251.137015",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Agapetes lihengiana",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.168108",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Paragomphus lacustris cerci",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.257.153202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Melandrium batangense",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The holotype",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Monomicrocaryon now",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.270.174879",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Impatiens subgen. Impatiens",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:bdj.12.e116039",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Kalyptorhynchia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosa populinus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Coniandreae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The latellai",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Praecoxa halophila",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pternopetalum botrychioides",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.276.181524",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ornithoboea maxwellii var. minutiflora",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.257.147262",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Plantae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.275.183837",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cyrtomium falcatum subsp. littorale",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.115935",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acantholycosa sudetica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sirococcus associated",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.171020",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yaotriton",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cebrenninus annulatus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.114932",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Atlanticolycus (Brazil)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phylacia (Phy)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ereunetis minuscula",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.280.207010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mussaendeae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. labiatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1245.154908",
+    "start" : -1,
+    "end" : -1,
+    "text" : "S. jinggangshanensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.123.163999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Felinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e139010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oceania",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "A. excelsa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.119.156745",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Akebia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e113125",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chromis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.165585",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e181750",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aphaereta ( Atopandrium) debilitata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.152884",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sterculiaceae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.261.161917",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cynoglosseae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.140316",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Myoxanthus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.170789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Monstereae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The discovery",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Equisetum fluviatile",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e191990",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hymenophyllum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Abia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1255.154710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Flagellum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Maleae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.130171",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aciurina luminaria terminalia",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1213.123839",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The name",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.204939",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Paratype",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154073",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Areca",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e215033",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Liocarcinus depurator",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.118632",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Uloboridae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.176789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arachniodes exilis f. oohorae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.139.206673",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conidia aseptate",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.154110",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Orontes drainage",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pronotum brunneus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e197476",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Alisma plantagoaquatica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gonatium griseolineatum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e164274",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Atherina presbyter",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Xiuguozhangia rosae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1231.142078",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Viscosia longissimi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e135180",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chordates subphylum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aleurotuberculatus citrifolii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1221.131258",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ryukyu",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nuculida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "S. (E.) alexandreanneorum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1233.140823",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Himalaya",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Camellia assimilis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.117.151366",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bulbithecium felina",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Caucasiron",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosalia alpina",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e185211",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fungi",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.265.164394",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The bowmanii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.272.178656",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ficus tinctoria subsp. gibbosa",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.122.161471",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Meliola clerodendri",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The holotype",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e183760",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Maleae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Brachymyrmex aphidicola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. pubes",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pupa (Hypselostoma) dayana",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171689",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sciara (Neosciara) polonica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Myllocerus recorded",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhinusa linariae clypeus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1200.117260",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dinodon gammiei",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.173554",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lecanora subdiffracta var. rimosa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1265.174622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "This seta",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e142496",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nr",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Melanconiella hyperopta",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.248.127117",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Primula surculosa",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.106.125693",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conidia aseptate",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1231.138263",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pomacea celebensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pileus hygrophanous",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cetrelia chichitae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.174112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Storeria chaneyi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Eunoa nodosa",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. (P.) shanxiensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e212183",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Burkina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplodiscus undulatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1249.163886",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ficus microcarpa",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1215.132189",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Himalaya",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytospora ailanthicola",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.114999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Palea terete",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Macroconia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Kasi",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.155280",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Myriapod",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1223.128062",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polytomous reticulata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1295.205333",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Vignadula mangle",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151206",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Silphidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Macaronesia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.251.134633",
+    "start" : -1,
+    "end" : -1,
+    "text" : "M stamen",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lilium sect. Pseudolirium",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bermuda's anchialine",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.184622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1259.160425",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nibea soldado",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1245.152487",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Amaurobius guangwushanensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e138423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Achalinus hunanensisis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glandiceps alatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.102.113351",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hirsutella aloidendri",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1264.170881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Moniligaster japonicus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Palaestina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e121451",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Paratype",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Andringitra",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.177163",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Perseeae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "D. (C.) posthabita tothi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.120967",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Thismia section Thismia",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1260.157773",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tinea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1269.173359",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Paranemachilus nongganensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e129622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The habitus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oliarus articara",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e155002",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Euophryinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.158995",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pholiotina exannulata var. maculata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Neogamszarella antillata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Brindonia celebica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.271.181229",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Radula subg. Odontoradula",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhodoneura",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Synephippius",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Perennicordyceps parasitize",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ischnochiton (Ischnochiton) comptus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aspergillus subgenus Circumdati",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Platanaceae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1236.145914",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Systolederus nigropennis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sinanodonta schrenkii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.160960",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hy. haematostroma",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The discovery",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoenix suae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.251.137015",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Agapetes brevipedicellata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hispidosperchon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Monomicrocaryon euglenivorum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e116039",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Xenoturbellida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosa invermaium",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Combretum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The liangfengdong",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parastenocaris longiaesthetascus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pternopetalum caespitosum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.276.181524",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ficus tinctoria subsp. gibbosa",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.275.183837",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polystichum crinigerum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.115935",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Protolaius",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pardosa aborigenica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oceania",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cebrenninus scabriculus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.114932",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Milada",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pyrenopolyporus (Py)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ereunetis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. albicauda",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e139010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hepaticae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Periconia igniaria",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e113125",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Perciformes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lepidopteran",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.165585",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sakhalin",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e181750",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hymenoptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.261.161917",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Corolla blue-purple",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.140316",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acronia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yunnan",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Raphanus sativus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e191990",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parsonsia catalpaecarpa",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ryukyu",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scarabaeoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1255.154710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conostigmus quadripetalus convex",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pyreae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.204939",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sphagnum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e215033",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Portunus sanguinolentus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.118632",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ctenidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.176789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arachniodes ×tohtomiensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.206673",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conidia verruculose",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.154110",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoxinellus kervillei",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pronotum inhirsutus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gonatium",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e164274",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Atherinidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudoberkleasmium elegans",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e135180",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cauca",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helicon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1221.131258",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mesozoanthus lilkweminensi",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The outline",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "S. (E.) artemisae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Camellia gracilis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.117.151366",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pupa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "E. (C.) abditus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Insecta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.272.178656",
+    "start" : -1,
+    "end" : -1,
+    "text" : "A. malesianum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.122.161471",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Meliola jasmini sambac",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "L. (L.) bidentatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Crataegus subgenera",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oceania",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. wulffii auct",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pupa (Hypselostoma) dayanum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Curculio curvicornis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhinusa asellus rostrum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.125.173554",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lobothallia subdiffracta",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.174622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mesochra recorded",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e142496",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Galathea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Coniella fragariae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.106.125693",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The discovery",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pileus pubescence",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fagus sylvatica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lepidonote scabra",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. (P.) inconcussa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e212183",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Spodoptera littoralis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplodiscus integerrimus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytospora mali-spectabilis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fusicolla",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Amphidromus davidmonsecouri",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polytomous cooki",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1295.205333",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Leiosolenus lima",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151206",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scarabaeoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anthocerotophyta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sakhalin",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "This pacificus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1283.184622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Helcion",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1259.160425",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gumina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1245.152487",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The male",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glandiceps barnharti",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.102.113351",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harposporium parasitise",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1264.170881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Drawida grahami",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. dayi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e121451",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arthropoda",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Betsimisaraka",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.177163",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cryptocaryeae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "D. (C.) aberrans",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1260.157773",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lamella postvaginalis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oliarus bifidus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e155002",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Insecta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.158995",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudogerunda",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pholiotina sect. Vestitae",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Drechmeria campanulate",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oxycarpus celebica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.271.181229",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cladoradula (Spruce)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Carposina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ephippigerinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P synnemata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ischnochiton ( Ischnochiton) zebrinus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "In our",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lazarina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anodonta (Dipsas) herculea",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypocrea lixii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoenix taxicola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tympanomegapus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "In our",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e116039",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Turbellaria",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oehlia emiratium",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mopeia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The reflexus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parastenocaris longifurcata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pternopetalum gracillimum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pardosa sterneri",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sirococcus silvicola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Libania annulata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypomontagnella (Hyp)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ereunetis iuloptera",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. albomaculata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Periconia chiangraiensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Alucita erxlebella",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e181750",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Braconidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ryukyu",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cirsium aomorense",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pandelleana",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scirtoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1255.154710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dorsal anisodontus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosoideae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e215033",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Brachyura",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.176789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arachniodes attenuata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1249.154110",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Taurus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pronotum helferi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gongylidioides",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e164274",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sillago japonica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "R conidia",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The puparium",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1221.131258",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Antipathozoanthus obscurus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yoldia limatula",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "S. (E.) asthenurus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Khasia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.117.151366",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anaitis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "E. (C.) hyrcanicus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Papilionoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.122.161471",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Meliola aristolochiae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "L. (L.) irritans",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Crataegus subg. Sanguineae",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Socotra",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytiseae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Basal tamphathai",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Macrocorynus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Curculionoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Coniella obovata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bispora",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Toscana",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harmothoe (Eunoe) oerstedi",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudolimnophila occurring",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e212183",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Spodoptera litura",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplodiscus punctatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytospora pruni-mume",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Microcera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Himalaya",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polytomous admetoides",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1295.205333",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mytilus edulis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Marchantiophyta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Japonica",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "This unguis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1283.184622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Malachiidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1259.160425",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Menidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1245.152487",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Amaurobius spinatus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glandiceps elongatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1264.170881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Drawida propatula",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "L. mucronatum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Merina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.177163",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Neocinnamomeae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "D. (C.) arsianensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1260.157773",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Euryobeidia ellipsoida",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oliarus chiangi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e155002",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chinattus validus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.158995",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tonkinacris omei",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. velata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tolypocladium longisegmentum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Stalagmitis celebica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.271.181229",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Kuala",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Imma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tettigonioidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "L part",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ischnochiton (Simplischnochiton) boninensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anthurium",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mediterranea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cristaria (Cristaria) plicata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Brevicompactum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoenix telopeae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chelicerata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e116039",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acoela",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "M. litorea",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The cavernicola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pternopetalum rosthornii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Guyu",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sirococcus melastomatis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Libania armillata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Durotheca (Du)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Decadarchis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. alta",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Neoaquastroma fabacearum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sacculus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e181750",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aphaereta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Herpetoreas annamensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cirsium ugoense",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parasarcophaga",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dascilloidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dryadoideae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e215033",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypophthalmichthys molitrix",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.176789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arachniodes simplicior var. major",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pronotum gemmatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The male",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e164274",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Perciformes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dialeurodes bifurcata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1221.131258",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Antipathozoanthus remengesaui",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yoldia myalis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "S. (E.) bahunetra",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Heterogenea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "E. (Caucasiron) magnus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.122.161471",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Asteridiella meliola-like",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "L. (L.) pseudoirritans",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Docynia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Flavia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Argyrocytisus (Maire)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Basal nabhitabhatai",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Curculio discoideus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Coniella nigra",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fimetaria",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Simona",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sthenelais jeffreysii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. (P.) brunneinota",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e212183",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Spodoptera eridania",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplodiscus parvifolius",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Populus × beijingensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Prunus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Alycaeus (Charax) heudei",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polytomous macleani",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1295.205333",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lithophaga teres",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bryophyta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Thunberg's",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "This galapagoensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1259.160425",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pomacentridae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glandiceps hartmanae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1264.170881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Drawida japonica japonica",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Socotra",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ranomafana",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "D. (C.) imeretica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oliarus cucullatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e155002",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Agelenidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.158995",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Insecta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. nemoralis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Atkinsonella",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mangostana celebica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Homadaula",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bradyporidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "M ascus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chiton (Leptochiton) comptus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Agave",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cristaria herculea",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "T. britdaniae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoenix thailandica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e116039",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Microstomum lineare",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "M. compressa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tergal bellus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pternopetalum vulgare",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Araneus lignarius",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sirococcus saprophyticus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Libania scabricula",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parahypoxylon (Pa)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Decadarchis melanastra",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "C. analis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Neoaquastroma formosana",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tineoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e181750",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Alysiini",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Herpetoreas atemporalis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cirsium otayae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parasarcophaga (Curranea)",
+    "category" : "INFRAGENERIC"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Buprestoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Kerrieae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.176789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arachniodes caudata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dolichosoma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "The epigyne",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e164274",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anguilla marmorata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aleurotuberculatus bifurcata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1221.131258",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Antipathozoanthus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Megayoldia japonica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "S. (E.) beccaloniae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Thea laotica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "E. (C.) znojkoi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "L. (L.) triangularis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Linepithema humile",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Preslia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Basal pangmapaensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Epherina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Coniella solicola",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conocybe anthracophila",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bylgides groenlandicus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. (P.) chikurina",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplodiscus remyanus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conidia hyaline",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fagus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Charax",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polytomous chevalieri",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1295.205333",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gigantidas gladius",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lichen",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lilium album",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "This santacruzensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glandiceps hedleyi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Taurus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Masoala",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "D. (C.) posthabita posthabita",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oliarus elevatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e155002",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Coelotes septus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "P. exannulata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Taxonomic ramosum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Discostigma febrile",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Megalopyge",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "R conidia",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ischnochiton thaanumi",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cristaria tuberculata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "T. pseudobritdaniae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Phoenix terricola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e116039",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Digenobothrium inerme",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "De. indica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tergal muratovi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pternopetalum leptophyllum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Marusik",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Apiognomonia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Libania scabricula sulcata",
+    "category" : "TRINOMIAL"
+  } ],
+  "falseNegatives" : [ {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Heliocosmidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e161845",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nutallochiton martiali",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ephippigerida rosae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1196.117947",
+    "start" : -1,
+    "end" : -1,
+    "text" : "ornata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "cushion",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e186195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "crustacea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.188050",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Achalinus quangi",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.279.207098",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Saccharinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e134521",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chiton",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cavernicolarum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hieracium",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1244.146861",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cyclorrhapha",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.168474",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mortierellomycotina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1236.145914",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Metrodolrinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1225.125030",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Armadillidium)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anemina euscaphys",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.132950",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harpaticoida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.160960",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Daldinia kretschmaroides",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypocreales",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pestalotioid",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1275.178507",
+    "start" : -1,
+    "end" : -1,
+    "text" : "deccanensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.251.137015",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Longifiles",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.168108",
+    "start" : -1,
+    "end" : -1,
+    "text" : "elpidius",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.257.153202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Silene sect. Longitubulosae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acari",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ciliophora",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.128.178090",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Xylariomycetidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.270.174879",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Impatiens nushanensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "sensu",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1210.125611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "hainanica",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Combretum schumannii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e119481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Animalia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polydesmida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harpacticoida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163711",
+    "start" : -1,
+    "end" : -1,
+    "text" : "wulingense",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.276.181524",
+    "start" : -1,
+    "end" : -1,
+    "text" : "minutiflora",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.257.147262",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Potentillo clusianae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.275.183837",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polystichum cringerum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.115935",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Intybia evers",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acantholycosa petrophila",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Castanea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.171020",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Tylototriton)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "perkaso",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.114932",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conderis signicollis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Daldinia species",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Erechthiinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Thunnus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1245.154908",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Agoriini",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.163999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lepiota sect. Echinatae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pleopunctum igniaria",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.119.156745",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yamadazyma laniorum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e113125",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Heteropriacantus cruentatus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1198.120353",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Archeolarca rotunda",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e189416",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cota tinctoria",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Roeslerstammia durulguensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e129214",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Amolops shuichengnicus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1291.210036",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polydesmida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.243.127579",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cyrtomium ser. Falcata",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.261.161917",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Echiochiloideae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.140316",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Masdevallia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.170789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "corana",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pararhabdophis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Attelabiidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e191990",
+    "start" : -1,
+    "end" : -1,
+    "text" : "anatolica",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1210.127106",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scutiger mammatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Terminalia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "aestivus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1255.154710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dendrocerus anisodontus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Photinia nussia",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1214.130171",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bigelovia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1213.123839",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Entomobryomorpha",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.204939",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Salix",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154073",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cyperus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.118632",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Theonoe",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.176789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Algae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1280.176598",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nylanderia vividula",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.206673",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tiankengomelania",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.154110",
+    "start" : -1,
+    "end" : -1,
+    "text" : "drusensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Picolistrus inhirsutus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e197476",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nitelletum gracilis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Shaanxinus liangdang",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1230.142418",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudopoda prompta",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Xenomassariosphaeria rosae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1231.135347",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polychaeta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1231.142078",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Viscosia abyssorum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e135180",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Vertebrata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aleuroclava complex",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1221.131258",
+    "start" : -1,
+    "end" : -1,
+    "text" : "flosculus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haima",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Euscorpiops)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1192.115749",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acari",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1233.140823",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Herbertiinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e136248",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Passer montanus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Camellia oleifera C. Abel var. confusa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.117.151366",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Beauveria felina",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Caucasiron)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mancini",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.163893",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dryopteris sect. Acrorumohra",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.265.164394",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Stigma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.272.178656",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ficus tinctoria",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e157827",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Berberis jamesonnii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.122.161471",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Perisporiales",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Leptoconops)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Crataegus subg. (Crataegus)",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Brachymymex australis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytisus wulffii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.115.139963",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosa ecae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Radula",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171689",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Diptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Musa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Curculioninae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1275.186998",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pholcinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1200.117260",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Serpentes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.173554",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aspiciliaceae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.174622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harpacticoida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e142496",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sericosura",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Musa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.248.127117",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Primula surculos",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1191.110418",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Eurhopalothrix amati",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.106.125693",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fungi",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1231.138263",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pila",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pilosellae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Letharia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1281.174112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "AMPHIBIA",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.262.158923",
+    "start" : -1,
+    "end" : -1,
+    "text" : "cavicola",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.265.159138",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Microphylli",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.189587",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ablemma ruohomaekii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Eunoe depressa",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudolimnophila (Pseudolimnophila) shanxiensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1228.143710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tribasodites",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplopappus sect. Grindelioidae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1270.182564",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Systomus orphoides",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1215.132189",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Maracandus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Valsa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.114999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bulbophyllum sect. Tripudianthes",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Stegonsporium pyriforme",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sinoennea bounphanmyae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1266.162131",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chironominae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.155280",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polydesmida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1223.128062",
+    "start" : -1,
+    "end" : -1,
+    "text" : "flavipes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Abyssochrysoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151206",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sciodrepoides watsoni",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1208.125938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "expansus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fissidens",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1259.153178",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Maurobrunettia)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.251.134633",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Adromischus fallax",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sinomartagon",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harpacticoida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1245.152487",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Altellopsinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e138423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Serpentes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glossobalanus elongatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.102.113351",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pleurocordyceps",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1264.170881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "nepalensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Iris",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e121451",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Plecoptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.131847",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rana",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.254.144891",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Furfuracea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cayaponia africana (Hook.f.) Exell var. madagascariensis",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.177163",
+    "start" : -1,
+    "end" : -1,
+    "text" : "citratum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chionea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.242.120967",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Thismia section Thismia subsection Odoardoa",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1260.157773",
+    "start" : -1,
+    "end" : -1,
+    "text" : "yakushimensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1269.173359",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Troglonectes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e129622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Wulfetia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oecleopsis mori",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e155002",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hasariini",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.175629",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mygalomorphae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1253.158995",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tonkinaridina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Vestitae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bhushaniella rubra",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Garcinia nuntasaenii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.271.181229",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Odontoradula)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Doa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lluciapomaresius anapaulae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1196.117947",
+    "start" : -1,
+    "end" : -1,
+    "text" : "beddomei",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pleurocordyceps nipponicus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e186195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ampelisca",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.188050",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sphenomorphus diwata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.279.207098",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Germainiinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nigri",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Centaurea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1244.146861",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Platypezoidea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.168474",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Podia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1236.145914",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Teredorus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1225.125030",
+    "start" : -1,
+    "end" : -1,
+    "text" : "scaber",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1268.173464",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anemina fluminea",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.160960",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Daldinia steglicilii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypocrea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cyclobalanopsis glauca",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1275.178507",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gymnodactylus nebulosus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.168108",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anisoptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.257.153202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Silene sect. Siphonomorpha",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hydrachnidia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypotricha",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.128.178090",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Harpophora oryzae",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.270.174879",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Impatiens chenmoui",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhizophagus populinus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gyrocarpus americanus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e119481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "mataikanensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Paraterga",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudoleptomesochrella halophila",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.276.181524",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ficus tinctoria",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.257.147262",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Campanuletum zoysii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.115935",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Protolaius)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "baltoroi",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fagus sylvatica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.171020",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Yaotriton)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.148348",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Amyciaea lineatipes",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1204.114932",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lycus palliatus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Annulata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Erechthias cyanosticta",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anguilla",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.163999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Echinoderma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pleopunctum chiangraiensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.119.156745",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yamadazyma lessepsii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e113125",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pomacanthus maculofasciatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1198.120353",
+    "start" : -1,
+    "end" : -1,
+    "text" : "rotunda",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e189416",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosa majalis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Roeslerstammia bella",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1291.210036",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Populus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.140316",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Myoxanthus Poepp. & Endl. sect. Scandentia",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.170789",
+    "start" : -1,
+    "end" : -1,
+    "text" : "colossica",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hebius concelarum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhadiosa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e191990",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pycandra grandifolia",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1210.127106",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scutiger meiliensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "abaensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "bentelrhianus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1255.154710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dendrocerus lui",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aria",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.130171",
+    "start" : -1,
+    "end" : -1,
+    "text" : "disrupta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154073",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Solanum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.118632",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Synotaxus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.154110",
+    "start" : -1,
+    "end" : -1,
+    "text" : "kervillei",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Picolistrus gemmatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e197476",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Veronica beccabunga",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Shaanxinus micangshan",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Piricaudiopsis viz",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1231.142078",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oncholaimus abyssorum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e135180",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Theria",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosales",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.121088",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Kexue",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scorpiops (Euscorpiops) alexandreanneorum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1192.115749",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Xiporhynchus flavigaster",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1233.140823",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Diptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Camellia sinensis (L.) Kuntze var. assamica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.117.151366",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Theobroma gileri",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Epeorus Eaton, 1881, subgenus (Caucasiron)",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Morimus asper funereus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.269.163893",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dryopteris sect. Erythrovariae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.265.164394",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Telipogon bowmanii",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.272.178656",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Adiantum malesianum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e157827",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Streptophyta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.122.161471",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ascoloculares",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Leptoconops (Leptoconops) nigrithorax",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Crataegus subg. (Brevispinae)",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Solenopsis gr. pygmaea",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Adenocarpos",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.115.139963",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Melanocamarosporoides",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gyliotrachela modesta",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rosa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mecinus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1200.117260",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lycodon effraenis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.173554",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lobothallia parasitica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.174622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "COPEPODA",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e142496",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ascorhynchus bucerus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Colletotrichum corde",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.248.127117",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Primula sect. Petiolares",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.106.125693",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sasa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1231.138263",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pila celebensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Siligineae Hauskn. & Krisai. Subsect. Pilosellae",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parmelia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1281.174112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "CAUDATA",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.265.159138",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gastrochilus sect. Microphylli",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1279.189587",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bacillemma leclerci",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Microfusus magnifica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Calolimnophila)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplopappus sect. Gymnocoma",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1270.182564",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Systomus sarana",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1215.132189",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Assamioidæ",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytospora ailanthicol",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.114999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bulbophyllum sect. Pleiophyllus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Prosthecium ellipsosporum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Amphidromus davidmonsecouri niarlingi",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1249.155280",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Serratus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1223.128062",
+    "start" : -1,
+    "end" : -1,
+    "text" : "ambulata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "beebi",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151206",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Choleva",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1208.125938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "quartus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pitsana purpurascens",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1259.153178",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Campanulobrunettia)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.251.134633",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Aichryson pachycaulon",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "croceum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tetragoniceps prima",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1245.152487",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arctobiinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e138423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Achalinus emyliae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glossobalanus hedleyi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.102.113351",
+    "start" : -1,
+    "end" : -1,
+    "text" : "lepidoptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Salvia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e121451",
+    "start" : -1,
+    "end" : -1,
+    "text" : "exterclava",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.131847",
+    "start" : -1,
+    "end" : -1,
+    "text" : "hanluica",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.254.144891",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Heterogenea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "cinereus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dactylolabis (Coenolabis) arsianensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.120967",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Thismia subsection Odoardoa",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1260.157773",
+    "start" : -1,
+    "end" : -1,
+    "text" : "ssp. incrassata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e129622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "amplus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oecleopsis productus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1265.175629",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ummidiinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Intermediae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Corpulentispora magnispora",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Garcinia santisukiana",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.271.181229",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Amentuloradula)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhodoneura terminalis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acridinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1196.117947",
+    "start" : -1,
+    "end" : -1,
+    "text" : "anamudiensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pleurocordyceps nutansis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e186195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gammarus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.188050",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sphenomorphus dussumieri",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hainanici",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Limonium",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1244.146861",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Anevrina thoracica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1236.145914",
+    "start" : -1,
+    "end" : -1,
+    "text" : "nigropennis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1225.125030",
+    "start" : -1,
+    "end" : -1,
+    "text" : "versicolor",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.160960",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypoxylon fuscum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "lixii",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Arceuthobium campylopodum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1275.178507",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dravidoseps",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.257.153202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Silene sect. Cucubaloides",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hydrachna",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Monomicrocaryon euglenivorum euglenivorum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.270.174879",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Impatiens bijieensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhizoglomus invermaium",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Albizia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Trichopeltis latellai",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fiercyclops solaris",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.276.181524",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Salvia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "zang",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cornus nuttallii",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.114932",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplobothris basipennis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "truncatum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Erechthias darwini",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chromis chysocephala",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.123.163999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lepiota sect. Stenosporae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Neomassaria fabacearum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.119.156745",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yamadazyma membranifaciens",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e113125",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Muraena leiognathus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Animalia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.210036",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Salix",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.140316",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Karma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "citrinoventer",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "meridiana ohirai",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e191990",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Bulbophyllum",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1210.127106",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scutiger muliensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "affinis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "vexator",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1255.154710",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conostigmus asperatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Photinia integrifolia var. sublanceolata",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.130171",
+    "start" : -1,
+    "end" : -1,
+    "text" : "bigeloviae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154073",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Icterus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.118632",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ariamnes",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Picolistrus palleatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e197476",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Nitella gracili",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1296.213068",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Erigoninae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudoxylomyces elegans",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1231.142078",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Viscosia angustata",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1272.148064",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Citrus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scorpiops (Euscorpiops) artemisae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1192.115749",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Metingrassia pelecani",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1233.140823",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hemiptera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Calpandria",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Epeorus (Caucasiron) tripertitus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Morimus asper asper",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.269.163893",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dryopteris sect. Polystichodrys",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e157827",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Polylepis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Leptoconops (Leptoconops) triangularis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Crataegus subg. (Sanguineae)",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Brachymymex aphidicola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Argyrocytisus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.115.139963",
+    "start" : -1,
+    "end" : -1,
+    "text" : "obducens",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1284.191034",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ptochus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Miarus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1200.117260",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lycodon flavicollis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.173554",
+    "start" : -1,
+    "end" : -1,
+    "text" : "parasitica",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.174622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mesochra ingolfsoni",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e142496",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ascorhynchus hedgpethi",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.140.200783",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lanxangia tsaoko",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.248.127117",
+    "start" : -1,
+    "end" : -1,
+    "text" : "meishanensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.106.125693",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Alauraceous",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pilosella",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Usnea",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1281.174112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "AMBYSTOMATIDAE",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.265.159138",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Caespitosi",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.189587",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Indicoblemma lannaianum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Parapagurodes doederleini",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudolimnophila (Pseudolimnophila) brunneinota",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplopappus sect. Leiachaenium",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1215.132189",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dampetridae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hippophaë rhamnoides",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.114999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lemniscata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.113.140446",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fagus americana",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1290.198096",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Alycæus (Pincerna) liratula",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1223.128062",
+    "start" : -1,
+    "end" : -1,
+    "text" : "angusta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1189.109734",
+    "start" : -1,
+    "end" : -1,
+    "text" : "cingulata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e151206",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Silpha carinata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1208.125938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "curtus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e141577",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dicranoloma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1259.153178",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Neobrunettia)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.263.163611",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lilium × maculatum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1239.144436",
+    "start" : -1,
+    "end" : -1,
+    "text" : "bermudensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1245.152487",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ovtchinnikoviinae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1202.111852",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Glossobalanus indicus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.102.113351",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Drechmeria balanoides",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.260.156938",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scilla",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e121451",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Exter",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.267.159218",
+    "start" : -1,
+    "end" : -1,
+    "text" : "hirsutus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.199961",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dactylolabis (Coenolabis) imeretica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1260.157773",
+    "start" : -1,
+    "end" : -1,
+    "text" : "incrassata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1188.114008",
+    "start" : -1,
+    "end" : -1,
+    "text" : "acerbus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.139.201595",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Galera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.141.204222",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dimorphspora sinensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.244.126207",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Garcinia dumosa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.271.181229",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Metaradula)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.204651",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhodoneura mellea",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e118010",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Calliptaminae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1196.117947",
+    "start" : -1,
+    "end" : -1,
+    "text" : "wynadensis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.110.134132",
+    "start" : -1,
+    "end" : -1,
+    "text" : "head",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e186195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Caprella",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.188050",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sphenomorphus fasciatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.124.172775",
+    "start" : -1,
+    "end" : -1,
+    "text" : "(Nidulantes)",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e180342",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Allium",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1244.146861",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conicera dauci",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1236.145914",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Tripetalocerina",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.123.160960",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypoxylon haematostroma",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.133.187172",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Trichoderma auranteffusum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.107.122026",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rhododendron decorum",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1275.178507",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sitana",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1232.142699",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Protzia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1258.168452",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Oxytricha",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.270.174879",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Impatiens liupanshuiensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.134.187344",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dominikia sensu",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.280.206680",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Commiphora",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1216.128080",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Trichopeltis liangfengdong",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1240.151021",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cyclopoida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1240.146399",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Evippa baltoroi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.207158",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Rubus parviflorus",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1204.114932",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplobothris scapularis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.133046",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hypoxylon aeneipigmentatum",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1250.154226",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cola acuminata",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e126744",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chromis labiatus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.123.163999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lepiota sect. Helveolae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.142.208876",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Neomassaria formosana",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.119.156745",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Yamadazyma molendinolei",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.12.e113125",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chaetodontidae",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e171683",
+    "start" : -1,
+    "end" : -1,
+    "text" : "erxlebella",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1291.210036",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Chordeumatida",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.256.140316",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Macrophyllae-fasciculate",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1206.123841",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Hebius sarwacensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1238.124514",
+    "start" : -1,
+    "end" : -1,
+    "text" : "ordinata",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.14.e191990",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Acacia",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1210.127106",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scutiger ningshanensis",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1281.182881",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pierretia (Bellieriomima) pterygota",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154423",
+    "start" : -1,
+    "end" : -1,
+    "text" : "anachoreta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.242.117481",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Photinia tushanensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1214.130171",
+    "start" : -1,
+    "end" : -1,
+    "text" : "trixa",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e154073",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Leptodactylus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.118632",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Faiditus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:bdj.13.e156603",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Picolistrus brunneus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e197476",
+    "start" : -1,
+    "end" : -1,
+    "text" : "minor",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.111.136202",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Xiuguozhangia viz",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1231.142078",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Viscosia antarctica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1241.142549",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Scorpiops (Euscorpiops) asthenurus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1192.115749",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mycterialges mycterialges",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1233.140823",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pachyneuron nelson",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.239.113878",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Camellia kissi Wall. var. confusa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1214.131266",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Epeorus (Caucasiron) magnus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e151742",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Saga pedo",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.269.163893",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Dryopteris subsect. Erythrovariae",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e157827",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Berberis farinosa",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1279.186179",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Leptoconops (Leptoconops) pseudoirritans",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.252.136506",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Crataegus subg. (Americanae)",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.14.e188364",
+    "start" : -1,
+    "end" : -1,
+    "text" : "membranifera",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118032",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cytisus hitsutus",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:mycokeys.115.139963",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Melanocamarosporoides ugamica",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1195.112328",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Cleopomiarus",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1200.117260",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Lycodon futsingensis",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.125.173554",
+    "start" : -1,
+    "end" : -1,
+    "text" : "subdiffracta",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1265.174622",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Mesochra pontica",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:bdj.13.e142496",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Ascorhynchus hippos",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.114.140056",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Sienophylla Hauskn. & Krisai, ser. Anthracophila",
+    "category" : "TRINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.120.154233",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Fagus sylvati",
+    "category" : "BINOMIAL"
+  }, {
+    "docId" : "pensoft:zookeys.1281.174112",
+    "start" : -1,
+    "end" : -1,
+    "text" : "PLETHODONTIDAE",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.265.159138",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Gastrochilus sect. Caespitosi",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1279.189587",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Indicoblemma monticola",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1283.168195",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Eunoe s. l. depressa",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1273.174825",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pseudolimnophila (Pseudolimnophila) chikurina",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:phytokeys.237.114461",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Haplopappus sect. Chromochaeta",
+    "category" : "ABBREVIATED"
+  }, {
+    "docId" : "pensoft:zookeys.1215.132189",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Conomma",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:mycokeys.104.113567",
+    "start" : -1,
+    "end" : -1,
+    "text" : "spectabilis",
+    "category" : "UNINOMIAL"
+  }, {
+    "docId" : "pensoft:phytokeys.238.114999",
+    "start" : -1,
+    "end" : -1,
+    "text" : "Pleiophyllus",
+    "category" : "UNINOMIAL"
+  } ],
+  "matchMode" : "STRICT",
+  "documentLevel" : true,
+  "notes" : [ "Mode B: 196 of 200 documents converted from PDF by GROBID and scored; 4 skipped (download or conversion failed): pensoft:zookeys.1294.205145, pensoft:bdj.14.e191625, pensoft:zookeys.1294.205518, pensoft:mycokeys.141.209682.", "PDF sources: 196 from the PMC Article Datasets on AWS (copies identical in spot checks (MD5)), 0 from pensoft.net.", "The JSON keeps the first 500 error samples of each kind: 500 of 2066 recorded false positives, 500 of 2436 false negatives. All counts are complete." ],
+  "otuMentions" : 408,
+  "otuByScheme" : {
+    "BOLD_BIN" : 408
+  },
+  "namesByDocument" : {
+    "pensoft:zookeys.1291.204651" : {
+      "tp" : 161,
+      "fp" : 9,
+      "fn" : 5
+    },
+    "pensoft:bdj.14.e161845" : {
+      "tp" : 25,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:bdj.12.e118010" : {
+      "tp" : 101,
+      "fp" : 5,
+      "fn" : 60
+    },
+    "pensoft:bdj.14.e191590" : {
+      "tp" : 3,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1196.117947" : {
+      "tp" : 37,
+      "fp" : 0,
+      "fn" : 5
+    },
+    "pensoft:mycokeys.110.134132" : {
+      "tp" : 68,
+      "fp" : 8,
+      "fn" : 6
+    },
+    "pensoft:bdj.14.e186195" : {
+      "tp" : 16,
+      "fp" : 0,
+      "fn" : 6
+    },
+    "pensoft:zookeys.1279.188050" : {
+      "tp" : 48,
+      "fp" : 0,
+      "fn" : 8
+    },
+    "pensoft:phytokeys.279.207098" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:bdj.12.e134521" : {
+      "tp" : 12,
+      "fp" : 15,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.124.172775" : {
+      "tp" : 55,
+      "fp" : 5,
+      "fn" : 23
+    },
+    "pensoft:bdj.14.e180342" : {
+      "tp" : 6,
+      "fp" : 4,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1244.146861" : {
+      "tp" : 27,
+      "fp" : 0,
+      "fn" : 62
+    },
+    "pensoft:mycokeys.125.168474" : {
+      "tp" : 17,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1236.145914" : {
+      "tp" : 65,
+      "fp" : 2,
+      "fn" : 13
+    },
+    "pensoft:zookeys.1225.125030" : {
+      "tp" : 8,
+      "fp" : 1,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1268.173464" : {
+      "tp" : 54,
+      "fp" : 13,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1214.132950" : {
+      "tp" : 7,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.123.160960" : {
+      "tp" : 67,
+      "fp" : 2,
+      "fn" : 7
+    },
+    "pensoft:phytokeys.251.135126" : {
+      "tp" : 15,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:mycokeys.133.187172" : {
+      "tp" : 63,
+      "fp" : 21,
+      "fn" : 60
+    },
+    "pensoft:mycokeys.107.122026" : {
+      "tp" : 68,
+      "fp" : 26,
+      "fn" : 189
+    },
+    "pensoft:zookeys.1275.178507" : {
+      "tp" : 43,
+      "fp" : 1,
+      "fn" : 5
+    },
+    "pensoft:phytokeys.251.137015" : {
+      "tp" : 7,
+      "fp" : 2,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1265.168108" : {
+      "tp" : 19,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:phytokeys.257.153202" : {
+      "tp" : 7,
+      "fp" : 1,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1232.142699" : {
+      "tp" : 100,
+      "fp" : 4,
+      "fn" : 19
+    },
+    "pensoft:zookeys.1258.168452" : {
+      "tp" : 22,
+      "fp" : 3,
+      "fn" : 17
+    },
+    "pensoft:mycokeys.128.178090" : {
+      "tp" : 73,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:phytokeys.270.174879" : {
+      "tp" : 7,
+      "fp" : 1,
+      "fn" : 36
+    },
+    "pensoft:bdj.12.e116039" : {
+      "tp" : 16,
+      "fp" : 6,
+      "fn" : 0
+    },
+    "pensoft:mycokeys.134.187344" : {
+      "tp" : 56,
+      "fp" : 11,
+      "fn" : 13
+    },
+    "pensoft:zookeys.1210.125611" : {
+      "tp" : 18,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.280.206680" : {
+      "tp" : 18,
+      "fp" : 3,
+      "fn" : 5
+    },
+    "pensoft:bdj.12.e119481" : {
+      "tp" : 18,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1216.128080" : {
+      "tp" : 6,
+      "fp" : 12,
+      "fn" : 13
+    },
+    "pensoft:zookeys.1240.151021" : {
+      "tp" : 46,
+      "fp" : 3,
+      "fn" : 7
+    },
+    "pensoft:phytokeys.263.163711" : {
+      "tp" : 15,
+      "fp" : 16,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.276.181524" : {
+      "tp" : 24,
+      "fp" : 2,
+      "fn" : 3
+    },
+    "pensoft:phytokeys.257.147262" : {
+      "tp" : 8,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:phytokeys.275.183837" : {
+      "tp" : 37,
+      "fp" : 2,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1202.115935" : {
+      "tp" : 20,
+      "fp" : 2,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1240.146399" : {
+      "tp" : 17,
+      "fp" : 8,
+      "fn" : 4
+    },
+    "pensoft:mycokeys.142.207158" : {
+      "tp" : 85,
+      "fp" : 8,
+      "fn" : 40
+    },
+    "pensoft:zookeys.1265.171020" : {
+      "tp" : 21,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1241.148348" : {
+      "tp" : 44,
+      "fp" : 8,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1204.114932" : {
+      "tp" : 54,
+      "fp" : 2,
+      "fn" : 13
+    },
+    "pensoft:mycokeys.111.133046" : {
+      "tp" : 122,
+      "fp" : 6,
+      "fn" : 7
+    },
+    "pensoft:zookeys.1295.205971" : {
+      "tp" : 15,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1250.154226" : {
+      "tp" : 49,
+      "fp" : 43,
+      "fn" : 7
+    },
+    "pensoft:phytokeys.280.207010" : {
+      "tp" : 11,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:bdj.12.e126744" : {
+      "tp" : 137,
+      "fp" : 137,
+      "fn" : 125
+    },
+    "pensoft:zookeys.1245.154908" : {
+      "tp" : 18,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.123.163999" : {
+      "tp" : 37,
+      "fp" : 1,
+      "fn" : 13
+    },
+    "pensoft:bdj.12.e139010" : {
+      "tp" : 22,
+      "fp" : 2,
+      "fn" : 0
+    },
+    "pensoft:mycokeys.142.208876" : {
+      "tp" : 85,
+      "fp" : 124,
+      "fn" : 11
+    },
+    "pensoft:zookeys.1220.125590" : {
+      "tp" : 14,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:mycokeys.119.156745" : {
+      "tp" : 56,
+      "fp" : 1,
+      "fn" : 20
+    },
+    "pensoft:bdj.12.e113125" : {
+      "tp" : 35,
+      "fp" : 2,
+      "fn" : 6
+    },
+    "pensoft:zookeys.1198.120353" : {
+      "tp" : 31,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:bdj.14.e189416" : {
+      "tp" : 24,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:bdj.13.e171683" : {
+      "tp" : 17,
+      "fp" : 9,
+      "fn" : 5
+    },
+    "pensoft:zookeys.1253.165585" : {
+      "tp" : 17,
+      "fp" : 2,
+      "fn" : 0
+    },
+    "pensoft:bdj.12.e129214" : {
+      "tp" : 26,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1291.210036" : {
+      "tp" : 33,
+      "fp" : 0,
+      "fn" : 7
+    },
+    "pensoft:phytokeys.243.127579" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:bdj.14.e181750" : {
+      "tp" : 2,
+      "fp" : 19,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.256.152884" : {
+      "tp" : 15,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.261.161917" : {
+      "tp" : 14,
+      "fp" : 2,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.256.140316" : {
+      "tp" : 47,
+      "fp" : 2,
+      "fn" : 10
+    },
+    "pensoft:phytokeys.267.170789" : {
+      "tp" : 17,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1206.123841" : {
+      "tp" : 65,
+      "fp" : 17,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1238.124514" : {
+      "tp" : 411,
+      "fp" : 39,
+      "fn" : 126
+    },
+    "pensoft:bdj.14.e191990" : {
+      "tp" : 14,
+      "fp" : 2,
+      "fn" : 21
+    },
+    "pensoft:mycokeys.114.138647" : {
+      "tp" : 39,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1210.127106" : {
+      "tp" : 28,
+      "fp" : 0,
+      "fn" : 9
+    },
+    "pensoft:zookeys.1281.182881" : {
+      "tp" : 85,
+      "fp" : 8,
+      "fn" : 43
+    },
+    "pensoft:bdj.13.e154423" : {
+      "tp" : 63,
+      "fp" : 10,
+      "fn" : 17
+    },
+    "pensoft:zookeys.1255.154710" : {
+      "tp" : 22,
+      "fp" : 3,
+      "fn" : 3
+    },
+    "pensoft:phytokeys.242.117481" : {
+      "tp" : 98,
+      "fp" : 484,
+      "fn" : 9
+    },
+    "pensoft:zookeys.1214.130171" : {
+      "tp" : 27,
+      "fp" : 1,
+      "fn" : 13
+    },
+    "pensoft:zookeys.1213.123839" : {
+      "tp" : 20,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.142.204939" : {
+      "tp" : 58,
+      "fp" : 2,
+      "fn" : 1
+    },
+    "pensoft:bdj.13.e154073" : {
+      "tp" : 46,
+      "fp" : 1,
+      "fn" : 11
+    },
+    "pensoft:bdj.14.e215033" : {
+      "tp" : 5,
+      "fp" : 4,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1195.118632" : {
+      "tp" : 43,
+      "fp" : 2,
+      "fn" : 6
+    },
+    "pensoft:phytokeys.269.176789" : {
+      "tp" : 18,
+      "fp" : 78,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1280.176598" : {
+      "tp" : 59,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.139.206673" : {
+      "tp" : 87,
+      "fp" : 2,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1249.154110" : {
+      "tp" : 13,
+      "fp" : 3,
+      "fn" : 2
+    },
+    "pensoft:bdj.13.e156603" : {
+      "tp" : 8,
+      "fp" : 12,
+      "fn" : 5
+    },
+    "pensoft:bdj.14.e197476" : {
+      "tp" : 29,
+      "fp" : 1,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1278.186655" : {
+      "tp" : 46,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1296.213068" : {
+      "tp" : 10,
+      "fp" : 6,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1230.142418" : {
+      "tp" : 21,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1256.158411" : {
+      "tp" : 27,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:mycokeys.103.115462" : {
+      "tp" : 102,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:bdj.13.e164274" : {
+      "tp" : 4,
+      "fp" : 10,
+      "fn" : 0
+    },
+    "pensoft:mycokeys.111.136202" : {
+      "tp" : 83,
+      "fp" : 3,
+      "fn" : 235
+    },
+    "pensoft:zookeys.1231.135347" : {
+      "tp" : 33,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1231.142078" : {
+      "tp" : 53,
+      "fp" : 1,
+      "fn" : 109
+    },
+    "pensoft:bdj.12.e135180" : {
+      "tp" : 9,
+      "fp" : 2,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1272.148064" : {
+      "tp" : 50,
+      "fp" : 7,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1221.131258" : {
+      "tp" : 31,
+      "fp" : 55,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1204.121088" : {
+      "tp" : 40,
+      "fp" : 7,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1241.142549" : {
+      "tp" : 18,
+      "fp" : 41,
+      "fn" : 46
+    },
+    "pensoft:zookeys.1192.115749" : {
+      "tp" : 41,
+      "fp" : 0,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1233.140823" : {
+      "tp" : 63,
+      "fp" : 1,
+      "fn" : 64
+    },
+    "pensoft:bdj.12.e136248" : {
+      "tp" : 32,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.239.113878" : {
+      "tp" : 28,
+      "fp" : 33,
+      "fn" : 6
+    },
+    "pensoft:mycokeys.117.151366" : {
+      "tp" : 87,
+      "fp" : 3,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1214.131266" : {
+      "tp" : 7,
+      "fp" : 24,
+      "fn" : 18
+    },
+    "pensoft:bdj.13.e151742" : {
+      "tp" : 57,
+      "fp" : 3,
+      "fn" : 4
+    },
+    "pensoft:phytokeys.269.163893" : {
+      "tp" : 21,
+      "fp" : 0,
+      "fn" : 6
+    },
+    "pensoft:bdj.14.e185211" : {
+      "tp" : 0,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.265.164394" : {
+      "tp" : 23,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:bdj.14.e182547" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.272.178656" : {
+      "tp" : 15,
+      "fp" : 2,
+      "fn" : 2
+    },
+    "pensoft:bdj.13.e157827" : {
+      "tp" : 16,
+      "fp" : 0,
+      "fn" : 15
+    },
+    "pensoft:mycokeys.122.161471" : {
+      "tp" : 47,
+      "fp" : 4,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1279.186179" : {
+      "tp" : 33,
+      "fp" : 9,
+      "fn" : 12
+    },
+    "pensoft:bdj.14.e183760" : {
+      "tp" : 12,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.252.136506" : {
+      "tp" : 48,
+      "fp" : 4,
+      "fn" : 14
+    },
+    "pensoft:bdj.14.e188364" : {
+      "tp" : 49,
+      "fp" : 5,
+      "fn" : 9
+    },
+    "pensoft:phytokeys.238.118032" : {
+      "tp" : 50,
+      "fp" : 55,
+      "fn" : 12
+    },
+    "pensoft:mycokeys.115.139963" : {
+      "tp" : 72,
+      "fp" : 0,
+      "fn" : 5
+    },
+    "pensoft:zookeys.1195.112112" : {
+      "tp" : 58,
+      "fp" : 30,
+      "fn" : 2
+    },
+    "pensoft:bdj.13.e171689" : {
+      "tp" : 11,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1284.191034" : {
+      "tp" : 146,
+      "fp" : 40,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1195.112328" : {
+      "tp" : 75,
+      "fp" : 3,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1275.186998" : {
+      "tp" : 8,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1200.117260" : {
+      "tp" : 25,
+      "fp" : 1,
+      "fn" : 24
+    },
+    "pensoft:mycokeys.125.173554" : {
+      "tp" : 85,
+      "fp" : 2,
+      "fn" : 9
+    },
+    "pensoft:zookeys.1265.174622" : {
+      "tp" : 46,
+      "fp" : 2,
+      "fn" : 4
+    },
+    "pensoft:bdj.13.e142496" : {
+      "tp" : 84,
+      "fp" : 2,
+      "fn" : 50
+    },
+    "pensoft:mycokeys.140.200783" : {
+      "tp" : 58,
+      "fp" : 138,
+      "fn" : 3
+    },
+    "pensoft:phytokeys.248.127117" : {
+      "tp" : 57,
+      "fp" : 1,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1191.110418" : {
+      "tp" : 20,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.106.125693" : {
+      "tp" : 55,
+      "fp" : 2,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1231.138263" : {
+      "tp" : 10,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:mycokeys.114.140056" : {
+      "tp" : 65,
+      "fp" : 6,
+      "fn" : 42
+    },
+    "pensoft:mycokeys.120.154233" : {
+      "tp" : 25,
+      "fp" : 4,
+      "fn" : 5
+    },
+    "pensoft:zookeys.1281.174112" : {
+      "tp" : 224,
+      "fp" : 1,
+      "fn" : 46
+    },
+    "pensoft:phytokeys.262.158923" : {
+      "tp" : 55,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.265.159138" : {
+      "tp" : 65,
+      "fp" : 0,
+      "fn" : 13
+    },
+    "pensoft:zookeys.1279.189587" : {
+      "tp" : 39,
+      "fp" : 0,
+      "fn" : 7
+    },
+    "pensoft:zookeys.1283.168195" : {
+      "tp" : 64,
+      "fp" : 16,
+      "fn" : 19
+    },
+    "pensoft:zookeys.1273.174825" : {
+      "tp" : 8,
+      "fp" : 15,
+      "fn" : 8
+    },
+    "pensoft:zookeys.1228.143710" : {
+      "tp" : 10,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:bdj.14.e212183" : {
+      "tp" : 6,
+      "fp" : 4,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.237.114461" : {
+      "tp" : 24,
+      "fp" : 7,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1270.182564" : {
+      "tp" : 54,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1249.163886" : {
+      "tp" : 19,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1215.132189" : {
+      "tp" : 33,
+      "fp" : 1,
+      "fn" : 6
+    },
+    "pensoft:mycokeys.104.113567" : {
+      "tp" : 226,
+      "fp" : 6,
+      "fn" : 11
+    },
+    "pensoft:phytokeys.238.114999" : {
+      "tp" : 32,
+      "fp" : 1,
+      "fn" : 4
+    },
+    "pensoft:mycokeys.113.140446" : {
+      "tp" : 73,
+      "fp" : 5,
+      "fn" : 19
+    },
+    "pensoft:zookeys.1290.198096" : {
+      "tp" : 198,
+      "fp" : 10,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1266.162131" : {
+      "tp" : 11,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1249.155280" : {
+      "tp" : 39,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1223.128062" : {
+      "tp" : 39,
+      "fp" : 1,
+      "fn" : 7
+    },
+    "pensoft:zookeys.1189.109734" : {
+      "tp" : 43,
+      "fp" : 17,
+      "fn" : 21
+    },
+    "pensoft:zookeys.1295.205333" : {
+      "tp" : 33,
+      "fp" : 49,
+      "fn" : 0
+    },
+    "pensoft:bdj.13.e151206" : {
+      "tp" : 25,
+      "fp" : 2,
+      "fn" : 8
+    },
+    "pensoft:zookeys.1208.125938" : {
+      "tp" : 21,
+      "fp" : 0,
+      "fn" : 4
+    },
+    "pensoft:bdj.13.e141577" : {
+      "tp" : 64,
+      "fp" : 9,
+      "fn" : 5
+    },
+    "pensoft:zookeys.1259.153178" : {
+      "tp" : 44,
+      "fp" : 0,
+      "fn" : 7
+    },
+    "pensoft:phytokeys.251.134633" : {
+      "tp" : 41,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:phytokeys.263.163611" : {
+      "tp" : 101,
+      "fp" : 19,
+      "fn" : 44
+    },
+    "pensoft:zookeys.1239.144436" : {
+      "tp" : 25,
+      "fp" : 8,
+      "fn" : 3
+    },
+    "pensoft:zookeys.1283.184622" : {
+      "tp" : 17,
+      "fp" : 3,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1259.160425" : {
+      "tp" : 32,
+      "fp" : 4,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1245.152487" : {
+      "tp" : 21,
+      "fp" : 3,
+      "fn" : 5
+    },
+    "pensoft:bdj.13.e138423" : {
+      "tp" : 32,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1202.111852" : {
+      "tp" : 36,
+      "fp" : 12,
+      "fn" : 6
+    },
+    "pensoft:mycokeys.102.113351" : {
+      "tp" : 92,
+      "fp" : 2,
+      "fn" : 45
+    },
+    "pensoft:zookeys.1264.170881" : {
+      "tp" : 21,
+      "fp" : 4,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.260.156938" : {
+      "tp" : 134,
+      "fp" : 8,
+      "fn" : 7
+    },
+    "pensoft:bdj.12.e121451" : {
+      "tp" : 21,
+      "fp" : 2,
+      "fn" : 9
+    },
+    "pensoft:zookeys.1216.131847" : {
+      "tp" : 31,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:phytokeys.254.144891" : {
+      "tp" : 7,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:phytokeys.267.159218" : {
+      "tp" : 231,
+      "fp" : 18,
+      "fn" : 46
+    },
+    "pensoft:phytokeys.269.177163" : {
+      "tp" : 14,
+      "fp" : 3,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1291.199961" : {
+      "tp" : 28,
+      "fp" : 6,
+      "fn" : 39
+    },
+    "pensoft:phytokeys.242.120967" : {
+      "tp" : 8,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1260.157773" : {
+      "tp" : 27,
+      "fp" : 3,
+      "fn" : 4
+    },
+    "pensoft:zookeys.1269.173359" : {
+      "tp" : 16,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "pensoft:bdj.12.e129622" : {
+      "tp" : 31,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1188.114008" : {
+      "tp" : 27,
+      "fp" : 10,
+      "fn" : 7
+    },
+    "pensoft:bdj.13.e155002" : {
+      "tp" : 8,
+      "fp" : 9,
+      "fn" : 1
+    },
+    "pensoft:zookeys.1265.175629" : {
+      "tp" : 19,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "pensoft:zookeys.1253.158995" : {
+      "tp" : 35,
+      "fp" : 4,
+      "fn" : 1
+    },
+    "pensoft:mycokeys.139.201595" : {
+      "tp" : 82,
+      "fp" : 7,
+      "fn" : 42
+    },
+    "pensoft:mycokeys.141.204222" : {
+      "tp" : 232,
+      "fp" : 23,
+      "fn" : 40
+    },
+    "pensoft:phytokeys.244.126207" : {
+      "tp" : 79,
+      "fp" : 17,
+      "fn" : 23
+    },
+    "pensoft:phytokeys.271.181229" : {
+      "tp" : 13,
+      "fp" : 3,
+      "fn" : 5
+    }
+  },
+  "absorbed" : 0
+}

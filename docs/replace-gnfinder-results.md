@@ -271,3 +271,40 @@ mostly:
 - unknown tribes and subfamilies the suffix rules already propose.
 
 The plan's rule (more than a third unknown) is not met on the samples read.
+
+## Phase 4 (2026-12-02): more training data
+
+- **The train split:** 600 CC-BY Pensoft articles from 2018 on (`eval/corpus/pensoft-train-manifest.tsv`; the gold, 16 MB,
+  is in `eval/work/pensoft-train`). It shares no DOI with the Pensoft or curated corpora. One article was skipped because
+  its XML does not parse.
+- **Abstract-only targets:** the TITLE and ABSTRACT blocks of every Pensoft document, added as extra training targets
+  (`train-judge --abstracts`).
+- **The fit:** about 240,000 judged candidates from 1,526 documents (variants included).
+
+### The training variants
+
+| Variant | Training | Threshold | Test curated | Test Pensoft A | Test Pensoft B | Test mean |
+|---|---|---:|---:|---:|---:|---:|
+| base (today) | – | 0.45 | .883 | .951 | .793 | .8754 |
+| evidence-p9 | dev only | 0.45 | .876 | .952 | .797 | .8749 |
+| evidence-p10 | dev + train, abstracts, pooled fit | 0.50 | .852 | .958 | .797 | .8688 |
+| evidence-p11 | dev + train, abstracts, `--balance` | 0.55 | .868 | .958 | .796 | .8736 |
+| base-final (gnfinder) | dev only | 0.40 | .895 | .958 | .795 | .8825 |
+
+- **More Pensoft data improves Pensoft.** evidence-p11 is significantly better than today's production on Pensoft test A
+  (+.007 [+.001, +.013]), and better than evidence-p9 (+.006).
+- **It costs curated.** The pooled fit follows the Pensoft conventions and loses curated test F1: evidence-p10 is -.031
+  against base and -.025 against p9, neither significant. With every target weighing the same (`--balance`), the 29
+  curated dev documents overfit instead: dev +.033, test -.015.
+- **The curated gold is the bottleneck.** It is the closest to what the index holds (abstracts from many journals and
+  languages), and it has only 31 dev documents.
+
+### Where the replacement stands
+
+No configuration without gnfinder passes the replacement gate. The best are level with today on every test target (no
+significant difference), but their test mean stays .0005 (p9) to .0018 (p11) below today's. gnfinder plus the new
+evidence (base-final) is .007 above today.
+
+Every number in this section has been looked at on test several times. Further tuning against these test splits would
+start to fit them. The next real gains need new data: more curated-style gold (abstracts, several languages), or a
+character model judged on new data.
