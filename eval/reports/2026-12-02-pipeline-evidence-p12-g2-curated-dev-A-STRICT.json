@@ -1,0 +1,480 @@
+{
+  "finder" : "pipeline-evidence-p12-g2",
+  "info" : {
+    "name" : "pipeline",
+    "version" : "0.1.0-SNAPSHOT",
+    "configHash" : "009881e9fa56bbc0207cc6fbc8330deba17ed90542b2761440d64d5a6deeb849",
+    "dictionaryKey" : "316691"
+  },
+  "corpus" : "curated",
+  "split" : "dev",
+  "mode" : "A",
+  "documents" : 31,
+  "names" : {
+    "tp" : 195,
+    "fp" : 5,
+    "fn" : 18
+  },
+  "byCategory" : {
+    "block:ABSTRACT" : {
+      "tp" : 57,
+      "fp" : 4,
+      "fn" : 4
+    },
+    "block:CAPTION" : {
+      "tp" : 21,
+      "fp" : 0,
+      "fn" : 10
+    },
+    "block:HEADING" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "block:PARAGRAPH" : {
+      "tp" : 94,
+      "fp" : 1,
+      "fn" : 3
+    },
+    "block:TABLE_CELL" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "block:TITLE" : {
+      "tp" : 12,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "kind:ABBREVIATED" : {
+      "tp" : 66,
+      "fp" : 1,
+      "fn" : 11
+    },
+    "kind:BINOMIAL" : {
+      "tp" : 79,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "kind:UNINOMIAL" : {
+      "tp" : 50,
+      "fp" : 4,
+      "fn" : 6
+    },
+    "lang:en" : {
+      "tp" : 137,
+      "fp" : 5,
+      "fn" : 17
+    },
+    "lang:es" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "lang:fr" : {
+      "tp" : 19,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "lang:und" : {
+      "tp" : 36,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "stratum:ACTS" : {
+      "tp" : 8,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "stratum:BROAD_EN" : {
+      "tp" : 39,
+      "fp" : 3,
+      "fn" : 5
+    },
+    "stratum:NON_EN" : {
+      "tp" : 22,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "stratum:PENSOFT" : {
+      "tp" : 126,
+      "fp" : 1,
+      "fn" : 13
+    }
+  },
+  "nameCorrect" : {
+    "correct" : 0,
+    "matched" : 0,
+    "rate" : 0.0
+  },
+  "nameCorrectByKind" : { },
+  "acts" : {
+    "tp" : 6,
+    "fp" : 0,
+    "fn" : 0
+  },
+  "contexts" : {
+    "tp" : 2,
+    "fp" : 8,
+    "fn" : 0
+  },
+  "mainSubject" : {
+    "tp" : 4,
+    "fp" : 13,
+    "fn" : 5
+  },
+  "falsePositives" : [ {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 1018,
+    "end" : 1032,
+    "text" : "L. delbrueckii",
+    "category" : "ABBREVIATED",
+    "context" : "probiotic candidates L. acidophilus and «L. delbrueckii» spp. bulgaricus, along with assessments"
+  }, {
+    "docId" : "openalex:W4406679611",
+    "blockId" : "b2",
+    "start" : 464,
+    "end" : 471,
+    "text" : "Namibia",
+    "category" : "UNINOMIAL",
+    "context" : " four eastern communal conservancies in «Namibia» using questionnaire surveys administere"
+  }, {
+    "docId" : "openalex:W4413897306",
+    "blockId" : "b2",
+    "start" : 894,
+    "end" : 901,
+    "text" : "Candida",
+    "category" : "UNINOMIAL",
+    "context" : "Gram negatif bakterilerden, %2,6'sı ise «Candida» türlerinden oluşmuştur. En sık tespit e"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b133",
+    "start" : 26,
+    "end" : 32,
+    "text" : "Pallas",
+    "category" : "UNINOMIAL",
+    "context" : "Crimea. “Ex Tauria”, P.S. «Pallas» in Herb. Bieberstein (lectotype LE01043"
+  }, {
+    "docId" : "openalex:W4405013555",
+    "blockId" : "b2",
+    "start" : 410,
+    "end" : 418,
+    "text" : "Fragilis",
+    "category" : "UNINOMIAL",
+    "context" : "sp. nov. The species is a member of the «Fragilis» Group. The fourth-instar larva is descr"
+  } ],
+  "falseNegatives" : [ {
+    "docId" : "openalex:W7114795836",
+    "blockId" : "b2",
+    "start" : 1018,
+    "end" : 1048,
+    "text" : "L. delbrueckii spp. bulgaricus",
+    "category" : "ABBREVIATED",
+    "context" : "probiotic candidates L. acidophilus and «L. delbrueckii spp. bulgaricus», along with assessments of the prebioti"
+  }, {
+    "docId" : "openalex:W4414865928",
+    "blockId" : "b2",
+    "start" : 714,
+    "end" : 728,
+    "text" : "Echinococcosis",
+    "category" : "UNINOMIAL",
+    "context" : "the WHO-IWGE (Informal Working Group on «Echinococcosis») CE1-CE3 hydatid cysts. Differentials i"
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b1",
+    "start" : 14,
+    "end" : 23,
+    "text" : "BESNOITIA",
+    "category" : "UNINOMIAL",
+    "context" : "ANTIBODIES TO «BESNOITIA» SPP. IN THREE SPECIES OF FREERANGING OP"
+  }, {
+    "docId" : "openalex:W4413897306",
+    "blockId" : "b2",
+    "start" : 974,
+    "end" : 980,
+    "text" : "E.coli",
+    "category" : "UNINOMIAL",
+    "context" : "espit edilen etkenler Escherichia coli («E.coli») (%35,7), koagülaz negatif stafilokokla"
+  }, {
+    "docId" : "pensoft:zookeys.1253.163155",
+    "blockId" : "b272",
+    "start" : 246,
+    "end" : 258,
+    "text" : "Aprostocetus",
+    "category" : "UNINOMIAL",
+    "context" : "ith 5–6 setae. Among Chinese species of «Aprostocetus», A. maculosus is similar to A. pinus in"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 58,
+    "end" : 74,
+    "text" : "C. borysthenicus",
+    "category" : "ABBREVIATED",
+    "context" : "ces in the Cytisus ratisbonensis group A«C. borysthenicus»BC. cinereusCC. kreczetovicziiDC. lithua"
+  }, {
+    "docId" : "pensoft:bdj.12.e129087",
+    "blockId" : "b30",
+    "start" : 418,
+    "end" : 427,
+    "text" : "Homoptera",
+    "category" : "UNINOMIAL",
+    "context" : " collected from plants and leafhoppers («Homoptera», Auchenorrhyncha) from rice. Moreover, "
+  }, {
+    "docId" : "pensoft:zookeys.1243.152263",
+    "blockId" : "b325",
+    "start" : 309,
+    "end" : 329,
+    "text" : "Cognatus benokiensis",
+    "category" : "BINOMIAL",
+    "context" : "7 Jul. 1990; ZRC 2008.0035 (labeled as “«Cognatus benokiensis»” in NK Ng 2006’s dissertation). Taiwan "
+  }, {
+    "docId" : "openalex:W4408298287",
+    "blockId" : "b2",
+    "start" : 1014,
+    "end" : 1023,
+    "text" : "Besnoitia",
+    "category" : "UNINOMIAL",
+    "context" : "razil showed such reactivity. The three «Besnoitia»-seropositive samples were obtained from"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 75,
+    "end" : 86,
+    "text" : "C. cinereus",
+    "category" : "ABBREVIATED",
+    "context" : "s ratisbonensis group AC. borysthenicusB«C. cinereus»CC. kreczetovicziiDC. lithuanicusEC. pol"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 87,
+    "end" : 104,
+    "text" : "C. kreczetoviczii",
+    "category" : "ABBREVIATED",
+    "context" : "sis group AC. borysthenicusBC. cinereusC«C. kreczetoviczii»DC. lithuanicusEC. polonicusFC. ratisbon"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 105,
+    "end" : 119,
+    "text" : "C. lithuanicus",
+    "category" : "ABBREVIATED",
+    "context" : "sthenicusBC. cinereusCC. kreczetovicziiD«C. lithuanicus»EC. polonicusFC. ratisbonensisGC. ruthen"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 120,
+    "end" : 132,
+    "text" : "C. polonicus",
+    "category" : "ABBREVIATED",
+    "context" : "nereusCC. kreczetovicziiDC. lithuanicusE«C. polonicus»FC. ratisbonensisGC. ruthenicusHC. semer"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 133,
+    "end" : 149,
+    "text" : "C. ratisbonensis",
+    "category" : "ABBREVIATED",
+    "context" : "czetovicziiDC. lithuanicusEC. polonicusF«C. ratisbonensis»GC. ruthenicusHC. semerenkoanusIC. elong"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 150,
+    "end" : 163,
+    "text" : "C. ruthenicus",
+    "category" : "ABBREVIATED",
+    "context" : "thuanicusEC. polonicusFC. ratisbonensisG«C. ruthenicus»HC. semerenkoanusIC. elongatusJC. wulffi"
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 164,
+    "end" : 180,
+    "text" : "C. semerenkoanus",
+    "category" : "ABBREVIATED",
+    "context" : "olonicusFC. ratisbonensisGC. ruthenicusH«C. semerenkoanus»IC. elongatusJC. wulffii. Scale bars: 1 "
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 181,
+    "end" : 193,
+    "text" : "C. elongatus",
+    "category" : "ABBREVIATED",
+    "context" : "bonensisGC. ruthenicusHC. semerenkoanusI«C. elongatus»JC. wulffii. Scale bars: 1 mm."
+  }, {
+    "docId" : "pensoft:phytokeys.238.118031",
+    "blockId" : "b119",
+    "start" : 194,
+    "end" : 204,
+    "text" : "C. wulffii",
+    "category" : "ABBREVIATED",
+    "context" : "uthenicusHC. semerenkoanusIC. elongatusJ«C. wulffii». Scale bars: 1 mm."
+  } ],
+  "matchMode" : "STRICT",
+  "documentLevel" : false,
+  "notes" : [ ],
+  "otuMentions" : 0,
+  "otuByScheme" : { },
+  "authorship" : {
+    "tp" : 16,
+    "fp" : 6,
+    "fn" : 11
+  },
+  "namesByDocument" : {
+    "openalex:W4413229983" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4409207899" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7114795836" : {
+      "tp" : 5,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "openalex:W4408161575" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4414865928" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "openalex:W4410837196" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4411735138" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7117900258" : {
+      "tp" : 5,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4411326215" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4415684239" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4408298287" : {
+      "tp" : 7,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "openalex:W7128759777" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4409765352" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4406679611" : {
+      "tp" : 0,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "openalex:W4413897306" : {
+      "tp" : 6,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "openalex:W4417208930" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7117474803" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7126047464" : {
+      "tp" : 19,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7126510610" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4408055545" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W7220164984" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1260.128800" : {
+      "tp" : 8,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:bdj.13.e144840" : {
+      "tp" : 16,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1253.163155" : {
+      "tp" : 8,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.238.118031" : {
+      "tp" : 6,
+      "fp" : 1,
+      "fn" : 10
+    },
+    "pensoft:bdj.12.e129087" : {
+      "tp" : 20,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.268.176758" : {
+      "tp" : 4,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:zookeys.1243.152263" : {
+      "tp" : 15,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "pensoft:phytokeys.268.172546" : {
+      "tp" : 13,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "pensoft:phytokeys.274.184803" : {
+      "tp" : 36,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "openalex:W4405013555" : {
+      "tp" : 8,
+      "fp" : 1,
+      "fn" : 0
+    }
+  },
+  "absorbed" : 0
+}

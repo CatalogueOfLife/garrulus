@@ -353,3 +353,50 @@ Both configurations were retrained once, the same way as before (dev splits only
   - Costs: the service stays.
 - **Either way:** the grammar, the evidence features and lexicon-v2 can go into production. With gnfinder kept they only
   add.
+
+## After fixing the curated gold (2026-12-02)
+
+`gold-suspects` showed that the curated gold broke its own guidelines in places, and a closer look found it had been
+shrinking.
+
+- **67 fixes** (`eval/corpus/curated/gold-fixes.tsv`, applied by `gold-fix`):
+  - higher taxa inside classifications were untagged against GUIDELINES §2 and §5 ("(Diptera: Culicidae)", 16
+    documents);
+  - names in Darwin Core fields of material citations were untagged;
+  - eight further missed names were added;
+  - "Virginia opossum" and "Himalaya" are no longer tagged;
+  - six spans were corrected: a hybrid formula, a classification tagged as one name, three leading rank words and a
+    trailing space.
+- **11 documents rebased.** OpenAlex had rebuilt 11 curated abstracts since the annotation: spaces after full stops, a
+  keyword line dropped. Every run left them out with a warning, so all reports since 2026-12-01 scored 71 of the 80 test
+  documents (29 of 31 dev). `gold-fix --annotated` moved their annotations onto the new text; one name was lost there and
+  is added back by the fix list.
+
+The curated gold went from 860 to 912 names; test is back to 80 documents (699 names). Only the curated target changes,
+since the Pensoft gold is untouched. Today's production was run from main's code on the fixed gold (`prod-g2`). Its
+per-document counts were rebuilt from the report's complete error lists, because main's reports predate them.
+
+| Variant | Test curated | Test Pensoft A | Test Pensoft B | Test mean |
+|---|---:|---:|---:|---:|
+| prod-g2 (today) | .927 | .951 | .793 | .8903 |
+| evidence-p12 (no gnfinder) | .919 | .950 | .794 | .8877 |
+| base-final2 (gnfinder + new evidence) | .937 | .957 | .796 | .8967 |
+
+Curated test, paired bootstrap over 80 documents:
+
+| Comparison | Difference | 95% interval | Verdict |
+|---|---:|---|---|
+| evidence-p12 against today | −.008 | [−.025, +.013] | no significant difference |
+| base-final2 against today | +.010 | [−.015, +.030] | no significant difference |
+| base-final2 against evidence-p12 | +.018 | [−.010, +.041] | no significant difference |
+
+What this changes:
+
+- **Without gnfinder** the finder is no longer at parity on the mean: −.0026, almost all of it on curated test. No
+  target differs significantly. The replacement gate (a higher mean) is missed more clearly than before.
+- **gnfinder plus the new evidence** stays the best variant, at +.0064 on the mean. On curated dev it is now
+  significantly better than today (+.010, interval [+.002, +.022]).
+- **The finders miss few names inside classifications** (production 9 of its 78 misses, evidence-p12 10 of 87,
+  base-final2 4 of 60). Most misses on all three are lone uninomials elsewhere.
+- **Both judges were trained on the old gold.** Retraining on the fixed curated dev changes 1 name and brings back 2
+  documents, so little movement is expected. The live set's dev split is the bigger lever.

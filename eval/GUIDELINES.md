@@ -60,6 +60,9 @@ table cells, references.
 | "(Coleoptera: Carabidae)" | `Coleoptera` and `Carabidae` as two names, brackets, colon and comma outside |
 | *Ophelia* spp. | `Ophelia` |
 | Escherichia coli K-12 | `Escherichia coli` (strain left out) |
+| ‘Candidatus Liberibacter asiaticus’, ‘Ca. L. africanus’ | `Candidatus Liberibacter asiaticus`, `Ca. L. africanus` ("Candidatus" or "Ca." is the status of a provisional bacterial name: it belongs to the span, the quotes stay outside) |
+| the subgenus Culiciomyia, section Strigiles | `Culiciomyia`, `Strigiles` (a rank word before the name stays outside, as in "the genus Culex"; between genus and epithet it belongs to the name, see "var." above) |
+| Magnaporthe oryzae Triticum pathotype | `Magnaporthe oryzae` (a pathotype or race label stays out and is not tagged on its own, even when it is a genus name) |
 
 No surrounding brackets, quotes, commas, full stops or spaces in a span. The only punctuation inside a span is what belongs
 to the name: the full stop of an abbreviation or rank marker, the parentheses of a subgenus, the hybrid sign.
@@ -99,7 +102,9 @@ When an authorship is printed right after a name, tag it as a separate `Authorsh
 - **Strain, voucher and culture codes:** "ATCC 25922", "CBS 123.45", "MNHN-IM-2000-1234", "K-12".
 - **Virus names** in v1, including italic ICTV names ("SARS-CoV-2", "*Betacoronavirus*"). Do not tag them at all.
 - **Names inside URLs, DOIs or e-mail addresses.**
-- **Cultivar and breed names** ("Granny Smith"): tag only the botanical name ("Malus domestica").
+- **Cultivar, breed, pathotype and race labels** ("Granny Smith", the "Triticum" of "M. oryzae Triticum"): tag only the
+  botanical or fungal name ("Malus domestica", "M. oryzae"). Such a label is the name of a lineage, not of the taxon it is
+  named after; a host named as a taxon elsewhere ("wheat (Triticum aestivum)") is tagged there.
 - Person names, places and journals that happen to look like names ("Wolbachia Street").
 - Words that are both a name and an ordinary word ("Acacia" in a street name, "Gemini"): tag only when the text uses it as the
   name of a taxon.
@@ -342,3 +347,9 @@ been disabled"). To drive LS through its REST API with `LABEL_STUDIO_USER_TOKEN`
    contents of `eval/labelstudio/config.xml`), `POST /api/projects/<id>/import` (the tasks file),
    `POST /api/tasks/<id>/annotations` (`result`, `was_cancelled:false`), `GET /api/projects/<id>/export?exportType=JSON`.
 5. `ls-import --export <file>` checks every document's text hash against `eval/corpus/curated/manifest.tsv`.
+
+**Fixes after the import.** Corrections found later (`gold-suspects`) are not made in Label Studio but listed in
+`eval/corpus/curated/gold-fixes.tsv` and applied by `gold-fix --corpus eval/corpus/curated --annotated <the LS export>`.
+Run it again after every `ls-import` of the curated project. `--annotated` also rebases a document whose OpenAlex text
+changed since the annotation (OpenAlex rebuilds abstracts) onto the new text; without it such a document is left out of
+every run with a warning. The gold then carries the new text's hash, the manifest keeps the annotated one.

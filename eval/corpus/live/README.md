@@ -38,6 +38,6 @@ Steps:
    `ls-import --export eval/work/ls-export-live.json --manifest eval/corpus/live/manifest.tsv --out eval/corpus/live/gold.jsonl.gz`
    (with `FINDER_DICTIONARY` set for context ranks) and commit the gold.
 
-Open conventions the draft could not settle (decide, then apply everywhere): whether "Candidatus" belongs to the span
-(the drafts differ between documents), and whether a pathotype or cultivar label that is a genus ("M. oryzae Triticum")
-is tagged.
+Two conventions the reviewers could not settle were decided on 2026-12-02 and are applied in the drafts (GUIDELINES §2):
+"Candidatus" or "Ca." belongs to the span ("Candidatus Liberibacter asiaticus"; it is the name's status), and a
+pathotype label that is a genus ("M. oryzae Triticum") is neither part of the span nor tagged on its own.

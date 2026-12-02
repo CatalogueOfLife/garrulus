@@ -59,6 +59,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +71,7 @@ import java.util.stream.Collectors;
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
     EvalCli.LiveSelect.class, EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
-    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.GoldSuspectsCmd.class, EvalCli.BuildLexicon.class},
+    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.GoldSuspectsCmd.class, EvalCli.GoldFix.class, EvalCli.BuildLexicon.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -207,15 +208,19 @@ public class EvalCli implements Runnable {
    * whose text OpenAlex has changed since the annotation is left out with a warning (its spans would no longer fit).
    */
   static List<GoldDocument> readSplit(Path corpus, @Nullable String split) throws IOException {
-    HttpClient http = PensoftFetcher.defaultClient();
-    List<GoldDocument> docs = CorpusStore.read(corpus.resolve("gold.jsonl.gz"),
-        new org.catalogueoflife.garrulus.eval.corpus.RoutingRefetcher(
-            new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
-            new org.catalogueoflife.garrulus.eval.corpus.LiveAbstractRefetcher(org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.defaults(http))),
+    List<GoldDocument> docs = CorpusStore.read(corpus.resolve("gold.jsonl.gz"), refetcher(),
         m -> System.err.println("WARN " + m)).stream()
         .filter(d -> split == null || splits(split).contains(d.split())).toList();
     if (docs.isEmpty()) throw new IllegalArgumentException("No documents" + (split == null ? "" : " in split " + split) + " in " + corpus);
     return docs;
+  }
+
+  /** Puts back the texts that may not be stored: OpenAlex for curated abstracts, garrulus.app for the live set. */
+  static org.catalogueoflife.garrulus.eval.corpus.TextRefetcher refetcher() {
+    HttpClient http = PensoftFetcher.defaultClient();
+    return new org.catalogueoflife.garrulus.eval.corpus.RoutingRefetcher(
+        new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
+        new org.catalogueoflife.garrulus.eval.corpus.LiveAbstractRefetcher(org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.defaults(http)));
   }
 
   static void checkSplit(String split) {
@@ -1238,6 +1243,54 @@ public class EvalCli implements Runnable {
 
     private static String tsv(String s) {
       return s == null ? "" : s.replaceAll("[\\t\\r\\n]+", " ");
+    }
+  }
+
+  @Command(name = "gold-fix", mixinStandardHelpOptions = true,
+      description = "Applies a corpus's list of hand fixes (gold-fixes.tsv next to it) to its gold and writes the gold back; "
+          + "run it again after every ls-import of that corpus")
+  public static class GoldFix implements Callable<Integer> {
+    @Option(names = "--corpus", defaultValue = "eval/corpus/curated", description = "corpus directory, default ${DEFAULT-VALUE}") Path corpus;
+    @Option(names = "--fixes", description = "the fix list, default <corpus>/gold-fixes.tsv") Path fixes;
+    @Option(names = "--annotated", description = "the Label Studio export the gold was imported from: a document whose source "
+        + "text changed since (OpenAlex rebuilt the abstract) is rebased from its task text onto the new text") Path annotated;
+    @Option(names = "--dry-run", description = "check and count, write nothing") boolean dryRun;
+
+    @Override
+    public Integer call() throws Exception {
+      Path gold = corpus.resolve("gold.jsonl.gz");
+      Path list = fixes != null ? fixes : corpus.resolve("gold-fixes.tsv");
+      List<GoldDocument> stored = CorpusStore.readStored(gold);
+      Map<String, String> flats = new HashMap<>();
+      if (annotated != null) {
+        for (var task : FinderJson.mapper().readTree(annotated.toFile())) {
+          flats.put(task.path("data").path("docId").asString(), task.path("data").path("text").asString());
+        }
+      }
+      // a document whose source text changed and that cannot be rebased is written back as stored; a fix for it fails
+      List<GoldDocument> docs = org.catalogueoflife.garrulus.eval.corpus.GoldRebase.withTexts(stored, refetcher(), flats,
+          m -> System.out.println("  " + m));
+      List<org.catalogueoflife.garrulus.eval.corpus.GoldFixes.Fix> fx;
+      try (var r = java.nio.file.Files.newBufferedReader(list)) {
+        fx = org.catalogueoflife.garrulus.eval.corpus.GoldFixes.read(r);
+      }
+      var result = org.catalogueoflife.garrulus.eval.corpus.GoldFixes.apply(docs, fx);
+      result.applied().forEach(a -> System.out.println("  applied " + a));
+      result.skipped().forEach(s -> System.out.println("  in effect already " + s));
+      int before = docs.stream().mapToInt(d -> d.names().size()).sum();
+      int after = result.docs().stream().mapToInt(d -> d.names().size()).sum();
+      System.out.printf("%d fixes: %d applied, %d in effect already; names %d -> %d%n", fx.size(), result.applied().size(),
+          result.skipped().size(), before, after);
+      if (dryRun) return 0;
+      Map<String, GoldDocument> fixed = new HashMap<>();
+      for (GoldDocument d : result.docs()) fixed.put(d.docId(), d);
+      List<GoldDocument> out = stored.stream().map(s -> {
+        GoldDocument f = fixed.get(s.docId());
+        return f == null ? s : s.textRetained() ? f : f.withoutText();
+      }).toList();
+      CorpusStore.write(gold, out);
+      System.out.println("Wrote " + gold);
+      return 0;
     }
   }
 

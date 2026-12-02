@@ -1,0 +1,1440 @@
+{
+ "finder": "pipeline",
+ "info": {
+  "name": "pipeline",
+  "version": "0.1.0-SNAPSHOT",
+  "configHash": "5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c",
+  "dictionaryKey": "316691"
+ },
+ "corpus": "curated",
+ "split": "test",
+ "mode": "A",
+ "documents": 80,
+ "names": {
+  "tp": 621,
+  "fp": 20,
+  "fn": 78
+ },
+ "byCategory": {
+  "block:ABSTRACT": {
+   "tp": 157,
+   "fp": 10,
+   "fn": 16
+  },
+  "block:CAPTION": {
+   "tp": 186,
+   "fp": 1,
+   "fn": 60
+  },
+  "block:HEADING": {
+   "tp": 21,
+   "fp": 0,
+   "fn": 0
+  },
+  "block:PARAGRAPH": {
+   "tp": 201,
+   "fp": 9,
+   "fn": 2
+  },
+  "block:TABLE_CELL": {
+   "tp": 9,
+   "fp": 0,
+   "fn": 0
+  },
+  "block:TITLE": {
+   "tp": 47,
+   "fp": 0,
+   "fn": 0
+  },
+  "kind:ABBREVIATED": {
+   "tp": 163,
+   "fp": 0,
+   "fn": 3
+  },
+  "kind:BINOMIAL": {
+   "tp": 179,
+   "fp": 4,
+   "fn": 0
+  },
+  "kind:TRINOMIAL": {
+   "tp": 6,
+   "fp": 0,
+   "fn": 1
+  },
+  "kind:UNINOMIAL": {
+   "tp": 273,
+   "fp": 16,
+   "fn": 74
+  },
+  "lang:de": {
+   "tp": 2,
+   "fp": 0,
+   "fn": 0
+  },
+  "lang:en": {
+   "tp": 521,
+   "fp": 16,
+   "fn": 75
+  },
+  "lang:es": {
+   "tp": 20,
+   "fp": 4,
+   "fn": 3
+  },
+  "lang:fr": {
+   "tp": 9,
+   "fp": 0,
+   "fn": 0
+  },
+  "lang:pt": {
+   "tp": 14,
+   "fp": 0,
+   "fn": 0
+  },
+  "lang:und": {
+   "tp": 55,
+   "fp": 0,
+   "fn": 0
+  },
+  "stratum:ACTS": {
+   "tp": 246,
+   "fp": 13,
+   "fn": 73
+  },
+  "stratum:BROAD_EN": {
+   "tp": 58,
+   "fp": 0,
+   "fn": 4
+  },
+  "stratum:NON_EN": {
+   "tp": 29,
+   "fp": 0,
+   "fn": 0
+  },
+  "stratum:PENSOFT": {
+   "tp": 288,
+   "fp": 7,
+   "fn": 1
+  }
+ },
+ "nameCorrect": {
+  "correct": 0,
+  "matched": 0,
+  "rate": 0.0
+ },
+ "nameCorrectByKind": {},
+ "acts": {
+  "tp": 50,
+  "fp": 3,
+  "fn": 40
+ },
+ "contexts": {
+  "tp": 15,
+  "fp": 21,
+  "fn": 18
+ },
+ "mainSubject": {
+  "tp": 7,
+  "fp": 88,
+  "fn": 5
+ },
+ "falsePositives": [
+  {
+   "docId": "pensoft:phytokeys.271.181141",
+   "blockId": "b85",
+   "start": 80,
+   "end": 90,
+   "text": "Candelaria",
+   "category": "UNINOMIAL",
+   "context": "oquia Río Verde, Bosque Protector Cerro «Candelaria» (Fundación EcoMinga), upper Pastaza wat"
+  },
+  {
+   "docId": "pensoft:mycokeys.110.136844",
+   "blockId": "b253",
+   "start": 432,
+   "end": 440,
+   "text": "Ostiolum",
+   "category": "UNINOMIAL",
+   "context": "ard the substrate, sulcate or glabrous. «Ostiolum» periphysate. Ascomatal wall leathery to"
+  },
+  {
+   "docId": "pensoft:phytokeys.248.123248",
+   "blockId": "b189",
+   "start": 38,
+   "end": 42,
+   "text": "Lita",
+   "category": "UNINOMIAL",
+   "context": "Ecuador. Imbabura: Ibarra. Parroquia: «Lita». Unpaved road heading south, near Rocaf"
+  },
+  {
+   "docId": "pensoft:mycokeys.124.171541",
+   "blockId": "b1412",
+   "start": 31,
+   "end": 39,
+   "text": "Entoloma",
+   "category": "UNINOMIAL",
+   "context": "Bayesian inference analysis of «Entoloma» subg. Cubospora based on ITS, LSU, rpb2"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b3",
+   "start": 1050,
+   "end": 1059,
+   "text": "Telamonia",
+   "category": "UNINOMIAL",
+   "context": " DNA-barcodes of species of C. subgenus «Telamonia» in the public sequence databases. This "
+  },
+  {
+   "docId": "openalex:W4403772617",
+   "blockId": "b2",
+   "start": 446,
+   "end": 454,
+   "text": "Geoffroy",
+   "category": "UNINOMIAL",
+   "context": "urcatus sp. nov. ex Lophophorus lhuysii «Geoffroy» Saint-Hilaire, 1866; Goniocotes cacumen"
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 26,
+   "end": 34,
+   "text": "Aniba es",
+   "category": "BINOMIAL",
+   "context": "Antecedentes y Objetivos: «Aniba es» un género de árboles y arbustos pertene"
+  },
+  {
+   "docId": "pensoft:phytokeys.271.181141",
+   "blockId": "b85",
+   "start": 187,
+   "end": 197,
+   "text": "Candelaria",
+   "category": "UNINOMIAL",
+   "context": "eline above canyon, trail between Cerro «Candelaria» permanent plot #1 (2200 m) and high cam"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b3",
+   "start": 1345,
+   "end": 1354,
+   "text": "Telamonia",
+   "category": "UNINOMIAL",
+   "context": "en in difficult groups like C. subgenus «Telamonia», can be solved and consequently identif"
+  },
+  {
+   "docId": "openalex:W4403772617",
+   "blockId": "b2",
+   "start": 535,
+   "end": 540,
+   "text": "Gould",
+   "category": "UNINOMIAL",
+   "context": "alis sp. nov. ex Tetraogallus tibetanus «Gould», 1854; Goniocotes caoi sp. nov. ex Chry"
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 308,
+   "end": 318,
+   "text": "Aniba para",
+   "category": "BINOMIAL",
+   "context": "ecímenes para el tratamiento del género «Aniba para» Colombia, se han identificado algunos e"
+  },
+  {
+   "docId": "pensoft:phytokeys.271.181141",
+   "blockId": "b93",
+   "start": 57,
+   "end": 75,
+   "text": "Candelaria reserve",
+   "category": "BINOMIAL",
+   "context": " is currently only known from the Cerro «Candelaria reserve» near Río Verde in Bosque Protector Cerr"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b61",
+   "start": 40,
+   "end": 44,
+   "text": "Dima",
+   "category": "UNINOMIAL",
+   "context": "Cortinarius colorius (Bidaud) Niskanen, «Dima» & Liimat. comb. nov. IF 557484 Basionym"
+  },
+  {
+   "docId": "openalex:W4403772617",
+   "blockId": "b2",
+   "start": 597,
+   "end": 605,
+   "text": "Linnaeus",
+   "category": "UNINOMIAL",
+   "context": "s caoi sp. nov. ex Chrysolophus pictus («Linnaeus», 1758); Goniocotes sarissa sp. nov. ex "
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 1113,
+   "end": 1123,
+   "text": "Aniba para",
+   "category": "BINOMIAL",
+   "context": "ustran cinco nuevas especies del género «Aniba para» Colombia pertenecientes al grupo “affin"
+  },
+  {
+   "docId": "pensoft:phytokeys.271.181141",
+   "blockId": "b93",
+   "start": 117,
+   "end": 127,
+   "text": "Candelaria",
+   "category": "UNINOMIAL",
+   "context": "ear Río Verde in Bosque Protector Cerro «Candelaria», a private reserve managed by Fundación"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b61",
+   "start": 230,
+   "end": 234,
+   "text": "Dima",
+   "category": "UNINOMIAL",
+   "context": "94) Cortinarius iners (Bidaud) Liimat., «Dima» & Niskanen comb. nov. IF 557485 Basiony"
+  },
+  {
+   "docId": "openalex:W4403772617",
+   "blockId": "b2",
+   "start": 662,
+   "end": 667,
+   "text": "Gould",
+   "category": "UNINOMIAL",
+   "context": "es sarissa sp. nov. ex Tragopan caboti («Gould», 1857). The altitudinal distribution of"
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 1574,
+   "end": 1584,
+   "text": "Cordillera",
+   "category": "UNINOMIAL",
+   "context": "nsis sp. nov. crecen en los Andes de la «Cordillera» Oriental, A. anuliglandulosa y A. carde"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b69",
+   "start": 836,
+   "end": 845,
+   "text": "Telamonia",
+   "category": "UNINOMIAL",
+   "context": " currently known species of C. subgenus «Telamonia». In recent years they have also include"
+  }
+ ],
+ "falseNegatives": [
+  {
+   "docId": "openalex:W4413245474",
+   "blockId": "b2",
+   "start": 693,
+   "end": 702,
+   "text": "Sargassum",
+   "category": "UNINOMIAL",
+   "context": "he results revealed that the mixture of «Sargassum» contained all the ten EAA, although it "
+  },
+  {
+   "docId": "pensoft:mycokeys.124.171541",
+   "blockId": "b1412",
+   "start": 31,
+   "end": 55,
+   "text": "Entoloma subg. Cubospora",
+   "category": "TRINOMIAL",
+   "context": "Bayesian inference analysis of «Entoloma subg. Cubospora» based on ITS, LSU, rpb2, and tef1 seque"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b3",
+   "start": 1083,
+   "end": 1094,
+   "text": "Synthermota",
+   "category": "UNINOMIAL",
+   "context": "eobacteria, and reveal robust new phyla «Synthermota» and Aquithermota. Monoderm Posibacteria"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b3",
+   "start": 1038,
+   "end": 1059,
+   "text": "C. subgenus Telamonia",
+   "category": "ABBREVIATED",
+   "context": " of reliable DNA-barcodes of species of «C. subgenus Telamonia» in the public sequence databases. This "
+  },
+  {
+   "docId": "openalex:W4394689792",
+   "blockId": "b2",
+   "start": 278,
+   "end": 287,
+   "text": "Strigiles",
+   "category": "UNINOMIAL",
+   "context": "ingense sp. nov. belongs to the section «Strigiles» sensu H. Peragallo and it is characteri"
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 26,
+   "end": 31,
+   "text": "Aniba",
+   "category": "UNINOMIAL",
+   "context": "Antecedentes y Objetivos: «Aniba» es un género de árboles y arbustos pert"
+  },
+  {
+   "docId": "openalex:W4413245474",
+   "blockId": "b2",
+   "start": 1070,
+   "end": 1079,
+   "text": "Sargassum",
+   "category": "UNINOMIAL",
+   "context": "usions and Application of results : The «Sargassum» mixture, from the coast of Benin, displ"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b3",
+   "start": 1099,
+   "end": 1111,
+   "text": "Aquithermota",
+   "category": "UNINOMIAL",
+   "context": "reveal robust new phyla Synthermota and «Aquithermota». Monoderm Posibacteria and Mollicutes ("
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b3",
+   "start": 1333,
+   "end": 1354,
+   "text": "C. subgenus Telamonia",
+   "category": "ABBREVIATED",
+   "context": "problems, even in difficult groups like «C. subgenus Telamonia», can be solved and consequently identif"
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 308,
+   "end": 313,
+   "text": "Aniba",
+   "category": "UNINOMIAL",
+   "context": "ecímenes para el tratamiento del género «Aniba» para Colombia, se han identificado algu"
+  },
+  {
+   "docId": "openalex:W4413245474",
+   "blockId": "b2",
+   "start": 1463,
+   "end": 1472,
+   "text": "Sargassum",
+   "category": "UNINOMIAL",
+   "context": "ing fish feeding costs. The quantity of «Sargassum» required to make the fish feed will dep"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b3",
+   "start": 1541,
+   "end": 1553,
+   "text": "Filarchaeota",
+   "category": "UNINOMIAL",
+   "context": " being their sisters and rooted between «Filarchaeota» (=Proteoarchaeota, including 'Asgardia'"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b68",
+   "start": 461,
+   "end": 472,
+   "text": "Pelargonium",
+   "category": "UNINOMIAL",
+   "context": " also has two good characters, odour of «Pelargonium» in the lamellae and narrow basidiospore"
+  },
+  {
+   "docId": "openalex:W4415449747",
+   "blockId": "b2",
+   "start": 1113,
+   "end": 1118,
+   "text": "Aniba",
+   "category": "UNINOMIAL",
+   "context": "ustran cinco nuevas especies del género «Aniba» para Colombia pertenecientes al grupo “"
+  },
+  {
+   "docId": "openalex:W4413245474",
+   "blockId": "b2",
+   "start": 1735,
+   "end": 1744,
+   "text": "Sargassum",
+   "category": "UNINOMIAL",
+   "context": "nt in protein and especially the EAA of «Sargassum», the possibility to replace the common "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b3",
+   "start": 1584,
+   "end": 1592,
+   "text": "Asgardia",
+   "category": "UNINOMIAL",
+   "context": "archaeota (=Proteoarchaeota, including '«Asgardia»') and Euryarchaeota sensu-lato (includi"
+  },
+  {
+   "docId": "doi:10.1007/s13225-020-00459-1",
+   "blockId": "b69",
+   "start": 824,
+   "end": 845,
+   "text": "C. subgenus Telamonia",
+   "category": "ABBREVIATED",
+   "context": "% of all the currently known species of «C. subgenus Telamonia». In recent years they have also include"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b3",
+   "start": 1783,
+   "end": 1798,
+   "text": "Planctobacteria",
+   "category": "UNINOMIAL",
+   "context": "lanctobacteria, and archaebacteria with «Planctobacteria»/Sphingobacteria. Integrated molecular/p"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b3",
+   "start": 1799,
+   "end": 1814,
+   "text": "Sphingobacteria",
+   "category": "UNINOMIAL",
+   "context": "and archaebacteria with Planctobacteria/«Sphingobacteria». Integrated molecular/palaeontological "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 49,
+   "end": 64,
+   "text": "Actinobacteriia",
+   "category": "UNINOMIAL",
+   "context": "bacter and all its descendants. Class1. «Actinobacteriia» Stackebrandt et al. 1987 spelling corre"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 144,
+   "end": 157,
+   "text": "Acidimicrobia",
+   "category": "UNINOMIAL",
+   "context": "cted and emend. Cavalier-Smith Class 2. «Acidimicrobia» Norris 2013 (Acidimicrobium) Class 3. C"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 413,
+   "end": 427,
+   "text": "Thermoleophila",
+   "category": "UNINOMIAL",
+   "context": "2013 emend. Cavalier-Smith by including «Thermoleophila» Suzuki and Whitman 2013 (e.g. Rubrobact"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 495,
+   "end": 507,
+   "text": "Endobacteria",
+   "category": "UNINOMIAL",
+   "context": "g. Rubrobacter, Conexibacter) Phylum 2. «Endobacteria» Cavalier-Smith 1998 as subphylum stat. "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 591,
+   "end": 604,
+   "text": "Halanaerobiia",
+   "category": "UNINOMIAL",
+   "context": "diderm classes D; monoderms M) Class 1. «Halanaerobiia» cl. n. Cavalier-Smith (e.g. Halanaerobi"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 659,
+   "end": 672,
+   "text": "Selenomonadia",
+   "category": "UNINOMIAL",
+   "context": "r-Smith (e.g. Halanaerobium) D Class 2. «Selenomonadia» cl. n. Cavalier-Smith (=invalid Negativ"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 749,
+   "end": 760,
+   "text": "Clostridiia",
+   "category": "UNINOMIAL",
+   "context": "tivicutes, e.g. Veillonella) D Class 3. «Clostridiia»+ cl. n. Cavalier-Smith (e.g. Clostridiu"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 790,
+   "end": 801,
+   "text": "Clostridium",
+   "category": "UNINOMIAL",
+   "context": "lostridiia+ cl. n. Cavalier-Smith (e.g. «Clostridium», Heliobacterium, Sulfobacillus) M Class"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 845,
+   "end": 853,
+   "text": "Bacillia",
+   "category": "UNINOMIAL",
+   "context": "liobacterium, Sulfobacillus) M Class 4. «Bacillia» cl. n. Cavalier-Smith M Table 2 (contin"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 953,
+   "end": 961,
+   "text": "Bacillus",
+   "category": "UNINOMIAL",
+   "context": "illidae* subcl. n. Cavalier-Smith (e.g. «Bacillus», Lactobacilllus) M Subclass 2. Erysipel"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 963,
+   "end": 977,
+   "text": "Lactobacilllus",
+   "category": "UNINOMIAL",
+   "context": "ubcl. n. Cavalier-Smith (e.g. Bacillus, «Lactobacilllus») M Subclass 2. Erysipelotrichiidae subc"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 993,
+   "end": 1012,
+   "text": "Erysipelotrichiidae",
+   "category": "UNINOMIAL",
+   "context": "Bacillus, Lactobacilllus) M Subclass 2. «Erysipelotrichiidae» subcl. n. Cavalier-Smith (e.g. Turiciba"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1086,
+   "end": 1101,
+   "text": "Neonegibacteria",
+   "category": "UNINOMIAL",
+   "context": "ricibacter, Mycoplasma) M Subkingdom 4. «Neonegibacteria»* subk. n. Cavalier-Smith (the negibacte"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1192,
+   "end": 1206,
+   "text": "Thermobacteria",
+   "category": "UNINOMIAL",
+   "context": " group to Endobacteria) Infrakingdom 1. «Thermobacteria»* infrak. n. Cavalier-Smith Phylum 1. Sy"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1244,
+   "end": 1255,
+   "text": "Synthermota",
+   "category": "UNINOMIAL",
+   "context": "ia* infrak. n. Cavalier-Smith Phylum 1. «Synthermota» phyl. n. Cavalier-Smith 2019 Subphylum "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1298,
+   "end": 1311,
+   "text": "Synergistetes",
+   "category": "UNINOMIAL",
+   "context": "yl. n. Cavalier-Smith 2019 Subphylum 1. «Synergistetes»** subphyl. n. Cavalier-Smith. Sole clas"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1449,
+   "end": 1460,
+   "text": "Thermocalda",
+   "category": "UNINOMIAL",
+   "context": " Jonquetella, Synergistes) Subphylum 2. «Thermocalda» subphyl. n. Cavalier-Smith 2019 Class 1"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1502,
+   "end": 1513,
+   "text": "Thermotogia",
+   "category": "UNINOMIAL",
+   "context": "ubphyl. n. Cavalier-Smith 2019 Class 1. «Thermotogia»** cl. n. Cavalier-Smith (e.g. Thermotog"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1805,
+   "end": 1816,
+   "text": "Deinococcia",
+   "category": "UNINOMIAL",
+   "context": "dobacteria Cavalier-Smith 1992 Class 1. «Deinococcia» cl. n. Cavalier-Smith (replacement name"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 1999,
+   "end": 2007,
+   "text": "Truepara",
+   "category": "UNINOMIAL",
+   "context": "ccales Rainey et al. 1997 (Deinococcus, «Truepara») Class 2. Thermia cl. n. Cavalier-Smith"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2097,
+   "end": 2104,
+   "text": "Thermus",
+   "category": "UNINOMIAL",
+   "context": "ion: eubacteria more clsoely related to «Thermus» than to Deinococcus. Type and sole orde"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2211,
+   "end": 2223,
+   "text": "Fusobacteria",
+   "category": "UNINOMIAL",
+   "context": "osta 2002. (e.g. Meiothermus) Phylum 3. «Fusobacteria» Garrity and Holt 2012. Sole class Fusob"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2338,
+   "end": 2350,
+   "text": "Aquithermota",
+   "category": "UNINOMIAL",
+   "context": ".g. Leptotrichia, Ilyobacter) Phylum 4. «Aquithermota» phyl. n. Cavalier-Smith 2019 (sister gr"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2410,
+   "end": 2422,
+   "text": "Gracilicutes",
+   "category": "UNINOMIAL",
+   "context": "mith 2019 (sister group to infrakingdom «Gracilicutes») Class 1. Aquificia** cl. n. Cavalier-S"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2527,
+   "end": 2549,
+   "text": "Thermodesulfobacteriia",
+   "category": "UNINOMIAL",
+   "context": "Persephonella, Hydrogenivirga) Class 2. «Thermodesulfobacteriia»** cl. n. Cavalier-Smith 2019 (e.g. Ther"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2621,
+   "end": 2633,
+   "text": "Gracilicutes",
+   "category": "UNINOMIAL",
+   "context": ".g. Thermodesulfatator) Infrakingdom 2. «Gracilicutes»* Cavalier-Smith 2006 Parvkingdom 1. Pro"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2670,
+   "end": 2684,
+   "text": "Proteobacteria",
+   "category": "UNINOMIAL",
+   "context": "tes* Cavalier-Smith 2006 Parvkingdom 1. «Proteobacteria» parvk. n. Cavalier-Smith. Description a"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2763,
+   "end": 2777,
+   "text": "Proteobacteria",
+   "category": "UNINOMIAL",
+   "context": "as for phylum Proteobacteria. Phylum 1. «Proteobacteria» Stackebrandt et al. 1986 (as class) ex "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2862,
+   "end": 2875,
+   "text": "Rhodobacteria",
+   "category": "UNINOMIAL",
+   "context": "ier-Smith 2002 (as phylum) Subphylum 1. «Rhodobacteria» Cavalier-Smith 2002 (purple photosynthe"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 2952,
+   "end": 2965,
+   "text": "Caulobacteria",
+   "category": "UNINOMIAL",
+   "context": "thetic bacteria and relatives) Class 1. «Caulobacteria» cl. n. Cavalier-Smith (ɑ-proteobacteria"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3040,
+   "end": 3052,
+   "text": "Pelagibacter",
+   "category": "UNINOMIAL",
+   "context": "teria e.g. Caulobacter, Rhodospirillum, «Pelagibacter») Class 2. Chromatiia cl. n. Cavalier-Sm"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3063,
+   "end": 3073,
+   "text": "Chromatiia",
+   "category": "UNINOMIAL",
+   "context": " Rhodospirillum, Pelagibacter) Class 2. «Chromatiia» cl. n. Cavalier-Smith (purple sulphur b"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3148,
+   "end": 3167,
+   "text": "Acidithiobacillidae",
+   "category": "UNINOMIAL",
+   "context": "hur bacteria and relatives) Subclass 1. «Acidithiobacillidae» (γ-proteobacteria e.g. Chromatium, Acid"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3191,
+   "end": 3201,
+   "text": "Chromatium",
+   "category": "UNINOMIAL",
+   "context": "dithiobacillidae (γ-proteobacteria e.g. «Chromatium», Acidithiobacillus, Escherichia) Subcla"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3247,
+   "end": 3259,
+   "text": "Neisseriidae",
+   "category": "UNINOMIAL",
+   "context": "ithiobacillus, Escherichia) Subclass 2. «Neisseriidae» Cavalier-Smith subcl. n. (β-proteobacte"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3328,
+   "end": 3341,
+   "text": "Mariprofundia",
+   "category": "UNINOMIAL",
+   "context": "proteobacteria e.g. Neisseria) Class 3. «Mariprofundia» cl. n. Cavalier-Smith (ζ-proteobacteria"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3475,
+   "end": 3487,
+   "text": "Mycococcidae",
+   "category": "UNINOMIAL",
+   "context": "er-Smith (δ-proteobacteria) Subclass 1. «Mycococcidae» subcl. n. Cavalier-Smith (e.g. Myxococc"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3544,
+   "end": 3557,
+   "text": "Geobacteridae",
+   "category": "UNINOMIAL",
+   "context": "er-Smith (e.g. Myxococcus,) Subclass 2. «Geobacteridae» subcl. n. Cavalier-Smith (e.g. Geobacte"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3612,
+   "end": 3625,
+   "text": "Oligoflexidae",
+   "category": "UNINOMIAL",
+   "context": "lier-Smith (e.g. Geobacter) Subclass 3. «Oligoflexidae» (Bdellovibrio, Oligoflexus) Class 5. Ni"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 3983,
+   "end": 3994,
+   "text": "Geobacteria",
+   "category": "UNINOMIAL",
+   "context": "llum, Thermodesulfovibrio) Subphylum 3. «Geobacteria» Cavalier-Smith 2002 Class 1. Deferribac"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4024,
+   "end": 4039,
+   "text": "Deferribacteria",
+   "category": "UNINOMIAL",
+   "context": "eobacteria Cavalier-Smith 2002 Class 1. «Deferribacteria» cl. n. Cavalier-Smith (orders Deferriba"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4180,
+   "end": 4189,
+   "text": "Nautiliia",
+   "category": "UNINOMIAL",
+   "context": " Holt 2002, e.g. Chrysiogenes) Class 2. «Nautiliia» cl. n. Cavalier-Smith (ε-Proteobacteria"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4277,
+   "end": 4290,
+   "text": "Spiroplanctia",
+   "category": "UNINOMIAL",
+   "context": "Nautilia, Campylobacter) Parvkingdom 2. «Spiroplanctia» parvk. n. Cavalier-Smith. Description: "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4532,
+   "end": 4544,
+   "text": "Spirochaetae",
+   "category": "UNINOMIAL",
+   "context": "yl n. Cavalier-Smith description as for «Spirochaetae» Phylum 1. Spirochaetae Cavalier-Smith 2"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4555,
+   "end": 4567,
+   "text": "Spirochaetae",
+   "category": "UNINOMIAL",
+   "context": "scription as for Spirochaetae Phylum 1. «Spirochaetae» Cavalier-Smith 2002 (the classes were p"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4706,
+   "end": 4715,
+   "text": "Treponema",
+   "category": "UNINOMIAL",
+   "context": "l. n. Cavalier-Smith (e.g. Spirochaeta, «Treponema») Class 2. Leptospiria cl. n. Cavalier-S"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4793,
+   "end": 4806,
+   "text": "Planctochlora",
+   "category": "UNINOMIAL",
+   "context": "-Smith (e.g. Leptospira) Superphylum 2. «Planctochlora»* superphyl. n. Cavalier-Smith 2019 Phyl"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 4852,
+   "end": 4867,
+   "text": "Planctobacteria",
+   "category": "UNINOMIAL",
+   "context": "rphyl. n. Cavalier-Smith 2019 Phylum 1. «Planctobacteria» Cavalier-Smith 1987 em. (see Table 3 fo"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5012,
+   "end": 5026,
+   "text": "Elusimicrobiia",
+   "category": "UNINOMIAL",
+   "context": " subphyl. n. Cavalier-Smith. Sole class «Elusimicrobiia» cl. n. Cavalier-Smith (Elusimicrobium, "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5094,
+   "end": 5103,
+   "text": "Euplancta",
+   "category": "UNINOMIAL",
+   "context": "imicrobium, Endomicrobium) Subphylum 2. «Euplancta» subphyl. n. Cavalier-Smith (e.g. Planct"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5186,
+   "end": 5201,
+   "text": "Sphingobacteria",
+   "category": "UNINOMIAL",
+   "context": "ces, Chlamydia; 3 infraphyla) Phylum 2. «Sphingobacteria» Cavalier-Smith 1987 Subphylum 1. Gemmat"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5374,
+   "end": 5386,
+   "text": "Calditrichae",
+   "category": "UNINOMIAL",
+   "context": "matimonas, Longimicrobium) Subphylum 2. «Calditrichae»** subphyl. n. Cavalier-Smith. Sole clas"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5494,
+   "end": 5503,
+   "text": "Chlorobia",
+   "category": "UNINOMIAL",
+   "context": "er-Smith (e.g. Caldithrix) Subphylum 3. «Chlorobia» subphyl. n. Cavalier-Smith Infraphylum "
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5546,
+   "end": 5554,
+   "text": "Chlorobi",
+   "category": "UNINOMIAL",
+   "context": "bphyl. n. Cavalier-Smith Infraphylum 1. «Chlorobi»** infraphyl. n. Cavalier-Smith Class 1."
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5648,
+   "end": 5666,
+   "text": "Thermochlorobacter",
+   "category": "UNINOMIAL",
+   "context": "cl. n. Cavalier-Smith (e.g. Chlorobium, «Thermochlorobacter», Chloroherpeton) Class 2. Ignavibacteri"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5693,
+   "end": 5708,
+   "text": "Ignavibacteriia",
+   "category": "UNINOMIAL",
+   "context": "ochlorobacter, Chloroherpeton) Class 2. «Ignavibacteriia»** cl. n. Cavalier-Smith (e.g. Ignavibac"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5756,
+   "end": 5772,
+   "text": "Melioribacterium",
+   "category": "UNINOMIAL",
+   "context": ". Cavalier-Smith (e.g. Ignavibacterium, «Melioribacterium») Infraphylum 2. Bacteroidetes ** infrap"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5789,
+   "end": 5802,
+   "text": "Bacteroidetes",
+   "category": "UNINOMIAL",
+   "context": "erium, Melioribacterium) Infraphylum 2. «Bacteroidetes» ** infraphyl. n. Cavalier-Smith Supercl"
+  },
+  {
+   "docId": "doi:10.1007/s00709-019-01442-7",
+   "blockId": "b430",
+   "start": 5974,
+   "end": 5987,
+   "text": "Bacteroidetia",
+   "category": "UNINOMIAL",
+   "context": "aga, Dyadobacter, Flexibacter) Class 2. «Bacteroidetia» cl. n. Cavalier-Smith (spelling correct"
+  }
+ ],
+ "matchMode": "STRICT",
+ "documentLevel": false,
+ "notes": [],
+ "otuMentions": 0,
+ "otuByScheme": {},
+ "authorship": {
+  "tp": 59,
+  "fp": 15,
+  "fn": 67
+ },
+ "namesByDocument": {
+  "openalex:W4414780885": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4410859805": {
+   "tp": 8,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4415658703": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4416401120": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4407099988": {
+   "tp": 2,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4416542429": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4411162763": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4408219078": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4407170428": {
+   "tp": 2,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4415775354": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4412138018": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4409210802": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4412670250": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4410991980": {
+   "tp": 4,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4414742815": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4415064949": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4411158793": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4406944451": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4406702371": {
+   "tp": 11,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7117713044": {
+   "tp": 6,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4412873380": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4411159455": {
+   "tp": 5,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4415211591": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4417307444": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4413245474": {
+   "tp": 2,
+   "fp": 0,
+   "fn": 4
+  },
+  "openalex:W4414511084": {
+   "tp": 8,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4410980449": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4406900892": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7220057288": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4408928920": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4412135165": {
+   "tp": 5,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4410515205": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4406972437": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7117575966": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4408296502": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7161772517": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7114894043": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4414736270": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4416792601": {
+   "tp": 10,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4412642615": {
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4409286359": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4413210974": {
+   "tp": 4,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7216840899": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4409591877": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4412748780": {
+   "tp": 2,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4410224961": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7215247531": {
+   "tp": 4,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4416959617": {
+   "tp": 4,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W7114790172": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1229.138920": {
+   "tp": 6,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1285.182943": {
+   "tp": 29,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:bdj.13.e146229": {
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:phytokeys.272.177434": {
+   "tp": 22,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:bdj.14.e190624": {
+   "tp": 23,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1256.162903": {
+   "tp": 27,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1248.156346": {
+   "tp": 5,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1280.182768": {
+   "tp": 18,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:phytokeys.271.181141": {
+   "tp": 12,
+   "fp": 4,
+   "fn": 0
+  },
+  "pensoft:phytokeys.263.139659": {
+   "tp": 14,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:mycokeys.130.183564": {
+   "tp": 16,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1267.174380": {
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:bdj.12.e123575": {
+   "tp": 29,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1216.135258": {
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1264.165241": {
+   "tp": 9,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:mycokeys.110.136844": {
+   "tp": 44,
+   "fp": 1,
+   "fn": 0
+  },
+  "pensoft:phytokeys.274.183749": {
+   "tp": 7,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:zookeys.1223.137184": {
+   "tp": 2,
+   "fp": 0,
+   "fn": 0
+  },
+  "pensoft:phytokeys.248.123248": {
+   "tp": 9,
+   "fp": 1,
+   "fn": 0
+  },
+  "pensoft:mycokeys.124.171541": {
+   "tp": 4,
+   "fp": 1,
+   "fn": 1
+  },
+  "pensoft:zookeys.1274.141366": {
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  "doi:10.1007/s00709-019-01442-7": {
+   "tp": 126,
+   "fp": 0,
+   "fn": 65
+  },
+  "doi:10.1007/s13225-020-00459-1": {
+   "tp": 20,
+   "fp": 5,
+   "fn": 4
+  },
+  "openalex:W4394689792": {
+   "tp": 4,
+   "fp": 0,
+   "fn": 1
+  },
+  "openalex:W4403772617": {
+   "tp": 18,
+   "fp": 4,
+   "fn": 0
+  },
+  "openalex:W4403399836": {
+   "tp": 10,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4405773338": {
+   "tp": 14,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4391116097": {
+   "tp": 10,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4403485334": {
+   "tp": 8,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4392694265": {
+   "tp": 20,
+   "fp": 0,
+   "fn": 0
+  },
+  "openalex:W4415449747": {
+   "tp": 16,
+   "fp": 4,
+   "fn": 3
+  }
+ },
+ "absorbed": 0
+}

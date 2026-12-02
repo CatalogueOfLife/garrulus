@@ -704,6 +704,13 @@ on any command lists its options.
     `FINDER_CONFIG`) and the gold disagree strongly: confident candidates no gold name touches (UNTAGGED), confident
     candidates overlapping a gold name with another span (BOUNDARY), gold names the judge firmly rejects (DOUBTFUL), into
     `eval/work/gold-suspects.tsv` (`--out`), and which features mark the untagged ones (a silver corpus's conventions).
+  - `gold-fix --corpus eval/corpus/curated [--annotated <LS export>] [--dry-run]` applies the hand fixes listed in
+    `<corpus>/gold-fixes.tsv` (add, remove, respan, authorship; spans named by text and occurrence, never offsets) and
+    writes the gold back; run it after every `ls-import` of that corpus. With `--annotated` (the Label Studio export the
+    gold came from, e.g. `eval/work/ls-export-curated.json`) a document whose OpenAlex text changed since the annotation
+    is rebased onto the new text (`GoldRebase`; lost spans and new text are printed) instead of being left out of every
+    run. Applied 2026-12-02: 67 fixes (names inside classifications, Darwin Core fields, spans) and 11 rebased documents,
+    860 to 912 names; the curated test is 80 documents again (71 since OpenAlex changed 9 of its abstracts).
 - **Mode B** (PDF path):
   - Start GROBID with `docker compose --profile grobid up -d grobid` (`GROBID_URL`, default `http://localhost:8070`).
   - `fetch-pdf --corpus eval/corpus/pensoft` fills `eval/work/pdf/`: per document the PDF, GROBID's TEI and the source

@@ -1,0 +1,85 @@
+docId	op	blockId	text	occ	value	note
+# Hand fixes of the curated gold after its Label Studio import (2026-11-18), found with gold-suspects on 2026-12-02.
+# Applied by `gold-fix --corpus eval/corpus/curated`; apply again after every ls-import of the curated project.
+# Columns: occ is the occurrence of text in the block (1 = first word-bounded match; empty = every occurrence no gold
+# name overlaps for add, every gold name with that text for remove); value is the authorship (add, authorship) or the
+# new span text (respan).
+#
+# 1. Names inside a classification (GUIDELINES §2 table, §5 point 4): "(Diptera: Culicidae)" is two names.
+openalex:W4410991980	add	b1	Teleostei			classification in the title
+openalex:W4410991980	add	b1	Nemacheilidae			classification in the title
+openalex:W4416959617	add	b1	Odonata			classification in the title
+openalex:W4416959617	add	b1	Libellulidae			classification in the title
+openalex:W4405013555	add	b1	Diptera			classification in the title
+openalex:W4405013555	add	b1	Culicidae			classification in the title
+openalex:W4394689792	add	b1	Bacillariophyta			classification in the title
+openalex:W4403772617	add	b1	Phthiraptera			classification in the title
+openalex:W4403772617	add	b1	Ischnocera			classification in the title
+openalex:W4403399836	add	b1	Prostigmata			classification in the title
+openalex:W4403399836	add	b1	Tetranychidae			classification in the title
+openalex:W4403399836	add	b2	Prostigmata			classification in the abstract
+openalex:W4403399836	add	b2	Tetranychidae			classification in the abstract
+openalex:W4403399836	add	b2	Fabaceae			family of the host plant
+openalex:W4405773338	add	b1	Mollusca			classification in the title
+openalex:W4405773338	add	b1	Polyplacophora			classification in the title
+openalex:W4405773338	add	b1	Mopaliidae			classification in the title
+openalex:W4391116097	add	b1	Proteaceae			classification in the title
+openalex:W4391116097	add	b2	Proteaceae			classification in the abstract
+openalex:W4403485334	add	b1	Gesneriaceae			classification in the title
+openalex:W4403485334	add	b2	Gesneriaceae			classification in the abstract
+openalex:W4392694265	add	b1	Monogenea			classification in the title
+openalex:W4392694265	add	b1	Dactylogyridae			classification in the title
+openalex:W4392694265	add	b1	Siluriformes			classification in the title
+openalex:W4392694265	add	b1	Claroteidae			classification in the title
+openalex:W4415449747	add	b1	Lauraceae			classification in the title
+openalex:W4414511084	remove	b1	Decapoda, Brachyura, Pilumnidae			a classification is one name per taxon
+openalex:W4414511084	add	b1	Decapoda			classification in the title
+openalex:W4414511084	add	b1	Brachyura			classification in the title
+openalex:W4414511084	add	b1	Pilumnidae			classification in the title
+pensoft:bdj.13.e146229	add	b46	Fabaceae			family of the host plant
+pensoft:mycokeys.130.183564	add	b681	Ranunculaceae			family of the host plant
+pensoft:bdj.12.e123575	add	b23	Hemiptera			classification after the name
+pensoft:bdj.12.e123575	add	b23	Aphididae			classification after the name
+doi:10.1007/s00709-019-01442-7	add	b430	Nitrospinaceae			classification after the name
+doi:10.1007/s00709-019-01442-7	add	b430	Nitrospina			classification after the name
+#
+# 2. Names in Darwin Core fields of material citations ("order: Hemiptera; family: Aphididae").
+pensoft:bdj.14.e190624	add	b20	Insecta			material citation
+pensoft:bdj.14.e190624	add	b20	Hemiptera			material citation
+pensoft:bdj.14.e190624	add	b20	Aphididae			material citation
+pensoft:bdj.14.e190624	add	b20	Cervaphis			material citation
+pensoft:bdj.14.e190624	add	b29	Insecta			material citation
+pensoft:bdj.14.e190624	add	b29	Hemiptera			material citation
+pensoft:bdj.14.e190624	add	b29	Aphididae			material citation
+pensoft:bdj.14.e190624	add	b29	Eutrichosiphum			material citation
+pensoft:bdj.12.e123575	add	b19	Hymenoptera			material citation
+pensoft:bdj.12.e123575	add	b19	Formicidae			material citation
+pensoft:bdj.12.e123575	add	b20	Hymenoptera			material citation
+pensoft:bdj.12.e123575	add	b20	Formicidae			material citation
+#
+# 3. Other names the gold missed (GUIDELINES §3: every occurrence is tagged).
+openalex:W4403772617	add	b2	Goniocotes			lone genus
+openalex:W4403772617	add	b2	Dictyocotes			lone genus
+openalex:W4403485334	add	b2	Columnea			lone genus
+pensoft:zookeys.1274.141366	add	b61	Syrrhoe			lone genus in a caption
+doi:10.1007/s00709-019-01442-7	add	b3	Asgardia			name in quotes, quotes outside
+doi:10.1007/s00709-019-01442-7	add	b3	Planctobacteria			second occurrence
+doi:10.1007/s00709-019-01442-7	add	b3	Sphingobacteria			second occurrence
+openalex:W4408298287	add	b2	Besnoitia			"Besnoitia-seropositive"
+#
+# 4. Not names (GUIDELINES §2 "Do not tag").
+openalex:W4408298287	remove	b2	Virginia opossum			vernacular name
+pensoft:zookeys.1280.182768	remove	b278	Himalaya			place
+#
+# 5. Spans (GUIDELINES §2: the span covers the name only).
+openalex:W4413210974	remove	b2	Elaeis oleifera × Elaeis guineensis			a hybrid formula is two names, the sign outside
+openalex:W4413210974	add	b2	Elaeis oleifera			hybrid parent
+openalex:W4413210974	add	b2	Elaeis guineensis			hybrid parent
+openalex:W4405013555	respan	b1	subgenus Culiciomyia	1	Culiciomyia	a rank word before the name stays outside, as for "genus Culex"
+openalex:W4394689792	respan	b2	section Strigiles	1	Strigiles	a rank word before the name stays outside
+openalex:W4394689792	authorship	b2	Strigiles	1		"sensu H. Peragallo" is no authorship
+doi:10.1007/s13225-020-00459-1	respan	b65	subgen. Telamonia	1	Telamonia	"Cortinarius, subgen. Telamonia": the comma separates the genus
+pensoft:zookeys.1243.152263	respan	b327	Ptychognathus lipkei 	1	Ptychognathus lipkei	trailing space
+#
+# 6. Lost when the document was rebased onto its re-fetched OpenAlex text ("ObjectivesKlebsiella" is now two words).
+openalex:W4411159455	add	b2	Klebsiella pneumoniae			lost in the rebase

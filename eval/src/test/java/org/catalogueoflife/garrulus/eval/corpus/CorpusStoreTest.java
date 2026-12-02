@@ -59,6 +59,21 @@ class CorpusStoreTest {
   }
 
   @Test
+  void aStoredReadKeepsTextlessDocumentsAndStrippingARefetchedOneWritesTheSameBytes() throws Exception {
+    GoldDocument g = doc();
+    Path f = dir.resolve("gold.jsonl.gz");
+    CorpusStore.write(f, List.of(g.withoutText(), g));
+    List<GoldDocument> stored = CorpusStore.readStored(f);
+    assertThat(stored).extracting(GoldDocument::textRetained).containsExactly(false, true);
+    assertThat(stored.get(0)).isEqualTo(g.withoutText());
+
+    List<GoldDocument> back = CorpusStore.read(f, s -> CorpusStore.flat(g));
+    Path again = dir.resolve("again.jsonl.gz");
+    CorpusStore.write(again, List.of(back.get(0).withoutText(), back.get(1)));
+    assertThat(java.nio.file.Files.readAllBytes(again)).isEqualTo(java.nio.file.Files.readAllBytes(f));
+  }
+
+  @Test
   void refetchMismatchFails() throws Exception {
     Path f = dir.resolve("gold.jsonl.gz");
     CorpusStore.write(f, List.of(doc().withoutText()));

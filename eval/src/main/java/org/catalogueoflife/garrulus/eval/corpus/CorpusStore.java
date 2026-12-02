@@ -101,6 +101,21 @@ public final class CorpusStore {
     return out;
   }
 
+  /** The documents as stored: no text is re-fetched or checked, a document without stored text keeps its empty blocks. */
+  public static List<GoldDocument> readStored(Path jsonlGz) {
+    List<GoldDocument> out = new ArrayList<>();
+    try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(
+        new GZIPInputStream(Files.newInputStream(jsonlGz)), StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = r.readLine()) != null) {
+        if (!line.isBlank()) out.add(FinderJson.mapper().readValue(line, GoldDocument.class));
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return out;
+  }
+
   static String flat(GoldDocument d) {
     return FlatText.of(d.document()).text();
   }
