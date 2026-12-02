@@ -417,6 +417,7 @@ public class EvalCli implements Runnable {
     @Option(names = "--test", description = "also score the test split of each corpus with the base and the trained judge (no fitting on it)") boolean test;
     @Option(names = "--mode-b", description = "also add mode B (GROBID TEI of the PDFs, no italics; per document) of the pensoft corpus, from the PDF cache only") boolean modeB;
     @Option(names = "--abstracts", description = "also add an abstract-only target (TITLE and ABSTRACT blocks) of every Pensoft corpus") boolean abstracts;
+    @Option(names = "--balance", description = "every target weighs the same in the fit, however many candidates it has") boolean balance;
     @Option(names = "--pdf-cache", defaultValue = "eval/work/pdf", description = "mode B: PDF and TEI cache, default ${DEFAULT-VALUE}") Path pdfCache;
     @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
     private @Nullable ColDictionary dict;
@@ -429,7 +430,7 @@ public class EvalCli implements Runnable {
           FinderFactory.baseConfig(System::getenv));
       var base = finder.config();
       List<JudgeTuner.Target> dev = targets(finder, split);
-      var r = JudgeTrainer.train(base, dev);
+      var r = JudgeTrainer.train(base, dev, balance);
       System.out.printf(Locale.ROOT, "%d judged candidates (%d gold) from %d documents; lambda %s by 5-fold cross-validation %s%n",
           r.examples(), r.positives(), dev.stream().mapToInt(t -> t.gold().size()).sum(), r.lambda(), r.cvLogLoss());
       var tuner = new JudgeTuner(base, List.of(), dev);

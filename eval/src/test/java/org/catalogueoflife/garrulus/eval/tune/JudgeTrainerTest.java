@@ -98,6 +98,35 @@ class JudgeTrainerTest {
   }
 
   @Test
+  void anExampleOfWeightTwoCountsAsTwoExamples() {
+    var ex = synthetic(300);
+    List<JudgeTrainer.Example> doubled = new ArrayList<>(ex);
+    doubled.addAll(ex.subList(0, 100));
+    List<JudgeTrainer.Example> weighted = new ArrayList<>();
+    for (int i = 0; i < ex.size(); i++) {
+      var e = ex.get(i);
+      weighted.add(new JudgeTrainer.Example(e.docId(), e.x(), e.y(), i < 100 ? 2.0 : 1.0));
+    }
+    var a = JudgeTrainer.fit(doubled, 0.1);
+    var b = JudgeTrainer.fit(weighted, 0.1);
+    assertThat(b.bias()).isCloseTo(a.bias(), org.assertj.core.data.Offset.offset(1e-6));
+    assertThat(b.weights().get("italic")).isCloseTo(a.weights().get("italic"), org.assertj.core.data.Offset.offset(1e-6));
+  }
+
+  @Test
+  void balancedTargetsWeighTheSameInTotal() {
+    var small = new ArrayList<JudgeTrainer.Example>();
+    var big = new ArrayList<JudgeTrainer.Example>();
+    for (var e : synthetic(30)) small.add(e);
+    for (var e : synthetic(300)) big.add(e);
+    var all = JudgeTrainer.balance(List.of(small, big));
+    double smallTotal = all.subList(0, 30).stream().mapToDouble(JudgeTrainer.Example::weight).sum();
+    double bigTotal = all.subList(30, 330).stream().mapToDouble(JudgeTrainer.Example::weight).sum();
+    assertThat(smallTotal).isCloseTo(bigTotal, org.assertj.core.data.Offset.offset(1e-9));
+    assertThat(smallTotal + bigTotal).isCloseTo(330, org.assertj.core.data.Offset.offset(1e-9));
+  }
+
+  @Test
   void solvesALinearSystem() {
     double[] x = JudgeTrainer.solve(new double[][] {{2, 1}, {1, 3}}, new double[] {3, 5});
     assertThat(x[0]).isCloseTo(0.8, org.assertj.core.data.Offset.offset(1e-9));

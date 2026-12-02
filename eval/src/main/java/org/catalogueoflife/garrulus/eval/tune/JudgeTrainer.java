@@ -48,7 +48,27 @@ public final class JudgeTrainer {
   private static final int MAX_STEPS = 50;
 
   /** One judged candidate: its document (for folds), features in {@link ThresholdJudge#FEATURES} order, and label. */
-  public record Example(String docId, double[] x, boolean y) {}
+  public record Example(String docId, double[] x, boolean y, double weight) {
+    /** An example of weight 1. */
+    public Example(String docId, double[] x, boolean y) {
+      this(docId, x, y, 1.0);
+    }
+  }
+
+  /**
+   * The examples of several targets, reweighted so that every target weighs the same in total and all weights sum to the
+   * number of examples (the penalty keeps its scale): 600 Pensoft articles then do not swamp 29 curated ones.
+   */
+  public static List<Example> balance(List<List<Example>> perTarget) {
+    long nonEmpty = perTarget.stream().filter(l -> !l.isEmpty()).count();
+    int total = perTarget.stream().mapToInt(List::size).sum();
+    List<Example> out = new ArrayList<>(total);
+    for (List<Example> l : perTarget) {
+      double w = l.isEmpty() ? 0 : (double) total / nonEmpty / l.size();
+      for (Example e : l) out.add(new Example(e.docId(), e.x(), e.y(), e.weight() * w));
+    }
+    return out;
+  }
 
   /** A fitted judge: the bias and one weight per feature (in {@link ThresholdJudge#FEATURES} order). */
   public record Model(double bias, double[] w) {
@@ -85,8 +105,14 @@ public final class JudgeTrainer {
 
   /** Trains on the targets (their judged candidates) and picks lambda by cross-validation and the threshold by F1. */
   public static Result train(PipelineConfig base, List<JudgeTuner.Target> targets) {
-    List<Example> ex = new ArrayList<>();
-    for (JudgeTuner.Target t : targets) ex.addAll(examples(t));
+    return train(base, targets, false);
+  }
+
+  /** @param balanced every target weighs the same in the fit ({@link #balance}) */
+  public static Result train(PipelineConfig base, List<JudgeTuner.Target> targets, boolean balanced) {
+    List<List<Example>> perTarget = new ArrayList<>();
+    for (JudgeTuner.Target t : targets) perTarget.add(examples(t));
+    List<Example> ex = balanced ? balance(perTarget) : perTarget.stream().flatMap(List::stream).toList();
     if (ex.isEmpty()) throw new IllegalArgumentException("No judged candidates to train on");
     Map<Double, Double> cv = new LinkedHashMap<>();
     double bestLambda = LAMBDAS[0];
@@ -242,7 +268,7 @@ public final class JudgeTrainer {
     Map<String, Integer> fold = new HashMap<>();
     for (Example e : ex) fold.computeIfAbsent(e.docId(), k -> fold.size() % FOLDS);
     double loss = 0;
-    int n = 0;
+    double n = 0;
     for (int f = 0; f < FOLDS; f++) {
       List<Example> train = new ArrayList<>();
       List<Example> test = new ArrayList<>();
@@ -252,8 +278,8 @@ public final class JudgeTrainer {
       for (Example e : test) {
         double p = sigmoid(m.z(e.x()));
         p = Math.min(1 - 1e-12, Math.max(1e-12, p));
-        loss -= e.y() ? Math.log(p) : Math.log(1 - p);
-        n++;
+        loss -= e.weight() * (e.y() ? Math.log(p) : Math.log(1 - p));
+        n += e.weight();
       }
     }
     return n == 0 ? Double.POSITIVE_INFINITY : loss / n;
@@ -270,8 +296,8 @@ public final class JudgeTrainer {
         double z = beta[0];
         for (int k = 1; k < d; k++) z += beta[k] * e.x()[k - 1];
         double p = sigmoid(z);
-        double r = (e.y() ? 1 : 0) - p;
-        double s = p * (1 - p);
+        double r = e.weight() * ((e.y() ? 1 : 0) - p);
+        double s = e.weight() * p * (1 - p);
         for (int a = 0; a < d; a++) {
           double xa = a == 0 ? 1 : e.x()[a - 1];
           if (xa == 0) continue;
