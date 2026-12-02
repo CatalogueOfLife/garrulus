@@ -294,7 +294,20 @@ class OaiRecordMapperTest {
       {"CC BY 4.0", "cc-by"}, {"CC-BY-NC-SA 3.0 Unported", "cc-by-nc-sa"}, {"cc by-nc 4.0 International", "cc-by-nc"},
       {"CC0 1.0", "cc0"}, {"https://creativecommons.org/licenses/by/4.0/", "cc-by"},
       {"All rights reserved", null}, {"CC BY and more", null}, {"Copyright CC BY 4.0", null},
+      {"Open Government Licence v3.0", "ogl"}, {"OGL-UK-3.0", "ogl"},
+      {"https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/", "ogl"},
     };
     for (String[] c : cases) assertThat(OaiRecordMapper.rightsLicense(c[0])).as(c[0]).isEqualTo(c[1]);
+  }
+
+  @Test
+  void rightsThatDoNotMapAreNoted() throws Exception {
+    org.catalogueoflife.garrulus.indexer.licence.LicenceMisses.reset();
+    inline("oai_dc", DCNS + "<dc:title>Zootaxa article</dc:title><dc:identifier>https://doi.org/10.11646/zootaxa.1.1.1"
+        + "</dc:identifier><dc:rights>info:eu-repo/semantics/openAccess</dc:rights>"
+        + "<dc:rights>Copyright (c) 2010 Zootaxa</dc:rights><dc:rights>Free to read</dc:rights></oai-dc:dc>");
+    jku("Linzer biologische Beiträge"); // CC BY 4.0: mapped, nothing noted
+    assertThat(org.catalogueoflife.garrulus.indexer.licence.LicenceMissesAccess.drainValues()).containsExactlyInAnyOrder(
+        "OAI (a copyright statement) 10.11646/zootaxa.1.1.1", "OAI Free to read 10.11646/zootaxa.1.1.1");
   }
 }

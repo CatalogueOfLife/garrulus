@@ -17,4 +17,11 @@ describe('LicenceMark', () => {
     render(<LicenceMark licence="other-oa" />);
     expect(screen.getByText('Other open licence')).toBeInTheDocument();
   });
+  it('oglAsItsSymbol', () => {
+    const { container } = render(<LicenceMark licence="ogl" />);
+    const svg = screen.getByRole('img', { name: 'Open Government Licence' });
+    expect(svg.tagName.toLowerCase()).toBe('svg');
+    expect(container.querySelectorAll('path')).toHaveLength(1);
+    expect(ccIcons('ogl')).toBeNull();
+  });
 });

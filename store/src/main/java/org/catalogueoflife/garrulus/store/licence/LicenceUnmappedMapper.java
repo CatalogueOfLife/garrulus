@@ -1,0 +1,21 @@
+package org.catalogueoflife.garrulus.store.licence;
+
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.jspecify.annotations.Nullable;
+
+/** {@code licence_unmapped}: the licence values the indexer met and could not map. */
+@Mapper
+public interface LicenceUnmappedMapper {
+
+  /**
+   * Adds {@code seen} to the value's count (last_seen now). A new value is inserted only while its origin holds fewer
+   * than {@code cap} values. Returns true when the value was new, false when it was counted or dropped.
+   */
+  boolean add(@Param("origin") String origin, @Param("value") String value, @Param("seen") long seen,
+      @Param("example") @Nullable String example, @Param("cap") int cap);
+
+  /** The values of one origin (or all, null), most often seen first. */
+  List<UnmappedLicence> list(@Param("origin") @Nullable String origin, @Param("limit") int limit);
+}

@@ -40,7 +40,8 @@ routes of harvestable sources, one `LIVE` job per route, and sit behind the mast
   CC0 URLs** to licence codes; any other URL gives null, because `work.license` holds codes and only open-licence codes
   drive full-text retention. A non-CC open licence therefore counts as closed until it is mapped. (2026-12-02: a CC
   licence named in words, the whole value as "CC BY 4.0", "CC-BY-NC-SA 3.0 Unported" or "CC0 1.0", maps too; Pensoft
-  and epub.jku.at write it so.)
+  and epub.jku.at write it so. A record whose licence values all fail to map is counted in `licence_unmapped`, shown on
+  the admin Status page, so new forms are found from the data rather than by guessing.)
 - **Restart cap.** A `badResumptionToken` restarts the job from its first page once (position marker `R:`). A second
   one in the same `LIVE` job sets the route `BROKEN` ("resumption tokens rejected twice") and ends the task `DONE`, so a
   flaky repository cannot loop; `VERIFY_ROUTE` revives it. An `ONBOARDING` or `BACKFILL` pass is long and may simply

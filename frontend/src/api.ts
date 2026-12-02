@@ -624,6 +624,8 @@ export interface LayersView {
   contributionByLanguage?: Record<string, Record<string, Record<string, number>>>;
   coverage: CoverageRow[];
 }
+/** A licence value the indexer could not map to a code (licence_unmapped). */
+export interface UnmappedLicence { origin: string; value: string; seen: number; firstSeen: string; lastSeen: string; example?: string | null }
 export interface AdminStatus {
   tasks: Record<string, Record<string, number>>;
   works: Record<string, Record<string, number>>;
@@ -633,6 +635,7 @@ export interface AdminStatus {
   xrReleases: Record<string, unknown>[];
   backfillRuns: Record<string, unknown>[];
   finderRollouts: Record<string, unknown>[];
+  unmappedLicences?: UnmappedLicence[];
 }
 
 export async function getAdmin<T>(url: string): Promise<T> {

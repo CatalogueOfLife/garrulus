@@ -593,6 +593,21 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   - OAI Dublin Core: a `dc:title` that starts with the journal's own title and a slash or colon ("Linzer biologische
     Beiträge / Synopsis of …", as epub.jku.at writes every title) loses that start (`JournalTitleKey` comparison), and
     a CC licence named in words in `dc:rights` ("CC BY 4.0", "CC0 1.0") maps like its URL.
+- Unmapped licences: a record none of whose licence values maps to a code is counted in `licence_unmapped` (V5; origin
+  `CROSSREF` licence URLs, `OAI` dc:rights and JATS license hrefs, `JATS` a content route's `<license>` element, `PMC`
+  the bucket's `license_code`; value trimmed, whitespace collapsed, at most 300 characters; `info:eu-repo/semantics/…`
+  skipped, every "Copyright (c) …"/"©" statement one value; the first record's DOI or id as example). The indexer counts
+  in memory (`LicenceMisses`, at most 5,000 distinct values between flushes) and `LicenceMissFlusher` writes every
+  `garrulus.licences.flush-interval` (10m) and at shutdown, at most `garrulus.licences.max-per-origin` (2000) values per
+  origin; a new value is logged once at INFO ("Unmapped licence from …"). `GET /api/admin/licences?origin=&limit=`
+  (most seen first, limit at most 2000) and the admin Status page (top 50) show them: a value that names an open
+  licence is a mapping to add. Crossref licence URLs, OAI and JATS hrefs and the content routes share one parser
+  (`LicencePolicy.normalise`/`isCode`/`urlCode`: CC codes, `cc0`, `public-domain` and `ogl`, the UK Open Government
+  Licence in any version, from its URL, SPDX id or name; `ogl` is open by default, `GARRULUS_CONTENT_OPEN_LICENCES`
+  defaults to `cc-by,cc-by-sa,cc0,public-domain,ogl`; the web shows GOV.UK's OGL symbol, 41px wide as its
+  guidelines ask), which also reads deposited forms such as `licenses/bync/4.0/`,
+  `licenses/cc-by-nc/4.0/`, "licences" and `share-your-work/public-domain/cc0/`; V6 rewrote stored codes of the first
+  two kinds ("cc-bync", "cc-cc-by-nc").
   - Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; fail → BROKEN with the reason), `ROUTE_BACKFILL`

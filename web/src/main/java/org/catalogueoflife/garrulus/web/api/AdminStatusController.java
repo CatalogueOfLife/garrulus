@@ -19,6 +19,8 @@ import org.catalogueoflife.garrulus.store.index.FinderRolloutMapper;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.layer.LayerHealth;
 import org.catalogueoflife.garrulus.store.layer.LayerHealthMapper;
+import org.catalogueoflife.garrulus.store.licence.LicenceUnmappedMapper;
+import org.catalogueoflife.garrulus.store.licence.UnmappedLicence;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.TaskMapper;
@@ -27,9 +29,12 @@ import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Read-only pipeline status for operators (admin token or admin session, {@link AdminAccess}): grouped counts only,
@@ -42,6 +47,9 @@ public class AdminStatusController {
   static final int RUNS = 20;
   static final int LISTED = 20;
   static final int HEALTH_DAYS = 7;
+  /** The unmapped licences the status lists (most often seen first); {@code /api/admin/licences} lists more. */
+  static final int LICENCES = 50;
+  static final int MAX_LICENCES = 2000;
 
   public record Status(
       Map<String, Map<String, Long>> tasks,
@@ -56,7 +64,8 @@ public class AdminStatusController {
       Map<String, Map<String, Long>> routes,
       Map<String, Map<String, Long>> contribution,
       Map<String, Map<String, Map<String, Long>>> contributionByCountry,
-      Map<String, Map<String, Long>> institutional) {}
+      Map<String, Map<String, Long>> institutional,
+      List<UnmappedLicence> unmappedLicences) {}
 
   /** A release with its switch progress; the raw note of the row (switch options, who refused) is not exposed. */
   public record XrReleaseStatus(int key, String alias, String state, boolean current, @Nullable Integer keysTotal,
@@ -73,13 +82,15 @@ public class AdminStatusController {
   private final LayerHealthMapper health;
   private final SourceRouteMapper routes;
   private final InstitutionalFetchMapper institutional;
+  private final LicenceUnmappedMapper licences;
   private final Clock clock;
   private final AdminAccess access;
 
   public AdminStatusController(TaskMapper tasks, WorkMapper works, SourceMapper sources, ApiUsageMapper usage,
       HarvestRunMapper runs, IndexMapper index, BackfillMapper backfill, FinderRolloutMapper rollouts,
-      LayerHealthMapper health, SourceRouteMapper routes, InstitutionalFetchMapper institutional, Clock clock,
-      AdminAccess access) {
+      LayerHealthMapper health, SourceRouteMapper routes, InstitutionalFetchMapper institutional,
+      LicenceUnmappedMapper licences, Clock clock, AdminAccess access) {
+    this.licences = licences;
     this.tasks = tasks;
     this.works = works;
     this.sources = sources;
@@ -120,7 +131,22 @@ public class AdminStatusController {
             r.keysTotal(), r.keysLost(), r.switchStarted(), r.switchedAt())).toList(),
         backfill.recentSummaries(LISTED), rollouts.list(LISTED), health.latest(HEALTH_DAYS),
         nested(routes.countByLayerAndStatus(), "layer", "status"), c.total(), c.byCountry(),
-        institutional(today));
+        institutional(today), licences.list(null, LICENCES));
+  }
+
+  /**
+   * The licence values the indexer could not map to a code (CROSSREF licence URLs, OAI dc:rights, a JATS license
+   * element, PMC's licence code), most often seen first, optionally of one origin; {@code limit} 1 to 2000.
+   */
+  @GetMapping("/api/admin/licences")
+  public List<UnmappedLicence> licences(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestParam(required = false) @Nullable String origin, @RequestParam(defaultValue = "200") int limit) {
+    access.check(given);
+    if (limit < 1 || limit > MAX_LICENCES) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LICENCES);
+    }
+    return licences.list(origin == null || origin.isBlank() ? null : origin.strip(), limit);
   }
 
   /** Institutional fetches per publisher: {@code today} (UTC) and {@code last30Days}, for the KU usage report. */

@@ -1,11 +1,12 @@
 /**
  * A work's licence as a short label. The indexer stores Creative Commons codes (`cc-by`, `cc-by-nc-nd`, `cc0`,
- * `public-domain`) and passes OpenAlex's own values through (`other-oa`, `publisher-specific-oa`, ...); a raw form
+ * `public-domain`), `ogl` for the UK Open Government Licence, and passes OpenAlex's own values through (`other-oa`, `publisher-specific-oa`, ...); a raw form
  * such as `CC-BY-4.0` is read too. Anything else is shown as it is.
  */
 const OTHER: Record<string, string> = {
   'cc0': 'CC0',
   'public-domain': 'Public domain',
+  'ogl': 'Open Government Licence',
   'pd': 'Public domain',
   'other-oa': 'Other open licence',
   'publisher-specific-oa': "Publisher's open licence",

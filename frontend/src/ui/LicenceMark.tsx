@@ -15,6 +15,12 @@ const ICONS: Record<string, { viewBox: string; paths: string[] }> = {
   pd: { viewBox: '0 0 384 384.017', paths: ['M192,0.017c-106.036,0-192,85.964-192,192c0,106.024,85.964,192,192,192c106.036,0,192-85.976,192-192 C384,85.98,298.036,0.017,192,0.017z M192,348.015c-86.023,0-156.004-69.987-156.004-155.998c0-18.007,3.103-35.299,8.746-51.394 l61.013,27.169c-1.643,8.165-2.534,16.682-2.534,25.479c0,76.65,57.212,98.247,93.208,98.247c21.227,0,39.598-6.852,53.979-16.904 c2.733-1.959,5.209-3.93,7.484-5.936l-27.99-34.009c-0.821,0.938-1.678,1.83-2.557,2.628 c-10.887,10.323-22.853,10.323-25.527,10.323c-29.286,0-41.545-30.899-41.709-55.651l168.157,74.867 c0.199,0.035,0.363,0.035,0.527,0.07C302.259,315.215,250.89,348.015,192,348.015z M342.332,231.878l-173.436-77.412 c6.258-11.332,16.218-19.849,31.122-19.849c8.64,0,15.491,2.862,20.887,6.476c2.24,1.619,4.188,3.237,5.83,4.868l31.263-32.178 c-20.998-18.054-44.871-21.28-60.484-21.28c-36.688,0-62.649,15.86-77.952,39.944L61.564,106.58 C89.478,64.114,137.51,36.007,192,36.007c86.022,0,156.01,69.976,156.01,156.01c0,13.925-1.865,27.403-5.303,40.261 C342.566,232.137,342.473,232.019,342.332,231.878z'] },
 };
 
+/**
+ * The UK Open Government Licence symbol as GOV.UK's footer draws it (govuk-frontend, MIT), in the text colour. The
+ * National Archives' symbol guidelines ask for at least 41px width on screen and enough contrast, any colour.
+ */
+const OGL = { viewBox: '0 0 483.2 195.7', path: 'M421.5 142.8V.1l-50.7 32.3v161.1h112.4v-50.7zm-122.3-9.6A47.12 47.12 0 0 1 221 97.8c0-26 21.1-47.1 47.1-47.1 16.7 0 31.4 8.7 39.7 21.8l42.7-27.2A97.63 97.63 0 0 0 268.1 0c-36.5 0-68.3 20.1-85.1 49.7A98 98 0 0 0 97.8 0C43.9 0 0 43.9 0 97.8s43.9 97.8 97.8 97.8c36.5 0 68.3-20.1 85.1-49.7a97.76 97.76 0 0 0 149.6 25.4l19.4 22.2h3v-87.8h-80l24.3 27.5zM97.8 145c-26 0-47.1-21.1-47.1-47.1s21.1-47.1 47.1-47.1 47.2 21 47.2 47S123.8 145 97.8 145' };
+
 /** The icons of a Creative Commons licence code (cc-by-nc-sa, cc0, public-domain), or null for any other licence. */
 export function ccIcons(licence: string): string[] | null {
   const v = licence.trim().toLowerCase();
@@ -24,9 +30,20 @@ export function ccIcons(licence: string): string[] | null {
   return m ? ['cc', ...m[1].split(/[\s_-]+/)] : null;
 }
 
-/** A work's licence: the Creative Commons icons for a CC licence or public domain, else its label as text. */
+/**
+ * A work's licence: the Creative Commons icons for a CC licence or public domain, the OGL symbol for the UK Open
+ * Government Licence, else its label as text.
+ */
 export function LicenceMark({ licence }: { licence: string }) {
   const label = licenceLabel(licence);
+  if (licence.trim().toLowerCase() === 'ogl') {
+    return (
+      <svg className={classes.ogl} viewBox={OGL.viewBox} role="img" aria-label={label}>
+        <title>{label}</title>
+        <path d={OGL.path} />
+      </svg>
+    );
+  }
   const icons = ccIcons(licence);
   if (!icons) return <>{label}</>;
   return (

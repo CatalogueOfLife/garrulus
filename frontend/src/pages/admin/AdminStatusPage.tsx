@@ -55,6 +55,18 @@ export function AdminStatusPage() {
             <RowsTable title="XR releases" rows={q.data.xrReleases} />
             <RowsTable title="Backfill runs" rows={q.data.backfillRuns} />
             <RowsTable title="Finder rollouts" rows={q.data.finderRollouts} />
+            <section className={classes.section}>
+              <h2>Unmapped licences</h2>
+              <p className={classes.muted}>Licence values the indexer could not map to a code, most often seen first. A value that names an open licence is a mapping to add.</p>
+              {(q.data.unmappedLicences ?? []).length === 0 ? <p className={classes.muted}>None.</p> : (
+                <div className={classes.tableWrap}><table className={classes.table}>
+                  <thead><tr><th>Origin</th><th>Value</th><th className={classes.num}>Seen</th><th>Last seen</th><th>Example</th></tr></thead>
+                  <tbody>{q.data.unmappedLicences!.map((l) => (
+                    <tr key={`${l.origin} ${l.value}`}><td>{l.origin}</td><td className={classes.mono}>{l.value}</td>
+                      <td className={classes.num}>{l.seen}</td><td>{l.lastSeen.slice(0, 10)}</td><td>{l.example ?? ''}</td></tr>))}</tbody>
+                </table></div>
+              )}
+            </section>
           </>
         )}
       </QueryState>

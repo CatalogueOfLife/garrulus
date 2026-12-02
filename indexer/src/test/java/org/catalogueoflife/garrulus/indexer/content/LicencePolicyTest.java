@@ -29,7 +29,24 @@ class LicencePolicyTest {
       "Public Domain, public-domain",
       "https://creativecommons.org/publicdomain/mark/1.0/, public-domain",
       "  Publisher-Specific-OA , publisher-specific-oa",
-      "other-oa, other-oa"})
+      "other-oa, other-oa",
+      "http://creativecommons.org/licenses/bync/4.0/, cc-by-nc",
+      "http://creativecommons.org/licenses/cc-by-nc/4.0/, cc-by-nc",
+      "https://creativecommons.org/licences/by-nc-nd/4.0, cc-by-nc-nd",
+      "https://creativecommons.org/licenses/byncsa/4.0/deed.es, cc-by-nc-sa",
+      "https://creativecommons.org/licenses/by/3.0/igo/, cc-by",
+      "https://creativecommons.org/share-your-work/public-domain/cc0/, cc0",
+      "https://creativecommons.org/licenses/, https://creativecommons.org/licenses/",
+      "https://creativecommons.org/licenses/by4.0, https://creativecommons.org/licenses/by4.0",
+      "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/, ogl",
+      "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/2/, ogl",
+      "OGL-UK-3.0, ogl",
+      "OGL v3.0, ogl",
+      "UK OGL, ogl",
+      "Open Government Licence v3.0, ogl",
+      "Open Government License for public sector information, ogl",
+      "The Open Government Licence (OGL) Version 3, ogl",
+      "Ogle, ogle"})
   void normalisesCommonForms(String in, String out) {
     assertThat(LicencePolicy.normalise(in)).isEqualTo(out);
   }
@@ -40,6 +57,11 @@ class LicencePolicyTest {
     assertThat(p.isOpen("http://creativecommons.org/licenses/by/4.0/")).isTrue();
     assertThat(p.isOpen("CC BY-SA 4.0")).isTrue();
     assertThat(p.isOpen("cc0")).isTrue();
+    assertThat(new LicencePolicy(Set.of("cc-by", "ogl")).isOpen("OGL-UK-3.0")).isTrue();
+    assertThat(LicencePolicy.urlCode("http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"))
+        .isEqualTo("ogl");
+    assertThat(LicencePolicy.urlCode("https://www.nationalarchives.gov.uk/legal/copyright/")).isNull();
+    assertThat(LicencePolicy.urlCode("https://www.elsevier.com/tdm/userlicense/1.0/")).isNull();
     assertThat(p.isOpen("CC BY-NC-ND 4.0")).isFalse();
     assertThat(p.isOpen("cc-by-nc")).isFalse();
     assertThat(p.isOpen("publisher-specific-oa")).isFalse();
