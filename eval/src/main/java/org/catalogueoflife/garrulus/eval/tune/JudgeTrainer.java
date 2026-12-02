@@ -48,12 +48,62 @@ public final class JudgeTrainer {
   static final int FOLDS = 5;
   private static final int MAX_STEPS = 50;
 
-  /** One judged candidate: its article ({@link #foldKey}, for folds), features in {@link ThresholdJudge#FEATURES} order, and label. */
-  public record Example(String docId, double[] x, boolean y, double weight) {
-    /** An example of weight 1. */
+  /**
+   * One judged candidate: its article ({@link #foldKey}, for folds), features in {@link ThresholdJudge#FEATURES} order,
+   * label, weight in the fit, and corpus ({@link #CURATED} or {@link #PENSOFT}, for {@link #fitByCorpus}).
+   */
+  public record Example(String docId, double[] x, boolean y, double weight, int corpus) {
+    /** An example of weight 1 from the curated corpus. */
     public Example(String docId, double[] x, boolean y) {
-      this(docId, x, y, 1.0);
+      this(docId, x, y, 1.0, CURATED);
     }
+
+    /** An example from the curated corpus. */
+    public Example(String docId, double[] x, boolean y, double weight) {
+      this(docId, x, y, weight, CURATED);
+    }
+
+    Example inCorpus(int c) {
+      return new Example(docId, x, y, weight, c);
+    }
+  }
+
+  /** The corpus whose gold follows the guidelines (curated, live): the deployed judge is its model. */
+  public static final int CURATED = 0;
+  /** Publisher-tagged silver (Pensoft): its own conventions, e.g. names in citation lines left untagged. */
+  public static final int PENSOFT = 1;
+  static final int CORPORA = 2;
+
+  /**
+   * The examples with every feature twice: once shared, once for the example's corpus only (zero for the others), plus
+   * one bias feature per corpus. A fit of these ("frustratingly easy" domain adaptation) learns what the corpora share
+   * in the shared weights and a corpus's own conventions in its copy, which the L2 penalty keeps small unless the data
+   * insist. Layout: shared features, corpus 0 copy, corpus 1 copy, ..., then the corpus biases.
+   */
+  static List<Example> augment(List<Example> ex, int corpora) {
+    List<Example> out = new ArrayList<>(ex.size());
+    for (Example e : ex) {
+      int f = e.x().length;
+      double[] x = new double[f * (1 + corpora) + corpora];
+      System.arraycopy(e.x(), 0, x, 0, f);
+      System.arraycopy(e.x(), 0, x, f * (1 + e.corpus()), f);
+      x[f * (1 + corpora) + e.corpus()] = 1;
+      out.add(new Example(e.docId(), x, e.y(), e.weight(), e.corpus()));
+    }
+    return out;
+  }
+
+  /** The judge of one corpus from a fit of {@link #augment}ed examples: shared plus that corpus's copy, its bias added. */
+  static Model collapse(Model m, int features, int corpora, int corpus) {
+    double[] w = new double[features];
+    for (int k = 0; k < features; k++) w[k] = m.w()[k] + m.w()[features * (1 + corpus) + k];
+    return new Model(m.bias() + m.w()[features * (1 + corpora) + corpus], w);
+  }
+
+  /** Fits with a shared and a per-corpus copy of every weight ({@link #augment}) and returns the judge of one corpus. */
+  public static Model fitByCorpus(List<Example> ex, double lambda, int corpora, int corpus) {
+    int f = ex.isEmpty() ? ThresholdJudge.FEATURES.size() : ex.get(0).x().length;
+    return collapse(fit(augment(ex, corpora), lambda), f, corpora, corpus);
   }
 
   /**
@@ -66,7 +116,7 @@ public final class JudgeTrainer {
     List<Example> out = new ArrayList<>(total);
     for (List<Example> l : perTarget) {
       double w = l.isEmpty() ? 0 : (double) total / nonEmpty / l.size();
-      for (Example e : l) out.add(new Example(e.docId(), e.x(), e.y(), e.weight() * w));
+      for (Example e : l) out.add(new Example(e.docId(), e.x(), e.y(), e.weight() * w, e.corpus()));
     }
     return out;
   }
@@ -117,23 +167,37 @@ public final class JudgeTrainer {
 
   /** @param balanced every target weighs the same in the fit ({@link #balance}) */
   public static Result train(PipelineConfig base, List<JudgeTuner.Target> targets, boolean balanced) {
+    return train(base, targets, balanced, false);
+  }
+
+  /**
+   * @param balanced every target weighs the same in the fit ({@link #balance})
+   * @param byCorpus the curated and the Pensoft targets get their own copy of every weight ({@link #fitByCorpus}); the
+   *     result is the curated judge. A target is Pensoft when all its documents are.
+   */
+  public static Result train(PipelineConfig base, List<JudgeTuner.Target> targets, boolean balanced, boolean byCorpus) {
     List<List<Example>> perTarget = new ArrayList<>();
-    for (JudgeTuner.Target t : targets) perTarget.add(examples(t));
+    for (JudgeTuner.Target t : targets) {
+      int corpus = !t.gold().isEmpty() && t.gold().stream().allMatch(g -> "pensoft".equals(g.corpus())) ? PENSOFT : CURATED;
+      perTarget.add(examples(t).stream().map(e -> e.inCorpus(corpus)).toList());
+    }
     List<Example> ex = balanced ? balance(perTarget) : perTarget.stream().flatMap(List::stream).toList();
     if (ex.isEmpty()) throw new IllegalArgumentException("No judged candidates to train on");
+    Fitter fitter = byCorpus ? (train, l) -> fitByCorpus(train, l, CORPORA, CURATED) : JudgeTrainer::fit;
+    List<Example> cvExamples = byCorpus ? augment(ex, CORPORA) : ex;
     Map<Double, Double> cv = new LinkedHashMap<>();
     double bestLambda = LAMBDAS[0];
     double bestLoss = Double.POSITIVE_INFINITY;
     for (double lambda : LAMBDAS) {
-      double loss = crossValidate(ex, lambda);
+      double loss = crossValidate(cvExamples, lambda);
       cv.put(lambda, loss);
       if (loss < bestLoss - 1e-12) {
         bestLoss = loss;
         bestLambda = lambda;
       }
     }
-    Model m = keepUnseen(fit(ex, bestLambda), ex, base);
-    HeldOut heldOut = outOfFoldThreshold(base, targets, ex, bestLambda);
+    Model m = keepUnseen(fitter.fit(ex, bestLambda), ex, base);
+    HeldOut heldOut = outOfFoldThreshold(base, targets, ex, bestLambda, fitter);
     double bestT = heldOut.threshold();
     // the outcome of the final model on all training documents at that threshold, for the report
     PipelineConfig withBias = base.withOverrides("{\"judgeBias\":" + m.bias() + "}");
@@ -159,7 +223,13 @@ public final class JudgeTrainer {
    * themselves a small target, 29 curated documents, fits so well that it pulled the threshold to 0.2). Of the thresholds
    * within one standard error of the best ({@link #standardError}), the one nearest 0.5 wins ({@link #withinOneSe}).
    */
-  static HeldOut outOfFoldThreshold(PipelineConfig base, List<JudgeTuner.Target> targets, List<Example> ex, double lambda) {
+  /** Fits the deployed judge: plain, or by corpus. */
+  interface Fitter {
+    Model fit(List<Example> ex, double lambda);
+  }
+
+  static HeldOut outOfFoldThreshold(PipelineConfig base, List<JudgeTuner.Target> targets, List<Example> ex, double lambda,
+                                    Fitter fitter) {
     Map<String, Integer> fold = new HashMap<>();
     for (Example e : ex) fold.computeIfAbsent(e.docId(), k -> fold.size() % FOLDS);
     // per target, per held-out document, its counts at every threshold
@@ -169,7 +239,7 @@ public final class JudgeTrainer {
       final int ff = f;
       List<Example> train = ex.stream().filter(e -> fold.get(e.docId()) != ff).toList();
       if (train.isEmpty()) continue;
-      Model mf = keepUnseen(fit(train, lambda), train, base);
+      Model mf = keepUnseen(fitter.fit(train, lambda), train, base);
       List<JudgeTuner.Target> held = new ArrayList<>();
       List<Integer> owner = new ArrayList<>();
       for (int k = 0; k < targets.size(); k++) {
@@ -394,7 +464,7 @@ public final class JudgeTrainer {
 
   /** Penalised logistic regression by Newton's method; the bias (index 0) is not penalised. */
   public static Model fit(List<Example> ex, double lambda) {
-    int d = ThresholdJudge.FEATURES.size() + 1;
+    int d = (ex.isEmpty() ? ThresholdJudge.FEATURES.size() : ex.get(0).x().length) + 1;
     double[] beta = new double[d];
     for (int step = 0; step < MAX_STEPS; step++) {
       double[] grad = new double[d];

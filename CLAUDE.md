@@ -667,6 +667,12 @@ on any command lists its options.
     (GROBID, `--pdf path|docId|doi|licence|language|source`) and one abstract with act markers per journal (`--journal
     S…[:lang]`). It appends to `manifest.tsv` and `eval/work/curated-picks.jsonl.gz` and writes the new picks alone to
     `eval/work/curated-picks-acts.jsonl.gz`, for `ls-export --picks … --out eval/work/curated-tasks-acts.json`.
+  - `eval/corpus/live` (2026-12-02, `live-select`, see its `README.md`): 196 title-and-abstract documents drawn from what
+    https://garrulus.app indexes (`--api`), one per journal, English and zh/es/fr/de/pt/ru, rebuilt as production reads
+    them (Crossref JATS italics kept). Test is random and kept untouched; dev is the most uncertain third of a random pool.
+    It writes the manifest, `eval/work/live-picks.jsonl.gz` and the Label Studio tasks `eval/work/live-tasks.json`, which
+    also pre-fill Authorship and Context regions and production's main subjects. Texts that may not be stored come back
+    from `eval/work/live-cache`, else from the API and Crossref (docId `garrulus:<work id>`).
   - `ls-import` infers what the annotation leaves out, unless `--strict` is given (explicit values always win):
     an Act without act_type gets its type from `ActPatterns` (plus "nom. rest." as STAT_REV, "<higher rank abbrev> n." as
     HIGHER_NOV); an Act without an `act_of` relation links to the nearest Name ending before it in the same block, with no
@@ -694,6 +700,10 @@ on any command lists its options.
   - `gap --corpus <dir> --split dev|test [--finder <name>]` counts the gold names whose first word (all caps read as
     "Carabidae") the COL dictionary knows as neither genus nor uninomial, abbreviations apart, and with `--finder` how
     many of those that finder finds with the exact span (mode A).
+  - `gold-suspects --corpus <dir> --split dev,test [--high 0.8 --low 0.2]` lists where the judge (defaults plus
+    `FINDER_CONFIG`) and the gold disagree strongly: confident candidates no gold name touches (UNTAGGED), confident
+    candidates overlapping a gold name with another span (BOUNDARY), gold names the judge firmly rejects (DOUBTFUL), into
+    `eval/work/gold-suspects.tsv` (`--out`), and which features mark the untagged ones (a silver corpus's conventions).
 - **Mode B** (PDF path):
   - Start GROBID with `docker compose --profile grobid up -d grobid` (`GROBID_URL`, default `http://localhost:8070`).
   - `fetch-pdf --corpus eval/corpus/pensoft` fills `eval/work/pdf/`: per document the PDF, GROBID's TEI and the source
@@ -715,8 +725,9 @@ on any command lists its options.
   keeps its weight. The threshold comes from held-out predictions (5 folds by article, so mode A, mode B and the `#abs`
   variant of one article share a fold): of the thresholds within one bootstrap standard error of the best held-out F1,
   the one nearest 0.5 (the curve is flat around its top). Also `--split dev,train` (with `eval/work/pensoft-train`, see
-  `eval/corpus/pensoft-train-manifest.tsv`), `--abstracts` (abstract-only targets) and `--balance` (every target weighs
-  the same). `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
+  `eval/corpus/pensoft-train-manifest.tsv`), `--abstracts` (abstract-only targets), `--balance` (every target weighs
+  the same) and `--by-corpus` (every weight gets a shared copy and one per corpus, curated or Pensoft, so Pensoft's
+  tagging conventions stay in its copy; the curated judge is printed). `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
   (`--ollama`, default `http://localhost:11434`) deciding the trained judge's gray zone (`--low 0.2 --high 0.8`);
   answers are cached in `eval/work/llm/`. `run --finder pipeline` merges the JSON file `FINDER_CONFIG` into the defaults,
   to compare judges on the same documents. A curated abstract whose OpenAlex text changed since its annotation is left

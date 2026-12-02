@@ -70,7 +70,7 @@ import java.util.stream.Collectors;
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
     EvalCli.LiveSelect.class, EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
-    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.BuildLexicon.class},
+    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.GoldSuspectsCmd.class, EvalCli.BuildLexicon.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -420,6 +420,7 @@ public class EvalCli implements Runnable {
     @Option(names = "--mode-b", description = "also add mode B (GROBID TEI of the PDFs, no italics; per document) of the pensoft corpus, from the PDF cache only") boolean modeB;
     @Option(names = "--abstracts", description = "also add an abstract-only target (TITLE and ABSTRACT blocks) of every Pensoft corpus") boolean abstracts;
     @Option(names = "--balance", description = "every target weighs the same in the fit, however many candidates it has") boolean balance;
+    @Option(names = "--by-corpus", description = "curated and Pensoft targets get their own copy of every weight next to the shared one; the curated judge is printed") boolean byCorpus;
     @Option(names = "--pdf-cache", defaultValue = "eval/work/pdf", description = "mode B: PDF and TEI cache, default ${DEFAULT-VALUE}") Path pdfCache;
     @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
     private @Nullable ColDictionary dict;
@@ -432,7 +433,7 @@ public class EvalCli implements Runnable {
           FinderFactory.baseConfig(System::getenv));
       var base = finder.config();
       List<JudgeTuner.Target> dev = targets(finder, split);
-      var r = JudgeTrainer.train(base, dev, balance);
+      var r = JudgeTrainer.train(base, dev, balance, byCorpus);
       System.out.printf(Locale.ROOT, "%d judged candidates (%d gold) from %d documents; lambda %s by 5-fold cross-validation %s%n",
           r.examples(), r.positives(), dev.stream().mapToInt(t -> t.gold().size()).sum(), r.lambda(), r.cvLogLoss());
       var tuner = new JudgeTuner(base, List.of(), dev);
@@ -814,6 +815,88 @@ public class EvalCli implements Runnable {
       }
       System.out.println("unknown first words: " + String.join(", ", r.unknownExamples()));
       return 0;
+    }
+  }
+
+  @Command(name = "gold-suspects", mixinStandardHelpOptions = true,
+      description = "Lists where the judge (the defaults with FINDER_CONFIG) and the gold disagree strongly, for a person to "
+          + "check the gold: confident candidates no gold name touches (UNTAGGED), confident candidates overlapping a gold name "
+          + "with another span (BOUNDARY), gold names the judge rejects firmly (DOUBTFUL). Also prints which features mark the "
+          + "UNTAGGED candidates, the conventions of a silver corpus.")
+  public static class GoldSuspectsCmd implements Callable<Integer> {
+    @Option(names = "--corpus", required = true, description = "corpus directory holding gold.jsonl.gz; repeat") List<Path> corpora;
+    @Option(names = "--split", defaultValue = "dev", description = "split(s), comma-separated, default ${DEFAULT-VALUE}") String split;
+    @Option(names = "--high", defaultValue = "0.8", description = "a candidate this sure is suspect when untagged, default ${DEFAULT-VALUE}") double high;
+    @Option(names = "--low", defaultValue = "0.2", description = "a gold name this unsure is suspect, default ${DEFAULT-VALUE}") double low;
+    @Option(names = "--out", defaultValue = "eval/work/gold-suspects.tsv", description = "default ${DEFAULT-VALUE}") Path out;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+
+    @Override
+    public Integer call() throws Exception {
+      checkSplit(split);
+      var dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
+          FinderFactory.baseConfig(System::getenv));
+      var cfg = finder.config();
+      var judge = new org.catalogueoflife.garrulus.finder.pipeline.ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
+      StringBuilder tsv = new StringBuilder("corpus\tsplit\tdocId\tkind\tscore\ttext\tgold\tblockId\tstart\tend\tcontext\n");
+      for (Path corpus : corpora) {
+        String name = corpus.toAbsolutePath().normalize().getFileName().toString();
+        List<GoldDocument> docs = readSplit(corpus, split);
+        java.util.Set<BlockType> excluded = isPensoft(docs)
+            ? ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks() : ScoreOptions.curated(MatchMode.STRICT).excludedBlocks();
+        Map<String, Integer> kinds = new java.util.TreeMap<>();
+        Map<String, int[]> lift = new java.util.TreeMap<>(); // feature -> {among untagged, among all confident}
+        int untagged = 0;
+        int confident = 0;
+        for (GoldDocument g : docs) {
+          var p = finder.prepare(g.document(), FinderOptions.defaults());
+          var suspects = org.catalogueoflife.garrulus.eval.tune.GoldSuspects.find(g, p, judge, excluded, high, low);
+          java.util.Set<String> untaggedSpans = new java.util.HashSet<>();
+          for (var s : suspects) {
+            kinds.merge(s.kind().name(), 1, Integer::sum);
+            if (s.kind() == org.catalogueoflife.garrulus.eval.tune.GoldSuspects.Kind.UNTAGGED) {
+              untaggedSpans.add(s.blockId() + ":" + s.start() + ":" + s.end());
+            }
+            tsv.append(String.join("\t", name, g.split(), g.docId(), s.kind().name(), String.format(Locale.ROOT, "%.3f", s.score()),
+                tsvCell(s.text()), tsvCell(s.gold()), s.blockId(), String.valueOf(s.start()), String.valueOf(s.end()), tsvCell(s.context())))
+                .append('\n');
+          }
+          for (var c : p.candidates()) {
+            double sc = c.certain() ? 1.0 : judge.score(c.features());
+            if (sc < high || c.certain()) continue;
+            boolean u = untaggedSpans.contains(c.blockId() + ":" + c.start() + ":" + c.end());
+            confident++;
+            if (u) untagged++;
+            org.catalogueoflife.garrulus.finder.pipeline.ThresholdJudge.vector(c.features()).forEach((f, v) -> {
+              if (v != 0) {
+                int[] a = lift.computeIfAbsent(f, k -> new int[2]);
+                if (u) a[0]++;
+                a[1]++;
+              }
+            });
+          }
+        }
+        System.out.println(name + "/" + split + ": " + docs.size() + " documents, suspects " + kinds);
+        if (untagged > 0) {
+          final int ut = untagged;
+          final int all = confident;
+          System.out.println("  features of the judged untagged candidates (share among them / among all judged candidates >= " + high + "):");
+          lift.entrySet().stream().filter(e -> e.getValue()[0] >= 5)
+              .sorted(java.util.Comparator.comparingDouble(e -> -((double) e.getValue()[0] / ut) / ((double) e.getValue()[1] / all)))
+              .limit(12).forEach(e -> System.out.printf(Locale.ROOT, "    %-28s %4d of %d untagged (%.0f%%), %.0f%% of all, lift %.1f%n",
+                  e.getKey(), e.getValue()[0], ut, 100.0 * e.getValue()[0] / ut, 100.0 * e.getValue()[1] / all,
+                  ((double) e.getValue()[0] / ut) / ((double) e.getValue()[1] / all)));
+        }
+      }
+      if (out.toAbsolutePath().getParent() != null) Files.createDirectories(out.toAbsolutePath().getParent());
+      Files.writeString(out, tsv.toString());
+      System.out.println("Wrote " + out);
+      return 0;
+    }
+
+    private static String tsvCell(String s) {
+      return s == null ? "" : s.replaceAll("[\\t\\r\\n]+", " ");
     }
   }
 

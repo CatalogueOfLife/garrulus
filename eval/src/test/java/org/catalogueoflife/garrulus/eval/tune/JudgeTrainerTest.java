@@ -158,6 +158,71 @@ class JudgeTrainerTest {
     assertThat(smallTotal + bigTotal).isCloseTo(330, org.assertj.core.data.Offset.offset(1e-9));
   }
 
+  /**
+   * Curated-like examples (corpus 0) tag a name inside classification parentheses, Pensoft-like ones (corpus 1, ten times
+   * as many) leave it untagged; italics mean a name in both.
+   */
+  private static List<JudgeTrainer.Example> twoConventions() {
+    Random r = new Random(11);
+    int parens = F.indexOf("classificationParens");
+    int italic = F.indexOf("italic");
+    List<JudgeTrainer.Example> out = new ArrayList<>();
+    for (int corpus = 0; corpus < 2; corpus++) {
+      int n = corpus == 0 ? 600 : 6000;
+      for (int i = 0; i < n; i++) {
+        double[] x = new double[F.size()];
+        int kind = i % 3;
+        if (kind == 0) x[parens] = 1;
+        if (kind == 1) x[italic] = 1;
+        double p = kind == 0 ? (corpus == 0 ? 0.85 : 0.1) : kind == 1 ? 0.9 : 0.5;
+        out.add(new JudgeTrainer.Example((corpus == 0 ? "c" : "p") + (i % 40), x, r.nextDouble() < p, 1.0, corpus));
+      }
+    }
+    return out;
+  }
+
+  @Test
+  void perCorpusCopiesKeepTheOtherCorpusConventionOutOfTheDeployedWeights() {
+    var ex = twoConventions();
+    int parens = F.indexOf("classificationParens");
+    int italic = F.indexOf("italic");
+    JudgeTrainer.Model pooled = JudgeTrainer.fit(ex, 0.1);
+    JudgeTrainer.Model deployed = JudgeTrainer.fitByCorpus(ex, 0.1, 2, 0);
+    assertThat(pooled.w()[parens]).as("pooled: Pensoft's convention wins").isLessThan(-1);
+    assertThat(deployed.w()[parens]).as("by corpus: the curated convention").isGreaterThan(1);
+    assertThat(deployed.w()[italic]).as("the shared signal is learned from both").isGreaterThan(1.5);
+    assertThat(deployed.w()).hasSize(F.size());
+  }
+
+  @Test
+  void aCollapsedModelIsTheSharedPlusTheCorpusCopy() {
+    int f = F.size();
+    double[] w = new double[f * 3 + 2];
+    w[0] = 1; // shared, feature 0
+    w[f] = 2; // corpus 0 copy of feature 0
+    w[2 * f] = 5; // corpus 1 copy of feature 0
+    w[3 * f] = 0.5; // corpus 0 bias
+    w[3 * f + 1] = -0.5; // corpus 1 bias
+    JudgeTrainer.Model c0 = JudgeTrainer.collapse(new JudgeTrainer.Model(0.25, w), f, 2, 0);
+    JudgeTrainer.Model c1 = JudgeTrainer.collapse(new JudgeTrainer.Model(0.25, w), f, 2, 1);
+    assertThat(c0.w()[0]).isEqualTo(3);
+    assertThat(c0.bias()).isEqualTo(0.75);
+    assertThat(c1.w()[0]).isEqualTo(6);
+    assertThat(c1.bias()).isEqualTo(-0.25);
+    var aug = JudgeTrainer.augment(List.of(new JudgeTrainer.Example("d", unit(f, 0), true, 1.0, 1)), 2).get(0);
+    assertThat(aug.x()).hasSize(f * 3 + 2);
+    assertThat(aug.x()[0]).isEqualTo(1);
+    assertThat(aug.x()[f]).as("no corpus 0 copy").isZero();
+    assertThat(aug.x()[2 * f]).isEqualTo(1);
+    assertThat(aug.x()[3 * f + 1]).as("corpus 1 bias").isEqualTo(1);
+  }
+
+  private static double[] unit(int n, int i) {
+    double[] x = new double[n];
+    x[i] = 1;
+    return x;
+  }
+
   @Test
   void solvesALinearSystem() {
     double[] x = JudgeTrainer.solve(new double[][] {{2, 1}, {1, 3}}, new double[] {3, 5});
