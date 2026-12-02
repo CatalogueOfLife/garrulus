@@ -76,8 +76,11 @@ public final class FeatureExtractor {
       org.catalogueoflife.garrulus.finder.api.ActType.SUBGEN_NOV, org.catalogueoflife.garrulus.finder.api.ActType.FAM_NOV,
       org.catalogueoflife.garrulus.finder.api.ActType.HIGHER_NOV, org.catalogueoflife.garrulus.finder.api.ActType.COMB_NOV,
       org.catalogueoflife.garrulus.finder.api.ActType.NOM_NOV, org.catalogueoflife.garrulus.finder.api.ActType.STAT_NOV);
-  /** Text an authorship may consist of, between a name and its act marker. */
-  private static final java.util.regex.Pattern AUTHORSHIP_GAP = java.util.regex.Pattern.compile("[\\p{L}\\p{M}\\s.,&'’()\\-\\d]*");
+  /** Lower-case words an authorship may hold: name particles, "ex", "in", "et al.", "f." (filius). */
+  private static final Set<String> GAP_PARTICLES = Set.of("de", "van", "von", "der", "den", "da", "du", "la", "le", "del", "di",
+      "ex", "in", "et", "al", "f", "fil", "y", "e");
+  /** At most this many words between a name and its act marker. */
+  private static final int MAX_GAP_WORDS = 8;
   /** How far to look for the parentheses around a span. */
   private static final int PARENS_REACH = 200;
 
@@ -286,12 +289,52 @@ public final class FeatureExtractor {
   /** {@code newActFollows} on the act markers of the block, see {@link #newActFollows}. */
   static boolean newActAfter(int[] cps, int start, int end, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts,
                              int maxDistance) {
-    if (capitalisedWordBefore(cps, start)) return false;
+    if (capitalisedWordBefore(cps, start) || nameRunBefore(cps, start)) return false;
     for (var m : acts) {
       if (m.start() < end || m.start() - end > maxDistance) continue;
-      if (NEW_ACTS.contains(m.type()) && AUTHORSHIP_GAP.matcher(new String(cps, end, m.start() - end)).matches()) return true;
+      if (NEW_ACTS.contains(m.type()) && authorshipGap(cps, end, m.start())) return true;
     }
     return false;
+  }
+
+  /**
+   * cps[from, to) is shaped like an authorship: at most {@value #MAX_GAP_WORDS} words, each capitalised (surnames and
+   * initials), a year or a {@link #GAP_PARTICLES particle}, separated by whitespace, "." "," "(" ")" and "&". Empty counts.
+   * "Huang", "Smith & Jones, 2020" and "(L.) DC." are; "differs from Xus" is not.
+   */
+  static boolean authorshipGap(int[] cps, int from, int to) {
+    int words = 0;
+    int i = from;
+    while (i < to) {
+      int c = cps[i];
+      if (isSpace(c) || c == ',' || c == '(' || c == ')' || c == '&' || c == '.') {
+        i++;
+        continue;
+      }
+      if (!Character.isLetterOrDigit(c)) return false;
+      int s = i;
+      while (i < to && (Character.isLetterOrDigit(cps[i]) || cps[i] == '\'' || cps[i] == '’' || cps[i] == '-')) i++;
+      String w = new String(cps, s, i - s);
+      if (++words > MAX_GAP_WORDS) return false;
+      boolean ok = Character.isUpperCase(w.codePointAt(0)) || w.matches("\\d{4}[a-z]?")
+          || GAP_PARTICLES.contains(w.toLowerCase(java.util.Locale.ROOT));
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  /** The span follows a name: a lower-case word right before it that itself follows a capitalised word ("Aus bus Huang"). */
+  private static boolean nameRunBefore(int[] cps, int start) {
+    int i = Math.min(start, cps.length) - 1;
+    int ws = 0;
+    while (i >= 0 && isSpace(cps[i])) {
+      i--;
+      ws++;
+    }
+    if (ws == 0 || i < 0 || !Character.isLowerCase(cps[i])) return false;
+    while (i > 0 && Character.isLetter(cps[i - 1])) i--;
+    if (!Character.isLowerCase(cps[i])) return false;
+    return capitalisedWordBefore(cps, i);
   }
 
   /**

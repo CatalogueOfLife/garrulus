@@ -187,6 +187,15 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void newActFollowsNeedsAnAuthorshipShapedGap() {
+    Block b = block("Carabus differs from Xus gen. nov. and Aus bus Huang, sp. nov. and Aus cus Smith & Jones, 2020 sp. nov.");
+    assertThat(f(b, cand(b, "Carabus")).newActFollows()).as("ordinary words before the marker").isFalse();
+    assertThat(f(b, cand(b, "Huang")).newActFollows()).as("an author after an epithet").isFalse();
+    assertThat(f(b, cand(b, "Aus cus")).newActFollows()).as("authors, ampersand and year").isTrue();
+    assertThat(f(b, cand(b, "Xus")).newActFollows()).isTrue();
+  }
+
+  @Test
   void classificationParens() {
     Block b = block("Fusarium (Hypocreales, Nectriaceae) and Mysidae (Crustacea: Mysida), see (Fig. 1, Table 2) and (see Smith).");
     assertThat(f(b, cand(b, "Hypocreales")).classificationParens()).isTrue();
