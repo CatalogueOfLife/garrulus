@@ -17,3 +17,27 @@ curated set (corpus `curated`, authorships included).
   `eval/configs/base-final2.json` and `evidence-p12.json` score between 0.15 and 0.85, plus those they disagree on (mean
   2.7 per document, against 1.1 on test). Dev therefore over-represents hard documents; do not quote it as an estimate of
   production accuracy.
+
+## Annotating
+
+`eval/work/live-tasks.json` (not committed) holds one Label Studio task per document with two predictions:
+
+1. **draft** (first): a review of every document against the guidelines. Machine pre-tags were kept, dropped or
+   re-spanned, missed names, authorships, acts and contexts were added, and main subjects were decided by §6 (not
+   production's salience). Names the machine never proposed carry score 0.5, so they sort among the doubtful ones. The
+   reviewer's doubtful decisions are in `data.reviewNotes`, shown as "Draft notes" above the text.
+2. **pretag**: the raw union of italics, gnfinder and the two pipeline judges (rejected candidates scoring at least 0.1
+   included), with authorships, contexts and production's main subjects pre-filled. Use it to see what the draft dropped.
+
+Steps:
+
+1. Create a Label Studio project with `eval/labelstudio/config-live.xml` and import `eval/work/live-tasks.json`.
+2. In each task, start from the **draft** prediction ("Add as annotation"), check it against the text and the notes, fix,
+   submit. A draft accepted unchanged imports without errors (checked with `ls-import --strict`).
+3. Export the project as JSON to `eval/work/ls-export-live.json`, then
+   `ls-import --export eval/work/ls-export-live.json --manifest eval/corpus/live/manifest.tsv --out eval/corpus/live/gold.jsonl.gz`
+   (with `FINDER_DICTIONARY` set for context ranks) and commit the gold.
+
+Open conventions the draft could not settle (decide, then apply everywhere): whether "Candidatus" belongs to the span
+(the drafts differ between documents), and whether a pathotype or cultivar label that is a genus ("M. oryzae Triticum")
+is tagged.
