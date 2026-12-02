@@ -149,7 +149,7 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     OpenAlexBudget budget = new OpenAlexBudget(usage, new BigDecimal("1.00"), new BigDecimal("0.30"), clock);
     SampleFetcher fetcher = new SampleFetcher(http, new CrossrefClient(http, null, base + "/crossref"),
         new OpenAlexClient(http, budget, null, base + "/openalex"),
-        new OaiLayer(http, routes, new MockEnvironment(), clock), routes, outage, clock, base + "/epmc");
+        new OaiLayer(http, routes, sources, new MockEnvironment(), clock), routes, outage, clock, base + "/epmc");
     ClbClient clb = new ClbClient(http, base + "/clb", outage);
     StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("finder", f));
     ObjectProvider<NameFinder> provider = beans.getBeanProvider(NameFinder.class);

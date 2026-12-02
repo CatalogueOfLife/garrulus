@@ -39,7 +39,7 @@ class OaiRecordMapperTest {
     assertThat(w.year()).isEqualTo((short) 2026);
     assertThat(w.publicationDate()).isNull(); // dc:date is a year only
     assertThat(w.language()).isEqualTo("en");
-    assertThat(w.license()).isNull(); // "CC BY 4.0" is no URL
+    assertThat(w.license()).isEqualTo("cc-by"); // "CC BY 4.0", a licence named in words
     assertThat(w.origin()).isNull();
   }
 
@@ -242,5 +242,59 @@ class OaiRecordMapperTest {
     assertThat(hw.texts()).extracting(t -> t.field() + "|" + t.lang() + "|" + t.kind() + "|" + t.text())
         .containsExactly("TITLE|en|PARALLEL|Two new species",
             "ABSTRACT|en|PARALLEL|Two species are described.\n\nSecond paragraph.");
+  }
+
+  /** A record as epub.jku.at writes it for the Linzer biologische Beiträge (10.35011/lbb.58.1-5, CC BY 4.0). */
+  private static final String JKU = DCNS
+      + "<dc:title>Linzer biologische Beiträge / Synopsis of the Anoxia (Anoxia) cretica KIESENWETTER, 1858 species "
+      + "complex (Scarabaeidae: Melolonthinae: Melolonthini: Anoxia) from Crete</dc:title>"
+      + "<dc:creator>Hillert, Oliver</dc:creator><dc:creator>Miessen, Geoffrey</dc:creator>"
+      + "<dc:description>A review of the Anoxia (Anoxia) cretica species complex from Crete is provided.</dc:description>"
+      + "<dc:publisher>Biologiezentrum/Oberösterreichische Landesmuseen</dc:publisher><dc:date>2026</dc:date>"
+      + "<dc:identifier>doi:10.35011/lbb.58.1-5</dc:identifier>"
+      + "<dc:identifier>https://epub.jku.at/doi/10.35011/lbb.58.1-5</dc:identifier>"
+      + "<dc:rights>CC BY 4.0</dc:rights></oai-dc:dc>";
+
+  private static HarvestedWork jku(String journalTitle) throws Exception {
+    String xml = "<?xml version=\"1.0\"?><OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"><ListRecords>"
+        + "<record><header><identifier>oai:epub.jku.at/:15019178</identifier><datestamp>2026-11-10T09:55:03Z"
+        + "</datestamp></header><metadata>" + JKU + "</metadata></record></ListRecords></OAI-PMH>";
+    return OaiRecordMapper.toHarvested(OaiPmhClient.readRecords(xml.getBytes(StandardCharsets.UTF_8), "oai_dc")
+        .getFirst(), 7L, journalTitle).orElseThrow();
+  }
+
+  @Test
+  void theJournalsNameIsCutFromTheStartOfATitle() throws Exception {
+    Work w = jku("Linzer biologische Beiträge").work();
+    assertThat(w.title()).isEqualTo("Synopsis of the Anoxia (Anoxia) cretica KIESENWETTER, 1858 species complex "
+        + "(Scarabaeidae: Melolonthinae: Melolonthini: Anoxia) from Crete");
+    assertThat(w.doi()).isEqualTo("10.35011/lbb.58.1-5");
+    assertThat(w.license()).isEqualTo("cc-by");
+    assertThat(w.year()).isEqualTo((short) 2026);
+    // another journal's route, or none known, keeps the title as it is
+    assertThat(jku("Stapfia").work().title()).startsWith("Linzer biologische Beiträge / Synopsis");
+    assertThat(jku(null).work().title()).startsWith("Linzer biologische Beiträge / Synopsis");
+  }
+
+  @Test
+  void seriesPrefixOnlyWhenItIsTheJournalsTitle() {
+    String key = org.catalogueoflife.garrulus.indexer.registry.discovery.JournalTitleKey.of(
+        "Linzer Biologische Beiträge");
+    assertThat(OaiRecordMapper.withoutSeries("Linzer biologische Beitrage: Neue Funde", key)).isEqualTo("Neue Funde");
+    assertThat(OaiRecordMapper.withoutSeries("Linzer biologische Beiträge / ", key))
+        .isEqualTo("Linzer biologische Beiträge / ");
+    assertThat(OaiRecordMapper.withoutSeries("Anoxia / Polyphylla: a comparison", key))
+        .isEqualTo("Anoxia / Polyphylla: a comparison");
+    assertThat(OaiRecordMapper.withoutSeries("Ants: a review", null)).isEqualTo("Ants: a review");
+  }
+
+  @Test
+  void rightsNamedInWords() {
+    String[][] cases = {
+      {"CC BY 4.0", "cc-by"}, {"CC-BY-NC-SA 3.0 Unported", "cc-by-nc-sa"}, {"cc by-nc 4.0 International", "cc-by-nc"},
+      {"CC0 1.0", "cc0"}, {"https://creativecommons.org/licenses/by/4.0/", "cc-by"},
+      {"All rights reserved", null}, {"CC BY and more", null}, {"Copyright CC BY 4.0", null},
+    };
+    for (String[] c : cases) assertThat(OaiRecordMapper.rightsLicense(c[0])).as(c[0]).isEqualTo(c[1]);
   }
 }

@@ -73,7 +73,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   private VerifyRouteHandler handler(WireMockRuntimeInfo w) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     var http = EuropePmcSearchClientTest.http();
-    return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, env, clock), outage, queue, clock,
+    return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
         w.getHttpBaseUrl());
   }
 

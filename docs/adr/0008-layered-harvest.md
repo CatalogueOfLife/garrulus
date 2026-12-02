@@ -38,7 +38,9 @@ routes of harvestable sources, one `LIVE` job per route, and sit behind the mast
   1.0 characters are stripped and the page parsed once more, so one bad record does not break a route. DOIs are read
   from the several spellings repositories use (host-anchored `doi.org`). `dc:rights` maps **only Creative Commons and
   CC0 URLs** to licence codes; any other URL gives null, because `work.license` holds codes and only open-licence codes
-  drive full-text retention. A non-CC open licence therefore counts as closed until it is mapped.
+  drive full-text retention. A non-CC open licence therefore counts as closed until it is mapped. (2026-12-02: a CC
+  licence named in words, the whole value as "CC BY 4.0", "CC-BY-NC-SA 3.0 Unported" or "CC0 1.0", maps too; Pensoft
+  and epub.jku.at write it so.)
 - **Restart cap.** A `badResumptionToken` restarts the job from its first page once (position marker `R:`). A second
   one in the same `LIVE` job sets the route `BROKEN` ("resumption tokens rejected twice") and ends the task `DONE`, so a
   flaky repository cannot loop; `VERIFY_ROUTE` revives it. An `ONBOARDING` or `BACKFILL` pass is long and may simply

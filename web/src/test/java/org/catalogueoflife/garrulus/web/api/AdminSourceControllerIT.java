@@ -168,6 +168,88 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(task.get("dedup_key")).isEqualTo("add-source:S4210");
   }
 
+  @Test
+  void addByIssnAndTitleEnqueuesAddSource() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources",
+        "{\"issn\":\"0253116x\",\"title\":\"  Linzer biologische   Beiträge \",\"tier\":\"CORE\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    assertThat(JSON.readTree(r.body()).path("id").asLong()).isPositive();
+    var task = jdbc.queryForMap("SELECT payload::text AS p, dedup_key FROM task WHERE type = 'ADD_SOURCE'");
+    JsonNode p = JSON.readTree((String) task.get("p"));
+    assertThat(p.path("issn").asString()).isEqualTo("0253-116X");
+    assertThat(p.path("title").asString()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(p.path("tier").asString()).isEqualTo("CORE");
+    assertThat(p.has("openalexId")).isFalse();
+    assertThat(task.get("dedup_key")).isEqualTo("add-source:issn:0253-116X");
+  }
+
+  @Test
+  void addByIssnOfAKnownJournalIs409WithIt() throws Exception {
+    long id = source(null, "Linzer biologische Beiträge", "CANDIDATE", true, false);
+    jdbc.update("UPDATE source SET issns = '{0253-116X}' WHERE id = ?", id);
+    HttpResponse<String> r = call("POST", "/api/admin/sources",
+        "{\"issn\":\"0253-116X\",\"title\":\"LBB\",\"tier\":\"CORE\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(409);
+    JsonNode b = JSON.readTree(r.body());
+    assertThat(b.path("sourceId").asLong()).isEqualTo(id);
+    assertThat(b.path("title").asString()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+  }
+
+  @Test
+  void addNeedsOneWayInAndAValidIssnAndTitle() throws Exception {
+    String[] bad = {
+      "{\"issn\":\"0253-1160\",\"title\":\"Bad check digit\",\"tier\":\"CORE\"}",
+      "{\"issn\":\"0253-116X\",\"tier\":\"CORE\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"   \",\"tier\":\"CORE\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"" + "x".repeat(501) + "\",\"tier\":\"CORE\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"Both\",\"openalexId\":\"S1\",\"tier\":\"CORE\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"Excluded\",\"tier\":\"EXCLUDED\"}",
+    };
+    for (String body : bad) {
+      assertThat(call("POST", "/api/admin/sources", body, "test-token").statusCode()).as(body).isEqualTo(400);
+    }
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+  }
+
+  @Test
+  void patchTitleIsTheAdminsAndSurvivesSeeding() throws Exception {
+    long id = source("S20", "0253-116X", "CORE", true, false);
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
+        "{\"title\":\" Linzer biologische Beiträge \"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("title").asString()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(jdbc.queryForMap("SELECT title, title_set_by, tier FROM source WHERE id = ?", id))
+        .containsEntry("title", "Linzer biologische Beiträge").containsEntry("title_set_by", "ADMIN")
+        .containsEntry("tier", "CORE");
+    // the monthly seeding (upsertSeed) refreshes the metadata but keeps the admin's title
+    jdbc.update("INSERT INTO source (openalex_id, title, origin) VALUES ('S20', 'OpenAlex title', 'SEED_TOPIC') "
+        + "ON CONFLICT (openalex_id) DO UPDATE SET title = CASE WHEN source.title_set_by = 'ADMIN' THEN source.title "
+        + "ELSE EXCLUDED.title END");
+    assertThat(jdbc.queryForObject("SELECT title FROM source WHERE id = ?", String.class, id))
+        .isEqualTo("Linzer biologische Beiträge");
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"title\":\"  \"}", "test-token").statusCode())
+        .isEqualTo(400);
+  }
+
+  @Test
+  void listSearchesTitleIssnAndOpenAlexId() throws Exception {
+    long lbb = source(null, "Linzer biologische Beiträge", "CORE", true, false);
+    jdbc.update("UPDATE source SET issns = '{0253-116X}' WHERE id = ?", lbb);
+    long stapfia = source("S4393913985", "Stapfia", "CANDIDATE", true, false);
+    jdbc.update("UPDATE source SET issn_l = '0252-192X', issns = '{0252-192X,2960-4087}' WHERE id = ?", stapfia);
+    source("S9", "Zootaxa", "CORE", true, false);
+    for (String[] c : new String[][] {
+        {"linzer", String.valueOf(lbb)}, {"0253116x", String.valueOf(lbb)}, {"0253-116X", String.valueOf(lbb)},
+        {"2960-4087", String.valueOf(stapfia)}, {"0252192X", String.valueOf(stapfia)},
+        {"s4393913985", String.valueOf(stapfia)}, {"https://openalex.org/S4393913985", String.valueOf(stapfia)}}) {
+      JsonNode items = JSON.readTree(call("GET", "/api/admin/sources?q=" + java.net.URLEncoder.encode(c[0],
+          java.nio.charset.StandardCharsets.UTF_8), null, "test-token").body()).path("items");
+      assertThat(items.size()).as(c[0]).isEqualTo(1);
+      assertThat(items.get(0).path("id").asString()).as(c[0]).isEqualTo(c[1]);
+    }
+  }
+
   long route(long sourceId, String layer, String status, String config) {
     return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, ?, ?::jsonb, ?, 'SEED') RETURNING id", Long.class, sourceId, layer, config, status);

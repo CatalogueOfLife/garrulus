@@ -19,6 +19,48 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="adminRow" type="org.catalogueoflife.garrulus.store.route.AdminRouteRow">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="source_id" javaType="_long"/>
+      <arg column="layer" javaType="string"/>
+      <arg column="config" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
+      <arg column="status" javaType="string"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="verified_at" javaType="java.time.Instant"/>
+      <arg column="last_ok" javaType="java.time.Instant"/>
+      <arg column="last_error" javaType="string"/>
+      <arg column="onboarded_at" javaType="java.time.Instant"/>
+      <arg column="backfilled_at" javaType="java.time.Instant"/>
+      <arg column="created" javaType="java.time.Instant"/>
+      <arg column="source_title" javaType="string"/>
+      <arg column="source_tier" javaType="string"/>
+      <arg column="source_active" javaType="_boolean"/>
+      <arg column="source_publication_status" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="adminWhere">
+    <where>
+      <if test="layer != null">AND r.layer = #{layer}</if>
+      <if test="status != null">AND r.status = #{status}</if>
+      <if test="q != null and q != ''">AND (position(lower(#{q}) in lower(s.title)) &gt; 0
+        OR position(lower(#{q}) in lower(r.config::text)) &gt; 0)</if>
+    </where>
+  </sql>
+
+  <select id="adminList" resultMap="adminRow">
+    SELECT r.*, s.title AS source_title, s.tier AS source_tier, s.active AS source_active,
+      s.publication_status AS source_publication_status
+    FROM source_route r JOIN source s ON s.id = r.source_id
+    <include refid="adminWhere"/>
+    ORDER BY r.id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="adminCount" resultType="long">
+    SELECT count(*) FROM source_route r JOIN source s ON s.id = r.source_id <include refid="adminWhere"/>
+  </select>
+
   <select id="insert" resultType="long" flushCache="true">
     INSERT INTO source_route (source_id, layer, config, status, origin, verified_at, last_ok, last_error, onboarded_at, backfilled_at)
     VALUES (#{o.sourceId}, #{o.layer}, #{o.config, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.status}, #{o.origin}, #{o.verifiedAt}, #{o.lastOk}, #{o.lastError}, #{o.onboardedAt}, #{o.backfilledAt})

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { AdminJournalsPage } from './AdminJournalsPage';
@@ -59,5 +59,60 @@ describe('AdminJournalsPage', () => {
     server.use(http.get('/api/admin/sources', () => new HttpResponse(null, { status: 403 })));
     renderApp(<AdminJournalsPage />, '/admin/journals');
     expect(await screen.findByText('You are not an admin.')).toBeInTheDocument();
+  });
+  it('searchLooksInEveryTier', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, items: [] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Search'), '0253-116X{Enter}');
+    await waitFor(() => expect(seen.at(-1)?.get('q')).toBe('0253-116X'));
+    expect(seen.at(-1)?.has('tier')).toBe(false);
+    expect((screen.getByLabelText('Tier') as HTMLSelectElement).value).toBe('ANY');
+  });
+  it('addsAJournalByIssnAndTitle', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    let body: unknown;
+    server.use(http.post('/api/admin/sources', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 11 }, { status: 202 }); }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const add = screen.getByRole('button', { name: 'Add' });
+    expect(add).toBeDisabled();
+    await user.type(screen.getByLabelText('ISSN'), '0253-116X');
+    await user.type(screen.getByLabelText('Title', { selector: 'input' }), 'Linzer biologische Beiträge');
+    await user.click(add);
+    await waitFor(() => expect(body).toEqual({ issn: '0253-116X', title: 'Linzer biologische Beiträge', tier: 'CORE' }));
+    expect(await screen.findByText(/Queued\. The journal is listed once the indexer has added it/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Search')).toHaveValue('0253-116X');
+  });
+  it('addingAKnownIssnLinksTheJournal', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    server.use(http.post('/api/admin/sources', () => HttpResponse.json({ sourceId: 42, title: 'Linzer biologische Beiträge' }, { status: 409 })));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.type(screen.getByLabelText('ISSN'), '0253-116X');
+    await user.type(screen.getByLabelText('Title', { selector: 'input' }), 'LBB');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByRole('link', { name: 'Linzer biologische Beiträge' })).toHaveAttribute('href', '/admin/journals/42');
+  });
+  it('addsAJournalByOpenAlexId', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    let body: unknown;
+    server.use(http.post('/api/admin/sources', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 12 }, { status: 202 }); }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('OpenAlex id'));
+    await user.type(form.getByRole('textbox', { name: 'OpenAlex id' }), 'S4393913985');
+    await user.selectOptions(form.getByLabelText('Tier'), 'BROAD');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(body).toEqual({ openalexId: 'S4393913985', tier: 'BROAD' }));
   });
 });

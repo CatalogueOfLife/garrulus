@@ -127,4 +127,27 @@ describe('AdminJournalPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add route' }));
     expect(await screen.findByText('The config is not valid JSON.')).toBeInTheDocument();
   });
+  it('renameSendsTheTitle', async () => {
+    useDetail();
+    let body: unknown;
+    server.use(http.patch('/api/admin/sources/5', async ({ request }) => { body = await request.json(); return HttpResponse.json(detail().source); }));
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    const input = screen.getByLabelText('Title');
+    expect(screen.getByRole('button', { name: 'Save title' })).toBeDisabled(); // unchanged
+    await user.clear(input);
+    await user.type(input, '  Linzer biologische Beiträge ');
+    await user.click(screen.getByRole('button', { name: 'Save title' }));
+    await waitFor(() => expect(body).toEqual({ title: 'Linzer biologische Beiträge' }));
+  });
+  it('verifyAgainQueuesTheCheck', async () => {
+    useDetail(detail({ routes: [{ id: 7, layer: 'OAI', status: 'BROKEN', origin: 'ADMIN', lastError: 'Identify failed', config: { base: 'https://epub.jku.at/oai', set: 'obvulilbb' } }] }));
+    let called = false;
+    server.use(http.post('/api/admin/sources/5/routes/7/verify', () => { called = true; return HttpResponse.json({ id: 3 }, { status: 202 }); }));
+    page();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Verify again' }));
+    expect(await screen.findByText('The check of route 7 is queued.')).toBeInTheDocument();
+    expect(called).toBe(true);
+  });
 });

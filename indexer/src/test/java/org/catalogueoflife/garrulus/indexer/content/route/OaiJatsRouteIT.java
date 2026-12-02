@@ -42,7 +42,8 @@ class OaiJatsRouteIT {
 
   private OaiJatsRoute route() {
     var http = http();
-    return new OaiJatsRoute(http, new OaiLayer(http, routes, new MockEnvironment(), Clock.systemUTC()), routes,
+    return new OaiJatsRoute(http, new OaiLayer(http, routes, mock(org.catalogueoflife.garrulus.store.source.SourceMapper.class), new MockEnvironment(),
+        Clock.systemUTC()), routes,
         identifiers, env);
   }
 

@@ -1,0 +1,58 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { AdminRoutesPage } from './AdminRoutesPage';
+import { renderApp } from '../../test/render';
+import { server } from '../../test/server';
+
+const item = (id: number, over = {}) => ({
+  id, sourceId: 40 + id, sourceTitle: `Journal ${id}`, sourceTier: 'CORE', sourceActive: true, sourcePublicationStatus: 'ACTIVE',
+  layer: 'OAI', config: { base: 'https://epub.jku.at/oai', set: 'obvulilbb', prefix: 'oai_dc' }, status: 'ACTIVE', origin: 'ADMIN',
+  lastOk: '2026-12-01T05:00:00Z', created: '2026-11-01T00:00:00Z', ...over,
+});
+
+describe('AdminRoutesPage', () => {
+  it('listsRoutesWithTheirJournal', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/routes', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 2, items: [item(1), item(2, { status: 'BROKEN', lastError: 'Identify failed', sourceTitle: '<b>Bold</b>' })] });
+    }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    expect(await screen.findByRole('link', { name: 'Journal 1' })).toHaveAttribute('href', '/admin/journals/41');
+    expect(screen.getByText('2 routes')).toBeInTheDocument();
+    expect(screen.getByText('Identify failed')).toBeInTheDocument();
+    expect(screen.getAllByText('set: obvulilbb')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: '<b>Bold</b>' })).toBeInTheDocument(); // journal titles are text
+    expect(seen[0].get('limit')).toBe('50');
+    expect(seen[0].has('status')).toBe(false);
+  });
+  it('filtersByStatusAndSearch', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/routes', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, items: [] });
+    }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Status'), 'BROKEN');
+    await waitFor(() => expect(seen.at(-1)?.get('status')).toBe('BROKEN'));
+    await user.type(screen.getByLabelText('Search'), 'jku{Enter}');
+    await waitFor(() => expect(seen.at(-1)?.get('q')).toBe('jku'));
+    expect(seen.at(-1)?.get('status')).toBe('BROKEN');
+  });
+  it('verifyAgainAndPause', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 1, items: [item(1)] })));
+    let verified = false; let patched: unknown;
+    server.use(http.post('/api/admin/sources/41/routes/1/verify', () => { verified = true; return HttpResponse.json({ id: 9 }, { status: 202 }); }));
+    server.use(http.patch('/api/admin/sources/41/routes/1', async ({ request }) => { patched = await request.json(); return HttpResponse.json(item(1, { status: 'PAUSED' })); }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Verify again' }));
+    expect(await screen.findByText('The check of route 1 is queued.')).toBeInTheDocument();
+    expect(verified).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'PAUSED' }));
+  });
+});

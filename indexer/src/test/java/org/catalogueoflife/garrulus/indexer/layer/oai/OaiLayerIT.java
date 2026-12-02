@@ -101,7 +101,7 @@ class OaiLayerIT extends AbstractPostgresIT {
     PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
         PoliteHttp.userAgent(), Clock.systemUTC(), d -> { });
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
-    OaiLayer layer = new OaiLayer(http, routes, env, Clock.fixed(now, ZoneOffset.UTC));
+    OaiLayer layer = new OaiLayer(http, routes, sources, env, Clock.fixed(now, ZoneOffset.UTC));
     return new HarvestOaiHandler(writer, queue, runs, routes, sources, outage, clock, env, layer, lifecycle);
   }
 

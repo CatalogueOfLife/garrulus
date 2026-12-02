@@ -609,6 +609,8 @@ export interface AdminSourceFilter {
   registered?: boolean; proposal?: boolean; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
 }
 export interface AdminPatch {
+  /** The admin's title, which the monthly seeding then keeps. */
+  title?: string;
   tier?: Tier; active?: boolean; publicationStatus?: PublicationStatus; ceasedReason?: string;
   lastIssueYear?: number; continuedBy?: number; dismissDormant?: boolean; disciplines?: string[]; releaseDisciplines?: boolean;
 }
@@ -655,5 +657,21 @@ export const addAdminRoute = (id: number, layer: string, config: unknown) =>
   send<{ id: number }>('POST', `/api/admin/sources/${id}/routes`, { layer, config });
 export const setAdminRouteStatus = (id: number, routeId: number, status: 'PAUSED' | 'ACTIVE') =>
   send<AdminRoute>('PATCH', `/api/admin/sources/${id}/routes/${routeId}`, { status });
+/** Queues the route's check (VERIFY_ROUTE) again. */
+export const verifyAdminRoute = (id: number, routeId: number) =>
+  send<{ id: number }>('POST', `/api/admin/sources/${id}/routes/${routeId}/verify`);
+/** A route of the list of all routes, with its journal. */
+export interface AdminRouteListItem extends AdminRoute {
+  sourceId: number; sourceTitle: string; sourceTier: Tier; sourceActive: boolean; sourcePublicationStatus: PublicationStatus;
+}
+export interface AdminRouteFilter { layer?: string; status?: string; q?: string; limit?: number; offset?: number }
+export function listAdminRoutes(f: AdminRouteFilter): Promise<{ total: number; items: AdminRouteListItem[] }> {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
+  return getAdmin(`/api/admin/routes?${p}`);
+}
+/** A journal OpenAlex knows (its id), or one it does not (ISSN and title). 202 queues ADD_SOURCE; 409 names the journal that holds the ISSN. */
+export type AddAdminSource = { openalexId: string; tier: string } | { issn: string; title: string; tier: string };
+export const addAdminSource = (r: AddAdminSource) => send<{ id: number }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
 export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');

@@ -233,6 +233,22 @@ A journal without an OpenAlex id and without a PENDING, VERIFIED or ACTIVE route
 120-day Crossref `ONBOARDING` pass (key `onboard-crossref:<id>`), whose last page onboards it; so a Crossref-only
 journal is harvested without OpenAlex.
 
+### Admin additions (2026-12-02)
+
+Journals that OpenAlex does not list as journals (the Linzer biologische Beiträge: DataCite DOIs of the JKU library,
+filed by OpenAlex under the library's repository) had no way in from the admin pages: `ADD_SOURCE` took only an
+OpenAlex id, and a registration by ISSN left the ISSN as the title.
+
+- **Add by ISSN and title.** `POST /api/admin/sources` also takes `issn` and `title`. `web` answers 409 with the journal
+  that holds the ISSN; otherwise `ADD_SOURCE` offers the journal to the `CandidateRegistry` (origin `MANUAL`, signal
+  key `admin`) and writes the admin's tier and title in the offer's transaction, so the `IDENTIFY_SOURCE` it queues
+  never sees a foldable candidate.
+- **Admin titles.** `source.title_set_by` (V4) is ADMIN for a title an admin set (PATCH `title`, or the add above);
+  the seeding's `upsertSeed` keeps such a title. Identification already writes titles only over placeholders.
+- **Search.** The admin journal list's `q` also finds ISSNs and OpenAlex ids.
+- **Routes tab.** `GET /api/admin/routes` lists every route with its journal, and `/verify` queues `VERIFY_ROUTE`
+  again (the only way back for a BROKEN route besides activating it unchecked). Routes are still added per journal.
+
 ## Consequences / known limits
 
 - **The ISSN-L URL is undocumented** and the feature is off by default; without it print/e-ISSN pairs meet only via

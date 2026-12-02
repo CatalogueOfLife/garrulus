@@ -545,7 +545,9 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 ```
 - `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&revival=&sort=&limit=&offset=`
   lists sources as `{"total":n,"items":[…]}` (**breaking for scripts that read the old array**; limit at most 500,
-  default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title` or `id`). An item
+  default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title` or `id`; `q`
+  finds a title containing it, an ISSN or ISSN-L with or without the hyphen, or an OpenAlex id, also as a URL; the
+  Journals page searches every tier when `q` is set and no tier is chosen). An item
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
   number of registrations, and the proposals, which are shown and never applied: `proposal` (`PROMOTE` for a BROAD journal
   with act rate >= 0.10 and >= 5 names per work, `DEMOTE` for a CORE one with act rate < 0.02 and < 1 name per work and for
@@ -556,8 +558,9 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - `GET /api/admin/sources/{id}` is the detail: signals (a `REGISTERED` one with the user's note and display name),
   samples, routes, registrations, disciplines with who set them, raw classifications, status and dormancy evidence.
 - `PATCH /api/admin/sources/{id}` with any of `tier`, `active`, `publicationStatus` (+ `ceasedReason`, `lastIssueYear`,
-  `continuedBy`), `dismissDormant`, `disciplines` (codes of the vocabulary, not retired; sets them as ADMIN) or
-  `releaseDisciplines` (back to the derivation). A promotion to CORE/BROAD of an active, not yet onboarded source
+  `continuedBy`), `dismissDormant`, `disciplines` (codes of the vocabulary, not retired; sets them as ADMIN),
+  `releaseDisciplines` (back to the derivation) or `title` (whitespace collapsed, at most 500 code points; written with
+  `source.title_set_by` ADMIN, which the monthly seeding's `upsertSeed` then keeps). A promotion to CORE/BROAD of an active, not yet onboarded source
   enqueues its onboarding (`ONBOARD_SOURCE`; for a journal without an OpenAlex id and without a PENDING, VERIFIED or ACTIVE
   route that is a 120-day Crossref `ONBOARDING` pass, key `onboard-crossref:<id>`, whose last page onboards it) and
   verifies its PENDING routes. When `VERIFY_ROUTE` marks the last PENDING/VERIFIED/ACTIVE route of such a followed,
@@ -568,14 +571,28 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - `GET /api/admin/registrations?state=&limit=&offset=`: what users registered, newest first, with the source's current
   tier and publication status. `GET /api/admin/layers?days=28` (1 to 90): daily layer health, 28-day contribution (in
   total and by country) and the 200 coverage rows with most misses.
-- `POST /api/admin/sources` with `{"openalexId":"S123","tier":"CORE"}` enqueues `ADD_SOURCE` (202).
+- `POST /api/admin/sources` with `{"openalexId":"S123","tier":"CORE"}` enqueues `ADD_SOURCE` (202). A journal OpenAlex
+  does not have: `{"issn":"0253-116X","title":"…","tier":"CORE|BROAD|CANDIDATE"}` (valid ISSN, title required; key
+  `add-source:issn:<issn>`); a journal that already holds the ISSN is a 409 `{"sourceId","title"}` and nothing is
+  queued. The indexer offers it to the `CandidateRegistry` (origin and signal `MANUAL`, key `admin`; a new journal gets
+  `IDENTIFY_SOURCE`), in the same transaction writes the admin's tier and, for a journal it created or one whose title
+  is still an ISSN, the admin's title; CORE/BROAD then onboard as a promotion does (a route, else the Crossref pass).
+  The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
 - Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
   `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
   `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site` is an http(s) URL of a
   public host: the name is resolved there, the only outbound request of `web`, and every address must be public, not
   loopback, link-local or private; single-label and unresolvable names are refused too); `PATCH /api/admin/sources/{id}/routes/{routeId}`
   with `{"status":"PAUSED"|"ACTIVE"}`. ACTIVE is an admin override: it skips `VERIFY_ROUTE`, also for a PENDING or
-  BROKEN route (the journal page asks before it activates such a route).
+  BROKEN route (the journal page asks before it activates such a route). `POST
+  /api/admin/sources/{id}/routes/{routeId}/verify` queues `VERIFY_ROUTE` again (202, LIVE, key `verify-route:<id>`, so a
+  queued check is not doubled; 404 for a route of another journal). `GET /api/admin/routes?layer=&status=&q=&limit=&offset=`
+  lists the routes of all journals, newest first, as `{"total","items"}` with the journal's id, title, tier, active flag
+  and publication status (`q`: the journal title or the config text, e.g. a base URL or set; limit at most 500): the
+  admin Routes tab, with Pause, Activate and Verify again. Routes are added on the journal's page.
+  - OAI Dublin Core: a `dc:title` that starts with the journal's own title and a slash or colon ("Linzer biologische
+    Beiträge / Synopsis of …", as epub.jku.at writes every title) loses that start (`JournalTitleKey` comparison), and
+    a CC licence named in words in `dc:rights` ("CC BY 4.0", "CC0 1.0") maps like its URL.
   - Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; fail → BROKEN with the reason), `ROUTE_BACKFILL`

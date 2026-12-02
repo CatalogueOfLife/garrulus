@@ -1,0 +1,109 @@
+import { useState } from 'react';
+import { Alert, Button, Group, NativeSelect, TextInput } from '@mantine/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
+import { listAdminRoutes, type AdminRouteFilter, type AdminRouteListItem } from '../../api';
+import styles from '../../ui/pages.module.css';
+import { usePageTitle } from '../../usePageTitle';
+import classes from './admin.module.css';
+import { QueryState, SafeUrl, errMessage } from './adminUi';
+import { RouteActions } from './RouteActions';
+
+const PAGE = 50;
+const LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC'];
+const STATUSES = ['PENDING', 'VERIFIED', 'ACTIVE', 'PAUSED', 'BROKEN'];
+const when = (s?: string | null) => (s ? s.slice(0, 10) : '–');
+
+function filterOf(p: URLSearchParams): AdminRouteFilter {
+  return { layer: p.get('layer') || undefined, status: p.get('status') || undefined, q: p.get('q') || undefined,
+    limit: PAGE, offset: Number(p.get('offset')) || 0 };
+}
+
+/** The config in short: where the route reads (base or site), the set, and any other key. */
+function Config({ c }: { c: Record<string, unknown> }) {
+  const where = c.base ?? c.site;
+  const rest = Object.entries(c).filter(([k, v]) => k !== 'base' && k !== 'site' && v !== null && v !== undefined);
+  return (
+    <>
+      {where !== undefined && <div><SafeUrl value={where} /></div>}
+      {rest.map(([k, v]) => <div key={k} className={classes.muted}>{k}: {typeof v === 'string' ? v : JSON.stringify(v)}</div>)}
+    </>
+  );
+}
+
+function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: string) => void; onError: (e: unknown) => void }) {
+  return (
+    <tr>
+      <td>
+        <Link to={`/admin/journals/${r.sourceId}`}>{r.sourceTitle}</Link>
+        <div className={classes.muted}>{r.sourceTier}{r.sourceActive ? '' : ', inactive'}{r.sourcePublicationStatus === 'CEASED' ? ', ceased' : ''}</div>
+      </td>
+      <td>{r.layer}</td>
+      <td>{r.status === 'BROKEN' ? <span className={classes.flagRed}>BROKEN</span> : r.status}</td>
+      <td>{r.origin}</td>
+      <td><Config c={r.config} /></td>
+      <td>{when(r.lastOk)}</td>
+      <td>{when(r.onboardedAt)}{r.backfilledAt ? ` · backfilled ${when(r.backfilledAt)}` : ''}</td>
+      <td>{r.lastError ?? ''}</td>
+      <td><div className={classes.actions} style={{ margin: 0 }}><RouteActions sourceId={r.sourceId} route={r} onDone={onDone} onError={onError} /></div></td>
+    </tr>
+  );
+}
+
+/** The harvest routes of all journals. A route is added on its journal's page. */
+export function AdminRoutesPage() {
+  usePageTitle('Admin: routes');
+  const client = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const f = filterOf(params);
+  const [text, setText] = useState(f.q ?? '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const set = (k: string, v: string | null) => setParams((old) => {
+    const n = new URLSearchParams(old);
+    if (v) n.set(k, v); else n.delete(k);
+    if (k !== 'offset') n.delete('offset');
+    return n;
+  }, { replace: true });
+  const q = useQuery({ queryKey: ['admin', 'routes', f], queryFn: () => listAdminRoutes(f) });
+  const onDone = (msg?: string) => {
+    setProblem(null);
+    if (msg) setNote(msg); else client.invalidateQueries({ queryKey: ['admin', 'routes'] });
+  };
+  const onError = (e: unknown) => { setNote(null); setProblem(errMessage(e)); };
+  const offset = f.offset ?? 0;
+  return (
+    <div>
+      <h1 className={styles.pageTitle}>Routes</h1>
+      <p className={classes.muted}>The harvest routes of all journals. Add a route on its journal&apos;s page.</p>
+      <div className={classes.filters}>
+        <NativeSelect label="Layer" value={f.layer ?? ''} onChange={(e) => set('layer', e.target.value)}
+          data={[{ value: '', label: 'Any' }, ...LAYERS]} />
+        <NativeSelect label="Status" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}
+          data={[{ value: '', label: 'Any' }, ...STATUSES]} />
+        <TextInput label="Search" placeholder="Journal title, base URL or set" value={text} w={280}
+          onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
+          onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
+      </div>
+      {problem && <Alert color="red">{problem}</Alert>}
+      {note && <Alert>{note}</Alert>}
+      <QueryState query={q}>
+        {q.data && (
+          <>
+            <p>{q.data.total} routes</p>
+            <div className={classes.tableWrap}>
+              <table className={classes.table}>
+                <thead><tr><th>Journal</th><th>Layer</th><th>Status</th><th>Origin</th><th>Config</th><th>Last ok</th><th>Onboarded</th><th>Last error</th><th /></tr></thead>
+                <tbody>{q.data.items.map((r) => <Row key={r.id} r={r} onDone={onDone} onError={onError} />)}</tbody>
+              </table>
+            </div>
+            <Group mt="md">
+              <Button disabled={offset === 0} onClick={() => set('offset', String(Math.max(0, offset - PAGE)) || null)}>Previous</Button>
+              <Button disabled={offset + PAGE >= q.data.total} onClick={() => set('offset', String(offset + PAGE))}>Next</Button>
+            </Group>
+          </>
+        )}
+      </QueryState>
+    </div>
+  );
+}
