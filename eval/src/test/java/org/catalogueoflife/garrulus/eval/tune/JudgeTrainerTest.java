@@ -91,6 +91,38 @@ class JudgeTrainerTest {
   }
 
   @Test
+  void withinOneStandardErrorTheThresholdNearestHalfWins() {
+    // the held-out curve of evidence-p12: flat from 0.20 to 0.60
+    var curve = new java.util.LinkedHashMap<Double, Double>();
+    curve.put(0.20, 0.9035);
+    curve.put(0.25, 0.9045);
+    curve.put(0.40, 0.9041);
+    curve.put(0.50, 0.9030);
+    curve.put(0.90, 0.8740);
+    assertThat(JudgeTrainer.withinOneSe(curve, 0.0)).as("no noise: the best").isEqualTo(0.25);
+    assertThat(JudgeTrainer.withinOneSe(curve, 0.0005)).isEqualTo(0.40);
+    assertThat(JudgeTrainer.withinOneSe(curve, 0.002)).isEqualTo(0.50);
+    assertThat(JudgeTrainer.withinOneSe(curve, 0.05)).as("0.90 is never nearer to 0.5").isEqualTo(0.50);
+  }
+
+  @Test
+  void theStandardErrorComesFromResamplingDocuments() {
+    var a = new org.catalogueoflife.garrulus.eval.score.Metrics(9, 1, 1);
+    var b = new org.catalogueoflife.garrulus.eval.score.Metrics(5, 5, 5);
+    // one target, one threshold: per document its counts
+    List<List<org.catalogueoflife.garrulus.eval.score.Metrics[]>> same = List.of(List.of(
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {a}, new org.catalogueoflife.garrulus.eval.score.Metrics[] {a},
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {a}));
+    assertThat(JudgeTrainer.standardError(same, new int[] {3}, 0)).isZero();
+    List<List<org.catalogueoflife.garrulus.eval.score.Metrics[]>> mixed = List.of(List.of(
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {a}, new org.catalogueoflife.garrulus.eval.score.Metrics[] {b},
+        new org.catalogueoflife.garrulus.eval.score.Metrics[] {a}, new org.catalogueoflife.garrulus.eval.score.Metrics[] {b}));
+    double se = JudgeTrainer.standardError(mixed, new int[] {4}, 0);
+    assertThat(se).isBetween(0.05, 0.25);
+    assertThat(JudgeTrainer.standardError(mixed, new int[] {4}, 0)).as("seeded").isEqualTo(se);
+  }
+
+  @Test
   void aThresholdTieGoesToTheOneNearestHalf() {
     double[] ts = {0.3, 0.45, 0.6};
     var same = new org.catalogueoflife.garrulus.eval.score.Metrics[] {new org.catalogueoflife.garrulus.eval.score.Metrics(5, 1, 1)};

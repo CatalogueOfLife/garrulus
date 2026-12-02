@@ -436,6 +436,9 @@ public class EvalCli implements Runnable {
       var tuner = new JudgeTuner(base, List.of(), dev);
       print("base    dev", tuner.evaluate(tuner.baseSetting()), dev);
       print("trained dev", r.outcome(), dev);
+      System.out.printf(Locale.ROOT, "held-out mean F1 by threshold %s; standard error at the best %.4f%n",
+          r.heldOutF1().entrySet().stream().map(e -> String.format(Locale.ROOT, "%.2f=%.4f", e.getKey(), e.getValue())).toList(),
+          r.heldOutSe());
       if (test) {
         List<JudgeTuner.Target> held = targets(finder, "test");
         var baseTest = new JudgeTuner(base, List.of(), held);

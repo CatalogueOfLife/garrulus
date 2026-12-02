@@ -102,6 +102,25 @@ class JudgeTunerTest {
   }
 
   @Test
+  void trainingReportsTheHeldOutF1OfEveryThreshold() throws Exception {
+    PipelineNameFinder f = finder();
+    GoldDocument g = gold();
+    PipelineNameFinder.Prepared p = f.prepare(g.document(), FinderOptions.defaults());
+    List<GoldDocument> docs = new java.util.ArrayList<>();
+    Map<String, PipelineNameFinder.Prepared> prepared = new LinkedHashMap<>();
+    for (int i = 1; i <= 5; i++) {
+      docs.add(new GoldDocument("d" + i, g.corpus(), g.split(), g.license(), g.textRetained(), g.textSha256(), g.document(),
+          g.names(), g.acts(), g.contexts(), g.mainSubjectNames()));
+      prepared.put("d" + i, p);
+    }
+    var r = JudgeTrainer.train(f.config(), List.of(new JudgeTuner.Target("t", docs, prepared, ScoreOptions.pensoft(MatchMode.STRICT))));
+    assertThat(r.heldOutF1()).hasSize(19);
+    double best = r.heldOutF1().values().stream().mapToDouble(Double::doubleValue).max().orElseThrow();
+    assertThat(r.heldOutSe()).as("five identical documents").isZero();
+    assertThat(r.heldOutF1().get(r.threshold())).isEqualTo(best);
+  }
+
+  @Test
   void theVariantsOfOneArticleShareTheirFold() throws Exception {
     PipelineNameFinder f = finder();
     GoldDocument g = gold();
