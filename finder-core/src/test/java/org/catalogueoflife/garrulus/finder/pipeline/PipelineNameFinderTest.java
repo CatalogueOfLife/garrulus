@@ -77,6 +77,8 @@ class PipelineNameFinderTest {
       119\tsynonym\tHarmala Mill.\tgenus\tHarmala\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
       120\taccepted\tGlyptostroboxylon Conwentz\tgenus\tGlyptostroboxylon\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
       121\taccepted\tGlyptostroboxylon tenerum (Kraus) Conwentz\tspecies\t\tGlyptostroboxylon\t\ttenerum\t\tbotanical\tGlyptostroboxylon\t\t\t\tPlantae\t
+      122\taccepted\tFrullania Raddi\tgenus\tFrullania\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
+      123\taccepted\tFrullania intumescens (Lehm. & Lindenb.) Lehm. & Lindenb.\tspecies\t\tFrullania\t\tintumescens\t\tbotanical\tFrullania\t\t\t\tPlantae\t
       """;
   private static final ColDictionary DICT;
   private static final NameParserRust PARSER = new NameParserRust();
@@ -475,6 +477,28 @@ class PipelineNameFinderTest {
     Document d = doc(block("b1", BlockType.PARAGRAPH, text));
     FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, FinderOptions.defaults());
     assertThat(named(r, "Glyptostroboxylon tenerum")).extracting(Mention::verbatim).containsExactly(verbatim);
+  }
+
+  @Test
+  void anAutonymPrintedWithTheSpeciesAuthorshipIsOneMentionAndItsAuthorsAreNoNames() {
+    // garrulus:111534: the species' authorship stands before "var." in an autonym; gnfinder reads an author as a genus
+    String verbatim = "Frullania intumescens (Lehm. & Lindenb.) Lehm. & Lindenb. var. intumescens";
+    String text = "Records of " + verbatim + " from Peru.";
+    int at = text.indexOf(verbatim);
+    Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(at, at + 21, Style.ITALIC),
+        new StyleSpan(at + verbatim.length() - 11, at + verbatim.length(), Style.ITALIC)));
+    RecordedGnfinder gn = new RecordedGnfinder().answer(org.catalogueoflife.garrulus.finder.doc.FlatText.of(d).text(),
+        new GnfinderResponse(Map.of(), List.of(gnWord(d, 0, "Frullania intumescens", "Frullania intumescens", 2, 9.5),
+            gnWord(d, 0, "Lindenb", "Lindenb", 1, 9.5))));
+    FinderResult r = finder(gn).find(d, FinderOptions.defaults());
+    List<Mention> m = named(r, "Frullania intumescens var. intumescens");
+    assertThat(m).hasSize(1);
+    assertThat(m.get(0).verbatim()).isEqualTo(verbatim);
+    assertThat(m.get(0).start()).isEqualTo(at);
+    assertThat(m.get(0).end()).isEqualTo(at + verbatim.length());
+    assertThat(m.get(0).authorship()).isEqualTo("(Lehm. & Lindenb.) Lehm. & Lindenb.");
+    assertThat(m.get(0).kind()).isEqualTo(NameKind.TRINOMIAL);
+    assertThat(r.mentions()).extracting(Mention::verbatim).containsExactly(verbatim);
   }
 
   @Test

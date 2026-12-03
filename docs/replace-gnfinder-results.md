@@ -400,3 +400,35 @@ What this changes:
   base-final2 4 of 60). Most misses on all three are lone uninomials elsewhere.
 - **Both judges were trained on the old gold.** Retraining on the fixed curated dev changes 1 name and brings back 2
   documents, so little movement is expected. The live set's dev split is the bigger lever.
+
+## Autonyms printed with the species' authorship (2026-12-03)
+
+An autonym has no author of its own, so the species' authorship stands before its rank marker: "F. intumescens (Lehm.
+& Linden.) Lehm. & Lindenb. var. intumescens" (garrulus:111534). Decided with Markus: the span runs from the genus to the
+last epithet with that authorship inside, and the name leaves it out (GUIDELINES §2). Pensoft's TaxPub tags such names
+the same way (46 gold names, all with the authorship inside the span), but keeps the authorship in its full names.
+
+- **Finder:** `AuthorshipAttacher` continues a species name over its authorship ("(L.) Kuntze", "Hand.-Mazz.",
+  "Keraudren", "Bojer ex Sims"), a rank marker and the epithet: always for an autonym, otherwise only with a COL epithet.
+  The parser must read the authorship as the species'. An authorship after the epithet is the name's own, else the inner
+  one. Candidates inside the continued span are dropped (an author read as a genus).
+- **Import:** `ls-import` stores such a region's name without the inner authorship (`fullName`, main subjects, acts)
+  and that authorship unless an `Authorship` region follows.
+- **Scorer:** gold names are compared without such an authorship (`GoldName.scoredName`), so TaxPub's "Garcinia mangostana
+  L. var. mangostana" counts as "Garcinia mangostana var. mangostana". On its own this raises Pensoft mode B slightly
+  (evidence-p12 test .7938 to .7948, the `-hy2` reports).
+
+Measured on both variants (reports `*-au-*`; mode A against `*-hy-*`, mode B against `*-hy2-*`, the same finder under the
+new scorer):
+
+| Target | evidence-p12 | base-final2 |
+|---|---:|---:|
+| curated dev / test A | ±0 / ±0 | ±0 / ±0 |
+| Pensoft dev A | +.0002 | +.0002 |
+| Pensoft test A | +.0008, better [+.0001, +.0017] | +.0008, better [+.0001, +.0016] |
+| Pensoft dev B | −.0004 | −.0004 |
+| Pensoft test B | +.0001 | +.0001 |
+
+The curated gold has no such name. The Pensoft dev loss is mostly phytokeys.259.153345, where the silver gold tags
+"Paraphlomis albida" and a stray "albida" in "Paraphlomis albida Hand.-Mazz. var. albida"; the other changed documents are
+infraspecific names it tags as the species only ("A. exilis (Hance) Ching f. oohorae").

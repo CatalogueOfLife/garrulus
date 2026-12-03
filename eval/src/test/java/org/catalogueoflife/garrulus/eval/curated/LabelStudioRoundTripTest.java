@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.eval.curated;
 
+import org.catalogueoflife.garrulus.eval.corpus.GoldAct;
 import org.catalogueoflife.garrulus.eval.corpus.GoldDocument;
 import org.catalogueoflife.garrulus.finder.api.ActType;
 import org.catalogueoflife.garrulus.finder.api.Block;
@@ -366,6 +367,30 @@ class LabelStudioRoundTripTest {
         .containsExactly("Ophelia limacina|(Rathke, 1843)", "Carabus auratus|L.", "Rosa canina|null");
     // an authorship region is not a name
     assertThat(g.names()).hasSize(3);
+  }
+
+  @Test
+  void aNameTaggedWithTheSpeciesAuthorshipBeforeItsRankMarkerLeavesItOutOfTheName() throws Exception {
+    // GUIDELINES section 2: one Name region over the autonym, its species' authorship inside (garrulus:111534)
+    String autonym = "F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens";
+    String arabis = "Arabis alpina L. subsp. caucasica";
+    String text = autonym + " and " + arabis + " (Willd.) Briq. comb. nov. grow";
+    Document doc = new Document("openalex:W1", "en", List.of(new Block("b1", BlockType.ABSTRACT, 0, text, List.of(), List.of())),
+        Map.of("stratum", "BROAD_EN"));
+    int a = text.indexOf(arabis);
+    int w = text.indexOf("(Willd.) Briq.");
+    int c = text.indexOf("comb. nov.");
+    String ann = "{\"id\":1,\"was_cancelled\":false,\"result\":[" + String.join(",",
+        label("n1", 0, autonym.length(), autonym, "Name"), choice("n1", "main_subject", "yes"),
+        label("n2", a, a + arabis.length(), arabis, "Name"), label("u1", w, w + 14, "(Willd.) Briq.", "Authorship"),
+        label("a1", c, c + 10, "comb. nov.", "Act"), choice("a1", "act_type", "comb. nov."),
+        "{\"from_id\":\"a1\",\"to_id\":\"n2\",\"type\":\"relation\",\"direction\":\"right\",\"labels\":[\"act_of\"]}") + "]}";
+    GoldDocument g = LabelStudioImporter.read(write(task(data(doc, true), ann))).get(0);
+    assertThat(g.names()).extracting(n -> n.text() + "|" + n.fullName() + "|" + n.authorship()).containsExactly(
+        autonym + "|F. intumescens var. intumescens|(Lehm. & Linden.) Lehm. & Lindenb.",
+        arabis + "|Arabis alpina subsp. caucasica|(Willd.) Briq.");
+    assertThat(g.mainSubjectNames()).containsExactly("F. intumescens var. intumescens");
+    assertThat(g.acts()).extracting(GoldAct::nameText).containsExactly("Arabis alpina subsp. caucasica");
   }
 
   @Test

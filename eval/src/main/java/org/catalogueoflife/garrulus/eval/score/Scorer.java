@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  * Scores finder results against gold documents, micro-averaged over documents.
  *
  * <p>Names: span matching per {@link MatchMode}, one gold name to at most one mention; or, with documentLevel, the sets of
- * {@code fullName ?: text} against {@code Mention.name}. With span matching, a matched gold name that has a fullName is
+ * {@link GoldName#scoredName()} ({@code fullName ?: text}, a species' authorship inside left out) against {@code Mention.name}. With span matching, a matched gold name that has a fullName is
  * also name-correct if the normalised {@code Mention.name} equals it ({@link EvalReport#nameCorrect()}). Acts: the pair (type, normalised name) per document. Contexts: the pair
  * (rank, normalised name) per document. A document without a result counts all its gold as missed.
  */
@@ -186,7 +186,7 @@ public final class Scorer {
             predUsed[p] = true;
             hitCats(cats, gn, blocks, lang, stratum);
             names.tp++;
-            if (gn.fullName() != null) nameCorrect.add(goldKind(gn), norm(m.name()).equals(norm(gn.fullName())));
+            if (gn.fullName() != null) nameCorrect.add(goldKind(gn), norm(m.name()).equals(norm(gn.scoredName())));
             if (authorship != null) scoreAuthorship(gn.authorship(), m.authorship(), authorship);
             break;
           }
@@ -228,7 +228,7 @@ public final class Scorer {
   private static void scoreDocumentLevel(GoldDocument d, List<GoldName> gold, List<Mention> pred, String lang, @Nullable String stratum, Acc names,
                                          Map<String, Acc> cats, List<ErrorSample> fps, List<ErrorSample> fns) {
     Map<String, NameKind> goldSet = new LinkedHashMap<>();
-    for (GoldName g : gold) goldSet.putIfAbsent(norm(g.fullName() != null ? g.fullName() : g.text()), goldKind(g));
+    for (GoldName g : gold) goldSet.putIfAbsent(norm(g.scoredName()), goldKind(g));
     Map<String, NameKind> predSet = new LinkedHashMap<>();
     for (Mention m : pred) predSet.putIfAbsent(norm(m.name()), m.kind());
     for (var e : goldSet.entrySet()) {

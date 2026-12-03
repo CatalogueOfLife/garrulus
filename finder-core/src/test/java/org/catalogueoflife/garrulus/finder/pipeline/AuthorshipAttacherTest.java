@@ -134,4 +134,69 @@ class AuthorshipAttacherTest {
     assertThat(sstr.name()).isEqualTo("Carabus nigrus");
     assertThat(sstr.qualifier()).isEqualTo("s.str.");
   }
+
+  @Test
+  void anAutonymPrintedWithTheSpeciesAuthorshipIsOneSpanWithoutTheAuthorshipInItsName() {
+    // garrulus:111534: an autonym has no author of its own, so the species' authorship stands before "var."
+    String text = "Records of F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens from Peru.";
+    String whole = "F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens";
+    var r = attach(text, "F. intumescens");
+    assertThat(r.verbatim()).isEqualTo(whole);
+    assertThat(r.start()).isEqualTo(text.indexOf(whole));
+    assertThat(r.end()).isEqualTo(text.indexOf(whole) + whole.length());
+    assertThat(r.name()).isEqualTo("F. intumescens var. intumescens");
+    assertThat(r.authorship()).isEqualTo("(Lehm. & Linden.) Lehm. & Lindenb.");
+  }
+
+  @Test
+  void anAutonymTakesABareHyphenatedOrFiliusSpeciesAuthorship() {
+    // phytokeys.267.159218 and phytokeys.259.153345
+    var bare = attach("Peponium hirtellum Keraudren var. hirtellum and others", "Peponium hirtellum");
+    assertThat(bare.verbatim()).isEqualTo("Peponium hirtellum Keraudren var. hirtellum");
+    assertThat(bare.name()).isEqualTo("Peponium hirtellum var. hirtellum");
+    assertThat(bare.authorship()).isEqualTo("Keraudren");
+    var hyphen = attach("Paraphlomis albida Hand.-Mazz. var. albida, P. gracilis", "Paraphlomis albida");
+    assertThat(hyphen.verbatim()).isEqualTo("Paraphlomis albida Hand.-Mazz. var. albida");
+    assertThat(hyphen.authorship()).isEqualTo("Hand.-Mazz.");
+    var forma = attach("Thunbergia alata Bojer ex Sims f. alata grows", "Thunbergia alata");
+    assertThat(forma.name()).isEqualTo("Thunbergia alata f. alata");
+    assertThat(forma.authorship()).isEqualTo("Bojer ex Sims");
+  }
+
+  @Test
+  void anotherInfraspecificNameAfterTheSpeciesAuthorshipNeedsAKnownEpithetAndKeepsItsOwnAuthorship() {
+    String text = "Arabis alpina L. subsp. caucasica (Willd.) Briq. was common.";
+    var known = new AuthorshipAttacher(new NameParserRust(), w -> w.equals("caucasica")).attach(cand(text, "Arabis alpina"), block(text));
+    assertThat(known.verbatim()).isEqualTo("Arabis alpina L. subsp. caucasica");
+    assertThat(known.name()).isEqualTo("Arabis alpina subsp. caucasica");
+    assertThat(known.authorship()).isEqualTo("(Willd.) Briq.");
+    var unknown = attach(text, "Arabis alpina");
+    assertThat(unknown.verbatim()).as("no known epithet").isEqualTo("Arabis alpina");
+    assertThat(unknown.authorship()).isEqualTo("L.");
+  }
+
+  @Test
+  void onlyASpeciesNameContinuesOverItsAuthorship() {
+    var trinomial = attach("Rosa canina var. alba L. var. alba is", "Rosa canina var. alba");
+    assertThat(trinomial.verbatim()).isEqualTo("Rosa canina var. alba");
+    assertThat(trinomial.authorship()).isEqualTo("L.");
+    var genus = attach("Viola L. var. viola is", "Viola");
+    assertThat(genus.verbatim()).isEqualTo("Viola");
+    var sentence = attach("Rosa canina L. f. was found", "Rosa canina");
+    assertThat(sentence.verbatim()).as("a stop word is no epithet").isEqualTo("Rosa canina");
+  }
+
+  @Test
+  void aTaggedNameSplitsOffTheSpeciesAuthorshipBeforeItsRankMarker() {
+    assertThat(AuthorshipAttacher.speciesAuthorshipInside("F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens"))
+        .contains(new AuthorshipAttacher.InnerAuthorship("F. intumescens var. intumescens", "(Lehm. & Linden.) Lehm. & Lindenb."));
+    assertThat(AuthorshipAttacher.speciesAuthorshipInside("Silene vulgaris (Moench) Garcke subsp. maritima"))
+        .contains(new AuthorshipAttacher.InnerAuthorship("Silene vulgaris subsp. maritima", "(Moench) Garcke"));
+    assertThat(AuthorshipAttacher.speciesAuthorshipInside("Peponium  hirtellum\nKeraudren var. hirtellum"))
+        .contains(new AuthorshipAttacher.InnerAuthorship("Peponium hirtellum var. hirtellum", "Keraudren"));
+    for (String plain : new String[] {"Rosa canina var. glandulosa", "Carabus (Tachypus) auratus", "Mentha × piperita",
+        "Carabus auratus", "Carabus", "Aus bus subsp. cus var. dus"}) {
+      assertThat(AuthorshipAttacher.speciesAuthorshipInside(plain)).as(plain).isEmpty();
+    }
+  }
 }

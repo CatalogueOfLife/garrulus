@@ -418,7 +418,7 @@ public final class JudgeTrainer {
         Block b = goldBlocks.get(n.blockId());
         if (b != null && t.opts().excludedBlocks().contains(b.type())) continue;
         spans.add(n.blockId() + ":" + n.start() + ":" + n.end());
-        names.add(JudgeTuner.norm(n.fullName() != null ? n.fullName() : n.text()));
+        names.add(JudgeTuner.norm(n.scoredName()));
       }
       for (PipelineNameFinder.PreparedCandidate c : p.candidates()) {
         if (c.certain()) continue;

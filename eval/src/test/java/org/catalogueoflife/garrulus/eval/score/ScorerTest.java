@@ -144,6 +144,18 @@ class ScorerTest {
   }
 
   @Test
+  void aGoldNameLeavesOutTheSpeciesAuthorshipBeforeItsRankMarker() {
+    // TaxPub's full name keeps it ("Garcinia mangostana L. var. mangostana", phytokeys.244.126207); GUIDELINES section 2
+    String text = "Garcinia mangostana L. var. mangostana grows";
+    GoldDocument g = gold(List.of(new Block("b1", BlockType.PARAGRAPH, 0, text, List.of(), List.of())),
+        List.of(new GoldName("b1", 0, 38, text.substring(0, 38), "Garcinia mangostana L. var. mangostana", null)));
+    FinderResult r = result(m("1", "b1", 0, 38, text.substring(0, 38), "Garcinia mangostana var. mangostana"));
+    assertThat(Scorer.score(List.of(g), Map.of("d1", r), opts(MatchMode.STRICT, true)).names()).isEqualTo(new Metrics(1, 0, 0));
+    EvalReport spans = Scorer.score(List.of(g), Map.of("d1", r), opts(MatchMode.STRICT, false));
+    assertThat(spans.nameCorrect()).isEqualTo(new NameAccuracy(1, 1));
+  }
+
+  @Test
   void referencesExcludedForPensoft() {
     Document d = new Document("d1", "en", List.of(
         new Block("b1", BlockType.PARAGRAPH, 0, TEXT, List.of(), List.of()),

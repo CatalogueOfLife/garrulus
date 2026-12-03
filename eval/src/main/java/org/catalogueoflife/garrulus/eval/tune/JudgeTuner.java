@@ -238,7 +238,7 @@ public final class JudgeTuner {
       java.util.Set<String> goldNames = new java.util.LinkedHashSet<>();
       for (GoldName n : gold) {
         goldSpans.merge(n.blockId() + ":" + n.start() + ":" + n.end(), 1, Integer::sum);
-        goldNames.add(norm(n.fullName() != null ? n.fullName() : n.text()));
+        goldNames.add(norm(n.scoredName()));
       }
       goldTotal += gold.size();
       docGold[d] = goldNames.size();

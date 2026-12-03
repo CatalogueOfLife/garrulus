@@ -12,7 +12,8 @@ import java.util.Set;
 
 /**
  * One name span after merging overlapping generator candidates. start/end are code-point offsets into block blockId, end
- * exclusive, and cover the name only: the authorship is a separate field and never extends the span. verbatim is the
+ * exclusive, and cover the name only: the authorship is a separate field and extends the span only when it stands
+ * inside an infraspecific name ({@link #extendedTo}). verbatim is the
  * original text of the span, name the normalised name with any qualifier (cf., sp., ...) removed.
  *
  * <p>{@code generators} are all generators that proposed this span or a part of it; {@code exactGenerators} the subset
@@ -43,6 +44,14 @@ public record MergedCandidate(String blockId, int start, int end, String verbati
 
   public MergedCandidate withQualifier(String name, @Nullable String qualifier) {
     return new MergedCandidate(blockId, start, end, verbatim, name, generators, exactGenerators, features, authorship, qualifier);
+  }
+
+  /**
+   * The candidate continued to end, over the species' authorship to the epithet of an infraspecific name ("F. intumescens
+   * (Lehm. &amp; Lindenb.) Lehm. &amp; Lindenb. var. intumescens"), without an authorship. Its generators keep their support.
+   */
+  public MergedCandidate extendedTo(int end, String verbatim, String name) {
+    return new MergedCandidate(blockId, start, end, verbatim, name, generators, exactGenerators, features, null, qualifier);
   }
 
   /** The same candidate with another name and features, e.g. after abbreviation expansion. */

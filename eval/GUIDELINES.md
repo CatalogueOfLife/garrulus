@@ -65,9 +65,12 @@ table cells, references.
 | Magnaporthe oryzae Triticum pathotype | `Magnaporthe oryzae` (a pathotype or race label stays out and is not tagged on its own, even when it is a genus name) |
 | Glyptostroboxy‐lon tenerum (the hyphen of a line break left in the text) | `Glyptostroboxy‐lon tenerum`, one region with the hyphen inside (a region cannot skip a character; the finder joins the word in the name it stores) |
 | eine Scutula-Art, Glyptostrobus‐ähnliche Hölzer, Calvatia-type | `Scutula`, `Glyptostrobus`, `Calvatia` (a name joined to an ordinary word by a hyphen: the name only, the hyphen outside) |
+| F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens | `F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens`, one region (an autonym has no author of its own, so the species' authorship stands before "var."; a region cannot skip it, and the import leaves it out of the name) |
+| Arabis alpina L. subsp. caucasica (Willd.) Briq. | `Arabis alpina L. subsp. caucasica`, one region with the species' authorship inside; `(Willd.) Briq.` gets its `Authorship` region as usual |
 
 No surrounding brackets, quotes, commas, full stops or spaces in a span. The only punctuation inside a span is what belongs
-to the name: the full stop of an abbreviation or rank marker, the parentheses of a subgenus, the hybrid sign.
+to the name: the full stop of an abbreviation or rank marker, the parentheses of a subgenus, the hybrid sign, and a
+species' authorship before the rank marker of an infraspecific name (the two rows above).
 
 A name that is cut across two blocks (the end of one paragraph and the start of the next) is tagged as two regions, one per block.
 A region never runs across a blank line.
@@ -87,6 +90,8 @@ When an authorship is printed right after a name, tag it as a separate `Authorsh
 | Aus bus Smith in Jones, 1900 | `Aus bus` | `Smith in Jones, 1900` |
 | Aus bus Smith & Jones, 1999 sp. nov. | `Aus bus` | `Smith & Jones, 1999` (the act marker is an `Act`) |
 
+- The species' authorship printed before the rank marker of an infraspecific name ("F. intumescens (Lehm. & Linden.) Lehm. &
+  Lindenb. var. intumescens") stays inside the `Name` region and gets no `Authorship` region (section 2 table).
 - Tag the authorship as printed, with year, brackets and "ex"/"in" parts, but without a trailing comma, full stop (other than
   an abbreviation's) or bracket that is not part of it.
 - Do not tag: "sensu Smith", "auct.", "nec Smith, 1900", "s.l.", "s.str." (these are not the name's authorship); a citation
@@ -319,6 +324,7 @@ A document whose abstract reads "Abstract not available. © 2025 Publisher" or `
 ## 10. Quick checklist before you submit
 
 - [ ] Every `Name` region shows the name only: no authorship, no brackets, no trailing comma or full stop (apart from an abbreviation).
+  The one exception is the species' authorship before the rank marker of an infraspecific name, which stays inside.
 - [ ] Every authorship printed right after a name has its own `Authorship` region.
 - [ ] No common names, genes, strains, viruses or URL names are tagged.
 - [ ] Every `Act` has an `act_type` and an `act_of` link to a `Name`.

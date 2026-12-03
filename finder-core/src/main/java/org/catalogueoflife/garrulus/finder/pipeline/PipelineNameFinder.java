@@ -214,7 +214,7 @@ public class PipelineNameFinder implements NameFinder {
     this.otuGenerator = on.contains(Generator.OTU) ? new OtuIdentifierGenerator() : null;
     this.epithetGuard = new EpithetGuard(dict);
     this.allCaps = new AllCapsNames(dict);
-    this.authorship = new AuthorshipAttacher(parser);
+    this.authorship = new AuthorshipAttacher(parser, dict::isKnownWord);
     this.parserStage = new ParserStage(parser, dict);
     this.judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
     this.actTagger = new ActTagger(cfg.actMaxDistance());
@@ -377,9 +377,17 @@ public class PipelineNameFinder implements NameFinder {
     }
     List<MergedCandidate> attached = new ArrayList<>(merged.size());
     Map<String, int[]> codePoints = new HashMap<>(); // once per block, not once per candidate
+    List<MergedCandidate> extended = new ArrayList<>();
     for (MergedCandidate m : merged) {
       int[] cps = codePoints.computeIfAbsent(m.blockId(), id -> blocks.get(id).text().codePoints().toArray());
-      attached.add(authorship.attach(m, cps));
+      MergedCandidate a = authorship.attach(m, cps);
+      attached.add(a);
+      if (a.end() > m.end()) extended.add(a);
+    }
+    // an infraspecific name continued over its species' authorship absorbs the candidates in it ("Lindenb" read as a genus)
+    if (!extended.isEmpty()) {
+      attached.removeIf(a -> extended.stream().anyMatch(x -> x != a && x.blockId().equals(a.blockId())
+          && a.start() >= x.start() && a.start() < x.end()));
     }
     List<MergedCandidate> expanded = abbreviations.expand(attached, doc);
     List<ParsedCandidate> parsed = new ArrayList<>(expanded.size());

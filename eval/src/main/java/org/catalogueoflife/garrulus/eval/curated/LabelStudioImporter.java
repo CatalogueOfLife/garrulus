@@ -13,6 +13,7 @@ import org.catalogueoflife.garrulus.finder.api.RankedName;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionary;
 import org.catalogueoflife.garrulus.finder.doc.FlatText;
 import org.catalogueoflife.garrulus.finder.api.ActPatterns;
+import org.catalogueoflife.garrulus.finder.pipeline.AuthorshipAttacher;
 import org.catalogueoflife.garrulus.finder.pipeline.SuffixRules;
 import org.gbif.nameparser.api.Rank;
 import tools.jackson.databind.JsonNode;
@@ -39,7 +40,10 @@ import java.util.regex.Pattern;
  * becomes the {@link GoldName#authorship()} of the Name region that ends right before it in the same block, with nothing but
  * spaces, commas, footnote marks ({@code * +}), the label line mark {@code \} and resolved Act regions in between ("Aus bus
  * sp. nov. Smith", "Bacillidae* subcl. n. Cavalier-Smith"); an Authorship without such a Name, or a second one on the same
- * Name, fails. A task with
+ * Name, fails. A Name region with the species' authorship before its rank marker (the autonym "F. intumescens (Lehm. &amp;
+ * Linden.) Lehm. &amp; Lindenb. var. intumescens", GUIDELINES section 2) gets the name without it as its
+ * {@link GoldName#fullName()}, also for its main subject and acts, and that authorship unless an Authorship region follows
+ * ({@link AuthorshipAttacher#speciesAuthorshipInside}). A task with
  * {@code doc=bad_text} is dropped. Documents whose licence forbids storing the text come back without text
  * ({@code textRetained=false}), ready to be written.
  *
@@ -195,9 +199,12 @@ public final class LabelStudioImporter {
     for (var e : regions.entrySet()) {
       if (label(e.getValue()).equals("Name")) {
         GoldName n = span(docId, flat, utf16, e.getValue(), (b, s, en, t) -> new GoldName(b, s, en, t, null, null));
+        // a name tagged with the species' authorship before its rank marker (an autonym): the name leaves it out
+        var inner = AuthorshipAttacher.speciesAuthorshipInside(n.text());
+        if (inner.isPresent()) n = new GoldName(n.blockId(), n.start(), n.end(), n.text(), inner.get().name(), null);
         names.add(n);
         nameById.put(e.getKey(), n);
-        if (mainSubject.contains(e.getKey())) subjects.add(n.text().replaceAll("\\s+", " ").trim());
+        if (mainSubject.contains(e.getKey())) subjects.add(nameOf(n).replaceAll("\\s+", " ").trim());
       }
     }
     for (var e : regions.entrySet()) {
@@ -237,7 +244,7 @@ public final class LabelStudioImporter {
         if (found == null) throw fail(docId, "the Act region '" + text(e.getValue()) + "' is not linked to a Name by act_of");
         GoldName target = found;
         ActType fType = type;
-        acts.add(new GoldAct(span.blockId(), span.start(), span.end(), fType, target.text()));
+        acts.add(new GoldAct(span.blockId(), span.start(), span.end(), fType, nameOf(target)));
         } catch (IllegalStateException ex) {
           if (!opts.lenient) throw ex;
           opts.removed.add(new Removed(docId, id, "Act", text(e.getValue()), ex.getMessage()));
@@ -256,11 +263,23 @@ public final class LabelStudioImporter {
       }
     }
     attachAuthorships(docId, doc, names, authorships, acts, opts);
+    // the species' authorship inside a name is its authorship unless an Authorship region follows the name
+    for (int i = 0; i < names.size(); i++) {
+      GoldName n = names.get(i);
+      if (n.authorship() != null || n.fullName() == null) continue;
+      var inner = AuthorshipAttacher.speciesAuthorshipInside(n.text());
+      if (inner.isPresent()) names.set(i, n.withAuthorship(inner.get().authorship()));
+    }
     List<GoldContext> ctx = contexts.entrySet().stream().map(e -> new GoldContext(e.getKey(), e.getValue())).toList();
     String license = data.path("license").asString("unknown");
     GoldDocument g = new GoldDocument(docId, "curated", data.path("split").asString("test"), license, true,
         GoldDocument.textHash(doc), doc, names, acts, ctx, subjects);
     return data.path("textRetained").asBoolean(true) ? g : g.withoutText();
+  }
+
+  /** The name a region stands for: its text, or its text without the species' authorship printed inside it. */
+  private static String nameOf(GoldName n) {
+    return n.fullName() != null ? n.fullName() : n.text();
   }
 
   /** What may lie between a name and its authorship once the act markers are blanked: spaces, commas, * + and \. */
