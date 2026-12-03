@@ -161,9 +161,11 @@
            w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind
     <include refid="from"/>
     <include refid="where"/>
-    <!-- the list date (a date after the work was first seen counts as that day, V8); the same expression as
-         work_list_date_idx, which serves the unfiltered list: keep them in step -->
-    ORDER BY work_list_date(w.publication_date, w.first_seen_at) DESC NULLS LAST, w.id DESC
+    <!-- the list date (a date after the work was first seen counts as that day, V8). The unfiltered list (the front
+         page) reads work_list_date_idx: the same expression, keep them in step. A filtered list must not: walking the
+         index newest first until enough works pass the filter reads most of it when few or only old ones do (a rare
+         word took 1.6 s instead of 0.6 ms), so its "+ 0" (same order) matches no index and it is found, then sorted -->
+    ORDER BY work_list_date(w.publication_date, w.first_seen_at)<if test="!f.unfiltered"> + 0</if> DESC NULLS LAST, w.id DESC
     LIMIT #{limit} OFFSET #{offset}
   </select>
 

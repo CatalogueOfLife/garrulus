@@ -447,7 +447,9 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   background thread computes them again (one at a time, one connection). The list itself and any filtered search are
   never cached. Work lists sort by `work_list_date(publication_date, first_seen_at)` (V8: the publication date, never
   later than the UTC day the work was first seen; undated last), which `work_list_date_idx` serves for the unfiltered
-  list: change the `ORDER BY` in `SearchMapper.search` and the index together.
+  list only (`WorkFilter.unfiltered`): change the `ORDER BY` in `SearchMapper.search` and the index together. A
+  filtered list sorts by the same key `+ 0`, which no index matches: walking the index until 20 works pass a rare filter
+  read most of it (a rare word took 1.6 s instead of 0.6 ms).
 - `web` link previews: `GARRULUS_WEB_SPA_INDEX` (`garrulus.web.spa-index`, blank = off) names the deployed SPA
   `index.html`. With it, `/work/*`, `/name/*`, `/taxon/*` and `/source/*` answer that file with the page's own
   `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePreviewController`; an unknown id is the

@@ -110,23 +110,22 @@ class SearchMapperIT extends AbstractPostgresIT {
     return plan("count", f);
   }
 
-  /** The plan of the list query (first page of 20), sequential scans priced out. */
-  private String searchPlan(WorkFilter f) {
-    return plan("search", f);
+  /** The plan of the list query (first page of 20), sequential scans and the given settings priced out. */
+  private String searchPlan(WorkFilter f, String... settings) {
+    return plan("search", f, settings);
   }
 
-  private String plan(String statement, WorkFilter f) {
+  private String plan(String statement, WorkFilter f, String... settings) {
+    var params = java.util.Map.of("f", f, "param1", f, "limit", 20, "offset", 0);
     var bound = sessions.getConfiguration()
         .getMappedStatement("org.catalogueoflife.garrulus.store.search.SearchMapper." + statement)
-        .getBoundSql(java.util.Map.of("f", f, "param1", f, "limit", 20, "offset", 0));
+        .getBoundSql(params);
+    var meta = sessions.getConfiguration().newMetaObject(params);
     String sql = bound.getSql();
-    for (var m : bound.getParameterMappings()) { // the paging numbers and the language list: plain strings
-      String v = switch (m.getProperty()) {
-        case "limit" -> "20";
-        case "offset" -> "0";
-        default -> "'" + bound.getAdditionalParameter(m.getProperty()) + "'";
-      };
-      sql = sql.replaceFirst("\\?", v);
+    for (var m : bound.getParameterMappings()) { // as MyBatis binds them; strings quoted (plain words only here)
+      String prop = m.getProperty();
+      Object v = bound.hasAdditionalParameter(prop) ? bound.getAdditionalParameter(prop) : meta.getValue(prop);
+      sql = sql.replaceFirst("\\?", v instanceof Number || v instanceof Boolean ? v.toString() : "'" + v + "'");
     }
     String explain = "EXPLAIN " + sql;
     return jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>) con -> {
@@ -134,6 +133,7 @@ class SearchMapperIT extends AbstractPostgresIT {
       con.setAutoCommit(false);
       try (var st = con.createStatement()) {
         st.execute("SET LOCAL enable_seqscan = off");
+        for (String setting : settings) st.execute("SET LOCAL " + setting);
         StringBuilder plan = new StringBuilder();
         try (var rs = st.executeQuery(explain)) {
           while (rs.next()) plan.append(rs.getString(1)).append('\n');
@@ -322,6 +322,23 @@ class SearchMapperIT extends AbstractPostgresIT {
     jdbc.execute("ANALYZE work");
     // the first 20 index entries, in index order: no sort of all listed works
     assertThat(searchPlan(filter(x -> x))).contains("work_list_date_idx").doesNotContain("Sort Key");
+  }
+
+  @Test
+  void filteredListsNeverWalkTheListDateIndex() {
+    // walking the index newest first until 20 works pass the filter reads most of it when few or only old works do
+    // (a rare word: 0.6 ms became 1.6 s on 270,000 works): a filtered list is found first and then sorted
+    jdbc.update("INSERT INTO work (doi, title, state, origin, publication_date, year, has_acts, text_level) "
+        + "SELECT '10.9/f' || g, 'common words', 'INDEXED', 'LIVE', DATE '2026-01-01' - g, 2026 - g / 365, g % 3 = 0, "
+        + "'ABSTRACT_ONLY' FROM generate_series(1, 2000) g");
+    jdbc.execute("ANALYZE work");
+    for (WorkFilter f : List.of(filter(x -> x.q("rare")), filter(x -> x.code("ZOOLOGICAL")),
+        WorkFilter.builder().yearTo(2005).build(), WorkFilter.builder().hasActs(true).build())) {
+      assertThat(searchPlan(f, "enable_sort = off")).as(f.toString()).doesNotContain("work_list_date_idx");
+    }
+    assertThat(WorkFilter.builder().build().unfiltered()).isTrue();
+    assertThat(WorkFilter.builder().mentionedIn(List.of()).languages(List.of()).build().unfiltered()).isTrue();
+    assertThat(WorkFilter.builder().mainSubjectOnly(true).build().unfiltered()).isFalse();
   }
 
   @Test
