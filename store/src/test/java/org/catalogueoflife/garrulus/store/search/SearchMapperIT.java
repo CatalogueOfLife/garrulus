@@ -107,13 +107,26 @@ class SearchMapperIT extends AbstractPostgresIT {
 
   /** The plan of the count query with sequential scans priced out: the language index must be usable. */
   private String countPlan(WorkFilter f) {
+    return plan("count", f);
+  }
+
+  /** The plan of the list query (first page of 20), sequential scans priced out. */
+  private String searchPlan(WorkFilter f) {
+    return plan("search", f);
+  }
+
+  private String plan(String statement, WorkFilter f) {
     var bound = sessions.getConfiguration()
-        .getMappedStatement("org.catalogueoflife.garrulus.store.search.SearchMapper.count")
-        .getBoundSql(java.util.Map.of("f", f, "param1", f));
+        .getMappedStatement("org.catalogueoflife.garrulus.store.search.SearchMapper." + statement)
+        .getBoundSql(java.util.Map.of("f", f, "param1", f, "limit", 20, "offset", 0));
     String sql = bound.getSql();
-    for (var m : bound.getParameterMappings()) { // only the language list is bound here: plain strings
-      Object v = bound.getAdditionalParameter(m.getProperty());
-      sql = sql.replaceFirst("\\?", "'" + v + "'");
+    for (var m : bound.getParameterMappings()) { // the paging numbers and the language list: plain strings
+      String v = switch (m.getProperty()) {
+        case "limit" -> "20";
+        case "offset" -> "0";
+        default -> "'" + bound.getAdditionalParameter(m.getProperty()) + "'";
+      };
+      sql = sql.replaceFirst("\\?", v);
     }
     String explain = "EXPLAIN " + sql;
     return jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>) con -> {
@@ -278,6 +291,37 @@ class SearchMapperIT extends AbstractPostgresIT {
     long sameDayLow = indexed("2026-03-01", "same", new String[] {});
     assertThat(ids(filter(x -> x))).containsExactly(sameDayLow, newer, old, undated);
     assertThat(search.search(filter(x -> x), 2, 1).stream().map(WorkHit::id)).containsExactly(newer, old);
+  }
+
+  @Test
+  void aDateAfterTheFirstSightingSortsAsThatDay() {
+    // deposits dated ahead ("Title Pending" in 2036, issues months ahead) would head the list until then
+    long future = indexed("2036-12-02", "future", new String[] {});
+    long issue = indexed("2027-01-01", "issue", new String[] {});
+    long today = indexed("2026-12-03", "today", new String[] {});
+    long lastWeek = indexed("2026-11-26", "last week", new String[] {});
+    long backfilled = indexed("2010-05-01", "backfilled", new String[] {});
+    long undated = work("INDEXED", null, "undated", null, new String[] {}, new String[] {}, null);
+    String seen = "UPDATE work SET first_seen_at = ?::timestamptz WHERE id = ?";
+    jdbc.update(seen, "2026-12-02T23:30:00-05:00", future); // 04:30 on 3 December, UTC: ties with today, the id decides
+    jdbc.update(seen, "2026-11-30T10:00:00Z", issue);
+    jdbc.update(seen, "2026-12-03T08:00:00Z", today);
+    jdbc.update(seen, "2026-11-28T08:00:00Z", lastWeek);
+    jdbc.update(seen, "2026-12-03T09:00:00Z", backfilled);
+    jdbc.update(seen, "2026-12-03T09:00:00Z", undated); // undated works stay last
+    assertThat(ids(filter(x -> x))).containsExactly(today, future, issue, lastWeek, backfilled, undated);
+    // the list shows the date as deposited
+    assertThat(search.search(filter(x -> x), 1, 1).getFirst().publicationDate())
+        .isEqualTo(java.time.LocalDate.of(2036, 12, 2));
+  }
+
+  @Test
+  void unfilteredListReadsTheListDateIndex() {
+    jdbc.update("INSERT INTO work (doi, title, state, origin, publication_date, text_level) SELECT '10.9/l' || g, 't', "
+        + "'INDEXED', 'LIVE', DATE '2026-01-01' - g, 'ABSTRACT_ONLY' FROM generate_series(1, 2000) g");
+    jdbc.execute("ANALYZE work");
+    // the first 20 index entries, in index order: no sort of all listed works
+    assertThat(searchPlan(filter(x -> x))).contains("work_list_date_idx").doesNotContain("Sort Key");
   }
 
   @Test

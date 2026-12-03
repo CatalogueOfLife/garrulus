@@ -161,7 +161,9 @@
            w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind
     <include refid="from"/>
     <include refid="where"/>
-    ORDER BY w.publication_date DESC NULLS LAST, w.id DESC
+    <!-- the list date (a date after the work was first seen counts as that day, V8); the same expression as
+         work_list_date_idx, which serves the unfiltered list: keep them in step -->
+    ORDER BY work_list_date(w.publication_date, w.first_seen_at) DESC NULLS LAST, w.id DESC
     LIMIT #{limit} OFFSET #{offset}
   </select>
 

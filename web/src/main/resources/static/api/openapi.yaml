@@ -47,8 +47,9 @@ paths:
       tags: [works]
       summary: Search works
       description: >
-        Newest first. All filters combine with AND. `taxon` matches works that name the usage or any descendant
-        outside references; with `mainSubjectOnly` only names that are the main subject of the work count.
+        Newest first by publication date; a date after the day Garrulus first saw the work counts as that day (some
+        deposits are dated months or years ahead), undated works come last. All filters combine with AND. `taxon`
+        matches works that name the usage or any descendant outside references; with `mainSubjectOnly` only names that are the main subject of the work count.
       operationId: searchWorks
       parameters:
         - {name: taxon, in: query, description: "A usage id of the current XR.", schema: {type: string}}

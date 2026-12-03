@@ -443,8 +443,11 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   OpenAPI file `web/src/main/resources/static/api/openapi.yaml` is served at `/api/openapi.yaml`; add every new public
   GET under `/api` to it (`OpenApiCoverageTest` fails otherwise). `GARRULUS_WEB_FRONT_COUNTS_TTL`
   (`garrulus.web.front-counts-ttl`, `10m`, `0` = off; the ITs set 0): the total and facets of the unfiltered work search
-  (the front page) are kept in memory that long (`FrontPageCounts`); the list itself and any filtered search are never
-  cached.
+  (the front page) are kept in memory that long (`FrontPageCounts`); once expired they are served stale while one
+  background thread computes them again (one at a time, one connection). The list itself and any filtered search are
+  never cached. Work lists sort by `work_list_date(publication_date, first_seen_at)` (V8: the publication date, never
+  later than the UTC day the work was first seen; undated last), which `work_list_date_idx` serves for the unfiltered
+  list: change the `ORDER BY` in `SearchMapper.search` and the index together.
 - `web` link previews: `GARRULUS_WEB_SPA_INDEX` (`garrulus.web.spa-index`, blank = off) names the deployed SPA
   `index.html`. With it, `/work/*`, `/name/*`, `/taxon/*` and `/source/*` answer that file with the page's own
   `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePreviewController`; an unknown id is the
