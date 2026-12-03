@@ -62,6 +62,27 @@ class SchemaIT extends AbstractPostgresIT {
   }
 
   @Test
+  void v7DeletesPlaceholderWorks() throws Exception {
+    String insert = "INSERT INTO work (origin, doi, title, state) VALUES ('LIVE', ?, ?, 'INDEXED') RETURNING id";
+    long numbered = jdbc.queryForObject(insert, Long.class, "10.22175/mmb.26137", "Title Pending 26137");
+    long bare = jdbc.queryForObject(insert, Long.class, "10.4148/kaesrr.21922", "Title Pending");
+    long real = jdbc.queryForObject(insert, Long.class, "10.3897/zookeys.v7", "Title pending approval: a new Carabus");
+    jdbc.update("INSERT INTO work_identifier (work_id, scheme, value, first_layer) VALUES (?, 'DOI', '10.22175/mmb.26137', "
+        + "'CROSSREF')", numbered);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer) VALUES (?, 'CROSSREF')", numbered);
+    String sql = new String(getClass().getResourceAsStream("/db/migration/V7__placeholder_works.sql").readAllBytes(),
+        java.nio.charset.StandardCharsets.UTF_8);
+    jdbc.execute(sql);
+    String exists = "SELECT count(*) FROM work WHERE id = ?";
+    assertThat(jdbc.queryForObject(exists, Long.class, numbered)).isZero();
+    assertThat(jdbc.queryForObject(exists, Long.class, bare)).isZero();
+    assertThat(jdbc.queryForObject(exists, Long.class, real)).isOne();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work_identifier WHERE value = '10.22175/mmb.26137'", Long.class))
+        .isZero();
+    jdbc.update("DELETE FROM work WHERE id = ?", real);
+  }
+
+  @Test
   void workMayHaveNeitherOpenAlexIdNorDoi() {
     // identity lives in work_identifier, so a work known by other identifiers only is valid
     long id = jdbc.queryForObject("INSERT INTO work (origin) VALUES ('LIVE') RETURNING id", Long.class);

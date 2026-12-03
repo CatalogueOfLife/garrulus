@@ -50,6 +50,22 @@ class TitleTextTest {
   }
 
   @Test
+  void recognisesPublisherPlaceholders() {
+    // DOIs minted before the article is ready: Meat and Muscle Biology deposits "Title Pending <submission id>"
+    for (String t : new String[] {"Title Pending 26137", "Title Pending", "title pending", "TITLE PENDING 1",
+        "[Title Pending]", "Title pending: 25826", "Title Pending #20154", "Title Pending.", " Title\n Pending  26137 ",
+        "<i>Title Pending</i> 26137"}) {
+      assertThat(TitleText.isPlaceholder(t)).as(t).isTrue();
+    }
+    for (String t : new String[] {"Title pending approval: a new Carabus", "Pending titles of Linnaean names",
+        "Title Pending 26137 and a Carabus", "Titles pending", "A title"}) {
+      assertThat(TitleText.isPlaceholder(t)).as(t).isFalse();
+    }
+    assertThat(TitleText.isPlaceholder(null)).isFalse();
+    assertThat(TitleText.isPlaceholder(" ")).isFalse();
+  }
+
+  @Test
   void idempotent() {
     for (String t : new String[] {"Mulsant &amp; Rey", "from\n <i>Fraxinus mandschurica</i>\n and",
         "plum ( <i>Prunus salicina</i> )", "&amp;lt;i&amp;gt;x", "pH &lt; 5", "  a   b  "}) {

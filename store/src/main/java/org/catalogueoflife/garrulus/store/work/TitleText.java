@@ -25,6 +25,12 @@ public final class TitleText {
   private static final Pattern AFTER_OPEN = Pattern.compile("([(\\[]) ");
   private static final Pattern BEFORE_CLOSE = Pattern.compile(" ([)\\],;:.])");
   private static final int MAX_ROUNDS = 4;
+  /**
+   * A publisher's stand-in for a title it has not deposited yet. Keep it in step with
+   * {@code V7__placeholder_works.sql}.
+   */
+  private static final Pattern PLACEHOLDER =
+      Pattern.compile("(?i)\\[?title\\s+pending(?:\\s*[:#]?\\s*[0-9]+)?\\]?\\.?");
 
   private static final Map<String, String> NAMED = new HashMap<>();
 
@@ -53,6 +59,17 @@ public final class TitleText {
   }
 
   private TitleText() {
+  }
+
+  /**
+   * Whether the title is a placeholder some publishers deposit with a DOI minted before the article is ready
+   * ("Title Pending 26137" from Meat and Muscle Biology, often with a publication date years ahead). Such a record is
+   * not yet a record of the article: no harvest stores or merges it. The publisher's real deposit is indexed again by
+   * Crossref and comes in like any new DOI.
+   */
+  public static boolean isPlaceholder(@Nullable String title) {
+    String t = clean(title);
+    return t != null && PLACEHOLDER.matcher(t).matches();
   }
 
   /** The clean title, or null when nothing is left. */

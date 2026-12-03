@@ -284,6 +284,52 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void crossrefSkipsPlaceholderDepositsWithoutAskingOpenAlex() throws Exception {
+    // a DOI minted before the article is ready: no work until the publisher deposits the real metadata, which
+    // Crossref indexes again, so a later day's listing brings it
+    source();
+    stubFor(get(urlPathEqualTo("/works")).atPriority(5).willReturn(okJson(fixture("works-empty.json"))));
+    stubFor(get(urlPathEqualTo("/works")).atPriority(1).withQueryParam("cursor", equalTo("*"))
+        .willReturn(okJson(fixture("works-page.json").replace(
+            "\"Ground beetles of the Ukraine (Coleoptera, Carabidae)\"", "\"Title Pending 26137\""))));
+    stubFor(get(urlPathMatching("/works/doi:.*")).willReturn(aResponse().withStatus(404)));
+
+    harvestYesterday();
+
+    assertThat(works.findByDoi(DOI1)).isNull();
+    assertThat(works.findByDoi(DOI2)).isNotNull();
+    verify(0, getRequestedFor(urlPathEqualTo("/works/doi:" + DOI1)));
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void openAlexPlaceholderGivesWayToTheCompleteCrossrefRecord() throws Exception {
+    // the publisher completed the deposit, OpenAlex still has the placeholder: the Crossref metadata is stored
+    long src = source();
+    stubCrossref();
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI1)).willReturn(okJson(openAlexWork("W77", DOI1)
+        .replace("\"OpenAlex title\"", "\"Title Pending 26137\""))));
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI2)).willReturn(aResponse().withStatus(404)));
+
+    harvestYesterday();
+
+    Work a = works.findByDoi(DOI1);
+    assertThat(a).isNotNull();
+    assertThat(a.title()).isEqualTo("Ground beetles of the Ukraine (Coleoptera, Carabidae)");
+    assertThat(a.openalexId()).isNull();
+    assertThat(a.sourceId()).isEqualTo(src);
+
+    // nor does the re-check merge the placeholder into it; the work counts as checked
+    jdbc.update("UPDATE work SET openalex_checked_at = NULL");
+    queue.enqueue("OPENALEX_RECHECK", "{}", TaskPriority.LIVE, "openalex-recheck");
+    drain(recheck);
+    Work again = works.findByDoi(DOI1);
+    assertThat(again.title()).isEqualTo("Ground beetles of the Ukraine (Coleoptera, Carabidae)");
+    assertThat(again.openalexId()).isNull();
+    assertThat(again.openalexCheckedAt()).isNotNull();
+  }
+
+  @Test
   void unknownDoiFoundInOpenAlexIsUpsertedWithOpenAlexId() throws Exception {
     long src = source();
     stubCrossref();

@@ -25,6 +25,7 @@ import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.TitleKey;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +39,8 @@ import tools.jackson.databind.JsonNode;
  * {@code BACKFILL_FILE}, payload {@code {"runId":r,"idx":i,"records":n}} ({@code records} optional): streams one works file of the OpenAlex snapshot
  * ({@link SnapshotClient#stream}) and keeps a record when its {@code primary_location.source.id} is an active CORE or
  * BROAD source (onboarded or not; the map is read once per task), its {@code publication_year} lies in the run's years
- * and its {@code type} is {@code article} or {@code review}. A kept record is mapped like a harvested one
+ * and its {@code type} is {@code article} or {@code review}, unless its title is a placeholder ({@link TitleText#isPlaceholder}).
+ * A kept record is mapped like a harvested one
  * ({@link OpenAlexWorks#parse}, origin BACKFILL) and inserted only when the work is new ({@link WorkUpsert#insertIfNew} (layer OPENALEX):
  * an existing work is never updated, the live harvest's copy is as new or newer); a new work gets {@code RESOLVE_CONTENT}
  * at BACKFILL priority, dedup {@code content:<id>}, in the transaction of its insert. Inserts are committed in chunks
@@ -192,6 +194,7 @@ public class BackfillFileHandler implements TaskHandler {
         return null;
       }
       if (r.openalexId() == null && r.doi() == null) return null;
+      if (TitleText.isPlaceholder(r.title())) return null; // not yet a record of the article
       return new Kept(r.toWork(sourceId, "BACKFILL"), r.identifiers());
     }
 

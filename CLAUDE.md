@@ -192,6 +192,12 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     reads the newest stored day. A zero-yield day counts for FAILING only with a DONE run that day.
   - `GARRULUS_HARVEST_OUTAGE_DELAY` (30m): a harvest or onboarding page that meets an outage is enqueued again after
     this delay instead of failing.
+  - Placeholder deposits: a record whose title is a publisher's stand-in (`TitleText.isPlaceholder`: "Title Pending",
+    optionally with a number; Meat and Muscle Biology mints DOIs as "Title Pending 26137" dated 10 years ahead) is not
+    yet a record of the article. Every harvest skips it (OpenAlex pages, Crossref before its OpenAlex lookup, the
+    layers, the snapshot backfill) and none merges it: when only OpenAlex still has the placeholder, Crossref's
+    metadata goes in and the re-check treats OpenAlex as not found. The real deposit is indexed again by Crossref (and
+    updated in OpenAlex) and comes in as a new work. V7 deleted the placeholder works stored before.
   - Abstract top-up (M6c, `content/topup`, ADR-0010): after the full-text routes, for a work still without an abstract,
     Europe PMC (keyless; `GARRULUS_TOPUP_EUROPEPMC_ENABLED`, `garrulus.content.topup.europepmc.enabled`, default
     true), Springer Nature Meta (`SPRINGER_API_KEY`, free, blank = off; `GARRULUS_TOPUP_SPRINGER_DAILY_CAP`

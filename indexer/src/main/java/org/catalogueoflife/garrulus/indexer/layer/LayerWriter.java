@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import org.catalogueoflife.garrulus.indexer.harvest.OpenAlexHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>A record published before {@code garrulus.first-year} (2000) is skipped: older literature is not a goal of
  *   Garrulus.</li>
+ *   <li>A record with a placeholder title ("Title Pending 26137", {@link TitleText#isPlaceholder}) is skipped: it is
+ *   not yet a record of the article.</li>
  *   <li>Origin: {@code ONBOARDING} mode gives {@code ONBOARDING}, {@code BACKFILL} gives {@code BACKFILL}; {@code LIVE}
  *   gives {@code LIVE} for a work published within {@value OpenAlexHarvestHandler#LIVE_DAYS} days (UTC) or without
  *   a date, else {@code BACKFILL}. A year alone counts as its last day.</li>
@@ -27,7 +30,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LayerWriter {
 
-  public enum Stored { CREATED, MERGED, SKIPPED_TOO_OLD }
+  public enum Stored { CREATED, MERGED, SKIPPED_TOO_OLD, SKIPPED_PLACEHOLDER }
 
   private final WorksPager pager;
   private final Clock clock;
@@ -44,6 +47,7 @@ public class LayerWriter {
     Work w = hw.work();
     Integer year = year(w);
     if (year != null && year < firstYear) return Stored.SKIPPED_TOO_OLD;
+    if (TitleText.isPlaceholder(w.title())) return Stored.SKIPPED_PLACEHOLDER;
     String origin = origin(w, mode);
     TaskPriority priority = "BACKFILL".equals(origin) ? TaskPriority.BACKFILL : contentPriority;
     return pager.store(withOrigin(w, origin), hw.layer(), hw.ids(), priority, null, hw.declaredLanguage(), hw.texts(),

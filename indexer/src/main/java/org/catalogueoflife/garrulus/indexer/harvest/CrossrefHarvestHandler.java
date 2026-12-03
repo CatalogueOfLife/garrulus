@@ -29,6 +29,7 @@ import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -51,6 +52,10 @@ import tools.jackson.databind.JsonNode;
  * is looked up in OpenAlex (free); found, it is upserted from OpenAlex, otherwise from the Crossref metadata. Both
  * come in with origin {@code LIVE} and a LIVE RESOLVE_CONTENT task, unless they were published more than 120 days ago:
  * then origin {@code BACKFILL} and a BACKFILL task ({@link #origin}).
+ *
+ * <p>A deposit with a placeholder title ("Title Pending 26137", {@link TitleText#isPlaceholder}) is skipped before
+ * any lookup: the publisher's real deposit is indexed again and comes in on its day like a new DOI. When only OpenAlex
+ * still has the placeholder, the Crossref metadata is stored.
  */
 @Component
 public class CrossrefHarvestHandler implements TaskHandler {
@@ -191,6 +196,7 @@ public class CrossrefHarvestHandler implements TaskHandler {
     int seen = 0;
     int created = 0;
     int skipped = 0;
+    int placeholders = 0;
     boolean[] openAlexDown = {false}; // one outage ends the OpenAlex lookups of this page
     for (JsonNode item : page.items()) {
       WorkRecord rec;
@@ -204,6 +210,11 @@ public class CrossrefHarvestHandler implements TaskHandler {
         skipped++; // not news and not worth the full-text effort: Garrulus follows works from its first year on
         continue;
       }
+      if (TitleText.isPlaceholder(rec.title())) {
+        // a DOI minted before the article is ready; the real deposit is indexed again and listed on its day
+        placeholders++;
+        continue;
+      }
       seen++;
       Long sourceId = null;
       for (String i : CrossrefWorks.issns(item)) {
@@ -214,8 +225,8 @@ public class CrossrefHarvestHandler implements TaskHandler {
           openAlexDown)) created++;
     }
     runs.addProgress(runId, 1, seen, created);
-    LOG.info("Crossref harvest of {}, batch {}: {} works seen, {} created, {} skipped (published before {})", date,
-        batch, seen, created, skipped, firstYear);
+    LOG.info("Crossref harvest of {}, batch {}: {} works seen, {} created, {} skipped (published before {}), "
+        + "{} placeholders skipped", date, batch, seen, created, skipped, firstYear, placeholders);
 
     if (!page.last() && page.nextCursor() != null) {
       continuation(task, date, batch, page.nextCursor(), slice, null, runId, WorksPager.pos(page.nextCursor(), 1));
@@ -262,11 +273,17 @@ public class CrossrefHarvestHandler implements TaskHandler {
     if (oa.isPresent()) {
       try {
         WorkRecord full = OpenAlexWorks.parse(oa.get()).with(rec.abstractJats(), doi);
-        Long oaSource = full.sourceOpenalexId() == null ? null : bySourceOpenalexId.get(full.sourceOpenalexId());
-        String origin = origin(full.publicationDate() != null ? full.publicationDate() : crossrefLatest);
-        // the metadata is OpenAlex's, so the record enters under that layer
-        return pager.store(full.toWork(oaSource != null ? oaSource : sourceId, origin), Layer.OPENALEX,
-            CrossrefWorks.identifiers(full), priority(origin), Layer.CROSSREF, null, texts);
+        if (TitleText.isPlaceholder(full.title())) {
+          // OpenAlex has not caught up with the publisher's real deposit: Crossref's goes in, the re-check merges later
+          LOG.info("OpenAlex still has the placeholder title \"{}\" for {}, using the Crossref metadata", full.title(),
+              doi);
+        } else {
+          Long oaSource = full.sourceOpenalexId() == null ? null : bySourceOpenalexId.get(full.sourceOpenalexId());
+          String origin = origin(full.publicationDate() != null ? full.publicationDate() : crossrefLatest);
+          // the metadata is OpenAlex's, so the record enters under that layer
+          return pager.store(full.toWork(oaSource != null ? oaSource : sourceId, origin), Layer.OPENALEX,
+              CrossrefWorks.identifiers(full), priority(origin), Layer.CROSSREF, null, texts);
+        }
       } catch (IllegalArgumentException | IllegalStateException e) {
         LOG.warn("Unreadable OpenAlex record for {}, using the Crossref metadata: {}", doi, e.toString());
       }
