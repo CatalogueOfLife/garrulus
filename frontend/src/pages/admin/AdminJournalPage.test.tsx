@@ -34,6 +34,7 @@ describe('AdminJournalPage', () => {
     page();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Revista <b>X</b>');
     expect(document.querySelector('h1 b')).toBeNull();
+    expect(screen.getByText(/1234-5678 · .*Brazil \(BR\)/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'open' })).toBeNull();
     expect(screen.getByText(/javascript:alert\(1\)/)).toBeInTheDocument();
   });

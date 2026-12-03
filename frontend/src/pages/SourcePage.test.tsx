@@ -48,7 +48,7 @@ describe('SourcePage', () => {
     expect(eco).toHaveTextContent(/^Ecology, Evolution, Behavior and Systematics$/);
     expect(other).toHaveTextContent(/^4242$/);
     expect(within(cat).getByText('Hybrid')).toBeInTheDocument();
-    expect(within(cat).getByText('NZ')).toBeInTheDocument();
+    expect(within(cat).getByText('New Zealand')).toHaveAttribute('title', 'NZ');
     const perYear = screen.getByRole('region', { name: 'Papers per year' });
     expect(within(perYear).getByText('2024')).toBeInTheDocument();
     const recent = screen.getByRole('region', { name: 'Recent papers' });

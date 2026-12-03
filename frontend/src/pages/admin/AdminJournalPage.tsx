@@ -15,6 +15,7 @@ import classes from './admin.module.css';
 import { QueryState, SafeUrl, errMessage } from './adminUi';
 import { flagsOf } from './AdminJournalsPage';
 import { RouteActions } from './RouteActions';
+import { countryName } from '../../countries';
 
 const when = (s?: string | null) => (s ? s.slice(0, 10) : '–');
 /** The reasons the server accepts (SourceStatusService), in words. */
@@ -206,7 +207,7 @@ export function AdminJournalPage() {
           <p><Link to="/admin/journals">All journals</Link></p>
           <Title key={s.title} title={s.title} save={(t) => patch({ title: t })} busy={patchM.isPending} />
           <p>
-            {[s.issns.join(', '), s.publisher, s.country].filter(Boolean).join(' · ')}<br />
+            {[s.issns.join(', '), s.publisher, s.country && `${countryName(s.country)} (${s.country})`].filter(Boolean).join(' · ')}<br />
             Tier {s.tier}{s.active ? '' : ' (inactive)'} · status {s.publicationStatus} · origin {s.origin}
             {s.candidateScore != null && ` · score ${s.candidateScore.toFixed(2)}`}
           </p>
