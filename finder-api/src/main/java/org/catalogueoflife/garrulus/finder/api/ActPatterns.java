@@ -3,10 +3,12 @@ package org.catalogueoflife.garrulus.finder.api;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,7 +27,7 @@ public final class ActPatterns {
   private static final Map<ActType, List<String>> MARKERS = new EnumMap<>(ActType.class);
 
   static {
-    MARKERS.put(ActType.SP_NOV, List.of("sp. nov.", "sp. n.", "spec. nov.", "n. sp.", "species nova", "new species",
+    MARKERS.put(ActType.SP_NOV, List.of("sp. nov.", "sp. n.", "spec. nov.", "n. sp.", "sp. nova", "species nova", "new species",
         "nueva especie", "nova espécie", "nouvelle espèce", "neue Art"));
     MARKERS.put(ActType.SSP_NOV, List.of("ssp. nov.", "subsp. nov.", "ssp. n.", "new subspecies"));
     MARKERS.put(ActType.VAR_NOV, List.of("var. nov."));
@@ -99,8 +101,9 @@ public final class ActPatterns {
 
   /**
    * All act markers in the text, in order of position, non overlapping, the longest marker winning. Offsets are code
-   * points. A compound with a shared "nov." ("gen. et sp. nov.", "comb. et stat. nov.") is one match whose span covers
-   * the whole compound and whose type is the one {@link #classify} gives, the most specific act first.
+   * points. A compound with a shared "nov." ("comb. et stat. nov.") is one match whose span covers the whole compound
+   * and whose type is the one {@link #classify} gives, the most specific act first; a new genus with its species ("gen.
+   * et sp. nov.") is two matches on that span, GEN_NOV and then SP_NOV (or SSP_NOV, VAR_NOV, COMB_NOV).
    */
   public static List<ActMatch> find(String blockText) {
     List<int[]> compoundSpans = new ArrayList<>();
@@ -113,9 +116,10 @@ public final class ActPatterns {
       List<ActMatch> b = findPlain(second);
       // both halves must be markers on their own, and each must span the whole half ("x, sp. nov." must not qualify)
       if (a.size() != 1 || b.size() != 1 || a.get(0).start() != 0 || b.get(0).start() != 0) continue;
-      ActType type = mostSpecific(List.of(a.get(0), b.get(0))).orElseThrow();
       compoundSpans.add(new int[] {cm.start(), cm.end()});
-      out.add(new ActMatch(blockText.codePointCount(0, cm.start()), blockText.codePointCount(0, cm.end()), type, cm.group()));
+      int start = blockText.codePointCount(0, cm.start());
+      int end = blockText.codePointCount(0, cm.end());
+      for (ActType type : compoundTypes(a.get(0).type(), b.get(0).type())) out.add(new ActMatch(start, end, type, cm.group()));
     }
     for (ActMatch m : findPlain(blockText)) {
       int cs = blockText.offsetByCodePoints(0, m.start());
@@ -123,8 +127,22 @@ public final class ActPatterns {
       boolean overlaps = compoundSpans.stream().anyMatch(sp -> cs < sp[1] && ce > sp[0]);
       if (!overlaps) out.add(m);
     }
-    out.sort(Comparator.comparingInt(ActMatch::start));
+    out.sort(Comparator.comparingInt(ActMatch::start)); // stable: a compound's genus act stays before its species act
     return out;
+  }
+
+  /** The species-group acts a new genus is introduced with ("gen. et sp. nov.", "gen. et comb. nov."). */
+  private static final Set<ActType> WITH_NEW_GENUS = EnumSet.of(ActType.SP_NOV, ActType.SSP_NOV, ActType.VAR_NOV, ActType.COMB_NOV);
+
+  /**
+   * The acts of a compound: a new genus with its species (a new species, infraspecific taxon or combination) is both,
+   * the genus first, so that the work that first described the genus is found by it; any other compound is its most
+   * specific act.
+   */
+  private static List<ActType> compoundTypes(ActType a, ActType b) {
+    if (a == ActType.GEN_NOV && WITH_NEW_GENUS.contains(b)) return List.of(a, b);
+    if (b == ActType.GEN_NOV && WITH_NEW_GENUS.contains(a)) return List.of(b, a);
+    return List.of(mostSpecific(List.of(new ActMatch(0, 0, a, ""), new ActMatch(0, 0, b, ""))).orElseThrow());
   }
 
   private static List<ActMatch> findPlain(String blockText) {

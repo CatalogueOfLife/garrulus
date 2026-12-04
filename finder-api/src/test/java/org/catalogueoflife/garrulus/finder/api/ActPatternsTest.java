@@ -20,7 +20,7 @@ class ActPatternsTest {
   @Test
   void wholeWordsOnly() {
     assertThat(types("collected near Novosibirsk, nov. 2019")).isEmpty();
-    assertThat(types("sp. nova")).isEmpty();
+    assertThat(types("sp. novel")).isEmpty(); // "sp. nova" is a marker (species nova)
     assertThat(types("Foo gen. novelty")).isEmpty();
   }
 
@@ -90,11 +90,37 @@ class ActPatternsTest {
     assertThat(CodePoints.slice(text, found.get(0).start(), found.get(0).end())).isEqualTo("comb. et stat. nov.");
     assertThat(ActPatterns.classify("comb. et stat. nov.")).contains(found.get(0).type());
 
-    var gs = ActPatterns.find("\ud83d\udc1b Foo bar gen. et sp. nov.");
+    var gs = ActPatterns.find("\ud83d\udc1b Foo bar subgen. et sp. nov.");
     assertThat(gs).hasSize(1);
     assertThat(gs.get(0).type()).isEqualTo(ActType.SP_NOV);
     assertThat(gs.get(0).start()).isEqualTo(10);
-    assertThat(gs.get(0).end()).isEqualTo(26);
+    assertThat(gs.get(0).end()).isEqualTo(29);
+  }
+
+  @Test
+  void aNewGenusWithItsSpeciesIsTwoActsOnTheWholeCompound() {
+    // the work that first describes a genus must be found by the genus (GUIDELINES section 4)
+    var gs = ActPatterns.find("\ud83d\udc1b Foo bar gen. et sp. nov.");
+    assertThat(gs).extracting(ActPatterns.ActMatch::type).containsExactly(ActType.GEN_NOV, ActType.SP_NOV);
+    assertThat(gs).allSatisfy(m -> {
+      assertThat(m.start()).isEqualTo(10);
+      assertThat(m.end()).isEqualTo(26);
+      assertThat(m.marker()).isEqualTo("gen. et sp. nov.");
+    });
+    assertThat(types("Foo bar gen. et subsp. nov.")).containsExactly(ActType.GEN_NOV, ActType.SSP_NOV);
+    assertThat(types("Foo bar n. gen. n. sp.")).containsExactly(ActType.GEN_NOV, ActType.SP_NOV);
+    assertThat(types("Foo bar n. gen. et n. sp.")).containsExactly(ActType.GEN_NOV, ActType.SP_NOV);
+    assertThat(types("Foo bar gen. nov., sp. nov.")).containsExactly(ActType.GEN_NOV, ActType.SP_NOV);
+    // zookeys.1295.205333: a new genus for a species moved into it
+    assertThat(types("Shenzhousia swinhoei gen. et comb. nov.")).containsExactly(ActType.GEN_NOV, ActType.COMB_NOV);
+    // a status names one act, the lowest
+    assertThat(ActPatterns.classify("gen. et sp. nov.")).contains(ActType.SP_NOV);
+  }
+
+  @Test
+  void spNova() {
+    // garrulus:73828: "G. rudolphii sp. nova"
+    assertThat(types("G. rudolphii sp. nova, T. germanicum")).containsExactly(ActType.SP_NOV);
   }
 
   @Test
@@ -102,7 +128,7 @@ class ActPatternsTest {
     // dev: "Paramphibambusa bambusicola gen. et. sp. nov."
     String text = "Paramphibambusa bambusicola gen. et. sp. nov., and Aus bus comb. et. stat. nov.";
     var found = ActPatterns.find(text);
-    assertThat(found).extracting(ActPatterns.ActMatch::type).containsExactly(ActType.SP_NOV, ActType.COMB_NOV);
+    assertThat(found).extracting(ActPatterns.ActMatch::type).containsExactly(ActType.GEN_NOV, ActType.SP_NOV, ActType.COMB_NOV);
     assertThat(CodePoints.slice(text, found.get(0).start(), found.get(0).end())).isEqualTo("gen. et. sp. nov.");
     assertThat(ActPatterns.classify("gen. et. sp. nov.")).contains(ActType.SP_NOV);
   }

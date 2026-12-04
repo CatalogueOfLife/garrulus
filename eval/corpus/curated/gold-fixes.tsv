@@ -83,3 +83,6 @@ pensoft:zookeys.1243.152263	respan	b327	Ptychognathus lipkei 	1	Ptychognathus li
 #
 # 6. Lost when the document was rebased onto its re-fetched OpenAlex text ("ObjectivesKlebsiella" is now two words).
 openalex:W4411159455	add	b2	Klebsiella pneumoniae			lost in the rebase
+#
+# 7. A new genus introduced together with its species (GUIDELINES §4): its genus is a name of its own, inside the binomial.
+pensoft:zookeys.1285.182943	genus	b79	Azaptilia azapensis	1		"Azaptilia azapensis gen. nov. et sp. nov."

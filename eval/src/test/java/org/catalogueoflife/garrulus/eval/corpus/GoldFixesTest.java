@@ -76,6 +76,19 @@ class GoldFixesTest {
   }
 
   @Test
+  void genusTagsTheGenusWordOfABinomialAsANameOfItsOwnAndASecondRunChangesNothing() {
+    // a new genus introduced together with its species (GUIDELINES section 4): its genus is a name inside the binomial
+    GoldDocument d = doc(List.of(name("Aus bus", 1)), List.of(), Set.of());
+    String fix = "docId\top\tblockId\ttext\tocc\tvalue\tnote\nd1\tgenus\tb1\tAus bus\t1\t\tgen. et sp. nov.\n";
+
+    GoldDocument f = apply(d, fix);
+
+    assertThat(spans(f)).containsExactly(at("Aus bus", 1) + ":Aus", at("Aus bus", 1) + ":Aus bus");
+    assertThat(apply(f, fix)).isEqualTo(f);
+    assertThatThrownBy(() -> apply(doc(List.of(), List.of(), Set.of()), fix)).hasMessageContaining("no gold name");
+  }
+
+  @Test
   void respanKeepsTheAuthorshipAndRenamesTheActsAndMainSubjectsOfTheOldText() {
     GoldName wide = new GoldName("b1", at("subgenus Bus", 1), at("subgenus Bus", 1) + 12, "subgenus Bus", null, null, "Jones");
     GoldDocument d = doc(List.of(wide), List.of(new GoldAct("b1", at("sp. nov.", 1), at("sp. nov.", 1) + 8, ActType.SP_NOV,

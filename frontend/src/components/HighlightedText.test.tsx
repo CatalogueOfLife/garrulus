@@ -26,6 +26,22 @@ describe('HighlightedText', () => {
     expect(a.closest('p')?.textContent).toBe(text);
   });
 
+  it('showsTheSpeciesWhenItsNewGenusIsAMentionInsideIt', () => {
+    // "Huoella longispina n. gen. n. sp.": the genus is a mention of its own that starts with the species
+    const text = 'The bradoriid Huoella longispina n. gen. n. sp. is described';
+    const start = text.indexOf('Huoella');
+    const block: TextBlock = {
+      id: 'b2', type: 'ABSTRACT', level: 0, sectionPath: [], text,
+      mentions: [
+        { id: 2, nameId: 22, startCp: start, endCp: start + 7, verbatim: 'Huoella', actType: 'GEN_NOV' },
+        { id: 1, nameId: 21, startCp: start, endCp: start + 18, verbatim: 'Huoella longispina', actType: 'SP_NOV' },
+      ],
+    };
+    renderApp(<HighlightedText block={block} />);
+    expect(screen.getByRole('link', { name: 'Huoella longispina' })).toHaveAttribute('href', '/name/21');
+    expect(screen.getByText(/^The bradoriid/).textContent).toBe(text);
+  });
+
   it('setsTheActMarkerInRedAfterTheName', () => {
     const text = 'Here 😀 Diploneis langebertalotii Van de Vijver, sp. nov. is new.';
     const start = Array.from(text.slice(0, text.indexOf('Diploneis'))).length;

@@ -67,6 +67,7 @@ table cells, references.
 | eine Scutula-Art, Glyptostrobus‐ähnliche Hölzer, Calvatia-type | `Scutula`, `Glyptostrobus`, `Calvatia` (a name joined to an ordinary word by a hyphen: the name only, the hyphen outside) |
 | F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens | `F. intumescens (Lehm. & Linden.) Lehm. & Lindenb. var. intumescens`, one region (an autonym has no author of its own, so the species' authorship stands before "var."; a region cannot skip it, and the import leaves it out of the name) |
 | Arabis alpina L. subsp. caucasica (Willd.) Briq. | `Arabis alpina L. subsp. caucasica`, one region with the species' authorship inside; `(Willd.) Briq.` gets its `Authorship` region as usual |
+| Huoella longispina n. gen. n. sp. | `Huoella longispina` and `Huoella`, the new genus as a second region inside it (the one case of a name inside a name; its gen. nov. act links to it, section 4) |
 
 No surrounding brackets, quotes, commas, full stops or spaces in a span. The only punctuation inside a span is what belongs
 to the name: the full stop of an abbreviation or rank marker, the parentheses of a subgenus, the hybrid sign, and a
@@ -168,8 +169,15 @@ Rules:
   if another name stands closer. Gnfinder often attaches a marker to the wrong neighbour, that is exactly what we measure.
 - If the marker is separated from the name (a treatment heading with the name and a later "Holotype" paragraph), link it to the
   name of that treatment.
-- "gen. et sp. nov." and similar double markers: one Act region over the whole marker, the type of the lowest rank
-  ("sp. nov."), linked to the species name. If the genus name is also introduced with its own marker, that one is a second act.
+- A new genus introduced together with its species ("Huoella longispina n. gen. n. sp.", "Aus bus gen. et sp. nov."): tag
+  the genus word inside the species name as a `Name` of its own too (`Huoella`), and make two acts, gen. nov. linked to
+  the genus and sp. nov. (or ssp. nov., var. nov., comb. nov. for "gen. et comb. nov.") linked to the species. Only a
+  marker printed right after the species name (its authorship may stand between) counts this way; "Aus bus was proposed as
+  a new genus" does not. Each Act region covers its own marker ("n. gen.",
+  "n. sp."); a shared marker ("gen. et sp. nov.") gets both Act regions on the same text. This is how the work that first
+  described the genus is found by it. If the genus is also introduced with its own marker elsewhere ("Huoella gen. nov."
+  in a heading), that is a further act.
+- Other double markers ("comb. et stat. nov."): one Act region over the whole marker, the most specific type ("comb. nov.").
 - A type designation counts only when the text designates or states a type of a named taxon. A mention of "the holotype of
   Carabus auratus" in passing is not an act.
 - "nomen nudum", "nom. illeg.", "nom. cons." and the like are not acts in v1: tag the name, skip the marker.

@@ -21,7 +21,7 @@ export function HighlightedText({ block, as = 'p', names }: {
       start: a.startCp, end: a.endCp,
       render: (t: string) => <span key={`a${a.mentionId}-${a.startCp}`} className="gr-act-mark">{t}</span>,
     })),
-  ].sort((a, b) => a.start - b.start);
+  ].sort((a, b) => a.start - b.start || b.end - a.end); // the longer first: a new genus inside its species
   const parts: (string | JSX.Element)[] = [];
   let pos = 0;
   for (const m of marks) {

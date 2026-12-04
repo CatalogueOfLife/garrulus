@@ -502,16 +502,38 @@ class PipelineNameFinderTest {
   }
 
   @Test
+  void aNewGenusIntroducedWithItsSpeciesIsAMentionOfItsOwnWithTheGenusAct() {
+    // garrulus:4458: the work that first describes a genus must be found by the genus (GUIDELINES section 4)
+    String text = "The bradoriid Huoella longispina n. gen. n. sp. is described from 22 specimens.";
+    int at = text.indexOf("Huoella");
+    Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(at, at + 18, Style.ITALIC)));
+    FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, FinderOptions.defaults());
+    assertThat(r.mentions()).extracting(Mention::verbatim).containsExactly("Huoella longispina", "Huoella");
+    Mention species = r.mentions().get(0);
+    Mention genus = r.mentions().get(1);
+    assertThat(genus.start()).isEqualTo(at);
+    assertThat(genus.end()).isEqualTo(at + 7);
+    assertThat(genus.name()).isEqualTo("Huoella");
+    assertThat(genus.kind()).isEqualTo(NameKind.UNINOMIAL);
+    assertThat(genus.rank()).isEqualTo(Rank.GENUS);
+    assertThat(genus.hints()).containsEntry("genusOf", species.id());
+    assertThat(genus.confidence()).isEqualTo(species.confidence());
+    Map<String, ActType> actOf = r.acts().stream().collect(java.util.stream.Collectors.toMap(Act::mentionId, Act::type));
+    assertThat(actOf).containsEntry(species.id(), ActType.SP_NOV).containsEntry(genus.id(), ActType.GEN_NOV);
+    assertThat(r.diagnostics()).containsEntry("actsUnattached", "0");
+  }
+
+  @Test
   void compoundActWithDottedEt() {
-    // the exact dev string; the compound "gen. et. sp. nov." is SP_NOV and "gen" is no epithet
+    // the exact dev string; the compound "gen. et. sp. nov." is GEN_NOV for the genus word and SP_NOV for the species,
+    // and "gen" is no epithet
     String text = "Paramphibambusa bambusicola gen. et. sp. nov.";
     Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(0, 27, Style.ITALIC)));
     FinderResult r = finder(new RecordedGnfinder().nothingIn(d)).find(d, FinderOptions.defaults());
-    assertThat(r.mentions()).extracting(Mention::name).containsExactly("Paramphibambusa bambusicola");
-    assertThat(r.acts()).hasSize(1);
-    assertThat(r.acts().get(0).type()).isEqualTo(ActType.SP_NOV);
-    assertThat(r.acts().get(0).marker()).isEqualTo("gen. et. sp. nov.");
-    assertThat(r.acts().get(0).mentionId()).isEqualTo(r.mentions().get(0).id());
+    assertThat(r.mentions()).extracting(Mention::name).containsExactly("Paramphibambusa bambusicola", "Paramphibambusa");
+    assertThat(r.acts()).extracting(Act::type, Act::marker, Act::mentionId).containsExactlyInAnyOrder(
+        org.assertj.core.groups.Tuple.tuple(ActType.SP_NOV, "gen. et. sp. nov.", r.mentions().get(0).id()),
+        org.assertj.core.groups.Tuple.tuple(ActType.GEN_NOV, "gen. et. sp. nov.", r.mentions().get(1).id()));
   }
 
   @Test

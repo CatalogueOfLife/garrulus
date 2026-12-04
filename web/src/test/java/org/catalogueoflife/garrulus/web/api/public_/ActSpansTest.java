@@ -32,6 +32,18 @@ class ActSpansTest {
   }
 
   @Test
+  void aNewGenusWithItsSpeciesMarksTheCompoundForBothMentions() {
+    // the finder stores the genus word as a mention of its own with GEN_NOV, the species with SP_NOV
+    String t = "The bradoriid Huoella longispina gen. et sp. nov. is described";
+    MentionSpan species = span(1, t, "Huoella longispina", "SP_NOV");
+    MentionSpan genus = span(2, t, "Huoella", "GEN_NOV");
+    List<ActSpan> a = ActSpans.locate(t, List.of(species, genus));
+    assertThat(a).extracting(ActSpan::mentionId, ActSpan::actType)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(2L, "GEN_NOV"), org.assertj.core.groups.Tuple.tuple(1L, "SP_NOV"));
+    assertThat(a).allSatisfy(x -> assertThat(cut(t, x)).isEqualTo("gen. et sp. nov."));
+  }
+
+  @Test
   void eachMarkerGoesToTheNearestNameOfItsActType() {
     String t = "Aus bus is compared with Cus dus sp. nov. and Eus fus comb. nov.";
     List<ActSpan> a = ActSpans.locate(t, List.of(span(1, t, "Aus bus", "SP_NOV"), span(2, t, "Cus dus", "SP_NOV"),

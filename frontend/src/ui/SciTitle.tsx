@@ -9,7 +9,7 @@ export function SciTitle({ title, mentions, names }: { title: string; mentions: 
   let pos = 0;
   mentions
     .filter((m) => Number.isInteger(m.startCp) && Number.isInteger(m.endCp))
-    .sort((a, b) => a.startCp - b.startCp)
+    .sort((a, b) => a.startCp - b.startCp || b.endCp - a.endCp) // the longer first: a new genus inside its species
     .forEach((m) => {
       if (m.startCp < pos || m.endCp <= m.startCp || m.endCp > cps.length) return;
       if (m.startCp > pos) out.push(<span key={`t${pos}`}>{cps.slice(pos, m.startCp).join('')}</span>);

@@ -52,6 +52,12 @@ describe('SciTitle', () => {
     expect(container.textContent?.match(/Abies alba/g)).toHaveLength(1);
   });
 
+  it('renders the longer of two spans that start together: a new genus inside its species', () => {
+    const { container } = renderApp(<SciTitle title="Abies alba gen. et sp. nov." mentions={[span(2, 0, 5), span(1, 0, 10)]} />);
+    expect(container.querySelectorAll('i')).toHaveLength(1);
+    expect(container.querySelector('i')).toHaveTextContent(/^Abies alba$/);
+  });
+
   it('renders the first of overlapping spans once', () => {
     const { container } = renderApp(<SciTitle title="Abies alba" mentions={[span(1, 0, 10), span(2, 5, 10)]} />);
     expect(container.querySelectorAll('i')).toHaveLength(1);

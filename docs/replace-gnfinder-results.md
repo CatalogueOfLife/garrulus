@@ -432,3 +432,24 @@ new scorer):
 The curated gold has no such name. The Pensoft dev loss is mostly phytokeys.259.153345, where the silver gold tags
 "Paraphlomis albida" and a stray "albida" in "Paraphlomis albida Hand.-Mazz. var. albida"; the other changed documents are
 infraspecific names it tags as the species only ("A. exilis (Hance) Ching f. oohorae").
+
+## A new genus introduced with its species (2026-12-04)
+
+The work that first describes a genus must be found by that genus. "Huoella longispina n. gen. n. sp." printed the new
+genus only inside the species name. Production stores one act per mention, so the finder gave the binomial one of the two
+acts and lost the other, and no name carried the gen. nov. Decided with Markus: the genus word is a name of its own inside
+the species name, and carries the gen. nov. (GUIDELINES §2 and §4).
+
+- **Markers:** `ActPatterns` splits "gen. et sp. nov." (also with ssp., var. or comb.) into GEN_NOV and the species-level
+  act on the same span; "n. gen. n. sp." was two markers already. "sp. nova" is a marker now (garrulus:73828).
+- **Finder:** `ActTagger` gives a GEN_NOV marker right after a species name (only an authorship and punctuation between)
+  to that name's genus word, a new candidate; `PipelineNameFinder` makes it a mention as confident as the species, with
+  `hints.genusOf`. Prose such as "Aus bus was proposed as a new genus" makes no genus.
+- **Frontend:** of two mentions that start together, the longer is shown (the species, not its genus).
+- **Curated gold:** a `genus` fix tags "Azaptilia" inside "Azaptilia azapensis Vargas, gen. nov. et sp. nov." (912 to 913
+  names).
+
+Measured on both variants (reports `*-gn-*`; curated against `*-au2-*`, the previous finder on the fixed gold; Pensoft
+against `*-au-*`): curated test +.0008, curated dev unchanged; Pensoft dev A −.0001, test A −.0003 (significant, both
+variants), B unchanged; act scores unchanged. The Pensoft loss is the nested genera themselves: TaxPub never tags a name
+inside a name, and zookeys.1291.210036 repeats "Triramidesmus kazakhstanus gen. nov. et sp. nov." in 14 figure captions.

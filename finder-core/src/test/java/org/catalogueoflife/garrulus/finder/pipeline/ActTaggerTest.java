@@ -172,4 +172,84 @@ class ActTaggerTest {
     assertThat(r.acts()).containsOnlyKeys(fam);
     assertThat(r.actsUnattached()).isEqualTo(1);
   }
+
+  @Test
+  void aNewGenusMarkerAfterASpeciesGoesToItsGenusWordANameOfItsOwn() {
+    // garrulus:4458: the work that first describes a genus must be found by the genus (GUIDELINES section 4)
+    for (String text : new String[] {"The bradoriid Huoella longispina n. gen. n. sp. is described",
+        "The bradoriid Huoella longispina gen. et sp. nov. is described"}) {
+      Block b = block("b1", BlockType.PARAGRAPH, text);
+      ParsedCandidate sp = pc(b, "Huoella longispina", NameKind.BINOMIAL, Rank.SPECIES);
+      ActTagger.Result r = tagger.tagWithDiagnostics(List.of(sp), doc(b));
+      assertThat(r.genera()).as(text).hasSize(1);
+      ParsedCandidate genus = r.genera().keySet().iterator().next();
+      assertThat(r.genera().get(genus)).isEqualTo(sp);
+      assertThat(genus.c().start()).isEqualTo(sp.c().start());
+      assertThat(genus.c().end()).isEqualTo(sp.c().start() + "Huoella".length());
+      assertThat(genus.c().verbatim()).isEqualTo("Huoella");
+      assertThat(genus.c().name()).isEqualTo("Huoella");
+      assertThat(genus.kind()).isEqualTo(NameKind.UNINOMIAL);
+      assertThat(genus.rank()).isEqualTo(Rank.GENUS);
+      assertThat(genus.c().generators()).isEqualTo(sp.c().generators());
+      assertThat(r.acts().get(genus).type()).isEqualTo(ActType.GEN_NOV);
+      assertThat(r.acts().get(sp).type()).isEqualTo(ActType.SP_NOV);
+      assertThat(r.actsUnattached()).isZero();
+    }
+  }
+
+  @Test
+  void aNewGenusMarkerGoesToTheGenusWordOnlyRightAfterTheSpeciesAndItsAuthorship() {
+    // zookeys.1283.169111: an authorship may stand between the species and the marker
+    Block auth = block("b1", BlockType.PARAGRAPH, "Chelitrapezura dennisi (Bowman, 1985), gen. nov. et comb. nov. is");
+    ParsedCandidate dennisi = new ParsedCandidate(new MergedCandidate("b1", 0, 22, "Chelitrapezura dennisi", "Chelitrapezura dennisi",
+        Set.of(Generator.GNFINDER), Map.of(), "(Bowman, 1985)", null), "Chelitrapezura dennisi", NameKind.BINOMIAL, Rank.SPECIES, null);
+    ActTagger.Result r = tagger.tagWithDiagnostics(List.of(dennisi), doc(auth));
+    assertThat(r.genera()).hasSize(1).containsValue(dennisi);
+    assertThat(r.acts().get(dennisi).type()).isEqualTo(ActType.COMB_NOV);
+
+    // zookeys.1285.182943 (curated): a bare author the attacher did not take is an authorship too
+    Block bare = block("b3", BlockType.PARAGRAPH, "Tree of Azaptilia azapensis Vargas, gen. nov. et sp. nov. (bold)");
+    ParsedCandidate azapensis = pc(bare, "Azaptilia azapensis", NameKind.BINOMIAL, Rank.SPECIES);
+    ActTagger.Result rb = tagger.tagWithDiagnostics(List.of(azapensis), doc(bare));
+    assertThat(rb.genera()).hasSize(1).containsValue(azapensis);
+
+    // phytokeys.242.117481: prose between the name and "new genus" is no introduction of its genus
+    Block prose = block("b2", BlockType.PARAGRAPH, "Consequently, Stranvaesia bodinieri was proposed as a new genus, and");
+    ParsedCandidate bodinieri = pc(prose, "Stranvaesia bodinieri", NameKind.BINOMIAL, Rank.SPECIES);
+    ActTagger.Result rp = tagger.tagWithDiagnostics(List.of(bodinieri), doc(prose));
+    assertThat(rp.genera()).isEmpty();
+    assertThat(rp.acts()).isEmpty();
+    assertThat(rp.actsUnattached()).isEqualTo(1);
+  }
+
+  @Test
+  void aNewGenusMarkerHeadingAfterASpeciesHeadingGoesToItsGenusWord() {
+    Block h1 = block("h1", BlockType.HEADING, "Huoella longispina Smith");
+    Block h2 = block("h2", BlockType.HEADING, "gen. et sp. nov.");
+    ParsedCandidate sp = pc(h1, "Huoella longispina", NameKind.BINOMIAL, Rank.SPECIES);
+    ActTagger.Result r = tagger.tagWithDiagnostics(List.of(sp), doc(h1, h2));
+    assertThat(r.genera()).hasSize(1).containsValue(sp);
+    ParsedCandidate genus = r.genera().keySet().iterator().next();
+    assertThat(genus.c().verbatim()).isEqualTo("Huoella");
+    assertThat(r.acts().get(genus).type()).isEqualTo(ActType.GEN_NOV);
+    assertThat(r.acts().get(sp).type()).isEqualTo(ActType.SP_NOV);
+  }
+
+  @Test
+  void aNewGenusMarkerTakesALoneGenusWhenItIsNearestAndNeverAnAbbreviatedOne() {
+    Block lone = block("b1", BlockType.PARAGRAPH, "Type species Huoella longispina. Huoella gen. nov. differs");
+    ParsedCandidate sp = pc(lone, "Huoella longispina", NameKind.BINOMIAL, Rank.SPECIES);
+    ParsedCandidate genus = new ParsedCandidate(new MergedCandidate("b1", 33, 40, "Huoella", "Huoella", Set.of(Generator.GNFINDER),
+        Map.of(), null, null), "Huoella", NameKind.UNINOMIAL, Rank.GENUS, null);
+    ActTagger.Result r = tagger.tagWithDiagnostics(List.of(sp, genus), doc(lone));
+    assertThat(r.genera()).isEmpty();
+    assertThat(r.acts()).containsOnlyKeys(genus);
+
+    Block abbr = block("b2", BlockType.PARAGRAPH, "We describe H. longispina n. gen. n. sp. here");
+    ParsedCandidate h = pc(abbr, "H. longispina", NameKind.ABBREVIATED, Rank.SPECIES);
+    ActTagger.Result ra = tagger.tagWithDiagnostics(List.of(h), doc(abbr));
+    assertThat(ra.genera()).isEmpty();
+    assertThat(ra.acts()).containsOnlyKeys(h);
+    assertThat(ra.actsUnattached()).isEqualTo(1);
+  }
 }

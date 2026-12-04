@@ -514,6 +514,14 @@ public class PipelineNameFinder implements NameFinder {
     // 7.-8. acts and classification contexts, on accepted names only
     ActTagger.Result actResult = actTagger.tagWithDiagnostics(names, prepared.masked);
     ContextExtractor.Result ctxResult = contextExtractor.extract(doc, names);
+    // a new genus introduced with its species ("Huoella longispina n. gen. n. sp.") is a mention of its own, the genus
+    // word, as confident as the species
+    Map<ParsedCandidate, Judged> judgedOf = new HashMap<>();
+    for (Judged j : accepted) judgedOf.putIfAbsent(j.p(), j);
+    for (var g : actResult.genera().entrySet()) {
+      Judged species = judgedOf.get(g.getValue());
+      if (species != null) accepted.add(new Judged(g.getKey(), species.confidence(), null));
+    }
     Map<String, String> ctxIds = new HashMap<>();
     List<ClassificationContext> contexts = renumberContexts(doc, ctxResult.contexts(), ctxIds);
 
@@ -524,7 +532,8 @@ public class PipelineNameFinder implements NameFinder {
     ordered.addAll(accepted);
     ordered.addAll(prepared.otus);
     ordered.sort(Comparator.comparingInt((Object e) -> blockIndex.getOrDefault(blockOf(e), Integer.MAX_VALUE))
-        .thenComparingInt(PipelineNameFinder::startOf).thenComparingInt(e -> e instanceof Candidate ? 1 : 0));
+        .thenComparingInt(PipelineNameFinder::startOf).thenComparingInt(e -> -endOf(e))
+        .thenComparingInt(e -> e instanceof Candidate ? 1 : 0));
     Map<AbbreviationExpander.Span, String> idBySpan = new HashMap<>();
     for (int i = 0; i < ordered.size(); i++) {
       if (ordered.get(i) instanceof Judged j) {
@@ -548,11 +557,16 @@ public class PipelineNameFinder implements NameFinder {
         acts.add(new Act(actId, m.type(), m.marker(), id, j.confidence()));
       }
       String local = ctxResult.contextOf().get(j.p());
-      mentions.add(mention(id, j, actId, local == null ? null : ctxIds.get(local), idBySpan, prepared));
+      ParsedCandidate species = actResult.genera().get(j.p());
+      String genusOf = species == null ? null
+          : idBySpan.get(new AbbreviationExpander.Span(species.c().blockId(), species.c().start(), species.c().end()));
+      mentions.add(mention(id, j, actId, local == null ? null : ctxIds.get(local), genusOf, idBySpan, prepared));
     }
     List<Mention> rejectedMentions = new ArrayList<>();
     if (o.includeRejected()) {
-      for (Judged j : rejected) rejectedMentions.add(mention("r" + (rejectedMentions.size() + 1), j, null, null, idBySpan, prepared));
+      for (Judged j : rejected) {
+        rejectedMentions.add(mention("r" + (rejectedMentions.size() + 1), j, null, null, null, idBySpan, prepared));
+      }
     }
     diagnostics(diag, prepared.merged, prepared.merged - prepared.parsed.size(), certain, accepted.size(), rejected.size(),
         actResult.actsUnattached(), prepared.gnfinderMs, prepared.misaligned, prepared.gnTrimmed, prepared.otus.size());
@@ -581,6 +595,10 @@ public class PipelineNameFinder implements NameFinder {
     return e instanceof Candidate c ? c.start() : ((Judged) e).p().c().start();
   }
 
+  private static int endOf(Object e) {
+    return e instanceof Candidate c ? c.end() : ((Judged) e).p().c().end();
+  }
+
   /** An OTU identifier: certain, never parsed or judged, so no rank, authorship or qualifier. */
   private static Mention otuMention(String id, Candidate c, String verbatim) {
     return new Mention(id, c.blockId(), c.start(), c.end(), verbatim, c.name(), NameKind.OTU, null, null, null, 1.0,
@@ -588,8 +606,9 @@ public class PipelineNameFinder implements NameFinder {
         Map.of(OtuIdentifierGenerator.SCHEME, String.valueOf(c.features().get(OtuIdentifierGenerator.SCHEME))));
   }
 
+  /** @param genusOf the id of the species mention whose genus word this mention is (a new genus with its species), or null */
   private static Mention mention(String id, Judged j, @Nullable String actId, @Nullable String contextId,
-                                 Map<AbbreviationExpander.Span, String> idBySpan, Prepared prepared) {
+                                 @Nullable String genusOf, Map<AbbreviationExpander.Span, String> idBySpan, Prepared prepared) {
     ParsedCandidate p = j.p();
     MergedCandidate c = p.c();
     Double odds = c.features().get("oddsLog10") instanceof Number n ? n.doubleValue() : null;
@@ -601,6 +620,7 @@ public class PipelineNameFinder implements NameFinder {
     if (c.features().get(AllCapsNames.CASE_FROM_SPAN) instanceof AbbreviationExpander.Span s && idBySpan.containsKey(s)) {
       hints.put("caseFrom", idBySpan.get(s));
     }
+    if (genusOf != null) hints.put("genusOf", genusOf);
     NameKind kind = ParserStage.isAbbreviated(c.verbatim()) ? NameKind.ABBREVIATED : p.kind();
     String verbatim = prepared.verbatim(c.blockId(), c.start(), c.end(), c.verbatim());
     return new Mention(id, c.blockId(), c.start(), c.end(), verbatim, c.name(), kind, p.rank(), c.authorship(),

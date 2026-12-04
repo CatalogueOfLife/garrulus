@@ -30,6 +30,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code respan}: the gold name at the occurrence gets the span of {@code value}, which must lie on it; its
  *   authorship stays, acts and main subjects follow the new text.</li>
  *   <li>{@code authorship}: sets the authorship of the gold name at the occurrence ({@code value}, empty clears it).</li>
+ *   <li>{@code genus}: the genus word of the gold name at the occurrence becomes a gold name of its own, inside it (a new
+ *   genus introduced together with its species, "Aus bus gen. et sp. nov.", GUIDELINES section 4).</li>
  * </ul>
  * A fix already in effect (the span exists, the name is gone) is skipped, so the list can be applied twice.
  */
@@ -143,7 +145,16 @@ public final class GoldFixes {
         if (n == null) throw fail(fix, "no gold name at that occurrence");
         names.set(names.indexOf(n), n.withAuthorship(fix.value().isEmpty() ? null : fix.value()));
       }
-      default -> throw fail(fix, "unknown operation " + fix.op() + " (add, remove, respan, authorship)");
+      case "genus" -> {
+        if (fix.occ() == null) throw fail(fix, "genus needs an occurrence");
+        GoldName n = find(names, fix.blockId(), targets.getFirst());
+        if (n == null) throw fail(fix, "no gold name at that occurrence");
+        String genus = n.text().split("\\s+", 2)[0];
+        int[] g = {n.start(), n.start() + genus.codePointCount(0, genus.length())};
+        if (genus.equals(n.text())) throw fail(fix, "\"" + n.text() + "\" has no genus word of its own");
+        if (find(names, fix.blockId(), g) == null) names.add(new GoldName(fix.blockId(), g[0], g[1], genus, null, null));
+      }
+      default -> throw fail(fix, "unknown operation " + fix.op() + " (add, remove, respan, authorship, genus)");
     }
     names.sort(Comparator.comparingInt((GoldName n) -> blockIndex(d, n.blockId())).thenComparingInt(GoldName::start)
         .thenComparingInt(GoldName::end));
