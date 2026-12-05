@@ -6,12 +6,15 @@ import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, 
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { FollowActions } from '../components/FollowActions';
 import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
+import { FrontChips, FrontGrid, isFrontPageFilter } from '../components/FrontPage';
 import { WorkList } from '../components/WorkList';
 import { HeadRow } from '../ui/HeadRow';
 import { PageHeader } from '../ui/PageHeader';
 import { SideColumn } from '../ui/SideColumn';
 import frame from '../ui/frame.module.css';
 import classes from '../ui/list.module.css';
+import { useDesign } from '../design';
+import front from '../ui/frontPage.module.css';
 import { usePageTitle } from '../usePageTitle';
 
 const FACETS: FacetName[] = ['code', 'taxgroup', 'journalType', 'hasActs', 'language', 'mentionedIn'];
@@ -35,6 +38,17 @@ export function SearchPage() {
   });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
   const sources = useQuery({ queryKey: ['sources-total'], queryFn: () => listSources({ limit: 1 }), staleTime: 3600_000 });
+  // design Review: the newspaper front page while the search has no query and no filter but a chip's
+  const [design] = useDesign();
+  const review = design === 'review';
+  const frontPage = review && isFrontPageFilter(filter);
+  // the masthead's number of works: all listed works, whatever the filter
+  const allWorks = useQuery({
+    queryKey: ['works-total'],
+    queryFn: () => searchWorks({ limit: '1' }),
+    staleTime: 600_000,
+    enabled: review,
+  });
 
   const update = (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => {
     const next = filterToParams({ ...filter, ...patch });
@@ -69,10 +83,75 @@ export function SearchPage() {
     />
   );
 
+  const pager = data && data.total > PAGE_SIZE ? (
+    <Pagination
+      total={Math.ceil(Math.min(data.total, 10020) / PAGE_SIZE)}
+      value={page}
+      onChange={(p) => update({ offset: p > 1 ? String((p - 1) * PAGE_SIZE) : undefined })}
+    />
+  ) : null;
+
+  const followActions = onlyGroup
+    ? <FollowActions type="TAXGROUP" target={onlyGroup} label={onlyGroup}
+        feed={withMentionedIn(`/feeds/taxgroup/${encodeURIComponent(onlyGroup)}.atom`, filter.mentionedIn)} mentionedIn={filter.mentionedIn} />
+    : undefined;
+
+  const headRow = (
+    // the first row: the result count, and the Follow of a lone taxonomic group where every page has its actions
+    <HeadRow compact actions={followActions}>
+      <p className={classes.count14}>
+        {data && data.results.length ? `${data.total.toLocaleString('en')} works` : '\u00a0'}
+      </p>
+      {groupOnly && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
+    </HeadRow>
+  );
+
+  const results = works.isError ? (
+    <Alert color="red" title="Search failed">
+      {works.error instanceof ApiError ? works.error.message : 'The search is unavailable. Try again later.'}
+    </Alert>
+  ) : !data ? (
+    <Skeleton height={120} />
+  ) : data.results.length === 0 ? (
+    <p>No works match these filters. Remove a filter or widen the year range to see more.</p>
+  ) : null;
+
+  if (frontPage) {
+    return (
+      <>
+        <PageHeader variant="big" journals={total} works={allWorks.data?.total} />
+        <main className={frame.main}>
+          <div className={front.toolbar}>
+            <FrontChips filter={filter} onChange={update} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen((o) => !o)} />
+            <div className={front.search}>{search}</div>
+          </div>
+          {filtersOpen ? (
+            <div id="search-filters" className={front.filters}>
+              <FilterSidebar filter={filter} taxonLabel={taxonLabel} facets={data?.facets ?? {}} taxGroups={groups.data ?? []} onChange={update} />
+            </div>
+          ) : null}
+          {/* the bar holds the total; the count row speaks once a chip filters */}
+          {filter.taxgroup || filter.hasActs ? headRow : null}
+          <div id="results" tabIndex={-1} role="region" aria-label="Results" className={classes.results}>
+            <h2 className={classes.srOnly}>Results</h2>
+            {results ?? <FrontGrid works={data!.results} pager={pager} />}
+          </div>
+        </main>
+      </>
+    );
+  }
+
   return (
     <>
-      <PageHeader variant="big" searchSlot={search} intro={lede} />
+      {review
+        ? <PageHeader variant="big" journals={total} works={allWorks.data?.total} />
+        : <PageHeader variant="big" searchSlot={search} intro={lede} />}
       <main className={frame.main}>
+        {review ? (
+          <div className={front.toolbar}>
+            <div className={`${front.search} ${front.searchSide}`}>{search}</div>
+          </div>
+        ) : null}
         {/* the filters come first in the DOM (above the list on narrow screens): keyboard users can jump past them */}
         <a href="#results" className={classes.skip} onClick={(e) => {
           e.preventDefault();
@@ -80,16 +159,7 @@ export function SearchPage() {
         }}>
           Skip to results
         </a>
-        {/* the first row: the result count, and the Follow of a lone taxonomic group where every page has its actions */}
-        <HeadRow compact actions={onlyGroup
-          ? <FollowActions type="TAXGROUP" target={onlyGroup} label={onlyGroup}
-              feed={withMentionedIn(`/feeds/taxgroup/${encodeURIComponent(onlyGroup)}.atom`, filter.mentionedIn)} mentionedIn={filter.mentionedIn} />
-          : undefined}>
-          <p className={classes.count14}>
-            {data && data.results.length ? `${data.total.toLocaleString('en')} works` : '\u00a0'}
-          </p>
-          {groupOnly && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
-        </HeadRow>
+        {headRow}
         <div className={classes.page}>
           <div className={classes.sideWrap}>
             <SideColumn>
@@ -112,26 +182,10 @@ export function SearchPage() {
           <div id="results" tabIndex={-1} role="region" aria-label="Results" className={`${classes.mainCol} ${classes.results}`}>
             {/* the outline's level 2 between the wordmark (h1) and the work titles (h3) */}
             <h2 className={classes.srOnly}>Results</h2>
-            {works.isError ? (
-              <Alert color="red" title="Search failed">
-                {works.error instanceof ApiError ? works.error.message : 'The search is unavailable. Try again later.'}
-              </Alert>
-            ) : !data ? (
-              <Skeleton height={120} />
-            ) : data.results.length === 0 ? (
-              <p>No works match these filters. Remove a filter or widen the year range to see more.</p>
-            ) : (
+            {results ?? (
               <>
-                <WorkList works={data.results} />
-                {data.total > PAGE_SIZE ? (
-                  <div className={classes.pager}>
-                    <Pagination
-                      total={Math.ceil(Math.min(data.total, 10020) / PAGE_SIZE)}
-                      value={page}
-                      onChange={(p) => update({ offset: p > 1 ? String((p - 1) * PAGE_SIZE) : undefined })}
-                    />
-                  </div>
-                ) : null}
+                <WorkList works={data!.results} />
+                {pager ? <div className={classes.pager}>{pager}</div> : null}
               </>
             )}
           </div>

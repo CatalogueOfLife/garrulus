@@ -27,6 +27,8 @@
   align-items: center;
   gap: var(--gr-space-5);
   margin-left: auto;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .brandLink {
@@ -60,6 +62,8 @@
   min-width: 0;
   font-size: var(--gr-type-small-size);
   line-height: var(--gr-type-small-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .brandBig {
@@ -121,6 +125,8 @@
   padding-top: var(--gr-space-4);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .main {
@@ -134,6 +140,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .meta a {
@@ -157,4 +165,27 @@
     padding-right: 16px;
   }
 
+}
+
+/* the footer's choice of design (Footer.tsx): link-like buttons, the current one underlined in red */
+.designSwitch button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gr-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.designSwitch button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.designSwitch button[aria-pressed='true'] {
+  text-decoration: underline;
+  text-decoration-color: var(--gr-red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }

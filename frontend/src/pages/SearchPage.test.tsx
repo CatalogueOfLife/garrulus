@@ -5,6 +5,8 @@ import { SearchPage } from './SearchPage';
 import { activeFilterCount } from '../components/FilterSidebar';
 import { server, work, emptyPage, taxGroupHandler, xrHandler, sourcesHandler, meBody } from '../test/server';
 import { renderApp } from '../test/render';
+import { setDesign } from '../design';
+import { isFrontPageFilter } from '../components/FrontPage';
 
 describe('SearchPage', () => {
   it('filtersRoundTripThroughUrl', async () => {
@@ -266,5 +268,92 @@ describe('SearchPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({ mentionedIn: ['TITLE'] });
+  });
+});
+
+describe('SearchPage in design Review', () => {
+  const works = Array.from({ length: 20 }, (_, i) => ({
+    ...work(i + 1, `Work ${i + 1}`),
+    hasActs: i === 0,
+    mainNames: i === 0 ? [{ id: 11, name: 'Hemiphyllodactylus baviensis', rank: 'species', placementMethod: 'MATCH' as const, actTypes: ['SP_NOV'] }] : [],
+  }));
+  const seen: URLSearchParams[] = [];
+  beforeEach(() => {
+    seen.length = 0;
+    setDesign('review');
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(210), http.get('/api/works', ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      seen.push(q);
+      // the chips' counts and the masthead's total ask for one work
+      if (q.get('limit') === '1') {
+        return HttpResponse.json({ ...emptyPage, total: 47049, results: [works[0]],
+          facets: { taxgroup: [{ value: 'Animals', count: 11102 }, { value: 'Insects', count: 4999 }, { value: 'Plants', count: 13589 }] } });
+      }
+      return HttpResponse.json({ ...emptyPage, total: 3000, results: works });
+    }));
+  });
+
+  it('theUnfilteredSearchIsTheNewspaperFrontPage', async () => {
+    renderApp(<SearchPage />, '/');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
+    // the masthead: tagline with the journals, the total of works
+    expect(screen.getByText(/read every day from 210 journals/)).toBeInTheDocument();
+    expect(await screen.findByText('47,049 works')).toBeInTheDocument();
+    // the lead row of three and the other seventeen in columns, no sidebar
+    const results = screen.getByRole('region', { name: 'Results' });
+    const lists = within(results).getAllByRole('list').filter((l) => l.parentElement === results);
+    expect(lists).toHaveLength(2);
+    expect(within(lists[0]).getAllByRole('article')).toHaveLength(3);
+    expect(within(lists[1]).getAllByRole('article')).toHaveLength(17);
+    expect(document.querySelector('aside')).toBeNull();
+    // the journal line and the act marker of the lead story
+    const lead = within(lists[0]).getAllByRole('article')[0];
+    expect(within(lead).getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/source/7');
+    expect(within(lead).getByText('sp. nov.')).toBeInTheDocument();
+  });
+
+  it('chipsCarryTheirCountsAndFilterByGroup', async () => {
+    renderApp(<SearchPage />, '/');
+    const animals = await screen.findByRole('button', { name: 'Animals 11,102' });
+    expect(screen.getByRole('button', { name: 'Plants 13,589' })).toHaveAttribute('aria-pressed', 'false');
+    // a group without works has no chip
+    expect(screen.queryByRole('button', { name: /^Fungi/ })).toBeNull();
+    await userEvent.click(animals);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?taxgroup=Animals'));
+    expect(await screen.findByRole('button', { name: 'Animals 11,102' })).toHaveAttribute('aria-pressed', 'true');
+    // still the front page, and the chips' counts were asked without the chosen group
+    expect(screen.getByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
+    expect(seen.filter((q) => q.get('limit') === '1').every((q) => !q.has('taxgroup'))).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'New names only' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('hasActs=true'));
+  });
+
+  it('allFiltersOpensTheSidebarAndAnotherFilterShowsTheList', async () => {
+    renderApp(<SearchPage />, '/');
+    await userEvent.click(await screen.findByRole('button', { name: 'All filters' }));
+    expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: /Zoological/ }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL'));
+    // the list with its sidebar, set in Review's type
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All filters' })).toBeNull();
+  });
+
+  it('aQueryShowsTheListWithTheSearchFieldInItsOwnRow', async () => {
+    renderApp(<SearchPage />, '/?q=gecko');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
+    expect(screen.getByLabelText('Search text')).toHaveValue('gecko');
+  });
+});
+
+describe('isFrontPageFilter', () => {
+  it('allowsOnlyTheChipsAndPaging', () => {
+    expect(isFrontPageFilter({})).toBe(true);
+    expect(isFrontPageFilter({ taxgroup: 'Animals', hasActs: 'true', offset: '20' })).toBe(true);
+    expect(isFrontPageFilter({ q: 'gecko' })).toBe(false);
+    expect(isFrontPageFilter({ code: 'ZOOLOGICAL' })).toBe(false);
+    expect(isFrontPageFilter({ mentionedIn: ['TITLE'] })).toBe(false);
+    expect(isFrontPageFilter({ language: [] })).toBe(true);
   });
 });

@@ -29,8 +29,10 @@
   margin: 0;
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: var(--gr-head-weight);
+  letter-spacing: var(--gr-type-head-tracking);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .lede,
@@ -48,7 +50,9 @@
   margin: var(--gr-space-6) 0 var(--gr-space-2);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .prose p,
@@ -95,7 +99,9 @@
 .rowTitle {
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .rowMeta {
@@ -103,6 +109,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .rowCount {
@@ -110,6 +118,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-ui-size);
   text-align: right;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .count {
@@ -117,6 +127,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .names {
@@ -160,7 +172,9 @@
   border-bottom: 1px solid var(--gr-ink);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .accountCol {
@@ -171,6 +185,8 @@
   margin: 0;
   color: var(--gr-red);
   font-size: var(--gr-type-meta-size);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .suggestions {
@@ -182,6 +198,8 @@
   background: var(--gr-paper);
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .suggestion {

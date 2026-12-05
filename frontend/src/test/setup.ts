@@ -52,6 +52,8 @@ Object.assign(globalThis, { localStorage: memoryStorage });
 
 afterEach(() => cleanup());
 afterEach(() => store.clear());
+// the design lives in localStorage and on <html> (design.ts): each test starts in Archive
+afterEach(() => document.documentElement.removeAttribute('data-gr-design'));
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());

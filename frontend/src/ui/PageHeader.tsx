@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AccountMenu } from '../components/AccountMenu';
+import { useDesign } from '../design';
 import { SiteMenu } from '../components/SiteMenu';
 import { Mark } from './Mark';
+import { Masthead } from './Masthead';
 import { Rule } from './Rule';
 import styles from './frame.module.css';
 
@@ -11,14 +13,20 @@ const TAGLINE = 'Names in the literature of biodiversity science';
 /**
  * Compact on every page but search: wordmark left, menu and account right, a rule under it. Big on the search page:
  * the same menu and account at the same place, beside the tagline and with no rule under them, then the display
- * wordmark, a rule, and a row of the intro text and the search field.
+ * wordmark, a rule, and a row of the intro text and the search field. In design Review both are the masthead
+ * (Masthead.tsx), and the search page puts the search field in its own row.
  */
-export function PageHeader({ variant, searchSlot, intro }: {
+export function PageHeader({ variant, searchSlot, intro, journals, works }: {
   variant: 'big' | 'compact';
   searchSlot?: ReactNode;
   /** The big header's intro text, left of the search field. */
   intro?: ReactNode;
+  /** Design Review's front page: the journals in the tagline, the works in the bar (the search field is the page's). */
+  journals?: number;
+  works?: number;
 }) {
+  const [design] = useDesign();
+  if (design === 'review') return <Masthead variant={variant} journals={journals} works={works} />;
   if (variant === 'compact') {
     return (
       <header className={styles.header}>

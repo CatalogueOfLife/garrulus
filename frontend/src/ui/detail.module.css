@@ -8,6 +8,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 /* underlined like the identifier links (work.module.css .identifiers) */
@@ -24,6 +26,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .matchRow a {
@@ -46,6 +50,8 @@
   list-style: none;
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .stat {
@@ -74,7 +80,7 @@
 }
 
 .primary {
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
 }
 
 /* a label over a plain list inside a section, like a stat row's label */
@@ -83,6 +89,8 @@
   padding: 3px 0;
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .group {
@@ -94,6 +102,8 @@
 .more {
   margin: var(--gr-space-3) 0 0;
   font-size: var(--gr-type-ui-size);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .more a {

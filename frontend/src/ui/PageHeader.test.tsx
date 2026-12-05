@@ -3,6 +3,8 @@ import { PageHeader } from './PageHeader';
 import { Footer } from './Footer';
 import { signedOut, server } from '../test/server';
 import { renderApp } from '../test/render';
+import { setDesign } from '../design';
+import { mastheadDate } from './Masthead';
 
 describe('PageHeader', () => {
   beforeEach(() => server.use(signedOut));
@@ -25,11 +27,54 @@ describe('PageHeader', () => {
   });
 });
 
+describe('PageHeader in design Review', () => {
+  beforeEach(() => {
+    server.use(signedOut);
+    setDesign('review');
+  });
+  it('bigIsTheMastheadWithMarkTaglineDateAndWorks', async () => {
+    renderApp(<PageHeader variant="big" searchSlot={<input aria-label="slot" />} intro="Archive's intro" journals={210} works={47049} />, '/');
+    const heading = screen.getByRole('heading', { level: 1, name: 'Garrulus' });
+    expect(heading.querySelector('svg')).not.toBeNull();
+    expect(screen.getByText('Names in the literature of biodiversity science, read every day from 210 journals')).toBeInTheDocument();
+    expect(screen.getByText(mastheadDate())).toBeInTheDocument();
+    expect(screen.getByText('47,049 works')).toBeInTheDocument();
+    // the search field is the page's own in Review
+    expect(screen.queryByLabelText('slot')).toBeNull();
+    expect(screen.queryByText("Archive's intro")).toBeNull();
+    // the account is a plain link in the bar, beside the site links
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
+  });
+  it('compactHasTheMarkAndWordmarkButNoTaglineOrDate', () => {
+    renderApp(<PageHeader variant="compact" />, '/about');
+    expect(screen.getByRole('link', { name: /Garrulus/ })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(screen.queryByText(/Names in the literature/)).toBeNull();
+    expect(screen.queryByText(mastheadDate())).toBeNull();
+  });
+  it('marksTheCurrentPlaceInRed', () => {
+    renderApp(<PageHeader variant="compact" />, '/journals');
+    const link = screen.getByRole('link', { name: 'Journals' });
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(link.style.color).toBe('var(--gr-red)');
+  });
+});
+
+describe('mastheadDate', () => {
+  it('readsLikeANewspaper', () => {
+    expect(mastheadDate(new Date(2026, 11, 5, 12))).toBe('Saturday 5 December 2026');
+  });
+});
+
 describe('Footer', () => {
   it('linksToColAboutAndApi', () => {
     renderApp(<Footer />);
     expect(screen.getByRole('link', { name: /Catalogue of Life/ })).toHaveAttribute('href', 'https://www.catalogueoflife.org');
     expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
     expect(screen.getByRole('link', { name: 'API' })).toHaveAttribute('href', '/api/openapi.yaml');
+  });
+  it('offersTheDesignSwitch', () => {
+    renderApp(<Footer />);
+    expect(screen.getByRole('group', { name: 'Design' })).toBeInTheDocument();
   });
 });

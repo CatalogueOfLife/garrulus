@@ -1,9 +1,11 @@
-import { Button, Menu } from '@mantine/core';
+import { Button, Menu, UnstyledButton } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { signOut } from '../api';
 import { takeNext, useMe } from '../auth/useMe';
+import { useDesign } from '../design';
+import masthead from '../ui/masthead.module.css';
 
 export function AccountMenu() {
   const me = useMe();
@@ -19,6 +21,9 @@ export function AccountMenu() {
     },
   });
   const u = me.data;
+  // in Review's masthead bar the account is a plain link beside the site links, not a pill
+  const [design] = useDesign();
+  const review = design === 'review';
   const wasSignedIn = useRef(false);
   useEffect(() => {
     const signedIn = !!u;
@@ -32,12 +37,16 @@ export function AccountMenu() {
   if (!u) {
     const next = here.pathname + here.search;
     const to = next === '/' || next.startsWith('/signin') ? '/signin' : `/signin?next=${encodeURIComponent(next)}`;
-    return <Button component={Link} to={to} size="xs" ml="auto">Sign in</Button>;
+    return review
+      ? <Link to={to} className={masthead.barLink}>Sign in</Link>
+      : <Button component={Link} to={to} size="xs" ml="auto">Sign in</Button>;
   }
   return (
     <Menu position="bottom-end">
       <Menu.Target>
-        <Button size="xs" ml="auto">{u.displayName || u.email || 'Account'}</Button>
+        {review
+          ? <UnstyledButton className={masthead.barLink}>{u.displayName || u.email || 'Account'}</UnstyledButton>
+          : <Button size="xs" ml="auto">{u.displayName || u.email || 'Account'}</Button>}
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item component={Link} to="/hits">My hits</Menu.Item>

@@ -9,8 +9,10 @@
   margin: var(--gr-space-4) 0 var(--gr-space-2);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: var(--gr-head-weight);
+  letter-spacing: var(--gr-type-head-tracking);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .text {

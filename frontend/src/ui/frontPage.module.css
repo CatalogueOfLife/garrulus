@@ -1,0 +1,267 @@
+/* Design Review's front page (docs/brand/README.md, "Design C"): the chips and the search field in one row, then the
+   works as newspaper columns: a lead row of three, the rest in three equal columns, ink rules between them. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gr-space-3) var(--gr-space-5);
+  margin: 18px 0 var(--gr-space-4);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 4px 10px;
+  border: 1px solid var(--gr-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--gr-ink);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: var(--gr-ui-weight);
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+  cursor: pointer;
+}
+
+.chip:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* the chosen chip, filled with ink as in the mockup */
+.chip[aria-pressed='true'] {
+  background: var(--gr-ink);
+  color: var(--gr-paper);
+}
+
+.search {
+  flex: 1 1 240px;
+  max-width: 300px;
+  margin-left: auto;
+}
+
+/* the list layout: the search field over the side column, in its track */
+.searchSide {
+  flex-basis: var(--gr-side);
+  max-width: var(--gr-side);
+}
+
+.filters {
+  max-width: var(--gr-side);
+  margin-bottom: var(--gr-space-5);
+}
+
+/* the lead row: the first story wider, ink rules between the columns */
+.lead {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: var(--gr-space-5) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--gr-ink);
+}
+
+.lead > li,
+.grid > li {
+  min-width: 0;
+  padding: 0 22px;
+  border-left: 1px solid var(--gr-ink);
+}
+
+.lead > li:first-child,
+.grid > li:nth-child(3n + 1) {
+  padding-left: 0;
+  border-left: none;
+}
+
+.lead > li:last-child,
+.grid > li:nth-child(3n) {
+  padding-right: 0;
+}
+
+.grid > li {
+  padding-top: var(--gr-space-4);
+  padding-bottom: var(--gr-space-5);
+}
+
+/* rows after the first: a soft rule across, so each row reads as one band */
+.grid > li:nth-child(n + 4) {
+  border-top: 1px solid var(--gr-rule-soft);
+}
+
+.item {
+  min-width: 0;
+}
+
+.journal {
+  margin: 0 0 8px;
+  color: var(--gr-red);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: 600;
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+}
+
+.journal a {
+  color: inherit;
+}
+
+.headline {
+  margin: 0 0 12px;
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
+  font-weight: var(--gr-head-weight);
+  font-size: var(--gr-type-item-size);
+  line-height: var(--gr-type-item-line);
+  overflow-wrap: anywhere;
+}
+
+.item[data-size='lead'] .headline {
+  font-size: var(--gr-type-lead-size);
+  line-height: var(--gr-type-lead-line);
+}
+
+.item[data-size='second'] .headline {
+  font-size: var(--gr-type-second-size);
+  line-height: var(--gr-type-second-line);
+}
+
+.headline a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.titleEn {
+  margin: 0 0 8px;
+  color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+}
+
+.by {
+  margin: 0 0 12px;
+  font-style: italic;
+  font-size: var(--gr-type-body-size);
+  line-height: 1.4;
+}
+
+.names {
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--gr-rule-soft);
+  font-size: var(--gr-type-body-size);
+  line-height: 1.5;
+}
+
+.more {
+  color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-meta-size);
+}
+
+.more a {
+  color: inherit;
+}
+
+.level {
+  margin: 12px 0 0;
+  color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-small-size);
+  line-height: var(--gr-type-small-line);
+}
+
+.pager {
+  margin-top: var(--gr-space-5);
+}
+
+@media (max-width: 1023px) {
+  .lead,
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* two columns: the lead story spans both, its neighbours share the next row */
+  .lead > li:first-child {
+    grid-column: 1 / -1;
+    padding-right: 0;
+    padding-bottom: var(--gr-space-5);
+  }
+
+  .lead > li:nth-child(2) {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .grid > li,
+  .grid > li:nth-child(3n + 1),
+  .grid > li:nth-child(3n) {
+    padding: var(--gr-space-4) 22px var(--gr-space-5);
+    border-left: 1px solid var(--gr-ink);
+  }
+
+  .grid > li:nth-child(2n + 1) {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .grid > li:nth-child(2n) {
+    padding-right: 0;
+  }
+
+  .grid > li:nth-child(n + 3) {
+    border-top: 1px solid var(--gr-rule-soft);
+  }
+
+  .search {
+    max-width: none;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .lead,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lead > li,
+  .lead > li:nth-child(2),
+  .grid > li,
+  .grid > li:nth-child(3n + 1),
+  .grid > li:nth-child(3n),
+  .grid > li:nth-child(2n),
+  .grid > li:nth-child(2n + 1) {
+    padding: var(--gr-space-4) 0 var(--gr-space-5);
+    border-left: none;
+  }
+
+  .lead > li + li,
+  .grid > li + li {
+    border-top: 1px solid var(--gr-rule-soft);
+  }
+}
