@@ -214,6 +214,19 @@ class LabelStudioInferenceTest {
         new RankedName(Rank.FAMILY, "Nitrospinaceae"), new RankedName(Rank.FAMILY, "Opheliidae"), new RankedName(Rank.UNRANKED, "Zzzzzzz"));
   }
 
+  @Test
+  void contextNamesSplitAtDashesAndAllCapsNamesAreRanked() {
+    var dict = dictionary(Map.of("Bryophyta", Rank.PHYLUM));
+    assertThat(LabelStudioImporter.inferRanks("Bryophyta – Seligeriaceae", dict)).containsExactly(
+        new RankedName(Rank.PHYLUM, "Bryophyta"), new RankedName(Rank.FAMILY, "Seligeriaceae"));
+    assertThat(LabelStudioImporter.inferRanks("BRYOPHYTA—PLEURONECTIDAE - Opheliidae", dict)).containsExactly(
+        new RankedName(Rank.PHYLUM, "BRYOPHYTA"), new RankedName(Rank.FAMILY, "PLEURONECTIDAE"),
+        new RankedName(Rank.FAMILY, "Opheliidae"));
+    // a hyphen inside a word is part of the name
+    assertThat(LabelStudioImporter.inferRanks("Bacillariaceae: Pseudo-nitzschia", null)).extracting(RankedName::name)
+        .containsExactly("Bacillariaceae", "Pseudo-nitzschia");
+  }
+
   private static ColDictionary dictionary(Map<String, Rank> uninomials, String... genera) {
     LongOpenHashSet g = new LongOpenHashSet();
     for (String x : genera) g.add(ColDictionary.hash(x));

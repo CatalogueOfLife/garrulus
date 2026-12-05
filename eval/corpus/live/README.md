@@ -38,9 +38,15 @@ Steps:
    `ls-import --export eval/work/ls-export-live.json --manifest eval/corpus/live/manifest.tsv --out eval/corpus/live/gold.jsonl.gz`
    (with `FINDER_DICTIONARY` set for context ranks) and commit the gold.
 
+**Status (2026-12-05):** the gold is imported, 1213 names, 63 acts, 162 context ranks, 197 authorships and 393
+main-subject names. Names and acts are checked by hand. Authorships, contexts and main subjects are not: they are the
+draft's, and in 88 documents the main subjects are still production's pre-fill. Read the authorship and contexts rows of
+a report as indicative only, and do not tune salience on these main subjects.
+
 Two conventions the reviewers could not settle were decided on 2026-12-02 and are applied in the drafts (GUIDELINES §2):
 "Candidatus" or "Ca." stays out of the span (‘Candidatus Liberibacter asiaticus’ is tagged `Liberibacter asiaticus`; it is
 the name's status, not part of it), and a pathotype label that is a genus ("M. oryzae Triticum") is neither part of the
 span nor tagged on its own. Decided on 2026-12-03: an autonym printed with the species' authorship before "var." is one
 `Name` region with that authorship inside and no `Authorship` region ("F. intumescens (Lehm. & Linden.) Lehm. & Lindenb.
-var. intumescens", garrulus:111534); `ls-import` stores the name without it.
+var. intumescens", garrulus:111534); `ls-import` stores the name without it. Decided on 2026-12-05: ICTV virus names are
+tagged like any other taxon name ("Baculovirus", garrulus:68043), virus abbreviations such as "SARS-CoV-2" are not.

@@ -499,7 +499,13 @@ public final class LabelStudioImporter {
         .map(n -> "conflict: " + n.name() + " is also a genus").collect(java.util.stream.Collectors.joining("; "));
   }
 
-  /** "rank: Name" pairs when every part is one, else the names split on ":" or "," with a dictionary or suffix rank each. */
+  /** Separators between the names of a context: ":", ",", an en or em dash, or a hyphen with spaces around it. */
+  private static final Pattern NAME_SEPARATOR = Pattern.compile("[:,–—]|\\s-\\s");
+
+  /**
+   * "rank: Name" pairs when every part is one, else the names split at {@link #NAME_SEPARATOR} with a dictionary or suffix
+   * rank each; an all-caps name ("PLEURONECTIDAE") is ranked as its capitalised form and kept as printed.
+   */
   static List<RankedName> inferRanks(String text, ColDictionary dict) {
     List<RankedName> pairs = new ArrayList<>();
     boolean all = true;
@@ -515,15 +521,17 @@ public final class LabelStudioImporter {
     }
     if (all && !pairs.isEmpty()) return pairs;
     List<RankedName> out = new ArrayList<>();
-    for (String name : text.split("[:,]")) {
+    for (String name : NAME_SEPARATOR.split(text)) {
       String n = name.strip();
       if (n.isEmpty()) continue;
+      String look = n.length() > 1 && n.equals(n.toUpperCase(Locale.ROOT)) && !n.equals(n.toLowerCase(Locale.ROOT))
+          ? n.charAt(0) + n.substring(1).toLowerCase(Locale.ROOT) : n;
       Rank rk = null;
       if (dict != null) {
-        rk = dict.uninomialRank(n).orElse(null);
-        if (rk == null && dict.isGenus(n)) rk = Rank.GENUS;
+        rk = dict.uninomialRank(look).orElse(null);
+        if (rk == null && dict.isGenus(look)) rk = Rank.GENUS;
       }
-      if (rk == null) rk = SuffixRules.rankFor(n, null).orElse(Rank.UNRANKED);
+      if (rk == null) rk = SuffixRules.rankFor(look, null).orElse(Rank.UNRANKED);
       out.add(new RankedName(rk, n));
     }
     return out;
