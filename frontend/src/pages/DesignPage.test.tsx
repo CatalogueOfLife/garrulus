@@ -78,7 +78,7 @@ describe('DesignPage', () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     renderApp(<DesignPage />, '/design');
     expect(screen.getByText(/Schibsted Grotesk, weights 400 and 500/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Review' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Newspaper' }));
     expect(screen.getByText(/Archivo, condensed and heavy/)).toBeInTheDocument();
   });
 });

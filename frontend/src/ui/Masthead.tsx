@@ -16,7 +16,7 @@ export function mastheadTagline(journals?: number): string {
 }
 
 /**
- * Design Review's header: the mark and the wordmark, the tagline beside them on the front page, a heavy rule, and the
+ * Design Newspaper's header: the mark and the wordmark, the tagline beside them on the front page, a heavy rule, and the
  * bar of site links and account; the front page adds the date and the number of works on the right, in red.
  */
 export function Masthead({ variant, journals, works }: {

@@ -8,9 +8,9 @@ describe('design', () => {
   });
 
   it('keepsTheChoiceInLocalStorageAndOnTheRootElement', () => {
-    setDesign('review');
-    expect(localStorage.getItem(DESIGN_KEY)).toBe('review');
-    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('review');
+    setDesign('newspaper');
+    expect(localStorage.getItem(DESIGN_KEY)).toBe('newspaper');
+    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
     setDesign('archive');
     expect(localStorage.getItem(DESIGN_KEY)).toBeNull();
     expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
@@ -19,18 +19,18 @@ describe('design', () => {
   it('rerendersEveryUserOfTheHook', () => {
     const a = renderHook(() => useDesign());
     const b = renderHook(() => useDesign());
-    act(() => a.result.current[1]('review'));
-    expect(a.result.current[0]).toBe('review');
-    expect(b.result.current[0]).toBe('review');
+    act(() => a.result.current[1]('newspaper'));
+    expect(a.result.current[0]).toBe('newspaper');
+    expect(b.result.current[0]).toBe('newspaper');
   });
 
   it('followsAChoiceMadeInAnotherTab', () => {
     const { result } = renderHook(() => useDesign());
     act(() => {
-      localStorage.setItem(DESIGN_KEY, 'review');
-      window.dispatchEvent(new StorageEvent('storage', { key: DESIGN_KEY, newValue: 'review' }));
+      localStorage.setItem(DESIGN_KEY, 'newspaper');
+      window.dispatchEvent(new StorageEvent('storage', { key: DESIGN_KEY, newValue: 'newspaper' }));
     });
-    expect(result.current[0]).toBe('review');
-    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('review');
+    expect(result.current[0]).toBe('newspaper');
+    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
   });
 });

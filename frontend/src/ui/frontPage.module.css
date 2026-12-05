@@ -1,4 +1,4 @@
-/* Design Review's front page (docs/brand/README.md, "Design C"): the chips and the search field in one row, then the
+/* Design Newspaper's front page (docs/brand/README.md, "Design C"): the chips and the search field in one row, then the
    works as newspaper columns: a lead row of three, the rest in three equal columns, ink rules between them. */
 .toolbar {
   display: flex;

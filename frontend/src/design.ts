@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-/** The two designs a visitor can choose in the footer: B ("Archive", the default) and C ("Review"). */
-export type Design = 'archive' | 'review';
+/** The two designs a visitor can choose in the footer: B ("Archive", the default) and C ("Newspaper"). */
+export type Design = 'archive' | 'newspaper';
 
 export const DESIGNS: { value: Design; label: string }[] = [
   { value: 'archive', label: 'Archive' },
-  { value: 'review', label: 'Review' },
+  { value: 'newspaper', label: 'Newspaper' },
 ];
 
 /** The localStorage key; index.html reads it too, to set the attribute before the bundle runs. */
@@ -19,14 +19,14 @@ let unstored: Design = 'archive';
 
 function stored(): Design {
   try {
-    return window.localStorage.getItem(DESIGN_KEY) === 'review' ? 'review' : 'archive';
+    return window.localStorage.getItem(DESIGN_KEY) === 'newspaper' ? 'newspaper' : 'archive';
   } catch {
     return unstored;
   }
 }
 
 function apply(design: Design) {
-  if (design === 'review') document.documentElement.setAttribute(DESIGN_ATTR, 'review');
+  if (design === 'newspaper') document.documentElement.setAttribute(DESIGN_ATTR, 'newspaper');
   else document.documentElement.removeAttribute(DESIGN_ATTR);
 }
 
@@ -36,7 +36,7 @@ export function getDesign(): Design {
 
 export function setDesign(design: Design) {
   try {
-    if (design === 'review') window.localStorage.setItem(DESIGN_KEY, design);
+    if (design === 'newspaper') window.localStorage.setItem(DESIGN_KEY, design);
     else window.localStorage.removeItem(DESIGN_KEY);
   } catch {
     unstored = design;

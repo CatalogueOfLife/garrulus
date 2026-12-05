@@ -38,16 +38,16 @@ export function SearchPage() {
   });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
   const sources = useQuery({ queryKey: ['sources-total'], queryFn: () => listSources({ limit: 1 }), staleTime: 3600_000 });
-  // design Review: the newspaper front page while the search has no query and no filter but a chip's
+  // design Newspaper: the newspaper front page while the search has no query and no filter but a chip's
   const [design] = useDesign();
-  const review = design === 'review';
-  const frontPage = review && isFrontPageFilter(filter);
+  const newspaper = design === 'newspaper';
+  const frontPage = newspaper && isFrontPageFilter(filter);
   // the masthead's number of works: all listed works, whatever the filter
   const allWorks = useQuery({
     queryKey: ['works-total'],
     queryFn: () => searchWorks({ limit: '1' }),
     staleTime: 600_000,
-    enabled: review,
+    enabled: newspaper,
   });
 
   const update = (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => {
@@ -143,11 +143,11 @@ export function SearchPage() {
 
   return (
     <>
-      {review
+      {newspaper
         ? <PageHeader variant="big" journals={total} works={allWorks.data?.total} />
         : <PageHeader variant="big" searchSlot={search} intro={lede} />}
       <main className={frame.main}>
-        {review ? (
+        {newspaper ? (
           <div className={front.toolbar}>
             <div className={`${front.search} ${front.searchSide}`}>{search}</div>
           </div>

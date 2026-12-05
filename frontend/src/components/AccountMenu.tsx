@@ -21,9 +21,9 @@ export function AccountMenu() {
     },
   });
   const u = me.data;
-  // in Review's masthead bar the account is a plain link beside the site links, not a pill
+  // in Newspaper's masthead bar the account is a plain link beside the site links, not a pill
   const [design] = useDesign();
-  const review = design === 'review';
+  const newspaper = design === 'newspaper';
   const wasSignedIn = useRef(false);
   useEffect(() => {
     const signedIn = !!u;
@@ -37,14 +37,14 @@ export function AccountMenu() {
   if (!u) {
     const next = here.pathname + here.search;
     const to = next === '/' || next.startsWith('/signin') ? '/signin' : `/signin?next=${encodeURIComponent(next)}`;
-    return review
+    return newspaper
       ? <Link to={to} className={masthead.barLink}>Sign in</Link>
       : <Button component={Link} to={to} size="xs" ml="auto">Sign in</Button>;
   }
   return (
     <Menu position="bottom-end">
       <Menu.Target>
-        {review
+        {newspaper
           ? <UnstyledButton className={masthead.barLink}>{u.displayName || u.email || 'Account'}</UnstyledButton>
           : <Button size="xs" ml="auto">{u.displayName || u.email || 'Account'}</Button>}
       </Menu.Target>

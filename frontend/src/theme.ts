@@ -31,7 +31,7 @@ import classes from './theme.module.css';
 const ink = Array(10).fill('#000000') as unknown as MantineColorsTuple;
 const red = Array(10).fill('#D2381C') as unknown as MantineColorsTuple;
 
-// the faces come from the design's tokens (tokens.css): one grotesk in Archive, condensed Archivo in Review
+// the faces come from the design's tokens (tokens.css): one grotesk in Archive, condensed Archivo in Newspaper
 export const theme = createTheme({
   fontFamily: 'var(--gr-font-ui)',
   headings: { fontFamily: 'var(--gr-font-head)', fontWeight: 'var(--gr-head-weight)' },

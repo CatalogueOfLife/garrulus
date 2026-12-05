@@ -2,7 +2,7 @@
 @import '@fontsource/schibsted-grotesk/500.css';
 @import '@fontsource/schibsted-grotesk/400-italic.css';
 @import '@fontsource/schibsted-grotesk/500-italic.css';
-/* design Review: browsers fetch these files only when a face is used, so Archive visitors download nothing more */
+/* design Newspaper: browsers fetch these files only when a face is used, so Archive visitors download nothing more */
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/archivo/wdth-italic.css';
 @import '@fontsource-variable/source-serif-4/opsz.css';
@@ -79,7 +79,7 @@ a:hover {
   font-weight: var(--gr-act-weight);
 }
 
-/* the UI face: nav, buttons, inputs, facets, meta lines, counts (one grotesk in Archive, condensed Archivo in Review) */
+/* the UI face: nav, buttons, inputs, facets, meta lines, counts (one grotesk in Archive, condensed Archivo in Newspaper) */
 .gr-ui {
   font-family: var(--gr-font-ui);
   font-stretch: var(--gr-ui-stretch);

@@ -21,9 +21,9 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
   on 8121. The `Jenkinsfile` deploys with `TARGET` `all`/`web`/`indexer` (default `none`, build only).
 - **Brand:** logo, colour tokens (black, white, one red), typeface and the Mantine theme are in `docs/brand/` and
   `frontend/src/styles/tokens.css`. Take colours from there; never invent new ones.
-- **Two designs (2026-12-05):** visitors switch in the footer between Archive (default) and Review (the newspaper
-  direction C: Archivo headlines, Source Serif 4 text, masthead, front page in columns; same colours). Type comes from
-  the role tokens `--gr-font-text/-head/-ui` (Review overrides them under `[data-gr-design='review']`); `docs/brand/README.md`.
+- **Two designs (2026-12-05):** visitors switch in the footer between Archive (default) and Newspaper (direction C
+  of the mockups, there called Review: Archivo headlines, Source Serif 4 text, masthead, front page in columns; same colours). Type comes from
+  the role tokens `--gr-font-text/-head/-ui` (Newspaper overrides them under `[data-gr-design='newspaper']`); `docs/brand/README.md`.
 
 **Status:** design approved 2026-11-14. M0 (foundations), M1 (finder v1), M2 (harvest and content) and M3 (match and
 index: ADR-0005), M4 (accounts and alerts: ADR-0006; local only, deployment comes last) and M5 (lifecycle and
@@ -441,7 +441,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   - `GARRULUS_HIT_WINDOW_DAYS` (90) sets the public feeds' window in `web` and the alert window in the `indexer`
     (`garrulus.hits.{window-days,future-days=7}`).
 - `web` public API: `garrulus.web.cors-origins` (env `GARRULUS_WEB_CORS_ORIGINS`, comma-separated, default
-  `https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://preview.catalogueoflife.org`) are the origins
+  `https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://pnewspaper.catalogueoflife.org`) are the origins
   allowed to call `/api/taxa/**` from a browser (GET only; no other path sends CORS headers). The hand-written
   OpenAPI file `web/src/main/resources/static/api/openapi.yaml` is served at `/api/openapi.yaml`; add every new public
   GET under `/api` to it (`OpenApiCoverageTest` fails otherwise). `GARRULUS_WEB_FRONT_COUNTS_TTL`
@@ -455,7 +455,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   read most of it (a rare word took 1.6 s instead of 0.6 ms).
 - `web` link previews: `GARRULUS_WEB_SPA_INDEX` (`garrulus.web.spa-index`, blank = off) names the deployed SPA
   `index.html`. With it, `/work/*`, `/name/*`, `/taxon/*` and `/source/*` answer that file with the page's own
-  `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePreviewController`; an unknown id is the
+  `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePnewspaperController`; an unknown id is the
   unchanged file with 404, so the SPA shows its "not found"). The file is read again when it changes. Apache proxies
   those four paths to `web` (`ProxyPassMatch` in the vhost); deploy `web` with the variable before the vhost change.
 - `finder-service`: `FINDER_DICTIONARY` (required), `GNFINDER_URL`, `FINDER_CONFIG` (a JSON file of pipeline overrides),

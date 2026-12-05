@@ -6,7 +6,7 @@
   --gr-red: #d2381c;
 
   --gr-font: 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif;
-  /* Three type roles. In Archive all three are the one grotesk at its normal width; Review (below) sets a serif
+  /* Three type roles. In Archive all three are the one grotesk at its normal width; Newspaper (below) sets a serif
      text face, condensed heavy headlines and a condensed UI face. */
   --gr-font-text: var(--gr-font);
   --gr-font-head: var(--gr-font);
@@ -18,7 +18,7 @@
   --gr-display-stretch: normal;
   /* bold text (b, strong, a label): the grotesk ships 400 and 500 only, so bold is 500, never a faux bold */
   --gr-strong-weight: 500;
-  /* the act markers ("sp. nov."): in the face around them in Archive, the UI face in Review */
+  /* the act markers ("sp. nov."): in the face around them in Archive, the UI face in Newspaper */
   --gr-act-font: inherit;
   --gr-act-stretch: inherit;
   --gr-act-weight: inherit;
@@ -83,10 +83,10 @@
   }
 }
 
-/* ---------- Design C, "Review": heavy condensed headlines over a serif text face (docs/brand/README.md) ----------
+/* ---------- Design C, "Newspaper": heavy condensed headlines over a serif text face (docs/brand/README.md) ----------
    Only type changes here; the colours, the dark scheme and the red rule are the ones above. The attribute is set by
    index.html before the bundle runs and by design.ts on a change. */
-:root[data-gr-design='review'] {
+:root[data-gr-design='newspaper'] {
   --gr-font-archivo: 'Archivo Variable', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
   --gr-font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
 
@@ -135,7 +135,7 @@
 }
 
 @media (max-width: 767px) {
-  :root[data-gr-design='review'] {
+  :root[data-gr-design='newspaper'] {
     --gr-type-display-size: 96px;
     --gr-type-title-size: 34px;
     --gr-type-lead-size: 34px;
@@ -144,7 +144,7 @@
 }
 
 @media (max-width: 479px) {
-  :root[data-gr-design='review'] {
+  :root[data-gr-design='newspaper'] {
     --gr-type-display-size: 64px;
     --gr-type-title-size: 30px;
     --gr-type-lead-size: 30px;

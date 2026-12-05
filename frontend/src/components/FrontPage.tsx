@@ -5,7 +5,7 @@ import { FrontItem } from '../ui/FrontItem';
 import classes from '../ui/frontPage.module.css';
 
 /**
- * The taxonomic groups offered as chips on design Review's front page (the mockup's five, so the chips and the search
+ * The taxonomic groups offered as chips on design Newspaper's front page (the mockup's five, so the chips and the search
  * field share one row), in this order, each when it has works. A group chosen elsewhere (the sidebar) is added at the
  * end; the full list stays in "All filters".
  */
@@ -14,7 +14,7 @@ export const FRONT_GROUPS = ['Animals', 'Insects', 'Plants', 'Fungi', 'Prokaryot
 /** The keys a front page may carry: anything else (a query, a code, a year, ...) shows the list with its sidebar. */
 const FRONT_KEYS = new Set(['taxgroup', 'hasActs', 'offset', 'limit']);
 
-/** Whether design Review shows this search as the newspaper front page. */
+/** Whether design Newspaper shows this search as the newspaper front page. */
 export function isFrontPageFilter(filter: WorkFilter): boolean {
   return Object.entries(filter).every(([k, v]) => FRONT_KEYS.has(k) || v === undefined || v === '' || (Array.isArray(v) && v.length === 0));
 }

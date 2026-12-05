@@ -27,10 +27,10 @@ describe('PageHeader', () => {
   });
 });
 
-describe('PageHeader in design Review', () => {
+describe('PageHeader in design Newspaper', () => {
   beforeEach(() => {
     server.use(signedOut);
-    setDesign('review');
+    setDesign('newspaper');
   });
   it('bigIsTheMastheadWithMarkTaglineDateAndWorks', async () => {
     renderApp(<PageHeader variant="big" searchSlot={<input aria-label="slot" />} intro="Archive's intro" journals={210} works={47049} />, '/');
@@ -39,7 +39,7 @@ describe('PageHeader in design Review', () => {
     expect(screen.getByText('Names in the literature of biodiversity science, read every day from 210 journals')).toBeInTheDocument();
     expect(screen.getByText(mastheadDate())).toBeInTheDocument();
     expect(screen.getByText('47,049 works')).toBeInTheDocument();
-    // the search field is the page's own in Review
+    // the search field is the page's own in Newspaper
     expect(screen.queryByLabelText('slot')).toBeNull();
     expect(screen.queryByText("Archive's intro")).toBeNull();
     // the account is a plain link in the bar, beside the site links

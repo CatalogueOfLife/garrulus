@@ -125,19 +125,19 @@ The digest mail and the Hits page have no ranks and go by the shape (step 3).
   the header's account menu. Every page that can be followed puts them there (`ui/HeadRow.tsx`,
   `components/FollowActions.tsx`). Below 1024 px they follow the title.
 
-## Design C (Review)
+## Design C (Newspaper)
 
-Visitors choose between two designs in the footer of every page ("Design: Archive · Review"). The choice is kept in
-the browser (localStorage `garrulus-design`); Archive, everything above, is the default. Review is the newspaper
-direction C of the 2026-11-17 mockups (`docs/superpowers/specs/2026-12-05-review-design-switch-design.md`): heavy
-condensed headlines over a serif text face, a masthead, and a front page in newspaper columns.
+Visitors choose between two designs in the footer of every page ("Design: Archive · Newspaper"). The choice is kept in
+the browser (localStorage `garrulus-design`); Archive, everything above, is the default. Newspaper is direction C
+of the 2026-11-17 mockups, called Review there (`docs/superpowers/specs/2026-12-05-review-design-switch-design.md`):
+heavy condensed headlines over a serif text face, a masthead, and a front page in newspaper columns.
 
-**What stays:** the colours, the dark scheme, the red rule, the mark, the italics rule and sentence case. Review
+**What stays:** the colours, the dark scheme, the red rule, the mark, the italics rule and sentence case. Newspaper
 changes type and layout only. The "one grotesk for everything" rule above is Archive's.
 
 **Typefaces**, self-hosted like Schibsted Grotesk (`@fontsource-variable/*`, OFL): **Archivo** (variable width 62–125 %,
 weights 100–900, upright and italic) for headlines and the interface, and **Source Serif 4** (variable, upright and
-italic) for text. A browser downloads them only when Review is on.
+italic) for text. A browser downloads them only when Newspaper is on.
 
 | Role | Face | Use |
 |---|---|---|
@@ -156,11 +156,11 @@ row of three (1.35 : 1 : 1, ink rules between), then the rest in three columns u
 one below 768 px). Each column: the journal line in red, the headline, the authors in italic, at most five main names
 with their act markers under a soft rule, the text level in grey. Above it, square chips (Animals, Insects, Plants,
 Fungi, Prokaryotes with their counts, "New names only", "All filters"); the chosen chip is filled with ink. Any other
-filter or a query shows the list with its sidebar, in Review's type.
+filter or a query shows the list with its sidebar, in Newspaper's type.
 
-**In code:** `frontend/src/design.ts` (the choice, `useDesign()`), the `data-gr-design="review"` attribute on `<html>`
+**In code:** `frontend/src/design.ts` (the choice, `useDesign()`), the `data-gr-design="newspaper"` attribute on `<html>`
 (set before the bundle by `index.html`), the role tokens `--gr-font-text`, `--gr-font-head`, `--gr-font-ui` with their
-stretch and weight tokens and the Review block in `tokens.css`, `ui/Masthead.tsx`, `components/FrontPage.tsx` and
+stretch and weight tokens and the Newspaper block in `tokens.css`, `ui/Masthead.tsx`, `components/FrontPage.tsx` and
 `ui/FrontItem.tsx`. A new style rule takes its face from a role token, never from a font name.
 
 ## In code

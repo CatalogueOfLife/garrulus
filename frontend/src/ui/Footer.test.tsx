@@ -16,16 +16,16 @@ describe('Version', () => {
 });
 
 describe('DesignSwitch', () => {
-  it('marksArchiveByDefaultAndSwitchesToReview', async () => {
+  it('marksArchiveByDefaultAndSwitchesToNewspaper', async () => {
     render(<DesignSwitch />);
     const archive = screen.getByRole('button', { name: 'Archive' });
-    const review = screen.getByRole('button', { name: 'Review' });
+    const newspaper = screen.getByRole('button', { name: 'Newspaper' });
     expect(archive).toHaveAttribute('aria-pressed', 'true');
-    expect(review).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(review);
-    expect(review).toHaveAttribute('aria-pressed', 'true');
+    expect(newspaper).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(newspaper);
+    expect(newspaper).toHaveAttribute('aria-pressed', 'true');
     expect(archive).toHaveAttribute('aria-pressed', 'false');
-    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('review');
+    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
     await userEvent.click(archive);
     expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
   });

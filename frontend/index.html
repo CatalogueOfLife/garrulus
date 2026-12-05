@@ -32,10 +32,10 @@
       } catch (e) {}
     </script>
     <!-- The visitor's design (src/design.ts): design C hangs its tokens on this attribute, so it is set before the
-         bundle runs and a Review visitor does not see the Archive page first. -->
+         bundle runs and a Newspaper visitor does not see the Archive page first. -->
     <script data-garrulus-design>
       try {
-        if (window.localStorage.getItem("garrulus-design") === "review") document.documentElement.setAttribute("data-gr-design", "review");
+        if (window.localStorage.getItem("garrulus-design") === "newspaper") document.documentElement.setAttribute("data-gr-design", "newspaper");
       } catch (e) {}
     </script>
   </head>

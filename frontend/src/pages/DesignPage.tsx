@@ -56,7 +56,7 @@ const SCALE = [
 
 const TYPE_NOTE = {
   archive: 'Schibsted Grotesk, weights 400 and 500, for everything. Sentence case throughout.',
-  review: 'Archivo, condensed and heavy, for headlines and the interface; Source Serif 4 for text. Sentence case throughout.',
+  newspaper: 'Archivo, condensed and heavy, for headlines and the interface; Source Serif 4 for text. Sentence case throughout.',
 };
 
 // The sample works of mockup B. Offsets are code points into the title; each title genus is a main name, as in the
@@ -304,7 +304,7 @@ export function DesignPage() {
       <h1 className={title.pageTitle}>Design specimen</h1>
       <p className={styles.note}>The colours, type, logo and components of Garrulus in one place. Sample data, no API calls.</p>
       <p className={styles.note}>
-        Two designs share the colours: Archive (the default) and Review. <DesignSwitch />
+        Two designs share the colours: Archive (the default) and Newspaper. <DesignSwitch />
       </p>
 
       <section id="colour">
@@ -374,7 +374,7 @@ export function DesignPage() {
           <Rule />
         </div>
         <h3 className={styles.sub}>Works as newspaper columns</h3>
-        <p className={styles.note}>The same works as Review's front page sets them: the lead row, then the columns.</p>
+        <p className={styles.note}>The same works as Newspaper's front page sets them: the lead row, then the columns.</p>
         <FrontGrid works={SAMPLE_WORKS} />
         <h3 className={styles.sub}>Title, meta line and names, apart</h3>
         <p style={{ fontSize: 'var(--gr-type-head-size)', fontWeight: 500, margin: '0 0 4px', maxWidth: 760 }}>

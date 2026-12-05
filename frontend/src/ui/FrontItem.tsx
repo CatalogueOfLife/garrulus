@@ -28,7 +28,7 @@ function JournalLine({ work }: { work: WorkSummary }) {
 }
 
 /**
- * One work on design Review's front page, a newspaper column: the journal line in red, the headline, the authors in
+ * One work on design Newspaper's front page, a newspaper column: the journal line in red, the headline, the authors in
  * italic, the main names with their act markers under a soft rule, and the text level. `lead` is the first story of
  * the page, `second` its two neighbours in the lead row.
  */

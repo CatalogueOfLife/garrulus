@@ -144,3 +144,5 @@ My calls (Markus can correct):
 - **Components:** the column item is its own component (`ui/FrontItem.tsx`), not a `variant` of `WorkItem`.
 - **Page title:** 44 px, not 40: the condensed face reads smaller.
 - **Masthead count:** the number of works comes from an unfiltered `limit=1` request (`works-total`).
+- **Name (2026-12-05, Markus):** the design is called **Newspaper**, not Review, in the UI and in the code (value
+  `newspaper`, `data-gr-design="newspaper"`); this spec keeps its file name.

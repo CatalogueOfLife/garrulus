@@ -271,7 +271,7 @@ describe('SearchPage', () => {
   });
 });
 
-describe('SearchPage in design Review', () => {
+describe('SearchPage in design Newspaper', () => {
   const works = Array.from({ length: 20 }, (_, i) => ({
     ...work(i + 1, `Work ${i + 1}`),
     hasActs: i === 0,
@@ -280,7 +280,7 @@ describe('SearchPage in design Review', () => {
   const seen: URLSearchParams[] = [];
   beforeEach(() => {
     seen.length = 0;
-    setDesign('review');
+    setDesign('newspaper');
     server.use(xrHandler, taxGroupHandler, sourcesHandler(210), http.get('/api/works', ({ request }) => {
       const q = new URL(request.url).searchParams;
       seen.push(q);
@@ -334,7 +334,7 @@ describe('SearchPage in design Review', () => {
     expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /Zoological/ }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL'));
-    // the list with its sidebar, set in Review's type
+    // the list with its sidebar, set in Newspaper's type
     expect(await screen.findByRole('complementary')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All filters' })).toBeNull();
   });

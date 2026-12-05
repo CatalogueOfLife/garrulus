@@ -15,7 +15,7 @@ describe('index.html', () => {
   it('sets the visitor\'s design in the head, with the key and attribute of design.ts', () => {
     const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
     const head = html.slice(0, html.indexOf('</head>'));
-    expect(head).toMatch(/<script data-garrulus-design>[\s\S]*getItem\("garrulus-design"\) === "review"[\s\S]*setAttribute\("data-gr-design", "review"\)/);
+    expect(head).toMatch(/<script data-garrulus-design>[\s\S]*getItem\("garrulus-design"\) === "newspaper"[\s\S]*setAttribute\("data-gr-design", "newspaper"\)/);
     expect(DESIGN_KEY).toBe('garrulus-design');
     expect(DESIGN_ATTR).toBe('data-gr-design');
   });

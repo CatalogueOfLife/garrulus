@@ -20,16 +20,16 @@ export function SiteMenu() {
   const [opened, { toggle, close }] = useDisclosure(false);
   const { pathname } = useLocation();
   const me = useMe();
-  // Review marks the current place in red type (the masthead's bar), Archive underlines it in red
+  // Newspaper marks the current place in red type (the masthead's bar), Archive underlines it in red
   const [design] = useDesign();
-  const review = design === 'review';
+  const newspaper = design === 'newspaper';
   const links = me.data?.admin ? [...SITE_LINKS, { to: '/admin', label: 'Admin' }] : SITE_LINKS;
   return (
     <>
       <Group component="nav" aria-label="Site" gap={28} visibleFrom="sm" wrap="nowrap">
         {links.map((l) => (
           <NavLink key={l.to} to={l.to} end={l.to === '/'}
-            style={({ isActive: a }) => (review
+            style={({ isActive: a }) => (newspaper
               ? { color: a ? 'var(--gr-red)' : 'inherit', textDecorationLine: 'none' }
               : { color: 'inherit',
                 // longhands only: React drops the colour and thickness when a shorthand changes on navigation
