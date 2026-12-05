@@ -41,6 +41,9 @@ table cells, references.
   "Coleoptera", "Opheliidae", "Annelida" and "Carabus" are names as much as "Carabus auratus" is.
 - Animals, plants, fungi, bacteria, archaea, protists. Also names that are only the genus part ("Rattus"), and
   names that are no longer valid (synonyms, homonyms, misspellings as printed).
+- **Viruses** too, by their ICTV taxon names at any rank, as COL holds them: "Coronaviridae", "Betacoronavirus",
+  "Betacoronavirus pandemicum". Virus abbreviations and isolate names ("SARS-CoV-2", "TMV", "HIV-1") are not taxon
+  names: leave them untagged, like strain codes.
 - **Abbreviated names** count: "C. auratus", "E. coli", "O. limacina". The span is the whole abbreviation including the
   initial and its full stop. An abbreviated name is tagged even if the full name is never printed.
 - **Hybrids:** a named hybrid is one name including the multiplication sign: "Mentha × piperita". A hybrid formula such as
@@ -108,7 +111,6 @@ When an authorship is printed right after a name, tag it as a separate `Authorsh
   "Drosophila" is a name, the lone epithet "obscura" is not.
 - **Gene and protein symbols:** "COI", "16S", "Hox", "cox1", "Rhodopsin".
 - **Strain, voucher and culture codes:** "ATCC 25922", "CBS 123.45", "MNHN-IM-2000-1234", "K-12".
-- **Virus names** in v1, including italic ICTV names ("SARS-CoV-2", "*Betacoronavirus*"). Do not tag them at all.
 - **Names inside URLs, DOIs or e-mail addresses.**
 - **Cultivar, breed, pathotype and race labels** ("Granny Smith", the "Triticum" of "M. oryzae Triticum"): tag only the
   botanical or fungal name ("Malus domestica", "M. oryzae"). Such a label is the name of a lineage, not of the taxon it is
@@ -295,7 +297,8 @@ names.
 - `[Name: Escherichia coli]`, `[Name: Drosophila]`
 
 Not tagged: "COI", "16S" (genes), "CBS 123.45" and "K-12" (strain codes), "*obscura* group" (species group, only the genus
-"Drosophila" is a name), "Salmonella" inside the URL, "golden jackal" and "carabids" (common names), "SARS-CoV-2" (virus).
+"Drosophila" is a name), "Salmonella" inside the URL, "golden jackal" and "carabids" (common names),
+"SARS-CoV-2" (a virus abbreviation, not an ICTV taxon name).
 
 ### Example 4: an act, linked to its name
 
@@ -336,7 +339,7 @@ A document whose abstract reads "Abstract not available. © 2025 Publisher" or `
 - [ ] Every `Name` region shows the name only: no authorship, no brackets, no trailing comma or full stop (apart from an abbreviation).
   The one exception is the species' authorship before the rank marker of an infraspecific name, which stays inside.
 - [ ] Every authorship printed right after a name has its own `Authorship` region.
-- [ ] No common names, genes, strains, viruses or URL names are tagged.
+- [ ] No common names, genes, strains, virus abbreviations or URL names are tagged.
 - [ ] Every `Act` has an `act_type` and an `act_of` link to a `Name`.
 - [ ] Every `Context` has `ranks` text (unless it is a rank heading).
 - [ ] `main_subject` is ticked for the document's focal names.

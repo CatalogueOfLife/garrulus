@@ -462,7 +462,7 @@ The taxon picker uses the CLB suggest API on the pinned XR key.
     - about 30 Pensoft full texts, which also measure how reliable Pensoft's own tags are
   - **Pre-tagging:** the union of all candidate generators (high recall).
   - **Correction:** a person corrects the pre-tags in an annotation tool (builder's call; default: open-source Label Studio in Docker, with import/export converters in `eval/`, so no UI has to be built). Roughly 1–2 days of someone's time.
-  - **Guidelines** (`eval/GUIDELINES.md`): what counts as a name (every rank, abbreviated forms, qualifiers kept separate) and what doesn't (common names, species-group names, gene or strain names, virus names in v1). The guidelines also cover how to tag acts and classification contexts, and a per-document **main-subject** mark on names, which is used to tune salience.
+  - **Guidelines** (`eval/GUIDELINES.md`): what counts as a name (every rank, abbreviated forms, qualifiers kept separate) and what doesn't (common names, species-group names, gene or strain names, virus abbreviations such as "SARS-CoV-2"; ICTV virus names are tagged). The guidelines also cover how to tag acts and classification contexts, and a per-document **main-subject** mark on names, which is used to tune salience.
   - The set and the guidelines are checked into `eval/gold/curated/` (only open-licensed texts as full text; for the rest, store the IDs plus annotations and re-fetch the text).
 - **Secondary, larger silver standard:** Pensoft TaxPub XML (ZooKeys, PhytoKeys, MycoKeys, BDJ), which is CC-BY.
   - Names come from `tp:taxon-name`; acts come from `tp:taxon-status`.
