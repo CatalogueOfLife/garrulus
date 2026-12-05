@@ -37,7 +37,7 @@ export function AboutPage() {
           Full text comes from the journal, Pensoft, Europe PMC, PubMed Central or OpenAlex where a paper is open. Missing
           abstracts are filled in from open services such as Europe PMC and SciELO.
         </li>
-        <li>Names are found with gnfinder plus Garrulus' own rules, and each name points at an exact span of the text.</li>
+        <li>Names are found with <a href="https://github.com/gnames/gnfinder">gnfinder</a> plus Garrulus' own rules, and each name points at an exact span of the text.</li>
         <li>New names and other nomenclatural acts, such as <i>sp. nov.</i> or <i>comb. nov.</i>, are marked.</li>
         <li>
           Names are matched to the Catalogue of Life eXtended Release
