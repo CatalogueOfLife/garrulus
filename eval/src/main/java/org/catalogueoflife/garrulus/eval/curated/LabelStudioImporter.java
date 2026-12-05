@@ -35,7 +35,8 @@ import java.util.regex.Pattern;
 /**
  * Reads a Label Studio JSON export into gold documents. Per task the latest annotation with was_cancelled=false counts; a task
  * without one is not annotated yet and skipped. Name regions become {@link GoldName}s, Act regions linked to a Name region by an
- * {@code act_of} relation become {@link GoldAct}s (type from the region's act_type choice), Context regions become
+ * {@code act_of} relation (or one left without a label) become {@link GoldAct}s, one per linked Name (type from the region's
+ * act_type choice), Context regions become
  * {@link GoldContext}s, and {@code main_subject=yes} on a Name adds its text to the main subject names. An Authorship region
  * becomes the {@link GoldName#authorship()} of the Name region that ends right before it in the same block, with nothing but
  * spaces, commas, footnote marks ({@code * +}), the label line mark {@code \} and resolved Act regions in between ("Aus bus
@@ -222,29 +223,26 @@ public final class LabelStudioImporter {
           type = actType(choice);
           if (type == null) throw fail(docId, "unknown act_type '" + choice + "'");
         }
-        GoldName found = null;
+        // every Name linked by act_of, or by a relation without a label (Label Studio leaves a drawn relation unlabelled
+        // until one is picked, and between an Act and a Name only act_of fits): one act per name, in text order
+        Set<GoldName> linked = new LinkedHashSet<>();
         for (String[] rel : relations) {
-          if (!rel[2].equals(ACT_OF)) continue;
+          if (!rel[2].equals(ACT_OF) && !rel[2].isEmpty()) continue;
           String other = rel[0].equals(id) ? rel[1] : rel[1].equals(id) ? rel[0] : null;
-          if (other != null && nameById.containsKey(other)) {
-            if (found != null && found != nameById.get(other)) {
-              throw fail(docId, "the Act region '" + text(e.getValue()) + "' (id " + id + ") has more than one act_of relation to a Name");
-            }
-            found = nameById.get(other);
-          }
+          if (other != null && nameById.containsKey(other)) linked.add(nameById.get(other));
         }
+        List<GoldName> targets = names.stream().filter(linked::contains).toList();
         GoldName span = span(docId, flat, utf16, e.getValue(), (b, s, en, t) -> new GoldName(b, s, en, t, null, null));
-        if (found == null && opts.infer) {
-          found = nearestName(doc, span, names, regions, flat, utf16, docId);
+        if (targets.isEmpty() && opts.infer) {
+          GoldName found = nearestName(doc, span, names, regions, flat, utf16, docId);
           if (found != null) {
+            targets = List.of(found);
             opts.inferred.add(new Inferred(docId, id, "act_of", text(e.getValue()), found.text(),
                 CodePoints.slice(blockText(doc, span.blockId()), found.end(), span.start())));
           }
         }
-        if (found == null) throw fail(docId, "the Act region '" + text(e.getValue()) + "' is not linked to a Name by act_of");
-        GoldName target = found;
-        ActType fType = type;
-        acts.add(new GoldAct(span.blockId(), span.start(), span.end(), fType, nameOf(target)));
+        if (targets.isEmpty()) throw fail(docId, "the Act region '" + text(e.getValue()) + "' is not linked to a Name by act_of");
+        for (GoldName target : targets) acts.add(new GoldAct(span.blockId(), span.start(), span.end(), type, nameOf(target)));
         } catch (IllegalStateException ex) {
           if (!opts.lenient) throw ex;
           opts.removed.add(new Removed(docId, id, "Act", text(e.getValue()), ex.getMessage()));

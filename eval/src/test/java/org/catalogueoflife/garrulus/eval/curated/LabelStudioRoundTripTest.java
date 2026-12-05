@@ -315,13 +315,38 @@ class LabelStudioRoundTripTest {
   }
 
   @Test
-  void severalActOfRelationsOnOneActFail() throws Exception {
-    String rel1 = "{\"from_id\":\"a1\",\"to_id\":\"n1\",\"type\":\"relation\",\"labels\":[\"act_of\"]}";
-    String rel2 = "{\"from_id\":\"a1\",\"to_id\":\"n2\",\"type\":\"relation\",\"labels\":[\"act_of\"]}";
+  void anActLinkedToSeveralNamesIsOneActPerName() throws Exception {
+    // "Lectotypes are designated for A, B and C": one marker, an act for each name
+    String rel1 = "{\"from_id\":\"a1\",\"to_id\":\"n2\",\"type\":\"relation\",\"labels\":[\"act_of\"]}";
+    String rel2 = "{\"from_id\":\"a1\",\"to_id\":\"n1\",\"type\":\"relation\",\"labels\":[\"act_of\"]}";
     String ann = annotation(label("n1", 0, 13, "Ophelia yangi", "Name"), label("n2", 45, 52, "Carabus", "Name"),
-        label("a1", 14, 22, "sp. nov.", "Act"), choice("a1", "act_type", "SP_NOV"), rel1, rel2);
-    assertThatThrownBy(() -> LabelStudioImporter.read(write(task(data(true), ann))))
-        .hasMessageContaining("openalex:W1").hasMessageContaining("a1").hasMessageContaining("more than one act_of");
+        label("a1", 14, 22, "sp. nov.", "Act"), choice("a1", "act_type", "SP_NOV"), rel1, rel2, rel1);
+    GoldDocument g = LabelStudioImporter.read(write(task(data(true), ann))).get(0);
+    assertThat(g.acts()).extracting(GoldAct::nameText).containsExactly("Ophelia yangi", "Carabus");
+    assertThat(g.acts()).allSatisfy(a -> {
+      assertThat(a.type()).isEqualTo(ActType.SP_NOV);
+      assertThat(a.blockId()).isEqualTo("b1");
+      assertThat(a.start()).isEqualTo(14);
+    });
+  }
+
+  @Test
+  void anUnlabelledLinkFromAnActToANameIsItsActOfLink() throws Exception {
+    // Label Studio leaves a drawn relation without a label until one is picked; between an Act and a Name only act_of
+    // fits. It wins over the nearest name before the marker, also in strict mode.
+    String rel = "{\"from_id\":\"a1\",\"to_id\":\"n2\",\"type\":\"relation\",\"direction\":\"right\"}";
+    String ann = annotation(label("n1", 0, 13, "Ophelia yangi", "Name"), label("n2", 45, 52, "Carabus", "Name"),
+        label("a1", 14, 22, "sp. nov.", "Act"), choice("a1", "act_type", "SP_NOV"), rel);
+    assertThat(LabelStudioImporter.read(write(task(data(true), ann))).get(0).acts())
+        .extracting(GoldAct::nameText).containsExactly("Carabus");
+    assertThat(LabelStudioImporter.read(write(task(data(true), ann)), LabelStudioImporter.Options.STRICT).get(0).acts())
+        .extracting(GoldAct::nameText).containsExactly("Carabus");
+    // an unlabelled relation between two names is no act link
+    String names = "{\"from_id\":\"n1\",\"to_id\":\"n2\",\"type\":\"relation\"}";
+    String noLink = annotation(label("n1", 0, 13, "Ophelia yangi", "Name"), label("n2", 45, 52, "Carabus", "Name"),
+        label("a1", 14, 22, "sp. nov.", "Act"), choice("a1", "act_type", "SP_NOV"), names);
+    assertThatThrownBy(() -> LabelStudioImporter.read(write(task(data(true), noLink)), LabelStudioImporter.Options.STRICT))
+        .hasMessageContaining("act_of");
   }
 
   private static String ranks(String id, String value) {

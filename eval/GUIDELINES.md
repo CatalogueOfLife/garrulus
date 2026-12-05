@@ -142,7 +142,9 @@ Procedure:
 1. Select the `Act` label and mark the marker text ("sp. nov.").
 2. In the region panel choose the `act_type` of that region.
 3. Link it: select the Act region, use the relation button, click the `Name` region it applies to, and pick the relation
-   `act_of`. The arrow goes **from the Act to the Name**.
+   `act_of`. The arrow goes **from the Act to the Name**. A link left without a label counts as `act_of` too.
+4. One marker for several names ("New species include A, B and C", "Lectotypes are designated for A, B, C and D"): one
+   Act region with an `act_of` link to each name; it imports as one act per name.
 
 An act without an `act_type` or without an `act_of` link stops the import with an error naming the document, so do not
 leave half-finished acts in.
