@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getInfo, getXr } from '../api';
+import remsen from '../assets/remsen-ubio-2007.jpg';
 import { Mark } from '../ui/Mark';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -63,6 +64,37 @@ export function AboutPage() {
       <p>
         Full text is kept and shown only for open-licensed papers; for other papers Garrulus keeps only the names it found
         and shows a short snippet around each.
+      </p>
+
+      <h2 id="history">History</h2>
+      <p>
+        Garrulus picks up an idea from uBio, the Universal Biological Indexer and Organizer at the Marine Biological
+        Laboratory (MBL) in Woods Hole. In 2006 uBio started uBioRSS, a taxonomically intelligent feed reader: it read the
+        RSS feeds of several hundred journals and science news sources, found the scientific names in them and placed them
+        in a classification, so that anyone could follow the new literature on a group of organisms as a feed
+        (<a href="https://doi.org/10.1093/bioinformatics/btm109">Leary et al. 2007</a>). Garrulus does the same with
+        today's open sources: open metadata, open full text and the Catalogue of Life.
+      </p>
+
+      <h2 id="thanks">Thanks to Dave Remsen</h2>
+      <figure className={styles.figure}>
+        <img src={remsen} width={340} height={187}
+          alt="David Remsen in a green jacket and a woollen hat, standing in a doorway beside the sign “MBL Marine Biological Laboratory, uBio Program”" />
+        <figcaption>
+          David Remsen at the uBio Program, Woods Hole, 2007. Photo:{' '}
+          <a href="https://www.mbl.edu/david-remsen-celebration-life">Marine Biological Laboratory</a>
+        </figcaption>
+      </figure>
+      <p>
+        David Remsen (1962–2022) was the systems architect of uBio and one of the people behind uBioRSS. For six
+        years until 2012 he worked in Copenhagen as a senior programme officer of the Global Biodiversity Information
+        Facility (GBIF), where he led ECAT, GBIF's programme for a catalogue of the names of all known organisms. There he
+        and Markus Döring, who builds Garrulus, brought uBio's literature feed, its name finder and other uBio tools to
+        GBIF. Back at the MBL he directed its Marine Research Services until he died in December 2022.
+      </p>
+      <p>
+        Much of Garrulus goes back to that work. We thank Dave for his ideas, his work and his engagement for making the
+        names of organisms and the literature about them useful to everyone.
       </p>
 
       <h2>Links</h2>

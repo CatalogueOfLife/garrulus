@@ -42,11 +42,8 @@
   line-height: var(--gr-type-lede-line);
 }
 
-.prose {
-  max-width: 720px;
-}
-
 .prose h2 {
+  clear: both;
   margin: var(--gr-space-6) 0 var(--gr-space-2);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
@@ -70,6 +67,41 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+/* a small photo on the right of the running text, which flows around it; its caption in the grey interface type */
+.figure {
+  float: right;
+  width: 340px;
+  margin: 4px 0 var(--gr-space-4) var(--gr-space-5);
+}
+
+.figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 599px) {
+  .figure {
+    float: none;
+    width: auto;
+    max-width: 340px;
+    margin: var(--gr-space-3) 0 var(--gr-space-4);
+  }
+}
+
+.figure figcaption {
+  margin-top: 6px;
+  color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-small-size);
+  line-height: var(--gr-type-small-line);
+}
+
+.figure figcaption a {
+  color: inherit;
 }
 
 .aboutMark {
