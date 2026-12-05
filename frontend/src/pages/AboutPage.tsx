@@ -21,9 +21,9 @@ export function AboutPage() {
       <h1 className={styles.pageTitle}>About Garrulus</h1>
       <p className={styles.lede}>
         Garrulus is a service of the Catalogue of Life. It follows the journals of biodiversity science, finds scientific
-        names in abstracts and in open-access full text, and organises them on the latest Catalogue of Life eXtended
-        Release. You can follow taxa, journals, names and taxonomic groups by email digest or Atom feed. All of it
-        feeds a public index of names and the literature that uses them.
+        names in abstracts and in open-access full text, and organises them on the latest Catalogue of Life. You can
+        follow taxa, journals, names and taxonomic groups by email digest or Atom feed. All of it feeds a public index of
+        names and the literature that uses them.
       </p>
 
       <h2>How it works</h2>
@@ -40,7 +40,7 @@ export function AboutPage() {
         <li>Names are found with <a href="https://github.com/gnames/gnfinder">gnfinder</a> plus Garrulus' own rules, and each name points at an exact span of the text.</li>
         <li>New names and other nomenclatural acts, such as <i>sp. nov.</i> or <i>comb. nov.</i>, are marked.</li>
         <li>
-          Names are matched to the Catalogue of Life eXtended Release
+          Names are matched to the Catalogue of Life
           {xr.data ? <>, currently <b>{xr.data.alias}</b></> : null}.
         </li>
         <li>A name is a main subject of a paper when it matters to the paper; otherwise it is only mentioned.</li>
