@@ -299,7 +299,8 @@ public class WorkController {
         h.sourceId() == null ? null : new SourceRef(h.sourceId(), h.sourceTitle()),
         all.stream().limit(3).map(Author::name).toList(), all.size(), h.textLevel(), h.hasActs(),
         mainNames.size() > 5 ? mainNames.subList(0, 5) : mainNames, h.volume(), h.issue(), h.pages(),
-        titleMentions, h.language(), h.titleLang(), h.titleEn(), h.titleEnKind());
+        titleMentions, h.language(), h.titleLang(), h.titleEn(), h.titleEnKind(),
+        h.taxgroups() == null ? List.of() : h.taxgroups());
   }
 
   static List<Author> authors(@Nullable String json) {

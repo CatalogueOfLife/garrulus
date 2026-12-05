@@ -27,6 +27,13 @@ describe('FilterSidebar', () => {
     expect(screen.getByRole('button', { name: 'Has nomenclatural acts 4' })).toBeInTheDocument();
   });
 
+  it('actsComeRightAfterTheTaxonField', () => {
+    server.use(xrHandler);
+    renderApp(<FilterSidebar filter={{}} taxGroups={taxGroups} onChange={noop} facets={{}} />);
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings.slice(0, 3)).toEqual(['Taxon', 'Acts', 'Taxonomic group']);
+  });
+
   it('taxgroupOptionsShowIcons', () => {
     server.use(xrHandler);
     const { container } = renderApp(

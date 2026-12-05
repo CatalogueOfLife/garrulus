@@ -120,6 +120,9 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
         />
       </Field>
 
+      <FacetGroup title="Acts" current={filter.hasActs === 'true' ? 'true' : undefined} onSelect={set('hasActs')}
+        items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />
+
       <FacetGroup title="Taxonomic group" current={filter.taxgroup} onSelect={set('taxgroup')}
         items={groups.map(({ group, depth }) => ({
           value: group.name,
@@ -131,9 +134,6 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
             </span>
           ),
         }))} />
-
-      <FacetGroup title="Acts" current={filter.hasActs === 'true' ? 'true' : undefined} onSelect={set('hasActs')}
-        items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />
 
       <FacetGroup title="Nomenclatural code" current={filter.code} onSelect={set('code')}
         items={codes.map((c) => ({ value: c, label: sentence(c), count: codeCounts.get(c) }))} />

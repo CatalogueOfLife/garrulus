@@ -741,6 +741,7 @@ components:
         titleLang: {type: [string, "null"], description: "Language of the title when it differs from the work's."}
         titleEn: {type: [string, "null"], description: "English title of a work whose title is not English."}
         titleEnKind: {type: [string, "null"], enum: [PARALLEL, MACHINE, null], description: "MACHINE is a machine translation, never the original."}
+        taxgroups: {type: array, items: {type: string}, description: "The taxonomic groups of the main subjects with their ancestors, sorted by name."}
     FacetCount:
       type: object
       required: [value, count]

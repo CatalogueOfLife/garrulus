@@ -375,7 +375,7 @@ export function DesignPage() {
         </div>
         <h3 className={styles.sub}>Works as newspaper columns</h3>
         <p className={styles.note}>The same works as Newspaper's front page sets them: the lead row, then the columns.</p>
-        <FrontGrid works={SAMPLE_WORKS} />
+        <FrontGrid works={SAMPLE_WORKS} taxGroups={[]} />
         <h3 className={styles.sub}>Title, meta line and names, apart</h3>
         <p style={{ fontSize: 'var(--gr-type-head-size)', fontWeight: 500, margin: '0 0 4px', maxWidth: 760 }}>
           <SciTitle

@@ -1,5 +1,6 @@
 /* Design Newspaper's front page (docs/brand/README.md, "Design C"): the chips and the search field in one row, then the
-   works as newspaper columns: a lead row of three, the rest in three equal columns, ink rules between them. */
+   works as a newspaper page: a lead row of three; a band of the feature with two stories under it beside the "In brief"
+   column; the remaining briefs in three columns. Ink rules between the columns. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -110,20 +111,6 @@
   min-width: 0;
 }
 
-.journal {
-  margin: 0 0 8px;
-  color: var(--gr-red);
-  font-family: var(--gr-font-ui);
-  font-stretch: var(--gr-ui-stretch);
-  font-weight: 600;
-  font-size: var(--gr-type-meta-size);
-  line-height: var(--gr-type-meta-line);
-}
-
-.journal a {
-  color: inherit;
-}
-
 .headline {
   margin: 0 0 12px;
   font-family: var(--gr-font-head);
@@ -195,8 +182,137 @@
   line-height: var(--gr-type-small-line);
 }
 
-.pager {
+.item[data-size='feature'] .headline {
+  font-size: var(--gr-type-second-size);
+  line-height: var(--gr-type-second-line);
+}
+
+/* the feature is wide: its names run in two columns */
+.item[data-size='feature'] .names {
+  columns: 2;
+  column-gap: 22px;
+}
+
+.item[data-size='feature'] .names > li {
+  break-inside: avoid;
+}
+
+/* the band under the lead row: the feature and its pair (two thirds), the "In brief" column (one third) */
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   margin-top: var(--gr-space-5);
+  border-top: 1px solid var(--gr-ink);
+}
+
+.bandMain {
+  min-width: 0;
+  padding: var(--gr-space-4) 22px var(--gr-space-5) 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: var(--gr-space-5) 0 0;
+  padding: var(--gr-space-4) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--gr-rule-soft);
+}
+
+.pair > li {
+  min-width: 0;
+  padding: 0 0 0 22px;
+  border-left: 1px solid var(--gr-ink);
+}
+
+.pair > li:first-child {
+  padding: 0 22px 0 0;
+  border-left: none;
+}
+
+.rail {
+  min-width: 0;
+  padding: var(--gr-space-4) 0 var(--gr-space-5) 22px;
+  border-left: 1px solid var(--gr-ink);
+}
+
+.railHead {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 3px solid var(--gr-ink);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
+  font-weight: var(--gr-head-weight);
+  font-size: var(--gr-type-item-size);
+  line-height: var(--gr-type-item-line);
+}
+
+.briefs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.briefs > li + li {
+  border-top: 1px solid var(--gr-rule-soft);
+}
+
+/* a brief: the group icons in a narrow column, then the journal line and the headline */
+.brief {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.grid .brief {
+  padding: 0;
+}
+
+.briefIcons {
+  display: flex;
+  flex: 0 0 22px;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.briefText {
+  min-width: 0;
+}
+
+.briefHead {
+  margin: 0;
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
+  font-weight: var(--gr-head-weight);
+  font-size: 19px;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.briefHead a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.footer {
+  margin-top: var(--gr-space-5);
+  padding-top: var(--gr-space-3);
+  border-top: 1px solid var(--gr-ink);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: 600;
+  font-size: var(--gr-type-ui-size);
+  line-height: var(--gr-type-ui-line);
+}
+
+.footer a {
+  color: var(--gr-ink);
+}
+
+.footer a:hover {
+  color: var(--gr-red);
 }
 
 @media (max-width: 1023px) {
@@ -241,6 +357,34 @@
     max-width: none;
     margin-left: 0;
   }
+
+  /* the band stacks: the feature and its pair, then "In brief" across in two columns */
+  .band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bandMain {
+    padding-right: 0;
+  }
+
+  .rail {
+    padding-left: 0;
+    border-left: none;
+    border-top: 1px solid var(--gr-ink);
+  }
+
+  .briefs {
+    columns: 2;
+    column-gap: 22px;
+  }
+
+  .briefs > li {
+    break-inside: avoid;
+  }
+
+  .briefs > li + li {
+    border-top: none;
+  }
 }
 
 @media (max-width: 767px) {
@@ -262,6 +406,31 @@
 
   .lead > li + li,
   .grid > li + li {
+    border-top: 1px solid var(--gr-rule-soft);
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pair > li,
+  .pair > li:first-child {
+    padding: 0;
+    border-left: none;
+  }
+
+  .pair > li + li {
+    margin-top: var(--gr-space-4);
+    padding-top: var(--gr-space-4);
+    border-top: 1px solid var(--gr-rule-soft);
+  }
+
+  .item[data-size='feature'] .names,
+  .briefs {
+    columns: 1;
+  }
+
+  .briefs > li + li {
     border-top: 1px solid var(--gr-rule-soft);
   }
 }

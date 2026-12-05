@@ -37,7 +37,8 @@ import org.springframework.web.util.UriUtils;
 
 /**
  * Atom feeds. Public feeds (taxon, source, name, taxgroup) list the works indexed for the target, published in the last
- * {@code garrulus.feeds.window-days} days, 50 at most, newest first_indexed_at first. The private feed
+ * {@code garrulus.feeds.window-days} days, 50 at most, newest first_indexed_at first; {@code mentionedIn} and
+ * {@code hasActs} filter them as on {@code /api/works} ({@code hasActs=true}: works with nomenclatural acts). The private feed
  * {@code /feeds/s/{token}.atom} lists the hits of one subscription, one entry per hit (id {@code /work/{id}#hit-{hitId}},
  * updated = the hit's created), so a NEW_NAMES hit of a work already listed is a new entry; its token is the only
  * credential. No cookies are set and no email address is written.
@@ -71,41 +72,45 @@ public class FeedController {
 
   @GetMapping("/feeds/taxon/{colId}.atom")
   public ResponseEntity<byte[]> taxon(@PathVariable String colId,
-      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn) {
+      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
     // a COL id cannot be checked without calling CLB: an unknown one is an empty feed
     return publicFeed("taxon/" + colId, "taxon " + colId,
-        filter(colId, null, null, null, true, mentionedIn));
+        filter(colId, null, null, null, true, mentionedIn, hasActs));
   }
 
   @GetMapping("/feeds/source/{id}.atom")
   public ResponseEntity<byte[]> source(@PathVariable long id,
-      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn) {
+      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
     Source s = sources.get(id);
     if (s == null || !Boolean.TRUE.equals(s.active()) || !PUBLIC_TIERS.contains(s.tier())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
-    return publicFeed("source/" + id, s.title(), filter(null, null, null, id, false, mentionedIn));
+    return publicFeed("source/" + id, s.title(), filter(null, null, null, id, false, mentionedIn, hasActs));
   }
 
   @GetMapping("/feeds/name/{id}.atom")
   public ResponseEntity<byte[]> name(@PathVariable long id,
-      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn) {
+      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
     var n = names.get(id);
     if (n == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no name " + id);
     }
-    return publicFeed("name/" + id, n.name(), filter(null, id, null, null, false, mentionedIn));
+    return publicFeed("name/" + id, n.name(), filter(null, id, null, null, false, mentionedIn, hasActs));
   }
 
   @GetMapping("/feeds/taxgroup/{group}.atom")
   public ResponseEntity<byte[]> taxgroup(@PathVariable String group,
-      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn) {
+      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
     try {
       TaxGroup.valueOf(group);
     } catch (IllegalArgumentException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no taxgroup " + group);
     }
-    return publicFeed("taxgroup/" + group, group, filter(null, null, group, null, true, mentionedIn));
+    return publicFeed("taxgroup/" + group, group, filter(null, null, group, null, true, mentionedIn, hasActs));
   }
 
   @GetMapping("/feeds/s/{token}.atom")
@@ -134,9 +139,9 @@ public class FeedController {
   }
 
   private static WorkFilter filter(String taxon, Long name, String taxgroup, Long source, boolean mainSubjectOnly,
-      List<String> mentionedIn) {
+      List<String> mentionedIn, Boolean hasActs) {
     return WorkFilter.builder().taxon(taxon).name(name).taxgroup(taxgroup).source(source).mainSubjectOnly(mainSubjectOnly)
-        .mentionedIn(MentionedInParam.parse(mentionedIn)).build();
+        .mentionedIn(MentionedInParam.parse(mentionedIn)).hasActs(hasActs).build();
   }
 
   private ResponseEntity<byte[]> publicFeed(String path, String label, WorkFilter f) {

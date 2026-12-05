@@ -144,6 +144,35 @@
   font-stretch: var(--gr-ui-stretch);
 }
 
+/* design Newspaper's journal line: the journal and the date in red above a headline (JournalLine) */
+.journal {
+  margin: 0 0 6px;
+  color: var(--gr-red);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: 600;
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+}
+
+.journal a {
+  color: inherit;
+}
+
+.journal a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* a publication date in running text, red as in the journal line (design Newspaper) */
+.journalDate {
+  color: var(--gr-red);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: 600;
+}
+
 .meta a {
   color: inherit;
   text-decoration: underline;

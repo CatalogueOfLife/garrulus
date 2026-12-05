@@ -55,6 +55,8 @@ export interface WorkSummary {
   titleLang?: string | null;
   titleEn?: string | null;
   titleEnKind?: 'PARALLEL' | 'MACHINE' | null;
+  /** The groups of the main subjects with their ancestors, sorted by name. */
+  taxgroups?: string[];
 }
 export interface FacetCount { value: string; count: number }
 export interface WorkPage {

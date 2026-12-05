@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Pagination, Skeleton, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, searchWorks, type FacetName, type WorkFilter } from '../api';
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { FollowActions } from '../components/FollowActions';
@@ -58,8 +58,10 @@ export function SearchPage() {
     setParams(next);
   };
 
-  // a Follow is offered when the taxgroup is the only filter
-  const groupOnly = Object.entries(filter).every(([k, v]) => !v || k === 'taxgroup' || k === 'offset' || k === 'mentionedIn' || k === 'language') ? filter.taxgroup : undefined;
+  // a Follow is offered when the taxgroup is the only filter ("has nomenclatural acts" makes it a follow of new names)
+  const groupOnly = Object.entries(filter).every(([k, v]) => !v || k === 'taxgroup' || k === 'offset' || k === 'mentionedIn' || k === 'language'
+    || (k === 'hasActs' && v === 'true')) ? filter.taxgroup : undefined;
+  const newNamesOnly = filter.hasActs === 'true';
   const onlyGroup = filter.language?.length ? undefined : groupOnly;
   const activeFilters = activeFilterCount(filter);
   const offset = Number(filter.offset ?? 0);
@@ -92,8 +94,8 @@ export function SearchPage() {
   ) : null;
 
   const followActions = onlyGroup
-    ? <FollowActions type="TAXGROUP" target={onlyGroup} label={onlyGroup}
-        feed={withMentionedIn(`/feeds/taxgroup/${encodeURIComponent(onlyGroup)}.atom`, filter.mentionedIn)} mentionedIn={filter.mentionedIn} />
+    ? <FollowActions type="TAXGROUP" target={onlyGroup} label={onlyGroup} newNamesOnly={newNamesOnly}
+        feed={withMentionedIn(`/feeds/taxgroup/${encodeURIComponent(onlyGroup)}.atom`, filter.mentionedIn, newNamesOnly)} mentionedIn={filter.mentionedIn} />
     : undefined;
 
   const headRow = (
@@ -116,6 +118,11 @@ export function SearchPage() {
     <p>No works match these filters. Remove a filter or widen the year range to see more.</p>
   ) : null;
 
+  // the front page is the first page only: older works continue as the list, from the second page
+  const olderParams = filterToParams({ ...filter, offset: String(PAGE_SIZE) });
+  olderParams.delete('limit');
+  const older = data && data.total > PAGE_SIZE ? <Link to={`/?${olderParams}`}>Older works →</Link> : null;
+
   if (frontPage) {
     return (
       <>
@@ -134,7 +141,7 @@ export function SearchPage() {
           {filter.taxgroup || filter.hasActs ? headRow : null}
           <div id="results" tabIndex={-1} role="region" aria-label="Results" className={classes.results}>
             <h2 className={classes.srOnly}>Results</h2>
-            {results ?? <FrontGrid works={data!.results} pager={pager} />}
+            {results ?? <FrontGrid works={data!.results} taxGroups={groups.data ?? []} footer={older} />}
           </div>
         </main>
       </>

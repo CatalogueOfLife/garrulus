@@ -142,7 +142,7 @@ italic) for text. A browser downloads them only when Newspaper is on.
 | Role | Face | Use |
 |---|---|---|
 | Masthead wordmark | Archivo 62 %, 850, 150 px (96 below 768 px, 64 below 480 px), line 0.8 | "Garrulus" on the front page; 56 px (44 px on phones) on every other page |
-| Headlines | Archivo 70 %, 750 | Page titles 44 px; the front page's lead story 42 px, its two neighbours 32 px, the columns and list items 22 px; section headings 26 px |
+| Headlines | Archivo 70 %, 750 | Page titles 44 px; the front page's lead story 42 px, its two neighbours 32 px, the columns and list items 22 px, briefs 19 px; section headings 26 px |
 | Interface | Archivo 85 %, 500 (600 for the journal line and act markers) | Nav bar, buttons, chips, facets, meta lines, counts |
 | Text | Source Serif 4, 400 | Body 17 px, lede and tagline 21 px; authors in italic on the front page; names lists |
 
@@ -151,17 +151,31 @@ front page the tagline right ("Names in the literature of biodiversity science, 
 them a 4 px ink rule (3 px on the compact masthead), then the bar: the site links (the current one in red), the account
 as a plain link, and on the front page the date ("Saturday 5 December 2026") and the number of works in red, then a 1 px rule.
 
-**The front page:** while the search has no query and no filter but a chip's, the works are newspaper columns: a lead
-row of three (1.35 : 1 : 1, ink rules between), then the rest in three columns under an ink rule (two below 1024 px,
-one below 768 px). Each column: the journal line in red, the headline, the authors in italic, at most five main names
-with their act markers under a soft rule, the text level in grey. Above it, square chips (Animals, Insects, Plants,
-Fungi, Prokaryotes with their counts, "New names only", "All filters"); the chosen chip is filled with ink. Any other
-filter or a query shows the list with its sidebar, in Newspaper's type.
+**The journal line:** wherever a work is shown outside the admin pages (front page, work lists, the work page), its
+journal, volume, issue, pages and date stand in red interface type (600) above the headline, e.g. "ZooKeys 1297(3):
+311–337, 16 Nov 2026"; the grey meta line under the headline keeps the authors, the text level and the licence. A
+publication date in running text (a name's first appearance) is red too. Archive keeps them in the grey meta line.
+
+**The front page:** while the search has no query and no filter but a chip's, the first page of works (20) is set as a
+newspaper page; older works continue as the list ("Older works →", the second page). By news value: works with new
+names take the six big slots first, then the newest others; the big slots and the briefs each keep the date order.
+- A lead row of three (1.35 : 1 : 1, ink rules between): the lead story 42 px, its neighbours 32 px.
+- Under an ink rule, a band of two thirds and one third: the feature (32 px, its names in two columns) with two
+  stories beside each other under it, and the "In brief" column of five briefs.
+- The other nine briefs in three columns under an ink rule.
+- Each story: the journal line in red, the headline, the authors in italic, at most five main names with their act
+  markers under a soft rule, the text level in grey. Each brief: the icons of its most specific taxonomic groups (at
+  most two) in a narrow column, the journal and date in red, the headline at 19 px.
+- Below 1024 px the band stacks and "In brief" runs in two columns; below 768 px everything is one column.
+
+Above it, square chips (Animals, Insects, Plants, Fungi, Prokaryotes with their counts, "New names only", "All
+filters"); the chosen chip is filled with ink. Any other filter, a query or a later page shows the list with its
+sidebar, in Newspaper's type.
 
 **In code:** `frontend/src/design.ts` (the choice, `useDesign()`), the `data-gr-design="newspaper"` attribute on `<html>`
 (set before the bundle by `index.html`), the role tokens `--gr-font-text`, `--gr-font-head`, `--gr-font-ui` with their
-stretch and weight tokens and the Newspaper block in `tokens.css`, `ui/Masthead.tsx`, `components/FrontPage.tsx` and
-`ui/FrontItem.tsx`. A new style rule takes its face from a role token, never from a font name.
+stretch and weight tokens and the Newspaper block in `tokens.css`, `ui/Masthead.tsx`, `components/FrontPage.tsx`,
+`ui/FrontItem.tsx` and `ui/JournalLine.tsx`. A new style rule takes its face from a role token, never from a font name.
 
 ## In code
 

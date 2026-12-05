@@ -235,6 +235,13 @@ describe('SearchPage', () => {
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom?mentionedIn=TITLE');
   });
 
+  it('aGroupWithNewNamesOnlyStillOffersItsFeedAndFollow', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+      HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
+    renderApp(<SearchPage />, '/?taxgroup=Insects&hasActs=true');
+    expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom?hasActs=true');
+  });
+
   it('selectedLanguageWithoutBucketStaysListed', async () => {
     server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () => HttpResponse.json(emptyPage)));
     renderApp(<SearchPage />, '/?language=none');
@@ -274,7 +281,9 @@ describe('SearchPage', () => {
 describe('SearchPage in design Newspaper', () => {
   const works = Array.from({ length: 20 }, (_, i) => ({
     ...work(i + 1, `Work ${i + 1}`),
-    hasActs: i === 0,
+    // new names in works 1, 10 and 16: they take big slots before older works without
+    hasActs: i === 0 || i === 9 || i === 15,
+    taxgroups: i === 4 ? ['Animals', 'Insects'] : [],
     mainNames: i === 0 ? [{ id: 11, name: 'Hemiphyllodactylus baviensis', rank: 'species', placementMethod: 'MATCH' as const, actTypes: ['SP_NOV'] }] : [],
   }));
   const seen: URLSearchParams[] = [];
@@ -299,17 +308,31 @@ describe('SearchPage in design Newspaper', () => {
     // the masthead: tagline with the journals, the total of works
     expect(screen.getByText(/read every day from 210 journals/)).toBeInTheDocument();
     expect(await screen.findByText('47,049 works')).toBeInTheDocument();
-    // the lead row of three and the other seventeen in columns, no sidebar
+    // by news value: the lead row (1-3), the feature (4) with works 10 and 16 under it, five briefs beside, nine below
     const results = screen.getByRole('region', { name: 'Results' });
+    const titles = (el: HTMLElement) => within(el).getAllByRole('article').map((a) => within(a).getByRole('heading').textContent);
     const lists = within(results).getAllByRole('list').filter((l) => l.parentElement === results);
-    expect(lists).toHaveLength(2);
-    expect(within(lists[0]).getAllByRole('article')).toHaveLength(3);
-    expect(within(lists[1]).getAllByRole('article')).toHaveLength(17);
+    expect(titles(lists[0])).toEqual(['Work 1', 'Work 2', 'Work 3']);
+    expect(screen.getByRole('heading', { level: 3, name: 'Work 4' })).toBeInTheDocument();
+    const brief = screen.getByRole('region', { name: 'In brief' });
+    expect(titles(brief)).toEqual(['Work 5', 'Work 6', 'Work 7', 'Work 8', 'Work 9']);
+    expect(titles(screen.getByRole('list', { name: 'More in brief' }))).toEqual(['Work 11', 'Work 12', 'Work 13', 'Work 14', 'Work 15', 'Work 17', 'Work 18', 'Work 19', 'Work 20']);
+    expect(screen.getByRole('heading', { level: 3, name: 'Work 10' })).toBeInTheDocument();
+    // a brief shows the icon of its most specific group only
+    expect(within(brief).getByRole('img', { name: 'Insects' })).toBeInTheDocument();
     expect(document.querySelector('aside')).toBeNull();
     // the journal line and the act marker of the lead story
     const lead = within(lists[0]).getAllByRole('article')[0];
     expect(within(lead).getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/source/7');
     expect(within(lead).getByText('sp. nov.')).toBeInTheDocument();
+    // older works continue as the list
+    expect(screen.getByRole('link', { name: 'Older works →' })).toHaveAttribute('href', '/?offset=20');
+  });
+
+  it('olderWorksAreTheList', async () => {
+    renderApp(<SearchPage />, '/?offset=20');
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'In brief' })).toBeNull();
   });
 
   it('chipsCarryTheirCountsAndFilterByGroup', async () => {
@@ -348,9 +371,10 @@ describe('SearchPage in design Newspaper', () => {
 });
 
 describe('isFrontPageFilter', () => {
-  it('allowsOnlyTheChipsAndPaging', () => {
+  it('allowsOnlyTheChipsOnTheFirstPage', () => {
     expect(isFrontPageFilter({})).toBe(true);
-    expect(isFrontPageFilter({ taxgroup: 'Animals', hasActs: 'true', offset: '20' })).toBe(true);
+    expect(isFrontPageFilter({ taxgroup: 'Animals', hasActs: 'true' })).toBe(true);
+    expect(isFrontPageFilter({ offset: '20' })).toBe(false);
     expect(isFrontPageFilter({ q: 'gecko' })).toBe(false);
     expect(isFrontPageFilter({ code: 'ZOOLOGICAL' })).toBe(false);
     expect(isFrontPageFilter({ mentionedIn: ['TITLE'] })).toBe(false);
