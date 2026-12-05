@@ -1,4 +1,6 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
+import { DESIGNS, useDesign } from '../design';
 import { Rule } from './Rule';
 import styles from './frame.module.css';
 
@@ -12,6 +14,22 @@ export function Version({ commit = BUILT_FROM }: { commit?: string }) {
   return <a href={`${REPO}/commit/${commit}`} title={`Built from commit ${commit}`}>Version {commit.slice(0, 7)}</a>;
 }
 
+/** The visitor's choice of design, kept in the browser: two link-like buttons, the current one underlined in red. */
+export function DesignSwitch() {
+  const [design, setDesign] = useDesign();
+  return (
+    <span role="group" aria-label="Design" className={styles.designSwitch}>
+      <span>Design: </span>
+      {DESIGNS.map((d, i) => (
+        <Fragment key={d.value}>
+          {i > 0 ? ' · ' : null}
+          <button type="button" aria-pressed={design === d.value} onClick={() => setDesign(d.value)}>{d.label}</button>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 export function Footer() {
   return (
     <footer className={styles.footer}>
@@ -21,6 +39,7 @@ export function Footer() {
         <Link to="/about">About</Link>
         <a href="/api/openapi.yaml">API</a>
         <Version />
+        <DesignSwitch />
       </div>
     </footer>
   );

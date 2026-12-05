@@ -76,10 +76,10 @@
   text-underline-offset: 3px;
 }
 
-/* Buttons and action icons on the ui type size; the font ships 400 and 500 only, Mantine's 600 would be faux bold. */
+/* Buttons and action icons on the ui type size; Archive's font ships 400 and 500 only, Mantine's 600 would be faux bold. */
 .button {
   font-size: var(--gr-type-ui-size);
-  font-weight: 400;
+  font-weight: var(--gr-ui-weight);
 }
 
 /* Buttons and action icons: the outline pill inverts on hover; disabled is grey on paper, never a grey fill. */
@@ -245,4 +245,16 @@
 .checkboxInput:disabled {
   background: transparent;
   border-color: var(--gr-grey);
+}
+
+/* Mantine's controls in the UI face (inputs take it from the theme's fontFamily) */
+.button,
+.badgeRoot,
+.paginationControl,
+.dropdown,
+.segLabel,
+.alertTitle,
+.input {
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }

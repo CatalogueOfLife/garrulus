@@ -21,6 +21,9 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
   on 8121. The `Jenkinsfile` deploys with `TARGET` `all`/`web`/`indexer` (default `none`, build only).
 - **Brand:** logo, colour tokens (black, white, one red), typeface and the Mantine theme are in `docs/brand/` and
   `frontend/src/styles/tokens.css`. Take colours from there; never invent new ones.
+- **Two designs (2026-12-05):** visitors switch in the footer between Archive (default) and Review (the newspaper
+  direction C: Archivo headlines, Source Serif 4 text, masthead, front page in columns; same colours). Type comes from
+  the role tokens `--gr-font-text/-head/-ui` (Review overrides them under `[data-gr-design='review']`); `docs/brand/README.md`.
 
 **Status:** design approved 2026-11-14. M0 (foundations), M1 (finder v1), M2 (harvest and content) and M3 (match and
 index: ADR-0005), M4 (accounts and alerts: ADR-0006; local only, deployment comes last) and M5 (lifecycle and

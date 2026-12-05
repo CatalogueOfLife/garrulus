@@ -31,6 +31,13 @@
         document.documentElement.setAttribute("data-mantine-color-scheme", computedColorScheme);
       } catch (e) {}
     </script>
+    <!-- The visitor's design (src/design.ts): design C hangs its tokens on this attribute, so it is set before the
+         bundle runs and a Review visitor does not see the Archive page first. -->
+    <script data-garrulus-design>
+      try {
+        if (window.localStorage.getItem("garrulus-design") === "review") document.documentElement.setAttribute("data-gr-design", "review");
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

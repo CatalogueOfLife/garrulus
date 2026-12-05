@@ -7,8 +7,10 @@
   margin: 0 0 2px;
   font-size: var(--gr-type-item-size);
   line-height: var(--gr-type-item-line);
-  font-weight: 500;
-  letter-spacing: -0.005em;
+  font-weight: var(--gr-head-weight);
+  letter-spacing: var(--gr-type-item-tracking);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .titleEn {
@@ -16,6 +18,8 @@
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
   color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .names {
@@ -51,7 +55,9 @@
   padding: var(--gr-space-2) 0;
   font-size: var(--gr-type-small-size);
   line-height: var(--gr-type-small-line);
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .rows {
@@ -76,6 +82,8 @@
   line-height: var(--gr-type-ui-line);
   text-align: left;
   cursor: pointer;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .row:hover .label {
@@ -128,7 +136,9 @@
   padding: var(--gr-space-2) 0;
   font-size: var(--gr-type-small-size);
   line-height: var(--gr-type-small-line);
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .page {
@@ -140,6 +150,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .filtersToggle {
@@ -188,6 +200,8 @@
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
   text-decoration: none;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .skip:not(:focus) {

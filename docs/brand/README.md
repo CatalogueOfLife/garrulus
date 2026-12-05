@@ -125,6 +125,44 @@ The digest mail and the Hits page have no ranks and go by the shape (step 3).
   the header's account menu. Every page that can be followed puts them there (`ui/HeadRow.tsx`,
   `components/FollowActions.tsx`). Below 1024 px they follow the title.
 
+## Design C (Review)
+
+Visitors choose between two designs in the footer of every page ("Design: Archive · Review"). The choice is kept in
+the browser (localStorage `garrulus-design`); Archive, everything above, is the default. Review is the newspaper
+direction C of the 2026-11-17 mockups (`docs/superpowers/specs/2026-12-05-review-design-switch-design.md`): heavy
+condensed headlines over a serif text face, a masthead, and a front page in newspaper columns.
+
+**What stays:** the colours, the dark scheme, the red rule, the mark, the italics rule and sentence case. Review
+changes type and layout only. The "one grotesk for everything" rule above is Archive's.
+
+**Typefaces**, self-hosted like Schibsted Grotesk (`@fontsource-variable/*`, OFL): **Archivo** (variable width 62–125 %,
+weights 100–900, upright and italic) for headlines and the interface, and **Source Serif 4** (variable, upright and
+italic) for text. A browser downloads them only when Review is on.
+
+| Role | Face | Use |
+|---|---|---|
+| Masthead wordmark | Archivo 62 %, 850, 150 px (96 below 768 px, 64 below 480 px), line 0.8 | "Garrulus" on the front page; 56 px (44 px on phones) on every other page |
+| Headlines | Archivo 70 %, 750 | Page titles 44 px; the front page's lead story 42 px, its two neighbours 32 px, the columns and list items 22 px; section headings 26 px |
+| Interface | Archivo 85 %, 500 (600 for the journal line and act markers) | Nav bar, buttons, chips, facets, meta lines, counts |
+| Text | Source Serif 4, 400 | Body 17 px, lede and tagline 21 px; authors in italic on the front page; names lists |
+
+**The masthead:** the mark in front of the wordmark, as tall as its capital G with its foot on the baseline, and on the
+front page the tagline right ("Names in the literature of biodiversity science, read every day from N journals"). Under
+them a 4 px ink rule (3 px on the compact masthead), then the bar: the site links (the current one in red), the account
+as a plain link, and on the front page the date ("Saturday 5 December 2026") and the number of works in red, then a 1 px rule.
+
+**The front page:** while the search has no query and no filter but a chip's, the works are newspaper columns: a lead
+row of three (1.35 : 1 : 1, ink rules between), then the rest in three columns under an ink rule (two below 1024 px,
+one below 768 px). Each column: the journal line in red, the headline, the authors in italic, at most five main names
+with their act markers under a soft rule, the text level in grey. Above it, square chips (Animals, Insects, Plants,
+Fungi, Prokaryotes with their counts, "New names only", "All filters"); the chosen chip is filled with ink. Any other
+filter or a query shows the list with its sidebar, in Review's type.
+
+**In code:** `frontend/src/design.ts` (the choice, `useDesign()`), the `data-gr-design="review"` attribute on `<html>`
+(set before the bundle by `index.html`), the role tokens `--gr-font-text`, `--gr-font-head`, `--gr-font-ui` with their
+stretch and weight tokens and the Review block in `tokens.css`, `ui/Masthead.tsx`, `components/FrontPage.tsx` and
+`ui/FrontItem.tsx`. A new style rule takes its face from a role token, never from a font name.
+
 ## In code
 
 - `frontend/src/styles/tokens.css`: every colour, type, space and layout token; dark values under
