@@ -101,7 +101,7 @@ class ThresholdJudgeTest {
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("itallic");
   }
 
-  // ---- the default weights, tuned on the Pensoft dev split (modes A and B) by eval tune
+  // ---- the default weights, trained by eval train-judge on the curated, Pensoft (modes A and B) and live dev splits
 
   private static ThresholdJudge defaults() {
     PipelineConfig cfg = PipelineConfig.defaults();
@@ -126,10 +126,12 @@ class ThresholdJudgeTest {
     CandidateFeatures weak = new CandidateFeatures(true, false, false, null, DictHit.AMBIGUOUS_WORD, false, true, 0.0,
         BlockType.PARAGRAPH, true, false, 2, 0);
     assertThat(defaults().judge(MAJOR, weak).accepted()).isFalse();
-    // ... and accept the same word inside a sentence when gnfinder also gives it clear odds (the trained judge of M7
-    // weighs an ambiguous word heavily, so modest odds such as 4 no longer suffice)
+    // ... and accept the same word inside a sentence when gnfinder gives it clear odds and the document vouches for it
+    // elsewhere (docSupport). The judge trained with the document evidence (base-final3) weighs gnfinder's odds less than
+    // M7's did: clear odds in an otherwise empty document no longer suffice for an ambiguous word.
     CandidateFeatures supported = new CandidateFeatures(true, false, false, 8.0, DictHit.AMBIGUOUS_WORD, false, true, 0.0,
-        BlockType.PARAGRAPH, false, false, 3, 0);
+        BlockType.PARAGRAPH, false, false, 3, 0, false, false, false, false, false, false, false, false,
+        true, false, false, false, false, false, false);
     assertThat(defaults().judge(MAJOR, supported).accepted()).isTrue();
   }
 

@@ -1,5 +1,9 @@
 # Replace gnfinder with our own Java name finder
 
+> **Outcome (2026-12-06):** gnfinder is kept. Everything else built here (grammar, evidence, lexicon, judge training)
+> is adopted with the judge `base-final3`; SHAPE stays off and Phase 5 is not done. See ADR-0011 and
+> `docs/replace-gnfinder-results.md`.
+
 ## Context
 
 gnfinder (Go, v1.5.0) runs as a separate service that finder-core calls over HTTP. Its Bayes odds are the judge's

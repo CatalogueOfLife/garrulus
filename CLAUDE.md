@@ -755,8 +755,8 @@ on any command lists its options.
 - `finder-api`: `NameFinder` SPI, the document model and its JSON contract `finder-api.yaml`, and the act marker
   table `ActPatterns` (also used by `web`).
 - `finder-core`: `PipelineNameFinder` (built by `PipelineFactory`), the generators (gnfinder client or our own
-  dictionary-free `ShapeGenerator` (SHAPE, off in the defaults while it is measured, see
-  `docs/replace-gnfinder-results.md`), COL dictionary, suffix, markup), the stages, the judge SPI, the JATS/TEI converters
+  dictionary-free `ShapeGenerator` (SHAPE, off in the defaults: measured as a gnfinder replacement and not adopted,
+  ADR-0011 and `docs/replace-gnfinder-results.md`), COL dictionary, suffix, markup), the stages, the judge SPI, the JATS/TEI converters
   and `RemoteNameFinder`. `NameShape.follow` is the name grammar the dictionary, italic and SHAPE generators share
   (subgenus also after an abbreviated genus, interposed qualifiers cf./aff./nr./gr., infrageneric ranks sect./ser./subg.,
   named hybrids ×). Judge evidence beyond the generators: context (`Citations`, initials, group and rank words, act
@@ -783,7 +783,8 @@ on any command lists its options.
 - `docs/adr/`: later decisions, one file each (0004: onboarding gate, harvest windows, budget, keyless limits; 0005:
   index pipeline, spool, XR pin, placement, salience, categorisation, OpenAPI; 0008: work identity, layered harvest, routes, coverage;
   0009: journal registry and its fold, discovery, registration, the SSRF design, admins and notices, disciplines, sampling, ceased journals;
-  0010: identifier schemes and lookups, language decision, English and machine titles, abstract top-ups, the KU route, mentioned-in).
+  0010: identifier schemes and lookups, language decision, English and machine titles, abstract top-ups, the KU route, mentioned-in;
+  0011: gnfinder kept, with our own name grammar, evidence and the judge in `pipeline-defaults.json`).
 
 ## Ground rules (from the design)
 

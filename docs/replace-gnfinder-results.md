@@ -541,3 +541,6 @@ Every round gave the same F1.
   abstract.
 - **Keep gnfinder:** base-final3. About +.007 F1 over production, significant on Pensoft, at 20 to 25% more CPU.
 - The live test split has now been scored by seven variants. Further tuning against it would start to fit it.
+
+**Decided 2026-12-06 (Markus):** keep gnfinder and go with base-final3. Its judge is now `pipeline-defaults.json`
+(ADR-0011); SHAPE stays off and Phase 5 is not done.
