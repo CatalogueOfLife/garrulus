@@ -1,0 +1,1037 @@
+{
+  "finder" : "remote:http://localhost:18096-prod",
+  "info" : {
+    "name" : "pipeline",
+    "version" : "0.1.0-SNAPSHOT",
+    "configHash" : "5af6db8ca514bbf0581f1e77a241a66cb2bca27f2c3b550bc6e7b1deba92297c",
+    "dictionaryKey" : "316691"
+  },
+  "corpus" : "live",
+  "split" : "test",
+  "mode" : "A",
+  "documents" : 98,
+  "names" : {
+    "tp" : 321,
+    "fp" : 17,
+    "fn" : 35
+  },
+  "byCategory" : {
+    "block:ABSTRACT" : {
+      "tp" : 241,
+      "fp" : 16,
+      "fn" : 30
+    },
+    "block:TITLE" : {
+      "tp" : 80,
+      "fp" : 1,
+      "fn" : 5
+    },
+    "kind:ABBREVIATED" : {
+      "tp" : 52,
+      "fp" : 1,
+      "fn" : 2
+    },
+    "kind:BINOMIAL" : {
+      "tp" : 138,
+      "fp" : 5,
+      "fn" : 3
+    },
+    "kind:TRINOMIAL" : {
+      "tp" : 4,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "kind:UNINOMIAL" : {
+      "tp" : 127,
+      "fp" : 10,
+      "fn" : 30
+    },
+    "lang:de" : {
+      "tp" : 54,
+      "fp" : 3,
+      "fn" : 5
+    },
+    "lang:en" : {
+      "tp" : 154,
+      "fp" : 12,
+      "fn" : 10
+    },
+    "lang:es" : {
+      "tp" : 32,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "lang:fr" : {
+      "tp" : 33,
+      "fp" : 0,
+      "fn" : 5
+    },
+    "lang:pt" : {
+      "tp" : 18,
+      "fp" : 1,
+      "fn" : 3
+    },
+    "lang:ru" : {
+      "tp" : 15,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "lang:zh" : {
+      "tp" : 15,
+      "fp" : 0,
+      "fn" : 10
+    },
+    "stratum:LIVE_EN" : {
+      "tp" : 154,
+      "fp" : 12,
+      "fn" : 10
+    },
+    "stratum:LIVE_NON_EN" : {
+      "tp" : 167,
+      "fp" : 5,
+      "fn" : 25
+    }
+  },
+  "nameCorrect" : {
+    "correct" : 0,
+    "matched" : 0,
+    "rate" : 0.0
+  },
+  "nameCorrectByKind" : { },
+  "acts" : {
+    "tp" : 7,
+    "fp" : 0,
+    "fn" : 0
+  },
+  "contexts" : {
+    "tp" : 25,
+    "fp" : 0,
+    "fn" : 7
+  },
+  "mainSubject" : {
+    "tp" : 82,
+    "fp" : 5,
+    "fn" : 39
+  },
+  "falsePositives" : [ {
+    "docId" : "garrulus:119903",
+    "blockId" : "b2",
+    "start" : 980,
+    "end" : 991,
+    "text" : "S. trifaria",
+    "category" : "ABBREVIATED",
+    "context" : "llweise präsente infraspezifische Taxon «S. trifaria» (Brid.) Lindb. var. longifolia (Brid.) "
+  }, {
+    "docId" : "garrulus:91532",
+    "blockId" : "b2",
+    "start" : 654,
+    "end" : 667,
+    "text" : "Dapalis shows",
+    "category" : "BINOMIAL",
+    "context" : "e supraneurals; among fossil taxa, only «Dapalis shows» comparable variation in supraneural num"
+  }, {
+    "docId" : "garrulus:179699",
+    "blockId" : "b2",
+    "start" : 1526,
+    "end" : 1546,
+    "text" : "Hymenoptera compared",
+    "category" : "BINOMIAL",
+    "context" : "ned the composition of honeydew-feeding «Hymenoptera compared» to other environmental factors. Lycorma"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b1",
+    "start" : 67,
+    "end" : 75,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "heat Blast Pathogen (Magnaporthe oryzae «Triticum») by Loop-Mediated Isothermal Amplificat"
+  }, {
+    "docId" : "garrulus:96868",
+    "blockId" : "b2",
+    "start" : 469,
+    "end" : 475,
+    "text" : "Odisha",
+    "category" : "UNINOMIAL",
+    "context" : ", sampled from Andhra Pradesh, Gujarat, «Odisha», and West Bengal. The results revealed "
+  }, {
+    "docId" : "garrulus:192770",
+    "blockId" : "b2",
+    "start" : 2400,
+    "end" : 2407,
+    "text" : "Ardeola",
+    "category" : "UNINOMIAL",
+    "context" : "asociados con su disminución bidecadal. «Ardeola», 73: 45-64."
+  }, {
+    "docId" : "garrulus:56671",
+    "blockId" : "b2",
+    "start" : 228,
+    "end" : 248,
+    "text" : "Genidens barbus pela",
+    "category" : "TRINOMIAL",
+    "context" : "idens machadoi pode ser diferenciada de «Genidens barbus pela»: margem lateral do esfenótico recortada"
+  }, {
+    "docId" : "garrulus:91532",
+    "blockId" : "b2",
+    "start" : 1342,
+    "end" : 1359,
+    "text" : "Ambassidae fishes",
+    "category" : "BINOMIAL",
+    "context" : "g of the evolutionary history of fossil «Ambassidae fishes». Katarina Bradić-Milinović. University "
+  }, {
+    "docId" : "garrulus:179699",
+    "blockId" : "b2",
+    "start" : 1637,
+    "end" : 1658,
+    "text" : "Hymenoptera community",
+    "category" : "BINOMIAL",
+    "context" : " biomass was the strongest predictor of «Hymenoptera community» composition, with temperature, landscap"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 46,
+    "end" : 54,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "blast, caused by the Magnaporthe oryzae «Triticum» pathotype, is an economically important"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 156,
+    "end" : 169,
+    "text" : "Fusarium head",
+    "category" : "BINOMIAL",
+    "context" : "at. Wheat blast symptoms are similar to «Fusarium head» scab and can cause confusion in the fie"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 268,
+    "end" : 276,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "n-field diagnostic exists for M. oryzae «Triticum». Loop-mediated isothermal amplification"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 440,
+    "end" : 448,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "be specific for M. oryzae and M. oryzae «Triticum», respectively. Specificity was determin"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 742,
+    "end" : 750,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "g 10-fold serial dilutions of M. oryzae «Triticum» gDNA. PoT2- and MoT3-based assays showe"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 837,
+    "end" : 845,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "specificity for M. oryzae and M. oryzae «Triticum», respectively, and sensitivity to appro"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 1045,
+    "end" : 1053,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : " and identified M. oryzae and M. oryzae «Triticum», respectively, using a field DNA extrac"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 1357,
+    "end" : 1365,
+    "text" : "Triticum",
+    "category" : "UNINOMIAL",
+    "context" : "esults show applicability for M. oryzae «Triticum» field surveillance, as well as identify"
+  } ],
+  "falseNegatives" : [ {
+    "docId" : "garrulus:119903",
+    "blockId" : "b2",
+    "start" : 980,
+    "end" : 1022,
+    "text" : "S. trifaria (Brid.) Lindb. var. longifolia",
+    "category" : "ABBREVIATED",
+    "context" : "llweise präsente infraspezifische Taxon «S. trifaria (Brid.) Lindb. var. longifolia» (Brid.) Ochyra & Gos hinsichtlich seine"
+  }, {
+    "docId" : "garrulus:161137",
+    "blockId" : "b2",
+    "start" : 826,
+    "end" : 834,
+    "text" : "Furcraea",
+    "category" : "UNINOMIAL",
+    "context" : "sowohl die taxonomische Komplexität von «Furcraea» als auch die zunehmende Präsenz nicht h"
+  }, {
+    "docId" : "garrulus:91532",
+    "blockId" : "b2",
+    "start" : 654,
+    "end" : 661,
+    "text" : "Dapalis",
+    "category" : "UNINOMIAL",
+    "context" : "e supraneurals; among fossil taxa, only «Dapalis» shows comparable variation in supraneur"
+  }, {
+    "docId" : "garrulus:179699",
+    "blockId" : "b2",
+    "start" : 1526,
+    "end" : 1537,
+    "text" : "Hymenoptera",
+    "category" : "UNINOMIAL",
+    "context" : "ned the composition of honeydew-feeding «Hymenoptera» compared to other environmental factors"
+  }, {
+    "docId" : "garrulus:3176",
+    "blockId" : "b2",
+    "start" : 715,
+    "end" : 724,
+    "text" : "Treponema",
+    "category" : "UNINOMIAL",
+    "context" : "y termite-associated lineages including «Treponema», Tyzzerella and Candidatus Symbiothrix,"
+  }, {
+    "docId" : "garrulus:46785",
+    "blockId" : "b2",
+    "start" : 0,
+    "end" : 5,
+    "text" : "Fungi",
+    "category" : "UNINOMIAL",
+    "context" : "«Fungi» are major phytopathogens that have a st"
+  }, {
+    "docId" : "garrulus:59543",
+    "blockId" : "b2",
+    "start" : 156,
+    "end" : 164,
+    "text" : "Fusarium",
+    "category" : "UNINOMIAL",
+    "context" : "at. Wheat blast symptoms are similar to «Fusarium» head scab and can cause confusion in th"
+  }, {
+    "docId" : "garrulus:96095",
+    "blockId" : "b2",
+    "start" : 866,
+    "end" : 874,
+    "text" : "L. major",
+    "category" : "ABBREVIATED",
+    "context" : "s assessed in BALB/c mice infected with «L. major». Lesion size, splenic parasite burden ("
+  }, {
+    "docId" : "garrulus:99675",
+    "blockId" : "b1",
+    "start" : 19,
+    "end" : 30,
+    "text" : "Bison bison",
+    "category" : "BINOMIAL",
+    "context" : "The role of bison («Bison bison») herbivory in the function of semi‐arid"
+  }, {
+    "docId" : "garrulus:36117",
+    "blockId" : "b1",
+    "start" : 29,
+    "end" : 42,
+    "text" : "Acanthocinini",
+    "category" : "UNINOMIAL",
+    "context" : "Notes sur quelques espèces d’«Acanthocinini» nouveaux (Coleoptera, Cerambycidae, Lam"
+  }, {
+    "docId" : "garrulus:86288",
+    "blockId" : "b1",
+    "start" : 98,
+    "end" : 111,
+    "text" : "Orchidioideae",
+    "category" : "UNINOMIAL",
+    "context" : "ecies of Cynorkis Thouars (Orchidaceae, «Orchidioideae», Habenariinae) from the Mascarene Islan"
+  }, {
+    "docId" : "garrulus:56671",
+    "blockId" : "b2",
+    "start" : 228,
+    "end" : 243,
+    "text" : "Genidens barbus",
+    "category" : "BINOMIAL",
+    "context" : "idens machadoi pode ser diferenciada de «Genidens barbus» pela: margem lateral do esfenótico reco"
+  }, {
+    "docId" : "garrulus:78879",
+    "blockId" : "b2",
+    "start" : 385,
+    "end" : 392,
+    "text" : "Solanum",
+    "category" : "UNINOMIAL",
+    "context" : "is, incluindo espécimes-tipo. No Ceará, «Solanum» está representado por 31 espécies, das "
+  }, {
+    "docId" : "garrulus:25735",
+    "blockId" : "b2",
+    "start" : 263,
+    "end" : 284,
+    "text" : "Conobolbitina dasypus",
+    "category" : "BINOMIAL",
+    "context" : "ядков, 27 семейств, 36 родов. Два вида: «Conobolbitina dasypus»(Romagn.) T. Bau & H.B. Song и Leucopaxi"
+  }, {
+    "docId" : "garrulus:84774",
+    "blockId" : "b2",
+    "start" : 1512,
+    "end" : 1522,
+    "text" : "Tacamahaca",
+    "category" : "UNINOMIAL",
+    "context" : "Aigeiros Duby) и бальзамических (секция «Tacamahaca» Spach) тополей – 13 таксонов, на втором"
+  }, {
+    "docId" : "garrulus:127802",
+    "blockId" : "b1",
+    "start" : 30,
+    "end" : 38,
+    "text" : "Annelida",
+    "category" : "UNINOMIAL",
+    "context" : "异形入侵：越南和中国的两栖动物体内、外寄生蛭类 (环节动物门«Annelida»: 蛭纲Hirudinae）新纪录"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 268,
+    "end" : 284,
+    "text" : "Lygodiumsporites",
+    "category" : "UNINOMIAL",
+    "context" : "rcoidites组合，时代为中始新世；3 708~3 784 m井段为海金沙孢«Lygodiumsporites»-杉粉Taxodiaceaepollenites-栎粉Quercoidites-"
+  }, {
+    "docId" : "garrulus:91532",
+    "blockId" : "b2",
+    "start" : 1342,
+    "end" : 1352,
+    "text" : "Ambassidae",
+    "category" : "UNINOMIAL",
+    "context" : "g of the evolutionary history of fossil «Ambassidae» fishes. Katarina Bradić-Milinović. Univ"
+  }, {
+    "docId" : "garrulus:179699",
+    "blockId" : "b2",
+    "start" : 1637,
+    "end" : 1648,
+    "text" : "Hymenoptera",
+    "category" : "UNINOMIAL",
+    "context" : " biomass was the strongest predictor of «Hymenoptera» community composition, with temperature"
+  }, {
+    "docId" : "garrulus:3176",
+    "blockId" : "b2",
+    "start" : 879,
+    "end" : 890,
+    "text" : "Udaeobacter",
+    "category" : "UNINOMIAL",
+    "context" : " Conexibacter, Nocardioides, Candidatus «Udaeobacter» and Gryllotalpicola. Exploratory paired"
+  }, {
+    "docId" : "garrulus:46785",
+    "blockId" : "b2",
+    "start" : 399,
+    "end" : 411,
+    "text" : "Streptomyces",
+    "category" : "UNINOMIAL",
+    "context" : " we demonstrated the potentiality of <i>«Streptomyces»</i> sp. VNUA24 as a promising biocontro"
+  }, {
+    "docId" : "garrulus:36117",
+    "blockId" : "b2",
+    "start" : 50,
+    "end" : 63,
+    "text" : "Acanthocinini",
+    "category" : "UNINOMIAL",
+    "context" : "., 2026. – Notes sur quelques espèces d’«Acanthocinini» nouveaux (Coleoptera, Cerambycidae, Lam"
+  }, {
+    "docId" : "garrulus:86288",
+    "blockId" : "b2",
+    "start" : 104,
+    "end" : 117,
+    "text" : "Orchidioideae",
+    "category" : "UNINOMIAL",
+    "context" : "pèces de Cynorkis Thouars (Orchidaceae, «Orchidioideae», Habenariinae) des Mascareignes. Des co"
+  }, {
+    "docId" : "garrulus:78879",
+    "blockId" : "b2",
+    "start" : 73,
+    "end" : 80,
+    "text" : "Solanum",
+    "category" : "UNINOMIAL",
+    "context" : "do o levantamento dos representantes de «Solanum» (Solanaceae) como parte do projeto “Flo"
+  }, {
+    "docId" : "garrulus:127802",
+    "blockId" : "b1",
+    "start" : 42,
+    "end" : 51,
+    "text" : "Hirudinae",
+    "category" : "UNINOMIAL",
+    "context" : "入侵：越南和中国的两栖动物体内、外寄生蛭类 (环节动物门Annelida: 蛭纲«Hirudinae»）新纪录"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 287,
+    "end" : 308,
+    "text" : "Taxodiaceaepollenites",
+    "category" : "UNINOMIAL",
+    "context" : "；3 708~3 784 m井段为海金沙孢Lygodiumsporites-杉粉«Taxodiaceaepollenites»-栎粉Quercoidites-桤木粉Alnipollenite组合，时代为晚始"
+  }, {
+    "docId" : "garrulus:91532",
+    "blockId" : "b2",
+    "start" : 109,
+    "end" : 119,
+    "text" : "Neodapalis",
+    "category" : "UNINOMIAL",
+    "context" : "c and describe a new genus and species, «Neodapalis» haraldahnelti n. gen. et n. sp. The typ"
+  }, {
+    "docId" : "garrulus:46785",
+    "blockId" : "b2",
+    "start" : 1150,
+    "end" : 1162,
+    "text" : "Streptomyces",
+    "category" : "UNINOMIAL",
+    "context" : "t the strong antifungal potential of <i>«Streptomyces»</i> sp. VNUA24 and suggest that it is a"
+  }, {
+    "docId" : "garrulus:36117",
+    "blockId" : "b2",
+    "start" : 277,
+    "end" : 290,
+    "text" : "Acanthocinini",
+    "category" : "UNINOMIAL",
+    "context" : "F6 Résumé. – Quatre nouvelles espèces d’«Acanthocinini» sont décrites de Guyane : Lepturges (Le"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 311,
+    "end" : 323,
+    "text" : "Quercoidites",
+    "category" : "UNINOMIAL",
+    "context" : "odiumsporites-杉粉Taxodiaceaepollenites-栎粉«Quercoidites»-桤木粉Alnipollenite组合，时代为晚始新世。根据生物地层研究结果，结"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 327,
+    "end" : 340,
+    "text" : "Alnipollenite",
+    "category" : "UNINOMIAL",
+    "context" : "Taxodiaceaepollenites-栎粉Quercoidites-桤木粉«Alnipollenite»组合，时代为晚始新世。根据生物地层研究结果，结合B-7井岩石地层及与邻井对比结果"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 165,
+    "end" : 186,
+    "text" : "Taxodiaceaepollenites",
+    "category" : "UNINOMIAL",
+    "context" : "7井自下而上可识别出2个孢粉组合, 其中3 852~4 200.4 m井段为杉粉«Taxodiaceaepollenites»-双束松粉Pinuspollenites-榆粉Ulmipollenite-栎粉Q"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 191,
+    "end" : 206,
+    "text" : "Pinuspollenites",
+    "category" : "UNINOMIAL",
+    "context" : "4 200.4 m井段为杉粉Taxodiaceaepollenites-双束松粉«Pinuspollenites»-榆粉Ulmipollenite-栎粉Quercoidites组合，时代为中始新"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 209,
+    "end" : 222,
+    "text" : "Ulmipollenite",
+    "category" : "UNINOMIAL",
+    "context" : "diaceaepollenites-双束松粉Pinuspollenites-榆粉«Ulmipollenite»-栎粉Quercoidites组合，时代为中始新世；3 708~3 784 m井"
+  }, {
+    "docId" : "garrulus:161306",
+    "blockId" : "b2",
+    "start" : 225,
+    "end" : 237,
+    "text" : "Quercoidites",
+    "category" : "UNINOMIAL",
+    "context" : "s-双束松粉Pinuspollenites-榆粉Ulmipollenite-栎粉«Quercoidites»组合，时代为中始新世；3 708~3 784 m井段为海金沙孢Lygodiums"
+  } ],
+  "matchMode" : "STRICT",
+  "documentLevel" : false,
+  "notes" : [ ],
+  "otuMentions" : 0,
+  "otuByScheme" : { },
+  "authorship" : {
+    "tp" : 24,
+    "fp" : 8,
+    "fn" : 28
+  },
+  "namesByDocument" : {
+    "garrulus:119903" : {
+      "tp" : 8,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "garrulus:139554" : {
+      "tp" : 10,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:143788" : {
+      "tp" : 12,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:161137" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "garrulus:200234" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:60185" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:76298" : {
+      "tp" : 6,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:91532" : {
+      "tp" : 9,
+      "fp" : 2,
+      "fn" : 3
+    },
+    "garrulus:100377" : {
+      "tp" : 21,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:109191" : {
+      "tp" : 8,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:114034" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:117975" : {
+      "tp" : 5,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:120570" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:122995" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:129534" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:135532" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:146484" : {
+      "tp" : 7,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:153745" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:155076" : {
+      "tp" : 4,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:163744" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:164477" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:167305" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:167804" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:173480" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:179699" : {
+      "tp" : 22,
+      "fp" : 2,
+      "fn" : 2
+    },
+    "garrulus:184871" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:188188" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:192290" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:193319" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:199873" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:200528" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:201238" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:207031" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:208915" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:215141" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:218422" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:220117" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:222757" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:223148" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:223227" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:224307" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:226800" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:228959" : {
+      "tp" : 4,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:232126" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:234886" : {
+      "tp" : 7,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:3176" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "garrulus:32560" : {
+      "tp" : 4,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:41801" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:42912" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:46785" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 3
+    },
+    "garrulus:54282" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:55483" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:59543" : {
+      "tp" : 14,
+      "fp" : 9,
+      "fn" : 1
+    },
+    "garrulus:74761" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:96095" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "garrulus:96868" : {
+      "tp" : 3,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "garrulus:98632" : {
+      "tp" : 6,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:99675" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "garrulus:10898" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:155149" : {
+      "tp" : 6,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:162588" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:170449" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:192770" : {
+      "tp" : 3,
+      "fp" : 1,
+      "fn" : 0
+    },
+    "garrulus:24864" : {
+      "tp" : 9,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:25402" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:49245" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:143791" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:163188" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:169948" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:176404" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:208936" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:36117" : {
+      "tp" : 19,
+      "fp" : 0,
+      "fn" : 3
+    },
+    "garrulus:69131" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:86288" : {
+      "tp" : 10,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "garrulus:209260" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:211376" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:22375" : {
+      "tp" : 4,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:226523" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:46698" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:56671" : {
+      "tp" : 7,
+      "fp" : 1,
+      "fn" : 1
+    },
+    "garrulus:76436" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:78879" : {
+      "tp" : 3,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "garrulus:141202" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:159173" : {
+      "tp" : 2,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:208645" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:213546" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:214553" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:216851" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:25735" : {
+      "tp" : 5,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "garrulus:84774" : {
+      "tp" : 6,
+      "fp" : 0,
+      "fn" : 1
+    },
+    "garrulus:127802" : {
+      "tp" : 6,
+      "fp" : 0,
+      "fn" : 2
+    },
+    "garrulus:130094" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:161306" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 8
+    },
+    "garrulus:181104" : {
+      "tp" : 1,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:192242" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:36323" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:43534" : {
+      "tp" : 7,
+      "fp" : 0,
+      "fn" : 0
+    },
+    "garrulus:84519" : {
+      "tp" : 0,
+      "fp" : 0,
+      "fn" : 0
+    }
+  },
+  "absorbed" : 7
+}

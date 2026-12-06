@@ -453,3 +453,91 @@ Measured on both variants (reports `*-gn-*`; curated against `*-au2-*`, the prev
 against `*-au-*`): curated test +.0008, curated dev unchanged; Pensoft dev A −.0001, test A −.0003 (significant, both
 variants), B unchanged; act scores unchanged. The Pensoft loss is the nested genera themselves: TaxPub never tags a name
 inside a name, and zookeys.1291.210036 repeats "Triramidesmus kazakhstanus gen. nov. et sp. nov." in 14 figure captions.
+
+## The live set (2026-12-06)
+
+The live gold (`eval/corpus/live`, 196 abstracts from garrulus.app, see its README) is the first test data none of the
+judges was tuned on. Its test split (98 documents, 356 names) is a plain random sample. Today's production was run from
+main (b3d318f8) as a finder service (`run --finder remote:…`), with gnfinder, and scored by this branch's eval; its
+curated and Pensoft reports were rerun the same way on today's gold and scorer (`2026-12-06-pipeline-prod-*`).
+
+### Before retraining
+
+| Variant | Live test |
+|---|---:|
+| production | .925 |
+| evidence-p12 (no gnfinder) | .925 |
+| base-final2 (gnfinder + new evidence) | .924 |
+
+No difference is significant; the intervals are about ±.03 wide. The three share most errors: the pathotype label
+"Triticum" (a genus used as a label, not tagged per GUIDELINES §2) tagged 8 times in one document, fossil pollen
+form-genera COL does not hold ("Taxodiaceaepollenites", 8 names in one Chinese document), the tribe "Acanthocinini", and
+"Genidens barbus pela" running into the next word. The gnfinder variants find the fossil wood genera ("Sequoioxylon")
+evidence-p12 misses, and join a name to the next word more often ("Hymenoptera compared").
+
+### Retrained with live dev
+
+Four judges, trained like p12 and base-final2 (`train-judge --corpus curated --corpus pensoft --corpus live --mode-b`,
+dev splits only), each from its base config:
+
+- `evidence-p14`, `base-final3`: the pooled fit, as before.
+- `evidence-p15`, `base-final4`: `--by-corpus`, so the gold that follows the guidelines (curated and live, 127 dev
+  documents) gets its own copy of every weight. The curated copy is the judge.
+
+In the pooled fit live dev adds about 1,300 of 62,000 to 73,000 candidates and hardly moves the weights.
+
+| Variant | Live | Curated | Pensoft A | Pensoft B | Mean of 4 | Mean of 3 (no live) |
+|---|---:|---:|---:|---:|---:|---:|
+| production | .9251 | .9262 | .9507 | .7936 | .8989 | .8902 |
+| evidence-p12 | .9248 | .9190 | .9505 | .7949 | .8973 | .8882 |
+| evidence-p14 (pooled) | .9275 | .9190 | .9505 | .7950 | .8980 | .8882 |
+| evidence-p15 (by corpus) | .9281 | .9182 | .9572 | .7946 | .8995 | .8900 |
+| base-final2 | .9237 | .9370 | .9570 | .7972 | .9038 | .8971 |
+| base-final3 (pooled) | .9288 | .9367 | .9583 | .7992 | .9057 | .8981 |
+| base-final4 (by corpus) | .9299 | .9261 | .9621 | .7958 | .9035 | .8946 |
+
+Paired bootstrap against production (`eval compare` on the reports, 95% intervals):
+
+| Variant | Live | Curated | Pensoft A | Pensoft B |
+|---|---|---|---|---|
+| evidence-p14 | +.002 n.s. | −.007 n.s. | ±0 n.s. | +.001 n.s. |
+| evidence-p15 | +.003 n.s. | −.008 n.s. [−.024, +.009] | +.007 n.s. [−.001, +.013] | +.001 n.s. |
+| base-final3 | +.004 n.s. | +.010 n.s. [−.005, +.022] | +.008 better [+.002, +.013] | +.006 better [+.002, +.009] |
+| base-final4 | +.005 n.s. | ±0 n.s. | +.011 better [+.007, +.016] | +.002 n.s. |
+
+- **Without gnfinder, evidence-p15 is at parity with production.** No target differs significantly. Its mean over the
+  four targets is .0006 above production's, which passes the letter of the replacement gate. Over the three old targets
+  it is .0002 below. That margin is noise, and p15 was picked among four variants on these test splits.
+- **The by-corpus fit, which overfit with 29 curated dev documents (evidence-p13), no longer does.** p15 is
+  significantly better than p12 on Pensoft A (+.007) and equal elsewhere.
+- **gnfinder plus the new evidence stays best.** base-final3 is significantly better than production on Pensoft A and B
+  and +.007 on the mean of four. Against evidence-p15 it is significantly better on curated (+.019 [+.002, +.032]).
+- **Live dev as training data helps little.** Every retrained judge is within .006 of its base on live test, none
+  significantly.
+
+### CPU
+
+Each variant ran as a warmed-up finder service on the developer Mac (Apple silicon, JDK 25, `-Xmx8g`). The JVM's CPU per
+workload came from its `process.cpu.time` metric. gnfinder's came from a fresh process per round, minus its idle start.
+The first round after the warm-up was dropped (JIT); the rest were averaged (4 rounds of live test, 2 of Pensoft test).
+Every round gave the same F1.
+
+| Variant | Abstract (live test) | Full text (Pensoft test) |
+|---|---:|---:|
+| production (main, gnfinder) | 6.1 ms | 90 ms |
+| evidence-p12 (no gnfinder) | 4.3 ms (−30%) | 103 ms (+15%) |
+| base-final2 (gnfinder + new evidence) | 7.3 ms (+20%) | 113 ms (+25%) |
+
+- gnfinder itself costs about 1 ms per abstract and 13 ms per article; most of the CPU is our own Java stages.
+- Without gnfinder an abstract is cheaper and a full text dearer: the SHAPE scan costs more on long texts than gnfinder.
+- The retrained judges change weights only, so their CPU equals their base's.
+- At these rates 5 million abstracts take 6 to 10 CPU-hours and 100,000 full-text articles 2.5 to 3 hours: CPU does
+  not decide the question.
+- Start-up is 4.6 s CPU for all three, nearly all of it the dictionary.
+
+### The decision, with the live set
+
+- **Remove gnfinder:** evidence-p15. Parity with production on all four targets, one service fewer, 30% less CPU per
+  abstract.
+- **Keep gnfinder:** base-final3. About +.007 F1 over production, significant on Pensoft, at 20 to 25% more CPU.
+- The live test split has now been scored by seven variants. Further tuning against it would start to fit it.
