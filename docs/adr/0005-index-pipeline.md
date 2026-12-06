@@ -222,7 +222,7 @@ for the planned portal literature widget.
 ## Consequences
 
 - A work whose closed full text was resolved before M3 (no spool yet) is named from its abstract, with
-  `fallback=abstract` in its diagnostics. Content re-checks are scheduled only for `ABSTRACT_ONLY` works, so such a
+  `fallback=abstract` in its diagnostics. Content re-checks are scheduled only for `ABSTRACT_ONLY` and `TITLE_ONLY` works, so such a
   `FULLTEXT` work stays named from its abstract; nothing recovers it automatically. A one-off re-resolve fixes it:
   enqueue `RESOLVE_CONTENT` for every work whose `finder_diagnostics` has `fallback=abstract`; the closed full text is
   fetched again, goes to the spool and is named.

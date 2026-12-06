@@ -727,7 +727,7 @@ components:
         source: {oneOf: [{$ref: "#/components/schemas/SourceRef"}, {type: "null"}]}
         authors: {type: array, items: {type: string}}
         authorCount: {type: integer}
-        textLevel: {type: [string, "null"], enum: [FULLTEXT, ABSTRACT_ONLY, NO_TEXT, null]}
+        textLevel: {type: [string, "null"], enum: [FULLTEXT, ABSTRACT_ONLY, TITLE_ONLY, NO_TEXT, null], description: "The most the names were read from: full text, an abstract (with the title), the title alone, or nothing."}
         hasActs: {type: boolean}
         mainNames: {type: array, items: {$ref: "#/components/schemas/NameRef"}}
         volume: {type: [string, "null"]}

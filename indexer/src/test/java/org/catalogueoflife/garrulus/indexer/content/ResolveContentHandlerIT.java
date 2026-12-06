@@ -501,7 +501,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
 
     verify(0, getRequestedFor(urlPathEqualTo("/rest/search")));
     assertThat(works.get(id).abstractJats()).isNull();
-    assertThat(works.get(id).textLevel()).isEqualTo("ABSTRACT_ONLY"); // the title alone
+    assertThat(works.get(id).textLevel()).isEqualTo("TITLE_ONLY"); // the title alone
 
     jdbc.update("UPDATE text_lookup SET tried_at = now() - interval '181 days' WHERE work_id = ?", id);
     withTopUps(List.of(), europePmc(w)).handle(task(id));

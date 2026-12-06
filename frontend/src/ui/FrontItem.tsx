@@ -10,7 +10,7 @@ import classes from './frontPage.module.css';
 /** At most this many main names under a column's headline; the work page has them all. */
 const MAX_NAMES = 5;
 
-const TEXT_LEVEL: Record<string, string> = { FULLTEXT: 'Full text', ABSTRACT_ONLY: 'Abstract' };
+const TEXT_LEVEL: Record<string, string> = { FULLTEXT: 'Full text', ABSTRACT_ONLY: 'Abstract', TITLE_ONLY: 'Title only' };
 
 /**
  * One work on design Newspaper's front page, a newspaper column: the journal line in red, the headline, the authors in

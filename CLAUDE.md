@@ -488,6 +488,11 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   `MATCH_NAMES`, `REBUILD_STATS` → `CATEGORISE_SOURCES`) inherits the priority and the `run_after` of its task, so it
   takes its parent's place in the queue: depth first, a work goes all the way to `INDEXED` before the peers queued
   after it start.
+- Text levels (`work.text_level`, also `names_text_level`/`pending_text_level` of the live and pending index): `FULLTEXT`,
+  `ABSTRACT_ONLY` (an abstract, no full text), `TITLE_ONLY` (the title alone; V9 split it from `ABSTRACT_ONLY` by the
+  stored abstract columns, no fetch) or `NO_TEXT`, set by `RESOLVE_CONTENT` and never downgraded from `FULLTEXT`.
+  Salience, body counts and the follow option "include papers without full text" treat `TITLE_ONLY` like `ABSTRACT_ONLY`;
+  both are re-checked for content.
 - Lifecycle task types (M5, ADR-0007):
   - `FIND_NAMES` also takes `"force":true` (run the finder again on the same document; a listed work goes to the pending
     index) and `"refetched":true` (set by a reprocess re-fetch: if the text is gone again, keep the names). `RESOLVE_CONTENT`

@@ -418,7 +418,8 @@ The taxon picker uses the CLB suggest API on the pinned XR key.
 
 ### 10. Orchestration
 
-- **Work state machine:** `DISCOVERED → CONTENT_RESOLVED (FULLTEXT|ABSTRACT_ONLY|NO_TEXT) → NAMES_FOUND → MATCHED → INDEXED → NOTIFIED`.
+- **Work state machine:** `DISCOVERED → CONTENT_RESOLVED (FULLTEXT|ABSTRACT_ONLY|TITLE_ONLY|NO_TEXT) → NAMES_FOUND → MATCHED → INDEXED → NOTIFIED`.
+  `TITLE_ONLY` (V9, 2026-12-06): the title and no abstract; before V9 such a work was `ABSTRACT_ONLY`.
 - **Queue:** a Postgres `task` table with `FOR UPDATE SKIP LOCKED` workers per stage.
   - priorities: LIVE > REPROCESS > BACKFILL
   - retries with backoff, and a dead-letter state

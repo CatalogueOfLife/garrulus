@@ -22,7 +22,7 @@ export interface MetaLineProps {
   journal?: boolean;
 }
 
-const TEXT_LEVEL: Record<string, string> = { FULLTEXT: 'Full text', ABSTRACT_ONLY: 'Abstract' };
+const TEXT_LEVEL: Record<string, string> = { FULLTEXT: 'Full text', ABSTRACT_ONLY: 'Abstract', TITLE_ONLY: 'Title only' };
 
 /** A calendar date (yyyy-mm-dd) as "16 Nov 2026". */
 export function formatDate(date: string): string {

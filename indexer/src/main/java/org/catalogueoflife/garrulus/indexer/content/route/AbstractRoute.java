@@ -13,8 +13,14 @@ public final class AbstractRoute {
   private AbstractRoute() {
   }
 
+  /** The work has a title or an abstract: the finder reads them (route {@code ABSTRACT}). */
   public static boolean present(Work w) {
-    return notBlank(w.title()) || notBlank(w.abstractText()) || notBlank(w.abstractJats());
+    return notBlank(w.title()) || hasAbstract(w);
+  }
+
+  /** The work has an abstract, not only a title: its text level is ABSTRACT_ONLY rather than TITLE_ONLY. */
+  public static boolean hasAbstract(Work w) {
+    return notBlank(w.abstractText()) || notBlank(w.abstractJats());
   }
 
   public static FetchedContent fetch(Work w) {

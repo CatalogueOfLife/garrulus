@@ -13,6 +13,29 @@ class SchemaIT extends AbstractPostgresIT {
   @Autowired JdbcTemplate jdbc;
 
   @Test
+  void v9MarksTitleOnlyWorks() throws Exception {
+    // V9 can run again: on rows written as before, a work without an abstract becomes TITLE_ONLY, the others stay
+    String insert = "INSERT INTO work (origin, title, abstract, abstract_jats, text_level, names_text_level)"
+        + " VALUES ('LIVE', 'A title', ?, ?, ?, ?) RETURNING id";
+    long title = jdbc.queryForObject(insert, Long.class, null, " ", "ABSTRACT_ONLY", "ABSTRACT_ONLY");
+    long plain = jdbc.queryForObject(insert, Long.class, "An abstract.", null, "ABSTRACT_ONLY", "ABSTRACT_ONLY");
+    long jats = jdbc.queryForObject(insert, Long.class, null, "<jats:p>An abstract.</jats:p>", "ABSTRACT_ONLY", null);
+    long full = jdbc.queryForObject(insert, Long.class, null, null, "FULLTEXT", "ABSTRACT_ONLY");
+    String sql = new String(getClass().getResourceAsStream("/db/migration/V9__title_only_text_level.sql").readAllBytes(),
+        java.nio.charset.StandardCharsets.UTF_8);
+    jdbc.execute(sql);
+    String levels = "SELECT text_level || '/' || COALESCE(names_text_level, '-') FROM work WHERE id = ?";
+    assertThat(jdbc.queryForObject(levels, String.class, title)).isEqualTo("TITLE_ONLY/TITLE_ONLY");
+    assertThat(jdbc.queryForObject(levels, String.class, plain)).isEqualTo("ABSTRACT_ONLY/ABSTRACT_ONLY");
+    assertThat(jdbc.queryForObject(levels, String.class, jats)).isEqualTo("ABSTRACT_ONLY/-");
+    // a full text arrived after a title-only index: the live index is still the title's
+    assertThat(jdbc.queryForObject(levels, String.class, full)).isEqualTo("FULLTEXT/TITLE_ONLY");
+    assertThatThrownBy(() -> jdbc.update("UPDATE work SET text_level = 'TITLE' WHERE id = ?", title))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    jdbc.update("DELETE FROM work WHERE id IN (?, ?, ?, ?)", title, plain, jats, full);
+  }
+
+  @Test
   void v2CountsBodyTextOnly() throws Exception {
     // V2 is an idempotent UPDATE: run it again on rows written with the old count (every mention outside references)
     long full = jdbc.queryForObject("INSERT INTO work (origin, text_level) VALUES ('LIVE', 'FULLTEXT') RETURNING id", Long.class);

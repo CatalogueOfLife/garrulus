@@ -43,7 +43,7 @@ export interface WorkSummary {
   source?: SourceRef | null;
   authors: string[];
   authorCount: number;
-  textLevel?: 'FULLTEXT' | 'ABSTRACT_ONLY' | 'NO_TEXT' | null;
+  textLevel?: 'FULLTEXT' | 'ABSTRACT_ONLY' | 'TITLE_ONLY' | 'NO_TEXT' | null;
   hasActs: boolean;
   mainNames: NameRef[];
   volume?: string | null;
