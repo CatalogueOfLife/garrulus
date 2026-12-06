@@ -180,7 +180,8 @@ public class ResolveContentHandler implements TaskHandler {
     }
     if (AbstractRoute.present(work)) results.add(AbstractRoute.fetch(work));
 
-    String level = full != null ? "FULLTEXT" : AbstractRoute.present(work) ? "ABSTRACT_ONLY" : "NO_TEXT";
+    String level = full != null ? "FULLTEXT" : AbstractRoute.hasAbstract(work) ? "ABSTRACT_ONLY"
+        : AbstractRoute.present(work) ? "TITLE_ONLY" : "NO_TEXT";
     // never downgrade: an earlier full text (a non-ABSTRACT row, or the stored level) outlives a flaky route
     if (!"FULLTEXT".equals(level) && ("FULLTEXT".equals(work.textLevel())
         || contents.listByWork(workId).stream().anyMatch(c -> !AbstractRoute.ROUTE.equals(c.route())))) {
@@ -230,7 +231,8 @@ public class ResolveContentHandler implements TaskHandler {
 
     // a work with no text at all is looked at again too when a top-up service was down or at its daily cap (it may
     // have the abstract)
-    if ("ABSTRACT_ONLY".equals(finalLevel) || "NO_TEXT".equals(finalLevel) && topUpUnasked) {
+    if ("ABSTRACT_ONLY".equals(finalLevel) || "TITLE_ONLY".equals(finalLevel)
+        || "NO_TEXT".equals(finalLevel) && topUpUnasked) {
       scheduleRecheck(task, work, source);
     }
   }

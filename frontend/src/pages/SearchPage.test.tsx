@@ -5,6 +5,8 @@ import { SearchPage } from './SearchPage';
 import { activeFilterCount } from '../components/FilterSidebar';
 import { server, work, emptyPage, taxGroupHandler, xrHandler, sourcesHandler, meBody } from '../test/server';
 import { renderApp } from '../test/render';
+import { setDesign } from '../design';
+import { isFrontPageFilter } from '../components/FrontPage';
 
 describe('SearchPage', () => {
   it('filtersRoundTripThroughUrl', async () => {
@@ -233,6 +235,13 @@ describe('SearchPage', () => {
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom?mentionedIn=TITLE');
   });
 
+  it('aGroupWithNewNamesOnlyStillOffersItsFeedAndFollow', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+      HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
+    renderApp(<SearchPage />, '/?taxgroup=Insects&hasActs=true');
+    expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom?hasActs=true');
+  });
+
   it('selectedLanguageWithoutBucketStaysListed', async () => {
     server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () => HttpResponse.json(emptyPage)));
     renderApp(<SearchPage />, '/?language=none');
@@ -266,5 +275,109 @@ describe('SearchPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({ mentionedIn: ['TITLE'] });
+  });
+});
+
+describe('SearchPage in design Newspaper', () => {
+  const works = Array.from({ length: 20 }, (_, i) => ({
+    ...work(i + 1, `Work ${i + 1}`),
+    // new names in works 1, 10 and 16: they take big slots before older works without
+    hasActs: i === 0 || i === 9 || i === 15,
+    taxgroups: i === 4 ? ['Animals', 'Insects'] : [],
+    mainNames: i === 0 ? [{ id: 11, name: 'Hemiphyllodactylus baviensis', rank: 'species', placementMethod: 'MATCH' as const, actTypes: ['SP_NOV'] }] : [],
+  }));
+  const seen: URLSearchParams[] = [];
+  beforeEach(() => {
+    seen.length = 0;
+    setDesign('newspaper');
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(210), http.get('/api/works', ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      seen.push(q);
+      // the chips' counts and the masthead's total ask for one work
+      if (q.get('limit') === '1') {
+        return HttpResponse.json({ ...emptyPage, total: 47049, results: [works[0]],
+          facets: { taxgroup: [{ value: 'Animals', count: 11102 }, { value: 'Insects', count: 4999 }, { value: 'Plants', count: 13589 }] } });
+      }
+      return HttpResponse.json({ ...emptyPage, total: 3000, results: works });
+    }));
+  });
+
+  it('theUnfilteredSearchIsTheNewspaperFrontPage', async () => {
+    renderApp(<SearchPage />, '/');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
+    // the masthead: tagline with the journals, the total of works
+    expect(screen.getByText(/read every day from 210 journals/)).toBeInTheDocument();
+    expect(await screen.findByText('47,049 works')).toBeInTheDocument();
+    // by news value: the lead row (1-3), the feature (4) with works 10 and 16 under it, five briefs beside, nine below
+    const results = screen.getByRole('region', { name: 'Results' });
+    const titles = (el: HTMLElement) => within(el).getAllByRole('article').map((a) => within(a).getByRole('heading').textContent);
+    const lists = within(results).getAllByRole('list').filter((l) => l.parentElement === results);
+    expect(titles(lists[0])).toEqual(['Work 1', 'Work 2', 'Work 3']);
+    expect(screen.getByRole('heading', { level: 3, name: 'Work 4' })).toBeInTheDocument();
+    const brief = screen.getByRole('region', { name: 'In brief' });
+    expect(titles(brief)).toEqual(['Work 5', 'Work 6', 'Work 7', 'Work 8', 'Work 9']);
+    expect(titles(screen.getByRole('list', { name: 'More in brief' }))).toEqual(['Work 11', 'Work 12', 'Work 13', 'Work 14', 'Work 15', 'Work 17', 'Work 18', 'Work 19', 'Work 20']);
+    expect(screen.getByRole('heading', { level: 3, name: 'Work 10' })).toBeInTheDocument();
+    // a brief shows the icon of its most specific group only
+    expect(within(brief).getByRole('img', { name: 'Insects' })).toBeInTheDocument();
+    expect(document.querySelector('aside')).toBeNull();
+    // the journal line and the act marker of the lead story
+    const lead = within(lists[0]).getAllByRole('article')[0];
+    expect(within(lead).getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/source/7');
+    expect(within(lead).getByText('sp. nov.')).toBeInTheDocument();
+    // older works continue as the list
+    expect(screen.getByRole('link', { name: 'Older works →' })).toHaveAttribute('href', '/?offset=20');
+  });
+
+  it('olderWorksAreTheList', async () => {
+    renderApp(<SearchPage />, '/?offset=20');
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'In brief' })).toBeNull();
+  });
+
+  it('chipsCarryTheirCountsAndFilterByGroup', async () => {
+    renderApp(<SearchPage />, '/');
+    const animals = await screen.findByRole('button', { name: 'Animals 11,102' });
+    expect(screen.getByRole('button', { name: 'Plants 13,589' })).toHaveAttribute('aria-pressed', 'false');
+    // a group without works has no chip
+    expect(screen.queryByRole('button', { name: /^Fungi/ })).toBeNull();
+    await userEvent.click(animals);
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?taxgroup=Animals'));
+    expect(await screen.findByRole('button', { name: 'Animals 11,102' })).toHaveAttribute('aria-pressed', 'true');
+    // still the front page, and the chips' counts were asked without the chosen group
+    expect(screen.getByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
+    expect(seen.filter((q) => q.get('limit') === '1').every((q) => !q.has('taxgroup'))).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'New names only' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('hasActs=true'));
+  });
+
+  it('allFiltersOpensTheSidebarAndAnotherFilterShowsTheList', async () => {
+    renderApp(<SearchPage />, '/');
+    await userEvent.click(await screen.findByRole('button', { name: 'All filters' }));
+    expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: /Zoological/ }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL'));
+    // the list with its sidebar, set in Newspaper's type
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All filters' })).toBeNull();
+  });
+
+  it('aQueryShowsTheListWithTheSearchFieldInItsOwnRow', async () => {
+    renderApp(<SearchPage />, '/?q=gecko');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
+    expect(screen.getByLabelText('Search text')).toHaveValue('gecko');
+  });
+});
+
+describe('isFrontPageFilter', () => {
+  it('allowsOnlyTheChipsOnTheFirstPage', () => {
+    expect(isFrontPageFilter({})).toBe(true);
+    expect(isFrontPageFilter({ taxgroup: 'Animals', hasActs: 'true' })).toBe(true);
+    expect(isFrontPageFilter({ offset: '20' })).toBe(false);
+    expect(isFrontPageFilter({ q: 'gecko' })).toBe(false);
+    expect(isFrontPageFilter({ code: 'ZOOLOGICAL' })).toBe(false);
+    expect(isFrontPageFilter({ mentionedIn: ['TITLE'] })).toBe(false);
+    expect(isFrontPageFilter({ language: [] })).toBe(true);
   });
 });

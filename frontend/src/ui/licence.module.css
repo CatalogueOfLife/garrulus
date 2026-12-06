@@ -10,3 +10,11 @@
   height: 1.15em;
   fill: currentColor;
 }
+
+/* the OGL symbol at the minimum width its guidelines allow on screen (41px; about 17px high, the meta line's height) */
+.ogl {
+  width: 41px;
+  height: auto;
+  vertical-align: -0.25em;
+  fill: currentColor;
+}

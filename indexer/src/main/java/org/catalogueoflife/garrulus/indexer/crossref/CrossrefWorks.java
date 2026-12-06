@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
+import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
@@ -49,7 +51,7 @@ public final class CrossrefWorks {
     }
     return new WorkRecord(null, doi, TitleText.clean(first(w, "title")), date, year, text(w, "volume"), text(w, "issue"),
         text(w, "page"), authors(w.path("author")), "journal-article".equals(text(w, "type")) ? "article" : text(w, "type"),
-        null, null, license(w.path("license")), null, null, text(w, "abstract"), null, null, null);
+        null, null, licenseNoted(w.path("license"), doi), null, null, text(w, "abstract"), null, null, null);
   }
 
   /**
@@ -92,19 +94,20 @@ public final class CrossrefWorks {
     return out;
   }
 
-  /** {@code cc-by}, {@code cc-by-sa}, {@code cc0}, {@code public-domain} … from a Creative Commons licence URL. */
+  /** {@link #license}, and when none of the item's licence URLs maps, each is noted in {@link LicenceMisses}. */
+  static @Nullable String licenseNoted(JsonNode licenses, String doi) {
+    String code = license(licenses);
+    if (code == null) {
+      for (JsonNode l : licenses) LicenceMisses.note(LicenceMisses.CROSSREF, l.path("URL").asString(null), doi);
+    }
+    return code;
+  }
+
+  /** {@code cc-by}, {@code cc-by-sa}, {@code cc0}, {@code public-domain}, {@code ogl} … from a CC or OGL licence URL. */
   static @Nullable String license(JsonNode licenses) {
     for (JsonNode l : licenses) {
-      String u = l.path("URL").asString("").toLowerCase(Locale.ROOT);
-      int i = u.indexOf("creativecommons.org/licenses/");
-      if (i >= 0) {
-        String code = u.substring(i + "creativecommons.org/licenses/".length());
-        int slash = code.indexOf('/');
-        code = slash < 0 ? code : code.substring(0, slash);
-        if (!code.isEmpty()) return "cc-" + code;
-      }
-      if (u.contains("creativecommons.org/publicdomain/zero")) return "cc0";
-      if (u.contains("creativecommons.org/publicdomain/mark")) return "public-domain";
+      String code = LicencePolicy.urlCode(l.path("URL").asString(null));
+      if (code != null) return code;
     }
     return null;
   }

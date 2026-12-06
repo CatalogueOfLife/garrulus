@@ -15,5 +15,6 @@ describe('AdminLayout', () => {
     server.use(http.get('/api/me', () => HttpResponse.json({ ...meBody, admin: true })));
     renderApp(<AdminLayout />, '/admin');
     expect(await screen.findByRole('link', { name: 'Layers' })).toHaveAttribute('href', '/admin/layers');
+    expect(screen.getByRole('link', { name: 'Routes' })).toHaveAttribute('href', '/admin/routes');
   });
 });

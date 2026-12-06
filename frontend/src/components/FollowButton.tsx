@@ -37,17 +37,19 @@ interface DialogProps {
   existing?: Subscription;
   /** The page's mentioned-in filter: a new follow starts with it; an existing one keeps its own. */
   initialMentionedIn?: MentionedIn[];
+  /** The page's "has nomenclatural acts" filter: a new follow starts with "Only new names". */
+  initialNewNamesOnly?: boolean;
   /** The create call answered "exists": edit that subscription instead. */
   onExists?: (id: number) => void;
 }
 
-function Form({ onClose, type, target, label, existing, onExists, initialMentionedIn }: Omit<DialogProps, 'opened'>) {
+function Form({ onClose, type, target, label, existing, onExists, initialMentionedIn, initialNewNamesOnly }: Omit<DialogProps, 'opened'>) {
   const client = useQueryClient();
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
   const disciplines = useDisciplines();
   const mainDefault = type === 'TAXON' || type === 'TAXGROUP';
   const [main, setMain] = useState(existing?.mainSubjectOnly ?? mainDefault);
-  const [newNames, setNewNames] = useState(existing?.newNamesOnly ?? false);
+  const [newNames, setNewNames] = useState(existing?.newNamesOnly ?? initialNewNamesOnly ?? false);
   const [abstracts, setAbstracts] = useState(existing?.includeAbstractOnly ?? true);
   const [refs, setRefs] = useState(existing?.includeReferences ?? false);
   const [mentioned, setMentioned] = useState<MentionedIn[]>(existing ? existing.mentionedIn ?? [] : initialMentionedIn ?? []);
@@ -104,7 +106,7 @@ function Form({ onClose, type, target, label, existing, onExists, initialMention
         ? <Checkbox label="Only main subject" description="Always on for a group" checked disabled readOnly />
         : <Checkbox label="Only main subject" checked={main} onChange={(e) => setMain(e.currentTarget.checked)} />}
       <Checkbox label="Only new names" checked={newNames} onChange={(e) => setNewNames(e.currentTarget.checked)} />
-      <Checkbox label="Include papers with an abstract only" checked={abstracts} onChange={(e) => setAbstracts(e.currentTarget.checked)} />
+      <Checkbox label="Include papers without full text (abstract or title only)" checked={abstracts} onChange={(e) => setAbstracts(e.currentTarget.checked)} />
       <Checkbox label="Include papers that only cite the name in references" checked={refs} onChange={(e) => setRefs(e.currentTarget.checked)} />
       <MentionedInFilter legend="Mentioned in" value={mentioned} onChange={setMentioned} />
       <Radio.Group label="Papers published" value={window} onChange={(v) => setWindow(v as 'rolling' | 'since')}>
@@ -167,7 +169,9 @@ export function FollowDialog(props: DialogProps) {
   );
 }
 
-export function FollowButton({ type, target, label, initialMentionedIn }: { type: SubscriptionType; target: string; label: string; initialMentionedIn?: MentionedIn[] }) {
+export function FollowButton({ type, target, label, initialMentionedIn, initialNewNamesOnly }: {
+  type: SubscriptionType; target: string; label: string; initialMentionedIn?: MentionedIn[]; initialNewNamesOnly?: boolean;
+}) {
   const me = useMe();
   const here = useLocation();
   const [opened, setOpened] = useState(false);
@@ -189,7 +193,7 @@ export function FollowButton({ type, target, label, initialMentionedIn }: { type
       </Button>
       <FollowDialog
         opened={opened} onClose={() => setOpened(false)} type={type} target={target} label={label}
-        existing={existing} onExists={setEditId} initialMentionedIn={initialMentionedIn}
+        existing={existing} onExists={setEditId} initialMentionedIn={initialMentionedIn} initialNewNamesOnly={initialNewNamesOnly}
       />
     </>
   );

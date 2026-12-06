@@ -201,14 +201,14 @@ class DigestComposerTest {
   void machineTitleLabelled() {
     SourceRef src = new SourceRef(3, "Zootaxa");
     WorkSummary machine = new WorkSummary(1, "10.1/m", "中文标题", 2026, LocalDate.of(2026, 11, 1), src, List.of(), 0,
-        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "zh", "zh", "A <b> title", "MACHINE");
+        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "zh", "zh", "A <b> title", "MACHINE", List.of());
     WorkSummary parallel = new WorkSummary(2, "10.1/p", "Titre", 2026, LocalDate.of(2026, 11, 1), src, List.of(), 0,
-        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "fr", "fr", "Title", "PARALLEL");
+        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "fr", "fr", "Title", "PARALLEL", List.of());
     WorkSummary english = new WorkSummary(3, "10.1/e", "English", 2026, LocalDate.of(2026, 11, 1), src, List.of(), 0,
-        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "en", null, null, null);
+        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "en", null, null, null, List.of());
     // an English work shows no second title, whatever title_en holds
     WorkSummary stale = new WorkSummary(4, "10.1/s", "English too", 2026, LocalDate.of(2026, 11, 1), src, List.of(), 0,
-        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "en", null, "Leftover", "MACHINE");
+        "ABSTRACT_ONLY", false, List.of(), null, null, null, List.of(), "en", null, "Leftover", "MACHINE", List.of());
     Mail m = composer.compose(USER, List.of(new SubscriptionHits(9, "x", List.of(
         new Paper(new Hit(4L, 9, 4, "ARTICLE", T0.plusSeconds(3), article("A e"), null), stale),
         new Paper(new Hit(1L, 9, 1, "ARTICLE", T0, article("A b"), null), machine),

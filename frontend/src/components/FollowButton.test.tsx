@@ -215,6 +215,25 @@ describe('FollowButton', () => {
     expect(body).toMatchObject({ mentionedIn: ['TITLE'] });
   });
 
+  it('newFollowStartsWithOnlyNewNamesFromThePage', async () => {
+    let body: Record<string, unknown> | null = null;
+    document.cookie = 'XSRF-TOKEN=x1; path=/';
+    server.use(
+      signedIn,
+      http.get('/api/me/subscriptions', () => HttpResponse.json([])),
+      http.post('/api/me/subscriptions', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(sub(), { status: 201 });
+      }),
+    );
+    renderApp(<FollowButton type="TAXGROUP" target="Insects" label="Insects" initialNewNamesOnly />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Follow' }));
+    expect(await screen.findByLabelText('Only new names')).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ newNamesOnly: true });
+  });
+
   it('existingFollowKeepsItsOwnMentionedIn', async () => {
     let patch: Record<string, unknown> | null = null;
     server.use(

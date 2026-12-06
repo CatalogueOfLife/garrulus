@@ -33,8 +33,9 @@ export function MentionedInFilter({ value, onChange, legend = 'Mentioned in' }: 
   );
 }
 
-/** A public feed link narrowed to the chosen parts. */
-export function withMentionedIn(href: string, mentionedIn?: string[]): string {
-  if (!mentionedIn?.length) return href;
-  return `${href}?${mentionedIn.map((m) => `mentionedIn=${encodeURIComponent(m)}`).join('&')}`;
+/** A public feed link narrowed to the chosen parts, and with `hasActs` to works with nomenclatural acts. */
+export function withMentionedIn(href: string, mentionedIn?: string[], hasActs?: boolean): string {
+  const q = (mentionedIn ?? []).map((m) => `mentionedIn=${encodeURIComponent(m)}`);
+  if (hasActs) q.push('hasActs=true');
+  return q.length ? `${href}?${q.join('&')}` : href;
 }

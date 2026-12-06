@@ -104,7 +104,8 @@ Measured on the keyless pool (2026-11-15):
 
 ### Licences and retention
 
-- Blobs (raw and `Document` JSON) are kept only for open licences: `cc-by`, `cc-by-sa`, `cc0`, `public-domain`
+- Blobs (raw and `Document` JSON) are kept only for open licences: `cc-by`, `cc-by-sa`, `cc0`, `public-domain` and,
+  since 2026-12-02, `ogl`, the UK Open Government Licence (any version; it allows reuse with attribution, as CC BY)
   (`garrulus.content.open-licences`). Otherwise the `content` row keeps hashes, URL and licence with
   `retained=false`, and the text is re-fetched when names are found (M3).
 - The PMC open data bucket is laid out as `PMC<id>.<v>/` holding `.xml`, `.json`, `.txt` and `.pdf`. The licence is the

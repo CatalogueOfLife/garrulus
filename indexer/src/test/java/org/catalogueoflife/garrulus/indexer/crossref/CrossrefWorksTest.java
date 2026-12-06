@@ -91,4 +91,34 @@ class CrossrefWorksTest {
     assertTrue(CrossrefWorks.texts(FinderJson.mapper().readTree("{\"title\":[\"T\"],\"original-title\":[]}")).isEmpty());
     assertTrue(CrossrefClient.SELECT.contains("original-title"));
   }
+
+  @Test
+  void unmappedLicenceUrlsAreNotedOnlyWhenNoneMaps() {
+    org.catalogueoflife.garrulus.indexer.licence.LicenceMisses.reset();
+    JsonNode closed = FinderJson.mapper().readTree("[{\"URL\":\"https://www.elsevier.com/tdm/userlicense/1.0/\"},"
+        + "{\"URL\":\"https://www.elsevier.com/legal/tdmrep-license\"}]");
+    JsonNode open = FinderJson.mapper().readTree("[{\"URL\":\"https://www.elsevier.com/tdm/userlicense/1.0/\"},"
+        + "{\"URL\":\"http://creativecommons.org/licenses/by/4.0/\"}]");
+    assertEquals("cc-by", CrossrefWorks.licenseNoted(open, "10.1/open"));
+    assertNull(CrossrefWorks.licenseNoted(closed, "10.1/closed"));
+    var noted = org.catalogueoflife.garrulus.indexer.licence.LicenceMissesAccess.drainValues();
+    assertEquals(java.util.Set.of("CROSSREF https://www.elsevier.com/tdm/userlicense/1.0/ 10.1/closed",
+        "CROSSREF https://www.elsevier.com/legal/tdmrep-license 10.1/closed"), noted);
+  }
+
+  @Test
+  void depositedCcUrlsWithoutHyphensOrWithADoubledPrefixMap() {
+    JsonNode bync = FinderJson.mapper().readTree("[{\"URL\":\"http://creativecommons.org/licenses/bync/4.0/\"}]");
+    JsonNode doubled = FinderJson.mapper().readTree(
+        "[{\"URL\":\"http://creativecommons.org/licenses/cc-by-nc/4.0/\"}]");
+    JsonNode cc0 = FinderJson.mapper().readTree(
+        "[{\"URL\":\"https://creativecommons.org/share-your-work/public-domain/cc0/\"}]");
+    JsonNode bare = FinderJson.mapper().readTree("[{\"URL\":\"https://creativecommons.org/licenses/\"}]");
+    assertEquals("cc-by-nc", CrossrefWorks.license(bync));
+    assertEquals("cc-by-nc", CrossrefWorks.license(doubled));
+    assertEquals("cc0", CrossrefWorks.license(cc0));
+    assertNull(CrossrefWorks.license(bare));
+    assertEquals("ogl", CrossrefWorks.license(FinderJson.mapper().readTree(
+        "[{\"URL\":\"http://www.nationalarchives.gov.uk/doc/open-government-licence/version/2/\"}]")));
+  }
 }

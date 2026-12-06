@@ -256,12 +256,22 @@
     WHERE id = #{id}
   </update>
 
+  <update id="setTitleByAdmin" flushCache="true">
+    UPDATE source SET title = #{title}, title_set_by = 'ADMIN', modified = now() WHERE id = #{id}
+  </update>
+
+  <select id="titleSetBy" resultType="string">
+    SELECT title_set_by FROM source WHERE id = #{id}
+  </select>
+
   <select id="upsertSeed" resultType="long" flushCache="true">
     INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, journal_type, taxgroups, taxgroup_shares, codes, oa_model, country, name_density, act_rate, works_per_year, last_harvested, tier_set_by)
     VALUES (#{o.openalexId}, #{o.issnL}, COALESCE(#{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, COALESCE(#{o.tier}, 'CANDIDATE'), #{o.origin}, COALESCE(#{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.active}, true), COALESCE(#{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.primarySubfield}, #{o.journalType}, COALESCE(#{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), COALESCE(#{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.oaModel}, #{o.country}, #{o.nameDensity}, #{o.actRate}, #{o.worksPerYear}, #{o.lastHarvested}, COALESCE(#{o.tierSetBy}, 'SEED'))
     ON CONFLICT (openalex_id) DO UPDATE SET
       issn_l = EXCLUDED.issn_l,
-      issns = EXCLUDED.issns, title = EXCLUDED.title, publisher = EXCLUDED.publisher,
+      issns = EXCLUDED.issns,
+      title = CASE WHEN source.title_set_by = 'ADMIN' THEN source.title ELSE EXCLUDED.title END,
+      publisher = EXCLUDED.publisher,
       host = EXCLUDED.host, is_oa = EXCLUDED.is_oa, in_doaj = EXCLUDED.in_doaj, oa_model = EXCLUDED.oa_model, country = EXCLUDED.country,
       works_per_year = EXCLUDED.works_per_year, modified = now()
     RETURNING id
@@ -304,7 +314,10 @@
     <where>
       <if test="f.tier != null">AND s.tier = #{f.tier}</if>
       <if test="f.active != null">AND s.active = #{f.active}</if>
-      <if test="f.q != null and f.q != ''">AND position(lower(#{f.q}) in lower(s.title)) &gt; 0</if>
+      <if test="f.q != null and f.q != ''">AND (position(lower(#{f.q}) in lower(s.title)) &gt; 0
+        OR EXISTS (SELECT 1 FROM unnest(s.issns || s.issn_l) i
+                   WHERE replace(i, '-', '') = upper(replace(btrim(#{f.q}), '-', '')))
+        OR s.openalex_id = upper(regexp_replace(btrim(#{f.q}), '^.*/', '')))</if>
       <if test="f.origin != null">AND s.origin = #{f.origin}</if>
       <if test="f.country != null">AND upper(s.country) = upper(#{f.country})</if>
       <if test="f.publicationStatus != null">AND s.publication_status = #{f.publicationStatus}</if>

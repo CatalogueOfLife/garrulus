@@ -99,6 +99,21 @@ class FeedControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void hasActsFiltersPublicFeeds() throws Exception {
+    long src = source();
+    long plain = work("Without acts", LocalDate.now(ZoneOffset.UTC).minusDays(1), src);
+    long acts = work("With acts", LocalDate.now(ZoneOffset.UTC).minusDays(1), src);
+    jdbc.update("UPDATE work SET has_acts = true WHERE id = ?", acts);
+    String all = get("/feeds/source/" + src + ".atom").body();
+    assertThat(all).contains("Without acts").contains("With acts");
+    String onlyActs = get("/feeds/source/" + src + ".atom?hasActs=true").body();
+    assertThat(onlyActs).contains("With acts").doesNotContain("Without acts");
+    assertThat(parse(get("/feeds/source/" + src + ".atom?hasActs=false").body()).getElementsByTagNameNS(NS, "entry").getLength())
+        .isEqualTo(1);
+    assertThat(plain).isPositive();
+  }
+
+  @Test
   void sourceNameAndGroupFeeds() throws Exception {
     long src = source();
     long n = name("Cited");

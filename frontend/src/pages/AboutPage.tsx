@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getInfo, getXr } from '../api';
+import remsen from '../assets/remsen-ubio-2007.jpg';
 import { Mark } from '../ui/Mark';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -20,9 +21,9 @@ export function AboutPage() {
       <h1 className={styles.pageTitle}>About Garrulus</h1>
       <p className={styles.lede}>
         Garrulus is a service of the Catalogue of Life. It follows the journals of biodiversity science, finds scientific
-        names in abstracts and in open-access full text, and organises them on the latest Catalogue of Life eXtended
-        Release. You can follow taxa, journals, names and taxonomic groups by email digest or Atom feed. All of it
-        feeds a public index of names and the literature that uses them.
+        names in abstracts and in open-access full text, and organises them on the latest Catalogue of Life. You can
+        follow taxa, journals, names and taxonomic groups by email digest or Atom feed. All of it feeds a public index of
+        names and the literature that uses them.
       </p>
 
       <h2>How it works</h2>
@@ -36,10 +37,10 @@ export function AboutPage() {
           Full text comes from the journal, Pensoft, Europe PMC, PubMed Central or OpenAlex where a paper is open. Missing
           abstracts are filled in from open services such as Europe PMC and SciELO.
         </li>
-        <li>Names are found with gnfinder plus Garrulus' own rules, and each name points at an exact span of the text.</li>
+        <li>Names are found with <a href="https://github.com/gnames/gnfinder">gnfinder</a> plus Garrulus' own rules, and each name points at an exact span of the text.</li>
         <li>New names and other nomenclatural acts, such as <i>sp. nov.</i> or <i>comb. nov.</i>, are marked.</li>
         <li>
-          Names are matched to the Catalogue of Life eXtended Release
+          Names are matched to the Catalogue of Life
           {xr.data ? <>, currently <b>{xr.data.alias}</b></> : null}.
         </li>
         <li>A name is a main subject of a paper when it matters to the paper; otherwise it is only mentioned.</li>
@@ -63,6 +64,37 @@ export function AboutPage() {
       <p>
         Full text is kept and shown only for open-licensed papers; for other papers Garrulus keeps only the names it found
         and shows a short snippet around each.
+      </p>
+
+      <h2 id="history">History</h2>
+      <p>
+        Garrulus picks up an idea from uBio, the Universal Biological Indexer and Organizer at the Marine Biological
+        Laboratory (MBL) in Woods Hole. In 2006 uBio started uBioRSS, a taxonomically intelligent feed reader: it read the
+        RSS feeds of several hundred journals and science news sources, found the scientific names in them and placed them
+        in a classification, so that anyone could follow the new literature on a group of organisms as a feed
+        (<a href="https://doi.org/10.1093/bioinformatics/btm109">Leary et al. 2007</a>). Garrulus does the same with
+        today's open sources: open metadata, open full text and the Catalogue of Life.
+      </p>
+
+      <h2 id="thanks">Thanks to Dave Remsen</h2>
+      <figure className={styles.figure}>
+        <img src={remsen} width={340} height={187}
+          alt="David Remsen in a green jacket and a woollen hat, standing in a doorway beside the sign “MBL Marine Biological Laboratory, uBio Program”" />
+        <figcaption>
+          David Remsen at the uBio Program, Woods Hole, 2007. Photo:{' '}
+          <a href="https://www.mbl.edu/david-remsen-celebration-life">Marine Biological Laboratory</a>
+        </figcaption>
+      </figure>
+      <p>
+        David Remsen (1962–2022) was the systems architect of uBio and one of the people behind uBioRSS. For six
+        years until 2012 he worked in Copenhagen as a senior programme officer of the Global Biodiversity Information
+        Facility (GBIF), where he led ECAT, GBIF's programme for a catalogue of the names of all known organisms. There he
+        and Markus Döring, who builds Garrulus, brought uBio's literature feed, its name finder and other uBio tools to
+        GBIF. Back at the MBL he directed its Marine Research Services until he died in December 2022.
+      </p>
+      <p>
+        Much of Garrulus goes back to that work. We thank Dave for his ideas, his work and his engagement for making the
+        names of organisms and the literature about them useful to everyone.
       </p>
 
       <h2>Links</h2>

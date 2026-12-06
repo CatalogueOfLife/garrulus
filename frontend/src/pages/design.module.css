@@ -6,8 +6,10 @@
   margin: 0 0 var(--gr-space-4);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
+  font-weight: var(--gr-head-weight);
   letter-spacing: -0.01em;
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .page h3.sub {

@@ -15,6 +15,7 @@ import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.store.work.WorkUpsert;
@@ -91,9 +92,14 @@ public class OpenAlexRecheckHandler implements TaskHandler {
       if (oa.isPresent()) {
         try {
           WorkRecord rec = OpenAlexWorks.parse(oa.get()).with(null, w.doi());
-          Long sourceId = rec.sourceOpenalexId() == null ? null : bySourceOpenalexId.get(rec.sourceOpenalexId());
-          merge = rec.toWork(sourceId, "LIVE");
-          ids = rec.identifiers();
+          if (TitleText.isPlaceholder(rec.title())) {
+            // OpenAlex has not caught up with the publisher's real deposit: as if not found, asked again in 7 days
+            LOG.info("OpenAlex still has the placeholder title \"{}\" for {}", rec.title(), w.doi());
+          } else {
+            Long sourceId = rec.sourceOpenalexId() == null ? null : bySourceOpenalexId.get(rec.sourceOpenalexId());
+            merge = rec.toWork(sourceId, "LIVE");
+            ids = rec.identifiers();
+          }
         } catch (RuntimeException e) {
           LOG.warn("Unreadable OpenAlex record for {}: {}", w.doi(), e.toString());
         }

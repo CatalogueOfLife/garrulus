@@ -7,4 +7,6 @@
   font-weight: var(--gr-type-title-weight);
   letter-spacing: var(--gr-type-title-tracking);
   overflow-wrap: anywhere;
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }

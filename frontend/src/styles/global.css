@@ -2,11 +2,16 @@
 @import '@fontsource/schibsted-grotesk/500.css';
 @import '@fontsource/schibsted-grotesk/400-italic.css';
 @import '@fontsource/schibsted-grotesk/500-italic.css';
+/* design Newspaper: browsers fetch these files only when a face is used, so Archive visitors download nothing more */
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/archivo/wdth-italic.css';
+@import '@fontsource-variable/source-serif-4/opsz.css';
+@import '@fontsource-variable/source-serif-4/opsz-italic.css';
 
 body {
   background: var(--gr-paper);
   color: var(--gr-ink);
-  font-family: var(--gr-font);
+  font-family: var(--gr-font-text);
   font-size: var(--gr-type-body-size);
   line-height: var(--gr-type-body-line);
 }
@@ -28,10 +33,19 @@ body {
   }
 }
 
-/* The font ships 400 and 500 only: bold is 500, never a faux bold. */
+/* Archive's font ships 400 and 500 only: bold is 500 there, never a faux bold (--gr-strong-weight). */
 b,
 strong {
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+}
+
+/* Headings without a class of their own (Mantine's Title, the prose's h2) take the headline face. */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .gr-wrap {
@@ -52,11 +66,23 @@ a:hover {
 .gr-act {
   color: var(--gr-red);
   margin-left: 0.25em;
+  font-family: var(--gr-act-font);
+  font-stretch: var(--gr-act-stretch);
+  font-weight: var(--gr-act-weight);
 }
 
 /* an act marker inside running text ("Aus bus sp. nov."): red, in place, no gap of its own */
 .gr-act-mark {
   color: var(--gr-red);
+  font-family: var(--gr-act-font);
+  font-stretch: var(--gr-act-stretch);
+  font-weight: var(--gr-act-weight);
+}
+
+/* the UI face: nav, buttons, inputs, facets, meta lines, counts (one grotesk in Archive, condensed Archivo in Newspaper) */
+.gr-ui {
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 a.gr-mark {

@@ -4,14 +4,18 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.finder.DocumentLoader;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.content.Content;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
+import org.catalogueoflife.garrulus.store.search.SearchMapper;
+import org.catalogueoflife.garrulus.store.search.TitleMentionRow;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -30,7 +34,8 @@ import tools.jackson.databind.JsonNode;
  * priority and run_after. By default only works whose language was never decided (no {@code language_source}, the legacy
  * rows) or is UNDECIDED are read, so a repeated run costs little; {@code "all":true} decides every work again (after a
  * change of the detector or its thresholds); {@code workIds} always decides the works named. A FULLTEXT row whose
- * full text is no longer retained is removed.
+ * full text is no longer retained is removed. The title is read with its stored names masked (the live index's TITLE
+ * mentions; a work without them is read as it is).
  * The continuation carries the same {@code all}. a {@code workIds} task has none (its enqueuer uses {@link #idsKey}). Idempotent: evidence
  * rows are replaced and a decision is written only when it changes. Enqueued by hand, to re-decide existing works
  * after a change of the detector or of the decision rule; a work's own harvest and naming decide it otherwise.
@@ -48,14 +53,16 @@ public class DetectLanguageHandler implements TaskHandler {
   private final ContentMapper contents;
   private final DocumentLoader loader;
   private final TaskQueue queue;
+  private final SearchMapper search;
 
   public DetectLanguageHandler(LanguageService languages, WorkMapper works, ContentMapper contents,
-      DocumentLoader loader, TaskQueue queue) {
+      DocumentLoader loader, TaskQueue queue, SearchMapper search) {
     this.languages = languages;
     this.works = works;
     this.contents = contents;
     this.loader = loader;
     this.queue = queue;
+    this.search = search;
   }
 
   @Override
@@ -90,17 +97,19 @@ public class DetectLanguageHandler implements TaskHandler {
   public void handle(Task task) throws Exception {
     JsonNode p = FinderJson.mapper().readTree(task.payload());
     if (p.has("workIds")) {
+      List<Work> named = new ArrayList<>();
       for (JsonNode id : p.path("workIds")) {
         Work w = works.get(id.asLong());
-        if (w != null) redecide(w);
+        if (w != null) named.add(w);
       }
+      redecide(named);
       return;
     }
     long afterId = p.path("afterId").asLong(0);
     int batch = Math.max(1, Math.min(MAX_BATCH, p.path("batch").asInt(DEFAULT_BATCH)));
     boolean all = p.path("all").asBoolean(false);
     List<Work> ws = all ? works.listAfter(afterId, batch) : works.listUndecidedAfter(afterId, batch);
-    for (Work w : ws) redecide(w);
+    redecide(ws);
     LOG.info("Detected the language of {} works after work id {}", ws.size(), afterId);
     if (ws.size() == batch) {
       long last = ws.get(ws.size() - 1).id();
@@ -112,8 +121,19 @@ public class DetectLanguageHandler implements TaskHandler {
     }
   }
 
-  private void redecide(Work w) {
-    languages.detectFromWork(w);
+  /** Decides each work again, with the stored TITLE mentions of the batch read in one query. */
+  private void redecide(List<Work> ws) {
+    if (ws.isEmpty()) return;
+    Map<Long, List<LanguageDetector.Span>> names = new HashMap<>();
+    for (TitleMentionRow m : search.titleMentions(ws.stream().map(Work::id).toList())) {
+      names.computeIfAbsent(m.workId(), k -> new ArrayList<>())
+          .add(new LanguageDetector.Span(m.startCp(), m.endCp(), m.verbatim()));
+    }
+    for (Work w : ws) redecide(w, names.getOrDefault(w.id(), List.of()));
+  }
+
+  private void redecide(Work w, List<LanguageDetector.Span> titleNames) {
+    languages.detectFromWork(w, titleNames);
     boolean fulltext = false;
     if ("FULLTEXT".equals(w.textLevel())) {
       Optional<Content> row = Content.newestFullText(contents.listByWork(w.id()));

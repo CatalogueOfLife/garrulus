@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceQuery;
@@ -20,6 +21,7 @@ import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -31,17 +33,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Curation of the journal registry (admin token or admin session, {@link AdminAccess}; not mapped at all without either
- * way configured, {@link AdminAccessConfigured}). The web app only writes source.tier and source.active here, and
- * inserts task rows.
+ * way configured, {@link AdminAccessConfigured}). The web app writes source.tier, source.active, the publication
+ * status, the disciplines and an admin's title here, and inserts task rows; journals are added by the indexer
+ * ({@code ADD_SOURCE}).
  */
 @RestController
 @Conditional(AdminAccessConfigured.class)
 public class AdminSourceController {
 
   static final int MAX_LIMIT = 500;
+  /** The longest title an admin may give, in code points (as a registration's page title). */
+  static final int MAX_TITLE = 500;
+  private static final ObjectMapper JSON = new ObjectMapper();
   private static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE", "EXCLUDED");
   private static final Set<String> ADD_TIERS = Set.of("CORE", "BROAD", "CANDIDATE");
   private static final Pattern OPENALEX_ID = Pattern.compile("S\\d+");
@@ -49,16 +57,20 @@ public class AdminSourceController {
   /**
    * Every field is optional, at least one recognised one must be given. {@code ceasedReason} is needed with CEASED.
    * {@code disciplines} (codes of the vocabulary, not retired; possibly none) is an admin override;
-   * {@code releaseDisciplines} gives them back to the derivation.
+   * {@code releaseDisciplines} gives them back to the derivation. {@code title} is the admin's title, which the
+   * seeding keeps from then on.
    */
   public record PatchRequest(@Nullable String tier, @Nullable Boolean active, @Nullable String publicationStatus,
       @Nullable String ceasedReason, @Nullable Integer lastIssueYear, @Nullable Long continuedBy,
-      @Nullable Boolean dismissDormant, @Nullable List<String> disciplines, @Nullable Boolean releaseDisciplines) {}
+      @Nullable Boolean dismissDormant, @Nullable List<String> disciplines, @Nullable Boolean releaseDisciplines,
+      @Nullable String title) {}
 
   /** The listing: the total of the filter and one page. */
   public record SourcePage(long total, List<SourceView> items) {}
 
-  public record AddRequest(@Nullable String openalexId, @Nullable String tier) {}
+  /** A journal OpenAlex knows ({@code openalexId}), or one it does not: {@code issn} and {@code title}. */
+  public record AddRequest(@Nullable String openalexId, @Nullable String tier, @Nullable String issn,
+      @Nullable String title) {}
 
   private final SourceMapper sources;
   private final SourceRouteMapper routes;
@@ -156,10 +168,11 @@ public class AdminSourceController {
     boolean dismiss = Boolean.TRUE.equals(req.dismissDormant());
     boolean release = Boolean.TRUE.equals(req.releaseDisciplines());
     if (req.tier() == null && req.active() == null && req.publicationStatus() == null && !dismiss
-        && req.disciplines() == null && !release) {
+        && req.disciplines() == null && !release && req.title() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "tier, active, publicationStatus, dismissDormant, disciplines or releaseDisciplines is required");
+          "tier, active, publicationStatus, dismissDormant, disciplines, releaseDisciplines or title is required");
     }
+    String title = req.title() == null ? null : title(req.title());
     if (req.disciplines() != null && release) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "disciplines and releaseDisciplines exclude each other");
     }
@@ -179,6 +192,7 @@ public class AdminSourceController {
     if (dismiss) {
       sources.dismissDormant(id);
     }
+    if (title != null) sources.setTitleByAdmin(id, title);
     String tier = req.tier() != null ? req.tier() : current.tier();
     boolean active = req.active() != null ? req.active() : Boolean.TRUE.equals(current.active());
     if (req.tier() != null || req.active() != null) {
@@ -202,13 +216,26 @@ public class AdminSourceController {
     return views.view(updated);
   }
 
+  /**
+   * Queues {@code ADD_SOURCE} (202 with the task id). Either {@code openalexId} (S123 or its URL), or {@code issn} and
+   * {@code title} for a journal OpenAlex does not have: then a journal that already holds the ISSN is a 409 with its
+   * {@code sourceId} and {@code title}, nothing is queued.
+   */
   @PostMapping("/api/admin/sources")
-  @ResponseStatus(HttpStatus.ACCEPTED)
-  public Map<String, Long> add(
+  public ResponseEntity<Map<String, Object>> add(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
       @RequestBody AddRequest req) {
     access.check(given);
-    String openalexId = req.openalexId() == null ? "" : req.openalexId().strip();
+    if (req.tier() == null || !ADD_TIERS.contains(req.tier())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tier must be CORE, BROAD or CANDIDATE");
+    }
+    boolean byIssn = req.issn() != null && !req.issn().isBlank();
+    boolean byOpenalex = req.openalexId() != null && !req.openalexId().isBlank();
+    if (byIssn == byOpenalex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "give either openalexId or issn and title");
+    }
+    if (byIssn) return addByIssn(req);
+    String openalexId = req.openalexId().strip();
     int slash = openalexId.lastIndexOf('/');
     if (slash >= 0) {
       openalexId = openalexId.substring(slash + 1);
@@ -216,10 +243,33 @@ public class AdminSourceController {
     if (!OPENALEX_ID.matcher(openalexId).matches()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "openalexId must look like S123");
     }
-    if (req.tier() == null || !ADD_TIERS.contains(req.tier())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tier must be CORE, BROAD or CANDIDATE");
-    }
     String payload = "{\"openalexId\":\"" + openalexId + "\",\"tier\":\"" + req.tier() + "\"}";
-    return Map.of("id", queue.enqueue("ADD_SOURCE", payload, TaskPriority.LIVE, "add-source:" + openalexId));
+    return ResponseEntity.accepted().body(Map.of("id",
+        queue.enqueue("ADD_SOURCE", payload, TaskPriority.LIVE, "add-source:" + openalexId)));
+  }
+
+  private ResponseEntity<Map<String, Object>> addByIssn(AddRequest req) {
+    String issn = Issn.normalise(req.issn());
+    if (issn == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "issn is not a valid ISSN");
+    if (req.title() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title is required with issn");
+    String title = title(req.title());
+    List<Source> held = sources.findByIssn(issn);
+    if (!held.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("sourceId", held.getFirst().id(),
+          "title", held.getFirst().title()));
+    }
+    ObjectNode payload = JSON.createObjectNode().put("issn", issn).put("title", title).put("tier", req.tier());
+    return ResponseEntity.accepted().body(Map.of("id",
+        queue.enqueue("ADD_SOURCE", payload.toString(), TaskPriority.LIVE, "add-source:issn:" + issn)));
+  }
+
+  /** The title stripped and whitespace collapsed; 400 when blank or longer than {@link #MAX_TITLE} code points. */
+  static String title(String raw) {
+    String t = raw.strip().replaceAll("\\s+", " ");
+    if (t.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title must not be blank");
+    if (t.codePointCount(0, t.length()) > MAX_TITLE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title is longer than " + MAX_TITLE + " characters");
+    }
+    return t;
   }
 }

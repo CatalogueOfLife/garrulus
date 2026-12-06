@@ -25,6 +25,7 @@ import org.catalogueoflife.garrulus.store.lang.WorkTextMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.store.work.WorkUpsert;
@@ -102,6 +103,7 @@ public class WorksPager {
    * new work without its content task. A work past DISCOVERED whose effective abstract (JATS, else plain text) changed
    * gets another one, free routes only, keyed {@code content:<id>:abs:<sha12>} (see {@link #enqueueAbstractResolve}).
    * A record whose identifiers hit a second work enqueues {@code MERGE_WORKS}. Returns whether the work was created.
+   * A record with a placeholder title ({@link TitleText#isPlaceholder}) is skipped: nothing is written, false.
    */
   public boolean store(Work work, Layer layer, List<Identifier> ids, TaskPriority contentPriority) {
     return store(work, layer, ids, contentPriority, null);
@@ -135,6 +137,11 @@ public class WorksPager {
   public boolean store(Work work, Layer layer, List<Identifier> ids, TaskPriority contentPriority,
       @Nullable Layer alsoSeenBy, @Nullable String declaredLanguage, List<TextIn> textVersions,
       @Nullable String titleLang, @Nullable String abstractLang) {
+    if (TitleText.isPlaceholder(work.title())) {
+      // not yet a record of the article: neither stored nor merged into one ("Title Pending 26137")
+      LOG.debug("Skipping {} record {} with the placeholder title \"{}\"", layer, work.doi(), work.title());
+      return false;
+    }
     return Boolean.TRUE.equals(tx.execute(status -> {
       WorkUpsert.UpsertResult r = upsert.upsert(work, layer, ids);
       if (alsoSeenBy != null) sightings.sight(r.id(), alsoSeenBy.name(), work.sourceId());

@@ -33,6 +33,8 @@ public record WorkFilter(
     List<String> languages,
     List<String> taxgroupMembers) {
 
+  private static final WorkFilter NONE = builder().build();
+
   public WorkFilter {
     mentionedIn = mentionedIn == null ? List.of() : mentionedIn;
     languages = languages == null ? List.of() : languages;
@@ -44,6 +46,14 @@ public record WorkFilter(
   public WorkFilter withMentionedIn(List<String> parts) {
     return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo,
         hasActs, actType, mainSubjectOnly, q, identifier, parts, languages, null);
+  }
+
+  /**
+   * Whether the filter restricts nothing (the front page). Only such a list is read off {@code work_list_date_idx};
+   * a filtered one is found first and then sorted (SearchMapper.search).
+   */
+  public boolean unfiltered() {
+    return equals(NONE);
   }
 
   /** The language codes of the filter, without the {@code ''} that selects works without a decision. */

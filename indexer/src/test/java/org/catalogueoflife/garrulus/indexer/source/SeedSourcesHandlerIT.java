@@ -116,6 +116,63 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     assertThat(onboardTasks()).isEqualTo(1);
   }
 
+  @Test
+  void addByIssnCreatesTheJournalWithTheAdminsTitleAndTier() throws Exception {
+    add.handle(task("ADD_SOURCE", "{\"issn\":\"0253-116X\",\"title\":\"Linzer biologische Beiträge\","
+        + "\"tier\":\"CORE\"}"));
+
+    Source s = sources.findByIssn("0253-116X").getFirst();
+    assertThat(s.title()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(sources.titleSetBy(s.id())).isEqualTo("ADMIN");
+    assertThat(s.openalexId()).isNull();
+    assertThat(s.origin()).isEqualTo("MANUAL");
+    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tierSetBy()).isEqualTo("ADMIN");
+    assertThat(s.active()).isTrue();
+    assertThat(jdbc.queryForList("SELECT origin || ':' || signal_key FROM source_signal WHERE source_id = ?",
+        String.class, s.id())).containsExactly("MANUAL:admin");
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task ORDER BY id", String.class))
+        .containsExactly("identify:s" + s.id(), "onboard:" + s.id());
+
+    // again (a retried task): still one journal, one identification, one onboarding
+    add.handle(task("ADD_SOURCE", "{\"issn\":\"0253-116X\",\"title\":\"Linzer biologische Beiträge\","
+        + "\"tier\":\"CORE\"}"));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(2);
+  }
+
+  @Test
+  void addByIssnOfAKnownJournalSetsTheTierAndKeepsARealTitle() throws Exception {
+    long known = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Stapfia', 'DOAJ', "
+        + "'CANDIDATE', '{0252-192X}') RETURNING id", Long.class);
+    long placeholder = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('0253-116X', "
+        + "'REGISTERED', 'CANDIDATE', '{0253-116X}') RETURNING id", Long.class);
+
+    add.handle(task("ADD_SOURCE", "{\"issn\":\"0252-192X\",\"title\":\"Stapfia (Linz)\",\"tier\":\"BROAD\"}"));
+    add.handle(task("ADD_SOURCE", "{\"issn\":\"0253116x\",\"title\":\"Linzer biologische Beiträge\","
+        + "\"tier\":\"CANDIDATE\"}"));
+
+    assertThat(sources.get(known).title()).isEqualTo("Stapfia");
+    assertThat(sources.titleSetBy(known)).isNull();
+    assertThat(sources.get(known).tier()).isEqualTo("BROAD");
+    assertThat(sources.get(placeholder).title()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(sources.titleSetBy(placeholder)).isEqualTo("ADMIN");
+    assertThat(sources.get(placeholder).tierSetBy()).isEqualTo("ADMIN");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(2);
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task", String.class)).containsExactly("onboard:" + known);
+  }
+
+  @Test
+  void seedingKeepsAnAdminsTitle(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/sources/S903"))
+        .willReturn(okJson(SourceSeederTest.source("S903", "Added Journal", ""))));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}"));
+    long id = sources.findByOpenalexId("S903").id();
+    sources.setTitleByAdmin(id, "The Admin's Title");
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}")); // upsertSeed again
+    assertThat(sources.get(id).title()).isEqualTo("The Admin's Title");
+  }
+
   private static String zootaxa(String id) {
     return "{\"id\":\"https://openalex.org/" + id + "\",\"display_name\":\"Zootaxa\",\"issn_l\":\"1175-5326\","
         + "\"issn\":[\"1175-5326\",\"1175-5334\"],\"host_organization_name\":\"Magnolia\",\"is_oa\":false}";

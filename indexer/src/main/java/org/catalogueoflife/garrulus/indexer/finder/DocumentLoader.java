@@ -83,7 +83,8 @@ public class DocumentLoader {
 
   /**
    * The sha of the document the finder should see, as {@link #load} would pick it, without reading it: the full text
-   * row's doc sha at FULLTEXT, a fixed marker for NO_TEXT, else that of the rebuilt abstract.
+   * row's doc sha at FULLTEXT, a fixed marker for NO_TEXT, else (ABSTRACT_ONLY, TITLE_ONLY) that of the
+   * rebuilt abstract.
    */
   public static String chosenSha(Work w, String textLevel, List<Content> rows) {
     if ("NO_TEXT".equals(textLevel)) return NO_TEXT_SHA;

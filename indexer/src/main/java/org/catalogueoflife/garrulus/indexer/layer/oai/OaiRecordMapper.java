@@ -13,8 +13,11 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
+import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
+import org.catalogueoflife.garrulus.indexer.registry.discovery.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
@@ -37,19 +40,33 @@ public final class OaiRecordMapper {
 
   static final String DC = "http://purl.org/dc/elements/1.1/";
   private static final Pattern DATE = Pattern.compile("^(\\d{4})(?:-(\\d{2})(?:-(\\d{2}))?)?.*$", Pattern.DOTALL);
-  private static final Pattern CC = Pattern.compile("creativecommons\\.org/licenses/([a-z\\-]+)", Pattern.CASE_INSENSITIVE);
+  /** A Creative Commons licence named in words: "CC BY 4.0", "CC-BY-NC-SA 3.0 Unported", "CC0 1.0". */
+  private static final Pattern CC_TEXT = Pattern.compile(
+      "^cc[ -]?(0|by(?:[ -](?:nc|nd|sa))*)(?:[ -]v?\\d\\.\\d)?(?: (?:international|unported))?$");
+  /** A title that starts with a series name: "Linzer biologische Beiträge / Synopsis of …" (also ":"). */
+  private static final Pattern SERIES_PREFIX = Pattern.compile("^(.+?)\\s*(?:/|:)\\s+(.+)$", Pattern.DOTALL);
 
   private OaiRecordMapper() {
   }
 
   public static Optional<HarvestedWork> toHarvested(OaiRecord r, long sourceId) {
+    return toHarvested(r, sourceId, null);
+  }
+
+  /**
+   * As {@link #toHarvested(OaiRecord, long)}, for a route of the journal titled {@code journalTitle}: a Dublin Core
+   * title that starts with that title and a slash or colon ("Linzer biologische Beiträge / Synopsis of …", as some
+   * repositories write the series into every article's title) loses that start.
+   */
+  public static Optional<HarvestedWork> toHarvested(OaiRecord r, long sourceId, @Nullable String journalTitle) {
     if (r.deleted() || r.metadata() == null) return Optional.empty();
     Parsed p = switch (r.prefix()) {
-      case "oai_dc" -> dc(r.metadata());
+      case "oai_dc" -> dc(r.metadata(), JournalTitleKey.of(journalTitle));
       case "jats" -> jats(r.metadata());
       default -> null;
     };
     if (p == null || p.title == null) return Optional.empty();
+    if (p.license == null) LicenceMisses.noteAll(LicenceMisses.OAI, p.rights, p.doi != null ? p.doi : r.identifier());
     List<Identifier> ids = new ArrayList<>();
     Identifier doi = IdScheme.id(IdScheme.DOI, p.doi);
     if (doi != null) ids.add(doi);
@@ -77,6 +94,8 @@ public final class OaiRecordMapper {
     String abstractText;
     String abstractJats;
     String license;
+    /** The licence values the record carries (dc:rights, a JATS license href), noted when none of them maps. */
+    final List<String> rights = new ArrayList<>();
     String language;
     String titleLang;
     String abstractLang;
@@ -94,10 +113,10 @@ public final class OaiRecordMapper {
 
   // ---- Dublin Core ----
 
-  private static Parsed dc(Element dc) {
+  private static Parsed dc(Element dc, @Nullable String journalKey) {
     Parsed p = new Parsed();
     for (Element t : elements(dc, DC, "title")) {
-      String title = TitleText.clean(t.getTextContent().strip());
+      String title = withoutSeries(TitleText.clean(t.getTextContent().strip()), journalKey);
       if (title == null || title.isBlank()) continue;
       if (p.title == null) {
         p.title = title;
@@ -137,7 +156,8 @@ public final class OaiRecordMapper {
       }
     }
     for (Element rt : elements(dc, DC, "rights")) {
-      String l = license(rt.getTextContent().strip());
+      p.rights.add(rt.getTextContent());
+      String l = rightsLicense(rt.getTextContent().strip());
       if (l != null) {
         p.license = l;
         break;
@@ -228,19 +248,36 @@ public final class OaiRecordMapper {
     return s.startsWith("10.") ? IdScheme.DOI.normalise(s) : null;
   }
 
+  /** The title without a leading series name equal to the journal's title (by {@link JournalTitleKey}). */
+  static @Nullable String withoutSeries(@Nullable String title, @Nullable String journalKey) {
+    if (title == null || journalKey == null) return title;
+    Matcher m = SERIES_PREFIX.matcher(title);
+    if (!m.matches() || !journalKey.equals(JournalTitleKey.of(m.group(1)))) return title;
+    String rest = m.group(2).strip();
+    return rest.isEmpty() ? title : rest;
+  }
+
+  /**
+   * The Creative Commons code of a {@code dc:rights} value: a licence URL ({@link #license}) or a licence named in
+   * words ("CC BY 4.0" gives {@code cc-by}, "CC0 1.0" {@code cc0}, "Open Government Licence v3.0" {@code ogl}); null
+   * for anything else.
+   */
+  static @Nullable String rightsLicense(@Nullable String value) {
+    String l = license(value);
+    if (l != null || value == null) return l;
+    if ("ogl".equals(LicencePolicy.normalise(value.replaceAll("\\s+", " ")))) return "ogl";
+    Matcher m = CC_TEXT.matcher(value.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " "));
+    if (!m.matches()) return null;
+    return m.group(1).equals("0") ? "cc0" : "cc-" + m.group(1).replace(' ', '-');
+  }
+
   /**
    * The Creative Commons code ({@code cc-by}) of a licence URL. {@code work.license} holds such codes only, so any
    * other URL, and any text that is no URL, gives null.
    */
   static @Nullable String license(@Nullable String url) {
     if (url == null) return null;
-    String u = url.strip().toLowerCase(Locale.ROOT);
-    if (!u.startsWith("http")) return null;
-    Matcher m = CC.matcher(u);
-    if (m.find()) return "cc-" + m.group(1).replaceAll("-+$", "");
-    if (u.contains("creativecommons.org/publicdomain/zero")) return "cc0";
-    if (u.contains("creativecommons.org/publicdomain/mark")) return "public-domain";
-    return null;
+    return url.strip().toLowerCase(Locale.ROOT).startsWith("http") ? LicencePolicy.urlCode(url) : null;
   }
 
   private static @Nullable String orcid(@Nullable String s) {
@@ -329,6 +366,7 @@ public final class OaiRecordMapper {
       for (Element l : descendants(permissions, "license")) {
         String href = l.getAttributeNS("http://www.w3.org/1999/xlink", "href");
         if (href.isEmpty()) href = l.getAttribute("xlink:href");
+        p.rights.add(href.isEmpty() ? l.getTextContent() : href);
         String lic = license(href);
         if (lic != null) {
           p.license = lic;

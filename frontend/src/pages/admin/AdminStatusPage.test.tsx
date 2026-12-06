@@ -16,4 +16,16 @@ describe('AdminStatusPage', () => {
     expect(screen.getByText('17')).toBeInTheDocument();
     expect(screen.getByText('openalex')).toBeInTheDocument();
   });
+  it('listsUnmappedLicences', async () => {
+    server.use(http.get('/api/admin/status', () => HttpResponse.json({
+      tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [],
+      unmappedLicences: [{ origin: 'CROSSREF', value: 'https://www.elsevier.com/tdm/userlicense/1.0/', seen: 120,
+        firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T08:00:00Z', example: '10.1016/j.x.2026.1' }],
+    })));
+    renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByRole('heading', { name: 'Unmapped licences' })).toBeInTheDocument();
+    expect(screen.getByText('https://www.elsevier.com/tdm/userlicense/1.0/')).toBeInTheDocument();
+    expect(screen.getByText('120')).toBeInTheDocument();
+    expect(screen.getByText('10.1016/j.x.2026.1')).toBeInTheDocument();
+  });
 });

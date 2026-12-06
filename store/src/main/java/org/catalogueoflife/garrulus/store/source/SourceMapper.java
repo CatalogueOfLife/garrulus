@@ -57,9 +57,15 @@ public interface SourceMapper {
 
   /**
    * Inserts, or on an openalex_id conflict refreshes only the metadata columns. Never touches tier, active, origin,
-   * tier_set_by or onboarded_at. Returns the id of the row.
+   * tier_set_by or onboarded_at, nor a title an admin set ({@link #setTitleByAdmin}). Returns the id of the row.
    */
   long upsertSeed(@Param("o") Source o);
+
+  /** An admin's title: written with {@code title_set_by} ADMIN, which the seeding then leaves alone. */
+  int setTitleByAdmin(@Param("id") long id, @Param("title") String title);
+
+  /** ADMIN when an admin set the title, else null (also for an unknown id). */
+  @Nullable String titleSetBy(@Param("id") long id);
 
   /** The admin list: filtered and sorted as the query says, one page. */
   List<Source> adminList(@Param("f") AdminSourceQuery f, @Param("p") ProposalThresholds p, @Param("limit") int limit, @Param("offset") int offset);

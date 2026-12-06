@@ -131,9 +131,9 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void searchSummaryCarriesRankActsAndPages() throws Exception {
+  void searchSummaryCarriesRankActsPagesAndGroups() throws Exception {
     long w = work("10.1/rk", "Ranks");
-    jdbc.update("UPDATE work SET volume='1297', issue='3', pages='311-337' WHERE id = ?", w);
+    jdbc.update("UPDATE work SET volume='1297', issue='3', pages='311-337', taxgroups='{Eukaryotes,Plants}' WHERE id = ?", w);
     long ns = nameString("Abies alba");
     jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, "
         + "in_heading, only_reference, act_types, best_snippet, placement_method, usage_id, taxon_path, salience, "
@@ -146,6 +146,7 @@ class WorkControllerIT extends AbstractPostgresIT {
     assertThat(s.path("volume").asString()).isEqualTo("1297");
     assertThat(s.path("issue").asString()).isEqualTo("3");
     assertThat(s.path("pages").asString()).isEqualTo("311-337");
+    assertThat(s.path("taxgroups").toString()).isEqualTo("[\"Eukaryotes\",\"Plants\"]");
     JsonNode n = s.path("mainNames").get(0);
     assertThat(n.path("rank").asString()).isEqualTo("species");
     assertThat(n.path("kind").asString()).isEqualTo("SCIENTIFIC");

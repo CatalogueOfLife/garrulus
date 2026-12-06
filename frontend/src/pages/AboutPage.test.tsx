@@ -14,6 +14,17 @@ describe('AboutPage', () => {
     expect((await screen.findByText('2000')).closest('li')).toHaveTextContent('Papers published from 2000 on are included');
     expect(await screen.findByText('COL26.10 XR')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'API description' })).toHaveAttribute('href', '/api/openapi.yaml');
+    expect(screen.getByRole('link', { name: 'gnfinder' })).toHaveAttribute('href', 'https://github.com/gnames/gnfinder');
     expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/CatalogueOfLife/garrulus');
+  });
+
+  it('tellsTheHistoryAndThanksDavidRemsen', () => {
+    server.use(xrHandler, infoHandler);
+    renderApp(<AboutPage />, '/about');
+    expect(screen.getByRole('heading', { name: 'History' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Leary et al. 2007' })).toHaveAttribute('href', 'https://doi.org/10.1093/bioinformatics/btm109');
+    expect(screen.getByRole('heading', { name: 'Thanks to Dave Remsen' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /David Remsen .* uBio Program/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Marine Biological Laboratory' })).toHaveAttribute('href', 'https://www.mbl.edu/david-remsen-celebration-life');
   });
 });

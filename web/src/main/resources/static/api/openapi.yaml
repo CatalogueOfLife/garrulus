@@ -47,8 +47,9 @@ paths:
       tags: [works]
       summary: Search works
       description: >
-        Newest first. All filters combine with AND. `taxon` matches works that name the usage or any descendant
-        outside references; with `mainSubjectOnly` only names that are the main subject of the work count.
+        Newest first by publication date; a date after the day Garrulus first saw the work counts as that day (some
+        deposits are dated months or years ahead), undated works come last. All filters combine with AND. `taxon`
+        matches works that name the usage or any descendant outside references; with `mainSubjectOnly` only names that are the main subject of the work count.
       operationId: searchWorks
       parameters:
         - {name: taxon, in: query, description: "A usage id of the current XR.", schema: {type: string}}
@@ -726,7 +727,7 @@ components:
         source: {oneOf: [{$ref: "#/components/schemas/SourceRef"}, {type: "null"}]}
         authors: {type: array, items: {type: string}}
         authorCount: {type: integer}
-        textLevel: {type: [string, "null"], enum: [FULLTEXT, ABSTRACT_ONLY, NO_TEXT, null]}
+        textLevel: {type: [string, "null"], enum: [FULLTEXT, ABSTRACT_ONLY, TITLE_ONLY, NO_TEXT, null], description: "The most the names were read from: full text, an abstract (with the title), the title alone, or nothing."}
         hasActs: {type: boolean}
         mainNames: {type: array, items: {$ref: "#/components/schemas/NameRef"}}
         volume: {type: [string, "null"]}
@@ -740,6 +741,7 @@ components:
         titleLang: {type: [string, "null"], description: "Language of the title when it differs from the work's."}
         titleEn: {type: [string, "null"], description: "English title of a work whose title is not English."}
         titleEnKind: {type: [string, "null"], enum: [PARALLEL, MACHINE, null], description: "MACHINE is a machine translation, never the original."}
+        taxgroups: {type: array, items: {type: string}, description: "The taxonomic groups of the main subjects with their ancestors, sorted by name."}
     FacetCount:
       type: object
       required: [value, count]

@@ -21,6 +21,7 @@
       <arg column="title_lang" javaType="string"/>
       <arg column="title_en" javaType="string"/>
       <arg column="title_en_kind" javaType="string"/>
+      <arg column="taxgroups" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
     </constructor>
   </resultMap>
 
@@ -158,10 +159,14 @@
   <select id="search" resultMap="hit">
     SELECT w.id, w.doi, w.title, w.year, w.publication_date, w.source_id, s.title AS source_title,
            w.authors::text AS authors, w.text_level, COALESCE(w.has_acts, false) AS has_acts,
-           w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind
+           w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind, w.taxgroups
     <include refid="from"/>
     <include refid="where"/>
-    ORDER BY w.publication_date DESC NULLS LAST, w.id DESC
+    <!-- the list date (a date after the work was first seen counts as that day, V8). The unfiltered list (the front
+         page) reads work_list_date_idx: the same expression, keep them in step. A filtered list must not: walking the
+         index newest first until enough works pass the filter reads most of it when few or only old ones do (a rare
+         word took 1.6 s instead of 0.6 ms), so its "+ 0" (same order) matches no index and it is found, then sorted -->
+    ORDER BY work_list_date(w.publication_date, w.first_seen_at)<if test="!f.unfiltered"> + 0</if> DESC NULLS LAST, w.id DESC
     LIMIT #{limit} OFFSET #{offset}
   </select>
 
@@ -210,7 +215,7 @@
   <select id="byIds" resultMap="hit">
     SELECT w.id, w.doi, w.title, w.year, w.publication_date, w.source_id, s.title AS source_title,
            w.authors::text AS authors, w.text_level, COALESCE(w.has_acts, false) AS has_acts,
-           w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind
+           w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind, w.taxgroups
     <include refid="from"/>
     WHERE w.state IN ('INDEXED', 'NOTIFIED') AND w.id IN
     <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>

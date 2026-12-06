@@ -196,4 +196,29 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/institutional/WILEY/last30Days").asLong()).isEqualTo(1);
     jdbc.update("DELETE FROM institutional_fetch");
   }
+
+  @Test
+  void listsUnmappedLicencesMostSeenFirst() throws Exception {
+    jdbc.update("DELETE FROM licence_unmapped");
+    jdbc.update("INSERT INTO licence_unmapped (origin, value, seen, example) VALUES "
+        + "('CROSSREF', 'https://www.elsevier.com/tdm/userlicense/1.0/', 120, '10.1/a'), "
+        + "('OAI', 'Free to read', 7, 'oai:x:1'), ('JATS', 'license-type=open-access', 30, 'work:9')");
+    JsonNode s = new ObjectMapper().readTree(get("test-token").body());
+    assertThat(s.path("unmappedLicences").valueStream().map(n -> n.path("origin").asString()).toList())
+        .containsExactly("CROSSREF", "JATS", "OAI");
+    assertThat(s.at("/unmappedLicences/0/seen").asLong()).isEqualTo(120);
+    assertThat(s.at("/unmappedLicences/0/example").asString()).isEqualTo("10.1/a");
+
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port
+        + "/api/admin/licences?origin=OAI")).header("X-Admin-Token", "test-token");
+    JsonNode oai = new ObjectMapper().readTree(HttpClient.newHttpClient().send(b.build(),
+        HttpResponse.BodyHandlers.ofString()).body());
+    assertThat(oai).hasSize(1);
+    assertThat(oai.get(0).path("value").asString()).isEqualTo("Free to read");
+    HttpRequest.Builder bad = HttpRequest.newBuilder(URI.create("http://localhost:" + port
+        + "/api/admin/licences?limit=0")).header("X-Admin-Token", "test-token");
+    assertThat(HttpClient.newHttpClient().send(bad.build(), HttpResponse.BodyHandlers.ofString()).statusCode())
+        .isEqualTo(400);
+    jdbc.update("DELETE FROM licence_unmapped");
+  }
 }

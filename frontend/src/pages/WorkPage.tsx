@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Alert, Loader } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import { useDesign } from '../design';
 import { useParams } from 'react-router-dom';
 import { getWork, type NameDetail, type Snippet, type TextBlock, type TextVersion, type WorkSummary } from '../api';
 import { MainSubjectMark, MarkLegend, NameTree } from '../components/NameTree';
@@ -9,6 +10,7 @@ import { IdentifierLinks } from '../components/IdentifierLinks';
 import { TranslateButton } from '../components/TranslateButton';
 import { isEnglish, languageName } from '../languages';
 import { Section } from '../components/Section';
+import { JournalLine } from '../ui/JournalLine';
 import { MetaLine } from '../ui/MetaLine';
 import { NotFound, isNotFound } from '../ui/NotFound';
 import { paragraphs } from '../ui/paragraphs';
@@ -60,6 +62,7 @@ export function WorkPage() {
   const { id = '' } = useParams();
   const q = useQuery({ queryKey: ['work', id], queryFn: () => getWork(id) });
   const w = q.data;
+  const newspaper = useDesign()[0] === 'newspaper';
   usePageTitle(w?.title || `Work ${id}`);
   if (q.isError) {
     return isNotFound(q.error)
@@ -88,6 +91,7 @@ export function WorkPage() {
 
   return (
     <article>
+      {newspaper ? <JournalLine source={w.source} volume={w.volume} issue={w.issue} pages={w.pages} date={w.publicationDate} year={w.year} /> : null}
       <h1 className={classes.title} lang={titleLang}>
         {w.title ? <SciTitle title={w.title} mentions={w.titleMentions ?? []} names={info} /> : '(untitled)'}
       </h1>
@@ -105,7 +109,7 @@ export function WorkPage() {
       <MetaLine
         authors={authors} authorCount={authors.length} source={w.source} volume={w.volume} issue={w.issue}
         pages={w.pages} date={w.publicationDate} year={w.year} textLevel={w.textLevel as WorkSummary['textLevel']}
-        licence={w.licence}
+        licence={w.licence} journal={!newspaper}
       />
       <IdentifierLinks identifiers={w.identifiers} />
 

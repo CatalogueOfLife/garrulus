@@ -2,6 +2,7 @@ import { licenceLabel } from './licence';
 
 describe('licenceLabel', () => {
   it('labelsStoredCodesAndRawForms', () => {
+    expect(licenceLabel('ogl')).toBe('Open Government Licence');
     expect(licenceLabel('cc-by')).toBe('CC BY');
     expect(licenceLabel('cc-by-nc-nd')).toBe('CC BY-NC-ND');
     expect(licenceLabel('CC-BY-4.0')).toBe('CC BY 4.0');

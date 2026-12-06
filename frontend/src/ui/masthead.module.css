@@ -1,0 +1,135 @@
+/* Design Newspaper's header (docs/brand/README.md, "Design C"): a newspaper masthead. The wordmark with the mark in front
+   of it and the tagline right, a heavy rule, then a bar of the site links, the account and (on the front page) the date
+   and the number of works, closed by a thin rule. */
+.masthead {
+  max-width: var(--gr-width);
+  margin: 0 auto;
+  padding: 0 40px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gr-space-5);
+  padding: var(--gr-space-6) 0 10px;
+  border-bottom: 4px solid var(--gr-ink);
+}
+
+.compact .head {
+  padding-top: var(--gr-space-4);
+  padding-bottom: 8px;
+  border-bottom-width: 3px;
+}
+
+/* the mark stands as tall as the wordmark's capital G, its foot on the baseline */
+.word {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--gr-type-display-size) * 0.14);
+  margin: 0;
+  color: var(--gr-ink);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-display-stretch);
+  font-weight: var(--gr-type-display-weight);
+  font-size: var(--gr-type-display-size);
+  line-height: var(--gr-type-display-line);
+  letter-spacing: var(--gr-type-display-tracking);
+}
+
+.compact .word {
+  --gr-type-display-size: 56px;
+}
+
+.word a {
+  display: inherit;
+  align-items: inherit;
+  gap: inherit;
+  color: inherit;
+}
+
+.word a:hover {
+  text-decoration: none;
+}
+
+.word svg {
+  flex: 0 0 auto;
+  width: calc(var(--gr-type-display-size) * 0.76);
+  height: calc(var(--gr-type-display-size) * 0.76);
+  /* the head's lowest point (y 95 of 100) on the baseline */
+  margin-bottom: calc(var(--gr-type-display-size) * -0.03);
+}
+
+.tag {
+  margin: 0;
+  max-width: 330px;
+  text-align: right;
+  font-size: var(--gr-type-lede-size);
+  line-height: 1.25;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gr-space-2) 26px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--gr-ink);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: var(--gr-ui-weight);
+  font-size: var(--gr-type-ui-size);
+  line-height: var(--gr-type-ui-line);
+}
+
+/* a plain link in the bar: the account ("Sign in", or the name that opens its menu) */
+.barLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gr-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.barLink:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.stat {
+  display: flex;
+  margin: 0;
+  flex-wrap: wrap;
+  gap: 0 var(--gr-space-3);
+  margin-left: auto;
+  color: var(--gr-red);
+}
+
+@media (max-width: 1023px) {
+  .head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .tag {
+    max-width: none;
+    text-align: left;
+  }
+}
+
+@media (max-width: 479px) {
+  .masthead {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .compact .word {
+    --gr-type-display-size: 44px;
+  }
+
+  .stat {
+    margin-left: 0;
+  }
+}

@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import org.catalogueoflife.garrulus.finder.doc.XmlLimits;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.jspecify.annotations.Nullable;
@@ -195,6 +196,7 @@ public class OaiPmhClient {
     f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
     f.setXIncludeAware(false);
     f.setExpandEntityReferences(false);
+    XmlLimits.lift(f); // the doctype is refused above
     javax.xml.parsers.DocumentBuilder b = f.newDocumentBuilder();
     b.setErrorHandler(new org.xml.sax.helpers.DefaultHandler() { // silent: the exception is the report
       @Override

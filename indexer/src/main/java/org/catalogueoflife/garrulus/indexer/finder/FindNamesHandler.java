@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.catalogueoflife.garrulus.finder.api.Act;
 import org.catalogueoflife.garrulus.finder.api.Block;
+import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.finder.api.ClassificationContext;
 import org.catalogueoflife.garrulus.finder.api.CodePoints;
 import org.catalogueoflife.garrulus.finder.api.Document;
@@ -24,6 +26,7 @@ import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
 import org.catalogueoflife.garrulus.finder.remote.FinderUnavailableException;
 import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
+import org.catalogueoflife.garrulus.indexer.lang.LanguageDetector;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageService;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
@@ -181,24 +184,41 @@ public class FindNamesHandler implements TaskHandler {
       }
       namedSha[0] = loaded.docSha();
     });
-    decideLanguage(work, loaded);
+    decideLanguage(work, loaded, result);
     finish(task, workId, runId[0], namedSha[0], loaded.docSha());
   }
 
   /**
-   * After the names are stored: the language evidence of the work's title and abstract and, for a full text that was
-   * read (not the abstract fallback), of its body; then the decision. Done here, with the work named, so that the
-   * decision does not depend on when the harvest ran, and a translation of the title (when enabled) finds its mentions.
-   * Redelivery repeats it harmlessly.
+   * After the names are stored: the language evidence of the work's title (its found names masked) and abstract and,
+   * for a full text that was read (not the abstract fallback), of its body; then the decision. Done here, with the
+   * work named, so that the decision does not depend on when the harvest ran, and a translation of the title (when
+   * enabled) finds its mentions. Redelivery repeats it harmlessly.
    */
-  private void decideLanguage(Work work, DocumentLoader.Loaded loaded) {
+  private void decideLanguage(Work work, DocumentLoader.Loaded loaded, @Nullable FinderResult result) {
     Work current = works.get(work.id());
     if (current == null) return;
-    languages.detectFromWork(current);
+    languages.detectFromWork(current, titleNames(loaded.doc(), result));
     if ("FULLTEXT".equals(current.textLevel()) && !"abstract".equals(loaded.diagnostics().get("fallback"))) {
       languages.detectFromDocument(current.id(), loaded.doc());
     }
     languages.decide(current.id());
+  }
+
+  /**
+   * The names found in the document's TITLE blocks, as spans for masking the work's title; the detector masks a span
+   * only where the work's title has its verbatim at its offsets.
+   */
+  static List<LanguageDetector.Span> titleNames(Document doc, @Nullable FinderResult result) {
+    if (result == null) return List.of();
+    Set<String> titleBlocks = new HashSet<>();
+    for (Block b : doc.blocks()) {
+      if (b.type() == BlockType.TITLE) titleBlocks.add(b.id());
+    }
+    List<LanguageDetector.Span> out = new ArrayList<>();
+    for (Mention m : result.mentions()) {
+      if (titleBlocks.contains(m.blockId())) out.add(new LanguageDetector.Span(m.start(), m.end(), m.verbatim()));
+    }
+    return out;
   }
 
   /**

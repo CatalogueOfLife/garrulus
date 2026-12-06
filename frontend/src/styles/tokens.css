@@ -6,6 +6,22 @@
   --gr-red: #d2381c;
 
   --gr-font: 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  /* Three type roles. In Archive all three are the one grotesk at its normal width; Newspaper (below) sets a serif
+     text face, condensed heavy headlines and a condensed UI face. */
+  --gr-font-text: var(--gr-font);
+  --gr-font-head: var(--gr-font);
+  --gr-head-stretch: normal;
+  --gr-head-weight: 500;
+  --gr-font-ui: var(--gr-font);
+  --gr-ui-stretch: normal;
+  --gr-ui-weight: 400;
+  --gr-display-stretch: normal;
+  /* bold text (b, strong, a label): the grotesk ships 400 and 500 only, so bold is 500, never a faux bold */
+  --gr-strong-weight: 500;
+  /* the act markers ("sp. nov."): in the face around them in Archive, the UI face in Newspaper */
+  --gr-act-font: inherit;
+  --gr-act-stretch: inherit;
+  --gr-act-weight: inherit;
 
   --gr-type-display-size: 132px;
   --gr-type-display-line: 0.9;
@@ -19,8 +35,10 @@
   --gr-type-lede-line: 1.3;
   --gr-type-head-size: 22px;
   --gr-type-head-line: 1.25;
+  --gr-type-head-tracking: -0.01em;
   --gr-type-item-size: 18px;
   --gr-type-item-line: 1.3;
+  --gr-type-item-tracking: -0.005em;
   --gr-type-body-size: 16px;
   --gr-type-body-line: 1.5;
   --gr-type-ui-size: 15px;
@@ -62,5 +80,74 @@
   :root {
     --gr-type-display-size: 56px;
     --gr-type-title-size: 28px;
+  }
+}
+
+/* ---------- Design C, "Newspaper": heavy condensed headlines over a serif text face (docs/brand/README.md) ----------
+   Only type changes here; the colours, the dark scheme and the red rule are the ones above. The attribute is set by
+   index.html before the bundle runs and by design.ts on a change. */
+:root[data-gr-design='newspaper'] {
+  --gr-font-archivo: 'Archivo Variable', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --gr-font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+
+  --gr-font-text: var(--gr-font-serif);
+  --gr-font-head: var(--gr-font-archivo);
+  --gr-head-stretch: 70%;
+  --gr-head-weight: 750;
+  --gr-font-ui: var(--gr-font-archivo);
+  --gr-ui-stretch: 85%;
+  --gr-ui-weight: 500;
+  --gr-strong-weight: 600;
+  --gr-act-font: var(--gr-font-archivo);
+  --gr-act-stretch: 85%;
+  --gr-act-weight: 600;
+
+  /* the masthead wordmark */
+  --gr-type-display-size: 150px;
+  --gr-type-display-line: 0.8;
+  --gr-type-display-tracking: -0.01em;
+  --gr-type-display-weight: 850;
+  --gr-display-stretch: 62%;
+
+  --gr-type-title-size: 44px;
+  --gr-type-title-line: 1.02;
+  --gr-type-title-tracking: 0;
+  --gr-type-title-weight: 750;
+  --gr-type-lede-size: 21px;
+  --gr-type-lede-line: 1.35;
+  --gr-type-head-size: 26px;
+  --gr-type-head-line: 1.1;
+  --gr-type-head-tracking: 0;
+  --gr-type-item-size: 22px;
+  --gr-type-item-line: 1.08;
+  --gr-type-item-tracking: 0;
+  --gr-type-body-size: 17px;
+  --gr-type-body-line: 1.55;
+  --gr-type-ui-size: 15px;
+  --gr-type-meta-size: 14px;
+  --gr-type-small-size: 13px;
+
+  /* the front page: the lead story, its two neighbours, the columns below */
+  --gr-type-lead-size: 42px;
+  --gr-type-lead-line: 1.02;
+  --gr-type-second-size: 32px;
+  --gr-type-second-line: 1.02;
+}
+
+@media (max-width: 767px) {
+  :root[data-gr-design='newspaper'] {
+    --gr-type-display-size: 96px;
+    --gr-type-title-size: 34px;
+    --gr-type-lead-size: 34px;
+    --gr-type-second-size: 28px;
+  }
+}
+
+@media (max-width: 479px) {
+  :root[data-gr-design='newspaper'] {
+    --gr-type-display-size: 64px;
+    --gr-type-title-size: 30px;
+    --gr-type-lead-size: 30px;
+    --gr-type-second-size: 26px;
   }
 }

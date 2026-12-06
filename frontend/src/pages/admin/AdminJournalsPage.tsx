@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { Button, Checkbox, Group, NativeSelect, TextInput } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, TextInput } from '@mantine/core';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { listAdminSources, type AdminSource, type AdminSourceFilter } from '../../api';
+import { ApiError, addAdminSource, listAdminSources, type AdminSource, type AdminSourceFilter } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { QueryState } from './adminUi';
+import { QueryState, errMessage } from './adminUi';
 
 const PAGE = 50;
 const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
@@ -16,9 +16,12 @@ const ANY_TIER = 'ANY';
 
 const fmt = (n?: number | null, d = 1) => (n === null || n === undefined ? '–' : n.toFixed(d));
 
+/** The tier filter in the URL; without one, candidates, unless a search looks for a journal in any tier. */
+const tierOf = (p: URLSearchParams) => p.get('tier') ?? (p.get('q') ? ANY_TIER : 'CANDIDATE');
+
 function filterOf(p: URLSearchParams): AdminSourceFilter {
   const status = p.get('status');
-  const tier = p.get('tier') ?? 'CANDIDATE';
+  const tier = tierOf(p);
   return {
     tier: tier === ANY_TIER ? undefined : tier, origin: p.get('origin') || undefined, country: p.get('country') || undefined,
     publicationStatus: status === 'ACTIVE' || status === 'CEASED' ? status : undefined,
@@ -53,11 +56,71 @@ function Row({ s }: { s: AdminSource }) {
   );
 }
 
+/**
+ * Adds a journal: by its OpenAlex id, or by ISSN and title for one OpenAlex does not have (ADD_SOURCE in the indexer).
+ * A journal that already holds the ISSN is named with a link instead.
+ */
+function AddJournal({ onQueued }: { onQueued: (search: string) => void }) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [by, setBy] = useState<'issn' | 'openalex'>('issn');
+  const [issn, setIssn] = useState('');
+  const [title, setTitle] = useState('');
+  const [openalexId, setOpenalexId] = useState('');
+  const [tier, setTier] = useState('CORE');
+  const [result, setResult] = useState<ReactNode>(null);
+  const add = useMutation({
+    mutationFn: () => addAdminSource(by === 'issn' ? { issn: issn.trim(), title: title.trim(), tier } : { openalexId: openalexId.trim(), tier }),
+    onSuccess: () => {
+      const search = by === 'issn' ? issn.trim() : openalexId.trim();
+      setResult(<Alert>Queued. The journal is listed once the indexer has added it; the list now searches for {search}.</Alert>);
+      setIssn(''); setTitle(''); setOpenalexId('');
+      client.invalidateQueries({ queryKey: ['admin', 'sources'] });
+      onQueued(search);
+    },
+    onError: (e) => {
+      const held = e instanceof ApiError && e.status === 409 ? e.body as { sourceId?: number; title?: string } | undefined : undefined;
+      setResult(held?.sourceId
+        ? <Alert color="red">This ISSN is already in the registry: <Link to={`/admin/journals/${held.sourceId}`}>{held.title ?? `journal ${held.sourceId}`}</Link>.</Alert>
+        : <Alert color="red">{errMessage(e)}</Alert>);
+    },
+  });
+  if (!open) return <Button variant="outline" onClick={() => setOpen(true)}>Add a journal</Button>;
+  const ready = by === 'issn' ? issn.trim() !== '' && title.trim() !== '' : openalexId.trim() !== '';
+  return (
+    <section className={classes.section} aria-label="Add a journal">
+      <h2>Add a journal</h2>
+      <SegmentedControl value={by} onChange={(v) => { setBy(v as 'issn' | 'openalex'); setResult(null); }}
+        data={[{ value: 'issn', label: 'ISSN and title' }, { value: 'openalex', label: 'OpenAlex id' }]} />
+      <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+        {by === 'issn' ? (
+          <>
+            <TextInput label="ISSN" placeholder="0253-116X" value={issn} onChange={(e) => setIssn(e.target.value)} w={130} />
+            <TextInput label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} w={360} />
+          </>
+        ) : (
+          <TextInput label="OpenAlex id" placeholder="S4393913985" value={openalexId} onChange={(e) => setOpenalexId(e.target.value)} w={260} />
+        )}
+        <NativeSelect label="Tier" value={tier} onChange={(e) => setTier(e.target.value)} data={['CORE', 'BROAD', 'CANDIDATE']} />
+        <Button loading={add.isPending} disabled={!ready} onClick={() => { setResult(null); add.mutate(); }}>Add</Button>
+        <Button variant="subtle" onClick={() => { setOpen(false); setResult(null); }}>Close</Button>
+      </div>
+      <p className={classes.muted}>
+        {by === 'issn'
+          ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a CORE or BROAD journal without a route is onboarded through Crossref.'
+          : 'The journal is read from OpenAlex, with its ISSNs and title.'}
+      </p>
+      {result}
+    </section>
+  );
+}
+
 export function AdminJournalsPage() {
   usePageTitle('Admin: journals');
   const [params, setParams] = useSearchParams();
   const f = filterOf(params);
   const [country, setCountry] = useState(f.country ?? '');
+  const [text, setText] = useState(f.q ?? '');
   const set = (k: string, v: string | null) => setParams((old) => {
     const n = new URLSearchParams(old);
     if (v) n.set(k, v); else n.delete(k);
@@ -69,8 +132,12 @@ export function AdminJournalsPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Journals</h1>
+      <AddJournal onQueued={(search) => { setText(search); set('q', search); }} />
       <div className={classes.filters}>
-        <NativeSelect label="Tier" value={params.get('tier') ?? 'CANDIDATE'} onChange={(e) => set('tier', e.target.value)}
+        <TextInput label="Search" placeholder="Title, ISSN or OpenAlex id" value={text} w={260}
+          onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
+          onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
+        <NativeSelect label="Tier" value={tierOf(params)} onChange={(e) => set('tier', e.target.value)}
           data={[...TIERS, { value: ANY_TIER, label: 'Any' }]} />
         <NativeSelect label="Origin" value={f.origin ?? ''} onChange={(e) => set('origin', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...ORIGINS]} />

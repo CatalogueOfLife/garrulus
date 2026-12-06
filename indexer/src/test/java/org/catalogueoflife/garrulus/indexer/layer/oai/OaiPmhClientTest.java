@@ -116,6 +116,19 @@ public class OaiPmhClientTest {
     verify(0, getRequestedFor(urlPathEqualTo("/evil")));
   }
 
+  /** A JATS page (Journal of Threatened Taxa) with 173,000 escaped markup characters broke JDK 25's entity limits. */
+  @Test
+  void moreThanAHundredThousandEscapedCharactersAreRead(WireMockRuntimeInfo w) throws IOException {
+    stubFor(get(urlPathEqualTo("/oai")).willReturn(xml("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\">"
+        + "<ListRecords><record><header><identifier>r1</identifier></header><metadata><article><body><p>"
+        + "&lt;italic&gt;Aus&lt;/italic&gt; &amp; ".repeat(25_000) + "</p></body></article></metadata></record>"
+        + "</ListRecords></OAI-PMH>")));
+    OaiPmhClient.OaiPage p = client().listRecords(URI.create(w.getHttpBaseUrl() + "/oai"), "jats", null, null, null,
+        null);
+    assertThat(p.records()).hasSize(1);
+    assertThat(p.records().getFirst().metadata().getTextContent()).startsWith("<italic>Aus</italic> & ");
+  }
+
   @Test
   void illegalXmlCharactersAreStrippedAndTheResponseRead(WireMockRuntimeInfo w) throws IOException {
     String body = fixture("magnolia-listrecords-oai_dc.xml").replace("New genera and", "New\u0001 genera\u000b and")
@@ -131,7 +144,7 @@ public class OaiPmhClientTest {
   void oaiSpacingLeavesThePensoftContentLimiterAlone() {
     PoliteHttp http = new PoliteHttp(TestHttpClients.production(), PoliteHttp.defaultIntervals(),
         PoliteHttp.userAgent(), Clock.systemUTC(), d -> { });
-    OaiLayer layer = new OaiLayer(http, null, new org.springframework.mock.env.MockEnvironment(), Clock.systemUTC());
+    OaiLayer layer = new OaiLayer(http, null, null, new org.springframework.mock.env.MockEnvironment(), Clock.systemUTC());
     layer.polite(URI.create("https://zookeys.pensoft.net/oai.php"));
     assertThat(http.intervalFor("zookeys.pensoft.net")).isEqualTo(Duration.ofSeconds(1));
     assertThat(http.intervalFor(OaiPmhClient.CHANNEL, "zookeys.pensoft.net")).isEqualTo(OaiLayer.ROUTE_INTERVAL);

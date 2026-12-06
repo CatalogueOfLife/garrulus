@@ -29,8 +29,10 @@
   margin: 0;
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: var(--gr-head-weight);
+  letter-spacing: var(--gr-type-head-tracking);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .lede,
@@ -40,15 +42,14 @@
   line-height: var(--gr-type-lede-line);
 }
 
-.prose {
-  max-width: 720px;
-}
-
 .prose h2 {
+  clear: both;
   margin: var(--gr-space-6) 0 var(--gr-space-2);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .prose p,
@@ -66,6 +67,41 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+/* a small photo on the right of the running text, which flows around it; its caption in the grey interface type */
+.figure {
+  float: right;
+  width: 340px;
+  margin: 4px 0 var(--gr-space-4) var(--gr-space-5);
+}
+
+.figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 599px) {
+  .figure {
+    float: none;
+    width: auto;
+    max-width: 340px;
+    margin: var(--gr-space-3) 0 var(--gr-space-4);
+  }
+}
+
+.figure figcaption {
+  margin-top: 6px;
+  color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-small-size);
+  line-height: var(--gr-type-small-line);
+}
+
+.figure figcaption a {
+  color: inherit;
 }
 
 .aboutMark {
@@ -95,7 +131,9 @@
 .rowTitle {
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .rowMeta {
@@ -103,6 +141,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .rowCount {
@@ -110,6 +150,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-ui-size);
   text-align: right;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .count {
@@ -117,6 +159,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .names {
@@ -160,7 +204,9 @@
   border-bottom: 1px solid var(--gr-ink);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .accountCol {
@@ -171,6 +217,8 @@
   margin: 0;
   color: var(--gr-red);
   font-size: var(--gr-type-meta-size);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .suggestions {
@@ -182,6 +230,8 @@
   background: var(--gr-paper);
   font-size: var(--gr-type-ui-size);
   line-height: var(--gr-type-ui-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .suggestion {

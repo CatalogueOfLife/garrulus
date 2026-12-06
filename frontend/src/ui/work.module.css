@@ -21,7 +21,9 @@
   margin: var(--gr-space-5) 0 var(--gr-space-2);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
-  font-weight: 500;
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .text {
@@ -33,6 +35,8 @@
   margin: 0 0 var(--gr-space-3);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .cell:not(:last-child) {
@@ -48,7 +52,9 @@
   padding: var(--gr-space-2) 0;
   font-size: var(--gr-type-small-size);
   line-height: var(--gr-type-small-line);
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .names {
@@ -112,6 +118,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .path {
@@ -121,6 +129,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .path a {
@@ -137,6 +147,8 @@
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
   color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .identifiers a {
@@ -154,7 +166,7 @@
 }
 
 .versionLabel {
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
 }
 
 .version {
@@ -165,7 +177,9 @@
   cursor: pointer;
   font-size: var(--gr-type-small-size);
   line-height: var(--gr-type-small-line);
-  font-weight: 500;
+  font-weight: var(--gr-strong-weight);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .version > p {
@@ -183,6 +197,8 @@
   color: var(--gr-grey);
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .langTable {
@@ -190,6 +206,8 @@
   border-collapse: collapse;
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }
 
 .langTable th, .langTable td {
@@ -235,4 +253,6 @@
   font-size: var(--gr-type-meta-size);
   line-height: var(--gr-type-meta-line);
   color: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
 }

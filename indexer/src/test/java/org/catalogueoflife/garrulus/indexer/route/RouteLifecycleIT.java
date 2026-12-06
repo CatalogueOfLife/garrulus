@@ -104,7 +104,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
   private HarvestOaiHandler oaiHandler() {
     MockEnvironment env = env(true);
     var http = EuropePmcSearchClientTest.http();
-    return new HarvestOaiHandler(writer, queue, runs, routes, sources, outage, clock, env, new OaiLayer(http, routes, env, clock),
+    return new HarvestOaiHandler(writer, queue, runs, routes, sources, outage, clock, env, new OaiLayer(http, routes, sources, env, clock),
         lifecycle);
   }
 

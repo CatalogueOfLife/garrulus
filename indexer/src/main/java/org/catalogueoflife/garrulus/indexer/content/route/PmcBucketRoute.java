@@ -11,6 +11,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.content.ContentRoute;
 import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
 import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
+import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.store.source.Source;
@@ -99,7 +100,10 @@ public class PmcBucketRoute implements ContentRoute {
     try {
       JsonNode code = FinderJson.mapper().readTree(body.get()).path("license_code");
       String v = code.asString("").strip();
-      return v.isEmpty() ? null : LicencePolicy.normalise(v);
+      if (v.isEmpty()) return null;
+      String n = LicencePolicy.normalise(v);
+      if (!LicencePolicy.isCode(n)) LicenceMisses.note(LicenceMisses.PMC, v, uri.getPath());
+      return n;
     } catch (RuntimeException e) {
       return null;
     }

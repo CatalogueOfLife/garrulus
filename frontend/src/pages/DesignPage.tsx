@@ -7,9 +7,12 @@ import { Link } from 'react-router-dom';
 import type { MentionSpan, NameRef, WorkSummary } from '../api';
 import tokensCss from '../styles/tokens.css?raw';
 import { parseTokens } from '../styles/tokenValues';
+import { FrontGrid } from '../components/FrontPage';
+import { useDesign } from '../design';
 import { ActMarker } from '../ui/ActMarker';
 import { DetailHead } from '../ui/DetailHead';
 import { EmptyState } from '../ui/EmptyState';
+import { DesignSwitch } from '../ui/Footer';
 import { FacetGroup } from '../ui/FacetGroup';
 import { Mark } from '../ui/Mark';
 import { MetaLine } from '../ui/MetaLine';
@@ -35,17 +38,26 @@ const COLOUR_USE: Record<string, string> = {
   '--gr-red': 'new names, current place, errors, focus',
 };
 
+// each step in its role's face (tokens.css): the headline face, the text face or the UI face of the current design
+const HEAD = { family: 'var(--gr-font-head)', stretch: 'var(--gr-head-stretch)' };
+const TEXT = { family: 'var(--gr-font-text)', stretch: 'normal' };
+const UI = { family: 'var(--gr-font-ui)', stretch: 'var(--gr-ui-stretch)' };
 const SCALE = [
-  { token: '--gr-type-display', key: 'display', weight: 500, tracking: 'var(--gr-type-display-tracking)', text: 'Garrulus' },
-  { token: '--gr-type-title', key: 'title', weight: 500, tracking: 'var(--gr-type-title-tracking)', text: 'Names in the literature' },
-  { token: '--gr-type-lede', key: 'lede', weight: 400, tracking: '-0.01em', text: 'Garrulus follows the journals of biodiversity science and finds the names in them.' },
-  { token: '--gr-type-head', key: 'head', weight: 500, tracking: '-0.01em', text: <>A new species of <i>Hemiphyllodactylus</i> from northern Vietnam</> },
-  { token: '--gr-type-item', key: 'item', weight: 500, tracking: '-0.005em', text: <>Integrative taxonomy of <i>Tenumembrana</i> Luo &amp; Wang, 2025 (Blattodea, Blattidae)</> },
-  { token: '--gr-type-body', key: 'body', weight: 400, tracking: 'normal', text: 'Running text, such as the full text of an open-access article.' },
-  { token: '--gr-type-ui', key: 'ui', weight: 400, tracking: 'normal', text: 'Navigation, filters, names lists and buttons.' },
-  { token: '--gr-type-meta', key: 'meta', weight: 400, tracking: 'normal', text: 'Dinh, Nishikawa, Luu et al. ZooKeys 1297: 311–337 16 Nov 2026' },
-  { token: '--gr-type-small', key: 'small', weight: 500, tracking: 'normal', text: 'Facet group headings, footnotes and the header line.' },
+  { token: '--gr-type-display', key: 'display', ...HEAD, stretch: 'var(--gr-display-stretch)', weight: 'var(--gr-type-display-weight)', tracking: 'var(--gr-type-display-tracking)', text: 'Garrulus' },
+  { token: '--gr-type-title', key: 'title', ...HEAD, weight: 'var(--gr-type-title-weight)', tracking: 'var(--gr-type-title-tracking)', text: 'Names in the literature' },
+  { token: '--gr-type-lede', key: 'lede', ...TEXT, weight: 400, tracking: '-0.01em', text: 'Garrulus follows the journals of biodiversity science and finds the names in them.' },
+  { token: '--gr-type-head', key: 'head', ...HEAD, weight: 'var(--gr-head-weight)', tracking: 'var(--gr-type-head-tracking)', text: <>A new species of <i>Hemiphyllodactylus</i> from northern Vietnam</> },
+  { token: '--gr-type-item', key: 'item', ...HEAD, weight: 'var(--gr-head-weight)', tracking: 'var(--gr-type-item-tracking)', text: <>Integrative taxonomy of <i>Tenumembrana</i> Luo &amp; Wang, 2025 (Blattodea, Blattidae)</> },
+  { token: '--gr-type-body', key: 'body', ...TEXT, weight: 400, tracking: 'normal', text: 'Running text, such as the full text of an open-access article.' },
+  { token: '--gr-type-ui', key: 'ui', ...UI, weight: 'var(--gr-ui-weight)', tracking: 'normal', text: 'Navigation, filters, names lists and buttons.' },
+  { token: '--gr-type-meta', key: 'meta', ...UI, weight: 400, tracking: 'normal', text: 'Dinh, Nishikawa, Luu et al. ZooKeys 1297: 311–337 16 Nov 2026' },
+  { token: '--gr-type-small', key: 'small', ...UI, weight: 'var(--gr-strong-weight)', tracking: 'normal', text: 'Facet group headings, footnotes and the header line.' },
 ];
+
+const TYPE_NOTE = {
+  archive: 'Schibsted Grotesk, weights 400 and 500, for everything. Sentence case throughout.',
+  newspaper: 'Archivo, condensed and heavy, for headlines and the interface; Source Serif 4 for text. Sentence case throughout.',
+};
 
 // The sample works of mockup B. Offsets are code points into the title; each title genus is a main name, as in the
 // real lists, so its rank sets the title's italics.
@@ -286,10 +298,14 @@ const ITALICS: { rule: string; example: ReactNode; style: string }[] = [
 
 export function DesignPage() {
   usePageTitle('Design');
+  const [design] = useDesign();
   return (
     <div className={styles.page}>
       <h1 className={title.pageTitle}>Design specimen</h1>
       <p className={styles.note}>The colours, type, logo and components of Garrulus in one place. Sample data, no API calls.</p>
+      <p className={styles.note}>
+        Two designs share the colours: Archive (the default) and Newspaper. <DesignSwitch />
+      </p>
 
       <section id="colour">
         <h2>Colour</h2>
@@ -302,7 +318,7 @@ export function DesignPage() {
 
       <section id="type">
         <h2>Type</h2>
-        <p className={styles.note}>Schibsted Grotesk, weights 400 and 500. Sentence case throughout.</p>
+        <p className={styles.note}>{TYPE_NOTE[design]}</p>
         {SCALE.map((s) => (
           <div className={styles.scaleRow} key={s.token}>
             <span>
@@ -312,6 +328,8 @@ export function DesignPage() {
               style={{
                 fontSize: `var(${s.token}-size)`,
                 lineHeight: `var(${s.token}-line)`,
+                fontFamily: s.family,
+                fontStretch: s.stretch,
                 fontWeight: s.weight,
                 letterSpacing: s.tracking,
                 overflowWrap: 'anywhere',
@@ -355,6 +373,9 @@ export function DesignPage() {
           {SAMPLE_WORKS.map((w) => <WorkItem key={w.id} work={w} />)}
           <Rule />
         </div>
+        <h3 className={styles.sub}>Works as newspaper columns</h3>
+        <p className={styles.note}>The same works as Newspaper's front page sets them: the lead row, then the columns.</p>
+        <FrontGrid works={SAMPLE_WORKS} taxGroups={[]} />
         <h3 className={styles.sub}>Title, meta line and names, apart</h3>
         <p style={{ fontSize: 'var(--gr-type-head-size)', fontWeight: 500, margin: '0 0 4px', maxWidth: 760 }}>
           <SciTitle

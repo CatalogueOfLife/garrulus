@@ -96,6 +96,15 @@ class ElsevierXmlTest {
   }
 
   @Test
+  void moreThanAHundredThousandEscapedCharactersAreRead() {
+    String xml = "<full-text-retrieval-response xmlns:ce=\"http://www.elsevier.com/xml/common/dtd\">"
+        + "<originalText><ce:para>" + "a &lt; b &amp; ".repeat(60_000) + "</ce:para></originalText>"
+        + "</full-text-retrieval-response>";
+    assertThat(ElsevierXml.toDocument(xml.getBytes(StandardCharsets.UTF_8), "d").blocks().get(0).text())
+        .startsWith("a < b & a < b &");
+  }
+
+  @Test
   void entitiesAreNeverResolved() {
     String xml = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]>"
         + "<full-text-retrieval-response><coredata><dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\">&e;"

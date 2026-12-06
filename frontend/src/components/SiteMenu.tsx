@@ -2,6 +2,7 @@ import { Burger, Group, Menu } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useMe } from '../auth/useMe';
+import { useDesign } from '../design';
 
 export const SITE_LINKS = [
   { to: '/', label: 'Search' },
@@ -19,16 +20,21 @@ export function SiteMenu() {
   const [opened, { toggle, close }] = useDisclosure(false);
   const { pathname } = useLocation();
   const me = useMe();
+  // Newspaper marks the current place in red type (the masthead's bar), Archive underlines it in red
+  const [design] = useDesign();
+  const newspaper = design === 'newspaper';
   const links = me.data?.admin ? [...SITE_LINKS, { to: '/admin', label: 'Admin' }] : SITE_LINKS;
   return (
     <>
       <Group component="nav" aria-label="Site" gap={28} visibleFrom="sm" wrap="nowrap">
         {links.map((l) => (
           <NavLink key={l.to} to={l.to} end={l.to === '/'}
-            style={({ isActive: a }) => ({ color: 'inherit',
-              // longhands only: React drops the colour and thickness when a shorthand changes on navigation
-              textDecorationLine: a ? 'underline' : 'none', textDecorationColor: 'var(--gr-red)',
-              textDecorationThickness: '2px', textUnderlineOffset: '6px' })}>
+            style={({ isActive: a }) => (newspaper
+              ? { color: a ? 'var(--gr-red)' : 'inherit', textDecorationLine: 'none' }
+              : { color: 'inherit',
+                // longhands only: React drops the colour and thickness when a shorthand changes on navigation
+                textDecorationLine: a ? 'underline' : 'none', textDecorationColor: 'var(--gr-red)',
+                textDecorationThickness: '2px', textUnderlineOffset: '6px' })}>
             {l.label}
           </NavLink>
         ))}

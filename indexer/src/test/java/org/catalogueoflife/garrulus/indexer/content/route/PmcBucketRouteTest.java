@@ -57,6 +57,19 @@ class PmcBucketRouteTest {
   }
 
   @Test
+  void anUnknownLicenceCodeIsNoted(WireMockRuntimeInfo w) {
+    org.catalogueoflife.garrulus.indexer.licence.LicenceMisses.reset();
+    listing("PMC9836452.", fixture("pmc/listing-single-version.xml"));
+    stubFor(get(urlPathEqualTo("/PMC9836452.1/PMC9836452.1.xml"))
+        .willReturn(aResponse().withBody(fixture("pmc/PMC9836452.1.xml"))));
+    stubFor(get(urlPathEqualTo("/PMC9836452.1/PMC9836452.1.json"))
+        .willReturn(aResponse().withBody("{\"license_code\":\"NO-CC CODE\"}")));
+    assertThat(route(w).fetch(work(3L, null, "PMC9836452"), null).orElseThrow().license()).isEqualTo("no-cc code");
+    assertThat(org.catalogueoflife.garrulus.indexer.licence.LicenceMissesAccess.drainValues())
+        .containsExactly("PMC NO-CC CODE /PMC9836452.1/PMC9836452.1.json");
+  }
+
+  @Test
   void licenceFallsBackToTheXmlWhenThereIsNoMetadata(WireMockRuntimeInfo w) {
     listing("PMC9836452.", fixture("pmc/listing-single-version.xml"));
     stubFor(get(urlPathEqualTo("/PMC9836452.1/PMC9836452.1.xml"))

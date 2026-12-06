@@ -79,6 +79,22 @@ class BackfillFileIT extends AbstractBackfillIT {
   }
 
   @Test
+  void placeholderRecordsAreNotKept() throws Exception {
+    source("S1", "CORE");
+    serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article"),
+        record("W2", "S1", 2025, "article").replace("Title of W2 &amp; more", "Title Pending 20154"))));
+    Task t = fileTask();
+    files.handle(t);
+    queue.complete(t.id(), t.attempts());
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM work WHERE openalex_id = 'W1'")).isEqualTo(1);
+    BackfillFile f = runs.getFile(onlyRun(), 0);
+    assertThat(f.recordsRead()).isEqualTo(2);
+    assertThat(f.recordsKept()).isEqualTo(1);
+  }
+
+  @Test
   void backfilledOpenAlexLanguageIsEvidenceAndSurvivesNaming() throws Exception {
     source("S1", "CORE");
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article").replaceFirst("\\}$", ",\"language\":\"de\"}"))));

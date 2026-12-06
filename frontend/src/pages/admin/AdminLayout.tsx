@@ -13,6 +13,7 @@ export function AdminLayout() {
     <div>
       <nav className={classes.menu} aria-label="Admin">
         <NavLink to="/admin/journals">Journals</NavLink>
+        <NavLink to="/admin/routes">Routes</NavLink>
         <NavLink to="/admin/layers">Layers</NavLink>
         <NavLink to="/admin/status">Status</NavLink>
       </nav>

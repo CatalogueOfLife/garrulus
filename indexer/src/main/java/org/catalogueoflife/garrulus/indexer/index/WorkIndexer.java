@@ -157,11 +157,12 @@ public class WorkIndexer implements WorkIndexing {
   /**
    * Computes the work_name rows (salience, main subject) and the work's codes, taxgroups and has_acts from the stored
    * mentions, the current name_ubiquity and the given placements. Abstract-only is the text level the live mentions were
-   * found at ({@link IndexMapper#namesTextLevel}). Reads only; the caller holds the work lock and writes. Shared by
+   * found at ({@link IndexMapper#namesTextLevel}): ABSTRACT_ONLY or TITLE_ONLY, no body text. Reads only; the caller holds the work lock and writes. Shared by
    * indexing and {@code RESCORE_SALIENCE}.
    */
   public Aggregate aggregate(long workId, Map<Long, Placement> placements) {
-    boolean abstractOnly = "ABSTRACT_ONLY".equals(index.namesTextLevel(workId));
+    String namesLevel = index.namesTextLevel(workId);
+    boolean abstractOnly = "ABSTRACT_ONLY".equals(namesLevel) || "TITLE_ONLY".equals(namesLevel);
     Map<Long, List<MentionRow>> byName = new LinkedHashMap<>();
     boolean hasActs = false;
     for (MentionRow m : index.mentions(workId)) {

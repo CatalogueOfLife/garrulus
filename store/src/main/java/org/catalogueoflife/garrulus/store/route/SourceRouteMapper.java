@@ -32,6 +32,17 @@ public interface SourceRouteMapper {
    */
   List<SourceRoute> listRollout(@Param("limit") int limit);
 
+  /**
+   * The admin list of all routes, newest first: optional layer and status, and {@code q}, which finds the journal title
+   * (case-insensitively) or the route's config text (a base URL, a set).
+   */
+  List<AdminRouteRow> adminList(@Param("layer") @Nullable String layer, @Param("status") @Nullable String status,
+      @Param("q") @Nullable String q, @Param("limit") int limit, @Param("offset") int offset);
+
+  /** The number of rows {@link #adminList} would list without paging. */
+  long adminCount(@Param("layer") @Nullable String layer, @Param("status") @Nullable String status,
+      @Param("q") @Nullable String q);
+
   /** Sets the status and replaces the stored error (null clears it). */
   int setStatus(@Param("id") long id, @Param("status") String status, @Param("error") @Nullable String error);
 

@@ -20,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class LayerWriterIT extends AbstractPostgresIT {
 
   @Autowired LayerWriter writer;
+  @Autowired org.catalogueoflife.garrulus.indexer.harvest.WorksPager pager;
   @Autowired JdbcTemplate jdbc;
   @Autowired org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler resolve;
   @Autowired org.catalogueoflife.garrulus.store.work.WorkMapper works;
@@ -81,6 +82,26 @@ class LayerWriterIT extends AbstractPostgresIT {
     assertThat(t.get("dedup_key")).isEqualTo("content:" + id);
     assertThat(((Number) t.get("priority")).intValue()).isEqualTo(TaskPriority.LIVE.code());
     assertThat(count("SELECT count(*) FROM work_sighting WHERE work_id = ? AND layer = 'OAI'", id)).isEqualTo(1);
+  }
+
+  @Test
+  void placeholderRecordsAreNeitherStoredNorMerged() {
+    HarvestedWork pending = new HarvestedWork(work("10.22175/mmb.26137", "Title Pending 26137",
+        LocalDate.of(2036, 12, 2), null), Layer.OAI, List.of(IdScheme.id(IdScheme.DOI, "10.22175/mmb.26137")));
+    assertThat(writer.store(pending, LayerMode.LIVE, TaskPriority.LIVE))
+        .isEqualTo(LayerWriter.Stored.SKIPPED_PLACEHOLDER);
+    // the store every harvest shares refuses it too, also for a work that is already there
+    assertThat(pager.store(pending.work(), Layer.OPENALEX, pending.ids(), TaskPriority.LIVE)).isFalse();
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+
+    HarvestedWork real = harvested("10.22175/mmb.26137", today().minusDays(1));
+    assertThat(writer.store(real, LayerMode.LIVE, TaskPriority.LIVE)).isEqualTo(LayerWriter.Stored.CREATED);
+    assertThat(pager.store(pending.work(), Layer.OPENALEX, pending.ids(), TaskPriority.LIVE)).isFalse();
+    assertThat(jdbc.queryForMap("SELECT title, publication_date FROM work"))
+        .containsEntry("title", "Title of 10.22175/mmb.26137")
+        .containsEntry("publication_date", java.sql.Date.valueOf(today().minusDays(1)));
+    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'OPENALEX'")).isZero();
   }
 
   @Test

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.licence.LicenceUnmappedMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.licence.UnmappedLicence">
+    <constructor>
+      <arg column="origin" javaType="string"/>
+      <arg column="value" javaType="string"/>
+      <arg column="seen" javaType="_long"/>
+      <arg column="first_seen" javaType="java.time.Instant"/>
+      <arg column="last_seen" javaType="java.time.Instant"/>
+      <arg column="example" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="add" resultType="boolean" flushCache="true">
+    WITH upd AS (
+      UPDATE licence_unmapped SET seen = seen + #{seen}, last_seen = now()
+      WHERE origin = #{origin} AND value = #{value}
+      RETURNING 1
+    ), ins AS (
+      INSERT INTO licence_unmapped (origin, value, seen, example)
+      SELECT #{origin}, #{value}, #{seen}, #{example}
+      WHERE NOT EXISTS (SELECT 1 FROM upd)
+        AND (SELECT count(*) FROM licence_unmapped WHERE origin = #{origin}) &lt; #{cap}
+      ON CONFLICT (origin, value) DO UPDATE SET seen = licence_unmapped.seen + EXCLUDED.seen, last_seen = now()
+      RETURNING (xmax = 0) AS inserted
+    )
+    SELECT COALESCE((SELECT inserted FROM ins), false)
+  </select>
+
+  <select id="list" resultMap="result">
+    SELECT origin, value, seen, first_seen, last_seen, example FROM licence_unmapped
+    <where><if test="origin != null">origin = #{origin}</if></where>
+    ORDER BY seen DESC, origin, value LIMIT #{limit}
+  </select>
+</mapper>

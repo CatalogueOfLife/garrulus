@@ -46,14 +46,16 @@ describe('DesignPage', () => {
     renderApp(<DesignPage />, '/design');
     expect(screen.getAllByText('Hemiphyllodactylus').some((e) => e.tagName === 'I')).toBe(true);
     expect(screen.getAllByText('sp. nov.').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { level: 3, name: /Syntelia/ })).toBeInTheDocument();
+    // once in the list and once as a newspaper column
+    expect(screen.getAllByRole('heading', { level: 3, name: /Syntelia/ })).toHaveLength(2);
   });
 
   it('setsTheGeneraInTheSampleTitlesAndTheTypeScaleInItalics', () => {
     renderApp(<DesignPage />, '/design');
     for (const [title, genus] of [[/^A new species of Hemiphyllodactylus Bleeker/, 'Hemiphyllodactylus'], [/^Integrative taxonomy/, 'Tenumembrana'], [/^Revision of the New World/, 'Syntelia']] as const) {
-      const heading = screen.getByRole('heading', { level: 3, name: title });
-      expect(within(heading).getByText(genus).tagName).toBe('I');
+      for (const heading of screen.getAllByRole('heading', { level: 3, name: title })) {
+        expect(within(heading).getByText(genus).tagName).toBe('I');
+      }
     }
     const head = screen.getByText('--gr-type-head').closest('div')!;
     expect(within(head).getByText('Hemiphyllodactylus').tagName).toBe('I');
@@ -70,5 +72,13 @@ describe('DesignPage', () => {
     const table = screen.getByRole('table', { name: 'Italics rule' });
     expect(within(table).getByText('Family and above')).toBeInTheDocument();
     expect(within(table).getByText('OTU codes')).toBeInTheDocument();
+  });
+
+  it('switchesTheDesignAndNamesItsTypefaces', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    renderApp(<DesignPage />, '/design');
+    expect(screen.getByText(/Schibsted Grotesk, weights 400 and 500/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Newspaper' }));
+    expect(screen.getByText(/Archivo, condensed and heavy/)).toBeInTheDocument();
   });
 });

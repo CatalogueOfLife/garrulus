@@ -21,6 +21,7 @@ import org.catalogueoflife.garrulus.finder.api.CodePoints;
 import org.catalogueoflife.garrulus.finder.api.ContextScope;
 import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.api.Evidence;
+import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.finder.api.FinderInfo;
 import org.catalogueoflife.garrulus.finder.api.FinderOptions;
 import org.catalogueoflife.garrulus.finder.api.FinderResult;
@@ -189,6 +190,30 @@ class FindNamesHandlerIT extends AbstractPostgresIT {
         .containsEntry("language", "en").containsEntry("language_source", "DETECTED");
     // an abstract document has no PARAGRAPH block: no full text evidence
     assertThat(count("SELECT count(*) FROM work_language_evidence WHERE kind = 'FULLTEXT'")).isZero();
+  }
+
+  @Test
+  void theTitlesFoundNamesAreMaskedForItsLanguage() throws Exception {
+    String title = "First record of Macrothele calpeiana (Araneae: Macrothelidae) in Austria";
+    stub.fn = doc -> {
+      List<Mention> ms = new ArrayList<>();
+      for (Block b : doc.blocks()) {
+        if (b.type() != BlockType.TITLE) continue;
+        ms.add(mention("m1", b, "Macrothele calpeiana", 0, NameKind.BINOMIAL, Rank.SPECIES, null, null));
+        ms.add(mention("m2", b, "Araneae", 0, NameKind.UNINOMIAL, Rank.ORDER, null, null));
+        ms.add(mention("m3", b, "Macrothelidae", 0, NameKind.UNINOMIAL, Rank.FAMILY, null, null));
+      }
+      return new FinderResult(new FinderInfo("stub", "1", "cfg1", null), ms, List.of(), List.of(), List.of(), Map.of());
+    };
+    long id = work(title, null, "ABSTRACT_ONLY");
+    jdbc.update("INSERT INTO work_language_evidence (work_id, kind, source, lang, raw) VALUES (?, 'OPENALEX', "
+        + "'OPENALEX', 'de', 'de')", id);
+
+    handler.handle(find(id));
+
+    // with its names the title is no evidence (margin under 0.10) and OpenAlex's German would stand
+    assertThat(jdbc.queryForMap("SELECT language, language_source FROM work WHERE id = ?", id))
+        .containsEntry("language", "en").containsEntry("language_source", "DETECTED");
   }
 
   @Test

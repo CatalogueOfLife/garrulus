@@ -298,7 +298,7 @@ class InstitutionalRouteIT extends AbstractPostgresIT {
 
     verify(0, anyRequestedFor(anyUrl()));
     assertThat(auditRows()).isEmpty();
-    assertThat(works.get(id).textLevel()).isEqualTo("ABSTRACT_ONLY");
+    assertThat(works.get(id).textLevel()).isEqualTo("TITLE_ONLY");
   }
 
   @Test
@@ -398,7 +398,7 @@ class InstitutionalRouteIT extends AbstractPostgresIT {
     assertThat(auditRows()).extracting(a -> a.get("work_id") + " " + a.get("publisher") + " " + a.get("status") + " "
         + a.get("outcome")).containsExactly(refused + " ELSEVIER 403 REFUSED", missing + " ELSEVIER 404 NOT_FOUND",
         wiley + " WILEY 200 OK");
-    assertThat(works.get(refused).textLevel()).isEqualTo("ABSTRACT_ONLY");
+    assertThat(works.get(refused).textLevel()).isEqualTo("TITLE_ONLY");
     assertThat(works.get(wiley).textLevel()).isEqualTo("FULLTEXT");
     Content c = row(wiley, "INSTITUTIONAL");
     assertThat(c.kind()).isEqualTo("TEI");

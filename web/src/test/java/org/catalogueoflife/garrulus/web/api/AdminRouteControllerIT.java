@@ -122,4 +122,67 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
   }
+
+  long route(long sourceId, String layer, String status, String config) {
+    return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin, last_error) VALUES "
+        + "(?, ?, ?::jsonb, ?, 'SEED', CASE WHEN ? = 'BROKEN' THEN 'Identify failed' END) RETURNING id", Long.class,
+        sourceId, layer, config, status, status);
+  }
+
+  @Test
+  void allRoutesListedNewestFirstWithTheirJournal() throws Exception {
+    long lbb = jdbc.queryForObject("INSERT INTO source (title, issns, tier, origin, active) "
+        + "VALUES ('Linzer biologische Beiträge', '{0253-116X}', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+    long zt = route(source, "OAI", "ACTIVE", "{\"base\":\"https://www.mapress.com/zt/oai\"}");
+    long broken = route(source, "MAGTECH", "BROKEN", "{\"site\":\"https://j.example.org\",\"issn\":\"1234-5678\"}");
+    long jku = route(lbb, "OAI", "PENDING", "{\"base\":\"https://epub.jku.at/oai\",\"set\":\"obvulilbb\"}");
+
+    JsonNode page = JSON.readTree(call("GET", "/api/admin/routes", null, "test-token").body());
+    assertThat(page.path("total").asInt()).isEqualTo(3);
+    JsonNode first = page.path("items").get(0);
+    assertThat(first.path("id").asLong()).isEqualTo(jku);
+    assertThat(first.path("sourceId").asLong()).isEqualTo(lbb);
+    assertThat(first.path("sourceTitle").asString()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(first.path("sourceTier").asString()).isEqualTo("CORE");
+    assertThat(first.path("sourcePublicationStatus").asString()).isEqualTo("ACTIVE");
+    assertThat(first.path("config").path("set").asString()).isEqualTo("obvulilbb");
+    assertThat(first.path("status").asString()).isEqualTo("PENDING");
+
+    record Case(String query, long... ids) {}
+    for (Case c : new Case[] {
+        new Case("?status=BROKEN", broken), new Case("?layer=OAI", jku, zt), new Case("?q=linzer", jku),
+        new Case("?q=mapress", zt), new Case("?q=zootaxa", broken, zt), new Case("?limit=1&offset=1", broken)}) {
+      JsonNode items = JSON.readTree(call("GET", "/api/admin/routes" + c.query(), null, "test-token").body())
+          .path("items");
+      assertThat(items.valueStream().map(i -> i.path("id").asLong()).toList()).as(c.query())
+          .containsExactly(java.util.Arrays.stream(c.ids()).boxed().toArray(Long[]::new));
+    }
+    assertThat(JSON.readTree(call("GET", "/api/admin/routes?status=BROKEN", null, "test-token").body())
+        .path("items").get(0).path("lastError").asString()).isEqualTo("Identify failed");
+    assertThat(call("GET", "/api/admin/routes?status=GONE", null, "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("GET", "/api/admin/routes?layer=BLR", null, "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("GET", "/api/admin/routes?limit=501", null, "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("GET", "/api/admin/routes", null, null).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void verifyQueuesTheCheckAgainOnce() throws Exception {
+    long broken = route(source, "OAI", "BROKEN", "{\"base\":\"https://www.mapress.com/zt/oai\"}");
+    String path = "/api/admin/sources/" + source + "/routes/" + broken + "/verify";
+    HttpResponse<String> r = call("POST", path, null, "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    var task = jdbc.queryForMap("SELECT type, payload::text AS p, dedup_key, priority FROM task");
+    assertThat(task).containsEntry("type", "VERIFY_ROUTE").containsEntry("dedup_key", "verify-route:" + broken);
+    assertThat(((Number) task.get("priority")).intValue()).isZero(); // LIVE
+    assertThat(JSON.readTree((String) task.get("p")).path("routeId").asLong()).isEqualTo(broken);
+    // a second click while the check is queued adds nothing
+    assertThat(call("POST", path, null, "test-token").statusCode()).isEqualTo(202);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(1);
+    // the route must belong to the journal named
+    long other = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
+        + "VALUES ('S2', 'Other', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+    assertThat(call("POST", "/api/admin/sources/" + other + "/routes/" + broken + "/verify", null, "test-token")
+        .statusCode()).isEqualTo(404);
+    assertThat(call("POST", path, null, "wrong").statusCode()).isEqualTo(401);
+  }
 }

@@ -20,6 +20,8 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -39,7 +41,8 @@ import tools.jackson.databind.JsonNode;
  * {@link org.catalogueoflife.garrulus.indexer.layer.LayerWriter} sorts the records). The host is spaced 2 seconds
  * apart unless {@code garrulus.http.min-interval.<host>} says otherwise. A route without a set but with
  * {@code issns} keeps only the records that carry one of those ISSNs ({@link OaiRecordMapper#issns}: an endpoint of
- * several journals, such as MDPI's, whose sets are not journals); the others count as skipped.
+ * several journals, such as MDPI's, whose sets are not journals); the others count as skipped. A Dublin Core title
+ * that starts with the journal's title and a slash or colon loses that start ({@link OaiRecordMapper#toHarvested}).
  */
 @Component
 public class OaiLayer implements HarvestLayer {
@@ -51,15 +54,17 @@ public class OaiLayer implements HarvestLayer {
 
   private final OaiPmhClient client;
   private final SourceRouteMapper routes;
+  private final SourceMapper sources;
   private final PoliteHttp http;
   private final Environment env;
   private final Clock clock;
   private final Set<String> spaced = ConcurrentHashMap.newKeySet();
 
-  public OaiLayer(PoliteHttp http, SourceRouteMapper routes, Environment env, Clock clock) {
+  public OaiLayer(PoliteHttp http, SourceRouteMapper routes, SourceMapper sources, Environment env, Clock clock) {
     this.client = new OaiPmhClient(http);
     this.http = http;
     this.routes = routes;
+    this.sources = sources;
     this.env = env;
     this.clock = clock;
   }
@@ -91,6 +96,8 @@ public class OaiLayer implements HarvestLayer {
         whole ? null : job.until(), token);
     List<HarvestedWork> works = new ArrayList<>();
     int skipped = 0;
+    Source journal = sources.get(route.sourceId()); // its title is cut from titles that start with it
+    String journalTitle = journal == null ? null : journal.title();
     // a set-less route with ISSNs may read an endpoint of several journals: only records with one of them are its own
     Set<String> wanted = new java.util.HashSet<>();
     if (set == null) {
@@ -102,7 +109,7 @@ public class OaiLayer implements HarvestLayer {
         skipped++;
         continue;
       }
-      var hw = OaiRecordMapper.toHarvested(r, route.sourceId());
+      var hw = OaiRecordMapper.toHarvested(r, route.sourceId(), journalTitle);
       if (hw.isPresent()) works.add(hw.get());
       else skipped++;
     }

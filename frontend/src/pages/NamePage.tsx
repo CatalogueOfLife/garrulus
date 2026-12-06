@@ -18,6 +18,8 @@ import { SideColumn } from '../ui/SideColumn';
 import { words } from '../ui/sentence';
 import list from '../ui/list.module.css';
 import classes from '../ui/detail.module.css';
+import frame from '../ui/frame.module.css';
+import { useDesign } from '../design';
 import { usePageTitle } from '../usePageTitle';
 
 export function NamePage() {
@@ -28,6 +30,7 @@ export function NamePage() {
   const name = useQuery({ queryKey: ['name', id], queryFn: () => getName(id) });
   const works = useQuery({ queryKey: ['name-works', id, mentionedIn], queryFn: () => searchWorks({ name: id, limit: '20', mentionedIn }, ['mentionedIn']) });
   const n = name.data;
+  const [design] = useDesign();
   usePageTitle(n?.name ?? `Name ${id}`);
 
   if (name.isError) {
@@ -39,6 +42,7 @@ export function NamePage() {
   const m = n.match;
   const synonym = m?.acceptedId && m.acceptedId !== m.usageId;
   const first = n.firstAppearance;
+  const newspaper = design === 'newspaper';
   // the classification shortened to its kingdom (else its root) and the parent: "Animalia … Trombellidae"
   const path = rootFirst((m?.classification ?? []).filter((c) => c.name));
   const top = path.find((c) => c.rank?.toLowerCase() === 'kingdom') ?? path[0];
@@ -76,7 +80,7 @@ export function NamePage() {
             {first ? (
               <Text>
                 <Anchor component={Link} to={`/work/${first.workId}`}>{first.title || `Work ${first.workId}`}</Anchor>
-                {first.publicationDate ? <span className={classes.muted}> · {formatDate(first.publicationDate)}</span> : null}
+                {first.publicationDate ? <span className={newspaper ? frame.journalDate : classes.muted}> · {formatDate(first.publicationDate)}</span> : null}
               </Text>
             ) : <Text c="dimmed">Not seen in any paper yet.</Text>}
           </Section>

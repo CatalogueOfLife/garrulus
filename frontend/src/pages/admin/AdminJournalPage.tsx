@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  addAdminRoute, getAdminSource, listSources, patchAdminSource, sampleAdminSource, setAdminRouteStatus,
+  addAdminRoute, getAdminSource, listSources, patchAdminSource, sampleAdminSource,
   type AdminPatch, type AdminSample, type AdminSourceDetail,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -14,6 +14,8 @@ import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, SafeUrl, errMessage } from './adminUi';
 import { flagsOf } from './AdminJournalsPage';
+import { RouteActions } from './RouteActions';
+import { countryName } from '../../countries';
 
 const when = (s?: string | null) => (s ? s.slice(0, 10) : '–');
 /** The reasons the server accepts (SourceStatusService), in words. */
@@ -29,6 +31,13 @@ const MIN_YEAR = 1800;
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className={classes.section}><h2>{title}</h2>{children}</section>
 );
+
+/** What a new route's config holds, per layer (the example the config field shows). */
+const CONFIG_EXAMPLE: Record<string, string> = {
+  OAI: '{"base":"https://…/oai","set":"…","prefix":"oai_dc"}',
+  MAGTECH: '{"site":"https://…","issn":"…"}',
+  EUROPEPMC: '{"issns":["…"]}',
+};
 
 /** One detail value as text: scalars as they are, objects as compact JSON. */
 const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
@@ -48,8 +57,10 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
   const [layer, setLayer] = useState('OAI');
   const [config, setConfig] = useState('{}');
   const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const add = useMutation({ mutationFn: (cfg: unknown) => addAdminRoute(id, layer, cfg), onSuccess: () => { setProblem(null); refresh(); }, onError: (e) => setProblem(errMessage(e)) });
-  const setStatus = useMutation({ mutationFn: (v: { r: number; s: 'PAUSED' | 'ACTIVE' }) => setAdminRouteStatus(id, v.r, v.s), onSuccess: refresh, onError: (e) => setProblem(errMessage(e)) });
+  const onDone = (msg?: string) => { setProblem(null); if (msg) setNote(msg); else refresh(); };
+  const onError = (e: unknown) => { setNote(null); setProblem(errMessage(e)); };
   const submit = () => {
     let parsed: unknown;
     try { parsed = JSON.parse(config); } catch { setProblem('The config is not valid JSON.'); return; }
@@ -65,22 +76,18 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
             <tr key={r.id}>
               <td>{r.layer}</td><td>{r.status}</td><td>{r.origin}</td>
               <td><KeyValues o={r.config} /></td><td>{when(r.lastOk)}</td><td>{r.lastError ?? ''}</td>
-              <td>
-                {r.status !== 'PAUSED' && <Button size="xs" onClick={() => setStatus.mutate({ r: r.id, s: 'PAUSED' })}>Pause</Button>}
-                {(r.status === 'PENDING' || r.status === 'BROKEN') ? (
-                  <ConfirmButton size="xs" question="Activate without verifying it?" confirmLabel="Yes, activate"
-                    onConfirm={() => setStatus.mutate({ r: r.id, s: 'ACTIVE' })}>Activate</ConfirmButton>
-                ) : r.status !== 'ACTIVE' && <Button size="xs" onClick={() => setStatus.mutate({ r: r.id, s: 'ACTIVE' })}>Activate</Button>}
-              </td>
+              <td><RouteActions sourceId={id} route={r} onDone={onDone} onError={onError} /></td>
             </tr>))}</tbody>
         </table></div>
       )}
       <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
         <NativeSelect label="Layer" value={layer} onChange={(e) => setLayer(e.target.value)} data={['OAI', 'MAGTECH', 'EUROPEPMC']} />
-        <Textarea label="Config (JSON)" value={config} onChange={(e) => setConfig(e.target.value)} autosize minRows={1} w={360} />
+        <Textarea label="Config (JSON)" value={config} onChange={(e) => setConfig(e.target.value)} autosize minRows={1} w={360}
+          description={`e.g. ${CONFIG_EXAMPLE[layer]}`} />
         <Button loading={add.isPending} onClick={submit}>Add route</Button>
       </div>
       {problem && <Alert color="red">{problem}</Alert>}
+      {note && <Alert>{note}</Alert>}
     </Section>
   );
 }
@@ -153,6 +160,28 @@ function StatusSection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: Ad
   );
 }
 
+/** The journal's title, with a rename form: an admin's title is kept by the monthly seeding. */
+function Title({ title, save, busy }: { title: string; save: (t: string) => void; busy: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(title);
+  if (!editing) {
+    return (
+      <div className={classes.actions}>
+        <h1 className={styles.pageTitle} style={{ margin: 0 }}>{title}</h1>
+        <Button size="xs" variant="outline" onClick={() => { setValue(title); setEditing(true); }}>Rename</Button>
+      </div>
+    );
+  }
+  const trimmed = value.trim();
+  return (
+    <div className={classes.actions}>
+      <TextInput label="Title" value={value} onChange={(e) => setValue(e.target.value)} maxLength={500} w={520} />
+      <Button loading={busy} disabled={trimmed === '' || trimmed === title} onClick={() => { save(trimmed); setEditing(false); }}>Save title</Button>
+      <Button variant="subtle" onClick={() => setEditing(false)}>Cancel</Button>
+    </div>
+  );
+}
+
 export function AdminJournalPage() {
   const { id = '' } = useParams();
   const client = useQueryClient();
@@ -176,9 +205,9 @@ export function AdminJournalPage() {
       {d && s && (
         <div>
           <p><Link to="/admin/journals">All journals</Link></p>
-          <h1 className={styles.pageTitle}>{s.title}</h1>
+          <Title key={s.title} title={s.title} save={(t) => patch({ title: t })} busy={patchM.isPending} />
           <p>
-            {[s.issns.join(', '), s.publisher, s.country].filter(Boolean).join(' · ')}<br />
+            {[s.issns.join(', '), s.publisher, s.country && `${countryName(s.country)} (${s.country})`].filter(Boolean).join(' · ')}<br />
             Tier {s.tier}{s.active ? '' : ' (inactive)'} · status {s.publicationStatus} · origin {s.origin}
             {s.candidateScore != null && ` · score ${s.candidateScore.toFixed(2)}`}
           </p>
