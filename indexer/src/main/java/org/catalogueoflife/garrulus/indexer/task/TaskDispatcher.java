@@ -136,7 +136,7 @@ public class TaskDispatcher implements DisposableBean {
   }
 
   /** Claims tasks for the free workers; also called by every finished task (see {@link #refill()}). */
-  @Scheduled(fixedDelayString = "${garrulus.indexer.poll-interval:2s}")
+  @Scheduled(fixedDelayString = "${garrulus.indexer.poll-interval:2s}", scheduler = SchedulerConfig.DISPATCHER)
   synchronized void poll() {
     if (!ready || stopped) {
       return;
@@ -183,7 +183,7 @@ public class TaskDispatcher implements DisposableBean {
   }
 
   /** Tasks whose worker vanished without a restart, e.g. a hung handler. */
-  @Scheduled(fixedDelayString = "${garrulus.indexer.requeue-interval:10m}")
+  @Scheduled(fixedDelayString = "${garrulus.indexer.requeue-interval:10m}", scheduler = SchedulerConfig.DISPATCHER)
   void requeueStale() {
     if (!ready) {
       return;
@@ -195,7 +195,7 @@ public class TaskDispatcher implements DisposableBean {
   }
 
   /** Keeps the lock time of this process's live tasks fresh. */
-  @Scheduled(fixedDelayString = "${garrulus.indexer.heartbeat-interval:2m}")
+  @Scheduled(fixedDelayString = "${garrulus.indexer.heartbeat-interval:2m}", scheduler = SchedulerConfig.DISPATCHER)
   void heartbeat() {
     if (!running.isEmpty()) {
       queue.heartbeat(Set.copyOf(running));

@@ -27,7 +27,10 @@ function withParam(old: URLSearchParams, k: string, v: string | null): URLSearch
   return n;
 }
 
-function Row({ t }: { t: AdminTask }) {
+/** A queued task's run time: "due" when it may run now, else the time it waits for (a deferral or a planned recheck). */
+const runsAfter = (s: string, now: number) => (Date.parse(s) <= now ? 'due' : when(s));
+
+function Row({ t, queued, now }: { t: AdminTask; queued: boolean; now: number }) {
   return (
     <tr>
       <td className={classes.num}>{t.id}</td>
@@ -35,7 +38,7 @@ function Row({ t }: { t: AdminTask }) {
       <td className={classes.mono}>{JSON.stringify(t.payload)}</td>
       <td className={classes.num}>{t.attempts}</td>
       <td>{when(t.created)}</td>
-      <td>{when(t.finished)}</td>
+      <td>{queued ? runsAfter(t.runAfter, now) : when(t.finished)}</td>
       <td className={classes.mono}>{t.lastError ?? ''}</td>
     </tr>
   );
@@ -53,10 +56,14 @@ export function AdminTasksPage() {
   const set = (k: string, v: string | null) => setParams((old) => withParam(old, k, v), { replace: true });
   const q = useQuery({ queryKey: ['admin', 'tasks', f], queryFn: () => listAdminTasks(f) });
   const offset = f.offset ?? 0;
+  const queued = f.state === 'QUEUED';
+  const now = Date.now();
   return (
     <div>
       <h1 className={styles.pageTitle}>Tasks</h1>
-      <p className={classes.muted}>Tasks with their last error, newest first. DEAD tasks are kept, DONE ones are purged after 14 days.</p>
+      <p className={classes.muted}>Tasks with their last error, newest first. DEAD tasks are kept, DONE ones are purged after 14 days. A
+        QUEUED task runs after its time: a deferral (outage, budget) or a planned recheck waits, only a due one is
+        claimed.</p>
       <div className={classes.filters}>
         <NativeSelect label="State" value={f.state} onChange={(e) => set('state', e.target.value)} data={STATES} />
         <TextInput label="Type" placeholder="Any, e.g. FIND_NAMES" value={type} w={220}
@@ -88,8 +95,8 @@ export function AdminTasksPage() {
               <h2>{q.data.total} {f.state} tasks{f.type ? ` of ${f.type}` : ''}{f.error !== undefined ? ' with this error' : ''}</h2>
               <div className={classes.tableWrap}><table className={classes.table}>
                 <thead><tr><th className={classes.num}>Id</th><th>Type</th><th>Payload</th><th className={classes.num}>Attempts</th>
-                  <th>Created</th><th>Ended</th><th>Last error</th></tr></thead>
-                <tbody>{q.data.items.map((t) => <Row key={t.id} t={t} />)}</tbody>
+                  <th>Created</th><th>{queued ? 'Runs after' : 'Ended'}</th><th>Last error</th></tr></thead>
+                <tbody>{q.data.items.map((t) => <Row key={t.id} t={t} queued={queued} now={now} />)}</tbody>
               </table></div>
               <Group mt="md">
                 <Button disabled={offset === 0} onClick={() => set('offset', String(Math.max(0, offset - PAGE)))}>Previous</Button>

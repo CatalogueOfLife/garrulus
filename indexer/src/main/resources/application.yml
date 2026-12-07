@@ -38,6 +38,9 @@ garrulus:
     # blank = no caps
     type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
+    # threads of the cron jobs and other scheduled methods; the dispatcher's poll, heartbeat and requeue have a thread
+    # of their own (SchedulerConfig), so a slow cron job never stops task claiming
+    scheduler-threads: ${GARRULUS_INDEXER_SCHEDULER_THREADS:1}
     max-attempts: ${GARRULUS_INDEXER_MAX_ATTEMPTS:5}
     backoff: ${GARRULUS_INDEXER_BACKOFF:1m}
     # a RUNNING task whose lock is older than stale-after is requeued; the heartbeat keeps live tasks fresh

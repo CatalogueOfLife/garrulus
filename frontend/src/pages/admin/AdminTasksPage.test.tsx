@@ -36,6 +36,21 @@ describe('AdminTasksPage', () => {
     await user.click(await screen.findByRole('button', { name: 'All errors' }));
     await waitFor(() => expect(seen.at(-1)?.has('error')).toBe(false));
   });
+  it('showsWhenQueuedTasksRun', async () => {
+    server.use(http.get('/api/admin/tasks', () => HttpResponse.json({
+      total: 2, errors: [],
+      items: [
+        { ...task(9, ''), type: 'RESOLVE_CONTENT', state: 'QUEUED', attempts: 0, lastError: null, finished: null,
+          runAfter: '2999-12-30T13:11:15.685143Z' },
+        { ...task(10, ''), state: 'QUEUED', attempts: 0, lastError: null, finished: null,
+          runAfter: '2000-01-01T00:00:00Z' },
+      ],
+    })));
+    renderApp(<AdminTasksPage />, '/admin/tasks?state=QUEUED');
+    expect(await screen.findByText('2999-12-30 13:11:15')).toBeInTheDocument();
+    expect(screen.getByText('due')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Runs after' })).toBeInTheDocument();
+  });
   it('defaultsToDeadTasks', async () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/admin/tasks', ({ request }) => {
