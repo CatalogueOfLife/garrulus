@@ -59,6 +59,24 @@ public interface TaskMapper {
   /** Rows type, state, n. */
   List<Map<String, Object>> countByTypeAndState();
 
+  /**
+   * Tasks of a state (and type, null: all), newest first; {@code error} keeps those whose {@link #errorGroups} key is
+   * that string.
+   */
+  List<TaskRow> adminList(@Param("type") @Nullable String type, @Param("state") TaskState state,
+      @Param("error") @Nullable String error, @Param("limit") int limit, @Param("offset") int offset);
+
+  /** The number of tasks {@link #adminList} pages through. */
+  long adminCount(@Param("type") @Nullable String type, @Param("state") TaskState state,
+      @Param("error") @Nullable String error);
+
+  /**
+   * The last errors of the tasks of a state (and type), grouped by their first 300 characters with every run of digits
+   * written {@code #} (ids, counts, status codes and years vary within one kind of error): rows error, n, most first.
+   */
+  List<Map<String, Object>> errorGroups(@Param("type") @Nullable String type, @Param("state") TaskState state,
+      @Param("limit") int limit);
+
   /** Deletes DONE tasks finished more than the given number of seconds ago; returns the number deleted. */
   int purgeDone(@Param("olderThanSeconds") double olderThanSeconds);
 }

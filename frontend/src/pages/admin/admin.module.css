@@ -21,3 +21,4 @@
 .cellFAILING { composes: cell; background: var(--gr-red); border-color: var(--gr-red); }
 .muted { color: var(--gr-grey); }
 .mono { font-family: ui-monospace, monospace; font-size: var(--gr-type-small-size); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dead { color: var(--gr-red); font-weight: 600; }

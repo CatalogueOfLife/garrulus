@@ -16,6 +16,16 @@ public interface LicenceUnmappedMapper {
   boolean add(@Param("origin") String origin, @Param("value") String value, @Param("seen") long seen,
       @Param("example") @Nullable String example, @Param("cap") int cap);
 
-  /** The values of one origin (or all, null), most often seen first. */
-  List<UnmappedLicence> list(@Param("origin") @Nullable String origin, @Param("limit") int limit);
+  /**
+   * The values of one origin (or all, null), most often seen first: those not ignored, or with {@code ignored} only the
+   * ignored ones.
+   */
+  List<UnmappedLicence> list(@Param("origin") @Nullable String origin, @Param("ignored") boolean ignored,
+      @Param("limit") int limit);
+
+  /** Marks a value as ignored (now) or not; returns the rows changed (0 for an unknown value). */
+  int setIgnored(@Param("origin") String origin, @Param("value") String value, @Param("ignored") boolean ignored);
+
+  /** The value, or null. */
+  @Nullable UnmappedLicence get(@Param("origin") String origin, @Param("value") String value);
 }

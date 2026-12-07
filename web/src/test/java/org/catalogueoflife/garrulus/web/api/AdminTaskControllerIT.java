@@ -88,6 +88,48 @@ class AdminTaskControllerIT extends AbstractPostgresIT {
     assertThat(rows.get(0)).containsEntry("state", "QUEUED").containsEntry("type", "PING");
   }
 
+  static HttpResponse<String> get(int port, String query, String token) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/admin/tasks" + query));
+    if (token != null) b.header("X-Admin-Token", token);
+    return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void listsDeadTasksWithTheirErrorsGrouped() throws Exception {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("INSERT INTO task (type, payload, priority, state, attempts, last_error, finished) VALUES "
+        + "('FIND_NAMES', '{\"workId\":1}', 1, 'DEAD', 5, 'java.io.IOException: HTTP 500 for work 1', now() - interval '2 hours'), "
+        + "('FIND_NAMES', '{\"workId\":2}', 1, 'DEAD', 5, 'java.io.IOException: HTTP 500 for work 22', now() - interval '1 hour'), "
+        + "('FIND_NAMES', '{\"workId\":3}', 1, 'DEAD', 5, 'java.lang.IllegalStateException: no text', now()), "
+        + "('MATCH_NAMES', '{\"workId\":4}', 1, 'DEAD', 5, 'java.io.IOException: HTTP 500 for work 4', now()), "
+        + "('FIND_NAMES', '{\"workId\":5}', 1, 'QUEUED', 1, 'java.io.IOException: HTTP 500 for work 5', NULL)");
+    var json = new tools.jackson.databind.ObjectMapper();
+
+    HttpResponse<String> r = get(port, "?type=FIND_NAMES", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    var page = json.readTree(r.body());
+    assertThat(page.path("total").asLong()).isEqualTo(3);
+    assertThat(page.path("items").valueStream().map(n -> n.at("/payload/workId").asInt()).toList())
+        .containsExactly(3, 2, 1); // newest first
+    assertThat(page.at("/items/0/lastError").asString()).isEqualTo("java.lang.IllegalStateException: no text");
+    assertThat(page.at("/items/0/state").asString()).isEqualTo("DEAD");
+    assertThat(page.at("/errors/0/error").asString()).isEqualTo("java.io.IOException: HTTP # for work #");
+    assertThat(page.at("/errors/0/n").asLong()).isEqualTo(2);
+    assertThat(page.path("errors")).hasSize(2);
+
+    String key = java.net.URLEncoder.encode("java.io.IOException: HTTP # for work #",
+        java.nio.charset.StandardCharsets.UTF_8);
+    var one = json.readTree(get(port, "?error=" + key + "&limit=1", "test-token").body());
+    assertThat(one.path("total").asLong()).isEqualTo(3); // all types
+    assertThat(one.path("items")).hasSize(1);
+    assertThat(json.readTree(get(port, "?state=QUEUED", "test-token").body()).path("total").asLong()).isEqualTo(1);
+
+    assertThat(get(port, "?state=LOST", "test-token").statusCode()).isEqualTo(400);
+    assertThat(get(port, "?limit=0", "test-token").statusCode()).isEqualTo(400);
+    assertThat(get(port, "", "nope").statusCode()).isEqualTo(401);
+    jdbc.update("DELETE FROM task");
+  }
+
   @Test
   void rejectsWrongToken() throws Exception {
     assertThat(post(port, "nope").statusCode()).isEqualTo(401);

@@ -22,6 +22,12 @@ class LicenceMissesTest {
     assertThat(LicenceMisses.clean("Copyright (c) 2013 Daniel Leduc")).isEqualTo(LicenceMisses.COPYRIGHT);
     assertThat(LicenceMisses.clean("© The Authors 2024")).isEqualTo(LicenceMisses.COPYRIGHT);
     assertThat(LicenceMisses.clean("(c) 2020 Magnolia Press")).isEqualTo(LicenceMisses.COPYRIGHT);
+    assertThat(LicenceMisses.clean("Derechos de autor 2026 Revista Mexicana de Biodiversidad")).isEqualTo(LicenceMisses.COPYRIGHT);
+    assertThat(LicenceMisses.clean("Авторське право (c) 2021 Zoodiversity")).isEqualTo(LicenceMisses.COPYRIGHT);
+    assertThat(LicenceMisses.clean("АВТОРСКОЕ ПРАВО 2020 А. Б.")).isEqualTo(LicenceMisses.COPYRIGHT);
+    assertThat(LicenceMisses.clean("Direitos autorais 2024 Revista")).isEqualTo(LicenceMisses.COPYRIGHT);
+    assertThat(LicenceMisses.clean("Droits d'auteur 2023 Auteurs")).isEqualTo(LicenceMisses.COPYRIGHT);
+    assertThat(LicenceMisses.clean("Copyrighted work")).isEqualTo("Copyrighted work");
     assertThat(LicenceMisses.clean("info:eu-repo/semantics/openAccess")).isNull();
     assertThat(LicenceMisses.clean("   ")).isNull();
     assertThat(LicenceMisses.clean(null)).isNull();

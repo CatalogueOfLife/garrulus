@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A value is trimmed, its whitespace collapsed and cut to {@link #MAX_LENGTH} code points. Access-right URIs
  * ({@code info:eu-repo/semantics/openAccess}) are no licence and are skipped; copyright statements ("Copyright (c) 2013
- * Daniel Leduc", "© The Authors") are one value, {@link #COPYRIGHT}, whatever the year and holder.
+ * Daniel Leduc", "© The Authors", "Derechos de autor 2026 …", "Авторське право (c) 2021 …") are one value,
+ * {@link #COPYRIGHT}, whatever the language, year and holder.
  */
 public final class LicenceMisses {
 
@@ -30,8 +31,11 @@ public final class LicenceMisses {
   static final int MAX_LENGTH = 300;
   static final int MAX_PENDING = 5000;
   private static final Pattern ACCESS_RIGHT = Pattern.compile("^info:eu-repo/semantics/\\w+$");
-  private static final Pattern COPYRIGHT_STATEMENT = Pattern.compile("^(?:copyright\\b|©|\\(c\\)\\s)",
-      Pattern.CASE_INSENSITIVE);
+  /** "Copyright", "©", "(c)", also in the languages OJS writes them in ("Derechos de autor 2026 …", "Авторське право (c) …"). */
+  private static final Pattern COPYRIGHT_STATEMENT = Pattern.compile("^(?:copyright\\b|©|\\(c\\)\\s"
+      + "|derechos\\s+de\\s+autor\\b|direitos\\s+(?:de\\s+)?autor(?:ais)?\\b|droits?\\s+d['’]auteur\\b|urheberrecht\\b"
+      + "|diritti\\s+d['’]autore\\b|prawa\\s+autorskie\\b|авторське\\s+право|авторское\\s+право)",
+      Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
   /** One value of one origin: the count and the first record seen with it. */
   public record Key(String origin, String value) {}

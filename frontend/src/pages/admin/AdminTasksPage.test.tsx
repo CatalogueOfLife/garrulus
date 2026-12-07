@@ -1,0 +1,50 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { AdminTasksPage } from './AdminTasksPage';
+import { renderApp } from '../../test/render';
+import { server } from '../../test/server';
+
+const task = (id: number, lastError: string) => ({
+  id, type: 'FIND_NAMES', payload: { workId: id }, priority: 'REPROCESS', state: 'DEAD', attempts: 5,
+  runAfter: '2026-12-06T10:00:00Z', lastError, created: '2026-12-06T09:00:00Z', started: '2026-12-06T10:00:00Z',
+  finished: '2026-12-06T10:01:00Z',
+});
+
+describe('AdminTasksPage', () => {
+  it('listsDeadTasksAndFiltersByError', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/tasks', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({
+        total: 2, errors: [{ error: 'java.io.IOException: HTTP # for work #', n: 2 }],
+        items: [task(7, 'java.io.IOException: HTTP 500 for work 7'), task(8, 'java.io.IOException: HTTP 500 for work 8')],
+      });
+    }));
+    renderApp(<AdminTasksPage />, '/admin/tasks?type=FIND_NAMES&state=DEAD');
+    expect(await screen.findByText('java.io.IOException: HTTP 500 for work 7')).toBeInTheDocument();
+    expect(screen.getByText('2 DEAD tasks of FIND_NAMES')).toBeInTheDocument();
+    expect(screen.getByText('{"workId":8}')).toBeInTheDocument();
+    expect(seen[0].get('type')).toBe('FIND_NAMES');
+    expect(seen[0].get('state')).toBe('DEAD');
+    expect(seen[0].has('error')).toBe(false);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('link', { name: 'java.io.IOException: HTTP # for work #' }));
+    await waitFor(() => expect(seen.at(-1)?.get('error')).toBe('java.io.IOException: HTTP # for work #'));
+    expect(seen.at(-1)?.get('type')).toBe('FIND_NAMES');
+    await user.click(await screen.findByRole('button', { name: 'All errors' }));
+    await waitFor(() => expect(seen.at(-1)?.has('error')).toBe(false));
+  });
+  it('defaultsToDeadTasks', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/tasks', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, errors: [], items: [] });
+    }));
+    renderApp(<AdminTasksPage />, '/admin/tasks');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].get('state')).toBe('DEAD');
+    expect(await screen.findByText('None.')).toBeInTheDocument();
+  });
+});

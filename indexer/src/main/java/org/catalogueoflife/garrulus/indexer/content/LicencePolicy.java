@@ -20,6 +20,9 @@ public class LicencePolicy {
   private static final Pattern CC_URL = Pattern.compile(
       "creativecommons\\.org/licen[cs]es/(?:cc-)?(by(?:-?(?:nc|nd|sa))*)(?=[/?#.]|$)");
 
+  /** CC0's pages, which publishers deposit as the licence URL: {@code share-your-work/public-domain/cc0/}, {@code public-domain/cc0/}. */
+  private static final Pattern CC0_PAGE = Pattern.compile("creativecommons\\.org/(?:share-your-work/)?public-domain/cc0");
+
   private final Set<String> open;
 
   public LicencePolicy(Set<String> open) {
@@ -53,7 +56,7 @@ public class LicencePolicy {
     String s = licence.trim().toLowerCase(Locale.ROOT);
     if (s.contains("nationalarchives.gov.uk/doc/open-government-licen") || OGL.matcher(s).matches()) return "ogl";
     if (s.contains("creativecommons.org/publicdomain/zero") || s.matches("cc[\\s_-]*0.*") || s.contains("cc-zero")
-        || s.contains("creativecommons.org/share-your-work/public-domain/cc0")) {
+        || CC0_PAGE.matcher(s).find()) {
       return "cc0";
     }
     if (s.contains("creativecommons.org/publicdomain/mark") || s.matches("public[\\s_-]*domain|pdm|cc[\\s_-]*pdm.*")) {

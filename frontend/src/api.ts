@@ -626,8 +626,10 @@ export interface LayersView {
   contributionByLanguage?: Record<string, Record<string, Record<string, number>>>;
   coverage: CoverageRow[];
 }
-/** A licence value the indexer could not map to a code (licence_unmapped). */
-export interface UnmappedLicence { origin: string; value: string; seen: number; firstSeen: string; lastSeen: string; example?: string | null }
+/** A licence value the indexer could not map to a code (licence_unmapped); `ignoredAt` once an admin marked it as no licence. */
+export interface UnmappedLicence {
+  origin: string; value: string; seen: number; firstSeen: string; lastSeen: string; example?: string | null; ignoredAt?: string | null;
+}
 export interface AdminStatus {
   tasks: Record<string, Record<string, number>>;
   works: Record<string, Record<string, number>>;
@@ -680,3 +682,22 @@ export type AddAdminSource = { openalexId: string; tier: string } | { issn: stri
 export const addAdminSource = (r: AddAdminSource) => send<{ id: number }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
 export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');
+/** The unmapped licence values an admin ignored, most seen first. */
+export const listIgnoredLicences = () => getAdmin<UnmappedLicence[]>('/api/admin/licences?ignored=true&limit=2000');
+/** Marks an unmapped licence value as no licence to map (ignored) or lists it again. */
+export const setLicenceIgnored = (origin: string, value: string, ignored: boolean) =>
+  send<UnmappedLicence>('PATCH', '/api/admin/licences', { origin, value, ignored });
+
+export type TaskState = 'QUEUED' | 'RUNNING' | 'DONE' | 'DEAD';
+export interface AdminTask {
+  id: number; type: string; payload: unknown; priority: string; state: TaskState; attempts: number; runAfter: string;
+  lastError?: string | null; dedupKey?: string | null; created: string; started?: string | null; finished?: string | null;
+}
+/** A kind of error: the last error with every run of digits written `#`, and how many tasks ended with it. */
+export interface TaskErrorGroup { error: string; n: number }
+export interface AdminTaskFilter { type?: string; state?: TaskState; error?: string; limit?: number; offset?: number }
+export function listAdminTasks(f: AdminTaskFilter): Promise<{ total: number; errors: TaskErrorGroup[]; items: AdminTask[] }> {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
+  return getAdmin(`/api/admin/tasks?${p}`);
+}

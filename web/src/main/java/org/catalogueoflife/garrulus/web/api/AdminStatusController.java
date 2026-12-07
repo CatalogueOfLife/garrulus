@@ -31,6 +31,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -131,22 +133,45 @@ public class AdminStatusController {
             r.keysTotal(), r.keysLost(), r.switchStarted(), r.switchedAt())).toList(),
         backfill.recentSummaries(LISTED), rollouts.list(LISTED), health.latest(HEALTH_DAYS),
         nested(routes.countByLayerAndStatus(), "layer", "status"), c.total(), c.byCountry(),
-        institutional(today), licences.list(null, LICENCES));
+        institutional(today), licences.list(null, false, LICENCES));
   }
 
   /**
    * The licence values the indexer could not map to a code (CROSSREF licence URLs, OAI dc:rights, a JATS license
-   * element, PMC's licence code), most often seen first, optionally of one origin; {@code limit} 1 to 2000.
+   * element, PMC's licence code), most often seen first, optionally of one origin; {@code limit} 1 to 2000. Values an
+   * admin ignored are left out, or with {@code ignored=true} listed alone.
    */
   @GetMapping("/api/admin/licences")
   public List<UnmappedLicence> licences(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
-      @RequestParam(required = false) @Nullable String origin, @RequestParam(defaultValue = "200") int limit) {
+      @RequestParam(required = false) @Nullable String origin, @RequestParam(defaultValue = "false") boolean ignored,
+      @RequestParam(defaultValue = "200") int limit) {
     access.check(given);
     if (limit < 1 || limit > MAX_LICENCES) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LICENCES);
     }
-    return licences.list(origin == null || origin.isBlank() ? null : origin.strip(), limit);
+    return licences.list(origin == null || origin.isBlank() ? null : origin.strip(), ignored, limit);
+  }
+
+  /** Which value to mark, and whether it is ignored (no licence to map) or listed again. */
+  public record LicencePatch(@Nullable String origin, @Nullable String value, @Nullable Boolean ignored) {}
+
+  /**
+   * Marks an unmapped licence value as ignored (it names no licence to map: a publisher's terms page, a copyright
+   * notice) or lists it again. The indexer keeps counting it. 404 for an unknown value.
+   */
+  @PatchMapping("/api/admin/licences")
+  public UnmappedLicence patchLicence(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestBody LicencePatch patch) {
+    access.check(given);
+    if (patch.origin() == null || patch.value() == null || patch.ignored() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "origin, value and ignored are required");
+    }
+    if (licences.setIgnored(patch.origin(), patch.value(), patch.ignored()) == 0) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    return licences.get(patch.origin(), patch.value());
   }
 
   /** Institutional fetches per publisher: {@code today} (UTC) and {@code last30Days}, for the KU usage report. */

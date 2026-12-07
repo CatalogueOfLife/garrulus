@@ -36,6 +36,7 @@ class LicencePolicyTest {
       "https://creativecommons.org/licenses/byncsa/4.0/deed.es, cc-by-nc-sa",
       "https://creativecommons.org/licenses/by/3.0/igo/, cc-by",
       "https://creativecommons.org/share-your-work/public-domain/cc0/, cc0",
+      "https://creativecommons.org/public-domain/cc0/, cc0",
       "https://creativecommons.org/licenses/, https://creativecommons.org/licenses/",
       "https://creativecommons.org/licenses/by4.0, https://creativecommons.org/licenses/by4.0",
       "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/, ogl",

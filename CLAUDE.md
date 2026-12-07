@@ -615,12 +615,18 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - Unmapped licences: a record none of whose licence values maps to a code is counted in `licence_unmapped` (V5; origin
   `CROSSREF` licence URLs, `OAI` dc:rights and JATS license hrefs, `JATS` a content route's `<license>` element, `PMC`
   the bucket's `license_code`; value trimmed, whitespace collapsed, at most 300 characters; `info:eu-repo/semantics/…`
-  skipped, every "Copyright (c) …"/"©" statement one value; the first record's DOI or id as example). The indexer counts
+  skipped, every copyright statement one value, also "Derechos de autor …", "Авторське право (c) …" and the like; the
+  first record's DOI or id as example). The indexer counts
   in memory (`LicenceMisses`, at most 5,000 distinct values between flushes) and `LicenceMissFlusher` writes every
   `garrulus.licences.flush-interval` (10m) and at shutdown, at most `garrulus.licences.max-per-origin` (2000) values per
   origin; a new value is logged once at INFO ("Unmapped licence from …"). `GET /api/admin/licences?origin=&limit=`
   (most seen first, limit at most 2000) and the admin Status page (top 50) show them: a value that names an open
-  licence is a mapping to add. Crossref licence URLs, OAI and JATS hrefs and the content routes share one parser
+  licence is a mapping to add. A value that names no licence (a publisher's terms or TDM page, a copyright notice) is
+  ignored there (`PATCH /api/admin/licences` `{"origin","value","ignored":true|false}`, `licence_unmapped.ignored_at`,
+  V10): still counted, listed only with `?ignored=true` ("Show ignored values"). V10 ignored the 129 values
+  garrulus.app listed on 2026-12-07 and deleted those mapped since (CC0's `public-domain/cc0/` page, the JATS "Creative
+  Commons Deed, Attribution 2.5, which does not permit commercial exploitation" as `cc-by-nc`, a US Government work
+  as `public-domain`). Crossref licence URLs, OAI and JATS hrefs and the content routes share one parser
   (`LicencePolicy.normalise`/`isCode`/`urlCode`: CC codes, `cc0`, `public-domain` and `ogl`, the UK Open Government
   Licence in any version, from its URL, SPDX id or name; `ogl` is open by default, `GARRULUS_CONTENT_OPEN_LICENCES`
   defaults to `cc-by,cc-by-sa,cc0,public-domain,ogl`; the web shows GOV.UK's OGL symbol, 41px wide as its
@@ -645,7 +651,13 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   rows, the last 20 harvest runs, source counts by tier, and (M5) `xrReleases` (key, alias, state, current, `keysTotal`,
   `keysLost`, `switchStarted`, `switchedAt`), `backfillRuns` (years, snapshot date, files total and done, records read and
   kept, works created) and `finderRollouts` (config hash, started, enqueued, baseline), each the newest 20. Only COUNT/GROUP BY queries, but they scan the whole task
-  and work tables, which grow with the backlog: poll it every few minutes, not in a tight loop.
+  and work tables, which grow with the backlog: poll it every few minutes, not in a tight loop. The admin Status page
+  links every task count to the Tasks page.
+- `GET /api/admin/tasks?type=&state=DEAD&error=&limit=50&offset=` (state QUEUED, RUNNING, DONE or DEAD, default DEAD;
+  limit at most 500): `{"total","errors","items"}`, the tasks newest first with payload, attempts, `lastError`,
+  `created`, `started`, `finished`, and `errors`, the last errors of all tasks of that type and state grouped by their
+  first 300 characters with every run of digits written `#` (top 30); `error=<such a key>` keeps one group. The admin
+  Tasks page (`/admin/tasks`). DEAD tasks are never purged.
 
 ## Public API (`web`, no token)
 

@@ -21,6 +21,7 @@ import { AdminJournalPage } from './pages/admin/AdminJournalPage';
 import { AdminLayersPage } from './pages/admin/AdminLayersPage';
 import { AdminRoutesPage } from './pages/admin/AdminRoutesPage';
 import { AdminStatusPage } from './pages/admin/AdminStatusPage';
+import { AdminTasksPage } from './pages/admin/AdminTasksPage';
 
 export function AppRoutes() {
   return (
@@ -47,6 +48,7 @@ export function AppRoutes() {
         <Route path="routes" element={<AdminRoutesPage />} />
         <Route path="layers" element={<AdminLayersPage />} />
         <Route path="status" element={<AdminStatusPage />} />
+        <Route path="tasks" element={<AdminTasksPage />} />
       </Route>
       <Route path="*" element={<NotFound title="Page not found">There is nothing at this address.</NotFound>} />
     </Routes>

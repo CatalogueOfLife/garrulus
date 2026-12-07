@@ -114,6 +114,49 @@
     SELECT type, state, count(*) AS n FROM task GROUP BY type, state ORDER BY type, state
   </select>
 
+  <resultMap id="rowResult" type="org.catalogueoflife.garrulus.store.task.TaskRow">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="type" javaType="string"/>
+      <arg column="payload" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
+      <arg column="priority" javaType="org.catalogueoflife.garrulus.store.task.TaskPriority"
+           typeHandler="org.catalogueoflife.garrulus.store.task.TaskPriorityTypeHandler"/>
+      <arg column="state" javaType="org.catalogueoflife.garrulus.store.task.TaskState"/>
+      <arg column="attempts" javaType="_int"/>
+      <arg column="run_after" javaType="java.time.Instant"/>
+      <arg column="last_error" javaType="string"/>
+      <arg column="dedup_key" javaType="string"/>
+      <arg column="created" javaType="java.time.Instant"/>
+      <arg column="started" javaType="java.time.Instant"/>
+      <arg column="finished" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <!-- The grouping key of a task's last error; errorGroups and the error filter of adminList must use the same one. -->
+  <sql id="errorKey">regexp_replace(left(COALESCE(last_error, ''), 300), '[0-9]+', '#', 'g')</sql>
+
+  <sql id="adminWhere">
+    WHERE state = #{state}
+    <if test="type != null">AND type = #{type}</if>
+    <if test="error != null">AND <include refid="errorKey"/> = #{error}</if>
+  </sql>
+
+  <select id="adminList" resultMap="rowResult">
+    SELECT id, type, payload, priority, state, attempts, run_after, last_error, dedup_key, created, started, finished
+    FROM task <include refid="adminWhere"/>
+    ORDER BY COALESCE(finished, created) DESC, id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="adminCount" resultType="_long">
+    SELECT count(*) FROM task <include refid="adminWhere"/>
+  </select>
+
+  <select id="errorGroups" resultType="map">
+    SELECT <include refid="errorKey"/> AS error, count(*) AS n FROM task
+    WHERE state = #{state} <if test="type != null">AND type = #{type}</if>
+    GROUP BY 1 ORDER BY n DESC, error LIMIT #{limit}
+  </select>
+
   <delete id="purgeDone">
     DELETE FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})
   </delete>

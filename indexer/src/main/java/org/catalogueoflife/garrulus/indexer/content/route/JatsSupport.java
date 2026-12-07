@@ -48,6 +48,15 @@ final class JatsSupport {
       "Creative\\s+Commons\\s+Attribution(?:[\\s-]*(Non-?Commercial))?(?:[\\s-]*(No-?Derivs?|No\\s+Derivatives?))?"
           + "(?:[\\s-]*(Share\\s*-?Alike))?", Pattern.CASE_INSENSITIVE);
 
+  /** The old wording of CC BY-NC 2.5: "… in accordance with the Creative Commons Deed, Attribution 2.5, which does not permit commercial exploitation". */
+  private static final Pattern CC_DEED_NC = Pattern.compile(
+      "Creative\\s+Commons\\s+Deed,?\\s+Attribution(?:\\s+\\d\\.\\d)?,?\\s+which\\s+does\\s+not\\s+permit\\s+commercial",
+      Pattern.CASE_INSENSITIVE);
+  /** A work of the US federal government: "This work is written by (a) US Government employee(s) and is in the public domain in the US." */
+  private static final Pattern US_GOVERNMENT = Pattern.compile(
+      "\\bU\\.?S\\.?\\s+Government\\s+employees?(?:\\(s\\))?\\s+and\\s+is\\s+in\\s+the\\s+public\\s+domain\\b",
+      Pattern.CASE_INSENSITIVE);
+
   record Parsed(Document document, @Nullable String license) {
   }
 
@@ -131,7 +140,8 @@ final class JatsSupport {
   /**
    * The normalised licence of the article's first {@code <license>} element, or null. In order: an {@code href}
    * (Pensoft), {@code license-type}, an {@code ali:license_ref} child (PMC), an inner link to creativecommons.org and the
-   * wording of the {@code license-p} ("CC BY 4.0", "Creative Commons Attribution License").
+   * wording of the {@code license-p} ("CC BY 4.0", "Creative Commons Attribution License", the old "Creative Commons
+   * Deed, Attribution 2.5, which does not permit commercial exploitation", a US Government work in the public domain).
    */
   static @Nullable String licenseOf(String xml) {
     Matcher m = LICENSE.matcher(xml);
@@ -159,6 +169,8 @@ final class JatsSupport {
           + (name.group(3) != null ? "-sa" : "");
     }
     if (OGL_NAME.matcher(inner).find()) return "ogl";
+    if (CC_DEED_NC.matcher(text).find()) return "cc-by-nc";
+    if (US_GOVERNMENT.matcher(text).find()) return "public-domain";
     return null;
   }
 

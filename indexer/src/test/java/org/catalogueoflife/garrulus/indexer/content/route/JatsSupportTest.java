@@ -51,6 +51,20 @@ class JatsSupportTest {
   }
 
   @Test
+  void theOldCcDeedWordingAndUsGovernmentWorksAreRead() {
+    assertThat(JatsSupport.licenseOf(article("<license><license-p>Re-use of this article is permitted in accordance with "
+        + "the Creative Commons Deed, Attribution 2.5, which does not permit commercial exploitation.</license-p>"
+        + "</license>"))).isEqualTo("cc-by-nc");
+    assertThat(JatsSupport.licenseOf(article("<license><license-p>Reuse of this article is permitted in accordance with "
+        + "the Creative Commons Deed, Attribution 2.5, which does not permit commercial exploitation.</license-p>"
+        + "</license>"))).isEqualTo("cc-by-nc");
+    assertThat(JatsSupport.licenseOf(article("<license><license-p>This work is written by (a) US Government employee(s) "
+        + "and is in the public domain in the US.</license-p></license>"))).isEqualTo("public-domain");
+    assertThat(JatsSupport.licenseOf(article("<license><license-p>This file is available for text mining. It may also "
+        + "be used consistent with the principles of fair use under the copyright law.</license-p></license>"))).isNull();
+  }
+
+  @Test
   void theLicenceElementIsSummarisedByHrefTypeOrText() {
     assertThat(JatsSupport.licenceElement(article("<license xlink:href=\"https://www.pnas.org/terms\"/>")))
         .isEqualTo("https://www.pnas.org/terms");

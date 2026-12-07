@@ -221,4 +221,39 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
         .isEqualTo(400);
     jdbc.update("DELETE FROM licence_unmapped");
   }
+
+  HttpResponse<String> patchLicence(String body) throws Exception {
+    return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+        + "/api/admin/licences")).header("X-Admin-Token", "test-token").header("Content-Type", "application/json")
+        .method("PATCH", HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void anIgnoredLicenceIsListedOnlyAsIgnored() throws Exception {
+    jdbc.update("DELETE FROM licence_unmapped");
+    jdbc.update("INSERT INTO licence_unmapped (origin, value, seen, example) VALUES "
+        + "('CROSSREF', 'http://www.springer.com/tdm', 120, '10.1/a'), ('OAI', 'Free to read', 7, 'oai:x:1')");
+    HttpResponse<String> r = patchLicence("{\"origin\":\"CROSSREF\",\"value\":\"http://www.springer.com/tdm\","
+        + "\"ignored\":true}");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(new ObjectMapper().readTree(r.body()).path("ignoredAt").isNull()).isFalse();
+
+    JsonNode s = new ObjectMapper().readTree(get("test-token").body());
+    assertThat(s.path("unmappedLicences").valueStream().map(n -> n.path("value").asString()).toList())
+        .containsExactly("Free to read");
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port
+        + "/api/admin/licences?ignored=true")).header("X-Admin-Token", "test-token");
+    JsonNode ignored = new ObjectMapper().readTree(HttpClient.newHttpClient().send(b.build(),
+        HttpResponse.BodyHandlers.ofString()).body());
+    assertThat(ignored.valueStream().map(n -> n.path("value").asString()).toList())
+        .containsExactly("http://www.springer.com/tdm");
+
+    assertThat(patchLicence("{\"origin\":\"CROSSREF\",\"value\":\"http://www.springer.com/tdm\",\"ignored\":false}")
+        .statusCode()).isEqualTo(200);
+    assertThat(new ObjectMapper().readTree(get("test-token").body()).path("unmappedLicences")).hasSize(2);
+    assertThat(patchLicence("{\"origin\":\"OAI\",\"value\":\"unknown\",\"ignored\":true}").statusCode())
+        .isEqualTo(404);
+    assertThat(patchLicence("{\"origin\":\"OAI\",\"value\":\"Free to read\"}").statusCode()).isEqualTo(400);
+    jdbc.update("DELETE FROM licence_unmapped");
+  }
 }
