@@ -137,6 +137,20 @@ class AbbreviationExpanderTest {
   }
 
   @Test
+  void ambiguityOfAnInfraspecificNameResolvedByItsSpeciesPair() {
+    // a full species epithet after an abbreviated genus: COL is asked about genus + species, never the infraspecific epithet
+    var exp = new AbbreviationExpander((g, e) -> Set.of("Nitzschia amphibia").contains(g + " " + e));
+    var cs = List.of(c("b1", "Nitzschia liebetruthii"), c("b1", "Navicula flandriae"), c("b1", "N. amphibia minor"),
+        c("b1", "N. amphibia var. minor"));
+    var out = exp.expand(cs, docOf(cs));
+    assertThat(names(out)).endsWith("Nitzschia amphibia minor", "Nitzschia amphibia var. minor");
+    assertThat(out.get(2).features()).doesNotContainKey("abbrevAmbiguous")
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b1", cs.get(0).start(), cs.get(0).end()));
+    assertThat(out.get(3).features()).doesNotContainKey("abbrevAmbiguous")
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b1", cs.get(0).start(), cs.get(0).end()));
+  }
+
+  @Test
   void ambiguityStaysWhenCOLKnowsBothPairsOrNeither() {
     var exp = new AbbreviationExpander((g, e) -> e.equals("palea"));
     var cs = List.of(c("b1", "Nitzschia liebetruthii"), c("b1", "Navicula flandriae"), c("b1", "N. palea"),
