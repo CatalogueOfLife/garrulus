@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DESIGN_ATTR } from '../design';
-import { DesignSwitch, Version } from './Footer';
+import { MemoryRouter } from 'react-router-dom';
+import { DesignSwitch, Footer, Version } from './Footer';
 
 describe('Version', () => {
   it('shortHashLinkingToTheCommit', () => {
@@ -28,5 +29,12 @@ describe('DesignSwitch', () => {
     expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
     await userEvent.click(archive);
     expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
+  });
+});
+
+describe('Footer', () => {
+  it('linksToTheContactSection', () => {
+    render(<MemoryRouter><Footer /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/about#contact');
   });
 });

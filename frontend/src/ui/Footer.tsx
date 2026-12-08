@@ -37,6 +37,7 @@ export function Footer() {
       <div className={styles.footerLine}>
         <a href="https://www.catalogueoflife.org">Garrulus, part of the Catalogue of Life</a>
         <Link to="/about">About</Link>
+        <Link to="/about#contact">Contact</Link>
         <a href="/api/openapi.yaml">API</a>
         <Version />
         <DesignSwitch />

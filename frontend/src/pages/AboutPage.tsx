@@ -97,6 +97,13 @@ export function AboutPage() {
         names of organisms and the literature about them useful to everyone.
       </p>
 
+      <h2 id="contact">Contact</h2>
+      <p>
+        Found an error, a wrong name or a missing journal, or have a suggestion? Please open an issue on{' '}
+        <a href="https://github.com/CatalogueOfLife/garrulus/issues">GitHub</a>, or write to Markus Döring at{' '}
+        <a href="mailto:mdoering@gbif.org">mdoering@gbif.org</a>.
+      </p>
+
       <h2>Links</h2>
       <ul>
         <li><a href="/api/openapi.yaml">API description</a></li>

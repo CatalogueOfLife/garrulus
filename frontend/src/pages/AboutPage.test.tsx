@@ -15,6 +15,9 @@ describe('AboutPage', () => {
     expect(await screen.findByText('COL26.10 XR')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'API description' })).toHaveAttribute('href', '/api/openapi.yaml');
     expect(screen.getByRole('link', { name: 'gnfinder' })).toHaveAttribute('href', 'https://github.com/gnames/gnfinder');
+    expect(screen.getByRole('heading', { name: 'Contact' })).toHaveAttribute('id', 'contact');
+    expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://github.com/CatalogueOfLife/garrulus/issues');
+    expect(screen.getByRole('link', { name: 'mdoering@gbif.org' })).toHaveAttribute('href', 'mailto:mdoering@gbif.org');
     expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/CatalogueOfLife/garrulus');
   });
 
