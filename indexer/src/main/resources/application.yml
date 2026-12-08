@@ -193,7 +193,7 @@ garrulus:
     # transient store of full text that may not be kept, until FIND_NAMES has run; purged after spool-max-age
     spool-dir: ${GARRULUS_SPOOL_DIR:./data/spool}
     spool-max-age: ${GARRULUS_SPOOL_MAX_AGE:14d}
-    open-licences: ${GARRULUS_CONTENT_OPEN_LICENCES:cc-by,cc-by-sa,cc0,public-domain,ogl}
+    open-licences: ${GARRULUS_CONTENT_OPEN_LICENCES:cc-by,cc-by-sa,cc0,public-domain,ogl,boai}
     # abstract top-up after the full-text routes: Europe PMC (keyless, on by default), Springer Nature Meta, SciELO,
     # CiNii Research
     # RESOLVE_CONTENT re-resolves per UTC day for works whose OpenAlex TEI just appeared (REPROCESS priority); the rest

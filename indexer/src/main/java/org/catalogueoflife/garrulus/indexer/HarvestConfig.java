@@ -197,7 +197,7 @@ public class HarvestConfig {
 
   @Bean
   LicencePolicy licencePolicy(
-      @Value("${garrulus.content.open-licences:cc-by,cc-by-sa,cc0,public-domain,ogl}") String open) {
+      @Value("${garrulus.content.open-licences:cc-by,cc-by-sa,cc0,public-domain,ogl,boai}") String open) {
     return new LicencePolicy(Arrays.stream(open.split(",")).map(String::trim).filter(x -> !x.isEmpty())
         .collect(Collectors.toSet()));
   }

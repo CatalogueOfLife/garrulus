@@ -1,0 +1,23 @@
+# Journal policy pages that publishers deposit as the licence URL (Crossref, OAI, JATS hrefs) and whose text was read by
+# hand: page<TAB>code<TAB>checked. The page is the URL without scheme, query and fragment, lower case, no trailing
+# slash. Only pages that grant reuse are listed: a CC licence named on the page gives its code; the Budapest Open Access
+# Initiative definition alone (read, download, copy, distribute, print, search, link, crawl, pass as data to software,
+# any other lawful purpose) gives boai. A page that only says the journal is free to read is not a licence and is left
+# out, so its works stay closed.
+#
+# Checked 2026-12-08: the Elpub (NEB) template /jour/about/editorialPolicies#openAccessPolicy, the 24 values ignored in
+# V10 plus resar.elpub.ru. Left out (free access only, no reuse terms): vniigis.elpub.ru, innfoodsecr.elpub.ru,
+# vavilov.elpub.ru, vestibio.belnauka.by, vetjournal.spbguvm.ru, vuzbiochemi.elpub.ru, sevin.elpub.ru,
+# izvestiya.tinro-center.ru, scbook.elpub.ru, www.agronauka-sv.ru, vestngau.elpub.ru, www.plodovodstvo.com,
+# www.zhros.online; www.vniigenjournal.ru not read.
+resar.elpub.ru/jour/about/editorialpolicies	cc-by	2026-12-08
+www.meatjournal.ru/jour/about/editorialpolicies	cc-by	2026-12-08
+vr.vniro.ru/jour/about/editorialpolicies	cc-by	2026-12-08
+fisheriesjournal.elpub.ru/jour/about/editorialpolicies	boai	2026-12-08
+journal.gsmu.by/jour/about/editorialpolicies	boai	2026-12-08
+journal.klgtu.ru/jour/about/editorialpolicies	boai	2026-12-08
+trudy.vniro.ru/jour/about/editorialpolicies	boai	2026-12-08
+vestvfu.elpub.ru/jour/about/editorialpolicies	boai	2026-12-08
+www.geoecosreda.ru/jour/about/editorialpolicies	boai	2026-12-08
+elpub.vir.nw.ru/jour/about/editorialpolicies	boai	2026-12-08
+www.vegetables.su/jour/about/editorialpolicies	boai	2026-12-08

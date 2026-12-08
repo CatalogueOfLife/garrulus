@@ -2,6 +2,11 @@ package org.catalogueoflife.garrulus.indexer.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -68,5 +73,28 @@ class LicencePolicyTest {
     assertThat(p.isOpen("publisher-specific-oa")).isFalse();
     assertThat(p.isOpen(null)).isFalse();
     assertThat(p.isOpen(" ")).isFalse();
+  }
+
+  @Test
+  void checkedPolicyPagesMapToTheirCode() {
+    assertThat(LicencePolicy.urlCode("https://resar.elpub.ru/jour/about/editorialPolicies#openAccessPolicy"))
+        .isEqualTo("cc-by");
+    assertThat(LicencePolicy.urlCode("http://RESAR.elpub.ru/jour/about/editorialPolicies/")).isEqualTo("cc-by");
+    assertThat(LicencePolicy.urlCode("https://trudy.vniro.ru/jour/about/editorialPolicies#openAccessPolicy"))
+        .isEqualTo("boai");
+    // free to read only: not a licence
+    assertThat(LicencePolicy.urlCode("https://vavilov.elpub.ru/jour/about/editorialPolicies#openAccessPolicy")).isNull();
+    assertThat(LicencePolicy.urlCode("https://resar.elpub.ru/jour/about/submissions")).isNull();
+    LicencePolicy p = new LicencePolicy(Set.of("cc-by", "boai"));
+    assertThat(p.isOpen(LicencePolicy.urlCode("https://www.vegetables.su/jour/about/editorialPolicies#openAccessPolicy")))
+        .isTrue();
+    assertThat(LicencePolicy.isCode("boai")).isTrue();
+  }
+
+  @Test
+  void policyPagesNeedAKnownCode() {
+    String bad = "# comment\nexample.org/policy\tfree\t2026-12-08\n";
+    assertThatThrownBy(() -> LicencePolicy.parsePages(new ByteArrayInputStream(bad.getBytes(StandardCharsets.UTF_8))))
+        .isInstanceOf(IOException.class).hasMessageContaining("line 2");
   }
 }

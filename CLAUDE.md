@@ -629,10 +629,15 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   as `public-domain`). Crossref licence URLs, OAI and JATS hrefs and the content routes share one parser
   (`LicencePolicy.normalise`/`isCode`/`urlCode`: CC codes, `cc0`, `public-domain` and `ogl`, the UK Open Government
   Licence in any version, from its URL, SPDX id or name; `ogl` is open by default, `GARRULUS_CONTENT_OPEN_LICENCES`
-  defaults to `cc-by,cc-by-sa,cc0,public-domain,ogl`; the web shows GOV.UK's OGL symbol, 41px wide as its
+  defaults to `cc-by,cc-by-sa,cc0,public-domain,ogl,boai`; the web shows GOV.UK's OGL symbol, 41px wide as its
   guidelines ask), which also reads deposited forms such as `licenses/bync/4.0/`,
   `licenses/cc-by-nc/4.0/`, "licences" and `share-your-work/public-domain/cc0/`; V6 rewrote stored codes of the first
-  two kinds ("cc-bync", "cc-cc-by-nc").
+  two kinds ("cc-bync", "cc-cc-by-nc"). A journal policy page deposited as the licence URL maps only when listed in
+  `indexer/src/main/resources/licence-pages.tsv` (page without scheme, query and fragment → code, read by hand): a
+  page naming a CC licence gives its code, one granting reuse in the Budapest Open Access Initiative's words alone
+  `boai` ("Open access (BOAI)", open by default); a page that only says the journal is free to read stays unmapped.
+  Pages differ per journal on the same platform (the Elpub template `/jour/about/editorialPolicies#openAccessPolicy`),
+  so read each one before listing it; V11 forgot the unmapped rows of the 11 pages listed on 2026-12-08.
   - Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; fail → BROKEN with the reason), `ROUTE_BACKFILL`
