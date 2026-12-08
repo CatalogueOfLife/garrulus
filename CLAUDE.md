@@ -24,6 +24,9 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
 - **Two designs (2026-12-05):** visitors switch in the footer between Archive (default) and Newspaper (direction C
   of the mockups, there called Review: Archivo headlines, Source Serif 4 text, masthead, front page in columns; same colours). Type comes from
   the role tokens `--gr-font-text/-head/-ui` (Newspaper overrides them under `[data-gr-design='newspaper']`); `docs/brand/README.md`.
+  Any page accepts `?design=newspaper|archive` (any case) for shared links: that tab shows the design (sessionStorage
+  `garrulus-design-tab`, above the saved choice in localStorage, which it never changes) and the parameter leaves the
+  address (`index.html` on load, `useDesignParam` on navigation); choosing in the footer ends it. The app's own links never add it.
 
 **Status:** design approved 2026-11-14. M0 (foundations), M1 (finder v1), M2 (harvest and content) and M3 (match and
 index: ADR-0005), M4 (accounts and alerts: ADR-0006; local only, deployment comes last) and M5 (lifecycle and

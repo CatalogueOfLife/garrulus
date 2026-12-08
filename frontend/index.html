@@ -32,11 +32,34 @@
       } catch (e) {}
     </script>
     <!-- The visitor's design (src/design.ts): design C hangs its tokens on this attribute, so it is set before the
-         bundle runs and a Newspaper visitor does not see the Archive page first. -->
+         bundle runs and a Newspaper visitor does not see the Archive page first. A link's ?design=newspaper|archive
+         holds for this tab (sessionStorage), above the saved choice, and leaves the address. -->
     <script data-garrulus-design>
-      try {
-        if (window.localStorage.getItem("garrulus-design") === "newspaper") document.documentElement.setAttribute("data-gr-design", "newspaper");
-      } catch (e) {}
+      (function () {
+        var tab = null;
+        try {
+          var url = new URL(window.location.href);
+          if (url.searchParams.has("design")) {
+            var asked = (url.searchParams.get("design") || "").toLowerCase();
+            if (asked === "newspaper" || asked === "archive") {
+              tab = asked;
+              try { window.sessionStorage.setItem("garrulus-design-tab", asked); } catch (e) {}
+            }
+            url.searchParams.delete("design");
+            window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+          }
+        } catch (e) {}
+        try {
+          if (!tab) {
+            var kept = window.sessionStorage.getItem("garrulus-design-tab");
+            if (kept === "newspaper" || kept === "archive") tab = kept;
+          }
+        } catch (e) {}
+        try {
+          var design = tab || window.localStorage.getItem("garrulus-design");
+          if (design === "newspaper") document.documentElement.setAttribute("data-gr-design", "newspaper");
+        } catch (e) {}
+      })();
     </script>
   </head>
   <body>

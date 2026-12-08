@@ -35,24 +35,31 @@ window.ResizeObserver = class {
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
-// Node's experimental localStorage warns without --localstorage-file; supply an in-memory Storage.
+// Node's experimental localStorage warns without --localstorage-file; supply in-memory Storages (sessionStorage too).
+function memoryStorage(store: Map<string, string>) {
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+  };
+}
 const store = new Map<string, string>();
-const memoryStorage = {
-  get length() {
-    return store.size;
-  },
-  clear: () => store.clear(),
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, String(v)),
-  removeItem: (k: string) => void store.delete(k),
-  key: (i: number) => Array.from(store.keys())[i] ?? null,
-};
-Object.defineProperty(window, 'localStorage', { writable: true, value: memoryStorage });
-Object.assign(globalThis, { localStorage: memoryStorage });
+const sessionStore = new Map<string, string>();
+const local = memoryStorage(store);
+const session = memoryStorage(sessionStore);
+Object.defineProperty(window, 'localStorage', { writable: true, value: local });
+Object.defineProperty(window, 'sessionStorage', { writable: true, value: session });
+Object.assign(globalThis, { localStorage: local, sessionStorage: session });
 
 afterEach(() => cleanup());
 afterEach(() => store.clear());
-// the design lives in localStorage and on <html> (design.ts): each test starts in Archive
+afterEach(() => sessionStore.clear());
+// the design lives in localStorage, sessionStorage and on <html> (design.ts): each test starts in Archive
 afterEach(() => document.documentElement.removeAttribute('data-gr-design'));
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
