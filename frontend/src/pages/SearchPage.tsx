@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Pagination, Skeleton, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, searchWorks, type FacetName, type WorkFilter } from '../api';
+import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, searchWorks, TAXGROUP_NONE, type FacetName, type WorkFilter } from '../api';
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { FollowActions } from '../components/FollowActions';
 import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
@@ -58,9 +58,9 @@ export function SearchPage() {
     setParams(next);
   };
 
-  // a Follow is offered when the taxgroup is the only filter ("has nomenclatural acts" makes it a follow of new names)
+  // a Follow is offered when the taxgroup is the only filter (not the unknown group: no feed or follow has it) ("has nomenclatural acts" makes it a follow of new names)
   const groupOnly = Object.entries(filter).every(([k, v]) => !v || k === 'taxgroup' || k === 'offset' || k === 'mentionedIn' || k === 'language'
-    || (k === 'hasActs' && v === 'true')) ? filter.taxgroup : undefined;
+    || (k === 'hasActs' && v === 'true')) && filter.taxgroup !== TAXGROUP_NONE ? filter.taxgroup : undefined;
   const newNamesOnly = filter.hasActs === 'true';
   const onlyGroup = filter.language?.length ? undefined : groupOnly;
   const activeFilters = activeFilterCount(filter);

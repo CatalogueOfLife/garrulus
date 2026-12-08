@@ -111,6 +111,8 @@
     <if test="f.code != null"> AND w.codes @&gt; ARRAY[#{f.code}]::text[]</if>
     <!-- with mentionedIn and no taxon/name the group is tested per name in the EXISTS below: work.taxgroups holds main subjects only, so the row must be a main-subject name of the group -->
     <if test="f.taxgroup != null and (f.mentionedIn.isEmpty() or f.taxon != null or f.name != null)"> AND w.taxgroups @&gt; ARRAY[#{f.taxgroup}]::text[]</if>
+    <!-- taxgroup=none: no main subject has a group; taxgroup stays null, so the name-row tests below ignore groups -->
+    <if test="f.taxgroupNone"> AND w.taxgroups = '{}'::text[]</if>
     <if test="f.subfield != null"> AND s.subfields @&gt; ARRAY[#{f.subfield}]::text[]</if>
     <if test="f.journalType != null"> AND s.journal_type = #{f.journalType}</if>
     <if test="f.tier != null"> AND s.tier = #{f.tier}</if>
@@ -230,7 +232,7 @@
       SELECT
       <choose>
         <when test="facet == 'code'">u.v</when>
-        <when test="facet == 'taxgroup'">u.v</when>
+        <when test="facet == 'taxgroup'">COALESCE(u.v, '')</when>
         <when test="facet == 'journalType'">s.journal_type</when>
         <when test="facet == 'year'">w.year::text</when>
         <when test="facet == 'source'">w.source_id::text</when>
@@ -240,7 +242,8 @@
       AS value
       <include refid="from"/>
       <if test="facet == 'code'">CROSS JOIN LATERAL unnest(w.codes) AS u(v)</if>
-      <if test="facet == 'taxgroup'">CROSS JOIN LATERAL unnest(w.taxgroups) AS u(v)</if>
+      <!-- a work without a group counts once as '' -->
+      <if test="facet == 'taxgroup'">LEFT JOIN LATERAL unnest(w.taxgroups) AS u(v) ON true</if>
       <include refid="where"/>
     ) t
     WHERE value IS NOT NULL

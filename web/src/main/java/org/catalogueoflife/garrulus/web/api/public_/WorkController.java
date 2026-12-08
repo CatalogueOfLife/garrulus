@@ -68,6 +68,8 @@ public class WorkController {
   static final int MAX_OFFSET = 10_000;
   public static final Set<String> CODES = enumNames(NomCode.values());
   public static final Set<String> TAXGROUPS = enumNames(TaxGroup.values());
+  /** The {@code taxgroup} value that selects works whose main subjects have no group (the facet shows them as ''). */
+  static final String TAXGROUP_NONE = "none";
   public static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE", "EXCLUDED");
   public static final Set<String> OA = Set.of("DIAMOND", "GOLD", "HYBRID", "CLOSED");
   public static final Set<String> JOURNAL_TYPES = Set.of("TAXONOMIC", "GENERAL");
@@ -129,6 +131,10 @@ public class WorkController {
       @RequestParam(name = "facet", required = false) @Nullable List<String> facet) {
     checkPaging(limit, offset);
     requireOneOf("code", code, CODES);
+    boolean taxgroupNone = taxgroup != null && taxgroup.strip().equalsIgnoreCase(TAXGROUP_NONE);
+    if (taxgroupNone) {
+      taxgroup = null;
+    }
     requireOneOf("taxgroup", taxgroup, TAXGROUPS);
     requireOneOf("tier", tier, TIERS);
     requireOneOf("oa", oa, OA);
@@ -137,7 +143,7 @@ public class WorkController {
     for (String f : facets) {
       requireOneOf("facet", f, SearchMapper.FACETS);
     }
-    WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup)
+    WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
         .subfield(discipline(subfield, discipline)).journalType(journalType).tier(tier).oa(oa)
         .country(blankToNull(country)).source(source).yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs)
         .actType(blankToNull(actType)).mainSubjectOnly(mainSubjectOnly).q(blankToNull(q))

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { searchWorks, type TaxGroup, type WorkFilter, type WorkSummary } from '../api';
+import { searchWorks, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type TaxGroup, type WorkFilter, type WorkSummary } from '../api';
 import { BriefItem, FrontItem } from '../ui/FrontItem';
 import classes from '../ui/frontPage.module.css';
 
@@ -46,12 +46,13 @@ export function FrontChips({ filter, onChange, filtersOpen, onToggleFilters }: {
     <ul className={classes.chips} aria-label="Front page filters">
       {groups.map((g) => {
         const on = filter.taxgroup === g;
-        const n = byGroup.get(g);
+        const none = g === TAXGROUP_NONE;
+        const n = byGroup.get(none ? '' : g);
         return (
           <li key={g}>
             <button type="button" className={classes.chip} aria-pressed={on}
               onClick={() => onChange({ taxgroup: on ? undefined : g, offset: undefined })}>
-              {g}{n !== undefined ? ` ${n.toLocaleString('en')}` : ''}
+              {none ? TAXGROUP_NONE_LABEL : g}{n !== undefined ? ` ${n.toLocaleString('en')}` : ''}
             </button>
           </li>
         );

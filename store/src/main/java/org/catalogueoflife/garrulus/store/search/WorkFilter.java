@@ -7,7 +7,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The filters shared by work search, its count and its facets. Null means "no restriction". {@code taxon} is a CLB
  * usage id and matches works that name it or any descendant (via work_name.taxon_path); {@code name} is a name_string
- * id; {@code taxgroup} is hierarchical because work.taxgroups already holds the ancestor groups; {@code identifier}
+ * id; {@code taxgroup} is hierarchical because work.taxgroups already holds the ancestor groups, {@code taxgroupNone}
+ * selects the works whose main subjects have no group (work.taxgroups empty); {@code identifier}
  * is a normalised external identifier the work holds (work_identifier). Build it with {@link #builder()}: new filters
  * add a setter, not a constructor argument at every call site.
  */
@@ -31,6 +32,7 @@ public record WorkFilter(
     @Nullable Identifier identifier,
     List<String> mentionedIn,
     List<String> languages,
+    boolean taxgroupNone,
     List<String> taxgroupMembers) {
 
   private static final WorkFilter NONE = builder().build();
@@ -45,7 +47,7 @@ public record WorkFilter(
   /** The same filter with other parts (an empty list: anywhere). */
   public WorkFilter withMentionedIn(List<String> parts) {
     return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo,
-        hasActs, actType, mainSubjectOnly, q, identifier, parts, languages, null);
+        hasActs, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
   }
 
   /**
@@ -91,6 +93,7 @@ public record WorkFilter(
     private @Nullable Identifier identifier;
     private List<String> mentionedIn = List.of();
     private List<String> languages = List.of();
+    private boolean taxgroupNone;
 
     public Builder taxon(@Nullable String v) {
       this.taxon = v;
@@ -189,8 +192,15 @@ public record WorkFilter(
       return this;
     }
 
+    /** Only works whose main subjects have no taxonomic group; give no {@code taxgroup} with it. */
+    public Builder taxgroupNone(boolean v) {
+      this.taxgroupNone = v;
+      return this;
+    }
+
     public WorkFilter build() {
-      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo, hasActs, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, null);
+      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo, hasActs, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
+          null);
     }
   }
 }

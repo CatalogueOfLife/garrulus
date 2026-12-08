@@ -228,6 +228,17 @@ describe('SearchPage', () => {
     expect(screen.getByText('Feeds and follows do not filter by language.')).toBeInTheDocument();
   });
 
+  it('theUnknownGroupHasNoFeedAndNoFollow', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+      HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
+    renderApp(<SearchPage />, '/?taxgroup=none');
+    await screen.findByText('Carabid revision');
+    expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Follow' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Unknown/ })).toHaveAttribute('aria-current', 'true');
+  });
+
   it('taxgroupFeedCarriesMentionedIn', async () => {
     server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
@@ -349,6 +360,17 @@ describe('SearchPage in design Newspaper', () => {
     expect(seen.filter((q) => q.get('limit') === '1').every((q) => !q.has('taxgroup'))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'New names only' }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('hasActs=true'));
+  });
+
+  it('theUnknownGroupChipIsNamedAndCounted', async () => {
+    server.use(http.get('/api/works', ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      return HttpResponse.json(q.get('limit') === '1'
+        ? { ...emptyPage, total: 47049, results: [works[0]], facets: { taxgroup: [{ value: 'Animals', count: 11102 }, { value: '', count: 812 }] } }
+        : { ...emptyPage, total: 812, results: works });
+    }));
+    renderApp(<SearchPage />, '/?taxgroup=none');
+    expect(await screen.findByRole('button', { name: 'Unknown 812' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('allFiltersOpensTheSidebarAndAnotherFilterShowsTheList', async () => {

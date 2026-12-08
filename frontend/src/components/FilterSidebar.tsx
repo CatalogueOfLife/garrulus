@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
-import type { FacetCount, FacetName, TaxGroup, WorkFilter } from '../api';
+import { TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type FacetCount, type FacetName, type TaxGroup, type WorkFilter } from '../api';
 import { TaxGroupIcon } from './TaxGroupIcon';
 import { TaxonPicker } from './TaxonPicker';
 import { MentionedInFacet } from './MentionedInFacet';
@@ -124,7 +124,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
         items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />
 
       <FacetGroup title="Taxonomic group" current={filter.taxgroup} onSelect={set('taxgroup')}
-        items={groups.map(({ group, depth }) => ({
+        items={[...groups.map(({ group, depth }) => ({
           value: group.name,
           count: groupCounts.get(group.name),
           label: (
@@ -133,7 +133,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
               <span>{group.name}</span>
             </span>
           ),
-        }))} />
+        })), { value: TAXGROUP_NONE, label: TAXGROUP_NONE_LABEL, count: groupCounts.get('') }]} />
 
       <FacetGroup title="Nomenclatural code" current={filter.code} onSelect={set('code')}
         items={codes.map((c) => ({ value: c, label: sentence(c), count: codeCounts.get(c) }))} />

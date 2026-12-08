@@ -590,6 +590,25 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void taxgroupNoneSelectsWorksWithoutAGroupAndTheFacetCountsThem() throws Exception {
+    long insects = partsWork("10.9/insects", true, false, false, 0, false, true);
+    jdbc.update("UPDATE work SET taxgroups = '{Animals,Insects}' WHERE id = ?", insects);
+    partsWork("10.9/title", true, false, false, 0, false, false);
+    partsWork("10.9/body", false, false, false, 2, false, false);
+    assertThat(sortedDois("/api/works?taxgroup=none")).containsExactly("10.9/body", "10.9/title");
+    assertThat(sortedDois("/api/works?taxgroup=NONE")).containsExactly("10.9/body", "10.9/title");
+    // no group of the main subjects, and a name in the title: the part is tested on any name, not on a group's
+    assertThat(sortedDois("/api/works?taxgroup=none&mentionedIn=TITLE")).containsExactly("10.9/title");
+    JsonNode facet = JSON.readTree(get("/api/works?facet=taxgroup").body()).at("/facets/taxgroup");
+    assertThat(facet.valueStream().map(n -> n.path("value").asString() + "=" + n.path("count").asLong()).sorted().toList())
+        .containsExactly("=2", "Animals=1", "Insects=1");
+    JsonNode titleFacet = JSON.readTree(get("/api/works?taxgroup=none&mentionedIn=TITLE&facet=mentionedIn").body())
+        .at("/facets/mentionedIn");
+    assertThat(titleFacet.valueStream().map(n -> n.path("value").asString() + "=" + n.path("count").asLong()).toList())
+        .containsExactly("TITLE=1", "ABSTRACT=0", "BODY=1");
+  }
+
+  @Test
   void languageAliasesNormalised() throws Exception {
     languageWork("10.9/zh", "Zh", "zh");
     languageWork("10.9/en", "En", "en");

@@ -5,6 +5,10 @@ export type Tier = 'CORE' | 'BROAD' | 'CANDIDATE' | 'EXCLUDED';
 export type OaModel = 'DIAMOND' | 'GOLD' | 'HYBRID' | 'CLOSED';
 export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'language' | 'mentionedIn';
 
+/** The taxgroup filter value for works none of whose main subjects has a group; the facet counts them under ''. */
+export const TAXGROUP_NONE = 'none';
+export const TAXGROUP_NONE_LABEL = 'Unknown';
+
 export interface Error400 {
   status: number;
   error: string;

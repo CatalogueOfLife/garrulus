@@ -77,6 +77,19 @@ describe('FilterSidebar', () => {
     expect(seen).toEqual([{ language: ['none'], offset: undefined }, { language: ['de'], offset: undefined }]);
   });
 
+  it('unknownTaxgroupIsTheLastGroupAndSelectsNone', async () => {
+    server.use(xrHandler);
+    const seen: object[] = [];
+    renderApp(
+      <FilterSidebar filter={{}} taxGroups={taxGroups} onChange={(p) => seen.push(p)}
+        facets={{ taxgroup: [{ value: 'Insects', count: 5 }, { value: '', count: 7 }] }} />,
+    );
+    const rows = within(screen.getByRole('list', { name: 'Taxonomic group' })).getAllByRole('button').map((b) => b.textContent);
+    expect(rows.at(-1)).toBe('Unknown7');
+    await userEvent.click(screen.getByRole('button', { name: 'Unknown 7' }));
+    expect(seen).toEqual([{ taxgroup: 'none', offset: undefined }]);
+  });
+
   it('mentionedInIsAFacetWithCounts', async () => {
     server.use(xrHandler);
     const changes: object[] = [];
