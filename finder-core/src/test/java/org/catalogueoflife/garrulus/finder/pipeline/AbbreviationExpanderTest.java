@@ -121,6 +121,32 @@ class AbbreviationExpanderTest {
     assertThat(out.get(2).features()).containsEntry("abbrevAmbiguous", true);
   }
 
+  /** Issue #2, PhytoKeys 281 (work 4221): "N." after both Nitzschia and Navicula in one paragraph. */
+  @Test
+  void ambiguityResolvedByTheOnePairCOLKnows() {
+    var exp = new AbbreviationExpander((g, e) -> Set.of("Nitzschia microcephala", "Navicula antonii").contains(g + " " + e));
+    var cs = List.of(c("b1", "Nitzschia liebetruthii"), c("b1", "Navicula flandriae"), c("b1", "N. microcephala"),
+        c("b1", "N. antonii"));
+    var out = exp.expand(cs, docOf(cs));
+    assertThat(names(out)).containsExactly("Nitzschia liebetruthii", "Navicula flandriae", "Nitzschia microcephala",
+        "Navicula antonii");
+    assertThat(out.get(2).features()).doesNotContainKey("abbrevAmbiguous")
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b1", cs.get(0).start(), cs.get(0).end()));
+    assertThat(out.get(3).features())
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b1", cs.get(1).start(), cs.get(1).end()));
+  }
+
+  @Test
+  void ambiguityStaysWhenCOLKnowsBothPairsOrNeither() {
+    var exp = new AbbreviationExpander((g, e) -> e.equals("palea"));
+    var cs = List.of(c("b1", "Nitzschia liebetruthii"), c("b1", "Navicula flandriae"), c("b1", "N. palea"),
+        c("b1", "N. tropica"));
+    var out = exp.expand(cs, docOf(cs));
+    assertThat(names(out)).endsWith("N. palea", "N. tropica");
+    assertThat(out.get(2).features()).containsEntry("abbrevAmbiguous", true);
+    assertThat(out.get(3).features()).containsEntry("abbrevAmbiguous", true);
+  }
+
   @Test
   void repeatedGenusNotAmbiguous() {
     var out = expand(List.of(c("b1", "Carabus auratus"), c("b1", "Carabus nigrus"), c("b1", "C. violaceus")));

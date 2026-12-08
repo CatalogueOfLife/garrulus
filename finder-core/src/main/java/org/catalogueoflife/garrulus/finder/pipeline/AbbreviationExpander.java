@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -36,12 +37,28 @@ import java.util.regex.Pattern;
  * "Pestalotiopsis telopeae"; for a trinomial abbreviation the infraspecific epithet), then binomial or trinomial sources,
  * then lone genera. Within the first of these groups that has a match, the most recent preceding source is used; if none
  * precedes, the first following one. If two different matching genera of that group occur in the same block before the
- * abbreviation it is ambiguous and stays unexpanded with feature {@code abbrevAmbiguous=true}. Matching genera in
- * different, earlier blocks do not make it ambiguous. An expansion rewrites {@code name} only and records the original in
+ * abbreviation it is ambiguous, unless COL knows the pair of exactly one of those genera with the abbreviation's epithet
+ * ("N. antonii" after Nitzschia and Navicula takes Navicula when COL has Navicula antonii but no Nitzschia antonii; not
+ * for a trinomial abbreviation): then the most recent preceding source of that genus is used. Otherwise it stays
+ * unexpanded with feature {@code abbrevAmbiguous=true}. Matching genera in different, earlier blocks do not make it
+ * ambiguous. An expansion rewrites {@code name} only and records the original in
  * feature {@code expandedFrom}; verbatim, offsets, qualifier and authorship are untouched; feature
  * {@code expandedFromSpan} (a {@link Span}) points at the source candidate.
  */
 public class AbbreviationExpander {
+  /** Tested with a full genus and a species epithet: COL knows the binomial (as {@code ColDictionary.isBinomial}). */
+  private final BiPredicate<String, String> knownBinomial;
+
+  /** Without a dictionary: an abbreviation after two matching genera in its block always stays ambiguous. */
+  public AbbreviationExpander() {
+    this((genus, epithet) -> false);
+  }
+
+  /** @param knownBinomial decides a tie of genera in one block, see the class documentation */
+  public AbbreviationExpander(BiPredicate<String, String> knownBinomial) {
+    this.knownBinomial = knownBinomial;
+  }
+
   private static final Pattern ABBR_GENUS = Pattern.compile("\\p{Lu}\\p{Ll}{0,2}\\.");
   private static final Pattern ABBR_SPECIES = Pattern.compile("\\p{Ll}{1,3}\\.");
   private static final Pattern FULL_GENUS = Pattern.compile("\\p{Lu}\\p{Ll}+");
@@ -105,7 +122,7 @@ public class AbbreviationExpander {
         || NameShape.allItalic(b, cps, c.start(), c.end());
   }
 
-  private static MergedCandidate expandOne(int index, MergedCandidate c, Map<Integer, List<Source>> byInitial) {
+  private MergedCandidate expandOne(int index, MergedCandidate c, Map<Integer, List<Source>> byInitial) {
     String[] t = c.name().trim().split("\\s+");
     if (t.length < 2 || !ABBR_GENUS.matcher(t[0]).matches()) return c;
     String genusAbbr = t[0].substring(0, t[0].length() - 1);
@@ -134,7 +151,7 @@ public class AbbreviationExpander {
   }
 
   /** The most recent preceding source of {@code tier}, else the first following one; see the class documentation. */
-  private static MergedCandidate choose(int index, MergedCandidate c, String[] t, int consumed, @Nullable String speciesAbbr,
+  private MergedCandidate choose(int index, MergedCandidate c, String[] t, int consumed, @Nullable String speciesAbbr,
                                         List<Source> tier) {
     Source chosen = null;
     Set<String> sameBlockGenera = new LinkedHashSet<>();
@@ -144,6 +161,16 @@ public class AbbreviationExpander {
       if (s.blockId().equals(c.blockId())) sameBlockGenera.add(s.genus());
     }
     if (sameBlockGenera.size() > 1) {
+      String epithet = t[consumed];
+      List<String> known = speciesAbbr != null ? List.of()
+          : sameBlockGenera.stream().filter(g -> knownBinomial.test(g, epithet)).toList();
+      if (known.size() == 1) {
+        for (Source s : tier) {
+          if (s.index() >= index) break;
+          if (s.genus().equals(known.getFirst())) chosen = s;
+        }
+        return expanded(c, t, consumed, speciesAbbr, chosen);
+      }
       Map<String, Object> f = new LinkedHashMap<>(c.features());
       f.put("abbrevAmbiguous", true);
       return c.withName(c.name(), f);
@@ -157,7 +184,11 @@ public class AbbreviationExpander {
       }
     }
     if (chosen == null) return c;
+    return expanded(c, t, consumed, speciesAbbr, chosen);
+  }
 
+  private static MergedCandidate expanded(MergedCandidate c, String[] t, int consumed, @Nullable String speciesAbbr,
+                                          Source chosen) {
     StringBuilder name = new StringBuilder(chosen.genus());
     if (speciesAbbr != null) name.append(' ').append(chosen.species());
     for (int k = consumed; k < t.length; k++) name.append(' ').append(t[k]);

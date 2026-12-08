@@ -176,7 +176,7 @@ public class PipelineNameFinder implements NameFinder {
   private final @Nullable OtuIdentifierGenerator otuGenerator;
   private final EpithetGuard epithetGuard;
   private final AuthorshipAttacher authorship;
-  private final AbbreviationExpander abbreviations = new AbbreviationExpander();
+  private final AbbreviationExpander abbreviations;
   private final AllCapsNames allCaps;
   private final ParserStage parserStage;
   private final CandidateJudge judge;
@@ -215,6 +215,7 @@ public class PipelineNameFinder implements NameFinder {
     this.epithetGuard = new EpithetGuard(dict);
     this.allCaps = new AllCapsNames(dict);
     this.authorship = new AuthorshipAttacher(parser, dict::isKnownWord);
+    this.abbreviations = new AbbreviationExpander(dict::isBinomial);
     this.parserStage = new ParserStage(parser, dict);
     this.judge = new ThresholdJudge(cfg.judgeWeights(), cfg.judgeBias(), cfg.judgeThreshold());
     this.actTagger = new ActTagger(cfg.actMaxDistance());
