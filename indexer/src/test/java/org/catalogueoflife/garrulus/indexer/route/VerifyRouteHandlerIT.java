@@ -293,6 +293,12 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
         Long.class, sourceId, title, doi);
   }
 
+  /** Pads the journal to 5 works, so that the item rule alone decides (fewer works fall back to evidence). */
+  private void padTo5(long sourceId) {
+    long have = jdbc.queryForObject("SELECT count(*) FROM work WHERE source_id = ?", Long.class, sourceId);
+    for (long i = have; i < 5; i++) work(sourceId, "Padding paper number " + i + " about nothing in the feeds", null);
+  }
+
   private long unonboarded() {
     return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
         + "VALUES ('1313-2989', '{1313-2989}', 'Long tail', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
@@ -341,6 +347,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     serveFeed(fixture("wordpress-rss2.xml"));
     work(onboarded, "A new species of Plagiopholis Boulenger, 1893 (Serpentes, Pseudoxenodontidae) from southern "
         + "Yunnan, China", "10.3897/zookeys.1.1");
+    padTo5(onboarded);
     long id = feedRoute(w, onboarded);
     handler(w).handle(task(id));
     assertThat(routes.get(id).status()).isEqualTo("BROKEN");
@@ -366,8 +373,34 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aFeedOfAnotherJournalFailsEvenForAJournalWithFewOrNoWorks(WireMockRuntimeInfo w) throws Exception {
+    String foreign = "<?xml version=\"1.0\"?><rss version=\"2.0\" xmlns:prism=\"http://prismstandard.org/namespaces/1.2/basic/\">"
+        + "<channel><title>Publisher feed</title><item><title>An invented article about nothing</title>"
+        + "<link>https://publisher.example.org/a/1</link><prism:issn>1111-1119</prism:issn></item></channel></rss>";
+    serveFeed(foreign);
+    // no works at all: the feed's ISSN is not the journal's (R3: no works does not mean any feed passes)
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("items do not belong to this journal");
+    // two works: the item rule finds nothing, the evidence rule says no
+    work(onboarded, "Something else entirely", null);
+    work(onboarded, "Something else again", null);
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    // the journal's own ISSN is positive evidence, with no works to match
+    jdbc.update("DELETE FROM work");
+    serveFeed(foreign.replace("1111-1119", "1313-2989"));
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
+  }
+
+  @Test
   void aShortFeedNeedsAThirdOfItsItemsAndALongOneOneOfTheFirstTwenty(WireMockRuntimeInfo w) throws Exception {
     work(onboarded, "Something else entirely", "10.9999/inv.1");
+    padTo5(onboarded);
     // 6 items, 1 match: ceil(6/3) = 2 are needed
     serveFeed(invented(6));
     long id = feedRoute(w, onboarded);
@@ -383,6 +416,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
     jdbc.update("DELETE FROM work");
     work(onboarded, "Something else once more", "10.9999/inv.21");
+    padTo5(onboarded);
     jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
     handler(w).handle(task(id));
     assertThat(routes.get(id).status()).isEqualTo("BROKEN");

@@ -139,6 +139,11 @@ public final class FeedItems {
     return ahead ? new Parsed(null, null) : p;
   }
 
+  /** The calendar day a feed date gives, as written (no zone shift, no future cut); null for a bare year or an unreadable date. */
+  static @Nullable LocalDate dateOf(@Nullable String raw) {
+    return parse(raw).date;
+  }
+
   private static Parsed parse(@Nullable String raw) {
     if (raw == null) return new Parsed(null, null);
     String s = raw.strip();

@@ -1,0 +1,26 @@
+# Publisher feed URL patterns for FeedTemplates: host<TAB>template<TAB>checked<TAB>note.
+# host: exact, *.domain (the domain and its subdomains) or * (any host; only for a template that needs {ojs}).
+# Placeholders: {issn} and {issn_nohyphen} (each ISSN of the journal in turn, at most 2), {homepage} (no query, fragment
+# or trailing slash), {path1} and {path2} (segments of the homepage path), {lastpath} (its last segment), {sub} (the
+# first label of its host), {ojs} (the OJS journal base). A row whose placeholder cannot be filled gives nothing.
+# checked: the day the row was fetched live and passed; empty until then. The lookup uses every row, feed discovery
+# only the checked ones. Nothing here was fetched live when the file was written: every row ships unchecked.
+# Magtech and J-STAGE hosts have layers of their own and no row.
+#
+# Wiley: /feed/<eISSN>/most-recent (research 2026-11-19); the journal's ISSN fills it, so no homepage is needed.
+onlinelibrary.wiley.com	https://onlinelibrary.wiley.com/feed/{issn_nohyphen}/most-recent		Wiley, by ISSN without hyphen; DOI, authors and abstract
+# Taylor & Francis: the journal code is the second segment of /toc/<code>/current and of /journals/<code>.
+*.tandfonline.com	https://www.tandfonline.com/feed/rss/{path2}		T&F, code from /toc/<code>/current or /journals/<code>; no abstract
+# MDPI: /journal/<slug>. The 2026-11 research saw 403 for MDPI's feed, so this row may never pass.
+*.mdpi.com	https://www.mdpi.com/rss/journal/{path2}		MDPI, slug from /journal/<slug>
+# Pensoft: <journal>.pensoft.net.
+*.pensoft.net	https://{sub}.pensoft.net/rss.php		Pensoft, the journal's subdomain
+# Eco-Vector (research 2026-12-09: journals.eco-vector.com/<issn>/gateway/plugin/WebFeedGatewayPlugin/{rss,rss2,atom}).
+journals.eco-vector.com	https://journals.eco-vector.com/{issn}/gateway/plugin/WebFeedGatewayPlugin/rss		Eco-Vector (OJS), RSS 1.0 of the current issue
+# Sinaweb sites (Iranian university journals): ju.rss at the site root (research 2026-12-09, tbj.ui.ac.ir/ju.rss).
+*.ac.ir	{homepage}/ju.rss		Sinaweb, the homepage is the site root
+# Blogger: Atom of the posts (research 2026-12-09: giornaleitalianodientomologia.blogspot.com).
+*.blogspot.com	{homepage}/feeds/posts/default		Blogger, Atom
+# OJS gateway, any host whose page is OJS ({ojs} is the journal base the page gave): RSS 1.0 first, then Atom.
+*	{ojs}/gateway/plugin/WebFeedGatewayPlugin/rss		OJS, RSS 1.0 with prism:doi
+*	{ojs}/gateway/plugin/WebFeedGatewayPlugin/atom		OJS, Atom

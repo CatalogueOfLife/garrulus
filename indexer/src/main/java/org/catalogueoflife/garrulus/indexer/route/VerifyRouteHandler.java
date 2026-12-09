@@ -2,8 +2,6 @@ package org.catalogueoflife.garrulus.indexer.route;
 
 import java.net.URI;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,17 +13,13 @@ import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcLayer;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
 import org.catalogueoflife.garrulus.indexer.layer.feed.Feed;
-import org.catalogueoflife.garrulus.indexer.layer.feed.FeedFetch;
-import org.catalogueoflife.garrulus.indexer.layer.feed.FeedItem;
-import org.catalogueoflife.garrulus.indexer.layer.feed.FeedParser;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedCheck;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
-import org.catalogueoflife.garrulus.store.ident.IdScheme;
-import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -34,8 +28,6 @@ import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
-import org.catalogueoflife.garrulus.store.work.TitleKey;
-import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -52,8 +44,9 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code MAGTECH}: the current-issue feed parses as RSS with at least one item.</li>
  *   <li>{@code EUROPEPMC}: Europe PMC has records for one of the route's ISSNs.</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
- *       crawling policy, parses, and has at least one item; when the journal already has works, among the first 20
- *       items at least one (with fewer than 20 items at least a third) is one of them, by DOI, page URL or title.
+ *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
+ *       journal: it fails only on {@code NO} (the items are another journal's: not matching its works when it has 5 or
+ *       more, or carrying other ISSNs or journal names), and {@code YES} and {@code NO_EVIDENCE} pass.
  *       A refusal of robots.txt or a {@code search=no} opt-out marks the route BROKEN (the opt-out is also recorded on
  *       it); a robots.txt that cannot be read defers the task like an outage.</li>
  * </ul>
@@ -72,12 +65,8 @@ public class VerifyRouteHandler implements TaskHandler {
   public static final String TYPE = "VERIFY_ROUTE";
   private static final Logger LOG = LoggerFactory.getLogger(VerifyRouteHandler.class);
 
-  /** At most this many items of a feed are compared with the journal's works. */
-  static final int FEED_SAMPLE = 20;
-
   private final PoliteHttp http;
-  private final WorkMapper works;
-  private final WorkIdentifierMapper identifiers;
+  private final FeedCheck feedCheck;
   private final OaiPmhClient oai;
   private final MagtechClient magtech;
   private final EuropePmcSearchClient europePmc;
@@ -92,8 +81,7 @@ public class VerifyRouteHandler implements TaskHandler {
       HarvestOutage outage, TaskQueue queue, Clock clock, WorkMapper works, WorkIdentifierMapper identifiers,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl) {
     this.http = http;
-    this.works = works;
-    this.identifiers = identifiers;
+    this.feedCheck = new FeedCheck(works, identifiers);
     this.oai = new OaiPmhClient(http);
     this.magtech = new MagtechClient(http);
     this.europePmc = new EuropePmcSearchClient(http, europePmcUrl);
@@ -261,42 +249,16 @@ public class VerifyRouteHandler implements TaskHandler {
     }
     Feed feed;
     try {
-      feed = FeedParser.parse(FeedFetch.get(http, uri, Map.of()).body(), uri);
+      feed = FeedCheck.read(http, uri);
     } catch (CrawlRefused e) {
       if (e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE) throw e; // retryable: the task is deferred
       if (e.reason() == CrawlRefused.Reason.SEARCH_OPT_OUT) routes.setOptOut(route.id(), "search=no");
       return e.getMessage();
     }
     if (feed.items().isEmpty()) return "the feed has no items";
-    if (!sources.hasWorks(route.sourceId())) return null; // nothing to compare with yet
-    List<FeedItem> sample = feed.items().subList(0, Math.min(FEED_SAMPLE, feed.items().size()));
-    Set<String> keys = new HashSet<>();
-    for (String t : works.recentTitles(route.sourceId(), 200)) {
-      String k = TitleKey.of(t);
-      if (k != null) keys.add(k);
-    }
-    int matches = 0;
-    for (FeedItem item : sample) {
-      if (belongs(item, route.sourceId(), keys)) matches++;
-    }
-    int needed = sample.size() < FEED_SAMPLE ? (sample.size() + 2) / 3 : 1;
-    return matches >= needed ? null : "items do not belong to this journal";
-  }
-
-  /** True when the item is a work of the journal: by DOI, by its page URL (within the journal), or by title key. */
-  private boolean belongs(FeedItem item, long sourceId, Set<String> titleKeys) {
-    List<Identifier> ids = new ArrayList<>();
-    Identifier doi = IdScheme.id(IdScheme.DOI, item.doi());
-    if (doi != null) ids.add(doi);
-    Identifier page = item.link() == null ? null : IdScheme.id(IdScheme.URL, item.link().toString());
-    if (page != null) ids.add(page);
-    if (!ids.isEmpty() && !identifiers.findWorkIdsInSource(ids, sourceId).isEmpty()) return true;
-    if (item.doi() != null) {
-      Work w = works.findByDoi(item.doi());
-      if (w != null && w.sourceId() != null && w.sourceId() == sourceId) return true;
-    }
-    String key = TitleKey.of(item.title());
-    return key != null && titleKeys.contains(key);
+    // an admin added the route: a feed with no evidence either way passes, only one that is another journal's fails
+    return feedCheck.belongs(feed, sources.get(route.sourceId())) == FeedCheck.Belongs.NO
+        ? "items do not belong to this journal" : null;
   }
 
   private static @Nullable String text(JsonNode n, String field) {
