@@ -478,16 +478,51 @@ class WorkUpsertIT extends AbstractPostgresIT {
   void urlMergesTwoDoiLessRecordsOfOneJournal() {
     WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
     long journal = source();
-    var a = upsert.upsert(rec(null, journal, 2025, "Feed title", null), Layer.OAI,
+    var a = upsert.upsert(rec(null, journal, 2025, "A new beetle from an imaginary valley", null), Layer.OAI,
         ids(url("https://j.example.org/article/12/?utm_source=rss")));
-    // the next poll: another title spelling and year, the same page
-    var b = upsert.upsert(rec(null, journal, 2024, "Quite another title", null), Layer.OAI,
+    // the next poll: the same title with other markup and case, another year, the same page
+    var b = upsert.upsert(rec(null, journal, 2024, "A new <i>Beetle</i> from an imaginary valley", null), Layer.OAI,
         ids(url("HTTPS://J.example.org/article/12#abstract")));
     assertThat(a.created()).isTrue();
     assertThat(b.created()).isFalse();
     assertThat(b.id()).isEqualTo(a.id());
     assertThat(b.duplicateOf()).isNull();
     assertThat(identifiers.list(a.id())).containsExactly(new Identifier("URL", "https://j.example.org/article/12"));
+  }
+
+  @Test
+  void urlJoinsOnlyRecordsWithTheSameTitle() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long journal = source();
+    // an OAI dc:identifier both articles carry (a repository's landing page of the issue): two titles, two works
+    var a = upsert.upsert(rec(null, journal, 2025, "A new beetle from an imaginary valley", null), Layer.OAI,
+        ids(url("https://j5.example.org/view/1")));
+    var b = upsert.upsert(rec(null, journal, 2025, "Moths of an invented island and their hosts", null), Layer.OAI,
+        ids(url("https://j5.example.org/view/1")));
+    assertThat(b.created()).isTrue();
+    assertThat(b.id()).isNotEqualTo(a.id());
+    assertThat(b.duplicateOf()).isNull();
+    // the same title joins
+    var c = upsert.upsert(rec(null, journal, 2025, "A new beetle from an imaginary valley", null), Layer.FEED,
+        ids(url("https://j5.example.org/view/1")));
+    assertThat(c.id()).isEqualTo(a.id());
+    assertThat(c.created()).isFalse();
+    // short titles have no key: they join only when equal (case aside) ...
+    var d = upsert.upsert(rec(null, journal, 2025, "Notes on beetles", null), Layer.OAI,
+        ids(url("https://j5.example.org/view/2")));
+    var e = upsert.upsert(rec(null, journal, 2025, "NOTES ON  BEETLES", null), Layer.FEED,
+        ids(url("https://j5.example.org/view/2")));
+    assertThat(e.id()).isEqualTo(d.id());
+    assertThat(e.created()).isFalse();
+    // ... and never when they differ
+    var f = upsert.upsert(rec(null, journal, 2025, "Notes on moths", null), Layer.OAI,
+        ids(url("https://j5.example.org/view/2")));
+    assertThat(f.created()).isTrue();
+    assertThat(f.id()).isNotEqualTo(d.id());
+    // a title with a key never joins a short one
+    var g = upsert.upsert(rec(null, journal, 2025, "Notes on the beetles of an invented valley", null), Layer.OAI,
+        ids(url("https://j5.example.org/view/2")));
+    assertThat(g.created()).isTrue();
   }
 
   @Test
@@ -552,7 +587,7 @@ class WorkUpsertIT extends AbstractPostgresIT {
         ids(url("https://j2.example.org/a"))).id();
     long viaDoi = upsert.upsert(rec("10.1234/urldup", journal, 2025, "Known by Crossref", null), Layer.CROSSREF,
         ids(doi("10.1234/urldup"))).id();
-    var r = upsert.upsert(rec("10.1234/urldup", journal, 2025, null, null), Layer.OAI,
+    var r = upsert.upsert(rec("10.1234/urldup", journal, 2025, "Found by its page", null), Layer.OAI,
         ids(doi("10.1234/urldup"), url("https://j2.example.org/a")));
     assertThat(r.id()).isEqualTo(viaDoi);
     assertThat(r.duplicateOf()).isEqualTo(viaUrl);

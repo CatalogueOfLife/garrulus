@@ -305,8 +305,8 @@ class SourceMapperIT extends AbstractPostgresIT {
   void foldCarriesTheAdminsIssnsAndHomepage() {
     long keep = sources.upsertSeed(source("S-keep", "Keep", "CORE"));
     long dup = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Dup', 'MANUAL') RETURNING id", Long.class);
-    jdbc.update("UPDATE source SET issns_added_by_admin = '{1000-0001,1000-0002}', issns_removed_by_admin = '{1000-0003,1111-2222}', "
-        + "issns = '{1000-0001,1000-0002}' WHERE id = ?", dup);
+    jdbc.update("UPDATE source SET issns_added_by_admin = '{1000-0001,1000-0002}', "
+        + "issns_removed_by_admin = '{1000-0003,1000-0004,1111-2222}', issns = '{1000-0001,1000-0002}' WHERE id = ?", dup);
     // the survivor decided on its own: 1000-0002 removed, 1000-0003 added; its seeded ISSN 1111-2222 is in the loser's removed
     sources.removeIssns(keep, List.of("1000-0002"));
     sources.addIssns(keep, List.of("1000-0003"));
@@ -315,12 +315,26 @@ class SourceMapperIT extends AbstractPostgresIT {
     Source s = sources.get(keep);
     assertThat(list("SELECT issns_added_by_admin FROM source WHERE id = ?", keep))
         .containsExactly("1000-0001", "1000-0003");
+    // the loser's removal of an ISSN the survivor holds (1111-2222) is not carried; 1000-0004 is
     assertThat(list("SELECT issns_removed_by_admin FROM source WHERE id = ?", keep))
-        .containsExactly("1000-0002", "1111-2222");
-    assertThat(s.issns()).containsExactly("1000-0001", "1000-0003");
-    assertThat(s.issnL()).isNull(); // 1111-2222 was the ISSN-L
+        .containsExactly("1000-0002", "1000-0004");
+    assertThat(s.issns()).containsExactly("1000-0001", "1000-0003", "1111-2222");
+    assertThat(s.issnL()).isEqualTo("1111-2222");
     assertThat(s.homepage()).isEqualTo("https://admin.example/j");
     assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, keep)).isEqualTo("ADMIN");
+  }
+
+  @Test
+  void foldNeverStripsTheSurvivorsOwnIssns() {
+    long keep = sources.upsertSeed(source("S-own", "Own", "CORE")); // holds 1111-2222 as its ISSN and ISSN-L
+    long dup = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Dup', 'MANUAL') RETURNING id", Long.class);
+    // an admin took 1111-2222 off the candidate (wrongly given to it there): no verdict on the survivor's own ISSN
+    jdbc.update("UPDATE source SET issns_removed_by_admin = '{1111-2222}' WHERE id = ?", dup);
+    sources.foldInto(dup, keep);
+    Source s = sources.get(keep);
+    assertThat(s.issns()).containsExactly("1111-2222");
+    assertThat(s.issnL()).isEqualTo("1111-2222");
+    assertThat(list("SELECT issns_removed_by_admin FROM source WHERE id = ?", keep)).isEmpty();
   }
 
   @Test

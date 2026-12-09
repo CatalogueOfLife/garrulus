@@ -232,8 +232,8 @@ public interface SourceMapper {
 
   /**
    * The loser's admin-added and admin-removed ISSNs and its homepage go to the survivor (the first part of {@link
-   * #foldInto}): both lists are unioned, where they conflict the survivor's own decision stands, and the survivor's ISSNs
-   * and ISSN-L follow the lists. A homepage fills an empty one, and an admin-set one replaces one no admin set (with its
+   * #foldInto}): both lists are unioned, where they conflict the survivor's own decision stands, a removal of an ISSN
+   * the survivor holds (as ISSN or ISSN-L) is not carried, and the survivor's ISSNs and ISSN-L follow the lists. A homepage fills an empty one, and an admin-set one replaces one no admin set (with its
    * {@code homepage_set_by}).
    */
   int carryAdminData(@Param("from") long from, @Param("to") long to);

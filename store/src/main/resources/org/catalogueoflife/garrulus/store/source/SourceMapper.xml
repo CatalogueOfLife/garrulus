@@ -225,8 +225,9 @@
            OR s.issn_l = ANY (n.gone))
   </update>
 
-  <!-- A fold: the loser's admin ISSN lists and homepage go to the survivor, which wins a conflict between the lists; the
-       loser's admin-set homepage replaces a survivor's that no admin set, a homepage fills a survivor's empty one -->
+  <!-- A fold: the loser's admin ISSN lists and homepage go to the survivor, which wins a conflict between the lists; a
+       removal of an ISSN the survivor holds (its ISSNs or ISSN-L) is not carried: the admin judged the loser, not the
+       survivor. The loser's admin-set homepage replaces a survivor's that no admin set, a homepage fills an empty one -->
   <update id="carryAdminData" flushCache="true">
     UPDATE source s SET issns = n.issns, issns_added_by_admin = n.added, issns_removed_by_admin = n.removed,
       issn_l = CASE WHEN s.issn_l = ANY (n.removed) THEN NULL ELSE s.issn_l END,
@@ -241,7 +242,8 @@
             LATERAL (SELECT ARRAY(SELECT DISTINCT i FROM unnest(t.issns_added_by_admin
                        || ARRAY(SELECT x FROM unnest(l.issns_added_by_admin) x WHERE x &lt;&gt; ALL (t.issns_removed_by_admin))) i ORDER BY i) AS added) a,
             LATERAL (SELECT ARRAY(SELECT DISTINCT i FROM unnest(t.issns_removed_by_admin
-                       || ARRAY(SELECT x FROM unnest(l.issns_removed_by_admin) x WHERE x &lt;&gt; ALL (t.issns_added_by_admin))) i ORDER BY i) AS removed) r
+                       || ARRAY(SELECT x FROM unnest(l.issns_removed_by_admin) x WHERE x &lt;&gt; ALL (t.issns_added_by_admin)
+                            AND x &lt;&gt; ALL (t.issns) AND x IS DISTINCT FROM t.issn_l)) i ORDER BY i) AS removed) r
           WHERE t.id = #{to}) n
     WHERE s.id = n.id
   </update>

@@ -158,9 +158,10 @@ public class WorkUpsert {
   }
 
   /**
-   * The works of the record's own source that hold one of its weak identifiers, without those whose DOI is another than
-   * the record's (a page both articles list, such as an issue page, never joins two DOIs: as in {@link #byTitle}); none
-   * for a record without a source.
+   * The works of the record's own source that hold one of its weak identifiers and have the record's title, without
+   * those whose DOI is another than the record's (a page both articles list, such as an issue page or an OAI
+   * {@code dc:identifier} of a listing, never joins two articles: as in {@link #byTitle}); none for a record without a
+   * source.
    */
   private List<Long> weakInSource(List<Identifier> all, Work w) {
     List<Identifier> weak = all.stream().filter(WorkUpsert::weak).toList();
@@ -169,7 +170,27 @@ public class WorkUpsert {
     }
     Set<String> mine = dois(all, w.doi());
     return identifiers.findWorkIdsInSource(weak, w.sourceId()).stream()
-        .filter(id -> mine.isEmpty() || !differentDois(mine, id)).toList();
+        .filter(id -> sameTitle(w.title(), id) && (mine.isEmpty() || !differentDois(mine, id))).toList();
+  }
+
+  /**
+   * True when the work's title is the record's: equal {@link TitleKey}s, or, for two titles without a key (short or
+   * generic), equal clean titles apart from case. A title missing on either side, or a key on one side only, is no
+   * match: two DOI-less articles behind one URL stay apart (a duplicate is the safe side).
+   */
+  private boolean sameTitle(@Nullable String title, long workId) {
+    Work other = mapper.get(workId);
+    String theirs = other == null ? null : TitleText.clean(other.title());
+    String mine = TitleText.clean(title);
+    if (mine == null || theirs == null) {
+      return false;
+    }
+    String a = TitleKey.of(mine);
+    String b = TitleKey.of(theirs);
+    if (a != null || b != null) {
+      return a != null && a.equals(b);
+    }
+    return mine.equalsIgnoreCase(theirs);
   }
 
   private static Set<String> dois(List<Identifier> all, @Nullable String column) {
