@@ -87,6 +87,15 @@ class JStageClientTest {
   }
 
   @Test
+  void otherErrorStatusIsAnOrdinaryFailure(WireMockRuntimeInfo w) {
+    serve("<feed xmlns=\"http://www.w3.org/2005/Atom\"><result><status>ERR_014</status>"
+        + "<message>invalid parameter</message></result></feed>");
+    assertThatThrownBy(() -> client(w).search("bnmnsa", 2024, 1, 100))
+        .isNotInstanceOf(HttpProblem.class).isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ERR_014").hasMessageContaining("invalid parameter");
+  }
+
+  @Test
   void errorAnswerIsAProblemNotAnEmptyPage(WireMockRuntimeInfo w) throws IOException {
     serve(fixture("js-err001.xml")); // HTTP 200 with <status>ERR_001</status> and an empty entry
     assertThatThrownBy(() -> client(w).search("bnmnsa", 2024, 1, 100))

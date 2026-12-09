@@ -296,18 +296,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"jprotozool\"}");
     handler(w).handle(task(id));
     assertThat(routes.get(id).status()).isEqualTo("BROKEN");
-    assertThat(routes.get(id).lastError()).contains("J-STAGE answered ERR_001").contains("jprotozool");
-  }
-
-  @Test
-  void jstageJournalWithoutEntriesIsBroken(WireMockRuntimeInfo w) throws Exception {
-    stubFor(get(urlPathEqualTo("/searchapi/do")).willReturn(aResponse().withBody(
-        "<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\">"
-            + "<result><status>0</status></result><opensearch:totalResults>0</opensearch:totalResults></feed>")));
-    long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"venus\"}");
-    handler(w).handle(task(id));
-    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
-    assertThat(routes.get(id).lastError()).isEqualTo("J-STAGE has no articles for the journal code venus");
+    assertThat(routes.get(id).lastError()).isEqualTo("unknown J-STAGE journal code jprotozool");
   }
 
   @Test

@@ -17,12 +17,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 
 /**
  * Reads the meta tags of an article's web page ({@code citation_*}, Dublin Core, PRISM, Open Graph) through
@@ -47,6 +49,8 @@ public final class ArticlePages {
 
   private static final List<String> DATE_KEYS = List.of("citation_publication_date", "citation_date",
       "citation_online_date", "dc.date", "prism.publicationdate");
+  /** The article's own date, as far as a page says it: not the online date, Dublin Core's or PRISM's. */
+  private static final List<String> PUBLICATION_DATE_KEYS = List.of("citation_publication_date", "citation_date");
   private static final List<String> ISSN_KEYS = List.of("citation_issn", "prism.issn", "prism.eissn");
   /** {@code abstract} is what J-STAGE writes (it has no {@code citation_abstract}); its {@code description} is a site slogan. */
   private static final List<String> ABSTRACT_KEYS =
@@ -57,6 +61,32 @@ public final class ArticlePages {
 
   /** One meta tag: its key ({@code name}, else {@code property}), the raw content and the tag's {@code lang}. */
   private record Tag(String key, String content, @Nullable String lang) {
+  }
+
+  /**
+   * The result of {@link #fetch}: {@code meta} is null when nothing could be read; {@code record} says the outcome is
+   * worth remembering (a refusal or a page that is not there will not change soon, an outage will).
+   */
+  public record Fetched(@Nullable PageMeta meta, boolean record) {
+  }
+
+  /**
+   * Reads a page for a layer that stores its entry from its own data alone when the page cannot be had. A refusal of
+   * the crawling policy or a page that cannot be read is no meta; it is worth remembering ({@code record}) unless it is
+   * an outage (robots.txt unreadable, a retryable failure): then the read is tried again next run and the caller
+   * should stop reading pages of that site for this run.
+   */
+  public static Fetched fetch(PoliteHttp http, URI page, Logger log) {
+    try {
+      return new Fetched(read(http, page), true);
+    } catch (CrawlRefused e) {
+      log.info("Article page {} not read: {}", PoliteHttp.redact(page), e.getMessage());
+      return new Fetched(null, e.reason() != CrawlRefused.Reason.ROBOTS_UNAVAILABLE);
+    } catch (HttpProblem e) {
+      log.warn("Article page {} unreadable ({}); the entry is stored without it", PoliteHttp.redact(page),
+          e.getMessage());
+      return new Fetched(null, !e.retryable());
+    }
   }
 
   public static PageMeta read(PoliteHttp http, URI page) {
@@ -103,7 +133,7 @@ public final class ArticlePages {
     if (authors.isEmpty()) authors = all(byKey, "dc.creator");
     String journal = first(byKey, "citation_journal_title");
     if (journal == null) journal = first(byKey, "og:site_name");
-    return new PageMeta(doi(byKey), date(byKey), language, titleLanguage, originalTitle, abstractHtml(byKey),
+    return new PageMeta(doi(byKey), date(byKey, DATE_KEYS), date(byKey, PUBLICATION_DATE_KEYS), language, titleLanguage, originalTitle, abstractHtml(byKey),
         pdfUrl(page, first(byKey, "citation_pdf_url")), authors, issns(byKey), journal, tdm);
   }
 
@@ -117,8 +147,8 @@ public final class ArticlePages {
     return null;
   }
 
-  private static @Nullable LocalDate date(Map<String, List<String>> byKey) {
-    for (String key : DATE_KEYS) {
+  private static @Nullable LocalDate date(Map<String, List<String>> byKey, List<String> keys) {
+    for (String key : keys) {
       for (String v : all(byKey, key)) {
         LocalDate d = date(v);
         if (d != null) return d;

@@ -36,7 +36,7 @@ garrulus:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;
     # blank = no caps
-    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,DISCOVER_FEEDS=2}
+    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,DISCOVER_FEEDS=2}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
     # threads of the cron jobs and other scheduled methods; the dispatcher's poll, heartbeat and requeue have a thread
     # of their own (SchedulerConfig), so a slow cron job never stops task claiming

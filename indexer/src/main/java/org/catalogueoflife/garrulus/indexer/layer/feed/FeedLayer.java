@@ -16,13 +16,12 @@ import java.util.regex.Pattern;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
-import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
-import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.ArticlePages;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
+import org.catalogueoflife.garrulus.indexer.layer.LayerWorks;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
@@ -78,7 +77,6 @@ public class FeedLayer implements HarvestLayer {
   static final String PAGE_LOOKUP = "FEED_PAGE";
   static final Duration PAGE_RETRY = Duration.ofDays(180);
   static final String NO_ITEMS = "feed has no items";
-  private static final Pattern WHITESPACE = Pattern.compile("\\s+");
   /** The route's {@code last_error} when items share one link and have no DOI: {@code <n> items share ...}. */
   private static final Pattern SHARED_ERROR = Pattern.compile("\\d+ items share one link and have no DOI: not stored");
 
@@ -114,14 +112,7 @@ public class FeedLayer implements HarvestLayer {
 
   /** An item of the feed with what is known about its stored work and its page. */
   private record Row(FeedItem item, HarvestedWork work, @Nullable Long known, @Nullable Work stored,
-      @Nullable Fetched fetched) {
-  }
-
-  /**
-   * The result of asking for an article page: {@code meta} is null when nothing could be read; {@code record} says the
-   * outcome is worth remembering (a refusal or an empty page will not change soon, an outage will).
-   */
-  private record Fetched(@Nullable PageMeta meta, boolean record) {
+      ArticlePages.@Nullable Fetched fetched) {
   }
 
   /** A page read whose outcome is recorded once its work is stored. */
@@ -191,12 +182,12 @@ public class FeedLayer implements HarvestLayer {
       }
       Long known = workId(hw, sourceId);
       Work stored = known == null ? null : works.get(known);
-      Fetched fetched = null;
+      ArticlePages.Fetched fetched = null;
       if (pagesOn && item.link() != null && wantsPage(hw, known, stored)) {
         if (budget > 0) {
           budget--;
           calls++;
-          fetched = fetch(item);
+          fetched = ArticlePages.fetch(http, item.link(), LOG);
           if (fetched.meta() == null && !fetched.record()) {
             // an outage (5xx, timeout, robots.txt unreadable): the site is down for this run, its other pages too;
             // they are all read next run
@@ -223,7 +214,7 @@ public class FeedLayer implements HarvestLayer {
       if (r.work().work().doi() != null) feedDois.add(r.work().work().doi());
       PageMeta meta = r.fetched() == null ? null : r.fetched().meta();
       if (meta != null && meta.doi() != null) pageDois.merge(meta.doi(), 1, Integer::sum);
-      if (meta != null && meta.abstractHtml() != null) pageAbstracts.merge(abstractKey(meta), 1, Integer::sum);
+      if (meta != null && meta.abstractHtml() != null) pageAbstracts.merge(meta.abstractKey(), 1, Integer::sum);
     }
     List<HarvestedWork> out = new ArrayList<>();
     List<Attempt> attempts = new ArrayList<>();
@@ -237,8 +228,8 @@ public class FeedLayer implements HarvestLayer {
             || heldByAnother(pageDoi, r.work(), r.known(), sourceId))) {
           pageDoi = null;
         }
-        if (meta != null && meta.abstractHtml() != null && pageAbstracts.get(abstractKey(meta)) > 1) {
-          meta = withoutAbstract(meta);
+        if (meta != null && meta.abstractHtml() != null && pageAbstracts.get(meta.abstractKey()) > 1) {
+          meta = meta.withoutAbstract();
         }
         if (meta != null) {
           HarvestedWork enriched = enrich(r.item(), hw, meta, pageDoi, sourceId, today);
@@ -341,17 +332,7 @@ public class FeedLayer implements HarvestLayer {
 
   /** The id of the stored work the item belongs to by DOI (or another strong identifier), else by URL in its journal. */
   private @Nullable Long workId(HarvestedWork hw, long sourceId) {
-    List<Identifier> strong = hw.ids().stream().filter(i -> !IdScheme.URL.code().equals(i.scheme())).toList();
-    if (!strong.isEmpty()) {
-      List<Long> found = identifiers.findWorkIds(strong);
-      if (!found.isEmpty()) return found.getFirst();
-    }
-    List<Identifier> weak = hw.ids().stream().filter(i -> IdScheme.URL.code().equals(i.scheme())).toList();
-    if (!weak.isEmpty()) {
-      List<Long> found = identifiers.findWorkIdsInSource(weak, sourceId);
-      if (!found.isEmpty()) return found.getFirst();
-    }
-    return null;
+    return LayerWorks.find(identifiers, hw.ids(), sourceId);
   }
 
   /**
@@ -363,34 +344,6 @@ public class FeedLayer implements HarvestLayer {
     if (known == null) return hw.work().doi() == null;
     if (stored == null || stored.doi() != null || WorkUpsert.effectiveAbstract(stored) != null) return false;
     return !lookups.triedSince(known, PAGE_LOOKUP, clock.instant().minus(PAGE_RETRY));
-  }
-
-  /**
-   * Reads the item's page. A refusal of the crawling policy or a page that cannot be read is no meta; it is worth
-   * remembering ({@code record}) unless it is an outage (robots.txt unreadable, a retryable failure): then the read
-   * is tried again next run and the item is stored from the feed alone.
-   */
-  private Fetched fetch(FeedItem item) {
-    try {
-      return new Fetched(ArticlePages.read(http, item.link()), true);
-    } catch (CrawlRefused e) {
-      LOG.info("Article page {} not read: {}", PoliteHttp.redact(item.link()), e.getMessage());
-      return new Fetched(null, e.reason() != CrawlRefused.Reason.ROBOTS_UNAVAILABLE);
-    } catch (HttpProblem e) {
-      LOG.warn("Article page {} unreadable ({}); the item is stored from the feed alone", PoliteHttp.redact(item.link()),
-          e.getMessage());
-      return new Fetched(null, !e.retryable());
-    }
-  }
-
-  /** The page abstract compared across the pages of a run: whitespace collapsed. */
-  private static String abstractKey(PageMeta meta) {
-    return WHITESPACE.matcher(Objects.requireNonNull(meta.abstractHtml())).replaceAll(" ").strip();
-  }
-
-  private static PageMeta withoutAbstract(PageMeta m) {
-    return new PageMeta(m.doi(), m.date(), m.language(), m.titleLanguage(), m.originalTitle(), null, m.pdfUrl(),
-        m.authors(), m.issns(), m.journalTitle(), m.tdmReserved());
   }
 
   /** True when another article of this journal (not the item's own stored work) with a different or key-less title holds the DOI. */

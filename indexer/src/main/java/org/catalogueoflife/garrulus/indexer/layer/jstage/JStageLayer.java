@@ -6,20 +6,17 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
-import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
-import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.ArticlePages;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
+import org.catalogueoflife.garrulus.indexer.layer.LayerWorks;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageClient.JStageEntry;
 import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
 import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
-import org.catalogueoflife.garrulus.store.ident.IdScheme;
-import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -52,7 +49,9 @@ import tools.jackson.databind.JsonNode;
  * reads of the job and is not remembered, so the next run reads them again. The reads are remembered once the page's
  * works are stored ({@link LayerPage#afterStore}), not at the end of the job.
  *
- * <p>An error answer of the API (an unknown journal code) is a non-retryable failure that marks the route BROKEN.
+ * <p>ERR_001 of a page is no error when the journal has articles in other years: the page is empty and the last (one
+ * all-years probe tells). A journal code J-STAGE does not know (ERR_001 for all years) is a non-retryable failure that
+ * marks the route BROKEN; any other error status fails the task like any error.
  */
 @Component
 public class JStageLayer implements HarvestLayer {
@@ -105,23 +104,26 @@ public class JStageLayer implements HarvestLayer {
     return null;
   }
 
-  /** The next {@code start} (1-based) and the page reads the job has made so far. */
-  private record Position(int start, int reads) {
+  /**
+   * The next {@code start} (1-based), the page reads the job has made so far and whether the site was down for one of
+   * them (then the job reads no more pages): {@code <start>:<reads>} or {@code <start>:<reads>:down}.
+   */
+  private record Position(int start, int reads, boolean down) {
 
     static Position parse(@Nullable String s) {
-      if (s == null) return new Position(1, 0);
-      int colon = s.indexOf(':');
-      return new Position(Integer.parseInt(colon < 0 ? s : s.substring(0, colon)),
-          colon < 0 ? 0 : Integer.parseInt(s.substring(colon + 1)));
+      if (s == null) return new Position(1, 0, false);
+      String[] p = s.split(":");
+      return new Position(Integer.parseInt(p[0]), p.length > 1 ? Integer.parseInt(p[1]) : 0,
+          p.length > 2 && "down".equals(p[2]));
     }
 
     String text() {
-      return start + ":" + reads;
+      return start + ":" + reads + (down ? ":down" : "");
     }
   }
 
-  /** The result of asking for an article page: {@code meta} is null when nothing could be read. */
-  private record Fetched(@Nullable PageMeta meta, boolean record) {
+  /** An entry of the page with its work as the API alone gives it, the stored work and the page read, if any. */
+  private record Row(JStageEntry entry, HarvestedWork work, ArticlePages.@Nullable Fetched fetched) {
   }
 
   /** A page read whose outcome is recorded once its work is stored. */
@@ -141,19 +143,24 @@ public class JStageLayer implements HarvestLayer {
     Position pos = Position.parse(position);
 
     JStageClient.JStagePage page;
+    int fromYear = Math.max(job.from().getYear(), firstYear);
     try {
-      page = client.search(cdjournal, Math.max(job.from().getYear(), firstYear), pos.start(), JStageClient.PAGE_SIZE);
+      page = client.search(cdjournal, fromYear, pos.start(), JStageClient.PAGE_SIZE);
     } catch (JStageClient.JStageError e) {
-      throw new NonRetryableTaskException(e.getMessage());
+      // ERR_001 is also the answer for a year (or a window) with no articles; one probe over all years tells a journal
+      // without hits from a code J-STAGE does not know. Any other error code fails the task like any error.
+      if (!JStageClient.NO_HITS.equals(e.code())) throw e;
+      if (isKnown(cdjournal, route.id())) return new LayerPage(List.of(), null, 2, 0);
+      throw new NonRetryableTaskException("unknown J-STAGE journal code " + cdjournal);
     }
     Integer lastYear = job.until() == null ? null : job.until().getYear();
 
-    List<HarvestedWork> out = new ArrayList<>();
-    List<Attempt> attempts = new ArrayList<>();
+    List<Row> rows = new ArrayList<>();
+    java.util.Map<String, Integer> abstracts = new java.util.HashMap<>();
     int skipped = 0;
     int calls = 1;
     int reads = pos.reads();
-    boolean down = false; // the site is down for this job: its other pages too, they are read next run
+    boolean down = pos.down(); // the site is down for this job: its other pages too, they are read next run
     for (JStageEntry e : page.entries()) {
       HarvestedWork hw = JStageRecords.toHarvested(e, null, sourceId);
       Short year = hw == null ? null : hw.work().year();
@@ -161,21 +168,41 @@ public class JStageLayer implements HarvestLayer {
         skipped++;
         continue;
       }
-      Long known = workId(hw, sourceId);
-      Work stored = known == null ? null : works.get(known);
+      ArticlePages.Fetched fetched = null;
       String articleId = JStageRecords.articleId(e);
-      if (articleId != null && !down && reads < pageRequestsPerRun && wantsPage(known, stored)) {
-        reads++;
-        calls++;
-        Fetched fetched = fetch(articleId);
-        if (fetched.meta() == null && !fetched.record()) {
-          down = true;
-        } else {
-          PageMeta meta = fetched.meta();
-          HarvestedWork enriched = meta == null ? hw : JStageRecords.toHarvested(e, meta, sourceId);
-          if (enriched != null) hw = enriched;
-          attempts.add(new Attempt(hw, hw.work().abstractJats() != null));
+      if (articleId != null && !down && reads < pageRequestsPerRun) {
+        Long known = LayerWorks.find(identifiers, hw.ids(), sourceId);
+        Work stored = known == null ? null : works.get(known);
+        if (wantsPage(known, stored)) {
+          reads++;
+          calls++;
+          fetched = ArticlePages.fetch(http, URI.create(pageBase + "/article/" + articleId + "/_article"), LOG);
+          if (fetched.meta() == null && !fetched.record()) {
+            down = true; // an outage: not remembered, the pages are read next run
+          } else if (fetched.meta() != null && fetched.meta().abstractHtml() != null) {
+            abstracts.merge(fetched.meta().abstractKey(), 1, Integer::sum);
+          }
         }
+      }
+      rows.add(new Row(e, hw, fetched));
+    }
+
+    List<HarvestedWork> out = new ArrayList<>();
+    List<Attempt> attempts = new ArrayList<>();
+    for (Row r : rows) {
+      HarvestedWork hw = r.work();
+      ArticlePages.Fetched fetched = r.fetched();
+      if (fetched != null && (fetched.meta() != null || fetched.record())) {
+        PageMeta meta = fetched.meta();
+        // an abstract two or more pages of the run share is the site's, not the article's
+        if (meta != null && meta.abstractHtml() != null && abstracts.get(meta.abstractKey()) > 1) {
+          meta = meta.withoutAbstract();
+        }
+        if (meta != null) {
+          HarvestedWork enriched = JStageRecords.toHarvested(r.entry(), meta, sourceId);
+          if (enriched != null) hw = enriched;
+        }
+        attempts.add(new Attempt(hw, hw.work().abstractJats() != null));
       }
       out.add(hw);
     }
@@ -183,13 +210,25 @@ public class JStageLayer implements HarvestLayer {
         page.entries().size(), pos.start(), calls - 1);
 
     String next = !page.entries().isEmpty() && pos.start() + JStageClient.PAGE_SIZE <= page.total()
-        ? new Position(pos.start() + JStageClient.PAGE_SIZE, reads).text() : null;
+        ? new Position(pos.start() + JStageClient.PAGE_SIZE, reads, down).text() : null;
     return new LayerPage(out, next, calls, skipped, () -> { }, () -> {
       for (Attempt a : attempts) {
-        Long id = workId(a.work(), sourceId);
+        Long id = LayerWorks.find(identifiers, a.work().ids(), sourceId);
         if (id != null) lookups.record(id, PAGE_LOOKUP, a.found());
       }
     });
+  }
+
+  /** True when the journal has articles in some year: the one probe after an ERR_001 for a year. */
+  private boolean isKnown(String cdjournal, long routeId) {
+    try {
+      client.search(cdjournal, 0, 1, 1);
+      LOG.info("J-STAGE route {} ({}): no articles in the window, the journal is known", routeId, cdjournal);
+      return true;
+    } catch (JStageClient.JStageError e) {
+      if (JStageClient.NO_HITS.equals(e.code())) return false;
+      throw e;
+    }
   }
 
   /**
@@ -200,39 +239,6 @@ public class JStageLayer implements HarvestLayer {
     if (known == null) return true;
     if (stored == null || WorkUpsert.effectiveAbstract(stored) != null) return false;
     return !lookups.triedSince(known, PAGE_LOOKUP, clock.instant().minus(PAGE_RETRY));
-  }
-
-  /** The id of the stored work of the entry by its DOI or J-STAGE id, else by its URL within the journal. */
-  private @Nullable Long workId(HarvestedWork hw, long sourceId) {
-    List<Identifier> strong = hw.ids().stream().filter(i -> !IdScheme.URL.code().equals(i.scheme())).toList();
-    if (!strong.isEmpty()) {
-      List<Long> found = identifiers.findWorkIds(strong);
-      if (!found.isEmpty()) return found.getFirst();
-    }
-    List<Identifier> weak = hw.ids().stream().filter(i -> IdScheme.URL.code().equals(i.scheme())).toList();
-    if (!weak.isEmpty()) {
-      List<Long> found = identifiers.findWorkIdsInSource(weak, sourceId);
-      if (!found.isEmpty()) return found.getFirst();
-    }
-    return null;
-  }
-
-  /**
-   * Reads the article page. A refusal of the crawling policy or a page that cannot be read is no meta; it is worth
-   * remembering ({@code record}) unless it is an outage (robots.txt unreadable, a retryable failure).
-   */
-  private Fetched fetch(String articleId) {
-    URI uri = URI.create(pageBase + "/article/" + articleId + "/_article");
-    try {
-      return new Fetched(ArticlePages.read(http, uri), true);
-    } catch (CrawlRefused e) {
-      LOG.info("J-STAGE article page {} not read: {}", PoliteHttp.redact(uri), e.getMessage());
-      return new Fetched(null, e.reason() != CrawlRefused.Reason.ROBOTS_UNAVAILABLE);
-    } catch (HttpProblem e) {
-      LOG.warn("J-STAGE article page {} unreadable ({}); the entry is stored from the API alone", PoliteHttp.redact(uri),
-          e.getMessage());
-      return new Fetched(null, !e.retryable());
-    }
   }
 
   private static @Nullable String text(JsonNode n, String field) {

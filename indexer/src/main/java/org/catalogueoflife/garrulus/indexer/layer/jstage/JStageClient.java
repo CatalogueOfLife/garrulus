@@ -20,15 +20,19 @@ import org.w3c.dom.Node;
  * {@link PoliteHttp}: the articles of a journal by its J-STAGE code ({@code cdjournal}), from a publication year on,
  * paged by {@code start} (1-based) and {@code count}. The API has no abstract and no date but the year.
  *
- * <p>An error is an HTTP 200 whose {@code <result><status>} is not {@code 0} and whose entry is empty (ERR_001: an
- * unknown {@code cdjournal}): it is a {@link JStageError}, never an empty page. A {@code WARN_...} status is only a
- * warning and the entries are read. The XML is read with the same hardened parser as OAI-PMH (a DOCTYPE is refused,
+ * <p>An error is an HTTP 200 whose {@code <result><status>} is not {@code 0} and whose entry is empty. ERR_001 means
+ * "no hits": an unknown {@code cdjournal}, but also a known journal asked from a year it has no articles in; it is a
+ * {@link JStageError} (never an empty page) and the caller tells the two apart by asking over all years. Any other
+ * error status (ERR_014, an invalid parameter) is an {@link IllegalStateException}: an ordinary failure that is tried
+ * again. A {@code WARN_...} status is only a warning and the entries are read. The XML is read with the same hardened parser as OAI-PMH (a DOCTYPE is refused,
  * nothing external is resolved).
  */
 public class JStageClient {
 
   /** Entries of a harvest page; the WebAPI allows up to 1000. */
   public static final int PAGE_SIZE = 100;
+  /** The status of an answer without hits: an unknown journal, or a year without articles. */
+  public static final String NO_HITS = "ERR_001";
   private static final Pattern CDJOURNAL = Pattern.compile("[a-z0-9]{1,64}");
 
   /**
@@ -48,7 +52,7 @@ public class JStageClient {
   public record JStagePage(List<JStageEntry> entries, long total) {
   }
 
-  /** J-STAGE answered an error status in a 200 answer. Not retryable: {@link #code()} is the status. */
+  /** J-STAGE answered ERR_001 (no hits) in a 200 answer. Not retryable: {@link #code()} is the status. */
   public static final class JStageError extends HttpProblem {
     private final String code;
 
@@ -80,7 +84,7 @@ public class JStageClient {
    * The articles of a journal published in {@code pubYearFrom} or later ({@code 0} or less: any year), from the
    * 1-based entry {@code start}, at most {@code count}.
    *
-   * @throws JStageError the answer's status is an error (an unknown journal code)
+   * @throws JStageError ERR_001, no hits (an unknown journal code, or a year the journal has no articles in)
    * @throws HttpProblem a non-200 answer (5xx and 429 are retryable) or an answer that is not a J-STAGE feed
    */
   public JStagePage search(String cdjournal, int pubYearFrom, int start, int count) {
@@ -104,8 +108,10 @@ public class JStageClient {
     if (code == null || code.isEmpty()) throw unreadable(uri, "no status in the answer", null);
     if (!code.equals("0") && !code.startsWith("WARN")) {
       String message = text(result, "message");
-      throw new JStageError(uri, code, "J-STAGE answered " + code + " for journal code " + cdjournal
-          + (message == null || message.isEmpty() || message.equals(code) ? "" : ": " + message));
+      String text = "J-STAGE answered " + code + " for journal code " + cdjournal
+          + (message == null || message.isEmpty() || message.equals(code) ? "" : ": " + message);
+      if (code.equals(NO_HITS)) throw new JStageError(uri, code, text);
+      throw new IllegalStateException(text);
     }
     List<JStageEntry> entries = new ArrayList<>();
     for (Element e : children(root, "entry")) entries.add(entry(e));

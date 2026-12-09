@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.time.Clock;
@@ -172,9 +173,9 @@ class JStageLayerIT extends AbstractPostgresIT {
         + "ORDER BY value", String.class)).containsExactly("JSTAGE:edaphologia/78/0/78_10",
         "JSTAGE:jjsystent/30/1/30_1", "JSTAGE:venus/60/1/60_KJ00000001");
     assertThat(count("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'")).isEqualTo(3);
-    // the Japanese title of the venus article is a version of it
+    // the Japanese title of the venus article is a version of it, a parallel one (its page declares English)
     assertThat(jdbc.queryForObject("SELECT count(*) FROM work_text WHERE lang = 'ja' AND field = 'TITLE' "
-        + "AND kind = 'ORIGINAL'", Long.class)).isEqualTo(1);
+        + "AND kind = 'PARALLEL'", Long.class)).isEqualTo(1);
     // each page read is remembered: found for the first, not for the page without an abstract or the missing one
     assertThat(jdbc.queryForList("SELECT w.doi || ':' || t.found FROM text_lookup t JOIN work w ON w.id = t.work_id "
         + "WHERE t.service = 'JSTAGE_PAGE' ORDER BY w.doi", String.class)).containsExactly(
@@ -231,14 +232,49 @@ class JStageLayerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void anAbstractTwoPagesShareIsDropped(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    stubFor(get(urlPathEqualTo(P1)).willReturn(ok(page(ABSTRACT, "en")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P2)).willReturn(ok(page(ABSTRACT, "en")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P3)).willReturn(ok(page(ABSTRACT + " Another one.", "ja"))
+        .withHeader("Content-Type", "text/html")));
+    run(handler(w, 50));
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work WHERE abstract_jats IS NOT NULL")).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT doi FROM work WHERE abstract_jats IS NOT NULL", String.class))
+        .isEqualTo("10.20695/edaphologia.78.0_10");
+  }
+
+  @Test
+  void aPageOutageEndsThePageReadsAcrossThePagesOfTheJob(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("1")).willReturn(aResponse()
+        .withBody(apiPage(130, 1, 1, 100))));
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("101")).willReturn(aResponse()
+        .withBody(apiPage(130, 101, 101, 130))));
+    stubFor(get(urlPathMatching("/article/jjsystent/31/1/.*")).willReturn(aResponse().withStatus(503)));
+    run(handler(w, 500));
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(130);
+    verify(2, getRequestedFor(urlPathEqualTo("/searchapi/do")));
+    // the first page's first read met the outage: no other article page of either API page is asked for
+    assertThat(findAll(getRequestedFor(urlPathMatching("/article/jjsystent/31/1/.*"))).size()).isLessThan(5);
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'JSTAGE_PAGE'")).isZero();
+  }
+
+  @Test
   void pageBudgetIsOnePerJobAcrossItsPages(WireMockRuntimeInfo w) throws Exception {
     route("{\"cdjournal\":\"jjsystent\"}");
     stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("1")).willReturn(aResponse()
         .withBody(apiPage(130, 1, 1, 100))));
     stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("101")).willReturn(aResponse()
         .withBody(apiPage(130, 101, 101, 130))));
-    stubFor(get(urlPathMatching("/article/jjsystent/31/1/.*")).willReturn(ok(page(ABSTRACT, "en"))
-        .withHeader("Content-Type", "text/html")));
+    for (int n = 1; n <= 130; n++) { // every article has its own abstract: a shared one is a site's tagline
+      stubFor(get(urlPathEqualTo("/article/jjsystent/31/1/31_" + n + "/_article")).willReturn(
+          ok(page(ABSTRACT + " Specimen number " + n + ".", "en")).withHeader("Content-Type", "text/html")));
+    }
     run(handler(w, 105));
 
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(130);
@@ -356,6 +392,14 @@ class JStageLayerIT extends AbstractPostgresIT {
         TaskState.RUNNING, 1, null, null, null, null, null, null));
   }
 
+  /** ERR_001 for any request that has a year, the entries for the all-years one. */
+  private static void serveYearlessJournal(String entries, String err) {
+    stubFor(get(urlPathEqualTo("/searchapi/do")).atPriority(2).willReturn(aResponse()
+        .withHeader("Content-Type", "application/xml").withBody(err)));
+    stubFor(get(urlPathEqualTo("/searchapi/do")).atPriority(1).withQueryParam("pubyearfrom", absent())
+        .willReturn(aResponse().withHeader("Content-Type", "application/xml").withBody(entries)));
+  }
+
   @Test
   void unknownCdjournalFailsVerification(WireMockRuntimeInfo w) throws Exception {
     route("{\"cdjournal\":\"bnmnsa\"}");
@@ -363,13 +407,66 @@ class JStageLayerIT extends AbstractPostgresIT {
     verifyRoute(w);
 
     assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
-    assertThat(routes.get(routeId).lastError()).contains("J-STAGE answered ERR_001").contains("bnmnsa");
-    // and a harvest of it fails for good instead of storing an empty page
+    assertThat(routes.get(routeId).lastError()).isEqualTo("unknown J-STAGE journal code bnmnsa");
+    // and a harvest of it fails for good instead of storing an empty page: the year page, then the all-years probe
+    WireMock.reset();
+    serveApi(JStageClientTest.fixture("js-err001.xml"));
+    jdbc.update("UPDATE source_route SET status = 'ACTIVE' WHERE id = ?", routeId);
     HarvestJStageHandler h = handler(w, 50);
     assertThatThrownBy(() -> run(h)).isInstanceOf(NonRetryableTaskException.class)
-        .hasMessageContaining("ERR_001");
+        .hasMessage("unknown J-STAGE journal code bnmnsa");
+    verify(2, getRequestedFor(urlPathEqualTo("/searchapi/do")));
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("pubyearfrom", absent())
+        .withQueryParam("count", equalTo("1")));
     assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
     assertThat(count("SELECT count(*) FROM work")).isZero();
+  }
+
+  @Test
+  void aKnownJournalWithoutEntriesThisYearEndsDoneAndStaysActive(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveYearlessJournal(JStageClientTest.fixture("js-entries.xml"), JStageClientTest.fixture("js-err001.xml"));
+    run(handler(w, 50));
+
+    // the year page (ERR_001) and the probe over all years: no more
+    verify(2, getRequestedFor(urlPathEqualTo("/searchapi/do")));
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("pubyearfrom", equalTo("2026")));
+    verify(0, getRequestedFor(urlPathMatching("/article/.*")));
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void anotherErrorStatusIsAnOrdinaryFailure(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-err001.xml").replace("ERR_001", "ERR_014"));
+    HarvestJStageHandler h = handler(w, 50);
+    assertThatThrownBy(() -> run(h)).isNotInstanceOf(NonRetryableTaskException.class)
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("ERR_014");
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do"))); // no probe
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+  }
+
+  @Test
+  void aKnownEnglishWorkWithBothTitlesIsNotMadeJapanese(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, title, year, origin, abstract) VALUES "
+        + "('10.18941/venusjjm.60.1_1', ?, 'Reallocation of Teinostoma (Calceolata) pusillum to the Genus Neritilia "
+        + "(Neritopsina : Neritiliidae)', 2001, 'LIVE', 'An abstract Crossref had.') RETURNING id", Long.class, sourceId);
+    jdbc.update("INSERT INTO work_identifier (work_id, scheme, value, first_layer) VALUES "
+        + "(?, 'DOI', '10.18941/venusjjm.60.1_1', 'CROSSREF')", id);
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    for (String p : List.of(P1, P3)) stubFor(get(urlPathEqualTo(p)).willReturn(ok(page(null, "en"))
+        .withHeader("Content-Type", "text/html")));
+    run(handler(w, 50));
+
+    verify(0, getRequestedFor(urlPathEqualTo(P2))); // it has an abstract: its page (and language) is not read
+    assertThat(jdbc.queryForList("SELECT kind FROM work_text WHERE work_id = ? AND field = 'TITLE' AND lang = 'ja'",
+        String.class, id)).containsExactly("PARALLEL");
+    String language = jdbc.queryForObject("SELECT language FROM work WHERE id = ?", String.class, id);
+    assertThat(language).isNotEqualTo("ja");
   }
 
   @Test

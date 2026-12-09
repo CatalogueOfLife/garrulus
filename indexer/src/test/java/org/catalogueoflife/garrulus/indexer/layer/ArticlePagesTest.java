@@ -164,7 +164,7 @@ class ArticlePagesTest {
   void aNonHtmlAnswerIsAnEmptyPageAndAnErrorStatusAProblem(WireMockRuntimeInfo w) {
     URI pdf = serve(w, "/p.pdf", "application/pdf", "<meta name=\"citation_doi\" content=\"10.1234/x\">".getBytes(StandardCharsets.UTF_8));
     PageMeta empty = ArticlePages.read(http(), pdf);
-    assertThat(empty).isEqualTo(new PageMeta(null, null, null, null, null, null, null, List.of(), List.of(), null, false));
+    assertThat(empty).isEqualTo(new PageMeta(null, null, null, null, null, null, null, null, List.of(), List.of(), null, false));
     stubFor(get(urlPathEqualTo("/gone")).willReturn(aResponse().withStatus(404)));
     URI gone = URI.create(w.getHttpBaseUrl() + "/gone");
     assertThatThrownBy(() -> ArticlePages.read(http(), gone)).isInstanceOf(HttpProblem.class);

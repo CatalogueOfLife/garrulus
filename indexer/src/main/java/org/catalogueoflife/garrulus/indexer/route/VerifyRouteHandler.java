@@ -322,7 +322,7 @@ public class VerifyRouteHandler implements TaskHandler {
     try {
       page = jstage.search(cdjournal, 0, 1, 1); // any year: one entry is enough
     } catch (JStageClient.JStageError e) {
-      return e.getMessage(); // J-STAGE answers an unknown code with 200 and ERR_001
+      return "unknown J-STAGE journal code " + cdjournal; // J-STAGE answers an unknown code with 200 and ERR_001
     }
     return page.entries().isEmpty() ? "J-STAGE has no articles for the journal code " + cdjournal : null;
   }

@@ -39,12 +39,17 @@ class JStageRecordsTest {
   }
 
   static PageMeta page(String language, String abstractHtml, LocalDate date) {
-    return new PageMeta(null, date, language, null, null, abstractHtml, "https://www.jstage.jst.go.jp/article/x/_pdf",
+    return page(language, abstractHtml, date, date);
+  }
+
+  /** {@code date} is any date the page has, {@code publicationDate} the part that is its publication date. */
+  static PageMeta page(String language, String abstractHtml, LocalDate date, LocalDate publicationDate) {
+    return new PageMeta(null, date, publicationDate, language, null, null, abstractHtml, "https://www.jstage.jst.go.jp/article/x/_pdf",
         List.of(), List.of(), null, false);
   }
 
   @Test
-  void englishTitleWithJapaneseOriginal() {
+  void englishTitleWithJapaneseParallel() {
     HarvestedWork hw = JStageRecords.toHarvested(both(), null, 7L);
 
     assertThat(hw.layer()).isEqualTo(Layer.JSTAGE);
@@ -56,7 +61,8 @@ class JStageRecordsTest {
     assertThat(w.doi()).isEqualTo("10.18941/venusjjm.60.1_1");
     assertThat(w.title()).isEqualTo("Reallocation of Teinostoma pusillum to the Genus Neritilia");
     assertThat(hw.titleLang()).isEqualTo("en");
-    assertThat(hw.texts()).containsExactly(new TextIn("TITLE", "ja", "ORIGINAL", "Teinostoma pusillum の所属変更"));
+    // J-STAGE gives English articles a Japanese title too: without the page saying ja it is no original
+    assertThat(hw.texts()).containsExactly(new TextIn("TITLE", "ja", "PARALLEL", "Teinostoma pusillum の所属変更"));
     assertThat(w.year()).isEqualTo((short) 2001);
     assertThat(w.publicationDate()).isNull(); // the API has the year only
     assertThat(w.volume()).isEqualTo("60");
@@ -71,6 +77,34 @@ class JStageRecordsTest {
     JsonNode authors = FinderJson.mapper().readTree(w.authors());
     assertThat(authors).hasSize(2);
     assertThat(authors.get(0).path("name").asString()).isEqualTo("Yasunori Kano");
+  }
+
+  @Test
+  void japaneseTitleIsTheOriginalOnlyWhenThePageDeclaresJapanese() {
+    HarvestedWork ja = JStageRecords.toHarvested(both(), page("ja", null, null), 7L);
+    assertThat(ja.texts()).containsExactly(new TextIn("TITLE", "ja", "ORIGINAL", "Teinostoma pusillum の所属変更"));
+    HarvestedWork en = JStageRecords.toHarvested(both(), page("en", null, null), 7L);
+    assertThat(en.texts()).containsExactly(new TextIn("TITLE", "ja", "PARALLEL", "Teinostoma pusillum の所属変更"));
+    HarvestedWork none = JStageRecords.toHarvested(both(), page(null, null, null), 7L);
+    assertThat(none.texts()).containsExactly(new TextIn("TITLE", "ja", "PARALLEL", "Teinostoma pusillum の所属変更"));
+  }
+
+  @Test
+  void onlyThePublicationDateOfTheEntrysYearIsTaken() {
+    // the page has only an online date (a reissue years later): the API's year stays, no date
+    HarvestedWork online = JStageRecords.toHarvested(both(),
+        page("en", ABSTRACT, LocalDate.of(2025, 3, 1), null), 7L);
+    assertThat(online.work().year()).isEqualTo((short) 2001);
+    assertThat(online.work().publicationDate()).isNull();
+    // a publication date of another year than the entry's pubyear is not believed either
+    HarvestedWork other = JStageRecords.toHarvested(both(),
+        page("en", ABSTRACT, LocalDate.of(2025, 3, 1), LocalDate.of(2025, 3, 1)), 7L);
+    assertThat(other.work().year()).isEqualTo((short) 2001);
+    assertThat(other.work().publicationDate()).isNull();
+    // the same year: the day is taken
+    HarvestedWork same = JStageRecords.toHarvested(both(),
+        page("en", ABSTRACT, LocalDate.of(2001, 3, 1), LocalDate.of(2001, 3, 1)), 7L);
+    assertThat(same.work().publicationDate()).isEqualTo(LocalDate.of(2001, 3, 1));
   }
 
   @Test
@@ -96,7 +130,7 @@ class JStageRecordsTest {
     assertThat(w.abstractJats()).contains("A made-up weevil from an imaginary valley");
     assertThat(w.abstractJatsSource()).isEqualTo("JSTAGE");
     assertThat(w.abstractText()).isNull();
-    assertThat(hw.abstractLang()).isEqualTo("en");
+    assertThat(hw.abstractLang()).isNull(); // the page declares the article's language, not the abstract's
     assertThat(hw.declaredLanguage()).isEqualTo("en");
     assertThat(w.language()).isEqualTo("en");
     assertThat(w.publicationDate()).isEqualTo(LocalDate.of(2024, 7, 15)); // the page has the day
