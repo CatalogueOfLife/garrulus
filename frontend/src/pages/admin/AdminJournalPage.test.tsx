@@ -137,6 +137,19 @@ describe('AdminJournalPage', () => {
     // the recorded opt-out is shown on the route
     expect(screen.getByText('opted out: search=no')).toBeInTheDocument();
   });
+  it('offersTheNewLayers', async () => {
+    useDetail();
+    page();
+    const user = userEvent.setup();
+    const layer = await screen.findByLabelText('Layer');
+    for (const name of ['ZENODO', 'DATACITE', 'JSTAGE']) expect(within(layer).getByRole('option', { name })).toBeInTheDocument();
+    await user.selectOptions(layer, 'ZENODO');
+    expect(screen.getByText('e.g. {"community":"…"}')).toBeInTheDocument();
+    await user.selectOptions(layer, 'DATACITE');
+    expect(screen.getByText('e.g. {"prefix":"10.…"}')).toBeInTheDocument();
+    await user.selectOptions(layer, 'JSTAGE');
+    expect(screen.getByText('e.g. {"cdjournal":"…"}')).toBeInTheDocument();
+  });
   it('refusesInvalidRouteJsonWithoutCalling', async () => {
     useDetail();
     page();

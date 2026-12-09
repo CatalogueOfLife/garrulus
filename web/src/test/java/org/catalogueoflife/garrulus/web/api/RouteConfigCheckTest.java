@@ -117,4 +117,69 @@ class RouteConfigCheckTest {
     assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"\"}"))
         .isEqualTo("publisher-wide feeds come later");
   }
+
+  @Test
+  void zenodoConfigNeedsCommunityOrTitle() {
+    assertThat(check("ZENODO", "{\"community\":\"zoonova\"}")).isNull();
+    assertThat(check("ZENODO", "{\"journalTitle\":\"Basteria\"}")).isNull();
+    assertThat(check("ZENODO", "{\"community\":\"zoonova\",\"journalTitle\":\"Basteria\"}")).isNull();
+    assertThat(check("ZENODO", "{}")).isEqualTo("config needs community or journalTitle");
+    assertThat(check("ZENODO", "{\"community\":\"  \",\"journalTitle\":null}"))
+        .isEqualTo("config needs community or journalTitle");
+    // the indexer's slug rule: nothing that could leave the path of /api/communities/<id>/records
+    assertThat(check("ZENODO", "{\"community\":\"Zoo Nova\"}")).startsWith("community ");
+    assertThat(check("ZENODO", "{\"community\":\"../records\"}")).startsWith("community ");
+    assertThat(check("ZENODO", "{\"community\":{\"a\":1}}")).startsWith("community ");
+    assertThat(check("ZENODO", "{\"journalTitle\":\"" + "a".repeat(201) + "\"}")).startsWith("journalTitle ");
+    assertThat(check("ZENODO", "{\"journalTitle\":\"" + "a".repeat(200) + "\"}")).isNull();
+    // a Zenodo config has no URL: no DNS lookup, the resolver is never asked
+    assertThat(new RouteConfigCheck(host -> { throw new AssertionError("no DNS for " + host); })
+        .routeProblem("ZENODO", JSON.readTree("{\"community\":\"zoonova\"}"))).isNull();
+  }
+
+  @Test
+  void dataciteNeedsPrefixOrClient() {
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716\"}")).isNull();
+    assertThat(check("DATACITE", "{\"client\":\"shf.croaa\"}")).isNull();
+    assertThat(check("DATACITE", "{\"prefix\":\"10.83318\",\"urlHost\":\"klapalekiana.cz\",\"types\":[\"Text\"]}"))
+        .isNull();
+    assertThat(check("DATACITE", "{}")).isEqualTo("config needs prefix or client");
+    assertThat(check("DATACITE", "{\"prefix\":\"\"}")).isEqualTo("config needs prefix or client");
+    assertThat(check("DATACITE", "{\"prefix\":\"10.12\"}")).startsWith("prefix ");
+    assertThat(check("DATACITE", "{\"prefix\":\"11.48716\"}")).startsWith("prefix ");
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716/x\"}")).startsWith("prefix ");
+    assertThat(check("DATACITE", "{\"client\":\"Shf Croaa\"}")).startsWith("client ");
+    assertThat(check("DATACITE", "{\"client\":\"" + "a".repeat(101) + "\"}")).startsWith("client ");
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716\",\"types\":\"Text\"}")).startsWith("types ");
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716\",\"types\":[1]}")).startsWith("types ");
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716\",\"urlHost\":\"https://x.cz/\"}")).startsWith("urlHost ");
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716\",\"urlHost\":\"localhost\"}")).startsWith("urlHost ");
+  }
+
+  @Test
+  void dataciteRejectsBothPrefixAndClient() {
+    assertThat(check("DATACITE", "{\"prefix\":\"10.48716\",\"client\":\"shf.croaa\"}"))
+        .isEqualTo("config needs only one of prefix and client");
+  }
+
+  @Test
+  void jstageNeedsCdjournal() {
+    assertThat(check("JSTAGE", "{\"cdjournal\":\"venus\"}")).isNull();
+    assertThat(check("JSTAGE", "{\"cdjournal\":\" venus \"}")).isNull();
+    assertThat(check("JSTAGE", "{}")).isEqualTo("config needs cdjournal");
+    assertThat(check("JSTAGE", "{\"cdjournal\":\"\"}")).isEqualTo("config needs cdjournal");
+    assertThat(check("JSTAGE", "{\"cdjournal\":\"Venus\"}")).startsWith("cdjournal ");
+    assertThat(check("JSTAGE", "{\"cdjournal\":\"ve-nus\"}")).startsWith("cdjournal ");
+    assertThat(check("JSTAGE", "{\"cdjournal\":\"" + "a".repeat(65) + "\"}")).startsWith("cdjournal ");
+    assertThat(check("JSTAGE", "{\"cdjournal\":\"" + "a".repeat(64) + "\"}")).isNull();
+  }
+
+  @Test
+  void routeProblemKnowsTheNewLayers() {
+    RouteConfigCheck c = new RouteConfigCheck(FAKE);
+    for (String layer : new String[] {"ZENODO", "DATACITE", "JSTAGE"}) {
+      assertThat(c.routeProblem(layer, JSON.readTree("{}"))).startsWith("config needs");
+    }
+    assertThat(c.routeProblem("NOPE", JSON.readTree("{}"))).contains("ZENODO", "DATACITE", "JSTAGE");
+  }
 }

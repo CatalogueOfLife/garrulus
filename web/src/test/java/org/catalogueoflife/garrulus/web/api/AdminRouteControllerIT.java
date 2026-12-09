@@ -212,4 +212,30 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(r.statusCode()).isEqualTo(400);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
   }
+
+  @Test
+  void adminAddsZenodoRoute() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"ZENODO\",\"config\":{\"community\":\"zoonova\"}}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    long id = JSON.readTree(r.body()).path("id").asLong();
+    assertThat(jdbc.queryForObject("SELECT layer || '/' || status FROM source_route WHERE id = ?", String.class, id))
+        .isEqualTo("ZENODO/PENDING");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'", Long.class)).isEqualTo(1);
+    JsonNode all = JSON.readTree(call("GET", "/api/admin/routes?layer=ZENODO", null, "test-token").body());
+    assertThat(all.path("total").asInt()).isEqualTo(1);
+  }
+
+  @Test
+  void adminAddsDataciteAndJstageRoutesAndRefusesBadOnes() throws Exception {
+    String path = "/api/admin/sources/" + source + "/routes";
+    assertThat(call("POST", path, "{\"layer\":\"DATACITE\",\"config\":{\"prefix\":\"10.48716\"}}", "test-token")
+        .statusCode()).isEqualTo(202);
+    assertThat(call("POST", path, "{\"layer\":\"JSTAGE\",\"config\":{\"cdjournal\":\"venus\"}}", "test-token")
+        .statusCode()).isEqualTo(202);
+    assertThat(call("POST", path, "{\"layer\":\"DATACITE\",\"config\":{\"prefix\":\"10.1\"}}", "test-token")
+        .statusCode()).isEqualTo(400);
+    assertThat(call("POST", path, "{\"layer\":\"JSTAGE\",\"config\":{}}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(2);
+  }
 }

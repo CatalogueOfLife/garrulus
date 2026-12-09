@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode;
 final class RouteConfigCheck {
 
   /** The layers an admin may add a route of (the one list; the route and the journal controllers both check it). */
-  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC", "FEED");
+  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC", "FEED", "ZENODO", "DATACITE", "JSTAGE");
 
   private final PublicHost hosts;
 
@@ -39,6 +39,13 @@ final class RouteConfigCheck {
 
   /** Why the config cannot be stored, or null. */
   @Nullable String problem(String layer, JsonNode config) {
+    switch (layer) {
+      // no URL in these configs: nothing to resolve, only the rules the indexer's layers apply themselves
+      case "ZENODO": return zenodoProblem(config);
+      case "DATACITE": return dataciteProblem(config);
+      case "JSTAGE": return jstageProblem(config);
+      default: break;
+    }
     String field = switch (layer) {
       case "OAI" -> "base";
       case "MAGTECH" -> "site";
@@ -69,6 +76,66 @@ final class RouteConfigCheck {
     if ("FEED".equals(layer) && config.has("scope") && !config.path("scope").isNull()
         && !"journal".equals(config.path("scope").asString())) {
       return "publisher-wide feeds come later";
+    }
+    return null;
+  }
+
+  // The rules below are the indexer's own (ZenodoClient.validCommunity, DataCiteLayer.problem and DataCiteClient,
+  // JStageClient.validCdjournal), so that an accepted route is never broken by VERIFY_ROUTE for its shape.
+  private static final Pattern COMMUNITY = Pattern.compile("[a-z0-9_-]+");
+  private static final Pattern PREFIX = Pattern.compile("10\\.\\d{4,9}");
+  private static final Pattern CLIENT = Pattern.compile("[a-z0-9][a-z0-9.-]{0,99}");
+  private static final Pattern HOST = Pattern.compile("[a-z0-9-]+(?:\\.[a-z0-9-]+)+");
+  private static final Pattern CDJOURNAL = Pattern.compile("[a-z0-9]{1,64}");
+  private static final int MAX_JOURNAL_TITLE = 200;
+
+  /** The stripped text of a config value, or null when it is missing, null or blank; a non-text value is its own problem. */
+  private static @Nullable String text(JsonNode config, String field) {
+    JsonNode v = config.path(field);
+    if (v.isMissingNode() || v.isNull()) return null;
+    String s = v.isValueNode() ? v.asString().strip() : "\u0000";
+    return s.isEmpty() ? null : s;
+  }
+
+  private static @Nullable String zenodoProblem(JsonNode config) {
+    String community = text(config, "community");
+    String title = text(config, "journalTitle");
+    if (community == null && title == null) return "config needs community or journalTitle";
+    if (community != null && !COMMUNITY.matcher(community).matches()) {
+      return "community must be a Zenodo community slug (lower-case letters, digits, - and _)";
+    }
+    if (title != null && (title.length() > MAX_JOURNAL_TITLE || title.indexOf('\u0000') >= 0)) {
+      return "journalTitle must be a journal title of at most " + MAX_JOURNAL_TITLE + " characters";
+    }
+    return null;
+  }
+
+  private static @Nullable String dataciteProblem(JsonNode config) {
+    String prefix = text(config, "prefix");
+    String client = text(config, "client");
+    if (prefix == null && client == null) return "config needs prefix or client";
+    if (prefix != null && client != null) return "config needs only one of prefix and client";
+    if (prefix != null && !PREFIX.matcher(prefix).matches()) return "prefix must be a DOI prefix such as 10.48716";
+    if (client != null && !CLIENT.matcher(client).matches()) {
+      return "client must be a DataCite client id such as shf.croaa";
+    }
+    JsonNode types = config.path("types");
+    if (!types.isMissingNode() && !types.isNull()) {
+      if (!types.isArray()) return "types must be an array of strings";
+      for (JsonNode t : types) if (!t.isString()) return "types must be an array of strings";
+    }
+    String urlHost = text(config, "urlHost");
+    if (urlHost != null && !HOST.matcher(urlHost).matches()) {
+      return "urlHost must be a host name such as klapalekiana.cz";
+    }
+    return null;
+  }
+
+  private static @Nullable String jstageProblem(JsonNode config) {
+    String code = text(config, "cdjournal");
+    if (code == null) return "config needs cdjournal";
+    if (!CDJOURNAL.matcher(code).matches()) {
+      return "cdjournal must be a J-STAGE journal code (lower-case letters and digits)";
     }
     return null;
   }
