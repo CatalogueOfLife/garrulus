@@ -153,6 +153,27 @@ public interface SourceMapper {
    */
   List<Map<String, Object>> categorisationCounts(@Param("fromYear") int fromYear, @Param("byCode") boolean byCode);
 
+  /**
+   * Inserts a journal an admin adds without ISSN and OpenAlex id, from the argument's title, homepage and tier: origin
+   * MANUAL, active, with {@code title_set_by}, {@code homepage_set_by} and {@code tier_set_by} ADMIN. Returns the id.
+   */
+  long insertManual(@Param("o") Source s);
+
+  /** Sources whose homepage has this host (as {@link HomepageHost#of}: lower case, no {@code www.}), by id. */
+  List<Source> listByHomepageHost(@Param("host") String host);
+
+  /**
+   * The journal with this title key ({@link JournalTitleKey#of}) whose homepage has this host: the identity of a
+   * journal added without ISSN. Null when there is none or either argument is null.
+   */
+  default @Nullable Source findByTitleKeyAndHost(@Nullable String titleKey, @Nullable String host) {
+    if (titleKey == null || host == null) return null;
+    for (Source s : listByHomepageHost(host)) {
+      if (titleKey.equals(JournalTitleKey.of(s.title()))) return s;
+    }
+    return null;
+  }
+
   /** Sets the derived journal categorisation columns and bumps modified. */
   int updateCategorisation(@Param("id") long id, @Param("nameDensity") float nameDensity,
       @Param("actRate") float actRate, @Param("taxgroups") String[] taxgroups,

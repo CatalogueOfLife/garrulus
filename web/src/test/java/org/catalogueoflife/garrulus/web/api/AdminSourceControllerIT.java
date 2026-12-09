@@ -222,6 +222,83 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
   }
 
+  private static String sha12(String s) throws Exception {
+    byte[] d = java.security.MessageDigest.getInstance("SHA-1").digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    return java.util.HexFormat.of().formatHex(d).substring(0, 12);
+  }
+
+  @Test
+  void addWithoutIssnQueuesAddSource() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources",
+        "{\"title\":\"  Zoo   Taxa \",\"homepage\":\" https://www.mapress.com/zt/ \",\"tier\":\"CORE\","
+            + "\"route\":{\"layer\":\"OAI\",\"config\":{\"base\":\"https://www.mapress.com/oai\"}}}",
+        "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    assertThat(JSON.readTree(r.body()).path("id").asLong()).isPositive();
+    var task = jdbc.queryForMap("SELECT payload::text AS p, dedup_key FROM task WHERE type = 'ADD_SOURCE'");
+    JsonNode p = JSON.readTree((String) task.get("p"));
+    assertThat(p.path("title").asString()).isEqualTo("Zoo Taxa");
+    assertThat(p.path("homepage").asString()).isEqualTo("https://www.mapress.com/zt/");
+    assertThat(p.path("tier").asString()).isEqualTo("CORE");
+    assertThat(p.path("route").path("layer").asString()).isEqualTo("OAI");
+    assertThat(p.path("route").path("config").path("base").asString()).isEqualTo("https://www.mapress.com/oai");
+    assertThat(p.has("issn")).isFalse();
+    assertThat(task.get("dedup_key")).isEqualTo("add-source:site:mapress.com:" + sha12("zoo taxa"));
+  }
+
+  @Test
+  void addWithoutIssnRouteIsOptional() throws Exception {
+    assertThat(call("POST", "/api/admin/sources",
+        "{\"title\":\"Zoores\",\"homepage\":\"https://www.zoores.ac.cn/\",\"tier\":\"CANDIDATE\"}", "test-token")
+        .statusCode()).isEqualTo(202);
+    JsonNode p = JSON.readTree(jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'ADD_SOURCE'",
+        String.class));
+    assertThat(p.path("route").isNull() || p.path("route").isMissingNode()).isTrue();
+  }
+
+  @Test
+  void addWithoutIssnNeedsHomepage() throws Exception {
+    String[] bad = {
+      "{\"title\":\"No homepage\",\"tier\":\"CORE\"}",
+      "{\"title\":\"Blank homepage\",\"homepage\":\"  \",\"tier\":\"CORE\"}",
+      "{\"title\":\"Private\",\"homepage\":\"http://intranet.example.org/\",\"tier\":\"CORE\"}",
+      "{\"title\":\"Not a URL\",\"homepage\":\"not a url\",\"tier\":\"CORE\"}",
+      "{\"title\":\"  \",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\"}",
+      "{\"title\":\"Excluded\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"EXCLUDED\"}",
+      "{\"title\":\"Bad layer\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\","
+          + "\"route\":{\"layer\":\"NOPE\",\"config\":{}}}",
+      "{\"title\":\"Private route\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\","
+          + "\"route\":{\"layer\":\"OAI\",\"config\":{\"base\":\"http://intranet.example.org/oai\"}}}",
+      "{\"title\":\"Route without config\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\","
+          + "\"route\":{\"layer\":\"OAI\"}}",
+    };
+    for (String body : bad) {
+      assertThat(call("POST", "/api/admin/sources", body, "test-token").statusCode()).as(body).isEqualTo(400);
+    }
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+  }
+
+  @Test
+  void addWithoutIssnDuplicateIs409() throws Exception {
+    long id = source(null, "Zoo Taxa", "CANDIDATE", true, false);
+    jdbc.update("UPDATE source SET homepage = 'http://mapress.com/zt' WHERE id = ?", id);
+    // same title key (case, punctuation) and the same host apart from www
+    HttpResponse<String> r = call("POST", "/api/admin/sources",
+        "{\"title\":\"ZOO-TAXA.\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"CORE\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(409);
+    JsonNode b = JSON.readTree(r.body());
+    assertThat(b.path("sourceId").asLong()).isEqualTo(id);
+    assertThat(b.path("title").asString()).isEqualTo("Zoo Taxa");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+    // another title on that host, or the title on another host, is a new journal
+    assertThat(call("POST", "/api/admin/sources",
+        "{\"title\":\"Other Journal\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"CORE\"}",
+        "test-token").statusCode()).isEqualTo(202);
+    assertThat(call("POST", "/api/admin/sources",
+        "{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.zoores.ac.cn/\",\"tier\":\"CORE\"}",
+        "test-token").statusCode()).isEqualTo(202);
+  }
+
   @Test
   void patchTitleIsTheAdminsAndSurvivesSeeding() throws Exception {
     long id = source("S20", "0253-116X", "CORE", true, false);

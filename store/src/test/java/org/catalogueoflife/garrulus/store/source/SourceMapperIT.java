@@ -82,6 +82,26 @@ class SourceMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void insertManualAndFindByTitleKeyAndHost() {
+    long id = sources.insertManual(new Source(null, null, null, null, "The Zoo-Taxa", null, null, null, null, "CORE",
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+        null, "https://WWW.Mapress.com/zt/"));
+    var row = jdbc.queryForMap("SELECT * FROM source WHERE id = ?", id);
+    assertThat(row).containsEntry("title", "The Zoo-Taxa").containsEntry("title_set_by", "ADMIN")
+        .containsEntry("homepage", "https://WWW.Mapress.com/zt/").containsEntry("homepage_set_by", "ADMIN")
+        .containsEntry("tier", "CORE").containsEntry("tier_set_by", "ADMIN").containsEntry("origin", "MANUAL")
+        .containsEntry("active", true);
+    assertThat(row.get("openalex_id")).isNull();
+    assertThat(sources.listByHomepageHost("mapress.com")).extracting(Source::id).containsExactly(id);
+    assertThat(sources.listByHomepageHost("www.mapress.com")).isEmpty();
+    assertThat(sources.findByTitleKeyAndHost(JournalTitleKey.of("ZOO TAXA"), HomepageHost.of("http://mapress.com/x")).id())
+        .isEqualTo(id);
+    assertThat(sources.findByTitleKeyAndHost(JournalTitleKey.of("Other"), "mapress.com")).isNull();
+    assertThat(sources.findByTitleKeyAndHost(JournalTitleKey.of("Zoo Taxa"), "other.org")).isNull();
+    assertThat(sources.findByTitleKeyAndHost(null, "mapress.com")).isNull();
+  }
+
+  @Test
   void findByIssnMatchesLinkingAndOtherIssns() {
     long a = sources.upsertSeed(new Source(null, "S-issn-a", "5555-666X", List.of("5555-666X", "7777-8888"), "A",
         "Pub", "host", true, true, "CORE", "SEED_TOPIC", "{}", true, List.of("sf"), "sf", null, List.of(), "{}",

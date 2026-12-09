@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.web.api;
 
 import java.net.URI;
+import java.util.Set;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -14,10 +15,24 @@ import tools.jackson.databind.JsonNode;
  */
 final class RouteConfigCheck {
 
+  /** The layers an admin may add a route of (the one list; the route and the journal controllers both check it). */
+  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC");
+
   private final PublicHost hosts;
 
   RouteConfigCheck(PublicHost.Resolver resolver) {
     this.hosts = new PublicHost(resolver);
+  }
+
+  /**
+   * Why a route of this layer and config cannot be stored, or null: the layer is one of {@link #LAYERS}, the config a
+   * JSON object that {@link #problem} accepts. The one validation of {@code POST /api/admin/sources/{id}/routes} and of
+   * a route given with a new journal.
+   */
+  @Nullable String routeProblem(@Nullable String layer, @Nullable JsonNode config) {
+    if (layer == null || !LAYERS.contains(layer)) return "layer must be one of " + LAYERS;
+    if (config == null || !config.isObject()) return "config must be a JSON object";
+    return problem(layer, config);
   }
 
   /** Why the config cannot be stored, or null. */

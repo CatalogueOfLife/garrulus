@@ -12,7 +12,7 @@ import styles from '../../ui/pages.module.css';
 import { NotFound, retryUnlessNotFound } from '../../ui/NotFound';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { QueryState, SafeUrl, errMessage } from './adminUi';
+import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
 import { flagsOf } from './AdminJournalsPage';
 import { RouteActions } from './RouteActions';
 import { countryName } from '../../countries';
@@ -31,13 +31,6 @@ const MIN_YEAR = 1800;
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className={classes.section}><h2>{title}</h2>{children}</section>
 );
-
-/** What a new route's config holds, per layer (the example the config field shows). */
-const CONFIG_EXAMPLE: Record<string, string> = {
-  OAI: '{"base":"https://…/oai","set":"…","prefix":"oai_dc"}',
-  MAGTECH: '{"site":"https://…","issn":"…"}',
-  EUROPEPMC: '{"issns":["…"]}',
-};
 
 /** One detail value as text: scalars as they are, objects as compact JSON. */
 const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
@@ -81,7 +74,7 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
         </table></div>
       )}
       <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
-        <NativeSelect label="Layer" value={layer} onChange={(e) => setLayer(e.target.value)} data={['OAI', 'MAGTECH', 'EUROPEPMC']} />
+        <NativeSelect label="Layer" value={layer} onChange={(e) => setLayer(e.target.value)} data={ROUTE_LAYERS} />
         <Textarea label="Config (JSON)" value={config} onChange={(e) => setConfig(e.target.value)} autosize minRows={1} w={360}
           description={`e.g. ${CONFIG_EXAMPLE[layer]}`} />
         <Button loading={add.isPending} onClick={submit}>Add route</Button>

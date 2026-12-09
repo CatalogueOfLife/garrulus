@@ -2,6 +2,8 @@ package org.catalogueoflife.garrulus.indexer.source;
 
 import java.util.List;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.registry.Candidate;
@@ -10,6 +12,11 @@ import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
 import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.ident.Issn;
+import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
+import org.catalogueoflife.garrulus.store.route.SourceRoute;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.HomepageHost;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
@@ -29,11 +36,19 @@ import tools.jackson.databind.JsonNode;
  * creates it and queues {@code IDENTIFY_SOURCE}; then the admin's tier, and the admin's title for a journal the offer
  * created (or one whose title is still a placeholder). Its onboarding waits for a route when it has one, else it is a
  * Crossref pass ({@code ONBOARD_SOURCE}).
+ *
+ * <p>A journal with neither ISSN nor OpenAlex id comes as {@code {"title","homepage","tier","route":{"layer","config"}|
+ * null}} (read by the missing {@code issn} and {@code openalexId}): inserted directly (the registry needs a key), with the
+ * admin's title, homepage and tier, a MANUAL signal, and the route PENDING with origin ADMIN. A journal with the same
+ * title key and homepage host is left alone. Nothing is identified or onboarded (no keys; no ISSN for a Crossref pass):
+ * a CORE or BROAD journal's route is verified at once, and its onboarding pass onboards it; a CANDIDATE's route waits
+ * for the promotion.
  */
 @Component
 public class AddSourceHandler implements TaskHandler {
 
   public static final String TYPE = "ADD_SOURCE";
+  private static final Logger LOG = LoggerFactory.getLogger(AddSourceHandler.class);
   private static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE");
 
   private final OpenAlexClient client;
@@ -43,9 +58,14 @@ public class AddSourceHandler implements TaskHandler {
   private final SeedUpsert upsert;
   private final CandidateRegistry registry;
   private final TransactionTemplate tx;
+  private final SourceRouteMapper routes;
+  private final SourceSignalMapper signals;
 
   public AddSourceHandler(OpenAlexClient client, SourceMapper sources, SourceSeeder seeder,
-      DisciplineService disciplines, SeedUpsert upsert, CandidateRegistry registry, TransactionTemplate tx) {
+      DisciplineService disciplines, SeedUpsert upsert, CandidateRegistry registry, TransactionTemplate tx,
+      SourceRouteMapper routes, SourceSignalMapper signals) {
+    this.routes = routes;
+    this.signals = signals;
     this.upsert = upsert;
     this.registry = registry;
     this.tx = tx;
@@ -66,6 +86,10 @@ public class AddSourceHandler implements TaskHandler {
     String tier = payload.path("tier").asString("");
     if (payload.has("issn")) {
       addByIssn(payload, tier, task);
+      return;
+    }
+    if (payload.has("homepage") && !payload.has("openalexId")) {
+      addWithoutIssn(payload, tier, task);
       return;
     }
     String id = SourceSeeder.bareId(payload.path("openalexId").asString(""));
@@ -106,5 +130,38 @@ public class AddSourceHandler implements TaskHandler {
     });
     if (!"CANDIDATE".equals(tier)) seeder.enqueueOnboarding(sourceId);
     if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(sourceId);
+  }
+
+  private void addWithoutIssn(JsonNode payload, String tier, Task task) {
+    String title = payload.path("title").asString("").strip();
+    String homepage = payload.path("homepage").asString("").strip();
+    String titleKey = JournalTitleKey.of(title);
+    String host = HomepageHost.of(homepage);
+    JsonNode route = payload.path("route");
+    boolean hasRoute = route.isObject();
+    if (titleKey == null || host == null || !TIERS.contains(tier) || (hasRoute
+        && (!route.path("layer").isString() || route.path("layer").asString().isBlank()
+            || !route.path("config").isObject()))) {
+      throw new IllegalArgumentException("ADD_SOURCE needs a title, a homepage with a host, a tier of CORE, BROAD or "
+          + "CANDIDATE and a route with layer and config, or none: " + task.payload());
+    }
+    Long sourceId = tx.execute(status -> {
+      Source known = sources.findByTitleKeyAndHost(titleKey, host);
+      if (known != null) {
+        LOG.info("ADD_SOURCE: journal {} ({}) already has the title and the host {}: nothing added", known.id(),
+            known.title(), host);
+        return null;
+      }
+      long id = sources.insertManual(new Source(null, null, null, null, title, null, null, null, null, tier, null,
+          null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+          homepage));
+      signals.upsert(id, "MANUAL", "admin", "{}");
+      if (hasRoute) {
+        routes.insertIfAbsent(new SourceRoute(0, id, route.path("layer").asString(), route.path("config").toString(),
+            "PENDING", "ADMIN", null, null, null, null, null, null));
+      }
+      return id;
+    });
+    if (sourceId != null && !tier.equals("CANDIDATE")) seeder.verifyPendingRoutes(sourceId);
   }
 }

@@ -703,8 +703,12 @@ export function listAdminRoutes(f: AdminRouteFilter): Promise<{ total: number; i
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/routes?${p}`);
 }
-/** A journal OpenAlex knows (its id), or one it does not (ISSN and title). 202 queues ADD_SOURCE; 409 names the journal that holds the ISSN. */
-export type AddAdminSource = { openalexId: string; tier: string } | { issn: string; title: string; tier: string };
+/**
+ * A journal OpenAlex knows (its id), or one it does not (ISSN and title), or one with neither (title, homepage and
+ * optionally a harvest route). 202 queues ADD_SOURCE; 409 names the journal that holds the ISSN, or has the title and homepage host.
+ */
+export type AddAdminSource = { openalexId: string; tier: string } | { issn: string; title: string; tier: string }
+  | { title: string; homepage: string; tier: string; route: { layer: string; config: Record<string, unknown> } | null };
 export const addAdminSource = (r: AddAdminSource) => send<{ id: number }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
 export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');

@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, TextInput } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, Textarea, TextInput } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, addAdminSource, listAdminSources, type AdminSource, type AdminSourceFilter } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { QueryState, errMessage } from './adminUi';
+import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage } from './adminUi';
 
 const PAGE = 50;
 const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
@@ -57,58 +57,91 @@ function Row({ s }: { s: AdminSource }) {
 }
 
 /**
- * Adds a journal: by its OpenAlex id, or by ISSN and title for one OpenAlex does not have (ADD_SOURCE in the indexer).
- * A journal that already holds the ISSN is named with a link instead.
+ * Adds a journal: by its OpenAlex id, by ISSN and title for one OpenAlex does not have, or by title and homepage for one
+ * with neither, with an optional harvest route (ADD_SOURCE in the indexer). A journal that already holds the ISSN, or
+ * the title and homepage host, is named with a link instead.
  */
 function AddJournal({ onQueued }: { onQueued: (search: string) => void }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [by, setBy] = useState<'issn' | 'openalex'>('issn');
+  const [by, setBy] = useState<'issn' | 'openalex' | 'site'>('issn');
   const [issn, setIssn] = useState('');
   const [title, setTitle] = useState('');
   const [openalexId, setOpenalexId] = useState('');
+  const [homepage, setHomepage] = useState('');
+  const [layer, setLayer] = useState('');
+  const [config, setConfig] = useState('{}');
   const [tier, setTier] = useState('CORE');
   const [result, setResult] = useState<ReactNode>(null);
   const add = useMutation({
-    mutationFn: () => addAdminSource(by === 'issn' ? { issn: issn.trim(), title: title.trim(), tier } : { openalexId: openalexId.trim(), tier }),
+    mutationFn: (route: Record<string, unknown> | null) => addAdminSource(by === 'issn'
+      ? { issn: issn.trim(), title: title.trim(), tier }
+      : by === 'site'
+        ? { title: title.trim(), homepage: homepage.trim(), tier, route: layer ? { layer, config: route ?? {} } : null }
+        : { openalexId: openalexId.trim(), tier }),
     onSuccess: () => {
-      const search = by === 'issn' ? issn.trim() : openalexId.trim();
+      const search = by === 'openalex' ? openalexId.trim() : by === 'issn' ? issn.trim() : title.trim();
       setResult(<Alert>Queued. The journal is listed once the indexer has added it; the list now searches for {search}.</Alert>);
-      setIssn(''); setTitle(''); setOpenalexId('');
+      setIssn(''); setTitle(''); setOpenalexId(''); setHomepage(''); setLayer(''); setConfig('{}');
       client.invalidateQueries({ queryKey: ['admin', 'sources'] });
       onQueued(search);
     },
     onError: (e) => {
       const held = e instanceof ApiError && e.status === 409 ? e.body as { sourceId?: number; title?: string } | undefined : undefined;
       setResult(held?.sourceId
-        ? <Alert color="red">This ISSN is already in the registry: <Link to={`/admin/journals/${held.sourceId}`}>{held.title ?? `journal ${held.sourceId}`}</Link>.</Alert>
+        ? <Alert color="red">{by === 'site' ? 'A journal with this title and website is' : 'This ISSN is'} already in the registry: <Link to={`/admin/journals/${held.sourceId}`}>{held.title ?? `journal ${held.sourceId}`}</Link>.</Alert>
         : <Alert color="red">{errMessage(e)}</Alert>);
     },
   });
   if (!open) return <Button variant="outline" onClick={() => setOpen(true)}>Add a journal</Button>;
-  const ready = by === 'issn' ? issn.trim() !== '' && title.trim() !== '' : openalexId.trim() !== '';
+  const ready = by === 'issn' ? issn.trim() !== '' && title.trim() !== ''
+    : by === 'site' ? homepage.trim() !== '' && title.trim() !== '' : openalexId.trim() !== '';
+  const submit = () => {
+    setResult(null);
+    if (by !== 'site' || !layer) { add.mutate(null); return; }
+    let parsed: unknown;
+    try { parsed = JSON.parse(config); } catch { setResult(<Alert color="red">The route config is not valid JSON.</Alert>); return; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setResult(<Alert color="red">The route config must be a JSON object.</Alert>); return; }
+    add.mutate(parsed as Record<string, unknown>);
+  };
   return (
     <section className={classes.section} aria-label="Add a journal">
       <h2>Add a journal</h2>
-      <SegmentedControl value={by} onChange={(v) => { setBy(v as 'issn' | 'openalex'); setResult(null); }}
-        data={[{ value: 'issn', label: 'ISSN and title' }, { value: 'openalex', label: 'OpenAlex id' }]} />
+      <SegmentedControl value={by} onChange={(v) => { setBy(v as 'issn' | 'openalex' | 'site'); setResult(null); }}
+        data={[{ value: 'issn', label: 'ISSN and title' }, { value: 'openalex', label: 'OpenAlex id' }, { value: 'site', label: 'No ISSN' }]} />
       <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
         {by === 'issn' ? (
           <>
             <TextInput label="ISSN" placeholder="0253-116X" value={issn} onChange={(e) => setIssn(e.target.value)} w={130} />
             <TextInput label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} w={360} />
           </>
+        ) : by === 'site' ? (
+          <>
+            <TextInput label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} w={300} />
+            <TextInput label="Homepage" placeholder="https://…" value={homepage} onChange={(e) => setHomepage(e.target.value)} maxLength={2000} w={300} />
+          </>
         ) : (
           <TextInput label="OpenAlex id" placeholder="S4393913985" value={openalexId} onChange={(e) => setOpenalexId(e.target.value)} w={260} />
         )}
         <NativeSelect label="Tier" value={tier} onChange={(e) => setTier(e.target.value)} data={['CORE', 'BROAD', 'CANDIDATE']} />
-        <Button loading={add.isPending} disabled={!ready} onClick={() => { setResult(null); add.mutate(); }}>Add</Button>
+        <Button loading={add.isPending} disabled={!ready} onClick={submit}>Add</Button>
         <Button variant="subtle" onClick={() => { setOpen(false); setResult(null); }}>Close</Button>
       </div>
+      {by === 'site' && (
+        <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+          <NativeSelect label="Route layer" value={layer} onChange={(e) => setLayer(e.target.value)} data={[{ value: '', label: 'No route' }, ...ROUTE_LAYERS]} />
+          {layer && (
+            <Textarea label="Route config (JSON)" value={config} onChange={(e) => setConfig(e.target.value)} autosize minRows={1} w={360}
+              description={`e.g. ${CONFIG_EXAMPLE[layer]}`} />
+          )}
+        </div>
+      )}
       <p className={classes.muted}>
         {by === 'issn'
           ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a CORE or BROAD journal without a route is onboarded through Crossref.'
-          : 'The journal is read from OpenAlex, with its ISSNs and title.'}
+          : by === 'site'
+            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional (add one on the journal\'s page later); it is verified once the journal is CORE or BROAD, and its onboarding pass onboards the journal.'
+            : 'The journal is read from OpenAlex, with its ISSNs and title.'}
       </p>
       {result}
     </section>

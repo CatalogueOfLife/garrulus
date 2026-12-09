@@ -31,6 +31,19 @@ class RouteConfigCheckTest {
   }
 
   @Test
+  void routeProblemChecksLayerConfigAndUrl() {
+    RouteConfigCheck c = new RouteConfigCheck(FAKE);
+    assertThat(c.routeProblem("OAI", JSON.readTree("{\"base\":\"https://www.mapress.com/oai\"}"))).isNull();
+    assertThat(c.routeProblem("EUROPEPMC", JSON.readTree("{\"issns\":[\"0253-116X\"]}"))).isNull();
+    assertThat(c.routeProblem("NOPE", JSON.readTree("{}"))).startsWith("layer must be one of");
+    assertThat(c.routeProblem(null, JSON.readTree("{}"))).startsWith("layer must be one of");
+    assertThat(c.routeProblem("OAI", null)).isEqualTo("config must be a JSON object");
+    assertThat(c.routeProblem("OAI", JSON.readTree("[]"))).isEqualTo("config must be a JSON object");
+    assertThat(c.routeProblem("OAI", JSON.readTree("{}"))).isEqualTo("config needs base");
+    assertThat(c.routeProblem("OAI", JSON.readTree("{\"base\":\"http://intranet.example.org/\"}"))).startsWith("base ");
+  }
+
+  @Test
   void urlProblemChecksAHomepage() {
     RouteConfigCheck c = new RouteConfigCheck(FAKE);
     assertThat(c.urlProblem(" https://www.mapress.com/zt/ ")).isNull();

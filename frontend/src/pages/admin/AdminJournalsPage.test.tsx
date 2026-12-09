@@ -115,4 +115,72 @@ describe('AdminJournalsPage', () => {
     await user.click(form.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(body).toEqual({ openalexId: 'S4393913985', tier: 'BROAD' }));
   });
+  it('addsJournalWithoutIssn', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    let body: unknown;
+    server.use(http.post('/api/admin/sources', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 13 }, { status: 202 }); }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('No ISSN'));
+    expect(form.queryByLabelText('ISSN')).not.toBeInTheDocument();
+    const add = form.getByRole('button', { name: 'Add' });
+    expect(add).toBeDisabled();
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoo Taxa');
+    expect(add).toBeDisabled();
+    await user.type(form.getByLabelText('Homepage'), 'https://www.mapress.com/zt/');
+    expect(add).toBeEnabled();
+    // without a route layer the route is left out
+    await user.click(add);
+    await waitFor(() => expect(body).toEqual({ title: 'Zoo Taxa', homepage: 'https://www.mapress.com/zt/', tier: 'CORE', route: null }));
+    expect(await screen.findByText(/Queued\. The journal is listed once the indexer has added it/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Search')).toHaveValue('Zoo Taxa');
+
+    // with a route
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoores');
+    await user.type(form.getByLabelText('Homepage'), 'https://www.zoores.ac.cn/');
+    await user.selectOptions(form.getByLabelText('Route layer'), 'OAI');
+    const cfg = form.getByLabelText('Route config (JSON)');
+    await user.clear(cfg);
+    await user.click(cfg);
+    await user.paste('{"base":"https://www.zoores.ac.cn/oai"}');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(body).toEqual({
+      title: 'Zoores', homepage: 'https://www.zoores.ac.cn/', tier: 'CORE',
+      route: { layer: 'OAI', config: { base: 'https://www.zoores.ac.cn/oai' } },
+    }));
+  });
+  it('addingJournalWithoutIssnChecksTheConfigJson', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    let posts = 0;
+    server.use(http.post('/api/admin/sources', () => { posts++; return HttpResponse.json({ id: 1 }, { status: 202 }); }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('No ISSN'));
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoo Taxa');
+    await user.type(form.getByLabelText('Homepage'), 'https://www.mapress.com/zt/');
+    await user.selectOptions(form.getByLabelText('Route layer'), 'OAI');
+    await user.click(form.getByLabelText('Route config (JSON)'));
+    await user.paste('not json');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('The route config is not valid JSON.')).toBeInTheDocument();
+    expect(posts).toBe(0);
+  });
+  it('addingJournalWithoutIssnTwiceLinksTheJournal', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    server.use(http.post('/api/admin/sources', () => HttpResponse.json({ sourceId: 7, title: 'Zoo Taxa' }, { status: 409 })));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('No ISSN'));
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoo Taxa');
+    await user.type(form.getByLabelText('Homepage'), 'https://www.mapress.com/zt/');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByRole('link', { name: 'Zoo Taxa' })).toHaveAttribute('href', '/admin/journals/7');
+    expect(screen.getByText(/already in the registry/)).toBeInTheDocument();
+  });
 });

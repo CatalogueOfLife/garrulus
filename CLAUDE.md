@@ -622,7 +622,13 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   queued. The indexer offers it to the `CandidateRegistry` (origin and signal `MANUAL`, key `admin`; a new journal gets
   `IDENTIFY_SOURCE`), in the same transaction writes the admin's tier and, for a journal it created or one whose title
   is still an ISSN, the admin's title; CORE/BROAD then onboard as a promotion does (a route, else the Crossref pass).
-  The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
+  A journal with neither ISSN nor OpenAlex id (M6d): `{"title","homepage","tier","route":{"layer","config"}|null}` (title and a public
+  http(s) homepage required; the route is checked as `POST /api/admin/sources/{id}/routes` does, `RouteConfigCheck.routeProblem`); a
+  journal with the same `JournalTitleKey` and homepage host (lower case, `www.` ignored) is a 409 `{"sourceId","title"}`, else key
+  `add-source:site:<host>:<12 hex of sha1(title key)>`. The handler inserts it directly (`SourceMapper.insertManual`: origin MANUAL,
+  title, homepage and tier set by ADMIN, a MANUAL signal `admin`; the registry needs a key, so it is bypassed; a duplicate found
+  again in the transaction is only logged), stores the route PENDING (origin ADMIN) and, for CORE/BROAD, verifies it; no
+  `IDENTIFY_SOURCE`, no Crossref pass: the route's onboarding pass onboards the journal. The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
 - Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
   `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
   `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site` is an http(s) URL of a

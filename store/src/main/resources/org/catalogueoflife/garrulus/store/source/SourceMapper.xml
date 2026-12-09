@@ -135,6 +135,19 @@
     RETURNING id
   </select>
 
+  <select id="insertManual" resultType="long" flushCache="true">
+    INSERT INTO source (title, title_set_by, homepage, homepage_set_by, origin, tier, tier_set_by, active)
+    VALUES (#{o.title}, 'ADMIN', #{o.homepage}, 'ADMIN', 'MANUAL', #{o.tier}, 'ADMIN', true)
+    RETURNING id
+  </select>
+
+  <select id="listByHomepageHost" resultMap="result">
+    SELECT * FROM source
+    WHERE homepage IS NOT NULL
+      AND lower(regexp_replace(lower(homepage), '^\s*[a-zA-Z][a-zA-Z0-9+.-]*://(www\.)?([^/?#:]+).*$', '\2')) = #{host}
+    ORDER BY id
+  </select>
+
   <!-- The ISSN set after any write that is not an admin's: (base + admin-added) - admin-removed, sorted, without NULLs -->
   <sql id="issnSet">
     ARRAY(SELECT DISTINCT i FROM unnest(${base} || ${added}) i WHERE i IS NOT NULL AND i &lt;&gt; ALL (${removed}) ORDER BY i)

@@ -27,3 +27,11 @@ export function SafeUrl({ value }: { value: unknown }) {
   try { const u = new URL(s); ok = u.protocol === 'http:' || u.protocol === 'https:'; } catch { /* not a URL */ }
   return ok ? <><span>{s}</span> (<a href={s} rel="noopener noreferrer nofollow" target="_blank">open</a>)</> : <span>{s}</span>;
 }
+
+/** The layers an admin may add a route of, and what a route's config holds per layer (the example the config field shows). */
+export const ROUTE_LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC'];
+export const CONFIG_EXAMPLE: Record<string, string> = {
+  OAI: '{"base":"https://…/oai","set":"…","prefix":"oai_dc"}',
+  MAGTECH: '{"site":"https://…","issn":"…"}',
+  EUROPEPMC: '{"issns":["…"]}',
+};

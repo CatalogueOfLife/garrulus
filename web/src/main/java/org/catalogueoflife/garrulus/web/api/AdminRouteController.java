@@ -43,7 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 @Conditional(AdminAccessConfigured.class)
 public class AdminRouteController {
 
-  private static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC");
+  private static final Set<String> LAYERS = RouteConfigCheck.LAYERS;
   private static final Set<String> SETTABLE = Set.of("PAUSED", "ACTIVE");
   private static final Set<String> STATUSES = Set.of("PENDING", "VERIFIED", "ACTIVE", "PAUSED", "BROKEN");
   static final int MAX_LIMIT = 500;
@@ -129,13 +129,7 @@ public class AdminRouteController {
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given, @PathVariable long id,
       @RequestBody AddRequest req) {
     access.check(given);
-    if (req.layer() == null || !LAYERS.contains(req.layer())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "layer must be one of " + LAYERS);
-    }
-    if (req.config() == null || !req.config().isObject()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "config must be a JSON object");
-    }
-    String problem = configCheck.problem(req.layer(), req.config());
+    String problem = configCheck.routeProblem(req.layer(), req.config());
     if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
     requireSource(id);
     Long routeId = routes.insertIfAbsent(new SourceRoute(0, id, req.layer(), req.config().toString(), "PENDING",

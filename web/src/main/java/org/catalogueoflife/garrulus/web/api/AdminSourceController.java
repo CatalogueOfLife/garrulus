@@ -13,6 +13,8 @@ import org.catalogueoflife.garrulus.store.registry.IssnLinkMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceQuery;
+import org.catalogueoflife.garrulus.store.source.HomepageHost;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -77,9 +79,15 @@ public class AdminSourceController {
   /** The listing: the total of the filter and one page. */
   public record SourcePage(long total, List<SourceView> items) {}
 
-  /** A journal OpenAlex knows ({@code openalexId}), or one it does not: {@code issn} and {@code title}. */
+  /**
+   * A journal OpenAlex knows ({@code openalexId}), or one it does not: {@code issn} and {@code title}; or one with
+   * neither: {@code title}, {@code homepage} and optionally a {@code route} ({@code layer}, {@code config}).
+   */
   public record AddRequest(@Nullable String openalexId, @Nullable String tier, @Nullable String issn,
-      @Nullable String title) {}
+      @Nullable String title, @Nullable String homepage, @Nullable AddRoute route) {}
+
+  /** The route a journal without ISSN is added with, as {@code POST /api/admin/sources/{id}/routes} takes it. */
+  public record AddRoute(@Nullable String layer, @Nullable JsonNode config) {}
 
   private final SourceMapper sources;
   private final SourceRouteMapper routes;
@@ -319,8 +327,15 @@ public class AdminSourceController {
     }
     boolean byIssn = req.issn() != null && !req.issn().isBlank();
     boolean byOpenalex = req.openalexId() != null && !req.openalexId().isBlank();
-    if (byIssn == byOpenalex) {
+    if (byIssn && byOpenalex) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "give either openalexId or issn and title");
+    }
+    if (!byIssn && !byOpenalex) {
+      if (req.title() == null && req.homepage() == null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "give openalexId, or issn and title, or title and homepage");
+      }
+      return addWithoutIssn(req);
     }
     if (byIssn) return addByIssn(req);
     String openalexId = req.openalexId().strip();
@@ -349,6 +364,50 @@ public class AdminSourceController {
     ObjectNode payload = JSON.createObjectNode().put("issn", issn).put("title", title).put("tier", req.tier());
     return ResponseEntity.accepted().body(Map.of("id",
         queue.enqueue("ADD_SOURCE", payload.toString(), TaskPriority.LIVE, "add-source:issn:" + issn)));
+  }
+
+  /**
+   * A journal with neither ISSN nor OpenAlex id: {@code title}, {@code homepage} (a public http(s) URL) and optionally a
+   * route, checked as {@code POST /api/admin/sources/{id}/routes} does. One that has the same title key and homepage host
+   * is a 409 with its {@code sourceId} and {@code title}. The ADD_SOURCE key names the host and the title key.
+   */
+  private ResponseEntity<Map<String, Object>> addWithoutIssn(AddRequest req) {
+    if (req.title() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title is required");
+    if (req.homepage() == null || req.homepage().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "homepage is required without issn and openalexId");
+    }
+    String title = title(req.title());
+    String titleKey = JournalTitleKey.of(title);
+    if (titleKey == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title must contain a letter");
+    }
+    String homepage = homepage(JSON.valueToTree(req.homepage()));
+    String host = HomepageHost.of(homepage);
+    if (host == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "homepage has no host");
+    ObjectNode payload = JSON.createObjectNode().put("title", title).put("homepage", homepage).put("tier", req.tier());
+    if (req.route() == null) {
+      payload.putNull("route");
+    } else {
+      String problem = urlCheck.routeProblem(req.route().layer(), req.route().config());
+      if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
+      payload.putObject("route").put("layer", req.route().layer()).set("config", req.route().config());
+    }
+    Source held = sources.findByTitleKeyAndHost(titleKey, host);
+    if (held != null) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("sourceId", held.id(), "title", held.title()));
+    }
+    String key = "add-source:site:" + host + ":" + sha1Hex(titleKey).substring(0, 12);
+    return ResponseEntity.accepted().body(Map.of("id",
+        queue.enqueue("ADD_SOURCE", payload.toString(), TaskPriority.LIVE, key)));
+  }
+
+  private static String sha1Hex(String s) {
+    try {
+      return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1")
+          .digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   /** The title stripped and whitespace collapsed; 400 when blank or longer than {@link #MAX_TITLE} code points. */
