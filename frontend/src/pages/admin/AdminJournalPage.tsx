@@ -60,8 +60,12 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setProblem('The config must be a JSON object.'); return; }
     add.mutate(parsed);
   };
+  const s = d.source;
+  const usable = d.routes.some((r) => ['PENDING', 'VERIFIED', 'ACTIVE'].includes(r.status));
+  const nothingToHarvest = (s.tier === 'CORE' || s.tier === 'BROAD') && !s.openalexId && !s.issnL && s.issns.length === 0 && !usable;
   return (
     <Section title="Routes">
+      {nothingToHarvest && <Alert color="orange">Nothing will be harvested: this journal has no ISSN, no OpenAlex id and no route. Add a route or an ISSN.</Alert>}
       {d.routes.length === 0 ? <p className={classes.muted}>No routes.</p> : (
         <div className={classes.tableWrap}><table className={classes.table}>
           <thead><tr><th>Layer</th><th>Status</th><th>Origin</th><th>Config</th><th>Last ok</th><th>Last error</th><th /></tr></thead>

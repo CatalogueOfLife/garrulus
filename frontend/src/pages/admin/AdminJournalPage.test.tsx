@@ -191,4 +191,27 @@ describe('AdminJournalPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add ISSN' }));
     expect(await screen.findByRole('link', { name: 'Linzer biologische Beiträge' })).toHaveAttribute('href', '/admin/journals/42');
   });
+  it('warnsWhenAFollowedJournalHasNothingToHarvestFrom', async () => {
+    const bare = (tier: string, routes: unknown[] = [], over = {}) => detail({
+      source: { ...detail().source, tier, issns: [], issnL: null, openalexId: null, ...over }, routes });
+    const route = (status: string) => ({ id: 1, layer: 'OAI', config: { base: 'https://j.example.org/oai' }, status, origin: 'ADMIN', created: '2026-01-01T00:00:00Z' });
+    const alert = /Nothing will be harvested: this journal has no ISSN, no OpenAlex id and no route/;
+    useDetail(bare('CORE'));
+    const first = page();
+    expect(await screen.findByText(alert)).toBeInTheDocument();
+    first.unmount();
+    // a usable route, an ISSN, an OpenAlex id or a candidate tier: no warning
+    for (const d of [bare('BROAD', [route('PENDING')]), bare('CORE', [route('ACTIVE')]), bare('CORE', [], { issns: ['1234-5678'] }),
+      bare('CORE', [], { openalexId: 'S1' }), bare('CANDIDATE')]) {
+      useDetail(d);
+      const r = page();
+      await screen.findByRole('heading', { name: 'Routes' });
+      expect(screen.queryByText(alert)).not.toBeInTheDocument();
+      r.unmount();
+    }
+    // a BROKEN route does not count
+    useDetail(bare('CORE', [route('BROKEN')]));
+    page();
+    expect(await screen.findByText(alert)).toBeInTheDocument();
+  });
 });

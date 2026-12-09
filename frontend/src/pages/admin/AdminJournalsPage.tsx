@@ -140,7 +140,7 @@ function AddJournal({ onQueued }: { onQueued: (search: string) => void }) {
         {by === 'issn'
           ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a CORE or BROAD journal without a route is onboarded through Crossref.'
           : by === 'site'
-            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional (add one on the journal\'s page later); it is verified once the journal is CORE or BROAD, and its onboarding pass onboards the journal.'
+            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is CORE or BROAD, and its onboarding pass onboards the journal.'
             : 'The journal is read from OpenAlex, with its ISSNs and title.'}
       </p>
       {result}
