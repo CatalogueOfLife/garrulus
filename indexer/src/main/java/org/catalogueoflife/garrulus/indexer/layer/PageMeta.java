@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param doi normalised DOI ({@code citation_doi}, else a DOI in {@code dc.identifier} / {@code prism.doi})
  * @param date publication date; a month alone is day 1, a year alone is too vague (null)
- * @param language {@code citation_language}, else {@code dc.language}: what the page says, no evidence by itself
+ * @param language {@code citation_language} only: what the page says, no evidence by itself
  * @param titleLanguage {@code xml:lang} of a {@code citation_title} that is not English: the language the article is
  *     written in
  * @param originalTitle that tag's title text

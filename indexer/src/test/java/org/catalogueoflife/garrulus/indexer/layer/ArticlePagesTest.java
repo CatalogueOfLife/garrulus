@@ -16,12 +16,22 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHost;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 @WireMockTest
@@ -76,6 +86,7 @@ class ArticlePagesTest {
     String html = """
         <html><head>
         <meta name="DC.identifier" content="https://doi.org/10.1234/ABC.5">
+        <meta name="DC.Language" content="de">
         <meta name="dc.Date" content="2021-07">
         <meta name="DC.creator" content="Doe, Jane">
         <meta name="DC.creator" content="Roe, Rick">
@@ -92,6 +103,7 @@ class ArticlePagesTest {
     assertThat(meta.issns()).containsExactly("2049-3630");
     assertThat(meta.abstractHtml()).isEqualTo("Description"); // dc.description before dcterms.abstract
     assertThat(meta.journalTitle()).isEqualTo("A Site");
+    assertThat(meta.language()).isNull(); // dc.language is a site default on some platforms: not read
   }
 
   @Test
@@ -116,18 +128,64 @@ class ArticlePagesTest {
   @Test
   void onlyTheFirst512KbAreRead(WireMockRuntimeInfo w) {
     String pad = "<!-- " + "x".repeat(600 * 1024) + " -->";
-    String html = "<html><head>" + pad + "<meta name=\"citation_doi\" content=\"10.1/late\"></head></html>";
-    assertThat(ArticlePages.read(http(), serve(w, "/big", "text/html", html.getBytes(StandardCharsets.UTF_8))).doi()).isNull();
+    String html = "<html><head><meta name=\"citation_journal_title\" content=\"Early Journal\">" + pad
+        + "<meta name=\"citation_doi\" content=\"10.1234/late\"></head></html>";
+    PageMeta meta = ArticlePages.read(http(), serve(w, "/big", "text/html", html.getBytes(StandardCharsets.UTF_8)));
+    assertThat(meta.journalTitle()).isEqualTo("Early Journal"); // before the cut: read
+    assertThat(meta.doi()).isNull(); // after the cut: not read
   }
 
   @Test
   void aNonHtmlAnswerIsAnEmptyPageAndAnErrorStatusAProblem(WireMockRuntimeInfo w) {
-    URI pdf = serve(w, "/p.pdf", "application/pdf", "<meta name=\"citation_doi\" content=\"10.1/x\">".getBytes(StandardCharsets.UTF_8));
+    URI pdf = serve(w, "/p.pdf", "application/pdf", "<meta name=\"citation_doi\" content=\"10.1234/x\">".getBytes(StandardCharsets.UTF_8));
     PageMeta empty = ArticlePages.read(http(), pdf);
     assertThat(empty).isEqualTo(new PageMeta(null, null, null, null, null, null, null, List.of(), List.of(), null, false));
     stubFor(get(urlPathEqualTo("/gone")).willReturn(aResponse().withStatus(404)));
     URI gone = URI.create(w.getHttpBaseUrl() + "/gone");
     assertThatThrownBy(() -> ArticlePages.read(http(), gone)).isInstanceOf(HttpProblem.class);
+  }
+
+  @Test
+  void aCrawlRefusalPropagates(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /closed\n").withHeader("Content-Type", "text/plain")));
+    stubFor(get(urlPathMatching("/closed.*")).willReturn(ok("<html><head></head></html>")));
+    PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), Clock.systemUTC(),
+        d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,
+        new PublicHost(PublicHost.DNS, Set.of("127.0.0.1", "localhost")), TrustedAuthorities.NONE,
+        new CrawlPolicy(new MemoryHosts(), Clock.systemUTC(), Duration.ZERO, Map.of()));
+    URI page = URI.create("http://127.0.0.1:" + w.getHttpPort() + "/closed/article/1");
+    assertThatThrownBy(() -> ArticlePages.read(http, page)).isInstanceOf(CrawlRefused.class)
+        .extracting(e -> ((CrawlRefused) e).reason()).isEqualTo(CrawlRefused.Reason.ROBOTS);
+    com.github.tomakehurst.wiremock.client.WireMock.verify(0, getRequestedFor(urlPathMatching("/closed.*")));
+  }
+
+  /** crawl_host in memory. */
+  static class MemoryHosts implements CrawlHostMapper {
+    final Map<String, CrawlHost> rows = new ConcurrentHashMap<>();
+
+    @Override
+    public @Nullable CrawlHost get(String hostKey) {
+      return rows.get(hostKey);
+    }
+
+    @Override
+    public int upsertRobots(String hostKey, int status, @Nullable String body, Instant fetched,
+        @Nullable String contentSignal, boolean searchRefused) {
+      CrawlHost old = rows.get(hostKey);
+      rows.put(hostKey, new CrawlHost(hostKey, status, body, fetched, contentSignal,
+          old == null ? null : old.tdmReservedAt(), searchRefused, fetched));
+      return 1;
+    }
+
+    @Override
+    public int markTdmReserved(String hostKey, Instant at) {
+      CrawlHost old = rows.get(hostKey);
+      rows.put(hostKey, old == null
+          ? new CrawlHost(hostKey, null, null, null, null, at, false, at)
+          : new CrawlHost(hostKey, old.robotsStatus(), old.robotsBody(), old.robotsFetchedAt(), old.contentSignal(), at,
+              old.searchRefused(), at));
+      return 1;
+    }
   }
 
   @Test

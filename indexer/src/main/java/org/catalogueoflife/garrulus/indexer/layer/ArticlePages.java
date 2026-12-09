@@ -96,8 +96,7 @@ public final class ArticlePages {
         }
       }
     }
-    String language = first(byKey, "citation_language");
-    if (language == null) language = first(byKey, "dc.language");
+    String language = first(byKey, "citation_language"); // dc.language is a site default on some platforms: not read
     List<String> authors = all(byKey, "citation_author");
     if (authors.isEmpty()) authors = all(byKey, "dc.creator");
     String journal = first(byKey, "citation_journal_title");
