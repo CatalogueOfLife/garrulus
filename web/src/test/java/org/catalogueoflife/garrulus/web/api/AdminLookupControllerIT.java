@@ -81,7 +81,10 @@ class AdminLookupControllerIT extends AbstractPostgresIT {
         "file:///etc/passwd", "ftp://www.mapress.com/", "not a url", "", "http://unknown.example.org/"}) {
       HttpResponse<String> r = call("POST", "/api/admin/lookups", "{\"url\":\"" + url + "\"}");
       assertThat(r.statusCode()).as(url).isEqualTo(400);
+      assertThat(JSON.readTree(r.body()).path("error").asString()).as(url).startsWith("url ");
     }
+    HttpResponse<String> priv = call("POST", "/api/admin/lookups", "{\"url\":\"http://10.1.2.3/x\"}");
+    assertThat(JSON.readTree(priv.body()).path("error").asString()).isNotEqualTo("url ").hasSizeGreaterThan(8);
     assertThat(call("POST", "/api/admin/lookups", "{}").statusCode()).isEqualTo(400);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM site_lookup", Long.class)).isZero();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();

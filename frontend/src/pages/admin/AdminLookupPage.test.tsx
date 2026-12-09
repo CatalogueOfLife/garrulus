@@ -1,10 +1,10 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
 import type { LookupResult } from '../../api';
 import { AdminJournalsPage } from './AdminJournalsPage';
-import { AdminLookupPage } from './AdminLookupPage';
+import { AdminLookupPage, GIVE_UP_MS } from './AdminLookupPage';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -136,6 +136,37 @@ describe('AdminLookupPage', () => {
   });
 });
 
+describe('AdminLookupPage polling', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('givesUpAfterThreeMinutesAndAnotherLookupPollsAgain', async () => {
+    const calls: Record<string, number> = { '3': 0, '4': 0 };
+    server.use(http.get('/api/admin/lookups/:id', ({ params }) => {
+      calls[String(params.id)]++;
+      return HttpResponse.json(lookup('RUNNING', { id: Number(params.id) }));
+    }));
+    renderApp(<>
+      <Link to="/admin/lookups/4">next</Link>
+      <Routes><Route path="/admin/lookups/:id" element={<AdminLookupPage />} /></Routes>
+    </>, '/admin/lookups/3');
+    expect(await screen.findByText(/looking up/i)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(GIVE_UP_MS + 2000); });
+    expect(await screen.findByText(/still running, reload later/i)).toBeInTheDocument();
+    const after = calls['3'];
+    expect(after).toBeGreaterThan(10);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(calls['3']).toBe(after); // no more polling
+
+    // a new lookup (also "Look up again") has its own clock and polls again
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('link', { name: 'next' }));
+    expect(await screen.findByText(/looking up/i)).toBeInTheDocument();
+    expect(screen.queryByText(/still running/i)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+    expect(calls['4']).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('LookupBox', () => {
   it('startsALookupAndListsRecentOnes', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
@@ -156,5 +187,15 @@ describe('LookupBox', () => {
     await user.click(screen.getByRole('button', { name: 'Look up' }));
     await waitFor(() => expect(body).toEqual({ url: 'https://www.example-journal.org/', force: false }));
     expect(await screen.findByText(/looking up/i)).toBeInTheDocument();
+  });
+  it('showsWhyTheAddressIsRefused', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    server.use(http.get('/api/admin/lookups', () => HttpResponse.json([])));
+    server.use(http.post('/api/admin/lookups', () => HttpResponse.json({ error: 'url does not resolve (nope.example.org)' }, { status: 400 })));
+    renderApp(<Routes><Route path="/admin/journals" element={<AdminJournalsPage />} /></Routes>, '/admin/journals');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Website address'), 'https://nope.example.org/');
+    await user.click(screen.getByRole('button', { name: 'Look up' }));
+    expect(await screen.findByText('url does not resolve (nope.example.org)')).toBeInTheDocument();
   });
 });

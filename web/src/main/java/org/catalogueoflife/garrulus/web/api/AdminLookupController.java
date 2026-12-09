@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -80,25 +80,29 @@ public class AdminLookupController {
   }
 
   @PostMapping("/api/admin/lookups")
-  @ResponseStatus(HttpStatus.ACCEPTED)
   @Transactional
-  public Map<String, Long> create(
+  public ResponseEntity<Map<String, Object>> create(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
       @RequestBody CreateRequest req) {
     access.check(given);
     String url = req.url() == null ? "" : req.url().strip();
     String norm = WebUrls.normalise(url);
-    if (norm == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "url is not a web address (http or https)");
+    // the reason goes in the body ({"error"}), as the 409s of the other admin endpoints send theirs: the form shows it
+    if (norm == null) return refused("url is not a web address (http or https)");
     String problem = urlCheck.urlProblem(url);
-    if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "url " + problem);
+    if (problem != null) return refused("url " + problem);
     if (!Boolean.TRUE.equals(req.force())) {
       Long earlier = lookups.recent(norm, Instant.now().minus(REUSE));
-      if (earlier != null) return Map.of("id", earlier);
+      if (earlier != null) return ResponseEntity.accepted().body(Map.of("id", earlier));
     }
     long id = lookups.create(url, norm, access.requester(given));
     // the indexer's LookupSiteHandler: same type, payload and dedup key
     queue.enqueue("LOOKUP_SITE", "{\"lookupId\":" + id + "}", TaskPriority.LIVE, "lookup-site:" + id);
-    return Map.of("id", id);
+    return ResponseEntity.accepted().body(Map.of("id", id));
+  }
+
+  private static ResponseEntity<Map<String, Object>> refused(String reason) {
+    return ResponseEntity.badRequest().body(Map.of("error", reason));
   }
 
   @GetMapping("/api/admin/lookups/{id}")

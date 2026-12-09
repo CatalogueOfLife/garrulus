@@ -20,6 +20,7 @@ const REASONS: Record<string, string> = {
   'route-url': 'route URL', title: 'title',
 };
 const reasonText = (m: LookupMatch) => m.reasons.map((r) => (r === 'feed-dois' ? `${m.doiHits} feed DOIs` : REASONS[r] ?? r)).join(' · ');
+const tierText = (m: LookupMatch) => [m.tier, m.publicationStatus === 'CEASED' ? 'ceased' : null].filter(Boolean).join(', ');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 const belongsText = (b: FeedBelongs | undefined) => (b === 'YES' ? 'belongs ✓' : b === 'NO' ? 'belongs ✗' : 'no evidence');
@@ -66,7 +67,7 @@ function MatchSection({ m, r, onNote, onError }: {
   return (
     <li>
       <Link to={`/admin/journals/${m.sourceId}`}>{m.title}</Link>{' '}
-      ({[m.tier, m.publicationStatus === 'CEASED' ? 'ceased' : null].filter(Boolean).join(', ')})
+      {tierText(m) && `(${tierText(m)})`}
       <div className={classes.muted}>{reasonText(m)}</div>
       <div className={classes.muted}>{m.hasFeedRoute ? 'has a feed route' : 'no feed route yet'}</div>
       <div className={classes.actions}>
@@ -153,6 +154,11 @@ function Result({ l }: { l: Lookup }) {
 export function AdminLookupPage() {
   const { id = '' } = useParams();
   usePageTitle('Admin: site lookup');
+  // keyed by the id: a new lookup (also "Look up again") starts its own clock and polls again
+  return <LookupView key={id} id={id} />;
+}
+
+function LookupView({ id }: { id: string }) {
   const [since] = useState(() => Date.now());
   const [gaveUp, setGaveUp] = useState(false);
   const q = useQuery({
@@ -182,7 +188,7 @@ export function AdminLookupPage() {
             <>
               <p><SafeUrl value={l.url} /></p>
               {waiting && (gaveUp
-                ? <Alert color="orange">Still running, reload later. A lookup takes up to 90 seconds.</Alert>
+                ? <Alert>Still running, reload later. A lookup takes up to 90 seconds.</Alert>
                 : <p className={classes.muted}><Loader size="xs" /> Looking up the site… the site's crawl delays apply, so this takes 30 to 90 seconds.</p>)}
               {l.state === 'FAILED' && <Alert color="red">{l.reason ?? 'The lookup failed.'}</Alert>}
               {l.state === 'DONE' && <Result l={l} />}

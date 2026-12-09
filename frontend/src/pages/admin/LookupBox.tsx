@@ -2,9 +2,15 @@ import { useState } from 'react';
 import { Alert, Button, TextInput } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { createLookup, listLookups } from '../../api';
+import { ApiError, createLookup, listLookups } from '../../api';
 import classes from './admin.module.css';
 import { errMessage } from './adminUi';
+
+/** The reason the server gave for refusing the address (400 with `{error}`), if any. */
+function refusal(e: unknown): string | undefined {
+  const body = e instanceof ApiError && e.status === 400 ? e.body as { error?: unknown } | undefined : undefined;
+  return typeof body?.error === 'string' ? body.error : undefined;
+}
 
 /**
  * "Look up a website": an address to the indexer's site lookup (journals it belongs to, feeds, routes), then the result
@@ -27,7 +33,7 @@ export function LookupBox() {
         <TextInput label="Website address" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} w={420} maxLength={2000} />
         <Button type="submit" loading={start.isPending} disabled={url.trim() === ''}>Look up</Button>
       </form>
-      {start.isError && <Alert color="red">{errMessage(start.error)}</Alert>}
+      {start.isError && <Alert color="red">{refusal(start.error) ?? errMessage(start.error)}</Alert>}
       {recent.data && recent.data.length > 0 && (
         <ul className={classes.muted}>
           {recent.data.map((l) => (
