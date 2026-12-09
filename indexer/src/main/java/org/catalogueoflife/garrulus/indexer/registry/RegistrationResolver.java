@@ -28,7 +28,8 @@ import tools.jackson.databind.JsonNode;
  *   three in the page's text, else from a Magtech path ({@code /EN/<ISSN>/…}); title from
  *   {@code citation_journal_title} or {@code og:site_name}. A Magtech site ("Powered by Beijing Magtech" or the Magtech
  *   path) gives a MAGTECH route hint, an Open Journal Systems page ({@code <meta name="generator">}) an OAI hint on
- *   the journal's {@code /oai}. No ISSN gives reason {@code NO_ISSN_FOUND}; the page's own reasons pass through.</li>
+ *   the journal's {@code /oai}; the page's feed link adds a FEED hint (OJS gateway RSS, else the first feed; never a
+ *   WordPress {@code /feed/}). Nothing is fetched for the hints. No ISSN gives reason {@code NO_ISSN_FOUND}; the page's own reasons pass through.</li>
  * </ul>
  * Crossref and OpenAlex failures propagate (the caller defers an outage); a spent OpenAlex budget defers too.
  */
@@ -41,9 +42,9 @@ public class RegistrationResolver {
 
   /** What the registration names: the journal's ISSNs and what else was learnt, or the reason it is not known. */
   public record Resolution(List<String> issns, @Nullable String title, @Nullable String publisher,
-      @Nullable String openalexId, @Nullable RouteHint route, @Nullable String reason) {
+      @Nullable String openalexId, List<RouteHint> routes, @Nullable String reason) {
     static Resolution failed(String reason) {
-      return new Resolution(List.of(), null, null, null, null, reason);
+      return new Resolution(List.of(), null, null, null, List.of(), reason);
     }
   }
 
@@ -62,7 +63,7 @@ public class RegistrationResolver {
       case "ISSN" -> {
         String issn = Issn.normalise(input);
         yield issn == null ? Resolution.failed(JournalPage.NO_ISSN_FOUND)
-            : new Resolution(List.of(issn), null, null, null, null, null);
+            : new Resolution(List.of(issn), null, null, null, List.of(), null);
       }
       case "DOI" -> doi(input);
       case "URL" -> url(input);
@@ -78,7 +79,7 @@ public class RegistrationResolver {
       List<String> issns = issns(work.get().path("ISSN"));
       if (!issns.isEmpty()) {
         return new Resolution(issns, first(work.get().path("container-title")), text(work.get().path("publisher")),
-            null, null, null);
+            null, List.of(), null);
       }
     }
     Optional<JsonNode> oa;
@@ -95,7 +96,7 @@ public class RegistrationResolver {
     String id = IdScheme.OPENALEX.normalise(text(src.path("id")));
     if (issns.isEmpty() && id == null) return Resolution.failed(DOI_UNKNOWN);
     return new Resolution(List.copyOf(issns), text(src.path("display_name")),
-        text(src.path("host_organization_name")), id, null, null);
+        text(src.path("host_organization_name")), id, List.of(), null);
   }
 
   private Resolution url(String input) {
@@ -114,7 +115,7 @@ public class RegistrationResolver {
 
   /**
    * The journal a page names, read as {@link PageFacts}: at most {@value PageFacts#MAX_ISSNS} ISSNs, a title of at most
-   * {@value PageFacts#MAX_TITLE} code points, the first route hint. A page that takes longer than
+   * {@value PageFacts#MAX_TITLE} code points, the route hints. A page that takes longer than
    * {@link PageFacts#PARSE_BUDGET} is {@code LOOKUP_FAILED}; one without an ISSN {@code NO_ISSN_FOUND}.
    */
   static Resolution readPage(URI uri, String html) {
@@ -126,8 +127,7 @@ public class RegistrationResolver {
       return Resolution.failed(LOOKUP_FAILED);
     }
     if (facts.issns().isEmpty()) return Resolution.failed(JournalPage.NO_ISSN_FOUND);
-    return new Resolution(facts.issns(), facts.title(), null, null,
-        facts.hints().isEmpty() ? null : facts.hints().getFirst(), null);
+    return new Resolution(facts.issns(), facts.title(), null, null, facts.hints(), null);
   }
 
   private static List<String> issns(JsonNode arr) {

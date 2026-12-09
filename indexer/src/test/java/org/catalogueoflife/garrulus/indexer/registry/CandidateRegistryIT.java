@@ -47,7 +47,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   static Candidate cand(String origin, String key, List<String> issns, String title) {
     return new Candidate(origin, key, issns, title, "Publisher", "NZ", null, "{\"n\":1}",
         List.of(new RawClassification("DOAJ_LCC", "QL", "Zoology", null, 0)),
-        new RouteHint("OAI", "{\"url\":\"https://example.org/oai\"}"), origin.equals("DOAJ"));
+        List.of(new RouteHint("OAI", "{\"url\":\"https://example.org/oai\"}")), origin.equals("DOAJ"));
   }
 
   /** A candidate whose ISSNs are Crossref, OpenAlex or DOAJ evidence (a resolved title, a DOAJ record). */
@@ -158,6 +158,27 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   static Candidate beacon(List<String> issns, String base, String set) {
     return new Candidate("PKP_BEACON", "", issns, "OJS journal", null, null, null, "{}", List.of(),
         new RouteHint("OAI", "{\"base\":\"" + base + "\",\"set\":\"" + set + "\",\"prefix\":\"oai_dc\"}"));
+  }
+
+  @Test
+  void bothHintsStoredPending() {
+    Candidate c = new Candidate("REGISTERED", "11", List.of(PRINT), "Page", null, null, null, "{}", List.of(),
+        List.of(new RouteHint("OAI", "{\"base\":\"https://ojs.example.org/index.php/j/oai\"}"),
+            new RouteHint("FEED", "{\"url\":\"https://ojs.example.org/rss\"}"),
+            new RouteHint("FEED", "{\"url\":\"https://ojs.example.org/rss\"}")), false);
+    CandidateRegistry.Offer o = registry.offer(c, TaskPriority.LIVE);
+    assertThat(routes.forSource(o.sourceId())).extracting(r -> r.layer() + ":" + r.status() + ":" + r.origin())
+        .containsExactlyInAnyOrder("OAI:PENDING:REGISTERED", "FEED:PENDING:REGISTERED");
+    assertThat(tasks("VERIFY_ROUTE")).isZero(); // nothing is fetched before the promotion
+  }
+
+  @Test
+  void singleHintConstructorKeepsWorking() {
+    Candidate one = new Candidate("BLR", "", List.of(PRINT), "J", null, null, null, "{}", List.of(),
+        new RouteHint("OAI", "{}"));
+    assertThat(one.routes()).containsExactly(new RouteHint("OAI", "{}"));
+    assertThat(new Candidate("BLR", "", List.of(PRINT), "J", null, null, null, "{}", List.of(), null).routes())
+        .isEmpty();
   }
 
   @Test

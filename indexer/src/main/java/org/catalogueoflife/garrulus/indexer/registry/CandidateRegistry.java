@@ -121,12 +121,14 @@ public class CandidateRegistry {
    * must not add a route to a harvested journal.
    */
   private void beaconRoute(Candidate c, Source s) {
-    RouteHint hint = c.route();
-    if (hint == null || !c.origin().equals("PKP_BEACON") || !hint.layer().equals("OAI")) return;
-    Long routeId = BeaconRoutes.add(routes, s.id(), hint.configJson());
-    if (routeId == null) return;
-    if (VerifyRouteHandler.followed(s)) VerifyRouteHandler.enqueue(queue, routeId, TaskPriority.BACKFILL);
-    LOG.info("Source {}: OAI route {} from the PKP Beacon", s.id(), routeId);
+    if (!c.origin().equals("PKP_BEACON")) return;
+    for (RouteHint hint : c.routes()) {
+      if (!hint.layer().equals("OAI")) continue;
+      Long routeId = BeaconRoutes.add(routes, s.id(), hint.configJson());
+      if (routeId == null) continue;
+      if (VerifyRouteHandler.followed(s)) VerifyRouteHandler.enqueue(queue, routeId, TaskPriority.BACKFILL);
+      LOG.info("Source {}: OAI route {} from the PKP Beacon", s.id(), routeId);
+    }
   }
 
   private Offer create(Candidate c, List<String> issns, @Nullable String issnL, TaskPriority identifyPriority) {
@@ -136,9 +138,8 @@ public class CandidateRegistry {
     long id = sources.insertCandidate(row);
     signals.upsert(id, c.origin(), c.signalKey(), c.detailJson());
     replaceClassifications(id, c.classifications());
-    RouteHint hint = c.route();
-    if (hint != null) {
-      String routeOrigin = c.origin().equals("REGISTERED") ? "REGISTERED" : "DISCOVERED";
+    String routeOrigin = c.origin().equals("REGISTERED") ? "REGISTERED" : "DISCOVERED";
+    for (RouteHint hint : c.routes()) {
       // PENDING, unverified: a candidate's site is not fetched before an admin promotes it (then VERIFY_ROUTE runs)
       routes.insertIfAbsent(new SourceRoute(0, id, hint.layer(), hint.configJson(), "PENDING", routeOrigin, null, null,
           null, null, null, null));

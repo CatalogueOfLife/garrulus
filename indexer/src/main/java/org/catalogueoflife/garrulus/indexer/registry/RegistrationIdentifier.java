@@ -88,7 +88,7 @@ public class RegistrationIdentifier {
       String detail = "{\"registrationId\":" + id + "}";
       if (r.kind().equals("URL") && signalOnly(id, resolution.issns(), detail)) return;
       Candidate c = new Candidate(ORIGIN, String.valueOf(id), resolution.issns(), resolution.title(),
-          resolution.publisher(), null, resolution.openalexId(), detail, List.of(), resolution.route());
+          resolution.publisher(), null, resolution.openalexId(), detail, List.of(), resolution.routes(), false);
       CandidateRegistry.Offer o = registry.offer(c, TaskPriority.LIVE);
       if (o == null) {
         registrations.notIdentified(id, JournalPage.NO_ISSN_FOUND);

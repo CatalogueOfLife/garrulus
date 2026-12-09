@@ -31,7 +31,9 @@ class PageFactsTest {
     assertThat(f.issns()).containsExactly("1234-5679");
     assertThat(f.ojsBase()).isEqualTo("https://ojs.example.org/index.php/jie");
     assertThat(f.hints()).containsExactly(new RouteHint("OAI",
-        "{\"base\":\"https://ojs.example.org/index.php/jie/oai\",\"prefix\":\"oai_dc\",\"issns\":[\"1234-5679\"]}"));
+        "{\"base\":\"https://ojs.example.org/index.php/jie/oai\",\"prefix\":\"oai_dc\",\"issns\":[\"1234-5679\"]}"),
+        new RouteHint("FEED",
+            "{\"url\":\"https://ojs.example.org/index.php/jie/gateway/plugin/WebFeedGatewayPlugin/rss\"}"));
     // gateway links first (rss before rss2 before atom), then the others in page order; the atom twin is a duplicate
     assertThat(uris(f)).containsExactly(
         "https://ojs.example.org/index.php/jie/gateway/plugin/WebFeedGatewayPlugin/rss",
@@ -121,5 +123,34 @@ class PageFactsTest {
         .isEqualTo("https://o.example.org/index.php/abc");
     assertThat(PageFacts.read(URI.create("https://o.example.org/journal/index"), html).ojsBase())
         .isEqualTo("https://o.example.org/journal");
+  }
+
+  @Test
+  void feedHintIsTheFirstFeedLinkWhenThereIsNoGatewayRss() {
+    String html = "<html><head><meta name=\"citation_issn\" content=\"1175-5326\">"
+        + "<link rel=\"alternate\" type=\"application/atom+xml\" href=\"/news/atom.xml\">"
+        + "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/news/rss.xml\"></head></html>";
+    PageFacts f = PageFacts.read(URI.create("https://journal.example.org/"), html);
+    assertThat(f.hints()).containsExactly(
+        new RouteHint("FEED", "{\"url\":\"https://journal.example.org/news/atom.xml\"}"));
+  }
+
+  @Test
+  void wordpressPageSkipsItsFeedEndpointsButKeepsOtherFeeds() {
+    String html = "<html><head><meta name=\"generator\" content=\"WordPress 6.5\">"
+        + "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed\">"
+        + "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/comments/feed/\">"
+        + "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/issues.xml\"></head></html>";
+    PageFacts f = PageFacts.read(URI.create("https://journal.example.org/"), html);
+    assertThat(f.hints()).containsExactly(
+        new RouteHint("FEED", "{\"url\":\"https://journal.example.org/issues.xml\"}"));
+  }
+
+  @Test
+  void magtechPageGivesMagtechThenFeed() {
+    String html = "<html><body>Powered by Beijing Magtech <link rel=\"alternate\" type=\"application/rss+xml\" "
+        + "href=\"/rss.xml\"></body></html>";
+    PageFacts f = PageFacts.read(URI.create("https://zoo.example.org/EN/1005-0094/home"), html);
+    assertThat(f.hints()).extracting(RouteHint::layer).containsExactly("MAGTECH", "FEED");
   }
 }

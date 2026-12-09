@@ -306,14 +306,16 @@ class RegistrationResolverIT extends AbstractPostgresIT {
     assertThat(r.state()).isEqualTo("IDENTIFIED");
     Source s = sources.get(r.sourceId());
     assertThat(s.issns()).containsExactlyInAnyOrder("1175-5326", "1175-5334");
-    assertThat(routes.forSource(s.id())).singleElement().satisfies(route -> {
-      assertThat(route.layer()).isEqualTo("OAI");
-      JsonNode cfg = FinderJson.mapper().readTree(route.config());
-      assertThat(cfg.get("base").asString()).isEqualTo(journal(w) + "/zt/oai");
-      assertThat(cfg.get("prefix").asString()).isEqualTo("oai_dc");
-      assertThat(cfg.get("issns").toString()).isEqualTo("[\"1175-5326\",\"1175-5334\"]");
-      assertThat(route.status()).isEqualTo("PENDING");
-    });
+    assertThat(routes.forSource(s.id())).extracting(SourceRoute::layer).containsExactlyInAnyOrder("OAI", "FEED");
+    assertThat(routes.forSource(s.id())).allSatisfy(route -> assertThat(route.status()).isEqualTo("PENDING"));
+    SourceRoute oai = routes.forSource(s.id()).stream().filter(x -> x.layer().equals("OAI")).findFirst().orElseThrow();
+    JsonNode cfg = FinderJson.mapper().readTree(oai.config());
+    assertThat(cfg.get("base").asString()).isEqualTo(journal(w) + "/zt/oai");
+    assertThat(cfg.get("prefix").asString()).isEqualTo("oai_dc");
+    assertThat(cfg.get("issns").toString()).isEqualTo("[\"1175-5326\",\"1175-5334\"]");
+    SourceRoute feed = routes.forSource(s.id()).stream().filter(x -> x.layer().equals("FEED")).findFirst().orElseThrow();
+    assertThat(FinderJson.mapper().readTree(feed.config()).get("url").asString())
+        .isEqualTo(journal(w) + "/zt/gateway/plugin/WebFeedGatewayPlugin/rss");
     assertThat(tasks()).noneMatch(t -> "VERIFY_ROUTE".equals(t.get("type")));
 
     // without the feed links: the path up to /index.php/<journal>

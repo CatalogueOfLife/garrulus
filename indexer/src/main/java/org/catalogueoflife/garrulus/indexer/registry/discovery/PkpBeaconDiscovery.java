@@ -136,7 +136,7 @@ public class PkpBeaconDiscovery implements DiscoverySource {
       hint = new RouteHint("OAI", cfg.toString());
     }
     return new Candidate(ORIGIN, "", r.issns(), r.contextName(), null, Countries.code(r.country()), null,
-        detail.toString(), List.of(), hint);
+        detail.toString(), List.of(), hint == null ? List.of() : List.of(hint), false);
   }
 
   /** Replaces the table with the rows that have an ISSN (COPY on the transaction's connection) and collects the chosen. */

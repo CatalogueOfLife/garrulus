@@ -37,7 +37,9 @@ import org.jspecify.annotations.Nullable;
  *     {@code application/rdf+xml} (at most {@value #MAX_FEEDS}), resolved against the page (and its {@code <base>}),
  *     one per {@link WebUrls#normalise normal form} (the first as given); OJS gateway links first, {@code /rss} before
  *     {@code /rss2} before {@code /atom}, then page order
- * @param hints the MAGTECH route (Magtech site with an ISSN) and the OAI route on the journal's {@code /oai} (OJS)
+ * @param hints the MAGTECH route (Magtech site with an ISSN), the OAI route on the journal's {@code /oai} (OJS) and the
+ *     FEED route {@code {"url"}} (the OJS gateway {@code /rss} link, else the first feed link; not a WordPress
+ *     {@code /feed/}), in that order
  */
 public record PageFacts(URI page, @Nullable String title, List<String> issns, SiteKind kind, @Nullable String ojsBase,
     List<URI> feedLinks, List<RouteHint> hints) {
@@ -116,8 +118,28 @@ public record PageFacts(URI page, @Nullable String title, List<String> issns, Si
       cfg.put("issns", issns);
       hints.add(new RouteHint("OAI", FinderJson.mapper().writeValueAsString(cfg)));
     }
+    List<URI> feeds = feedLinks(base, page.links());
+    URI feed = feedHint(feeds, kind);
+    if (feed != null) {
+      hints.add(new RouteHint("FEED", FinderJson.mapper().writeValueAsString(Map.of("url", feed.toString()))));
+    }
     return new PageFacts(uri, cap(firstOf(metas, "citation_journal_title", "og:site_name")), issns, kind, ojsBase,
-        feedLinks(base, page.links()), List.copyOf(hints));
+        feeds, List.copyOf(hints));
+  }
+
+  /**
+   * The feed to suggest as a route: an OJS gateway {@code /rss} link (RSS 1.0), else the first feed link. A WordPress
+   * page's {@code /feed} and {@code /feed/} endpoints (posts, comments) are never suggested.
+   */
+  private static @Nullable URI feedHint(List<URI> feeds, SiteKind kind) {
+    for (URI f : feeds) {
+      if (gatewayRank(f) == 0) return f;
+    }
+    for (URI f : feeds) {
+      if (kind == SiteKind.WORDPRESS && f.getRawPath() != null && f.getRawPath().matches("(?s).*/feed/?")) continue;
+      return f;
+    }
+    return null;
   }
 
   private static List<URI> feedLinks(URI base, List<Map<String, String>> links) {

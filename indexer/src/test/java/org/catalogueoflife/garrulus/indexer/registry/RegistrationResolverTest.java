@@ -2,7 +2,11 @@ package org.catalogueoflife.garrulus.indexer.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -58,5 +62,36 @@ class RegistrationResolverTest {
     String html = "<html><head><script>var x = 'ISSN 1175-5326';</script><style>/* 1175-5334 */</style>"
         + "<!-- ISSN 2118-9773 --></head><body><p>ISSN&nbsp;1313-2989</p><SCRIPT type=x>1005-0094</SCRIPT></body>";
     assertThat(RegistrationResolver.readPage(PAGE, html).issns()).containsExactly("1313-2989");
+  }
+
+  private static String page(String name) throws IOException {
+    return Files.readString(Path.of("src/test/resources/pages", name), StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void ojsRegistrationGivesOaiAndFeedHints() throws IOException {
+    RegistrationResolver.Resolution r = RegistrationResolver.readPage(
+        URI.create("https://ojs.example.org/index.php/jie/issue/current"), page("page-ojs-journal.html"));
+    assertThat(r.routes()).containsExactly(
+        new RouteHint("OAI", "{\"base\":\"https://ojs.example.org/index.php/jie/oai\",\"prefix\":\"oai_dc\","
+            + "\"issns\":[\"1234-5679\"]}"),
+        new RouteHint("FEED",
+            "{\"url\":\"https://ojs.example.org/index.php/jie/gateway/plugin/WebFeedGatewayPlugin/rss\"}"));
+  }
+
+  @Test
+  void wordpressFeedNotHinted() throws IOException {
+    RegistrationResolver.Resolution r = RegistrationResolver.readPage(URI.create("https://botany.example.org/"),
+        page("page-wordpress-site.html"));
+    assertThat(r.issns()).containsExactly("2118-9773");
+    assertThat(r.routes()).isEmpty();
+  }
+
+  @Test
+  void pageWithoutIssnStillNoIssnFound() {
+    RegistrationResolver.Resolution r = RegistrationResolver.readPage(PAGE,
+        "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/rss.xml\"></head></html>");
+    assertThat(r.reason()).isEqualTo("NO_ISSN_FOUND");
+    assertThat(r.routes()).isEmpty();
   }
 }

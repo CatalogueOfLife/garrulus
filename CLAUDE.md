@@ -454,7 +454,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   ≤ 4 KB, 2 s budget, else `LOOKUP_FAILED`). ISSNs (at most 4) from `citation_issn`/`prism.issn`/`prism.eissn`/
   `dc.identifier` metas, else the first 3 in the text, else a Magtech path `/CN|EN/<ISSN>/`; title (≤ 500 code points)
   from `citation_journal_title` or `og:site_name`; "Powered by Beijing Magtech" or the Magtech path gives a `MAGTECH`
-  route hint `{"site","issn"}`, an OJS generator meta an `OAI` hint on `<journal>/oai`. Reasons: `DOI_UNKNOWN`,
+  route hint `{"site","issn"}`, an OJS generator meta an `OAI` hint on `<journal>/oai`; the page's feed link adds a `FEED` hint `{"url"}` (the OJS gateway `/rss`, else the first `rel=alternate` feed; never a WordPress `/feed/`), so a registration can carry several hints, all stored PENDING and fetched by nothing before the promotion. Reasons: `DOI_UNKNOWN`,
   `ADDRESS_NOT_PUBLIC`, `ADDRESS_UNKNOWN`, `PAGE_UNREACHABLE`, `NO_ISSN_FOUND`, `LOOKUP_FAILED` (any non-outage lookup
   error; state `NOT_IDENTIFIED`). Else an offer (origin `REGISTERED`, signal key = registration id, detail
   `{"registrationId":n}`, at `LIVE`): outcome `NEW_CANDIDATE`, `EXISTING` or `CEASED`, `tier_at_identification` recorded.

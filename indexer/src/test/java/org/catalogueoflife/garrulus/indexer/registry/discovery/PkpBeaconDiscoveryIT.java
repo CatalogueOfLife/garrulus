@@ -117,6 +117,13 @@ class PkpBeaconDiscoveryIT extends AbstractPostgresIT {
   }
 
   @Test
+  void beaconStillOneOaiHint() {
+    var c = PkpBeaconDiscovery.candidate(new BeaconRow("Acta X", List.of("0187-7151", "2448-7589"),
+        "https://abm.ojs.inecol.mx/index.php/index/oai", "set", "Mexico", 100, 50, null, false));
+    assertThat(c.routes()).hasSize(1).first().satisfies(h -> assertThat(h.layer()).isEqualTo("OAI"));
+  }
+
+  @Test
   void reloadReplacesTable(WireMockRuntimeInfo w) throws Exception {
     stubFor(get("/beacon.tab").willReturn(aResponse().withStatus(200).withBody(sample())));
     handler(w).handle(task());
