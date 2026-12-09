@@ -349,3 +349,91 @@ spec and the plan, and what the layers do not do.
 - The seed rows are the research's routes (OAI 8, Zenodo 11, DataCite 4, J-STAGE 6, feeds 6) for journals found by ISSN.
   Journals Garrulus lacks, and the five without an ISSN, are added by `scripts/m6d-research-journals.sh`, run once by
   Markus after the deploy (dev check). `SeedRoutesFileTest` holds every row to the indexer's own route rules.
+
+## Amendment (2026-12-10): phase 6, publisher feeds
+
+Built after phase 5; spec section "Feed layer", "Where a `multi` feed lives" (`docs/superpowers/specs/2026-12-09-m6d-feeds-and-reach-design.md`),
+schema `V17__publisher_feeds.sql` (deploy the indexer first, `web` validates it). Configuration, endpoints and task
+payloads are in CLAUDE.md ("Publisher feeds"). What the build settled, where it differs from or adds to the spec:
+
+### A route without a journal
+
+- A publisher's all-journals feed is a `FEED` route with `"scope":"multi"` and no journal: `source_route.source_id` is
+  nullable, and the CHECK `source_route_publisher_feed` allows that only for `FEED` with scope `multi`. It reads
+  `coalesce(config->>'scope','') = 'multi'`: with the bare `config->>'scope' = 'multi'` a source-less `FEED` route without
+  a scope would give NULL, which a CHECK accepts. `UNIQUE (source_id, layer, config)` is no uniqueness for source-less rows
+  (NULLs differ), so a partial unique index on `config->>'url'` where `source_id IS NULL` holds one publisher feed per URL;
+  the admin 409 also looks across both kinds (a journal's route and a publisher feed cannot read one URL).
+- `Long` unboxes into every `long` parameter, so the compiler did not point at the readers of `SourceRoute.sourceId()`.
+  Every reader was audited by hand: the scheduler polls a source-less route only for `FEED`, `RouteLifecycle.lastPage` stops
+  after marking the route ok (no onboarding, no route backfill), and rollout, backfill, seeding, identification, folds, the
+  Europe PMC probe and dormancy start from a source id or inner-join `source` and never see one. Tests pin the rollout,
+  the backfill and the coverage check.
+- `source.origin` gains `FEED` (the CHECK is replaced in V17); no other table needed a change (`discovery_title` and
+  `source_signal` have no origin CHECK).
+
+### Placement: an item finds its journal
+
+`FeedPlacement` decides per item, in this order, among the harvestable journals (active, onboarded CORE/BROAD, not CEASED):
+
+1. **ISSN** (`prism:issn`, `prism:eIssn`; a source's ISSNs or ISSN-L). One source: placed when it is harvestable, else
+   known but not followed. Several sources: ambiguous. An ISSN decides even when the name names another journal.
+2. **Journal name**: its `JournalTitleKey` exact, else the name as a citation of a journal (`FeedCheck.citedTitleKeys`:
+   "Zootaxa 5612 (1): 1–20" places on Zootaxa; a longer title wins over a shorter one it starts with). Two journals with one
+   key: ambiguous.
+3. **Nothing found**: the item is *unknown* when it has a name (the name cut before its volume, `FeedCheck.citedTitle`, so
+   the key does not differ per article) or an ISSN no source holds (then the ISSN is the key); else *unplaceable*.
+
+Only placed items are stored. An item of a known journal that is not followed (CANDIDATE, EXCLUDED, CEASED, inactive, not
+onboarded) is skipped and never a discovery signal: Garrulus already decided about that journal. Ambiguous and
+unplaceable items are skipped. All are counted (one INFO line per run; `harvest_run` has no field for them). The skip
+rules of a journal feed (placeholder title, category, too old, no identifier) run before placement. The cost: a journal
+that is promoted later gets its items from the next 200 answer only (a 304 places nothing), and items gone from the feed
+by then are lost; the journal's own routes and the backfills are the way to its history. The citation cut is the continuation rule of `FeedCheck`
+narrowed to a position where a volume starts (a digit or `(` after spaces, or one of `; , : .` followed by a digit or
+`(`), so "J. Nat. Hist. 5: 3" keeps "J. Nat. Hist"; a digit inside a title ("Journal of 3D Printing") still cuts early.
+
+### Harvest, verification, the unmatched table
+
+- The scheduler polls an ACTIVE publisher feed like a journal's (key `r<routeId>`, every 3 hours, conditional GET). A placed
+  item is stored exactly as the journal's own feed would store it (ranked upsert, FEED sightings, abstracts, page reads
+  within `garrulus.feeds.page-requests-per-run`, the crawling policy), with one page budget for the whole feed. A journal's
+  route that says `multi` is BROKEN "a publisher feed belongs to no journal".
+- `VERIFY_ROUTE` of a publisher feed takes the first 20 items: one placed on a followed journal passes it, and the route
+  is ACTIVE at once (a publisher feed has no journal to onboard, so the PENDING → VERIFIED → onboarding pass of a journal
+  route does not apply); none: BROKEN "no item belongs to a followed journal" (one reason for unknown and not followed
+  alike). `FeedCheck.multiJournal` is not consulted: several journals are what it is for. The shared checks (robots,
+  `search=no`, `ROBOTS_UNAVAILABLE` defers) are those of a journal feed. A scope other than `journal` and `multi` fails
+  "unknown feed scope: <value>"; a blank scope is `journal` in the indexer and in `RouteConfigCheck`.
+- `layer_unmatched_title` has one row per item of an unknown journal (key: its DOI, else its normalised link; `title_key`,
+  `journal`, `issn`, `first_seen`), because the feed is polled eight times a day and a count per sighting would count every
+  item eight times. BLR's `layer_unmatched` is per DOI in the same way. Rows older than 13 months are purged, by the
+  discovery run only.
+
+### Discovery origin `FEED`
+
+`DISCOVER_SOURCES {"origin":"FEED"}` groups the rows of the last 12 months by ISSN, else title key, and offers groups of at
+least `garrulus.discovery.feed.min-items` (2) items. An ISSN group is offered at once; a journal the registry already holds
+only gets the signal (the registry folds on the ISSN). A name group goes to `discovery_title` and through Crossref as
+Plazi's and COL's titles do. Offers are not identity evidence (as BLR and COL references). Detail
+`{"items","lastSeen","example"}`. The origin is in `DiscoveryScheduler`'s monthly list, behind the harvest switch and
+`garrulus.discovery.feed.enabled` (true). Decision: its `lastSeen` is no revival evidence for a CEASED journal, since the
+table only holds journals Garrulus did not know, and a ceased journal is known.
+
+### Admin
+
+`POST /api/admin/routes` (add a publisher feed), `PATCH /api/admin/routes/{routeId}` and `POST
+/api/admin/routes/{routeId}/verify` (any route by id) are new; the per-source endpoints answer 404 for a publisher feed and
+`POST /sources/{id}/routes` answers 400 for scope `multi`. The Routes tab lists a publisher feed as "publisher feed" and has
+"Add a publisher feed"; a site lookup that reads a publisher feed offers "Add as publisher feed" (once per feed). A 409 names
+the route that holds the URL.
+
+### Consequences and limits
+
+- A publisher feed is only as good as its items' ISSNs or journal names; an item with neither is skipped, and a name
+  that is not the journal's title key (a translated or abbreviated name) is unknown, not placed. Verification fails a
+  feed whose first 20 items name no followed journal even when later ones do.
+- `layer_unmatched_title` is purged only when the `FEED` discovery runs; with the harvest switch or the origin off it grows
+  by one row per distinct unknown item.
+- A journal known under both an ISSN and a name in two groups is offered twice (once per group, `min-items` each).
+- No ZOBODAT route is added by this phase; zobodat.at stays excluded.

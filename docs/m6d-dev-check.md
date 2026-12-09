@@ -1,6 +1,6 @@
 # M6d dev check (crawling policy, URL identifier, journals without ISSN, feeds, site lookup and feed discovery, repository layers)
 
-The dev check of M6d phases 1, 2, 4 and 5 (ADR-0013 and its 2026-12-09 amendments). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
+The dev check of M6d phases 1, 2, 4, 5 and 6 (ADR-0013 and its 2026-12-09 amendments). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
 (pending), and the checklist for garrulus.app, where everything that needs real nights, real sites or a week of logs runs.
 **Every production step below needs Markus's go-ahead before it is done.** Phases 4 (site lookup, feed discovery) and 5 (Zenodo, DataCite and J-STAGE layers, OAI `sourceFilter`) have their own
 sections below; phases 3 and 6 of the spec (PDF route, publisher-wide feeds) are not built and not checked here. Paths are
@@ -283,7 +283,7 @@ makes no request.
    the newest row (works 0 and `medianHours` null until feeds ran).
 7. **Browser** (Markus): the "Look up a website" box and the result page `/admin/lookups/<id>` (polling, the failed state with
    its reason, "Waiting in the queue" while QUEUED, the disabled "Add as feed route" for a feed the journal already has,
-   "publisher feed" and no add button for a feed of several journals), "Discover now" and the outcome with its candidates
+   "publisher feed" and no "Add as feed route" for a feed of several journals; phase 6 adds "Add as publisher feed"), "Discover now" and the outcome with its candidates
    on a journal's page, the Status page's "Feed lead" line.
 
 ### garrulus.app checklist (phase 4)
@@ -439,6 +439,79 @@ After the deploy of the indexer and `web` (no migration). **Each step needs Mark
    whether it matters).
 
 zobodat.at stays excluded until agreed.
+
+## Phase 6: publisher feeds
+
+Built 2026-12-10 (V17; ADR-0013, third amendment). The deploy changes nothing by itself: no publisher feed exists until an
+admin adds one, `garrulus.discovery.feed.enabled` is true but its monthly run needs the harvest switch and finds no rows
+before a feed was read, and nothing contacts zobodat.at. **Deploy the indexer first (it migrates V17), then `web`.** V17 makes
+`source_route.source_id` nullable, adds the CHECK and the unique index on a publisher feed's URL, `source.origin` `FEED` and the
+table `layer_unmatched_title`. A `web` started first refuses to start against V16.
+
+### Local run (pending)
+
+Same ports and rules as above (18080/18081, harvest switch off). Nothing here reaches a real site unless step 5 is done
+with Markus's go-ahead.
+
+1. **Build and test:** `mvn -B verify -Dfailsafe.runOrder=alphabetical`, then `cd frontend && npm test && npm run build`, all
+   green. The review points are tests: a known journal that is not followed is never stored and never a signal; a name in
+   citation form ("Zootaxa 5612 (1): 1–20") places on its journal and two journals with one title key are ambiguous; the
+   same unknown item on every poll counts once; a source-less route breaks no loop (rollout, backfill, coverage, folds, the
+   admin list); a URL held as a journal's feed cannot be added as a publisher feed and the reverse (409).
+   `OpenAlexRecheckHandlerIT.teiRechecksAreCappedPerDay` is known to fail between 23:05 and 00:05 UTC (it compares the next
+   day's 00:05 run time with now + 1 h); it is not part of phase 6.
+2. **Migration:** `data/run/psql.sh -c "select version, success from flyway_schema_history order by installed_rank desc limit 2"`
+   shows V17 `t`; `\d source_route` shows `source_id` without NOT NULL and the CHECK `source_route_publisher_feed`;
+   `insert into source_route (layer, config) values ('OAI', '{}')` fails the CHECK (roll it back).
+3. **Admin pages, offline:** on the Routes tab "Add a publisher feed" with a URL of a local page is refused (a public host
+   is needed), with a public URL it is stored PENDING and listed as "publisher feed" with no journal link; the same URL again
+   is refused naming route n; adding the URL of an existing journal feed route as a publisher feed is refused naming the
+   journal, and the reverse from a journal's page too. Pause, Activate and Verify again work on the publisher row.
+4. **Harvest and placement:** no local site can serve a feed (the indexer refuses loopback hosts, as for lookups), so the
+   WireMock tests carry it: `FeedLayerIT` (fixture `feed/publisher-rss2.xml`: two followed journals, one candidate, one
+   unknown, one item naming no journal), `FeedPlacementIT`, `VerifyRouteHandlerIT`, `LayerSchedulerTest`, `RouteLifecycleIT`,
+   `CoverageCheckHandlerIT`, `FeedDiscoveryIT`. Read `FeedLayerIT` for what is stored (the followed journals' items only) and
+   what `layer_unmatched_title` holds (the unknown journal's items, once each after a second run).
+5. **A live feed (Markus's go-ahead only):** a site lookup of a publisher's all-journals feed shows "publisher feed" and
+   "Add as publisher feed"; adding it stores the route, `VERIFY_ROUTE` makes it ACTIVE when one of the first 20 items
+   belongs to a followed journal (else BROKEN "no item belongs to a followed journal", read the reason).
+6. **Discovery:** `DISCOVER_SOURCES {"origin":"FEED"}` at `BACKFILL` (dedup key `discover:FEED:manual`) offers the unknown
+   journals with at least two items; `select origin, count(*) from source_signal where origin = 'FEED' group by 1` and the
+   Journals page (candidates, origin `FEED`) show them. A journal that is already a candidate or followed gets the signal
+   only.
+
+### garrulus.app checklist (phase 6)
+
+After the deploy. **Each step needs Markus's go-ahead.** Nothing touches zobodat.at.
+
+1. **Check the deploy:** V17 applied (step 2 above); `GET /api/admin/routes` still lists every route (a publisher feed would
+   have null journal fields); the Routes tab loads.
+2. **Add one publisher feed:** pick a publisher's all-journals feed (Pensoft or MDPI are CC BY), look it up on the Journals
+   page ("Look up a website"), read the report (items, ISSN and DOI shares, "publisher feed"), then "Add as publisher feed".
+   The route must reach ACTIVE through `VERIFY_ROUTE` (the Tasks page shows it; a BROKEN route says why). Note how many of
+   its first 20 items are placed.
+3. **Read the first harvest:** with the harvest switch on the scheduler polls the route within three hours, or queue
+   `HARVEST_FEED {"scope":"r<routeId>","routeId":<id>,"sourceIds":[],"mode":"LIVE"}`. The indexer log has one line "Publisher
+   feed route n: x items placed, …" per run: placed, journals not followed, ambiguous, unknown, naming no journal. Open ten
+   stored works under their journals. A publisher feed's items whose journal is not followed are not stored: that is
+   intended, not a loss. Items of a journal promoted after the run only arrive with a later 200 answer of the feed.
+4. **A week later:**
+
+   ```
+   select journal, issn, count(*) items, max(first_seen) last_seen from layer_unmatched_title where layer = 'FEED'
+    group by 1, 2 order by 3 desc limit 40;
+   select s.title, s.tier, g.detail from source s join source_signal g on g.source_id = s.id where g.origin = 'FEED' order by g.last_seen desc limit 30;
+   ```
+
+   Then `DISCOVER_SOURCES {"origin":"FEED"}` by hand (or wait for the monthly one on the 1st at 01:15 UTC, which needs the
+   harvest switch): the `FEED` candidates appear on the Journals page with `origin` `FEED`, scored by their signal. Read them:
+   journals that belong are promoted as any candidate; a wrong name group (an abbreviation, a book series) is excluded.
+   Check `layer_health` of FEED and the coverage rows of the journals the feed fed.
+5. **Name groups:** the name-only groups (no ISSN) are resolved through Crossref in a second phase; those Crossref cannot
+   resolve to exactly one journal stay in `discovery_title` and are tried again after 180 days. Count them:
+   `select count(*) from discovery_title where origin = 'FEED'`.
+
+zobodat.at stays excluded until agreed; its feeds are not a publisher feed of this phase.
 
 ## Open items
 
