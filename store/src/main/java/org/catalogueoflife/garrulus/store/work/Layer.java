@@ -7,9 +7,15 @@ public enum Layer {
   CROSSREF(0, 1),
   OPENALEX(1, 0),
   EUROPEPMC(2, 3),
+  /** DataCite DOIs: the DOI's own registration agency, the repository's deposit (ranks as the publisher's own). */
+  DATACITE(2, 3),
   OAI(3, 2),
+  /** J-STAGE (Japan): the publisher's own platform, ranked as OAI and Magtech. */
+  JSTAGE(3, 2),
   MAGTECH(3, 2),
   BLR(4, 4),
+  /** Journals that publish on Zenodo (a community or a search), ranked as BLR. */
+  ZENODO(4, 4),
   /**
    * Journal RSS/Atom feeds: metadata and abstracts as the publisher's feed gives them. It ranks below every other
    * layer for bibliographic and access fields; its JATS abstract is replaced by any other JATS source and is shown or

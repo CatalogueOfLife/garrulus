@@ -24,6 +24,12 @@ public final class IdScheme {
       Pattern.compile("^https?://([^/\\s]+)/.*?abstract(\\d+)\\.shtml(?:[?#].*)?$", Pattern.CASE_INSENSITIVE);
   private static final Pattern BLR_RE =
       Pattern.compile("^(?:https?://(?:www\\.)?zenodo\\.org/records?/)?(\\d+)/?$", Pattern.CASE_INSENSITIVE);
+  private static final Pattern ZENODO_RE = Pattern.compile(
+      "^(?:https?://(?:www\\.)?zenodo\\.org/records?/|oai:zenodo\\.org:)?(\\d+)/?(?:[?#].*)?$", Pattern.CASE_INSENSITIVE);
+  /** {@code <cdjournal>/<vol>/<no>/<article code>}, bare or inside a J-STAGE article link. */
+  private static final Pattern JSTAGE_RE = Pattern.compile(
+      "^(?:https?://(?:www\\.)?jstage\\.jst\\.go\\.jp/article/)?([\\w.~%-]+/[\\w.~%-]+/[\\w.~%-]+/[\\w.~%-]+)"
+          + "(?:/_article(?:/.*)?)?/?(?:[?#].*)?$", Pattern.CASE_INSENSITIVE);
   private static final Pattern OAI_RE = Pattern.compile("^oai:\\S+$", Pattern.CASE_INSENSITIVE);
 
   private static final Pattern PLAZI_RE = Pattern.compile("^[0-9A-Fa-f]{32}$");
@@ -55,6 +61,10 @@ public final class IdScheme {
   }, Map.of(Entity.WORK, "https://europepmc.org/articles/{v}"), 50, true);
   public static final IdScheme BLR = builtin("BLR", "BLR (Zenodo)", WORK_ONLY, raw -> group(BLR_RE, raw.strip(), 1, false),
       Map.of(Entity.WORK, "https://zenodo.org/records/{v}"), 70, true);
+  public static final IdScheme ZENODO = builtin("ZENODO", "Zenodo", WORK_ONLY, raw -> group(ZENODO_RE, raw.strip(), 1, false),
+      Map.of(Entity.WORK, "https://zenodo.org/records/{v}"), 75, true);
+  public static final IdScheme JSTAGE = builtin("JSTAGE", "J-STAGE", WORK_ONLY, raw -> group(JSTAGE_RE, raw.strip(), 1, false),
+      Map.of(Entity.WORK, "https://www.jstage.jst.go.jp/article/{v}/_article"), 105, true);
   public static final IdScheme MAGTECH = builtin("MAGTECH", "Magtech", WORK_ONLY, raw -> {
     Matcher m = MAGTECH_RE.matcher(raw.strip());
     return m.matches() ? m.group(1).toLowerCase(Locale.ROOT) + ":" + m.group(2) : null;
@@ -111,7 +121,7 @@ public final class IdScheme {
   }, Map.of(Entity.SOURCE, "https://doaj.org/toc/{v}"), 90, true);
 
   private static final List<IdScheme> ALL = List.of(DOI, CROSSREF, OPENALEX, OAI, PMID, PMCID, BIODIVERSITY_PMC, BLR,
-      PLAZI, BHL_PART, MAGTECH, URL, ISSN, ISSN_L, CROSSREF_JOURNAL, WIKIDATA, IPNI_PUB, BPH, BHL_TITLE, DOAJ);
+      PLAZI, BHL_PART, ZENODO, JSTAGE, MAGTECH, URL, ISSN, ISSN_L, CROSSREF_JOURNAL, WIKIDATA, IPNI_PUB, BPH, BHL_TITLE, DOAJ);
 
   /** The schemes the code knows; the registry adds extras to these. */
   public static List<IdScheme> builtIns() {

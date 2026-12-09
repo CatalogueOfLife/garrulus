@@ -57,4 +57,32 @@ class IdSchemeTest {
     assertThat(IdScheme.DOAJ.normalise("1175-5326")).isEqualTo("1175-5326");
     assertThat(IdScheme.DOAJ.normalise("nope")).isNull();
   }
+
+  @Test
+  void zenodoIdFromUrlsAndOai() {
+    assertThat(IdScheme.ZENODO.normalise("https://zenodo.org/records/123")).isEqualTo("123");
+    assertThat(IdScheme.ZENODO.normalise("https://zenodo.org/record/123")).isEqualTo("123");
+    assertThat(IdScheme.ZENODO.normalise("oai:zenodo.org:123")).isEqualTo("123");
+    assertThat(IdScheme.ZENODO.normalise("123")).isEqualTo("123");
+    assertThat(IdScheme.ZENODO.normalise("https://example.org/x")).isNull();
+    assertThat(IdScheme.ZENODO.url(IdScheme.Entity.WORK, "123")).isEqualTo("https://zenodo.org/records/123");
+    assertThat(IdScheme.ZENODO.label()).isEqualTo("Zenodo");
+    assertThat(IdScheme.of("ZENODO")).isSameAs(IdScheme.ZENODO);
+  }
+
+  @Test
+  void jstageIdFromArticleLinks() {
+    String id = "venus/83/1-2/83_KJ00012345678";
+    assertThat(IdScheme.JSTAGE.normalise("https://www.jstage.jst.go.jp/article/" + id + "/_article")).isEqualTo(id);
+    assertThat(IdScheme.JSTAGE.normalise("https://www.jstage.jst.go.jp/article/" + id + "/_article/-char/ja"))
+        .isEqualTo(id);
+    assertThat(IdScheme.JSTAGE.normalise("https://www.jstage.jst.go.jp/article/" + id + "/_article/")).isEqualTo(id);
+    assertThat(IdScheme.JSTAGE.normalise(id)).isEqualTo(id);
+    assertThat(IdScheme.JSTAGE.normalise("https://example.org/x")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("x")).isNull();
+    assertThat(IdScheme.JSTAGE.url(IdScheme.Entity.WORK, id))
+        .isEqualTo("https://www.jstage.jst.go.jp/article/" + id + "/_article");
+    assertThat(IdScheme.JSTAGE.label()).isEqualTo("J-STAGE");
+    assertThat(IdScheme.of("JSTAGE")).isSameAs(IdScheme.JSTAGE);
+  }
 }

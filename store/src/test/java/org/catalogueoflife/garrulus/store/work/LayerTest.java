@@ -33,4 +33,13 @@ class LayerTest {
     assertThat(Layer.CROSSREF.adapter()).isEqualTo("CROSSREF");
     assertThat(Layer.MAGTECH.enabledProperty()).isEqualTo("garrulus.layers.magtech.enabled");
   }
+
+  @Test
+  void newLayersRankBetweenTheOthers() {
+    assertThat(Layer.DATACITE.biblioRank()).isLessThan(Layer.OAI.biblioRank());
+    assertThat(Layer.JSTAGE.accessRank()).isEqualTo(Layer.OAI.accessRank());
+    assertThat(Layer.ZENODO.biblioRank()).isLessThan(Layer.FEED.biblioRank());
+    assertThat(Layer.ZENODO.biblioRank()).isEqualTo(Layer.BLR.biblioRank());
+    assertThat(Layer.ZENODO.enabledProperty()).isEqualTo("garrulus.layers.zenodo.enabled");
+  }
 }

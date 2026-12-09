@@ -19,12 +19,15 @@ rank (`work.access_layer`). A layer only claims a group when its record carries 
 | CROSSREF | 0 | 1 | The DOI's registration agency: the publisher's own deposit. |
 | OPENALEX | 1 | 0 | Wins the access fields (open-access status, location). |
 | EUROPEPMC | 2 | 3 | |
+| DATACITE | 2 | 3 | The DOI's own registration agency for DataCite DOIs (repositories and journals that register there). |
 | OAI | 3 | 2 | The journal's own repository. |
+| JSTAGE | 3 | 2 | The publisher's platform, J-STAGE (Japan), ranked as OAI and Magtech. |
 | MAGTECH | 3 | 2 | The journal's own Magtech site (Chinese journals). |
 | BLR | 4 | 4 | Plazi's Biodiversity Literature Repository on Zenodo. |
+| ZENODO | 4 | 4 | Journals that publish on Zenodo (a community), ranked as BLR; a work in both joins by DOI. |
 | FEED | 5 | 5 | Journal RSS/Atom feeds: fills gaps only, every other layer wins. |
 
-Equal ranks (OAI and MAGTECH) mean the later record wins the group.
+Equal ranks (EUROPEPMC and DATACITE; OAI, JSTAGE and MAGTECH; BLR and ZENODO) mean the later record wins the group.
 
 ## Fields
 
@@ -49,6 +52,9 @@ not swap it every night).
 | CROSSREF | 0 |
 | any other source, or none | 1 |
 | FEED | 2 (replaced by any other) |
+
+The JATS sources of the repository layers, `ZENODO`, `DATACITE` and `JSTAGE`, fall under "any other source" (rank 1):
+they replace a feed's abstract and are replaced only by Crossref's.
 
 | Plain-text source (`abstract_source`) | rank |
 |---|---|

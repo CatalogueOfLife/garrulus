@@ -264,4 +264,19 @@ class WorkMergerTest {
     assertThat(r.work().abstractJats()).isEqualTo(ABSTRACT_A);
     assertThat(r.work().abstractJatsSource()).isEqualTo("OAI");
   }
+
+  @Test
+  void zenodoJatsReplacesFeedJats() {
+    var r = WorkMerger.merge(abs(null, null, ABSTRACT_F, "FEED"), abs(null, null, ABSTRACT_A, "ZENODO"), Layer.ZENODO);
+    assertThat(r.work().abstractJats()).isEqualTo(ABSTRACT_A);
+    assertThat(r.work().abstractJatsSource()).isEqualTo("ZENODO");
+    var back = WorkMerger.merge(abs(null, null, ABSTRACT_A, "ZENODO"), abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED);
+    assertThat(back.work().abstractJats()).isEqualTo(ABSTRACT_A);
+    assertThat(back.work().abstractJatsSource()).isEqualTo("ZENODO");
+    assertThat(back.changed()).isFalse();
+    for (String src : new String[] {"DATACITE", "JSTAGE"}) {
+      assertThat(WorkMerger.merge(abs(null, null, ABSTRACT_F, "FEED"), abs(null, null, ABSTRACT_A, src), Layer.valueOf(src))
+          .work().abstractJatsSource()).isEqualTo(src);
+    }
+  }
 }
