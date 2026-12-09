@@ -734,4 +734,22 @@ class FeedLayerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForList("SELECT doi FROM work WHERE abstract_jats IS NOT NULL", String.class))
         .containsExactly("10.5555/own.63");
   }
+
+  @Test
+  void aRetitledDoiLessItemStaysOneWork(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", ",\"pages\":false");
+    String link = w.getHttpBaseUrl() + "/article/71";
+    HarvestFeedHandler h = handler();
+    serveFeed(rss(item("A beetle paper about the imaginary Qorbia", link, null, ABSTRACT, "2026-12-08")));
+    run(h);
+    // the journal fixes a typo, then adds a subtitle: each changed feed is read again
+    serveFeed(rss(item("A beetle paper about the imaginary Qorbea", link, null, ABSTRACT, "2026-12-08")));
+    run(h);
+    serveFeed(rss(item("A beetle paper about the imaginary Qorbia: a second look", link, null, ABSTRACT,
+        "2026-12-08")));
+    run(h);
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'")).isEqualTo(1);
+  }
 }

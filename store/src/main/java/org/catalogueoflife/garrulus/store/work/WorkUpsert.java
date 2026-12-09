@@ -158,10 +158,13 @@ public class WorkUpsert {
   }
 
   /**
-   * The works of the record's own source that hold one of its weak identifiers and have the record's title, without
-   * those whose DOI is another than the record's (a page both articles list, such as an issue page or an OAI
-   * {@code dc:identifier} of a listing, never joins two articles: as in {@link #byTitle}); none for a record without a
-   * source.
+   * The works of the record's own source that hold one of its weak identifiers, without those whose DOI is another than
+   * the record's (a page both articles list, such as an issue page, never joins two DOIs: as in {@link #byTitle}); none
+   * for a record without a source. A record that also carries a strong identifier (OAI, MAGTECH, DOI, ...) joins only a
+   * work with its title ({@link #sameTitle}): an OAI {@code dc:identifier} shared by distinct DOI-less articles must not
+   * merge them, and such a record is found again by its strong identifier. A record whose only identifiers are URLs (a
+   * feed item; a link two items share was already dropped) joins whatever the title, else a retitled item would be
+   * stored anew on every poll, without any identifier (the URL stays with the first work).
    */
   private List<Long> weakInSource(List<Identifier> all, Work w) {
     List<Identifier> weak = all.stream().filter(WorkUpsert::weak).toList();
@@ -169,8 +172,9 @@ public class WorkUpsert {
       return List.of();
     }
     Set<String> mine = dois(all, w.doi());
+    boolean titled = all.size() > weak.size() || !mine.isEmpty(); // a strong identifier beside the URL
     return identifiers.findWorkIdsInSource(weak, w.sourceId()).stream()
-        .filter(id -> sameTitle(w.title(), id) && (mine.isEmpty() || !differentDois(mine, id))).toList();
+        .filter(id -> (!titled || sameTitle(w.title(), id)) && (mine.isEmpty() || !differentDois(mine, id))).toList();
   }
 
   /**

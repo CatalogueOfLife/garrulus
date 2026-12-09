@@ -53,8 +53,10 @@ publisher-wide feeds) are not built.
   once per work in 180 days (`text_lookup` `FEED_PAGE`), off with `"pages": false`. This corrects the spec ("known items
   never get a page request"): the spec's own "the rest next run" needs it. A page's DOI is dropped when another item of the
   run carries it or when another work of the journal with a different (or no) title key holds it; a PDF link goes only
-  into `best_oa_url` and only for an open licence. Known items always get a `FEED` sighting and are written through the
-  normal ranked upsert.
+  into `best_oa_url` and only for an open licence. A page read that meets an outage (5xx, a timeout, an unreadable
+  robots.txt) ends the run's page reads (the rest wait for the next poll, which reads the feed unconditionally), and a
+  page abstract two or more pages of the run share (a site's tagline in `dc.description`) is dropped from them. Known
+  items always get a `FEED` sighting and are written through the normal ranked upsert.
 - **Validators** (ETag, Last-Modified in `source_route`) are stored only when no item is left wanting its page, else a 304
   would starve those items. The body is capped at 20 MB.
 - **Verification.** `VERIFY_ROUTE` for a `FEED` route: the URL parses as a feed, has at least one item, and, for a journal
@@ -108,9 +110,14 @@ refusal is never worked around.
 - **A `URL` joins two works only inside one journal** (`WorkIdentifierMapper.findWorkIdsInSource`), never joins works with
   different DOIs, and an OAI `dc:identifier` that is an OJS listing page is skipped: a link shared by many articles must
   not merge them. Cost: the same article in two journals' records never merges by URL alone (it merges by DOI).
-- **A `URL` joins only works with the same title** (final review): equal `TitleKey`s, or, when neither title has a key
-  (short or generic), equal clean titles apart from case. An OAI `dc:identifier` shared by distinct DOI-less articles
-  must not merge them. Cost: a DOI-less article retitled between two records is stored twice.
+- **A record with a strong identifier joins a `URL` holder only with the same title** (final review): when the record
+  also carries an OAI, MAGTECH, DOI or other non-URL identifier, the URL joins only a work with an equal `TitleKey`, or,
+  when neither title has a key (short or generic), an equal clean title apart from case. An OAI `dc:identifier` shared
+  by distinct DOI-less articles must not merge them, and such a record is found again by its strong identifier. A record
+  whose only identifiers are URLs (a feed item; a link two items share is already dropped) joins the URL's holder
+  whatever its title: else a retitled item (a typo fixed) would be a new work without any identifier on every changed
+  poll, the URL staying with the first work. Cost: an OAI article retitled between two records with a new OAI id is
+  stored twice.
 - Not unified: http against https, `www.`, and the case of `%`-escapes.
 
 ### Journals without ISSN or OpenAlex id, homepages, ISSNs by hand

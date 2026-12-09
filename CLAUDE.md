@@ -210,14 +210,17 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       repeat or fewer than 100 letters is none) and stored as a JATS abstract with `abstract_jats_source` FEED. It is never
       kept next to plain abstract text, is replaced by any other source, and the abstract top-ups (Europe PMC, Springer,
       SciELO, CiNii) treat it as no abstract; a new item without one is `TITLE_ONLY`.
-    - Known items (a DOI or a `URL` within the journal): always a FEED sighting, written through the normal ranked upsert
+    - Known items (a DOI or a `URL` within the journal; a feed item carries no strong identifier besides its DOI, so a
+      DOI-less item joins its URL's holder whatever its title, see the URL bullet): always a FEED sighting, written through the normal ranked upsert
       (an abstract or licence the work lacked is added).
     - Page reads (`ArticlePages`, the reader Magtech shares: `citation_*`, `dc.*`, `prism.*` meta, abstract, date, DOI, a
       PDF link into `best_oa_url` for an open licence only): a new DOI-less item, and a known work with neither DOI nor
       abstract, at most `GARRULUS_FEEDS_PAGE_REQUESTS_PER_RUN` (`garrulus.feeds.page-requests-per-run`, 50) per job, each
       work at most once in 180 days (`text_lookup` `FEED_PAGE`). A page's DOI is dropped when another item of the run
       carries it or another work of the journal with a different (or no) title key holds it. A refused page leaves the item
-      stored from the feed alone.
+      stored from the feed alone. A page read that meets an outage (5xx, timeout, unreadable robots.txt) ends the run's
+      page reads (the next poll reads the feed again), and a page abstract two or more pages of the run share (a site's
+      tagline) is dropped from them.
     - Route state: a feed with no items sets `last_error` "feed has no items" (status unchanged); items that share one link
       and have no DOI are not stored and set "<n> items share one link and have no DOI: not stored" (both survive a 304, a
       200 without them clears them). A non-feed answer (an HTML page) and a crawl refusal (below) mark the route BROKEN;
@@ -245,8 +248,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
     trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS
     listing page) carry it; Crossref and OpenAlex do not. It is a weak match: it joins works only within one journal
-    (`WorkIdentifierMapper.findWorkIdsInSource`), never works with different DOIs, and only works with the same title
-    (equal `TitleKey`s, or two titles without a key equal apart from case; `WorkUpsert.sameTitle`).
+    (`WorkIdentifierMapper.findWorkIdsInSource`) and never works with different DOIs. A record that also carries a strong
+    identifier (OAI, MAGTECH, DOI, ...) joins a URL holder only with the same title (equal `TitleKey`s, or two titles
+    without a key equal apart from case; `WorkUpsert.sameTitle`), so a shared OAI `dc:identifier` never merges two
+    articles; a URL-only record (a DOI-less feed item) joins the holder whatever its title.
   - Coverage monitor (M6): `GARRULUS_LAYERS_COVERAGE_CRON` (`garrulus.layers.coverage-cron`, `0 30 6 * * *` UTC, not
     behind the harvest switch) enqueues `COVERAGE_CHECK {"day":"<yesterday>"}` (key `coverage-check:<day>`; admin may
     enqueue any day, a rerun overwrites that day). It writes `layer_health` (OK/DEGRADED/FAILING per layer and day) and
