@@ -29,6 +29,7 @@ import org.catalogueoflife.garrulus.indexer.http.HttpStats;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.indexer.match.ClbClient;
+import org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.registry.DoajClient;
 import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
@@ -226,9 +227,10 @@ public class HarvestConfig {
   @Bean
   SourceSeeder sourceSeeder(OpenAlexClient client, SourceMapper sources, SourceRouteMapper routes, TaskQueue queue,
       SeedProperties props, Clock clock, DisciplineService disciplines, SeedUpsert upsert,
-      SourceSignalMapper signals, @Value("${garrulus.openalex.api-key:}") String apiKey) {
+      SourceSignalMapper signals, @Value("${garrulus.openalex.api-key:}") String apiKey,
+      FeedDiscoveryTrigger feedDiscovery) {
     return new SourceSeeder(client, sources, routes, queue, props, clock, disciplines, upsert, signals,
-        !apiKey.isBlank());
+        !apiKey.isBlank(), feedDiscovery);
   }
 
   @Bean

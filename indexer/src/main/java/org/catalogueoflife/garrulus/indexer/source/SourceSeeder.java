@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
 import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger;
 import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
@@ -59,11 +60,23 @@ public class SourceSeeder {
   private final SeedUpsert upsert;
   private final SourceSignalMapper signals;
   private final boolean paging;
+  private final @Nullable FeedDiscoveryTrigger feedDiscovery;
 
-  /** @param paging true with an API key, when group-by calls return all pages */
+  /** As below, without feed discovery triggers. */
   public SourceSeeder(OpenAlexClient client, SourceMapper sources, SourceRouteMapper routes, TaskQueue queue,
       SeedProperties props, Clock clock, DisciplineService disciplines, SeedUpsert upsert,
       SourceSignalMapper signals, boolean paging) {
+    this(client, sources, routes, queue, props, clock, disciplines, upsert, signals, paging, null);
+  }
+
+  /**
+   * @param paging true with an API key, when group-by calls return all pages
+   * @param feedDiscovery queues feed discovery for a promoted journal (when switched on); null: none
+   */
+  public SourceSeeder(OpenAlexClient client, SourceMapper sources, SourceRouteMapper routes, TaskQueue queue,
+      SeedProperties props, Clock clock, DisciplineService disciplines, SeedUpsert upsert,
+      SourceSignalMapper signals, boolean paging, @Nullable FeedDiscoveryTrigger feedDiscovery) {
+    this.feedDiscovery = feedDiscovery;
     this.routes = routes;
     this.upsert = upsert;
     this.signals = signals;
@@ -124,7 +137,16 @@ public class SourceSeeder {
       signals.upsert(sourceId, "SEED_TOPIC", "", FinderJson.mapper().createObjectNode()
           .put("taxonomyWorks", taxonomy.getOrDefault(id, 0L)).put("broadWorks", broad.getOrDefault(id, 0L))
           .put("totalWorks", total).toString());
-      if (existing != null && VerifyRouteHandler.followed(sources.get(sourceId))) verifyPendingRoutes(sourceId);
+      Source now = sources.get(sourceId);
+      if (VerifyRouteHandler.followed(now)) {
+        // a monthly re-seed of a followed journal verifies its pending routes; a journal that became followed (new, or
+        // promoted from candidate) is also given feed discovery
+        if (existing != null && VerifyRouteHandler.followed(existing)) {
+          VerifyRouteHandler.enqueuePending(routes, queue, sourceId, TaskPriority.BACKFILL);
+        } else {
+          verifyPendingRoutes(sourceId);
+        }
+      }
       switch (tier) {
         case "CORE" -> core++;
         case "BROAD" -> bro++;
@@ -146,9 +168,13 @@ public class SourceSeeder {
     return todo.size();
   }
 
-  /** A source just promoted to CORE or BROAD: the routes registration or discovery suggested are verified now. */
+  /**
+   * A source just promoted to CORE or BROAD: the routes registration or discovery suggested are verified now, and its
+   * feeds are discovered ({@code DISCOVER_FEEDS}, automatic: only with {@code garrulus.discovery.feeds.enabled}).
+   */
   void verifyPendingRoutes(long sourceId) {
     VerifyRouteHandler.enqueuePending(routes, queue, sourceId, TaskPriority.BACKFILL);
+    if (feedDiscovery != null) feedDiscovery.followed(sources.get(sourceId));
   }
 
   void enqueueOnboarding(long sourceId) {

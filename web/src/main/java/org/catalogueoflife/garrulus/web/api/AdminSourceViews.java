@@ -9,6 +9,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.catalogueoflife.garrulus.store.discipline.ClassificationRawMapper;
 import org.catalogueoflife.garrulus.store.discipline.RawClassification;
+import org.catalogueoflife.garrulus.store.feed.FeedDiscovery;
+import org.catalogueoflife.garrulus.store.feed.FeedDiscoveryMapper;
 import org.catalogueoflife.garrulus.store.registry.RegistrationMapper;
 import org.catalogueoflife.garrulus.store.registry.SourceSample;
 import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
@@ -63,7 +65,16 @@ public class AdminSourceViews {
       List<RouteView> routes, List<AdminRegistrationView> registrations, List<String> disciplines,
       String disciplineSetBy, @Nullable String disciplineSource, List<RawClassification> classifications,
       @Nullable Integer lastIssueYear, @Nullable String ceasedReason, @Nullable SourceRef continuedBy,
-      @Nullable LocalDate dormantSince, @Nullable JsonNode dormantEvidence) {}
+      @Nullable LocalDate dormantSince, @Nullable JsonNode dormantEvidence, @Nullable FeedDiscoveryView feedDiscovery) {}
+
+  /**
+   * The journal's last feed discovery ({@code DISCOVER_FEEDS}): when it ran, its outcome ({@code ROUTE_ADDED},
+   * {@code NO_FEED}, {@code NONE_BELONGS}, {@code UNCONFIRMED}, {@code REFUSED}, {@code NO_HOMEPAGE}) and the candidate
+   * feeds it looked at, as the site lookup reports them ({@code url}, {@code origin}, {@code format}, {@code items},
+   * {@code doiShare}, {@code abstractShare}, {@code newest}, {@code belongs} by journal id, {@code multiJournal},
+   * {@code problem}, {@code recommended}).
+   */
+  public record FeedDiscoveryView(Instant runAt, String outcome, JsonNode candidates) {}
 
   private final SourceMapper sources;
   private final SourceSignalMapper signals;
@@ -71,16 +82,19 @@ public class AdminSourceViews {
   private final SourceRouteMapper routes;
   private final RegistrationMapper registrations;
   private final ClassificationRawMapper classifications;
+  private final FeedDiscoveryMapper discoveries;
   private final ProposalThresholds thresholds;
 
   public AdminSourceViews(SourceMapper sources, SourceSignalMapper signals, SourceSampleMapper samples,
       SourceRouteMapper routes, RegistrationMapper registrations, ClassificationRawMapper classifications,
+      FeedDiscoveryMapper discoveries,
       @Value("${garrulus.admin.proposals.promote-act-rate:0.10}") float promoteActRate,
       @Value("${garrulus.admin.proposals.promote-names:5}") float promoteNames,
       @Value("${garrulus.admin.proposals.demote-core-act-rate:0.02}") float demoteCoreActRate,
       @Value("${garrulus.admin.proposals.demote-core-names:1}") float demoteCoreNames,
       @Value("${garrulus.admin.proposals.demote-broad-names:0.5}") float demoteBroadNames) {
     this.sources = sources;
+    this.discoveries = discoveries;
     this.signals = signals;
     this.samples = samples;
     this.routes = routes;
@@ -127,7 +141,12 @@ public class AdminSourceViews {
         s.subfields() == null ? List.of() : s.subfields(), s.disciplineSetBy(), s.disciplineSource(),
         classifications.forSource(s.id()), s.lastIssueYear(), s.ceasedReason(),
         continued == null ? null : new SourceRef(continued.id(), continued.title()), s.dormantSince(),
-        s.dormantEvidence() == null ? null : JSON.readTree(s.dormantEvidence()));
+        s.dormantEvidence() == null ? null : JSON.readTree(s.dormantEvidence()), feedDiscovery(s.id()));
+  }
+
+  private @Nullable FeedDiscoveryView feedDiscovery(long sourceId) {
+    FeedDiscovery d = discoveries.get(sourceId);
+    return d == null ? null : new FeedDiscoveryView(d.runAt(), d.outcome(), JSON.readTree(d.candidatesJson()));
   }
 
   /** A REGISTERED signal's key is the registration id: its detail gets the user's note and display name. */

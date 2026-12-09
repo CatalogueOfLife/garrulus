@@ -100,7 +100,8 @@ class RegistrationResolverIT extends AbstractPostgresIT {
     RegistrationResolver resolver = new RegistrationResolver(new CrossrefClient(http, null, base + "/crossref"),
         new OpenAlexClient(http, budget, null, base + "/openalex"), page);
     return new IdentifySourceHandler(completion, new RegistrationIdentifier(registrations, resolver, registry,
-        identity, locks, sources, signals, tx), sources, outage, clock);
+        identity, locks, sources, signals, tx), sources, outage, clock,
+        new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(null, false));
   }
 
   private long register(String kind, String input) {

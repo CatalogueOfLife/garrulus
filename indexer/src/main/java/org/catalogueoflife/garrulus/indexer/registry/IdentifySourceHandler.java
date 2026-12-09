@@ -4,6 +4,7 @@ import java.time.Clock;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.source.Source;
@@ -20,6 +21,8 @@ import tools.jackson.databind.JsonNode;
  * (folded) source is skipped. Payload {@code {"registrationId":n}}: identifies a user's registration
  * ({@link RegistrationIdentifier}). Any service that is down defers the whole task without using an attempt, and a lost
  * database deadlock defers it for a minute; the steps already written are upserts, so the repeat changes nothing.
+ * At the end, a followed journal (the source that holds it after any fold) is given feed discovery
+ * ({@link FeedDiscoveryTrigger}: an automatic {@code DISCOVER_FEEDS}, only with {@code garrulus.discovery.feeds.enabled}).
  */
 @Component
 public class IdentifySourceHandler implements TaskHandler {
@@ -32,9 +35,11 @@ public class IdentifySourceHandler implements TaskHandler {
   private final SourceMapper sources;
   private final HarvestOutage outage;
   private final Clock clock;
+  private final FeedDiscoveryTrigger feedDiscovery;
 
   public IdentifySourceHandler(JournalCompletion completion, RegistrationIdentifier registrations,
-      SourceMapper sources, HarvestOutage outage, Clock clock) {
+      SourceMapper sources, HarvestOutage outage, Clock clock, FeedDiscoveryTrigger feedDiscovery) {
+    this.feedDiscovery = feedDiscovery;
     this.completion = completion;
     this.registrations = registrations;
     this.sources = sources;
@@ -68,7 +73,9 @@ public class IdentifySourceHandler implements TaskHandler {
       LOG.info("IDENTIFY_SOURCE: source {} ({}) has ceased publication, skipped", id, s.title());
       return;
     }
-    guarded(() -> completion.complete(id, task.priority()));
+    long[] holder = {0};
+    guarded(() -> holder[0] = completion.complete(id, task.priority()));
+    if (holder[0] != 0) feedDiscovery.followed(sources.get(holder[0]));
   }
 
   /** A lost deadlock defers shortly, a service that is down defers until the outage delay; both use no attempt. */

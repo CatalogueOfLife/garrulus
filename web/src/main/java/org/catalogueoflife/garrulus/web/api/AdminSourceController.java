@@ -62,6 +62,8 @@ public class AdminSourceController {
   private static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE", "EXCLUDED");
   private static final Set<String> ADD_TIERS = Set.of("CORE", "BROAD", "CANDIDATE");
   private static final Pattern OPENALEX_ID = Pattern.compile("S\\d+");
+  /** The indexer's feed discovery task ({@code DiscoverFeedsHandler}). */
+  static final String DISCOVER_FEEDS = "DISCOVER_FEEDS";
 
   /**
    * Every field is optional, at least one recognised one must be given. {@code ceasedReason} is needed with CEASED.
@@ -238,6 +240,7 @@ public class AdminSourceController {
     if (!add.isEmpty() && sources.addIssns(id, add) > 0 && newIssn) {
       queue.enqueue("IDENTIFY_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.LIVE, "identify:s" + id);
     }
+    boolean wasFollowed = followed(current);
     String tier = req.tier() != null ? req.tier() : current.tier();
     boolean active = req.active() != null ? req.active() : Boolean.TRUE.equals(current.active());
     if (req.tier() != null || req.active() != null) {
@@ -258,7 +261,37 @@ public class AdminSourceController {
         }
       }
     }
+    if (!wasFollowed && followed(updated)) {
+      // a promotion: the journal's feeds are discovered. Automatic: the indexer runs it only while
+      // garrulus.discovery.feeds.enabled is true (web cannot read that switch); a queued one is not doubled
+      queue.enqueue(DISCOVER_FEEDS, "{\"sourceId\":" + id + ",\"auto\":true}", TaskPriority.BACKFILL,
+          "discover-feeds:" + id);
+    }
     return ResponseEntity.ok(views.view(updated));
+  }
+
+  /** Active, CORE or BROAD and not CEASED. */
+  private static boolean followed(@Nullable Source s) {
+    return s != null && Boolean.TRUE.equals(s.active()) && ("CORE".equals(s.tier()) || "BROAD".equals(s.tier()))
+        && !"CEASED".equals(s.publicationStatus());
+  }
+
+  /**
+   * "Discover now": queues {@code DISCOVER_FEEDS} for the journal at LIVE, made by an admin ({@code auto} false), so it
+   * runs whatever {@code garrulus.discovery.feeds.enabled} says. Its key {@code discover-feeds:<id>:manual} keeps a
+   * double click to one task, and keeps it apart from an automatic task of the journal that may wait in the queue (and
+   * would do nothing while discovery is switched off). The indexer skips a journal that is not followed or has a feed
+   * route.
+   */
+  @PostMapping("/api/admin/sources/{id}/discover-feeds")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public Map<String, Long> discoverFeeds(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long id) {
+    access.check(given);
+    if (sources.get(id) == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
+    return Map.of("id", queue.enqueue(DISCOVER_FEEDS, "{\"sourceId\":" + id + ",\"auto\":false}", TaskPriority.LIVE,
+        "discover-feeds:" + id + ":manual"));
   }
 
   /**

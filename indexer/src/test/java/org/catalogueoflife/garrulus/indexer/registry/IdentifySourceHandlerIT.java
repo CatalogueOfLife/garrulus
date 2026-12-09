@@ -98,12 +98,18 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
   }
 
   private IdentifySourceHandler handler(WireMockRuntimeInfo w, OpenAlexBudget budget, String doajBase) {
+    return handler(w, budget, doajBase, false);
+  }
+
+  private IdentifySourceHandler handler(WireMockRuntimeInfo w, OpenAlexBudget budget, String doajBase,
+      boolean discoverFeeds) {
     PoliteHttp http = EuropePmcSearchClientTest.http();
     String base = w.getHttpBaseUrl();
     JournalCompletion completion = new JournalCompletion(new CrossrefClient(http, null, base + "/crossref"),
         new OpenAlexClient(http, budget, null, base + "/openalex"), new DoajClient(http, doajBase), true,
         sources, links, raw, routes, beacon, locks, fold, disciplines, queue, tx, clock);
-    return new IdentifySourceHandler(completion, null, sources, outage, clock);
+    return new IdentifySourceHandler(completion, null, sources, outage, clock,
+        new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(queue, discoverFeeds));
   }
 
   private static Task task(long sourceId) {
@@ -190,6 +196,29 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     verify(0, getRequestedFor(urlPathEqualTo("/crossref/journals/" + ZOOTAXA_E))); // the ISSN-L answered first
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'LINK_SOURCE'", String.class))
         .containsExactly("link:s" + id + ":" + java.time.YearMonth.now(clock.withZone(java.time.ZoneOffset.UTC)));
+  }
+
+  @Test
+  void followedJournalGetsFeedDiscoveryOnlyWhenSwitchedOn(WireMockRuntimeInfo w) throws Exception {
+    stubNothingKnown();
+    long core = candidate(EJT);
+    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id = ?", core);
+    long cand = candidate("1313-2989");
+    OpenAlexBudget budget = new OpenAlexBudget(new FakeApiUsage(), new java.math.BigDecimal("1.00"),
+        new java.math.BigDecimal("0.30"), clock);
+
+    handler(w, budget, w.getHttpBaseUrl() + "/doaj", false).handle(task(core));
+    assertThat(discoverFeedsTasks()).isEmpty();
+
+    handler(w, budget, w.getHttpBaseUrl() + "/doaj", true).handle(task(core));
+    handler(w, budget, w.getHttpBaseUrl() + "/doaj", true).handle(task(cand));
+    assertThat(discoverFeedsTasks()).containsExactly("discover-feeds:" + core);
+    assertThat(jdbc.queryForObject("SELECT payload->>'auto' FROM task WHERE type = 'DISCOVER_FEEDS'", String.class))
+        .isEqualTo("true");
+  }
+
+  private java.util.List<String> discoverFeedsTasks() {
+    return jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'DISCOVER_FEEDS'", String.class);
   }
 
   @Test

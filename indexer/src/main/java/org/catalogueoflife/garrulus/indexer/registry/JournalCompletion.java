@@ -104,23 +104,25 @@ public class JournalCompletion {
 
   /**
    * Runs every step for the source; {@code priority} is that of the route verifications it queues. When an identity
-   * write folds the source into an older duplicate, the remaining steps run for that survivor.
+   * write folds the source into an older duplicate, the remaining steps run for that survivor. Returns the id of the
+   * source that holds the journal at the end, or 0 when the completion stopped (gone, or folded into a ceased journal).
    */
-  public void complete(long sourceId, TaskPriority priority) {
+  public long complete(long sourceId, TaskPriority priority) {
     List<ToLongFunction<Source>> identitySteps = List.of(this::linkIssns, this::crossref, this::openalex, this::doaj);
     long id = sourceId;
     for (ToLongFunction<Source> step : identitySteps) {
       Source s = sources.get(id);
-      if (stops(s, sourceId)) return;
+      if (stops(s, sourceId)) return 0;
       id = step.applyAsLong(s);
     }
     Source s = sources.get(id);
-    if (stops(s, sourceId)) return;
+    if (stops(s, sourceId)) return 0;
     beaconRoutes(s, priority);
     ProbeEuropePmcHandler.enqueue(queue, id);
     disciplines.apply(id);
     // the identifier lookups run for the source that holds the journal now (a fold may have changed the id), once a month
     LinkSourceHandler.enqueue(queue, id, TaskPriority.BACKFILL, "link:s" + id + ":" + YearMonth.now(clock.withZone(ZoneOffset.UTC)));
+    return id;
   }
 
   /** Gone, or folded into a ceased journal (which gets no calls): the completion ends there. */

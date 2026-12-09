@@ -36,7 +36,7 @@ garrulus:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;
     # blank = no caps
-    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3}
+    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,DISCOVER_FEEDS=2}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
     # threads of the cron jobs and other scheduled methods; the dispatcher's poll, heartbeat and requeue have a thread
     # of their own (SchedulerConfig), so a slow cron job never stops task claiming
@@ -163,6 +163,11 @@ garrulus:
     feeds:
       # nothing is fetched from these hosts (and their subdomains) by the site lookup, feed discovery or its templates
       exclude-hosts: ${GARRULUS_DISCOVERY_FEEDS_EXCLUDE_HOSTS:zobodat.at}
+      # the automatic triggers of DISCOVER_FEEDS (a promotion, the end of IDENTIFY_SOURCE, the monthly cron); off by
+      # default. DISCOVER_FEEDS and DISCOVER_FEEDS_ALL an admin queues run regardless.
+      enabled: ${GARRULUS_DISCOVERY_FEEDS_ENABLED:false}
+      # monthly (UTC, behind the harvest switch): journals whose last discovery is older than 90 days (refused: 180)
+      cron: ${GARRULUS_DISCOVERY_FEEDS_CRON:0 0 2 2 * *}
     issnl:
       # REFRESH_ISSNL: the ISSN to ISSN-L table of the ISSN International Centre. Off by default until the (undocumented)
       # zip URL is cleared for use; the candidate registry then matches by plain ISSN only.

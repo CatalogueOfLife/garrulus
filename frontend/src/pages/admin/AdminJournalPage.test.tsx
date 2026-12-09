@@ -234,4 +234,44 @@ describe('AdminJournalPage', () => {
     page();
     expect(await screen.findByText(alert)).toBeInTheDocument();
   });
+  it('showsDiscoveryOutcomeAndAddsCandidate', async () => {
+    const feed = 'https://j.example.org/feed';
+    useDetail(detail({
+      source: { ...detail().source, tier: 'CORE', active: true },
+      routes: [{ id: 7, layer: 'FEED', status: 'PAUSED', origin: 'ADMIN', config: { url: 'https://j.example.org/old' } }],
+      feedDiscovery: {
+        runAt: '2026-12-20T03:00:00Z', outcome: 'UNCONFIRMED',
+        candidates: [
+          { url: feed, origin: 'page', format: 'RSS 2.0', items: 4, doiShare: 0, abstractShare: 0.5, belongs: { 5: 'NO_EVIDENCE' }, multiJournal: false, recommended: true },
+          { url: 'https://j.example.org/old', origin: 'page', format: 'Atom', items: 3, doiShare: 0, abstractShare: 0, belongs: { 5: 'NO_EVIDENCE' }, multiJournal: false, recommended: false },
+          { url: 'https://j.example.org/missing', origin: 'guess', items: 0, doiShare: 0, abstractShare: 0, belongs: {}, multiJournal: false, problem: 'HTTP 404 from the feed', recommended: false },
+        ],
+      },
+    }));
+    let route: unknown; let discovered = false;
+    server.use(
+      http.post('/api/admin/sources/5/routes', async ({ request }) => { route = await request.json(); return HttpResponse.json({ id: 9 }, { status: 202 }); }),
+      http.post('/api/admin/sources/5/discover-feeds', () => { discovered = true; return HttpResponse.json({ id: 11 }, { status: 202 }); }),
+    );
+    page();
+    const user = userEvent.setup();
+    const section = (await screen.findByRole('heading', { name: 'Feed discovery' })).closest('section') as HTMLElement;
+    expect(within(section).getByText(/2026-12-20: feeds found, none with evidence that it belongs/)).toBeInTheDocument();
+    expect(within(section).getByText(/RSS 2\.0 · 4 items/)).toBeInTheDocument();
+    expect(within(section).getByText('HTTP 404 from the feed')).toBeInTheDocument();
+    const adds = within(section).getAllByRole('button', { name: 'Add as feed route' });
+    expect(adds).toHaveLength(2); // the feed that could not be read gets none
+    expect(adds[1]).toBeDisabled(); // the journal has that URL as a route already
+    await user.click(adds[0]);
+    await waitFor(() => expect(route).toEqual({ layer: 'FEED', config: { url: feed } }));
+    await user.click(within(section).getByRole('button', { name: 'Discover now' }));
+    await waitFor(() => expect(discovered).toBe(true));
+    expect(await within(section).findByText(/Feed discovery is queued/)).toBeInTheDocument();
+  });
+  it('showsWhenDiscoveryNeverRan', async () => {
+    useDetail();
+    page();
+    const section = (await screen.findByRole('heading', { name: 'Feed discovery' })).closest('section') as HTMLElement;
+    expect(within(section).getByText(/Not run yet/)).toBeInTheDocument();
+  });
 });

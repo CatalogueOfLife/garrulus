@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import org.catalogueoflife.garrulus.web.AbstractPostgresIT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,7 +91,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     call("PATCH", "/api/admin/sources/" + done, "{\"tier\":\"CORE\"}", "test-token");
     call("PATCH", "/api/admin/sources/" + inactive, "{\"tier\":\"CORE\"}", "test-token");
     call("PATCH", "/api/admin/sources/" + demoted, "{\"tier\":\"EXCLUDED\",\"active\":false}", "test-token");
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+    // (the promotion of `done` queues its feed discovery: promotionEnqueuesAutoDiscovery)
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type <> 'DISCOVER_FEEDS'", Long.class)).isZero();
     assertThat(jdbc.queryForObject("SELECT active FROM source WHERE id = ?", Boolean.class, demoted)).isFalse();
     // activating a promoted, not onboarded source makes it eligible
     call("PATCH", "/api/admin/sources/" + inactive, "{\"active\":true}", "test-token");
@@ -111,6 +113,74 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token");
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'VERIFY_ROUTE'", String.class))
         .containsExactly("verify-route:" + pending);
+  }
+
+  List<String> discoverFeeds() {
+    return jdbc.queryForList("SELECT dedup_key || ' ' || (payload->>'auto') || ' ' || priority FROM task "
+        + "WHERE type = 'DISCOVER_FEEDS' ORDER BY id", String.class);
+  }
+
+  @Test
+  void promotionEnqueuesAutoDiscovery() throws Exception {
+    long id = source("S81", "Promoted", "CANDIDATE", true, false);
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token").statusCode())
+        .isEqualTo(200);
+    // auto: the indexer runs it only with garrulus.discovery.feeds.enabled, which web cannot read
+    assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + " true 2");
+    // already followed: no new trigger (and the queued one is not doubled)
+    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + id, "{\"title\":\"Promoted again\"}", "test-token");
+    assertThat(discoverFeeds()).hasSize(1);
+
+    long excluded = source("S82", "Excluded", "CANDIDATE", true, false);
+    long inactive = source("S83", "Inactive", "CANDIDATE", false, false);
+    call("PATCH", "/api/admin/sources/" + excluded, "{\"tier\":\"EXCLUDED\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + inactive, "{\"tier\":\"CORE\"}", "test-token");
+    assertThat(discoverFeeds()).hasSize(1);
+    // activating the inactive CORE journal makes it followed: that is a promotion too
+    call("PATCH", "/api/admin/sources/" + inactive, "{\"active\":true}", "test-token");
+    assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + " true 2",
+        "discover-feeds:" + inactive + " true 2");
+  }
+
+  @Test
+  void discoverNowEnqueues() throws Exception {
+    long id = source("S84", "Now", "CORE", true, true);
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + id + "/discover-feeds", null, "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    long task = JSON.readTree(r.body()).path("id").asLong();
+    assertThat(jdbc.queryForObject("SELECT id FROM task WHERE type = 'DISCOVER_FEEDS'", Long.class)).isEqualTo(task);
+    // manual, at LIVE; its own key, so that a queued automatic task (which waits for the switch) does not swallow it
+    assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + ":manual false 0");
+    // a double click gives the same task
+    assertThat(JSON.readTree(call("POST", "/api/admin/sources/" + id + "/discover-feeds", null, "test-token").body())
+        .path("id").asLong()).isEqualTo(task);
+    assertThat(call("POST", "/api/admin/sources/999999/discover-feeds", null, "test-token").statusCode())
+        .isEqualTo(404);
+    assertThat(call("POST", "/api/admin/sources/" + id + "/discover-feeds", null, "wrong").statusCode()).isEqualTo(401);
+    // without the header a session write, which needs XSRF first
+    assertThat(call("POST", "/api/admin/sources/" + id + "/discover-feeds", null, null).statusCode()).isEqualTo(403);
+    assertThat(discoverFeeds()).hasSize(1);
+  }
+
+  @Test
+  void detailShowsFeedDiscovery() throws Exception {
+    long id = source("S85", "Discovered", "CORE", true, true);
+    long none = source("S86", "Never", "CORE", true, true);
+    jdbc.update("INSERT INTO source_feed_discovery (source_id, run_at, outcome, candidates) VALUES "
+        + "(?, '2026-12-20T03:00:00Z', 'UNCONFIRMED', ?::jsonb)", id,
+        "[{\"url\":\"https://j.example.org/feed\",\"origin\":\"page\",\"format\":\"RSS 2.0\",\"items\":4,"
+            + "\"belongs\":{\"" + id + "\":\"NO_EVIDENCE\"},\"recommended\":true}]");
+    JsonNode d = JSON.readTree(call("GET", "/api/admin/sources/" + id, null, "test-token").body());
+    JsonNode f = d.path("feedDiscovery");
+    assertThat(f.path("outcome").asString()).isEqualTo("UNCONFIRMED");
+    assertThat(f.path("runAt").asString()).startsWith("2026-12-20T03:00");
+    assertThat(f.path("candidates").isArray()).isTrue();
+    assertThat(f.path("candidates").get(0).path("url").asString()).isEqualTo("https://j.example.org/feed");
+    assertThat(f.path("candidates").get(0).path("belongs").path(String.valueOf(id)).asString())
+        .isEqualTo("NO_EVIDENCE");
+    JsonNode n = JSON.readTree(call("GET", "/api/admin/sources/" + none, null, "test-token").body());
+    assertThat(n.path("feedDiscovery").isMissingNode() || n.path("feedDiscovery").isNull()).isTrue();
   }
 
   @Test

@@ -613,7 +613,12 @@ export interface AdminSourceDetail {
   registrations: AdminRegistration[]; disciplines: string[]; disciplineSetBy: string; disciplineSource?: string | null;
   lastIssueYear?: number | null; ceasedReason?: string | null; continuedBy?: SourceRef | null;
   dormantSince?: string | null; dormantEvidence?: Record<string, unknown> | null;
+  /** The journal's last feed discovery; missing when it never ran. */
+  feedDiscovery?: AdminFeedDiscovery | null;
 }
+export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 'UNCONFIRMED' | 'REFUSED' | 'NO_HOMEPAGE';
+/** What `DISCOVER_FEEDS` found for a journal: the candidates as a site lookup reports them. */
+export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutcome; candidates: LookupFeed[] }
 export interface AdminSourceFilter {
   tier?: string; origin?: string; country?: string; publicationStatus?: string; dormant?: boolean;
   registered?: boolean; proposal?: boolean; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
@@ -688,6 +693,8 @@ export function listAdminSources(f: AdminSourceFilter): Promise<{ total: number;
 export const getAdminSource = (id: number | string) => getAdmin<AdminSourceDetail>(`/api/admin/sources/${encodeURIComponent(id)}`);
 export const patchAdminSource = (id: number, p: AdminPatch) => send<AdminSource>('PATCH', `/api/admin/sources/${id}`, p);
 export const sampleAdminSource = (id: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/sample`);
+/** Queues feed discovery for the journal now (202), whatever the automatic switch says. */
+export const discoverAdminFeeds = (id: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/discover-feeds`);
 export const addAdminRoute = (id: number, layer: string, config: unknown) =>
   send<{ id: number }>('POST', `/api/admin/sources/${id}/routes`, { layer, config });
 export const setAdminRouteStatus = (id: number, routeId: number, status: 'PAUSED' | 'ACTIVE') =>

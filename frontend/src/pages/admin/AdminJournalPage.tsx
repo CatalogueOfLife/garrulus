@@ -3,8 +3,8 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ApiError, addAdminRoute, getAdminSource, listSources, patchAdminSource, sampleAdminSource,
-  type AdminPatch, type AdminSample, type AdminSourceDetail,
+  ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listSources, patchAdminSource, sampleAdminSource,
+  type AdminPatch, type AdminSample, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { useDisciplines } from '../../disciplines';
@@ -82,6 +82,76 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
         <Textarea label="Config (JSON)" value={config} onChange={(e) => setConfig(e.target.value)} autosize minRows={1} w={360}
           description={`e.g. ${CONFIG_EXAMPLE[layer]}`} />
         <Button loading={add.isPending} onClick={submit}>Add route</Button>
+      </div>
+      {problem && <Alert color="red">{problem}</Alert>}
+      {note && <Alert>{note}</Alert>}
+    </Section>
+  );
+}
+
+/** What a discovery outcome means, in words. */
+const OUTCOMES: Record<FeedDiscoveryOutcome, string> = {
+  ROUTE_ADDED: 'a feed that belongs to the journal was added as a route',
+  NO_FEED: 'no feed found',
+  NONE_BELONGS: 'feeds found, none belongs to this journal',
+  UNCONFIRMED: 'feeds found, none with evidence that it belongs (or the journal has that route already): add one by hand if it is the journal’s',
+  REFUSED: 'the site refuses to be read (robots.txt, search=no, an excluded or not public host)',
+  NO_HOMEPAGE: 'no homepage, and no checked publisher template fits its ISSNs',
+};
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const belongsText = (b?: string) => (b === 'YES' ? 'belongs ✓' : b === 'NO' ? 'belongs ✗' : 'no evidence');
+/** Two feed URLs are the same route when they differ only in case of scheme and host or a trailing slash. */
+const sameUrl = (a: string, b: string) => {
+  const norm = (u: string) => u.trim().replace(/\/+$/, '').replace(/^[a-z]+:\/\/[^/]+/i, (m) => m.toLowerCase());
+  return norm(a) === norm(b);
+};
+
+function CandidateFeed({ f, d, onAdded, onError }: {
+  f: LookupFeed; d: AdminSourceDetail; onAdded: (id: number) => void; onError: (e: unknown) => void;
+}) {
+  const id = d.source.id;
+  const belongs = f.belongs[String(id)];
+  const add = useMutation({ mutationFn: () => addAdminRoute(id, 'FEED', { url: f.url }), onSuccess: ({ id: r }) => onAdded(r), onError });
+  const readable = !!f.format && !f.problem && f.items > 0;
+  const has = d.routes.some((r) => r.layer === 'FEED' && typeof r.config.url === 'string' && sameUrl(r.config.url, f.url));
+  return (
+    <li>
+      {f.recommended ? '★ ' : ''}<SafeUrl value={f.url} /> <span className={classes.chip}>{f.origin}</span>
+      {f.format && <div className={classes.muted}>{`${f.format} · ${f.items} items · DOIs ${pct(f.doiShare)} · abstracts ${pct(f.abstractShare)}${f.newest ? ` · newest ${f.newest}` : ''}`}</div>}
+      {f.multiJournal && <div className={classes.muted}>items of several journals (publisher feed)</div>}
+      {readable && <div className={classes.muted}>{belongsText(belongs)}</div>}
+      {f.problem && <div className={classes.flagRed}>{f.problem}</div>}
+      {readable && belongs !== 'NO' && (
+        <Button size="xs" loading={add.isPending} disabled={has || add.isSuccess} onClick={() => add.mutate()}>Add as feed route</Button>
+      )}
+    </li>
+  );
+}
+
+/** The journal's last feed discovery (DISCOVER_FEEDS) with its candidates, and "Discover now". */
+function FeedDiscoverySection({ d }: { d: AdminSourceDetail }) {
+  const id = d.source.id;
+  const client = useQueryClient();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const onError = (e: unknown) => { setNote(null); setProblem(errMessage(e)); };
+  const discover = useMutation({
+    mutationFn: () => discoverAdminFeeds(id),
+    onSuccess: () => { setProblem(null); setNote('Feed discovery is queued; it runs for a followed journal without a feed route. Reload the page later for the outcome.'); },
+    onError,
+  });
+  const f = d.feedDiscovery;
+  return (
+    <Section title="Feed discovery">
+      {f ? <p>{when(f.runAt)}: {OUTCOMES[f.outcome] ?? f.outcome}.</p> : <p className={classes.muted}>Not run yet.</p>}
+      {f && f.candidates.length > 0 && (
+        <ul>{f.candidates.map((c) => (
+          <CandidateFeed key={c.url} f={c} d={d} onError={onError}
+            onAdded={(r) => { setProblem(null); setNote(`Route ${r} added (pending: the indexer checks it).`); client.invalidateQueries({ queryKey: ['admin', 'source', String(id)] }); }} />
+        ))}</ul>
+      )}
+      <div className={classes.actions}>
+        <Button variant="outline" loading={discover.isPending} onClick={() => discover.mutate()}>Discover now</Button>
       </div>
       {problem && <Alert color="red">{problem}</Alert>}
       {note && <Alert>{note}</Alert>}
@@ -283,6 +353,7 @@ export function AdminJournalPage() {
           </Section>
           <IdentitySection key={`${s.homepage ?? ''}|${s.issns.join()}`} d={d} patch={patch} busy={patchM.isPending} />
           <RoutesSection d={d} />
+          <FeedDiscoverySection d={d} />
           <DisciplinesSection key={d.disciplines.join()} d={d} patch={patch} />
           <StatusSection key={s.publicationStatus} d={d} patch={patch} busy={patchM.isPending} />
         </div>

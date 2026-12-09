@@ -59,7 +59,7 @@ class RegistryDeadlockTest {
     doThrow(new PessimisticLockingFailureException("deadlock detected", new SQLException("deadlock", "40P01")))
         .when(completion).complete(anyLong(), any());
     IdentifySourceHandler h = new IdentifySourceHandler(completion, null, sources, new HarvestOutage(Duration.ofMinutes(30),
-        CLOCK), CLOCK);
+        CLOCK), CLOCK, new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(null, false));
     Task task = new Task(1, IdentifySourceHandler.TYPE, "{\"sourceId\":7}", TaskPriority.BACKFILL, TaskState.RUNNING,
         1, null, null, null, null, null, null);
 

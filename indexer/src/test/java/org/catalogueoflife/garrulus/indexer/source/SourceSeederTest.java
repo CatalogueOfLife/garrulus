@@ -50,6 +50,8 @@ class SourceSeederTest {
   private final SourceIdentity identity = mock(SourceIdentity.class);
   private final SourceSignalMapper signals = mock(SourceSignalMapper.class);
   private final AtomicLong ids = new AtomicLong(100);
+  private org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger trigger =
+      new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(queue, false);
 
   static String group(String meta, String... keyCount) {
     StringBuilder sb = new StringBuilder("{\"meta\":{\"groups_count\":" + keyCount.length / 2 + "},\"group_by\":[");
@@ -76,7 +78,7 @@ class SourceSeederTest {
         new org.springframework.transaction.support.TransactionTemplate(
             mock(org.springframework.transaction.PlatformTransactionManager.class)), NOON);
     return new SourceSeeder(client, sources, mock(org.catalogueoflife.garrulus.store.route.SourceRouteMapper.class),
-        queue, SeedProperties.DEFAULTS, NOON, disciplines, upsert, signals, false);
+        queue, SeedProperties.DEFAULTS, NOON, disciplines, upsert, signals, false, trigger);
   }
 
   private static void stubGroups(String taxonomy, String broad, String totals) {
@@ -245,6 +247,42 @@ class SourceSeederTest {
 
     verify(sources).setTier(1L, "CORE", true, "SEED");
     verify(sources, never()).setTier(eq(2L), anyString(), org.mockito.ArgumentMatchers.anyBoolean(), anyString());
+  }
+
+  @Test
+  void aPromotionBySeedingStartsFeedDiscoveryWhenSwitchedOn(WireMockRuntimeInfo w) {
+    stubGroups(group("t", "S1", "50", "S2", "50"), group("b", "S1", "60", "S2", "60"),
+        group("n", "S1", "100", "S2", "100"));
+    stubFor(get(urlPathEqualTo("/sources/S1")).willReturn(okJson(source("S1", "A", ""))));
+    stubFor(get(urlPathEqualTo("/sources/S2")).willReturn(okJson(source("S2", "B", ""))));
+    trigger = new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(queue, true);
+    SourceSeeder seeder = seeder(w);
+    // S1 was a candidate and is CORE now (a promotion); S2 was CORE already (a monthly re-seed)
+    when(sources.findByOpenalexId("S1")).thenReturn(existing(1L, "S1", "CANDIDATE", "SEED"));
+    when(sources.findByOpenalexId("S2")).thenReturn(existing(2L, "S2", "CORE", "SEED"));
+    when(sources.upsertSeed(any())).thenReturn(1L, 2L);
+    when(sources.get(1L)).thenReturn(existing(1L, "S1", "CORE", "SEED"));
+    when(sources.get(2L)).thenReturn(existing(2L, "S2", "CORE", "SEED"));
+
+    seeder.seed();
+
+    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":1,\"auto\":true}", TaskPriority.BACKFILL,
+        "discover-feeds:1");
+    verify(queue, never()).enqueue(eq("DISCOVER_FEEDS"), eq("{\"sourceId\":2,\"auto\":true}"), any(), anyString());
+  }
+
+  @Test
+  void noFeedDiscoveryBySeedingWhenSwitchedOff(WireMockRuntimeInfo w) {
+    stubGroups(group("t", "S1", "50"), group("b", "S1", "60"), group("n", "S1", "100"));
+    stubFor(get(urlPathEqualTo("/sources/S1")).willReturn(okJson(source("S1", "A", ""))));
+    SourceSeeder seeder = seeder(w);
+    when(sources.findByOpenalexId("S1")).thenReturn(existing(1L, "S1", "CANDIDATE", "SEED"));
+    when(sources.upsertSeed(any())).thenReturn(1L);
+    when(sources.get(1L)).thenReturn(existing(1L, "S1", "CORE", "SEED"));
+
+    seeder.seed();
+
+    verify(queue, never()).enqueue(eq("DISCOVER_FEEDS"), anyString(), any(), anyString());
   }
 
   @Test
