@@ -1,6 +1,7 @@
 # M6d: feeds and reach beyond OpenAlex — design
 
-Date: 2026-12-09. Status: approved by Markus on 2026-12-09.
+Date: 2026-12-09. Status: approved by Markus on 2026-12-09. Phases 1 and 2 are built; where the build differs from the
+text below, ADR-0013 and the corrections marked "built:" are right.
 
 Research input: `docs/research/2026-12-09-journals-without-openalex.md` (with its TSV, the endpoints and configs of
 every structured route found), `docs/research/2026-12-09-html-adapter-sites.md` and
@@ -103,11 +104,14 @@ M6e. OAI-PMH requests are exempt from robots.txt: an OAI-PMH endpoint is an expl
 robots.txt written for web crawlers may disallow the path of an OAI endpoint (existing OAI routes must not break).
 They keep their own 2 s spacing.
 
-- **robots.txt** (RFC 9309, parsed with crawler-commons' `SimpleRobotRulesParser`, agent token `Garrulus`), cached per
-  scheme+host+port for 24 hours in memory and in a table (`robots_cache`: host, fetched, status, body hash, rules
-  summary) so a restart does not refetch every file. 2xx: the rules; 4xx (404 included): allow all; 5xx or an
-  unreachable robots.txt: disallow all for now (retry after 1 hour), as RFC 9309 says. A disallowed URL throws a
-  non-retryable `CrawlRefused(reason)`; a route meeting it goes `BROKEN` with "robots.txt disallows …".
+- **robots.txt** (RFC 9309, parsed with crawler-commons' `SimpleRobotRulesParser`, agent token `garrulus`), cached per
+  scheme+host+port for 24 hours in memory and in a table (built: `crawl_host`, V14: robots status and body, fetched,
+  content signal, TDM reservation, search refused) so a restart does not refetch every file. 2xx: the rules; 4xx (404
+  included): allow all; 5xx, 429 or an unreachable robots.txt: disallow all for now (retry after 1 hour), as RFC 9309
+  says. A disallowed URL throws a non-retryable `CrawlRefused(reason)`; a route meeting it goes `BROKEN` with
+  "robots.txt disallows …". Built: an unavailable robots.txt (`ROBOTS_UNAVAILABLE`) is an outage, not a refusal: the
+  task is deferred 30 minutes without an attempt and the route stays as it is, never `BROKEN` (ADR-0013). Exempt from
+  the whole policy: configured services, `trusted-hosts` and the Pensoft content channel (OAI-PMH as said above).
 - **Crawl-delay** is honoured per host (capped at 60 s; a larger value is treated as 60 s and logged once). Without
   one, journal sites get at least 5 s between requests (`garrulus.crawl.min-delay`, 5s); large publisher hosts are
   listed with a smaller spacing (`garrulus.crawl.host-delays`, e.g. `onlinelibrary.wiley.com=1s`).
@@ -131,7 +135,10 @@ They keep their own 2 s spacing.
   not emit it (their works have DOIs, and feeds of DOI journals carry the DOI). **A `URL` match is weak:** it joins two
   works only when both belong to the same journal (`source_id`), so a link shared by many articles (an issue page, a
   homepage) never merges different journals' works; a feed item whose link is an issue or listing page (the same URL
-  on several items of one feed) is stored without the `URL` identifier. Label "Web page", link the value itself. Normalisation rules are tested on the sample feeds.
+  on several items of one feed) does not carry it. Built: such a link (or guid URL, or DOI) is dropped from every item
+  that shares it, and an item left without any identifier is not stored at all: with no identifier it could not be
+  found again and would be stored anew on every poll (a per-item key is later work; the route's `last_error` counts
+  them). Label "Web page", link the value itself. Normalisation rules are tested on the sample feeds.
 - `ZENODO` (new work scheme): a Zenodo record id outside BLR. BLR keeps its scheme for records of its community
   (a Zenodo record found by both is the same id under two schemes; the merge joins them through the DOI).
 - `JSTAGE` (new work scheme): `<cdjournal>/<vol>/<no>/<article code>`, link
@@ -146,8 +153,10 @@ They keep their own 2 s spacing.
 - **Parser.** Our own StAX parser (ROME's last release is from 2023): RSS 0.9x/2.0, RSS 1.0 (RDF), Atom 1.0, with the
   `dc:`, `prism:`, `content:encoded` and `media:` modules. Per item: title, link (Atom `rel=alternate`), guid/id,
   authors (`dc:creator`, `author`, `atom:author/name`), date (`prism:publicationDate`, `dc:date`, `pubDate`,
-  `published`, `updated`), DOI (`prism:doi`, `dc:identifier` `doi:`/`https://doi.org/`, else the first DOI in the
-  link or the text), ISSN (`prism:issn`, `prism:eIssn`), journal name (`prism:publicationName`, `dc:source`), volume,
+  `published`, `updated`; built: `prism:coverDate` last, and a date more than 7 days ahead, such as the issue date
+  Wiley and Taylor & Francis give, is dropped), DOI (`prism:doi`, `dc:identifier` `doi:`/`https://doi.org/`, a DOI
+  written with a label in the item text ("doi: 10…", "DOI 10…"), else the first DOI in the link or the text; built: a
+  DOI carried by two or more items of the feed is dropped from them), ISSN (`prism:issn`, `prism:eIssn`), journal name (`prism:publicationName`, `dc:source`), volume,
   issue, pages (`prism:volume`, `prism:number`, `prism:startingPage`/`endingPage`), licence (`dc:rights`, `cc:license`,
   `prism:copyright`, mapped by `LicencePolicy`), abstract (the longest of `description`, `content:encoded`, `summary`,
   `content`, as HTML).
@@ -155,7 +164,10 @@ They keep their own 2 s spacing.
   "Authors: …", link lists "HTML / XML / PDF"): a cleaner strips such paragraphs and an "Abstract:" prefix, keeps
   `<i>/<em>` as italics (JATS like `MagtechAbstracts.toJats`), and drops an abstract that is only the title, a citation
   line ("Volume 24, Issue 2, July-December 2026.") or shorter than 100 letters. The kept abstract is stored like a
-  layer abstract (`abstract_source` `FEED`). Title: `TitleText.clean`.
+  layer abstract. Built: a JATS abstract with `abstract_jats_source` FEED (`abstract_source` has a CHECK constraint that
+  does not list it); it ranks below every other JATS source and below plain abstract text, is never kept next to plain
+  text, is replaced by any other source, and the abstract top-ups treat it as no abstract; a description ending in an
+  ellipsis or `[…]` is a teaser, not an abstract. Title: `TitleText.clean`.
 - **Item → work.** Type `article`; identifiers DOI, URL (link, and guid when it is a URL different from the link);
   source the route's journal (`journal` scope) or, for `multi`, by ISSN (`prism:issn/eIssn`) else by
   `JournalTitleKey` of the journal name. A `multi` item is stored only when that journal is harvestable (active,
@@ -166,33 +178,44 @@ They keep their own 2 s spacing.
   nullable, with a check that only `FEED` routes with `scope` `multi` may have none). The scheduler polls such a route
   when it is ACTIVE; the coverage check counts its works under their journals; the admin Routes tab lists it as
   "publisher feed". Phases 1 to 4 need no part of this. Items that are not articles are
-  skipped: an editorial or news category (`<category>` "Editorial", "News", "Erratum", "Corrigendum" — an erratum is
-  kept but typed `erratum`), an item without a title, an item older than `garrulus.first-year`.
+  skipped: an editorial or news category (`<category>` "Editorial", "News", "Announcement", "Call for papers", "Event",
+  "Obituary", or a title that is such a word alone or before a colon or dash; an erratum, corrigendum or correction notice
+  is kept but typed `erratum`), an item without a title or with a placeholder title, an item older than
+  `garrulus.first-year`.
 - **Known items.** An item whose DOI or URL is already stored gets a `FEED` sighting. It is written (merged through
   `WorksPager.store`) only when it adds something the work lacks: an abstract (then the existing abstract re-resolve
-  runs), or a licence. Otherwise no write and never a page request. This is how Wiley, Taylor & Francis and other
+  runs), or a licence. Otherwise no write. Built: a known item is written through the normal ranked upsert every time (a
+  `FEED` sighting each time), and a known work with neither DOI nor abstract gets a page read like a new item (below); the
+  spec's "never a page request" held only for items with a DOI. This is how Wiley, Taylor & Francis and other
   works that Crossref/OpenAlex brought in without an abstract get one (goal 1); the first sweep over a new feed fills
   them for the items it holds.
 - **Page enrichment** (goal 4): a new item without a DOI, or without an abstract and without a DOI, gets one request to
-  its link for `citation_*`, `DC.*`/`dcterms.*`, `prism.*` and `og:` meta (reusing and generalising
+  its link (built: also a known work with neither DOI nor abstract, once in 180 days, `text_lookup` `FEED_PAGE`) for `citation_*`, `DC.*`/`dcterms.*`, `prism.*` and `og:` meta (reusing and generalising
   `MagtechClient.articleMeta`; abstract from `citation_abstract`/`dc.description`, DOI from `citation_doi`/`dc.identifier`,
   PDF link from `citation_pdf_url` stored as `best_oa_url` only when the licence is open). Within the crawling policy;
   at most `garrulus.feeds.page-requests-per-run` (50) per feed run (the rest next run); off per route with
-  `"pages": false`. Items with a DOI are not fetched: the merge with Crossref brings the rest.
+  `"pages": false`. Items with a DOI are not fetched: the merge with Crossref brings the rest. Built: a DOI found on a
+  page is dropped when another item of the run carries it or when another work of the journal with a different (or no)
+  title key holds it.
 - **Polling.** `garrulus.layers.feed-cron` (`0 15 */3 * * *`, UTC): one LIVE job per ACTIVE feed route of a
   harvestable journal, unless one is still queued or running (existing rule). A job is one page: the feed, fetched
   conditionally (ETag/Last-Modified stored on the route, new columns `http_etag`, `http_last_modified`); a 304 ends
-  the job DONE with no works. A run that sees an item it already knows does not stop early: feeds are short.
+  the job DONE with no works. A run that sees an item it already knows does not stop early: feeds are short. Built: the
+  body is capped at 20 MB, and new validators are stored only when no item is left wanting its page, so a 304 never
+  starves those items.
 - **Modes.** ONBOARDING reads the feed once (same as LIVE, origin `ONBOARDING`); BACKFILL is a no-op that marks the
   route backfilled (feeds have no history; a journal's history comes from its other routes).
 - **Verification.** `VERIFY_ROUTE` for `FEED`: the URL parses as one of the feed formats and has at least one item;
   for a `journal` feed of a journal that has works, at least one of the newest 20 items (or, with fewer, a third) must
   match a stored work of that journal by DOI, URL or title key, else BROKEN "items do not belong to this journal" —
   this filters a society's news feed and a publisher's all-journals feed offered as one journal's. A journal without
-  works passes on the format check alone (admin-added, or an ISSN-less journal).
+  works passes on the format check alone (admin-added, or an ISSN-less journal). Built: the route is `ACTIVE` at once only
+  when its journal is onboarded, else `VERIFIED`, and its one-read onboarding pass (the nightly rollout) onboards the
+  journal; scope `multi` is refused until phase 6.
 - **Broken feeds.** Not XML or not a feed (an HTML error page with status 200): BROKEN, as Magtech's `NotAFeed`.
   Robots disallow or `search=no`: BROKEN with the reason. 3 runs in a row with zero items while the feed answered:
-  `last_error` set (no status change; the coverage check judges yield).
+  `last_error` set (no status change; the coverage check judges yield). Built: one empty answer sets `last_error` "feed has
+  no items" at once, and "<n> items share one link and have no DOI: not stored" is set likewise; both survive a 304.
 
 ### Feed discovery
 
@@ -295,9 +318,10 @@ All three are route layers (config per journal), use the existing modes, and pla
   - **Removal** of all closed PDFs is one admin task `PURGE_CLOSED_PDFS {}`: deletes the `pdf-closed` tree and its
     rows (their TEI and names stay, as derived data, unless asked otherwise). A site's later TDM reservation also
     removes that site's closed PDFs (the crawling policy records it; a weekly sweep purges them).
-- **Growth limit:** `garrulus.content.pdf.max-store-bytes` (blank = none; set at deploy to what GBIF confirms): when
-  the PDF trees reach it, the PDF step defers instead of fetching (one admin notice `PDF_STORE_FULL`). The admin Status
-  page shows the size and count of both trees and the growth over the last 30 days.
+- **Growth limit** (Markus, 2026-12-09: GBIF's NFS has room, 2 TB confirmed and up to about 5 TB is fine):
+  `garrulus.content.pdf.max-store-bytes` defaults to off (no cap); when set and the PDF trees reach it, the PDF step
+  defers instead of fetching (one admin notice `PDF_STORE_FULL`). The admin Status page shows the size and count of both
+  trees and the growth over the last 30 days; raise it with Markus as the store nears 5 TB.
 - **Convert:** GROBID (`processFulltextDocument`, the existing `GrobidPdfClient`) → TEI → the existing TEI-to-document
   conversion → `FIND_NAMES`. The TEI is stored too (small; it is what a GROBID upgrade replaces). The work's text level
   becomes `FULLTEXT`; full text is served only for an open licence, as today. GROBID down: the task is deferred 30
@@ -356,7 +380,8 @@ All three are route layers (config per journal), use the existing modes, and pla
 ## Builder questions settled (2026-12-09)
 
 A builder check of this design raised seven questions; six are settled in the text above as the author's calls:
-discovery only for followed journals (M6b rule), feed routes ACTIVE without the rollout, where `multi` feeds live and
+discovery only for followed journals (M6b rule), feed routes ACTIVE without the rollout (built: only for an onboarded journal, else VERIFIED and onboarded by the one-read
+rollout pass), where `multi` feeds live and
 which of their items are stored, known items written when they add an abstract or licence, the weak same-journal `URL`
 match (and OAI emitting `URL`), and the route configs now in the research document. The seventh, what an opt-out does, was Markus's (see "Decisions of Markus").
 
@@ -367,8 +392,9 @@ match (and OAI emitting `URL`), and the route configs now in the research docume
    abstracts in all cases"); only PDFs are never fetched from such sites (see "PDF content route").
 2. PDFs (2026-12-09): fetched and always stored, the PDF being the true source; closed-licence PDFs kept too, in a
    separate tree that can be removed at once, as far as EU law supports it (Art. 4: no TDM reservation, retained for
-   mining). Storage: 1–2 TB free on the NFS share now; how far it may grow is still to be confirmed with GBIF, so the
-   store has a configurable limit.
+   mining). Storage (2026-12-09): GBIF's NFS has room, 2 TB confirmed and up to about 5 TB is fine, so the store has no cap for now
+   (`garrulus.content.pdf.max-store-bytes` off, the size reported on the Status page); raise the limit with Markus as it
+   nears 5 TB.
 
 ## Left to the builder
 

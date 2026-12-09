@@ -171,10 +171,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `GARRULUS_CLB_MATCH_BASE_URL=http://localhost:18100` (never 8080/8081). It is for development only, not
     throttled, its `GET /dataset` gives the release key to pin, and a bundle of another release than the pinned one
     defers `MATCH_NAMES` 30 minutes without using an attempt (ADR-0005, "Local bundle matching").
-  - Layered harvesting (M6): `GARRULUS_LAYERS_<OAI|MAGTECH|EUROPEPMC|BLR>_ENABLED` (default true; false also turns the
-    layer's handler off, its tasks wait). Daily live crons, UTC, run only with the harvest switch and the layer switch on:
-    `GARRULUS_LAYERS_OAI_CRON` (`0 30 4 * * *`), `..._MAGTECH_CRON` (`0 45 4 * * *`), `..._EUROPEPMC_CRON`
-    (`0 0 5 * * *`), `..._BLR_CRON` (`0 15 5 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
+  - Layered harvesting (M6, M6d): `GARRULUS_LAYERS_<OAI|MAGTECH|FEED|EUROPEPMC|BLR>_ENABLED` (default true; false also turns the
+    layer's handler off, its tasks wait). Live crons, UTC, run only with the harvest switch and the layer switch on:
+    `GARRULUS_LAYERS_OAI_CRON` (`0 30 4 * * *`), `..._MAGTECH_CRON` (`0 45 4 * * *`), `..._FEED_CRON`
+    (`0 15 */3 * * *`, every 3 hours), `..._EUROPEPMC_CRON` (`0 0 5 * * *`), `..._BLR_CRON` (`0 15 5 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
     (`0 30 0 * * *`) with `GARRULUS_LAYERS_ROLLOUT_PER_NIGHT` (20). A cron enqueues one `LIVE` job per ACTIVE route
     of a harvestable source (none while that route's LIVE job is still queued or running), from 3 days before the
     route's last good run (120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
@@ -188,22 +188,64 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     in a LIVE job only; an ONBOARDING or BACKFILL pass starts again a day later. A set-less OAI route with `issns` keeps
     only records that carry one of them. OAI requests have their own per-host spacing (2 s), apart from the host's
     other traffic.
-  - Feed layer (M6d, `layer/feed`): `GARRULUS_LAYERS_FEED_ENABLED` (default true), `GARRULUS_LAYERS_FEED_CRON` (`0 15 */3 * * *`
-    UTC, behind the harvest switch): one LIVE job per ACTIVE `FEED` route of a harvestable journal, one page = the whole feed,
-    fetched with the stored `If-None-Match`/`If-Modified-Since` (a 304 changes nothing; ONBOARDING sends none; BACKFILL is an
-    empty page that marks the route backfilled; new validators are stored after the works). Every item goes through the normal
-    upsert (known or not; a FEED sighting each time); a link or a DOI carried by two or more items of the feed is dropped from
-    those items; an item left without an identifier is skipped. A new DOI-less item, or a stored work with neither DOI nor
-    abstract, gets one article-page read (`ArticlePages`: DOI, abstract, date, PDF link into `best_oa_url` for an open licence
-    only), at most `GARRULUS_FEEDS_PAGE_REQUESTS_PER_RUN` (`garrulus.feeds.page-requests-per-run`, 50) per job, not with
-    `"pages":false` in the route config, and each work at most once in 180 days (`text_lookup` `FEED_PAGE`). robots.txt
-    disallow, `search=no` (also `source_route.opt_out`) and a non-feed answer mark the route BROKEN; an unreadable robots.txt
-    defers as an outage; a refused article page leaves the item stored from the feed alone. A feed with no items sets the
-    route's `last_error` "feed has no items" (status unchanged); items that share one link and have no DOI are not stored
-    and set "<n> items share one link and have no DOI: not stored" (both survive a 304, a 200 without them clears them).
-    New validators are stored only when no item is left wanting its page (else the next poll is unconditional). A page's DOI
-    is dropped when another item of the run carries it or another article of the journal (other title) holds it; a work that
-    already has a publication date keeps it (the feed record carries none). `HARVEST_FEED=3` caps the running jobs.
+  - Feed layer (M6d, `layer/feed`, ADR-0013): `GARRULUS_LAYERS_FEED_ENABLED` (`garrulus.layers.feed.enabled`, true),
+    `GARRULUS_LAYERS_FEED_CRON` (`garrulus.layers.feed-cron`, `0 15 */3 * * *` UTC, behind the harvest switch): one LIVE job
+    (`HARVEST_FEED`, at most 3 running, `HARVEST_FEED=3` in the type limits) per ACTIVE `FEED` route of a harvestable journal.
+    Route config `{"url":"<feed>"}` (`scope` only `journal`; `"pages":false` turns the page reads off). One page = the whole
+    feed (RSS 0.9x/2.0, RSS 1.0, Atom; `FeedParser`, our own StAX parser; a body over 20 MB is refused), fetched with the
+    stored `If-None-Match`/`If-Modified-Since` (`source_route.http_etag`, `http_last_modified`; a 304 changes nothing;
+    ONBOARDING sends none; BACKFILL is an empty last page that marks the route backfilled). New validators are stored
+    after the works, and only when no item is left wanting its page (else the next poll is unconditional). `FEED` is the
+    last layer (`Layer.FEED(5, 5)`): it fills gaps and no other layer's field loses to it.
+    - Items: a title is needed; skipped are placeholder titles, items older than `garrulus.first-year`, and categories or
+      titles Editorial, News, Announcement, Call for papers, Event, Obituary; items typed erratum keep that type. Dates:
+      `publicationDate`, `dc:date`, `pubDate`, `published`, `updated`, `prism:coverDate` last; a date more than 7 days ahead
+      is dropped, and a known work that has a date gets none from the feed. DOI from `prism:doi`, a `dc:identifier`, a
+      DOI-labelled text ("doi: 10…", `DOI:` and the like) or a DOI link. Identifiers: DOI, and `URL` for the link and a
+      guid that is a different URL (relative links resolved against the feed URL or `xml:base`). A link, guid URL or DOI
+      carried by two or more items of the feed is dropped from them; an item left without an identifier is not stored
+      (it could not be found again and would be stored on every poll).
+    - Abstract: the longest of `description`, `content:encoded`, `summary`, `content`, cleaned (`FeedAbstracts`: citation
+      lines, link lists and an "Abstract:" prefix removed, italics kept; a teaser ending in an ellipsis or `[…]`, a title
+      repeat or fewer than 100 letters is none) and stored as a JATS abstract with `abstract_jats_source` FEED. It is never
+      kept next to plain abstract text, is replaced by any other source, and the abstract top-ups (Europe PMC, Springer,
+      SciELO, CiNii) treat it as no abstract; a new item without one is `TITLE_ONLY`.
+    - Known items (a DOI or a `URL` within the journal): always a FEED sighting, written through the normal ranked upsert
+      (an abstract or licence the work lacked is added).
+    - Page reads (`ArticlePages`, the reader Magtech shares: `citation_*`, `dc.*`, `prism.*` meta, abstract, date, DOI, a
+      PDF link into `best_oa_url` for an open licence only): a new DOI-less item, and a known work with neither DOI nor
+      abstract, at most `GARRULUS_FEEDS_PAGE_REQUESTS_PER_RUN` (`garrulus.feeds.page-requests-per-run`, 50) per job, each
+      work at most once in 180 days (`text_lookup` `FEED_PAGE`). A page's DOI is dropped when another item of the run
+      carries it or another work of the journal with a different (or no) title key holds it. A refused page leaves the item
+      stored from the feed alone.
+    - Route state: a feed with no items sets `last_error` "feed has no items" (status unchanged); items that share one link
+      and have no DOI are not stored and set "<n> items share one link and have no DOI: not stored" (both survive a 304, a
+      200 without them clears them). A non-feed answer (an HTML page) and a crawl refusal (below) mark the route BROKEN;
+      `ROBOTS_UNAVAILABLE` defers as an outage, route unchanged.
+    - `VERIFY_ROUTE` for FEED: the URL parses as a feed with at least one item, and for a journal with works the first 20
+      items match it (at least one, or at least ceil(n/3) when fewer than 20) by DOI, `URL` within the journal or title key,
+      else "items do not belong to this journal". The route is ACTIVE at once when its journal is onboarded, else VERIFIED
+      and its one-read onboarding pass (the rollout) onboards the journal.
+  - Crawling policy (M6d, `http/CrawlPolicy` in `PoliteHttp`, ADR-0013): every request to a host that is not a configured
+    service or a `garrulus.http.trusted-hosts` entry and not OAI-PMH or the Pensoft channel (feeds, homepages, article pages,
+    Magtech sites, `JournalPage`; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
+    `garrulus`), read once a day per scheme, host and port (memory and `crawl_host`). 2xx: its rules; 3xx left over and 4xx:
+    all allowed; 5xx, 429 or no answer: `CrawlRefused` `ROBOTS_UNAVAILABLE`, asked again after 1 hour, treated as an outage
+    (task deferred 30 minutes without an attempt, route unchanged, never BROKEN). A disallow is `ROBOTS` and a route meeting
+    it is BROKEN ("robots.txt disallows …"). `Crawl-delay` is honoured, capped at 60 s; without one a journal site gets at
+    least `garrulus.crawl.min-delay` (`GARRULUS_CRAWL_MIN_DELAY`, 5s) between requests; `garrulus.crawl.host-delays`
+    (`GARRULUS_CRAWL_HOST_DELAYS`, empty; `host=duration,...`, e.g. `onlinelibrary.wiley.com=1s`) sets other hosts, and a
+    configured `garrulus.http.min-interval.<host>` is never lowered. Opt-outs: `Content-Signal` `search=no` (robots.txt
+    group for `garrulus` or `*`, or a response header) refuses (`SEARCH_OPT_OUT`; the route is BROKEN and
+    `source_route.opt_out` reads "search=no", shown on the admin pages); `ai-train=no` and `tdm-reservation: 1` (header or
+    HTML meta) are only recorded in `crawl_host` (`content_signal`, `tdm_reserved_at`), metadata and abstracts are still
+    harvested and mined. `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
+    `crawl_host` read or write is logged and the policy goes on from memory.
+  - `URL` identifier (M6d, scheme `URL`, label "Web page"; `identifier=URL:<value>`): the landing page URL normalised by
+    `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
+    trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS
+    listing page) carry it; Crossref and OpenAlex do not. It is a weak match: it joins works only within one journal
+    (`WorkIdentifierMapper.findWorkIdsInSource`) and never works with different DOIs.
   - Coverage monitor (M6): `GARRULUS_LAYERS_COVERAGE_CRON` (`garrulus.layers.coverage-cron`, `0 30 6 * * *` UTC, not
     behind the harvest switch) enqueues `COVERAGE_CHECK {"day":"<yesterday>"}` (key `coverage-check:<day>`; admin may
     enqueue any day, a rerun overwrites that day). It writes `layer_health` (OK/DEGRADED/FAILING per layer and day) and
@@ -211,7 +253,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     works of a snapshot backfill or an onboarding pass never count, but a sighting written days after its LIVE work's row, or an
     onboarding pass that sights an existing LIVE work, does add yield on its day (never a miss). A miss is a LIVE work another layer created 3 to 17 days before the
     day (`work.first_seen_at`), in a journal the layer serves (OpenAlex: harvestable sources with an OpenAlex id;
-    Crossref: harvestable sources with an ISSN; OAI, Magtech, Europe PMC: sources with an ACTIVE route of it; BLR none),
+    Crossref: harvestable sources with an ISSN; OAI, Magtech, Feed, Europe PMC: sources with an ACTIVE route of it; BLR none),
     that the layer never saw; a work the layer created itself is no candidate. A layer turning
     FAILING logs a WARN (no mail yet). Thresholds `garrulus.coverage.{fail-days=2, yield-ratio=0.5, miss-share=0.30,
     miss-baseline=0.10}` (env `GARRULUS_COVERAGE_FAIL_DAYS`, `_YIELD_RATIO`, `_MISS_SHARE`, `_MISS_BASELINE`).
@@ -688,7 +730,10 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   so read each one before listing it; V11 forgot the unmapped rows of the 11 pages listed on 2026-12-08.
   - Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
-    its journal has an OpenAlex id and is not onboarded yet; fail → BROKEN with the reason), `ROUTE_BACKFILL`
+    its journal has an OpenAlex id and is not onboarded yet; a FEED route: ACTIVE when its journal is onboarded, else
+    VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC>`
+    (a layer job, enqueued by the crons and rollout; by hand `{"scope":"r<routeId>","routeId":n,"sourceIds":[sourceId],
+    "from":"yyyy-mm-dd","until":null,"mode":"LIVE"|"ONBOARDING"|"BACKFILL"}`), `ROUTE_BACKFILL`
     (`{"sourceId":n,"force":false}`: the journal's ACTIVE routes not yet backfilled in `BACKFILL` mode from 2000 to
     120 days ago, plus `HARVEST_CROSSREF_HISTORY` by its ISSNs unless it ran before (`source.crossref_history_at`);
     `force` reads both again; a job with a live page is never started twice). The history reads one publication year
