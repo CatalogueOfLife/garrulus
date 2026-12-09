@@ -119,9 +119,16 @@ class FeedCandidatesTest {
   }
 
   @Test
-  void withoutAPageOnlyTheJournalsIssnTemplates() {
+  void withoutAHomepageDiscoveryHasNoTemplateTheLookupTheIssnRows() {
     Source noHomepage = journal(8, null, "1439-0469");
-    assertThat(urls(FeedCandidates.collect(null, null, List.of(noHomepage), TEMPLATES, true, EXCLUDED)))
+    // discovery (checked rows only): a fixed-host row needs the journal's homepage on its host (R15)
+    assertThat(FeedCandidates.collect(null, null, List.of(noHomepage), TEMPLATES, true, EXCLUDED)).isEmpty();
+    // the lookup fills the ISSN-only rows of any host for a matched journal without a homepage
+    assertThat(urls(FeedCandidates.collect(null, null, List.of(noHomepage), TEMPLATES, false, EXCLUDED)))
+        .contains("https://onlinelibrary.wiley.com/feed/14390469/most-recent");
+    // with a homepage on the row's host, discovery uses it
+    Source wiley = journal(9, "https://onlinelibrary.wiley.com/journal/14390469", "1439-0469");
+    assertThat(urls(FeedCandidates.collect(null, null, List.of(wiley), TEMPLATES, true, EXCLUDED)))
         .containsExactly("https://onlinelibrary.wiley.com/feed/14390469/most-recent");
   }
 

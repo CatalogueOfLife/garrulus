@@ -116,7 +116,8 @@ public class FeedTemplates {
    * The candidate feed URLs for a journal.
    *
    * @param homepage the journal's homepage or the address looked up; null when there is none: only rows that need
-   *     nothing but an ISSN are used then, whatever their host (Wiley's feed is found by ISSN alone)
+   *     nothing but an ISSN are used then, whatever their host (the lookup finds Wiley's feed by ISSN alone; discovery
+   *     does not ask for such a journal, {@link org.catalogueoflife.garrulus.indexer.lookup.FeedCandidates#collect})
    * @param issns the journal's ISSNs (any form {@link Issn#normalise} reads); invalid ones are skipped
    * @param ojsBase the OJS journal base, when the site is OJS ({@code {ojs}}); null otherwise
    * @param checkedOnly leave out rows whose {@code checked} is empty (what discovery does)

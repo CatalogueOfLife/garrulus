@@ -48,7 +48,8 @@ public final class FeedCandidates {
    * @param facts the page read; null when there is none (discovery of a journal without a homepage: only its templates)
    * @param addressFeed the address, when it is itself a feed
    * @param journals the journals matched so far, whose homepages and ISSNs fill templates
-   * @param checkedOnly only template rows fetched live and passed (discovery)
+   * @param checkedOnly discovery: only template rows fetched live and passed, and none for a journal without a homepage
+   *     (a row's host must match the homepage's; the lookup fills ISSN-only rows of any host for such a journal)
    */
   public static List<Candidate> collect(@Nullable PageFacts facts, @Nullable URI addressFeed, List<Source> journals,
       FeedTemplates templates, boolean checkedOnly, ExcludedHosts excluded) {
@@ -71,9 +72,12 @@ public final class FeedCandidates {
       }
     }
     for (Source j : journals) {
+      URI home = homepage(j.homepage());
+      // discovery asks a publisher's host only for a journal whose homepage is on it (no blind requests by ISSN)
+      if (home == null && checkedOnly) continue;
       List<String> issns = new ArrayList<>(j.issns() == null ? List.of() : j.issns());
       if (j.issnL() != null && !issns.contains(j.issnL())) issns.add(j.issnL());
-      for (FeedTemplates.Candidate c : templates.expand(homepage(j.homepage()), issns, null, checkedOnly)) {
+      for (FeedTemplates.Candidate c : templates.expand(home, issns, null, checkedOnly)) {
         out.add(c.url(), "template");
       }
     }

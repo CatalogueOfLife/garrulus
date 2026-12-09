@@ -519,4 +519,64 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     assertThat(r.lastError()).isNull();
     assertThat(r.optOut()).isNull();
   }
+
+  // ---- final fixes ----
+
+  /** RSS 2.0 with two items of each of two journals, the first by the journal's own ISSN. */
+  private static String publisherFeed() {
+    StringBuilder b = new StringBuilder("<?xml version=\"1.0\"?><rss version=\"2.0\" "
+        + "xmlns:prism=\"http://prismstandard.org/namespaces/basic/2.0/\"><channel><title>Publisher feed</title>");
+    String[] issns = {"1313-2989", "1111-1119"};
+    int n = 0;
+    for (String issn : issns) {
+      for (int i = 1; i <= 2; i++) {
+        n++;
+        b.append("<item><title>An invented article number ").append(n).append("</title><link>")
+            .append("https://publisher.example.org/a/").append(n).append("</link><prism:issn>").append(issn)
+            .append("</prism:issn></item>");
+      }
+    }
+    return b.append("</channel></rss>").toString();
+  }
+
+  @Test
+  void aPublisherFeedOfSeveralJournalsIsBroken(WireMockRuntimeInfo w) {
+    serveFeed(publisherFeed());
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("a publisher feed of several journals");
+  }
+
+  private long feedRoute(WireMockRuntimeInfo w, long sourceId, String origin) {
+    return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'FEED', ?::jsonb, 'PENDING', ?) RETURNING id", Long.class, sourceId,
+        "{\"url\":\"" + w.getHttpBaseUrl() + "/feed.xml\"}", origin);
+  }
+
+  @Test
+  void aFoundFeedRoutePassesOnlyOnPositiveEvidence(WireMockRuntimeInfo w) {
+    // no works and no evidence: an ADMIN route passes (R4), a registered or discovered one does not (R13)
+    serveFeed(invented(3));
+    long admin = feedRoute(w, onboarded, "ADMIN");
+    handler(w).handle(task(admin));
+    assertThat(routes.get(admin).status()).isEqualTo("ACTIVE");
+    for (String origin : List.of("REGISTERED", "DISCOVERED")) {
+      jdbc.update("DELETE FROM source_route"); // one route per journal and config
+      long id = feedRoute(w, onboarded, origin);
+      handler(w).handle(task(id));
+      assertThat(routes.get(id).status()).as(origin).isEqualTo("BROKEN");
+      assertThat(routes.get(id).lastError()).as(origin).isEqualTo("items do not belong to this journal");
+    }
+    // the journal's own ISSN in the items: YES passes for every origin
+    serveFeed("<?xml version=\"1.0\"?><rss version=\"2.0\" xmlns:prism=\"http://prismstandard.org/namespaces/1.2/basic/\">"
+        + "<channel><title>Invented</title><item><title>An invented article about nothing</title>"
+        + "<link>https://journal.example.org/a/1</link><prism:issn>1313-2989</prism:issn></item></channel></rss>");
+    for (String origin : List.of("REGISTERED", "DISCOVERED")) {
+      jdbc.update("DELETE FROM source_route");
+      long id = feedRoute(w, onboarded, origin);
+      handler(w).handle(task(id));
+      assertThat(routes.get(id).status()).as(origin).isEqualTo("ACTIVE");
+    }
+  }
 }

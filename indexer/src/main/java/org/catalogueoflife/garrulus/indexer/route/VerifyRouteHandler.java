@@ -46,7 +46,9 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
- *       before: the items match none of them) and passes for one without works (nothing to compare with yet).
+ *       before: the items match none of them) and passes for one without works (nothing to compare with yet), but
+ *       only for an admin's route: a route found by a registration or by discovery passes on {@code YES} alone. A
+ *       publisher feed of several journals ({@link FeedCheck#multiJournal}) fails whatever it says of this one.
  *       A refusal of robots.txt or a {@code search=no} opt-out marks the route BROKEN (the opt-out is also recorded on
  *       it); a robots.txt that cannot be read defers the task like an outage.</li>
  * </ul>
@@ -256,7 +258,13 @@ public class VerifyRouteHandler implements TaskHandler {
       return e.getMessage();
     }
     if (feed.items().isEmpty()) return "the feed has no items";
+    // a publisher feed of several journals is never a journal's route, whatever its items say about this one
+    if (FeedCheck.multiJournal(feed.items())) return "a publisher feed of several journals";
     FeedCheck.Belongs belongs = feedCheck.belongs(feed, sources.get(route.sourceId()));
+    // a found route (a registration's hint, discovery) needs positive evidence: no one has looked at it yet
+    if (FOUND.contains(route.origin())) {
+      return belongs == FeedCheck.Belongs.YES ? null : "items do not belong to this journal";
+    }
     // a journal with works keeps the item rule (no evidence is a failure); without works only a foreign feed fails
     return FeedCheck.passes(belongs, sources.hasWorks(route.sourceId())) ? null : "items do not belong to this journal";
   }

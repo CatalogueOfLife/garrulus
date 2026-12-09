@@ -31,8 +31,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code DISCOVER_FEEDS}, payload {@code {"sourceId":n,"auto":false}}: feed discovery for one followed journal
- * ({@link SiteLookupService#discover}: its homepage, the page's feeds and the <em>checked</em> templates of its
- * homepage and ISSNs; the journal is the only match).
+ * ({@link SiteLookupService#discover}: its homepage, the page's feeds and the <em>checked</em> templates whose host
+ * matches the homepage's, filled from it and the ISSNs; none without a homepage; the journal is the only match).
  *
  * <p><b>Switch.</b> An automatic task ({@code auto} true: a promotion, an identification, the monthly cron) ends DONE
  * without a fetch while {@code garrulus.discovery.feeds.enabled} is false (the default). A task an admin queued
@@ -121,9 +121,9 @@ public class DiscoverFeedsHandler implements TaskHandler {
 
   /**
    * Queues discovery for the journal (a queued one is not doubled). An automatic task has the key
-   * {@code discover-feeds:<id>}, one an admin starts ({@code auto} false: the sweep, "Discover now")
-   * {@link #manualKey}: an automatic task waiting in the queue (it does nothing while discovery is switched off) never
-   * swallows an admin's run.
+   * {@code discover-feeds:<id>}, one of the sweep ({@code auto} false) {@link #manualKey}: an automatic task waiting in
+   * the queue (it does nothing while discovery is switched off) never swallows an admin's run. "Discover now" (web)
+   * writes {@link #nowKey}, so a click never waits behind the sweep's task either.
    */
   public static long enqueue(TaskQueue queue, long sourceId, boolean auto, TaskPriority priority) {
     return queue.enqueue(TYPE, payload(sourceId, auto), priority, auto ? autoKey(sourceId) : manualKey(sourceId));
@@ -134,9 +134,17 @@ public class DiscoverFeedsHandler implements TaskHandler {
     return "discover-feeds:" + sourceId;
   }
 
-  /** The key of a task an admin started for the journal (web's "Discover now" writes the same). */
+  /** The key of a task the sweep ({@code DISCOVER_FEEDS_ALL}) started for the journal. */
   public static String manualKey(long sourceId) {
     return "discover-feeds:" + sourceId + ":manual";
+  }
+
+  /**
+   * The key of "Discover now" (web writes it, at LIVE): apart from the sweep's queued BACKFILL task, so a click never
+   * waits behind it; a journal may then be discovered twice, the second run adding nothing once it has a feed route.
+   */
+  public static String nowKey(long sourceId) {
+    return "discover-feeds:" + sourceId + ":now";
   }
 
   /** Active, CORE or BROAD and not CEASED: a journal discovery is for (its routes aside). */

@@ -350,12 +350,30 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
     assertThat(discoveries.get(id).outcome()).isEqualTo("NO_HOMEPAGE");
     assertThat(feedRoutes(id)).isEmpty();
 
-    // the same row checked: the journal without a homepage is found by its ISSN alone
+    // the same row checked: its host is the homepage's, so the journal is found by its ISSN
+    jdbc.update("UPDATE source SET homepage = ? WHERE id = ?", base(w) + "/j", id);
     handler(false, FeedTemplates.parse(row + "2026-12-01\tby ISSN\n"), ExcludedHosts.of("zobodat.at"))
         .handle(task(id, false));
     assertThat(discoveries.get(id).outcome()).isEqualTo("ROUTE_ADDED");
     assertThat(feedRoutes(id)).singleElement().satisfies(r -> assertThat(url(r))
         .isEqualTo(base(w) + "/issn/1234-5679/rss"));
+  }
+
+  @Test
+  void aJournalWithoutHomepageGetsNoFixedHostTemplate(WireMockRuntimeInfo w) {
+    // R15: a checked Wiley-style row by ISSN is not asked for a journal without a homepage
+    feed("/issn/1234-5679/rss", rss1(base(w) + "/j", 3));
+    long id = journal("Bulletin of Examples", "CORE", null, true, "1234-5679");
+    String row = "127.0.0.1\t" + base(w) + "/issn/{issn}/rss\t2026-12-01\tby ISSN\n";
+    handler(false, FeedTemplates.parse(row), ExcludedHosts.of("zobodat.at")).handle(task(id, false));
+    verify(0, anyRequestedFor(anyUrl()));
+    assertThat(discoveries.get(id).outcome()).isEqualTo("NO_HOMEPAGE");
+    assertThat(feedRoutes(id)).isEmpty();
+    // a homepage on another host: the row's host does not match, nothing is asked there either
+    jdbc.update("UPDATE source SET homepage = ? WHERE id = ?", "http://localhost:" + w.getHttpPort() + "/j", id);
+    handler(false, FeedTemplates.parse(row), ExcludedHosts.of("zobodat.at")).handle(task(id, false));
+    verify(0, anyRequestedFor(urlPathEqualTo("/issn/1234-5679/rss")));
+    assertThat(feedRoutes(id)).isEmpty();
   }
 
   @Test

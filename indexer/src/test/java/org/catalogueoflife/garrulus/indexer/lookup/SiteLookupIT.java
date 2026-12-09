@@ -563,4 +563,38 @@ class SiteLookupIT extends AbstractPostgresIT {
     verify(1, getRequestedFor(urlPathEqualTo("/busy.xml")));
     assertThat(sleeps).noneMatch(d -> d.compareTo(Duration.ofSeconds(1)) >= 0);
   }
+
+  // ---- final fixes ----
+
+  /** RSS 2.0 of a publisher: two items of each of two journals, by ISSN and journal name. */
+  private static String publisherFeed(String channelLink) {
+    StringBuilder b = new StringBuilder("<?xml version=\"1.0\"?><rss version=\"2.0\" "
+        + "xmlns:prism=\"http://prismstandard.org/namespaces/basic/2.0/\"><channel><title>Publisher news</title><link>"
+        + channelLink + "</link>");
+    String[][] journals = {{"2345-6787", "Zeta"}, {"1234-5679", "Annals of Elsewhere"}};
+    int n = 0;
+    for (String[] j : journals) {
+      for (int i = 1; i <= 2; i++) {
+        n++;
+        b.append("<item><title>Invented article number ").append(n).append(" of a publisher</title><link>")
+            .append(channelLink).append("/a/").append(n).append("</link><guid>https://doi.org/10.9999/pub.").append(n)
+            .append("</guid><prism:issn>").append(j[0]).append("</prism:issn><prism:publicationName>").append(j[1])
+            .append("</prism:publicationName></item>");
+      }
+    }
+    return b.append("</channel></rss>").toString();
+  }
+
+  @Test
+  void aPublisherFeedIsNeverRecommended(WireMockRuntimeInfo w) {
+    long zeta = journal("Zeta", "CORE", null, "2345-6787");
+    html("/", plainPage("Zeta", "<meta name=\"citation_issn\" content=\"2345-6787\">" + feedLink("/all.xml")));
+    feed("/all.xml", "application/rss+xml", publisherFeed(base(w)));
+    LookupReport r = lookup(base(w) + "/");
+    assertThat(r.matches().getFirst().sourceId()).isEqualTo(zeta);
+    LookupReport.FeedView f = r.feeds().getFirst();
+    assertThat(f.belongs()).containsEntry(zeta, FeedCheck.Belongs.YES);
+    assertThat(f.multiJournal()).isTrue();
+    assertThat(f.recommended()).isFalse();
+  }
 }

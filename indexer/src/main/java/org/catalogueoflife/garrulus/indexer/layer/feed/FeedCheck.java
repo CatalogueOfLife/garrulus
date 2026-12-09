@@ -223,7 +223,7 @@ public class FeedCheck {
    * Two or more journals each on two or more items. Journals are told apart by name key and by ISSN; the ISSNs of one
    * item (print and electronic) are one journal, and item ISSN sets that share an ISSN are merged.
    */
-  static boolean multiJournal(List<FeedItem> items) {
+  public static boolean multiJournal(List<FeedItem> items) {
     Map<String, Integer> names = new HashMap<>();
     List<Set<String>> groups = new ArrayList<>();
     List<Integer> counts = new ArrayList<>();

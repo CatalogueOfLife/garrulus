@@ -133,10 +133,11 @@ public class SiteLookupService {
 
   /**
    * Feed discovery for one journal: its homepage is read (when it has one), the candidates are its page's feeds and
-   * the <em>checked</em> templates of its homepage and ISSNs, and the journal is the only match (no site-wide matching).
+   * the <em>checked</em> templates whose host matches its homepage's (filled from it and its ISSNs; a journal without a
+   * homepage gets none), and the journal is the only match (no site-wide matching).
    * {@code failed} is {@link LookupReport#ROBOTS} or {@link LookupReport#SEARCH_OPT_OUT} (the homepage is refused),
    * {@link LookupReport#SITE_UNAVAILABLE} (an outage: try again later), {@link LookupReport#EXCLUDED_HOST} or
-   * {@link LookupReport#NO_HOMEPAGE} (no homepage and no checked template its ISSNs fill). A homepage that cannot be
+   * {@link LookupReport#NO_HOMEPAGE} (no homepage, so nothing to read and no template). A homepage that cannot be
    * read otherwise (a 404, not HTML) still lets the templates be tried.
    */
   public LookupReport discover(Source journal, Instant deadline) {
@@ -310,11 +311,12 @@ public class SiteLookupService {
           false));
     }
     // recommended: of the feeds that pass for the best match as VERIFY_ROUTE decides (FeedCheck.passes; without a
-    // match: that parse with items), the best by DOI share, abstract share, items; the first of equals
+    // match: that parse with items), the best by DOI share, abstract share, items; the first of equals. A publisher
+    // feed (several journals) is never recommended.
     boolean bestHasWorks = best != null && feedCheck.hasWorks(best.id());
     LookupReport.FeedView pick = null;
     for (LookupReport.FeedView v : views) {
-      if (v.format() == null || v.items() == 0) continue;
+      if (v.format() == null || v.items() == 0 || v.multiJournal()) continue;
       if (best != null) {
         FeedCheck.Belongs b = v.belongs().get(best.id());
         if (b == null || !FeedCheck.passes(b, bestHasWorks)) continue;
