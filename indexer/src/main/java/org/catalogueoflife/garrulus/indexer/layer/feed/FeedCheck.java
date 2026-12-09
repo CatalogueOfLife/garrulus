@@ -35,8 +35,10 @@ import org.jspecify.annotations.Nullable;
  *   <li>none: the evidence rule.</li>
  * </ul>
  * The <em>evidence rule</em>: an item's ISSN equal to one of the journal's, or an item's journal name or the feed's
- * title with the journal's {@link JournalTitleKey}, is {@link Belongs#YES}; items that carry ISSNs or journal names,
- * none of them the journal's, are {@link Belongs#NO}; anything else is {@link Belongs#NO_EVIDENCE}.
+ * title with the journal's {@link JournalTitleKey} (an item name may also be a citation that starts with it), is
+ * {@link Belongs#YES}; items that carry ISSNs or journal names without digits (a name with digits is a citation, such
+ * as a {@code dc:source} "Other Journal; Vol. 3 No. 1", and says nothing), none of them the journal's, are
+ * {@link Belongs#NO}; anything else is {@link Belongs#NO_EVIDENCE}.
  */
 public class FeedCheck {
 
@@ -160,11 +162,17 @@ public class FeedCheck {
       }
       String name = JournalTitleKey.of(item.journal());
       if (name != null) {
-        if (name.equals(titleKey)) return Belongs.YES;
-        foreign = true;
+        // the journal's name, or a citation that starts with it ("Bulletin of Examples 14: e1234", dc:source)
+        if (titleKey != null && (name.equals(titleKey) || name.startsWith(titleKey + " "))) return Belongs.YES;
+        // another journal's name counts against the feed; a citation of an unknown journal (it has digits) says nothing
+        if (!hasDigit(name)) foreign = true;
       }
     }
     return foreign ? Belongs.NO : Belongs.NO_EVIDENCE;
+  }
+
+  private static boolean hasDigit(String s) {
+    return s.chars().anyMatch(Character::isDigit);
   }
 
   // ---- publisher feeds ----

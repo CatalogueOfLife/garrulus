@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Placeholders: {@code {issn}} and {@code {issn_nohyphen}} (the row is filled with each of the journal's ISSNs in
  * turn, at most {@value #MAX_ISSNS}: which one is the electronic ISSN is not stored), {@code {homepage}} (the homepage
- * without query, fragment and trailing slash), {@code {path1}}, {@code {path2}} (its path segments), {@code {lastpath}}
+ * without query, fragment and trailing slash), {@code {root}} (scheme, host and port: the site root), {@code {path1}}, {@code {path2}} (its path segments), {@code {lastpath}}
  * (its last segment), {@code {sub}} (the first label of its host) and {@code {ojs}} (the OJS journal base, given by the
  * caller). A row with a placeholder it cannot fill gives nothing.
  */
@@ -39,7 +39,7 @@ public class FeedTemplates {
   public static final int MAX_ISSNS = 2;
 
   private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_0-9]+)}");
-  private static final Set<String> KNOWN = Set.of("issn", "issn_nohyphen", "homepage", "path1", "path2", "lastpath", "sub",
+  private static final Set<String> KNOWN = Set.of("issn", "issn_nohyphen", "homepage", "root", "path1", "path2", "lastpath", "sub",
       "ojs");
   private static final List<String> NO_ISSN = java.util.Collections.singletonList(null);
   private static final Set<String> ISSN_ONLY = Set.of("issn", "issn_nohyphen");
@@ -172,6 +172,7 @@ public class FeedTemplates {
         case "issn" -> issn;
         case "issn_nohyphen" -> issn == null ? null : issn.replace("-", "");
         case "homepage" -> parts == null ? null : parts.homepage;
+        case "root" -> parts == null ? null : parts.root;
         case "path1" -> parts == null || parts.segments.size() < 1 ? null : parts.segments.get(0);
         case "path2" -> parts == null || parts.segments.size() < 2 ? null : parts.segments.get(1);
         case "lastpath" -> parts == null || parts.segments.isEmpty() ? null : parts.segments.get(parts.segments.size() - 1);
@@ -197,12 +198,14 @@ public class FeedTemplates {
     final String host;
     final String sub;
     final String homepage;
+    final String root;
     final List<String> segments;
 
-    private Parts(String host, String sub, String homepage, List<String> segments) {
+    private Parts(String host, String sub, String homepage, String root, List<String> segments) {
       this.host = host;
       this.sub = sub;
       this.homepage = homepage;
+      this.root = root;
       this.segments = segments;
     }
 
@@ -213,9 +216,10 @@ public class FeedTemplates {
       List<String> segs = new ArrayList<>();
       for (String s : path.split("/")) if (!s.isEmpty()) segs.add(s);
       int port = u.getPort();
-      String home = u.getScheme() + "://" + host + (port < 0 ? "" : ":" + port) + stripSlashes(path);
+      String root = u.getScheme() + "://" + host + (port < 0 ? "" : ":" + port);
+      String home = root + stripSlashes(path);
       int dot = host.indexOf('.');
-      return new Parts(host, dot < 0 ? host : host.substring(0, dot), home, segs);
+      return new Parts(host, dot < 0 ? host : host.substring(0, dot), home, root, segs);
     }
   }
 }

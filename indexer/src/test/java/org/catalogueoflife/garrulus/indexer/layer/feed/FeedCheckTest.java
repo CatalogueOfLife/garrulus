@@ -131,6 +131,21 @@ class FeedCheckTest {
   }
 
   @Test
+  void citationsInTheNameFieldAreNoForeignJournal() {
+    works(0);
+    // dc:source citing the journal: its name followed by volume and pages
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Bulletin of Examples 14: e1234", null,
+        null))), journal)).isEqualTo(Belongs.YES);
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Bulletin of Examples; Vol. 3 No. 1", null,
+        null))), journal)).isEqualTo(Belongs.YES);
+    // a citation of another journal says nothing; a bare name of another journal is against the feed
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Other Journal; Vol. 3 No. 1", null,
+        null))), journal)).isEqualTo(Belongs.NO_EVIDENCE);
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Other Journal", null, null))), journal))
+        .isEqualTo(Belongs.NO);
+  }
+
+  @Test
   void foreignIssnsAreNo() {
     works(0);
     Feed foreign = feed("Publisher feed", List.of(item("An item", null, List.of("1111-1119"), null, null, null),

@@ -1,7 +1,7 @@
 # Publisher feed URL patterns for FeedTemplates: host<TAB>template<TAB>checked<TAB>note.
 # host: exact, *.domain (the domain and its subdomains) or * (any host; only for a template that needs {ojs}).
 # Placeholders: {issn} and {issn_nohyphen} (each ISSN of the journal in turn, at most 2), {homepage} (no query, fragment
-# or trailing slash), {path1} and {path2} (segments of the homepage path), {lastpath} (its last segment), {sub} (the
+# or trailing slash), {root} (scheme, host and port), {path1} and {path2} (segments of the homepage path), {lastpath} (its last segment), {sub} (the
 # first label of its host), {ojs} (the OJS journal base). A row whose placeholder cannot be filled gives nothing.
 # checked: the day the row was fetched live and passed; empty until then. The lookup uses every row, feed discovery
 # only the checked ones. Nothing here was fetched live when the file was written: every row ships unchecked.
@@ -18,9 +18,9 @@ onlinelibrary.wiley.com	https://onlinelibrary.wiley.com/feed/{issn_nohyphen}/mos
 # Eco-Vector (research 2026-12-09: journals.eco-vector.com/<issn>/gateway/plugin/WebFeedGatewayPlugin/{rss,rss2,atom}).
 journals.eco-vector.com	https://journals.eco-vector.com/{issn}/gateway/plugin/WebFeedGatewayPlugin/rss		Eco-Vector (OJS), RSS 1.0 of the current issue
 # Sinaweb sites (Iranian university journals): ju.rss at the site root (research 2026-12-09, tbj.ui.ac.ir/ju.rss).
-*.ac.ir	{homepage}/ju.rss		Sinaweb, the homepage is the site root
+*.ac.ir	{root}/ju.rss		Sinaweb, at the site root
 # Blogger: Atom of the posts (research 2026-12-09: giornaleitalianodientomologia.blogspot.com).
-*.blogspot.com	{homepage}/feeds/posts/default		Blogger, Atom
+*.blogspot.com	{root}/feeds/posts/default		Blogger, Atom
 # OJS gateway, any host whose page is OJS ({ojs} is the journal base the page gave): RSS 1.0 first, then Atom.
 *	{ojs}/gateway/plugin/WebFeedGatewayPlugin/rss		OJS, RSS 1.0 with prism:doi
 *	{ojs}/gateway/plugin/WebFeedGatewayPlugin/atom		OJS, Atom

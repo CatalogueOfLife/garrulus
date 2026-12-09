@@ -16,7 +16,8 @@ class FeedTemplatesTest {
       *.mdpi.com\thttps://www.mdpi.com/rss/journal/{path2}\t\tMDPI
       *.pensoft.net\thttps://{sub}.pensoft.net/rss.php\t\tPensoft
       *\t{ojs}/gateway/plugin/WebFeedGatewayPlugin/rss\t\tOJS
-      *.blogspot.com\t{homepage}/feeds/posts/default\t\tBlogger
+      *.blogspot.com\t{root}/feeds/posts/default\t\tBlogger
+      *.ac.ir\t{root}/ju.rss\t\tSinaweb
       example.org\thttps://example.org/{path1}/{path2}/feed\t\tneeds two path parts
       """;
 
@@ -67,6 +68,17 @@ class FeedTemplatesTest {
   }
 
   @Test
+  void rootRowsPointAtTheSiteRootFromADeepAddress() {
+    assertThat(urls(templates.expand(URI.create("https://tbj.ui.ac.ir/article_123.html?x=1"), List.of(), null, false)))
+        .containsExactly("https://tbj.ui.ac.ir/ju.rss");
+    assertThat(urls(templates.expand(URI.create("https://giornale.blogspot.com:8443/2026/12/post.html"), List.of(), null,
+        false))).containsExactly("https://giornale.blogspot.com:8443/feeds/posts/default");
+    assertThat(urls(FeedTemplates.parse(
+        "*.ac.ir\t{root}/ju.rss\t\t\n").expand(URI.create("https://tbj.ui.ac.ir"), List.of(), null, false)))
+        .containsExactly("https://tbj.ui.ac.ir/ju.rss");
+  }
+
+  @Test
   void ojsRowNeedsOjsBase() {
     URI home = URI.create("https://journal.example.net/index.php/bex");
     assertThat(templates.expand(home, List.of(), null, false)).isEmpty();
@@ -109,6 +121,8 @@ class FeedTemplatesTest {
     assertThat(shipped.rows()).isNotEmpty().noneMatch(r -> r.checked() != null);
     assertThat(urls(shipped.expand(URI.create("https://onlinelibrary.wiley.com/journal/x"), List.of("1996-8175"), null,
         false))).containsExactly("https://onlinelibrary.wiley.com/feed/19968175/most-recent");
+    assertThat(urls(shipped.expand(URI.create("https://tbj.ui.ac.ir/article_1.html"), List.of(), null, false)))
+        .containsExactly("https://tbj.ui.ac.ir/ju.rss");
     assertThat(urls(shipped.expand(URI.create("https://journals.eco-vector.com/0006-8136"), List.of("0006-8136", "2658-6339"),
         null, false))).contains("https://journals.eco-vector.com/0006-8136/gateway/plugin/WebFeedGatewayPlugin/rss");
   }
