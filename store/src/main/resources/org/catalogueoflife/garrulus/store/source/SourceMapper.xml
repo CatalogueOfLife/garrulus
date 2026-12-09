@@ -184,10 +184,12 @@
   </update>
 
   <update id="removeIssns" flushCache="true">
-    UPDATE source s SET issns = n.issns, modified = now()
-    FROM (SELECT id, ARRAY(SELECT i FROM unnest(issns) i WHERE i &lt;&gt; ALL (ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x))) AS issns
+    UPDATE source s SET issns = n.issns,
+      issn_l = CASE WHEN s.issn_l = ANY(n.gone) THEN NULL ELSE s.issn_l END, modified = now()
+    FROM (SELECT id, ARRAY(SELECT i FROM unnest(issns) i WHERE i &lt;&gt; ALL (ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x))) AS issns,
+                 ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x) AS gone
           FROM source WHERE id = #{id}) n
-    WHERE s.id = n.id AND s.issns IS DISTINCT FROM n.issns
+    WHERE s.id = n.id AND (s.issns IS DISTINCT FROM n.issns OR s.issn_l = ANY(n.gone))
   </update>
 
   <select id="languages" resultType="string">

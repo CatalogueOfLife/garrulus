@@ -55,7 +55,7 @@ public class AdminSourceViews {
       @Nullable String publisher, @Nullable Float candidateScore, String publicationStatus, boolean dormant,
       boolean revival, @Nullable String proposal, List<String> signalOrigins, @Nullable SampleView sample,
       Map<String, Long> routes, int registrations, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
-      @Nullable Long continuedBy) {}
+      @Nullable Long continuedBy, @Nullable String homepage) {}
 
   public record SignalView(String origin, Instant firstSeen, Instant lastSeen, JsonNode detail) {}
 
@@ -114,7 +114,7 @@ public class AdminSourceViews {
         f != null && f.dormant(), f != null && f.revival(), f == null ? null : f.proposal(),
         f == null ? List.of() : f.signalOrigins(), sample == null ? null : SampleView.of(sample),
         f == null ? Collections.emptyMap() : f.routes(), f == null ? 0 : f.registrations(), s.ceasedReason(),
-        s.lastIssueYear(), s.continuedBy());
+        s.lastIssueYear(), s.continuedBy(), s.homepage());
   }
 
   public SourceAdminDetail detail(Source s) {

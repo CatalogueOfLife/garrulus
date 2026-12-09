@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.store.ident.Issn;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceQuery;
@@ -19,6 +20,7 @@ import org.catalogueoflife.garrulus.web.api.AdminSourceViews.SourceAdminDetail;
 import org.catalogueoflife.garrulus.web.api.AdminSourceViews.SourceView;
 import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -49,6 +52,8 @@ public class AdminSourceController {
   static final int MAX_LIMIT = 500;
   /** The longest title an admin may give, in code points (as a registration's page title). */
   static final int MAX_TITLE = 500;
+  /** The longest homepage an admin may give. */
+  static final int MAX_URL = 2000;
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE", "EXCLUDED");
   private static final Set<String> ADD_TIERS = Set.of("CORE", "BROAD", "CANDIDATE");
@@ -58,12 +63,15 @@ public class AdminSourceController {
    * Every field is optional, at least one recognised one must be given. {@code ceasedReason} is needed with CEASED.
    * {@code disciplines} (codes of the vocabulary, not retired; possibly none) is an admin override;
    * {@code releaseDisciplines} gives them back to the derivation. {@code title} is the admin's title, which the
-   * seeding keeps from then on.
+   * seeding keeps from then on. {@code homepage} is the admin's, a public http(s) URL (a missing field leaves it, JSON null or an
+   * empty string empties it), which the seeding and identification keep from then on. {@code addIssns} (normalised; an ISSN another
+   * journal holds is a 409; new ones queue {@code IDENTIFY_SOURCE}) and {@code removeIssns} change the journal's ISSNs.
    */
   public record PatchRequest(@Nullable String tier, @Nullable Boolean active, @Nullable String publicationStatus,
       @Nullable String ceasedReason, @Nullable Integer lastIssueYear, @Nullable Long continuedBy,
       @Nullable Boolean dismissDormant, @Nullable List<String> disciplines, @Nullable Boolean releaseDisciplines,
-      @Nullable String title) {}
+      @Nullable String title, @Nullable JsonNode homepage, @Nullable List<String> addIssns,
+      @Nullable List<String> removeIssns) {}
 
   /** The listing: the total of the filter and one page. */
   public record SourcePage(long total, List<SourceView> items) {}
@@ -83,9 +91,12 @@ public class AdminSourceController {
   private final SourceDisciplineService disciplines;
   private final AdminSourceViews views;
   private final Clock clock;
+  private final RouteConfigCheck urlCheck;
 
   public AdminSourceController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue, AdminAccess access,
-      SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock) {
+      SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock,
+      ObjectProvider<PublicHost.Resolver> resolver) {
+    this.urlCheck = new RouteConfigCheck(resolver.getIfAvailable(() -> PublicHost.DNS));
     this.status = status;
     this.disciplines = disciplines;
     this.views = views;
@@ -161,18 +172,24 @@ public class AdminSourceController {
    */
   @PatchMapping("/api/admin/sources/{id}")
   @Transactional
-  public SourceView patch(
+  public ResponseEntity<Object> patch(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
       @PathVariable long id, @RequestBody PatchRequest req) {
     access.check(given);
     boolean dismiss = Boolean.TRUE.equals(req.dismissDormant());
     boolean release = Boolean.TRUE.equals(req.releaseDisciplines());
+    boolean hasIssns = req.addIssns() != null || req.removeIssns() != null;
     if (req.tier() == null && req.active() == null && req.publicationStatus() == null && !dismiss
-        && req.disciplines() == null && !release && req.title() == null) {
+        && req.disciplines() == null && !release && req.title() == null && req.homepage() == null && !hasIssns) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "tier, active, publicationStatus, dismissDormant, disciplines, releaseDisciplines or title is required");
+          "tier, active, publicationStatus, dismissDormant, disciplines, releaseDisciplines, title, homepage, "
+              + "addIssns or removeIssns is required");
     }
     String title = req.title() == null ? null : title(req.title());
+    boolean setHomepage = req.homepage() != null;
+    String homepage = setHomepage ? homepage(req.homepage()) : null;
+    List<String> add = req.addIssns() == null ? List.of() : issnsToAdd(req.addIssns());
+    List<String> remove = req.removeIssns() == null ? List.of() : issnsToRemove(req.removeIssns());
     if (req.disciplines() != null && release) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "disciplines and releaseDisciplines exclude each other");
     }
@@ -184,6 +201,13 @@ public class AdminSourceController {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
     if (req.disciplines() != null) disciplines.validate(req.disciplines()); // before anything is written
+    for (String issn : add) {
+      for (Source other : sources.findByIssn(issn)) {
+        if (!other.id().equals(id)) {
+          return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("sourceId", other.id(), "title", other.title()));
+        }
+      }
+    }
     if (req.publicationStatus() != null) {
       status.apply(current, req.publicationStatus(), req.ceasedReason(), req.lastIssueYear(), req.continuedBy());
     }
@@ -193,6 +217,12 @@ public class AdminSourceController {
       sources.dismissDormant(id);
     }
     if (title != null) sources.setTitleByAdmin(id, title);
+    if (setHomepage) sources.setHomepageByAdmin(id, homepage);
+    if (!remove.isEmpty()) sources.removeIssns(id, remove);
+    // IDENTIFY_SOURCE in this transaction: it looks the journal up by the new ISSNs (Crossref, OpenAlex, DOAJ, fold)
+    if (!add.isEmpty() && sources.addIssns(id, add) > 0) {
+      queue.enqueue("IDENTIFY_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.LIVE, "identify:s" + id);
+    }
     String tier = req.tier() != null ? req.tier() : current.tier();
     boolean active = req.active() != null ? req.active() : Boolean.TRUE.equals(current.active());
     if (req.tier() != null || req.active() != null) {
@@ -213,7 +243,42 @@ public class AdminSourceController {
         }
       }
     }
-    return views.view(updated);
+    return ResponseEntity.ok(views.view(updated));
+  }
+
+  /** The homepage as given: null for JSON null or blank (empties it), else a public http(s) URL or a 400. */
+  private @Nullable String homepage(JsonNode v) {
+    if (v.isNull()) return null;
+    if (!v.isString()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "homepage must be a string or null");
+    String url = v.asString().strip();
+    if (url.isEmpty()) return null;
+    if (url.length() > MAX_URL) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "homepage is longer than " + MAX_URL + " characters");
+    }
+    String problem = urlCheck.urlProblem(url);
+    if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "homepage " + problem);
+    return url;
+  }
+
+  /** Valid ISSNs in the hyphenated form, without duplicates; a 400 for any that is not one. */
+  private static List<String> issnsToAdd(List<String> raw) {
+    Set<String> out = new java.util.LinkedHashSet<>();
+    for (String r : raw) {
+      String n = Issn.normalise(r);
+      if (n == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a valid ISSN: " + r);
+      out.add(n);
+    }
+    return List.copyOf(out);
+  }
+
+  /** Stored ISSNs may carry a wrong check digit, as a service had them: the form is the stored one, not validated. */
+  private static List<String> issnsToRemove(List<String> raw) {
+    Set<String> out = new java.util.LinkedHashSet<>();
+    for (String r : raw) {
+      String n = Issn.stored(r);
+      if (n != null) out.add(n);
+    }
+    return List.copyOf(out);
   }
 
   /**

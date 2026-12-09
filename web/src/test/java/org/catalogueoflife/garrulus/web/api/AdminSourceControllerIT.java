@@ -15,7 +15,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+@org.springframework.context.annotation.Import(AdminSourceControllerIT.Resolver.class)
 class AdminSourceControllerIT extends AbstractPostgresIT {
+
+  /** No DNS in the tests: the homepages' names resolve through the fake resolver. */
+  @org.springframework.boot.test.context.TestConfiguration
+  static class Resolver {
+    @org.springframework.context.annotation.Bean
+    org.catalogueoflife.garrulus.store.net.PublicHost.Resolver hostResolver() {
+      return RouteConfigCheckTest.FAKE;
+    }
+  }
 
   static final ObjectMapper JSON = new ObjectMapper();
 
@@ -672,5 +682,108 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   void adminReadsAreNotCached() throws Exception {
     assertThat(call("GET", "/api/admin/sources", null, "test-token").headers().firstValue("Cache-Control"))
         .contains("no-store");
+  }
+
+  // --- homepage and ISSNs added later -------------------------------------------------------------------------------
+
+  @Test
+  void patchHomepage() throws Exception {
+    long id = source("S50", "Zootaxa", "CORE", true, true);
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
+        "{\"homepage\":\" https://www.mapress.com/zootaxa/ \"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("homepage").asString()).isEqualTo("https://www.mapress.com/zootaxa/");
+    assertThat(jdbc.queryForMap("SELECT homepage, homepage_set_by FROM source WHERE id = ?", id))
+        .containsEntry("homepage", "https://www.mapress.com/zootaxa/").containsEntry("homepage_set_by", "ADMIN");
+    // JSON null and an empty string clear it; it stays the admin's
+    for (String clear : new String[] {"null", "\"\""}) {
+      call("PATCH", "/api/admin/sources/" + id, "{\"homepage\":\"https://www.mapress.com/zootaxa/\"}", "test-token");
+      HttpResponse<String> c = call("PATCH", "/api/admin/sources/" + id, "{\"homepage\":" + clear + "}", "test-token");
+      assertThat(c.statusCode()).as(clear).isEqualTo(200);
+      assertThat(jdbc.queryForMap("SELECT homepage, homepage_set_by FROM source WHERE id = ?", id))
+          .as(clear).containsEntry("homepage", null).containsEntry("homepage_set_by", "ADMIN");
+    }
+    // a patch of another field does not touch it
+    call("PATCH", "/api/admin/sources/" + id, "{\"homepage\":\"https://www.mapress.com/zootaxa/\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token");
+    assertThat(jdbc.queryForObject("SELECT homepage FROM source WHERE id = ?", String.class, id))
+        .isEqualTo("https://www.mapress.com/zootaxa/");
+  }
+
+  @Test
+  void patchHomepageRejectsPrivateHost() throws Exception {
+    long id = source("S51", "Zootaxa", "CORE", true, true);
+    for (String url : new String[] {"http://intranet.example.org/j", "http://rebind.example.org/j",
+        "http://unknown.invalid/j", "ftp://www.mapress.com/j", "not a url", "http://127.0.0.1/"}) {
+      HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"homepage\":\"" + url + "\"}", "test-token");
+      assertThat(r.statusCode()).as(url).isEqualTo(400);
+    }
+    assertThat(jdbc.queryForMap("SELECT homepage, homepage_set_by FROM source WHERE id = ?", id))
+        .containsEntry("homepage", null).containsEntry("homepage_set_by", null);
+  }
+
+  @Test
+  void addIssnsQueuesIdentify() throws Exception {
+    long id = source("S52", "Zootaxa", "CORE", true, true);
+    jdbc.update("UPDATE source SET issn_l = '1175-5326', issns = '{1175-5326}' WHERE id = ?", id);
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
+        "{\"addIssns\":[\"1175-5326\",\"eISSN 1175 5334\"]}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("issns").valueStream().map(JsonNode::asString).toList())
+        .containsExactlyInAnyOrder("1175-5326", "1175-5334");
+    var task = jdbc.queryForMap("SELECT payload::text AS p, priority, dedup_key FROM task WHERE type = 'IDENTIFY_SOURCE'");
+    assertThat(task.get("dedup_key")).isEqualTo("identify:s" + id);
+    assertThat(JSON.readTree((String) task.get("p")).path("sourceId").asLong()).isEqualTo(id);
+    assertThat(((Number) task.get("priority")).intValue()).isEqualTo(0); // LIVE
+
+    // an ISSN the journal already holds: nothing new, no task, no 409
+    jdbc.update("DELETE FROM task");
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"addIssns\":[\"1175-5334\"]}", "test-token").statusCode())
+        .isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+
+    // an invalid ISSN is a 400 and nothing of the request is written
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"addIssns\":[\"0253-116X\",\"0253-1160\"]}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE id = ? AND issns @> '{0253-116X}'", Long.class, id))
+        .isZero();
+  }
+
+  @Test
+  void addIssnHeldElsewhereIs409() throws Exception {
+    long id = source("S53", "Mine", "CORE", true, true);
+    long other = source("S54", "Linzer biologische Beiträge", "CANDIDATE", true, false);
+    jdbc.update("UPDATE source SET issns = '{0253-116X}' WHERE id = ?", other);
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
+        "{\"addIssns\":[\"1175-5326\",\"0253-116X\"],\"title\":\"Changed\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(409);
+    JsonNode b = JSON.readTree(r.body());
+    assertThat(b.path("sourceId").asLong()).isEqualTo(other);
+    assertThat(b.path("title").asString()).isEqualTo("Linzer biologische Beiträge");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+    assertThat(jdbc.queryForMap("SELECT issns::text AS i, title FROM source WHERE id = ?", id))
+        .containsEntry("i", "{}").containsEntry("title", "Mine");
+  }
+
+  @Test
+  void removeIssns() throws Exception {
+    long id = source("S55", "Zootaxa", "CORE", true, true);
+    jdbc.update("UPDATE source SET issn_l = '1175-5326', issns = '{1175-5326,1175-5334}' WHERE id = ?", id);
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"removeIssns\":[\"1175-5334\"]}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("issns").valueStream().map(JsonNode::asString).toList())
+        .containsExactly("1175-5326");
+    assertThat(jdbc.queryForObject("SELECT issn_l FROM source WHERE id = ?", String.class, id)).isEqualTo("1175-5326");
+    // the ISSN-L goes with it; the admin decides, nothing is queued
+    r = call("PATCH", "/api/admin/sources/" + id, "{\"removeIssns\":[\"1175-5326\"]}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForMap("SELECT issn_l, issns::text AS i FROM source WHERE id = ?", id))
+        .containsEntry("issn_l", null).containsEntry("i", "{}");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+    // an ISSN stored with a wrong check digit (as a service had it) can be removed too
+    jdbc.update("UPDATE source SET issns = '{1175-5320}' WHERE id = ?", id);
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"removeIssns\":[\"1175-5320\"]}", "test-token")
+        .statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT issns::text FROM source WHERE id = ?", String.class, id)).isEqualTo("{}");
   }
 }

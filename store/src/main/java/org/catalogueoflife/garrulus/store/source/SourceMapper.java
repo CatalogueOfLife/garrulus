@@ -76,7 +76,10 @@ public interface SourceMapper {
    */
   int addIssns(@Param("id") long id, @Param("issns") List<String> issns);
 
-  /** Removes ISSNs (upper-cased before comparing) from the source's {@code issns}; writes only on a change. */
+  /**
+   * Removes ISSNs (upper-cased before comparing) from the source's {@code issns}, and clears {@code issn_l} when it is
+   * one of them; writes only on a change.
+   */
   int removeIssns(@Param("id") long id, @Param("issns") List<String> issns);
 
   /** An admin's title: written with {@code title_set_by} ADMIN, which the seeding then leaves alone. */

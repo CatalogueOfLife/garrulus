@@ -30,13 +30,21 @@ final class RouteConfigCheck {
     if (field == null) return null;
     JsonNode v = config.path(field);
     if (!v.isString() || v.asString().isBlank()) return "config needs " + field;
+    String problem = urlProblem(v.asString());
+    return problem == null ? null : field + " " + problem;
+  }
+
+  /**
+   * Why this URL (a homepage, a route's base) cannot be stored, or null: it must be an http(s) URL of a public host.
+   * The wording continues a field name ("is not a URL", "must be an http or https URL", "does not resolve (...)").
+   */
+  @Nullable String urlProblem(String url) {
     URI uri;
     try {
-      uri = new URI(v.asString().strip());
+      uri = new URI(url.strip());
     } catch (Exception e) {
-      return field + " is not a URL";
+      return "is not a URL";
     }
-    String problem = hosts.problem(uri);
-    return problem == null ? null : field + " " + problem;
+    return hosts.problem(uri);
   }
 }

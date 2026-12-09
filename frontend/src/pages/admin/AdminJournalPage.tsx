@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  addAdminRoute, getAdminSource, listSources, patchAdminSource, sampleAdminSource,
+  ApiError, addAdminRoute, getAdminSource, listSources, patchAdminSource, sampleAdminSource,
   type AdminPatch, type AdminSample, type AdminSourceDetail,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -160,6 +160,49 @@ function StatusSection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: Ad
   );
 }
 
+/** The journal's homepage as a link with an edit form, and its ISSNs with add and remove: the admin's values are kept by the seeding. */
+function IdentitySection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: AdminPatch) => void; busy: boolean }) {
+  const s = d.source;
+  const [editing, setEditing] = useState(false);
+  const [url, setUrl] = useState(s.homepage ?? '');
+  const [issn, setIssn] = useState('');
+  return (
+    <Section title="Homepage and ISSNs">
+      {!editing ? (
+        <div className={classes.actions}>
+          <span>Homepage: {s.homepage ? <SafeUrl value={s.homepage} /> : <span className={classes.muted}>none</span>}</span>
+          <Button size="xs" variant="outline" onClick={() => { setUrl(s.homepage ?? ''); setEditing(true); }}>Edit homepage</Button>
+        </div>
+      ) : (
+        <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+          <TextInput label="Homepage" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2000} w={520} />
+          <Button loading={busy} disabled={url.trim() === (s.homepage ?? '')}
+            onClick={() => { patch({ homepage: url.trim() === '' ? null : url.trim() }); setEditing(false); }}>Save homepage</Button>
+          <Button variant="subtle" onClick={() => setEditing(false)}>Cancel</Button>
+        </div>
+      )}
+      <p className={classes.muted}>A public http(s) address. What you set here is kept by the monthly seeding; empty it to have none.</p>
+      <ul>
+        {s.issns.map((i) => (
+          <li key={i} className={classes.actions}>
+            <span>{i}{i === s.issnL ? ' (ISSN-L)' : ''}</span>
+            <ConfirmButton size="xs" variant="subtle" color="red" question={`Remove ${i}?`} confirmLabel="Yes, remove" loading={busy}
+              onConfirm={() => patch({ removeIssns: [i] })}>
+              Remove {i}
+            </ConfirmButton>
+          </li>
+        ))}
+        {s.issns.length === 0 && <li className={classes.muted}>No ISSN.</li>}
+      </ul>
+      <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+        <TextInput label="Add an ISSN" placeholder="0253-116X" value={issn} onChange={(e) => setIssn(e.target.value)} w={160} />
+        <Button loading={busy} disabled={issn.trim() === ''} onClick={() => { patch({ addIssns: [issn.trim()] }); setIssn(''); }}>Add ISSN</Button>
+      </div>
+      <p className={classes.muted}>A new ISSN queues the journal's identification again (Crossref, OpenAlex, DOAJ).</p>
+    </Section>
+  );
+}
+
 /** The journal's title, with a rename form: an admin's title is kept by the monthly seeding. */
 function Title({ title, save, busy }: { title: string; save: (t: string) => void; busy: boolean }) {
   const [editing, setEditing] = useState(false);
@@ -187,12 +230,17 @@ export function AdminJournalPage() {
   const client = useQueryClient();
   const key = ['admin', 'source', id];
   const q = useQuery({ queryKey: key, queryFn: () => getAdminSource(id), retry: retryUnlessNotFound });
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<ReactNode>(null);
   const [note, setNote] = useState<string | null>(null);
   const patchM = useMutation({
     mutationFn: (p: AdminPatch) => patchAdminSource(Number(id), p),
     onSuccess: () => { setProblem(null); client.invalidateQueries({ queryKey: key }); client.invalidateQueries({ queryKey: ['admin', 'sources'] }); },
-    onError: (e) => setProblem(errMessage(e)),
+    onError: (e) => {
+      const held = e instanceof ApiError && e.status === 409 ? e.body as { sourceId?: number; title?: string } | undefined : undefined;
+      setProblem(held?.sourceId
+        ? <>This ISSN is already held by <Link to={`/admin/journals/${held.sourceId}`}>{held.title ?? `journal ${held.sourceId}`}</Link>.</>
+        : errMessage(e));
+    },
   });
   const sampleM = useMutation({ mutationFn: () => sampleAdminSource(Number(id)), onSuccess: () => { setProblem(null); setNote('A new sample is queued.'); }, onError: (e) => setProblem(errMessage(e)) });
   usePageTitle(q.data?.source.title ? `Admin: ${q.data.source.title}` : 'Admin: journal');
@@ -236,6 +284,7 @@ export function AdminJournalPage() {
           <Section title="Samples">
             {d.samples.length === 0 ? <p className={classes.muted}>No sample yet.</p> : <ul>{d.samples.map((x, i) => <SampleLine key={i} s={x} />)}</ul>}
           </Section>
+          <IdentitySection key={`${s.homepage ?? ''}|${s.issns.join()}`} d={d} patch={patch} busy={patchM.isPending} />
           <RoutesSection d={d} />
           <DisciplinesSection key={d.disciplines.join()} d={d} patch={patch} />
           <StatusSection key={s.publicationStatus} d={d} patch={patch} busy={patchM.isPending} />

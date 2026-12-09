@@ -174,6 +174,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     assertThat(s.openalexId()).isEqualTo(ZOOTAXA_OA);
     assertThat(s.country()).isEqualTo("NZ"); // OpenAlex; DOAJ's FR only fills a missing country
     assertThat(s.host()).isEqualTo("www.mapress.com");
+    assertThat(s.homepage()).isEqualTo("http://www.mapress.com/zootaxa/"); // OpenAlex first, in full; DOAJ's is not used
     assertThat(s.isOa()).isFalse();
     assertThat(s.inDoaj()).isTrue(); // DOAJ answers for DOAJ membership
     assertThat(sources.languages(id)).containsExactly("en"); // DOAJ's journal languages, for the decision of works
@@ -247,6 +248,27 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void anAdminsHomepageIsKeptAndAnEmptiedOneStaysEmpty(WireMockRuntimeInfo w) throws Exception {
+    stubNothingKnown();
+    stubZootaxa(ZOOTAXA_E, ZOOTAXA_E);
+    stubFor(get(urlPathEqualTo("/doaj/search/journals/issn:" + ZOOTAXA_E)).willReturn(okJson(doajZootaxa())));
+    long kept = candidate(ZOOTAXA_E);
+    sources.setHomepageByAdmin(kept, "https://admin.example.org/journal");
+
+    handler(w).handle(task(kept));
+
+    assertThat(sources.get(kept).homepage()).isEqualTo("https://admin.example.org/journal");
+
+    jdbc.update("DELETE FROM source WHERE id = ?", kept);
+    long emptied = candidate(ZOOTAXA_E);
+    sources.setHomepageByAdmin(emptied, null);
+
+    handler(w).handle(task(emptied));
+
+    assertThat(sources.get(emptied).homepage()).isNull();
+  }
+
+  @Test
   void doajDiscontinuedIsStored(WireMockRuntimeInfo w) throws Exception {
     stubNothingKnown();
     stubFor(get(urlPathEqualTo("/doaj/search/journals/issn:" + DISCONTINUED))
@@ -260,6 +282,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     assertThat(s.doajDiscontinued()).isEqualTo(LocalDate.of(2024, 6, 30));
     assertThat(s.successorIssns()).containsExactly("2118-9781");
     assertThat(s.country()).isEqualTo("FR");
+    assertThat(s.homepage()).isEqualTo("http://www.europeanjournaloftaxonomy.eu/index.php/ejt"); // DOAJ, OpenAlex is unknown
     assertThat(s.title()).isEqualTo(DISCONTINUED); // DOAJ does not name the journal: only Crossref replaces the ISSN
     assertThat(s.publicationStatus()).isEqualTo("ACTIVE"); // detection proposes, an admin decides
     assertThat(rawCodes(id, "DOAJ_LCC")).containsExactly("QL1-991", "QK1-989");

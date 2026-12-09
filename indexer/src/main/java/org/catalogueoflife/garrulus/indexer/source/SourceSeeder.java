@@ -191,11 +191,12 @@ public class SourceSeeder {
     Boolean inDoaj = bool(n, "is_in_doaj");
     JsonNode apc = n.path("apc_usd");
     Double apcUsd = apc.isNumber() ? apc.asDouble(0) : null;
+    String homepage = homepage(text(n, "homepage_url"));
     return new Source(null, id, issnL, issns, text(n, "display_name") == null ? id : text(n, "display_name"),
-        text(n, "host_organization_name"), host(text(n, "homepage_url")), isOa, inDoaj, tier, origin, null, true,
+        text(n, "host_organization_name"), host(homepage), isOa, inDoaj, tier, origin, null, true,
         List.of(), null, "CORE".equals(tier) ? "TAXONOMIC" : "GENERAL", null,
         null, null, oaModel(isOa, inDoaj, apcUsd), text(n, "country_code"), null, null, worksPerYear, null, null, null,
-        null, tierSetBy);
+        null, tierSetBy, homepage);
   }
 
   private static List<String> union(List<String> first, List<String> more) {
@@ -231,6 +232,19 @@ public class SourceSeeder {
   private static @Nullable Boolean bool(JsonNode n, String field) {
     JsonNode v = n.path(field);
     return v.isBoolean() ? v.asBoolean() : null;
+  }
+
+  /** The full homepage URL (the host is derived from it), or null for anything but an http(s) URL with a host. */
+  public static @Nullable String homepage(@Nullable String url) {
+    if (url == null) return null;
+    String u = url.strip();
+    try {
+      URI uri = URI.create(u);
+      String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+      return (scheme.equals("http") || scheme.equals("https")) && uri.getHost() != null ? u : null;
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   private static @Nullable String host(@Nullable String url) {

@@ -185,6 +185,9 @@ class SourceMapperIT extends AbstractPostgresIT {
     // the seeding refreshes a seeded homepage
     sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://c.example/j"));
     assertThat(sources.get(id).homepage()).isEqualTo("https://c.example/j");
+    // a seed row without a homepage keeps the stored one
+    sources.upsertSeed(source("S-home", "A", "CORE"));
+    assertThat(sources.get(id).homepage()).isEqualTo("https://c.example/j");
     // an admin's wins over the seeding and over setHomepageIfUnset
     assertThat(sources.setHomepageByAdmin(id, "https://admin.example/j")).isEqualTo(1);
     sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://d.example/j"));
@@ -220,5 +223,10 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(sources.removeIssns(id, List.of("1234-567x"))).isEqualTo(1);
     assertThat(sources.get(id).issns()).containsExactly("1111-2222");
     assertThat(sources.removeIssns(id, List.of("9999-9999"))).isEqualTo(0);
+    // removing the ISSN-L clears it too
+    assertThat(sources.get(id).issnL()).isEqualTo("1111-2222");
+    assertThat(sources.removeIssns(id, List.of("1111-2222"))).isEqualTo(1);
+    assertThat(sources.get(id).issnL()).isNull();
+    assertThat(sources.get(id).issns()).isEmpty();
   }
 }

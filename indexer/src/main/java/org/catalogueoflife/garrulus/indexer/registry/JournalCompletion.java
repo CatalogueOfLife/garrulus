@@ -203,6 +203,7 @@ public class JournalCompletion {
           t.publisher() == null ? row.publisher() : null, row.country(), held ? null : oa, row.host());
       // with DOAJ asked, DOAJ alone answers for DOAJ membership (else the flag would flip on every run)
       sources.setOpenAccess(target, row.isOa(), doajEnabled ? null : row.inDoaj());
+      sources.setHomepageIfUnset(target, row.homepage()); // never over an admin's, also not an emptied one
       for (Map.Entry<String, List<RawClassification>> e : OpenAlexClassifications.raw(hit.get()).entrySet()) {
         raw.replace(target, e.getKey(), e.getValue());
       }
@@ -219,7 +220,10 @@ public class JournalCompletion {
         : writeIdentity(s, j.issns(), null, null, null, s.country() == null ? j.country() : null);
     tx.executeWithoutResult(status -> {
       sources.setDoaj(target, j != null, j == null ? null : j.discontinued(), j == null ? List.of() : j.replacedBy());
-      if (j != null) addLanguages(target, j.languages());
+      if (j != null) {
+        addLanguages(target, j.languages());
+        sources.setHomepageIfUnset(target, SourceSeeder.homepage(j.homepage())); // OpenAlex's came first
+      }
       raw.replace(target, DoajClient.LCC, j == null ? List.of() : j.lcc());
     });
     return target;

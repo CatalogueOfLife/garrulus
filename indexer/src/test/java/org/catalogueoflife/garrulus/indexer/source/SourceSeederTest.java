@@ -96,6 +96,18 @@ class SourceSeederTest {
   }
 
   @Test
+  void seedKeepsFullHomepage() {
+    tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
+    Source s = SourceSeeder.build(json.readTree(source("S1", "Taxon Journal", "")), "S1", "CORE", "SEED_TOPIC",
+        "SEED", 33);
+    assertThat(s.homepage()).isEqualTo("https://journal.example.org/about");
+    assertThat(s.host()).isEqualTo("journal.example.org");
+    // no homepage_url: none (the monthly upsert then keeps the stored one)
+    assertThat(SourceSeeder.build(json.readTree("{\"id\":\"https://openalex.org/S2\",\"display_name\":\"X\"}"),
+        "S2", "CORE", "SEED_TOPIC", "SEED", null).homepage()).isNull();
+  }
+
+  @Test
   void tiersFromShares(WireMockRuntimeInfo w) {
     stubGroups(group("t", "S1", "50"),
         group("b", "S1", "60", "S2", "80", "S3", "12", "S4", "8"),

@@ -598,7 +598,11 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - `PATCH /api/admin/sources/{id}` with any of `tier`, `active`, `publicationStatus` (+ `ceasedReason`, `lastIssueYear`,
   `continuedBy`), `dismissDormant`, `disciplines` (codes of the vocabulary, not retired; sets them as ADMIN),
   `releaseDisciplines` (back to the derivation) or `title` (whitespace collapsed, at most 500 code points; written with
-  `source.title_set_by` ADMIN, which the monthly seeding's `upsertSeed` then keeps). A promotion to CORE/BROAD of an active, not yet onboarded source
+  `source.title_set_by` ADMIN, which the monthly seeding's `upsertSeed` then keeps). `homepage` (a public http(s) URL, the route URL rule, at most 2000
+  characters; JSON null or "" empties it; written with `source.homepage_set_by` ADMIN, which the seeding and `IDENTIFY_SOURCE` keep: OpenAlex's
+  `homepage_url` in full, then DOAJ's, fill only an unset one). `addIssns` (valid ISSNs; one another journal holds is a 409 `{sourceId,title}`, one this
+  journal holds is skipped; a new one queues `IDENTIFY_SOURCE {"sourceId":n}` in the same transaction) and `removeIssns` (as stored, no
+  validation; the ISSN-L goes with it, nothing is queued). A promotion to CORE/BROAD of an active, not yet onboarded source
   enqueues its onboarding (`ONBOARD_SOURCE`; for a journal without an OpenAlex id and without a PENDING, VERIFIED or ACTIVE
   route that is a 120-day Crossref `ONBOARDING` pass, key `onboard-crossref:<id>`, whose last page onboards it) and
   verifies its PENDING routes. When `VERIFY_ROUTE` marks the last PENDING/VERIFIED/ACTIVE route of such a followed,

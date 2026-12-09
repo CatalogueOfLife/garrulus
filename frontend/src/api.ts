@@ -597,6 +597,8 @@ export interface AdminSource {
   candidateScore?: number | null; publicationStatus: PublicationStatus; dormant: boolean; revival: boolean;
   proposal?: string | null; signalOrigins: string[]; sample?: AdminSample | null; routes: Record<string, number>;
   registrations: number; ceasedReason?: string | null; lastIssueYear?: number | null; continuedBy?: number | null;
+  /** The journal's homepage URL (OpenAlex, DOAJ or an admin). */
+  homepage?: string | null;
 }
 export interface AdminSignal { origin: string; firstSeen: string; lastSeen: string; detail: Record<string, unknown> }
 export interface AdminRegistration {
@@ -619,6 +621,11 @@ export interface AdminPatch {
   title?: string;
   tier?: Tier; active?: boolean; publicationStatus?: PublicationStatus; ceasedReason?: string;
   lastIssueYear?: number; continuedBy?: number; dismissDormant?: boolean; disciplines?: string[]; releaseDisciplines?: boolean;
+  /** The admin's homepage, a public http(s) URL (the seeding then keeps it); null or '' empties it. */
+  homepage?: string | null;
+  /** ISSNs to add (400 for an invalid one, 409 `{sourceId,title}` when another journal holds one; the journal is identified again). */
+  addIssns?: string[];
+  removeIssns?: string[];
 }
 export interface LayerHealthDay { layer: string; day: string; state: 'OK' | 'DEGRADED' | 'FAILING'; failedRuns: number; yield: number }
 export interface CoverageRow { sourceId: number; title: string; country?: string | null; layer: string; sightings28d: number; misses: number }

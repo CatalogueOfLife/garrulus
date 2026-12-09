@@ -151,4 +151,44 @@ describe('AdminJournalPage', () => {
     expect(await screen.findByText('The check of route 7 is queued.')).toBeInTheDocument();
     expect(called).toBe(true);
   });
+  it('editsHomepageAndAddsIssn', async () => {
+    useDetail(detail({ source: { ...detail().source, homepage: 'https://a.example/j', issnL: '1234-5678' } }));
+    const bodies: unknown[] = [];
+    server.use(http.patch('/api/admin/sources/5', async ({ request }) => { bodies.push(await request.json()); return HttpResponse.json(detail().source); }));
+    page();
+    const user = userEvent.setup();
+    expect(await screen.findByText('https://a.example/j')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'open' })).toHaveAttribute('href', 'https://a.example/j');
+    // edit
+    await user.click(screen.getByRole('button', { name: 'Edit homepage' }));
+    const input = screen.getByLabelText('Homepage');
+    expect(screen.getByRole('button', { name: 'Save homepage' })).toBeDisabled(); // unchanged
+    await user.clear(input);
+    await user.type(input, ' https://b.example/j ');
+    await user.click(screen.getByRole('button', { name: 'Save homepage' }));
+    await waitFor(() => expect(bodies).toContainEqual({ homepage: 'https://b.example/j' }));
+    // empty it
+    await user.click(await screen.findByRole('button', { name: 'Edit homepage' }));
+    await user.clear(screen.getByLabelText('Homepage'));
+    await user.click(screen.getByRole('button', { name: 'Save homepage' }));
+    await waitFor(() => expect(bodies).toContainEqual({ homepage: null }));
+    // add an ISSN
+    await user.type(screen.getByLabelText('Add an ISSN'), ' 1175-5326 ');
+    await user.click(screen.getByRole('button', { name: 'Add ISSN' }));
+    await waitFor(() => expect(bodies).toContainEqual({ addIssns: ['1175-5326'] }));
+    // remove one, after asking
+    await user.click(screen.getByRole('button', { name: 'Remove 1234-5678' }));
+    expect(bodies).not.toContainEqual({ removeIssns: ['1234-5678'] });
+    await user.click(screen.getByRole('button', { name: 'Yes, remove' }));
+    await waitFor(() => expect(bodies).toContainEqual({ removeIssns: ['1234-5678'] }));
+  });
+  it('anIssnHeldElsewhereNamesTheOtherJournal', async () => {
+    useDetail();
+    server.use(http.patch('/api/admin/sources/5', () => HttpResponse.json({ sourceId: 42, title: 'Linzer biologische Beiträge' }, { status: 409 })));
+    page();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Add an ISSN'), '0253-116X');
+    await user.click(screen.getByRole('button', { name: 'Add ISSN' }));
+    expect(await screen.findByRole('link', { name: 'Linzer biologische Beiträge' })).toHaveAttribute('href', '/admin/journals/42');
+  });
 });

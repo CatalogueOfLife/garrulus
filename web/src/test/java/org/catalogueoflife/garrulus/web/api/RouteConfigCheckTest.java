@@ -31,6 +31,15 @@ class RouteConfigCheckTest {
   }
 
   @Test
+  void urlProblemChecksAHomepage() {
+    RouteConfigCheck c = new RouteConfigCheck(FAKE);
+    assertThat(c.urlProblem(" https://www.mapress.com/zt/ ")).isNull();
+    assertThat(c.urlProblem("http://intranet.example.org/")).contains("private");
+    assertThat(c.urlProblem("ftp://www.mapress.com/")).contains("http");
+    assertThat(c.urlProblem("not a url")).isEqualTo("is not a URL");
+  }
+
+  @Test
   void publicHttpUrlsPass() {
     assertThat(check("OAI", "{\"base\":\"https://www.mapress.com/zt/oai\"}")).isNull();
     assertThat(check("MAGTECH", "{\"site\":\"http://www.zoores.ac.cn\",\"issn\":\"1000-0739\"}")).isNull();
