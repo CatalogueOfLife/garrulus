@@ -88,3 +88,52 @@
 
 # Magtech RSS (Chinese journals)
 1005-0094	MAGTECH	{"site":"https://www.biodiversity-science.net","issn":"1005-0094"}
+
+# Research 2026-12-09: OAI (docs/research/2026-12-09-repository-apis.md, 2026-12-09-journals-without-openalex.md).
+# Journals of a repository without sets (natuurtijdschriften.nl) keep only the records whose dc:source matches
+# (sourceFilter, a Java regex found with find(), case-insensitive; the issns then only name the journal).
+2643-4806,2643-4776	OAI	{"base":"https://digitalcommons.unl.edu/do/oai/","set":"publication:taxrpt","prefix":"oai_dc","issns":["2643-4806","2643-4776"]}
+1407-8619	OAI	{"base":"https://bjc.sggw.edu.pl/oai","set":"bjc","prefix":"oai_dc","issns":["1407-8619"]}
+0440-1298	OAI	{"base":"https://digitalcommons.unl.edu/do/oai/","set":"publication:biolmongol","prefix":"oai_dc","issns":["0440-1298"]}
+1697-2694,2386-3803	OAI	{"base":"https://raco.cat/index.php/Nemus/oai","set":"Nemus","prefix":"oai_dc","issns":["1697-2694","2386-3803"]}
+2334-6590,2334-766X	OAI	{"base":"https://journal.pmf.uns.ac.rs/index.php/biologiaserbica/oai","set":"biologiaserbica","prefix":"oai_dc","issns":["2334-6590","2334-766X"]}
+1525-9153	OAI	{"base":"https://amphibian-reptile-conservation.org/manuscript/index.php/arc/oai","set":"arc","prefix":"oai_dc","issns":["1525-9153"]}
+1570-0399	OAI	{"base":"https://natuurtijdschriften.nl/oai","prefix":"oai_dc","sourceFilter":"^Cainozoic Research\\b","issns":["1570-0399"]}
+2542-8578,0017-2294	OAI	{"base":"https://natuurtijdschriften.nl/oai","prefix":"oai_dc","sourceFilter":"^Gorteria\\b","issns":["2542-8578","0017-2294"]}
+
+# Research 2026-12-09: Zenodo. A community route reads that community's article records; a journalTitle route keeps
+# only records whose custom_fields journal:journal title is that title (or cites it, e.g. 'ANNALS ..., ENTOMOLOGY'),
+# the title as found on Zenodo (research counts), not the journal's registry title.
+1759-0116,2517-2751	ZENODO	{"community":"zoonova"}
+2269-6016,2970-4960	ZENODO	{"community":"faunitaxys"}
+2590-3403	ZENODO	{"community":"cactologia"}
+0212-3010	ZENODO	{"community":"ibermalaco","journalTitle":"Iberus"}
+2755-9653,2755-9661	ZENODO	{"community":"cathaica"}
+0005-6219	ZENODO	{"journalTitle":"Basteria"}
+2457-0761	ZENODO	{"journalTitle":"Journal of Biodiversity and Conservation"}
+1267-2157	ZENODO	{"journalTitle":"Besoiro"}
+0973-1555,2348-7372	ZENODO	{"journalTitle":"Halteres"}
+1937-7835	ZENODO	{"journalTitle":"Journal of the Ocean Science Foundation"}
+2544-039X,0867-1966	ZENODO	{"journalTitle":"Annals of the Upper Silesian Museum in Bytom"}
+
+# Research 2026-12-09: DataCite (prefix of the journal's own registrant; a shared prefix needs urlHost)
+2269-6016,2970-4960	DATACITE	{"prefix":"10.57800"}
+0754-9962	DATACITE	{"prefix":"10.48716"}
+1210-6100	DATACITE	{"prefix":"10.83318","urlHost":"klapalekiana.cz"}
+2690-3245	DATACITE	{"prefix":"10.21414","types":["JournalArticle"]}
+
+# Research 2026-12-09: J-STAGE (cdjournal codes confirmed by a search)
+1341-1160,2759-9884	JSTAGE	{"cdjournal":"jjsystent"}
+1348-2955,2189-7697	JSTAGE	{"cdjournal":"venus"}
+1346-7565,2189-7042	JSTAGE	{"cdjournal":"apg"}
+0389-1445,2189-8499	JSTAGE	{"cdjournal":"edaphologia"}
+1881-9052,2434-091X	JSTAGE	{"cdjournal":"bnmnszool"}
+2433-412X	JSTAGE	{"cdjournal":"jop"}
+
+# Research 2026-12-09: feeds (a journal's own RSS/Atom feed; verified when the route is, as a feed route is)
+0392-7296	FEED	{"url":"https://giornaleitalianodientomologia.blogspot.com/feeds/posts/default"}
+3077-8549	FEED	{"url":"https://ephemera.insectes.org/publication/feed/"}
+1626-3596	FEED	{"url":"https://richardiana.jardinbotaniquedeguyane.com/feed/"}
+1978-9807	FEED	{"url":"https://www.sugapa.org/feed/"}
+0006-8136,2658-6339	FEED	{"url":"https://journals.eco-vector.com/0006-8136/gateway/plugin/WebFeedGatewayPlugin/atom"}
+3115-9001	FEED	{"url":"https://tbj.ui.ac.ir/ju.rss"}

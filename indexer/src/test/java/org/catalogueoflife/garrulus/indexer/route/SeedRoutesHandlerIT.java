@@ -73,7 +73,7 @@ class SeedRoutesHandlerIT extends AbstractPostgresIT {
     assertThat(entries).hasSizeGreaterThan(50);
     assertThat(entries).allSatisfy(e -> {
       assertThat(e.issns()).isNotEmpty().allMatch(i -> i.matches("\\d{4}-\\d{3}[\\dX]"));
-      assertThat(e.layer()).isIn("OAI", "MAGTECH", "EUROPEPMC");
+      assertThat(e.layer()).isIn("OAI", "MAGTECH", "EUROPEPMC", "FEED", "ZENODO", "DATACITE", "JSTAGE");
       assertThat(e.config()).startsWith("{");
     });
     assertThat(entries).filteredOn(e -> e.layer().equals("OAI")).extracting(SeedRoutesHandler.Entry::config)
