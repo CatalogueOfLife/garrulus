@@ -692,4 +692,46 @@ class FeedLayerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'", Integer.class))
         .isEqualTo(1);
   }
+
+  @Test
+  void aRetryablePageFailureEndsThePageReadsOfTheRun(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    stubFor(get(urlPathEqualTo("/article/51")).willReturn(aResponse().withStatus(503)));
+    stubFor(get(urlPathEqualTo("/article/52")).willReturn(ok(page("10.5555/own.52", null, ABSTRACT, null))));
+    stubFor(get(urlPathEqualTo("/feed.xml")).willReturn(aResponse().withHeader("Content-Type", "application/rss+xml")
+        .withHeader("ETag", "\"v1\"").withBody(rss(
+            item("A beetle paper about the imaginary Qorbia", w.getHttpBaseUrl() + "/article/51", null, null,
+                "2026-12-08"),
+            item("A second paper about the invented Wurzia", w.getHttpBaseUrl() + "/article/52", null, null,
+                "2026-12-08")))));
+    run(handler());
+
+    // the site is down: one page read, not one per item
+    verify(0, getRequestedFor(urlPathEqualTo("/article/52")));
+    assertThat(findAll(getRequestedFor(urlPathEqualTo("/article/51")))).isNotEmpty();
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2); // both stored from the feed alone
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'FEED_PAGE'")).isZero(); // an outage: not remembered
+    assertThat(routes.httpState(routeId).etag()).isNull(); // the next poll reads the feed again
+  }
+
+  @Test
+  void aPageAbstractTwoPagesShareIsDropped(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    String tagline = "The journal of imaginary beetles publishes papers on invented species from every corner of a "
+        + "made-up world, with keys, checklists and notes on their habitats, since the year of its founding.";
+    stubFor(get(urlPathEqualTo("/article/61")).willReturn(ok(page("10.5555/own.61", null, tagline, null))));
+    stubFor(get(urlPathEqualTo("/article/62")).willReturn(ok(page("10.5555/own.62", null, tagline, null))));
+    stubFor(get(urlPathEqualTo("/article/63")).willReturn(ok(page("10.5555/own.63", null, ABSTRACT, null))));
+    serveFeed(rss(
+        item("A beetle paper about the imaginary Qorbia", w.getHttpBaseUrl() + "/article/61", null, null, "2026-12-08"),
+        item("A second paper about the invented Wurzia", w.getHttpBaseUrl() + "/article/62", null, null, "2026-12-08"),
+        item("A third paper about the made-up Plinkia", w.getHttpBaseUrl() + "/article/63", null, null,
+            "2026-12-08")));
+    run(handler());
+
+    assertThat(count("SELECT count(*) FROM work WHERE doi IS NOT NULL")).isEqualTo(3);
+    // the site's tagline on every page is no article's abstract; the third page's own abstract is
+    assertThat(jdbc.queryForList("SELECT doi FROM work WHERE abstract_jats IS NOT NULL", String.class))
+        .containsExactly("10.5555/own.63");
+  }
 }

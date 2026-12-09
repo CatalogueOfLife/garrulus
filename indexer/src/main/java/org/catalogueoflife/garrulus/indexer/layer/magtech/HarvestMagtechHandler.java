@@ -22,8 +22,9 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code HARVEST_MAGTECH}. A feed URL that answers with something other than RSS (an HTML error page with status 200)
- * marks the route BROKEN with the URL as its error; the task ends DONE and its run stays FAILED. Network errors stay
- * outages and defer the page.
+ * marks the route BROKEN with the URL as its error; the task ends DONE and its run stays FAILED. A feed that robots.txt
+ * disallows or whose site opted out of search does the same ({@link LayerHarvestHandler}). Network errors and an
+ * unreadable robots.txt stay outages and defer the page.
  */
 @Component
 public class HarvestMagtechHandler extends LayerHarvestHandler {

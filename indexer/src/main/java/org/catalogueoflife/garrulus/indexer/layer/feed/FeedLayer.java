@@ -59,11 +59,14 @@ import tools.jackson.databind.JsonNode;
  * ({@link ArticlePages}: DOI, abstract, date, PDF link), at most {@code garrulus.feeds.page-requests-per-run} per job,
  * never when the route says {@code "pages": false}, and a work whose page was read is not read again for 180 days
  * ({@code text_lookup} {@value #PAGE_LOOKUP}). A page the crawling policy refuses, or that cannot be read, leaves the
- * item stored from the feed alone. The PDF link of the page becomes {@code best_oa_url} only for an open licence.
+ * item stored from the feed alone; a page read that meets an outage (5xx, a timeout, robots.txt unreadable) ends the
+ * page reads of the run, so a site that is down costs one read per poll, and the next poll reads the feed again. The
+ * PDF link of the page becomes {@code best_oa_url} only for an open licence.
  *
  * <p>A link carried by two or more items (an issue page, a blog's start page) is no address of any one of them: those
  * items are stored without it, so different articles never merge through it; the same holds for a DOI that two items
- * name (an announcement that cites another article). An item left without any identifier is skipped, as are those
+ * name (an announcement that cites another article), and for a page abstract two pages of the run share (a site's
+ * tagline in {@code dc.description}). An item left without any identifier is skipped, as are those
  * before {@code garrulus.first-year}.
  */
 @Component
@@ -75,6 +78,7 @@ public class FeedLayer implements HarvestLayer {
   static final String PAGE_LOOKUP = "FEED_PAGE";
   static final Duration PAGE_RETRY = Duration.ofDays(180);
   static final String NO_ITEMS = "feed has no items";
+  private static final Pattern WHITESPACE = Pattern.compile("\\s+");
   /** The route's {@code last_error} when items share one link and have no DOI: {@code <n> items share ...}. */
   private static final Pattern SHARED_ERROR = Pattern.compile("\\d+ items share one link and have no DOI: not stored");
 
@@ -147,13 +151,8 @@ public class FeedLayer implements HarvestLayer {
       if (state != null && state.etag() != null) headers.put("If-None-Match", state.etag());
       if (state != null && state.lastModified() != null) headers.put("If-Modified-Since", state.lastModified());
     }
-    HttpResponse<byte[]> resp;
-    try {
-      resp = FeedFetch.get(http, uri, headers);
-    } catch (CrawlRefused e) {
-      if (e.reason() == CrawlRefused.Reason.SEARCH_OPT_OUT) routes.setOptOut(routeId, "search=no");
-      throw e;
-    }
+    // a refusal of the crawling policy goes to the handler, which marks the route BROKEN (and records search=no)
+    HttpResponse<byte[]> resp = FeedFetch.get(http, uri, headers);
     if (resp.statusCode() == 304) { // nothing changed, nothing to do; what the last 200 said about the feed stays
       String keep = route.lastError() != null && (NO_ITEMS.equals(route.lastError())
           || SHARED_ERROR.matcher(route.lastError()).matches()) ? route.lastError() : null;
@@ -198,7 +197,12 @@ public class FeedLayer implements HarvestLayer {
           budget--;
           calls++;
           fetched = fetch(item);
-          if (fetched.meta() == null && !fetched.record()) unread = true; // an outage: try again next run
+          if (fetched.meta() == null && !fetched.record()) {
+            // an outage (5xx, timeout, robots.txt unreadable): the site is down for this run, its other pages too;
+            // they are all read next run
+            unread = true;
+            budget = 0;
+          }
         } else {
           unread = true;
         }
@@ -213,11 +217,13 @@ public class FeedLayer implements HarvestLayer {
     // holds it: some platforms put the issue's or the journal's DOI into citation_doi
     Set<String> feedDois = new HashSet<>();
     Map<String, Integer> pageDois = new HashMap<>();
+    // likewise a page abstract two pages share is the site's (a tagline in dc.description), not the article's
+    Map<String, Integer> pageAbstracts = new HashMap<>();
     for (Row r : rows) {
       if (r.work().work().doi() != null) feedDois.add(r.work().work().doi());
-      if (r.fetched() != null && r.fetched().meta() != null && r.fetched().meta().doi() != null) {
-        pageDois.merge(r.fetched().meta().doi(), 1, Integer::sum);
-      }
+      PageMeta meta = r.fetched() == null ? null : r.fetched().meta();
+      if (meta != null && meta.doi() != null) pageDois.merge(meta.doi(), 1, Integer::sum);
+      if (meta != null && meta.abstractHtml() != null) pageAbstracts.merge(abstractKey(meta), 1, Integer::sum);
     }
     List<HarvestedWork> out = new ArrayList<>();
     List<Attempt> attempts = new ArrayList<>();
@@ -230,6 +236,9 @@ public class FeedLayer implements HarvestLayer {
         if (pageDoi != null && (feedDois.contains(pageDoi) || pageDois.get(pageDoi) > 1
             || heldByAnother(pageDoi, r.work(), r.known(), sourceId))) {
           pageDoi = null;
+        }
+        if (meta != null && meta.abstractHtml() != null && pageAbstracts.get(abstractKey(meta)) > 1) {
+          meta = withoutAbstract(meta);
         }
         if (meta != null) {
           HarvestedWork enriched = enrich(r.item(), hw, meta, pageDoi, sourceId, today);
@@ -372,6 +381,16 @@ public class FeedLayer implements HarvestLayer {
           e.getMessage());
       return new Fetched(null, !e.retryable());
     }
+  }
+
+  /** The page abstract compared across the pages of a run: whitespace collapsed. */
+  private static String abstractKey(PageMeta meta) {
+    return WHITESPACE.matcher(Objects.requireNonNull(meta.abstractHtml())).replaceAll(" ").strip();
+  }
+
+  private static PageMeta withoutAbstract(PageMeta m) {
+    return new PageMeta(m.doi(), m.date(), m.language(), m.titleLanguage(), m.originalTitle(), null, m.pdfUrl(),
+        m.authors(), m.issns(), m.journalTitle(), m.tdmReserved());
   }
 
   /** True when another article of this journal (not the item's own stored work) with a different or key-less title holds the DOI. */

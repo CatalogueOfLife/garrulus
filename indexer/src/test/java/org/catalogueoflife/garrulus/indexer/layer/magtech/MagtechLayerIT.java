@@ -14,13 +14,17 @@ import java.util.Set;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
 import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -48,6 +52,7 @@ class MagtechLayerIT extends AbstractPostgresIT {
   @Autowired Clock clock;
   @Autowired JdbcTemplate jdbc;
   @Autowired RouteLifecycle lifecycle;
+  @Autowired CrawlHostMapper crawlHosts;
 
   long sourceId;
   long routeId;
@@ -58,6 +63,7 @@ class MagtechLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM harvest_run");
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM crawl_host");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
         + "VALUES ('1005-0094', 'Biodiversity Science', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
@@ -70,8 +76,18 @@ class MagtechLayerIT extends AbstractPostgresIT {
   }
 
   private HarvestMagtechHandler handler() {
-    PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
-        PoliteHttp.userAgent(), Clock.systemUTC(), d -> { });
+    return handler(new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
+        PoliteHttp.userAgent(), Clock.systemUTC(), d -> { }));
+  }
+
+  /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site. */
+  private HarvestMagtechHandler crawlingHandler() {
+    return handler(new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock, d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS, Set.of("127.0.0.1")),
+        TrustedAuthorities.NONE, new CrawlPolicy(crawlHosts, clock, Duration.ZERO, Map.of())));
+  }
+
+  private HarvestMagtechHandler handler(PoliteHttp http) {
     MagtechLayer layer = new MagtechLayer(http, routes, identifiers);
     return new HarvestMagtechHandler(writer, queue, runs, routes, sources, outage, clock, new MockEnvironment(), layer,
         lifecycle);
@@ -215,5 +231,42 @@ class MagtechLayerIT extends AbstractPostgresIT {
     assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isEqualTo(3);
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  private void localRoute(WireMockRuntimeInfo w) {
+    routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'MAGTECH', ?::jsonb, 'ACTIVE', 'SEED') RETURNING id", Long.class, sourceId,
+        "{\"site\":\"http://127.0.0.1:" + w.getHttpPort() + "\",\"issn\":\"1005-0094\"}");
+  }
+
+  @Test
+  void robotsDisallowOfTheFeedMarksRouteBrokenAtOnce(WireMockRuntimeInfo w) throws Exception {
+    localRoute(w);
+    stubSite();
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /EN/\n").withHeader("Content-Type",
+        "text/plain")));
+    run(crawlingHandler());
+
+    var route = routes.get(routeId);
+    assertThat(route.status()).isEqualTo("BROKEN");
+    assertThat(route.lastError()).contains("robots.txt");
+    assertThat(route.optOut()).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE state = 'DONE'", Long.class)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM harvest_run WHERE state = 'FAILED'", Long.class)).isEqualTo(1);
+    verify(0, getRequestedFor(urlPathEqualTo(DQML)));
+  }
+
+  @Test
+  void searchOptOutOfTheFeedIsRecorded(WireMockRuntimeInfo w) throws Exception {
+    localRoute(w);
+    stubSite();
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nContent-Signal: search=no\nAllow: /\n")
+        .withHeader("Content-Type", "text/plain")));
+    run(crawlingHandler());
+
+    var route = routes.get(routeId);
+    assertThat(route.status()).isEqualTo("BROKEN");
+    assertThat(route.optOut()).isEqualTo("search=no");
+    verify(0, getRequestedFor(urlPathEqualTo(DQML)));
   }
 }

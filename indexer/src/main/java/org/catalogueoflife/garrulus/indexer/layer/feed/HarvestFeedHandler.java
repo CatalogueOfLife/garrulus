@@ -3,7 +3,6 @@ package org.catalogueoflife.garrulus.indexer.layer.feed;
 import java.time.Clock;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
-import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
 import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
@@ -22,10 +21,10 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@code HARVEST_FEED}. A feed URL that answers with something other than a feed (an HTML error page with status 200),
- * one that robots.txt disallows and one whose site opted out of search ({@code search=no}) mark the route BROKEN with
- * the reason; the task ends DONE and its run stays FAILED. An unreadable robots.txt and network errors stay outages and
- * defer the page.
+ * {@code HARVEST_FEED}. A feed URL that answers with something other than a feed (an HTML error page with status 200)
+ * marks the route BROKEN with the reason; the task ends DONE and its run stays FAILED. A feed that robots.txt disallows
+ * or whose site opted out of search ({@code search=no}) does the same ({@link LayerHarvestHandler}). An unreadable
+ * robots.txt and network errors stay outages and defer the page.
  */
 @Component
 public class HarvestFeedHandler extends LayerHarvestHandler {
@@ -61,18 +60,11 @@ public class HarvestFeedHandler extends LayerHarvestHandler {
     try {
       super.handle(task);
     } catch (NotAFeedException e) {
-      broken(task, e);
-    } catch (CrawlRefused e) {
-      if (e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE) throw e;
-      broken(task, e);
+      JsonNode p = FinderJson.mapper().readTree(task.payload());
+      if (!p.hasNonNull("routeId")) throw e;
+      long routeId = p.path("routeId").asLong();
+      routes.setStatus(routeId, "BROKEN", e.getMessage());
+      LOG.warn("Feed route {}: {}; the route is BROKEN", routeId, e.getMessage());
     }
-  }
-
-  private void broken(Task task, Exception e) throws Exception {
-    JsonNode p = FinderJson.mapper().readTree(task.payload());
-    if (!p.hasNonNull("routeId")) throw e;
-    long routeId = p.path("routeId").asLong();
-    routes.setStatus(routeId, "BROKEN", e.getMessage());
-    LOG.warn("Feed route {}: {}; the route is BROKEN", routeId, e.getMessage());
   }
 }

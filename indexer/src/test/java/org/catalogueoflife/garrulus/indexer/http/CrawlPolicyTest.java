@@ -280,6 +280,28 @@ class CrawlPolicyTest {
   }
 
   @Test
+  void byteOrderMarkHidesNoDirective(WireMockRuntimeInfo w) {
+    String bom = "\uFEFFUser-agent: *\nContent-Signal: search=no\nDisallow: /private\n";
+    assertEquals("search=no", CrawlPolicy.robotsSignal(bom));
+    // and the first group's rules are read: the refusal is the opt-out of that group
+    robots(bom);
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    CrawlRefused r = assertThrows(CrawlRefused.class, () -> http(t, policy(t, hosts)).get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.SEARCH_OPT_OUT, r.reason());
+    assertTrue(hosts.rows.get(site(w)).searchRefused());
+  }
+
+  @Test
+  void byteOrderMarkHidesNoRule(WireMockRuntimeInfo w) {
+    robots("\uFEFFUser-agent: *\nDisallow: /private\n");
+    FakeTime t = new FakeTime();
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(t, policy(t, new MemoryHosts())).get(uri(w, "/private/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS, r.reason());
+  }
+
+  @Test
   void oaiChannelIgnoresDisallow(WireMockRuntimeInfo w) {
     robots("User-agent: *\nDisallow: /\n");
     stubFor(get(urlPathEqualTo("/oai")).willReturn(ok("<OAI-PMH/>")));

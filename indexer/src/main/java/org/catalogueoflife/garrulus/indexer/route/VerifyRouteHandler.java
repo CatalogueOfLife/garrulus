@@ -58,9 +58,10 @@ import tools.jackson.databind.JsonNode;
  *       it); a robots.txt that cannot be read defers the task like an outage.</li>
  * </ul>
  *
- * A pass sets {@code verified_at}. A PENDING or BROKEN route then becomes ACTIVE when it was onboarded before, or
- * when its journal has an OpenAlex id and is not onboarded yet (the journal's own onboarding covers the 120 days);
- * otherwise VERIFIED, and the nightly rollout gives it its onboarding pass. A feed route is ACTIVE only when its
+ * A pass sets {@code verified_at} and clears the route's {@code opt_out} (the site was read without a refusal). A
+ * PENDING or BROKEN route then becomes ACTIVE when it was onboarded before, or when its journal has an OpenAlex id
+ * and is not onboarded yet (the journal's own onboarding covers the 120 days); otherwise VERIFIED, and the nightly
+ * rollout gives it its onboarding pass. A feed route is ACTIVE only when its
  * journal is onboarded, else VERIFIED. A VERIFIED, ACTIVE or PAUSED route keeps
  * its status. A failure, an unusable config included, marks the route BROKEN with the reason. A service that is down
  * defers the task without using an attempt and leaves the route as it is.
@@ -194,6 +195,8 @@ public class VerifyRouteHandler implements TaskHandler {
     }
     routes.setVerified(route.id(), clock.instant());
     routes.resetLongRestarts(route.id());
+    // the site was read without a refusal: an opt-out it once sent is withdrawn
+    if (route.optOut() != null) routes.setOptOut(route.id(), null);
     String status = passed(route);
     if (!status.equals(route.status()) || route.lastError() != null) routes.setStatus(route.id(), status, null);
     LOG.info("Route {} ({} of source {}) verified: {}", route.id(), route.layer(), route.sourceId(), status);

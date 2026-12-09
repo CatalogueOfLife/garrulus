@@ -345,7 +345,7 @@ public class CrawlPolicy {
       HttpResponse<byte[]> r = robotsFetch.apply(robots);
       status = r.statusCode();
       if (status >= 200 && status < 300) {
-        body = new String(r.body(), StandardCharsets.UTF_8);
+        body = withoutBom(new String(r.body(), StandardCharsets.UTF_8));
         if (body.length() > MAX_ROBOTS_CHARS) body = body.substring(0, MAX_ROBOTS_CHARS);
         body = body.replace("\u0000", "");
       }
@@ -382,7 +382,7 @@ public class CrawlPolicy {
     if (status >= 200 && status < 300) {
       SimpleRobotRulesParser parser = new SimpleRobotRulesParser();
       parser.setMaxCrawlDelay(Long.MAX_VALUE); // capped below, never "disallow all" for a long delay
-      String text = body == null ? "" : body;
+      String text = body == null ? "" : withoutBom(body); // a body stored before the BOM was stripped
       BaseRobotRules rules = parser.parseContent(key + "/robots.txt", text.getBytes(StandardCharsets.UTF_8),
           "text/plain", List.of(AGENT));
       String signal = robotsSignal(text);
@@ -430,6 +430,7 @@ public class CrawlPolicy {
    * with ", "; null without one. crawler-commons skips this directive, so it is read here.
    */
   static @Nullable String robotsSignal(String body) {
+    body = withoutBom(body); // else the first field reads as BOM + "user-agent" and its group is missed
     List<String> ours = new ArrayList<>();
     List<String> any = new ArrayList<>();
     Set<String> agents = new HashSet<>();
@@ -456,6 +457,11 @@ public class CrawlPolicy {
     }
     List<String> found = ours.isEmpty() ? any : ours;
     return found.isEmpty() ? null : String.join(", ", found);
+  }
+
+  /** The text without a leading byte order mark (U+FEFF), which RFC 9309 parsers skip. */
+  static String withoutBom(String text) {
+    return text.startsWith("\uFEFF") ? text.substring(1) : text;
   }
 
   /** True when a Content-Signal ({@code key=value, key=value}) says {@code search=no}. */

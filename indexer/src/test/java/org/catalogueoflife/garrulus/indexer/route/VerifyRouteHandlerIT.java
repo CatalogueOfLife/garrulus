@@ -466,4 +466,19 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     assertThat(r.lastError()).isNull();
     assertThat(r.optOut()).isNull();
   }
+
+  @Test
+  void aPassingVerificationClearsTheOptOut(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(invented(2));
+    // the site withdrew its search=no: the route is checked again and passes
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nAllow: /\n").withHeader("Content-Type", "text/plain")));
+    long id = route(onboarded, "FEED", "{\"url\":\"http://127.0.0.1:" + w.getHttpPort() + "/feed.xml\"}");
+    routes.setStatus(id, "BROKEN", "search=no");
+    routes.setOptOut(id, "search=no");
+    handler(w, crawling()).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("ACTIVE");
+    assertThat(r.lastError()).isNull();
+    assertThat(r.optOut()).isNull();
+  }
 }

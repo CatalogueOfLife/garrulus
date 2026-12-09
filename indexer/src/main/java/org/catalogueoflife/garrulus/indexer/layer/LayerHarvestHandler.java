@@ -15,6 +15,7 @@ import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
@@ -38,8 +39,10 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>The run is a {@code harvest_run} with the layer's adapter ({@code _ONBOARDING} or {@code _BACKFILL} appended in
  * those modes). An outage ({@link HarvestOutage}) leaves the run DEFERRED and enqueues the same page again after the
- * outage delay without using an attempt; any other failure marks the run FAILED, is written to the route's
- * {@code last_error} and is thrown; the attempt that makes a LIVE or ONBOARDING task DEAD also marks the route
+ * outage delay without using an attempt. A refusal of the crawling policy ({@link CrawlRefused}: robots.txt disallows
+ * the URL, or the site's {@code Content-Signal} says {@code search=no}, then recorded as the route's {@code opt_out})
+ * marks the route BROKEN at once, its run FAILED, and the task ends DONE. Any other failure marks the run FAILED, is
+ * written to the route's {@code last_error} and is thrown; the attempt that makes a LIVE or ONBOARDING task DEAD also marks the route
  * BROKEN. The last page marks the run DONE after {@link #lastPage}. The handler is off while
  * {@code garrulus.layers.<layer>.enabled} is false; its tasks then wait in the queue.
  */
@@ -112,6 +115,16 @@ public abstract class LayerHarvestHandler implements TaskHandler {
         runs.setState(runId, "DEFERRED", null);
         throw e; // the dispatcher defers the task as it is, without using an attempt
       }
+      CrawlRefused refused = refusal(e);
+      if (refused != null && routeId != null) {
+        // robots.txt or the site's search=no: no attempt will change that, so the route stops at once; the task ends
+        // DONE and its run stays FAILED
+        runs.setState(runId, "FAILED", WorksPager.error(e));
+        if (refused.reason() == CrawlRefused.Reason.SEARCH_OPT_OUT) routes.setOptOut(routeId, "search=no");
+        routes.setStatus(routeId, "BROKEN", refused.getMessage());
+        LOG.warn("{} route {}: {}; the route is BROKEN", layer, routeId, refused.getMessage());
+        return;
+      }
       if (HarvestOutage.retryable(e) != null) {
         Instant retryAt = outage.retryAt();
         LOG.warn("{} harvest of {} from {}: {}; the page is retried at {}", layer, scope, from, e.getMessage(),
@@ -125,6 +138,17 @@ public abstract class LayerHarvestHandler implements TaskHandler {
       if (routeId != null) routeFailed(task, mode, routeId, e);
       throw e;
     }
+  }
+
+  /**
+   * The crawling policy's refusal behind the failure: robots.txt disallows the URL or the site opted out of search. An
+   * unreadable robots.txt ({@code ROBOTS_UNAVAILABLE}) is no refusal: it is an outage and defers the page.
+   */
+  private static @Nullable CrawlRefused refusal(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+      if (t instanceof CrawlRefused c) return c.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? null : c;
+    }
+    return null;
   }
 
   /**
