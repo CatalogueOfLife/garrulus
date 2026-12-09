@@ -9,7 +9,19 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHost;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.junit.jupiter.api.Test;
 
 @WireMockTest
@@ -128,5 +140,25 @@ class PensoftRouteTest {
     stubFor(get(urlPathEqualTo("/zookeys/article/6/download/xml/")).willReturn(aResponse().withStatus(500)));
     assertThatThrownBy(() -> route(w).fetch(work(1L, "10.3897/zookeys.1.6", null), null))
         .isInstanceOf(HttpProblem.class);
+  }
+
+  /** The route's own channel is exempt from the crawling policy: a robots.txt that disallows everything is not asked. */
+  @Test
+  void routeChannelIsNotRobotsChecked(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(aResponse().withBody("User-agent: *\nDisallow: /\n")));
+    stubFor(get(urlPathEqualTo("/bdj/article/9/download/xml/"))
+        .willReturn(aResponse().withBody("<article><body><sec><p>Some text about Aus bus.</p></sec></body></article>")));
+    CrawlHostMapper none = new CrawlHostMapper() {
+      @Override public CrawlHost get(String hostKey) { return null; }
+      @Override public int upsertRobots(String k, int s, String b, Instant f, String c, boolean r) { return 1; }
+      @Override public int markTdmReserved(String k, Instant at) { return 1; }
+    };
+    PoliteHttp crawling = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(),
+        Clock.systemUTC(), d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,
+        new PublicHost(PublicHost.DNS, Set.of("localhost")), TrustedAuthorities.NONE,
+        new CrawlPolicy(none, Clock.systemUTC(), Duration.ZERO, Map.of()));
+    PensoftRoute r = new PensoftRoute(crawling, w.getHttpBaseUrl() + "/{slug}");
+    assertThat(r.fetch(work(1L, "10.3897/BDJ.1.e9", null), null)).isPresent();
+    verify(0, getRequestedFor(urlEqualTo("/robots.txt")));
   }
 }

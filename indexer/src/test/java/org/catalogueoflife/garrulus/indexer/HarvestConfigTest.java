@@ -78,9 +78,30 @@ class HarvestConfigTest {
     assertThat(HarvestConfig.hostDelays("")).isEmpty();
   }
 
+  /**
+   * Every service base URL has its default in application.yml, so the environment trusts it; a Pensoft journal host is
+   * not trusted (the template trusts nothing; the Pensoft route has its own channel).
+   */
   @Test
-  void journalSitesAreNoServiceHosts() {
-    assertThat(PoliteHttp.SERVICE_HOSTS).contains("www.ebi.ac.uk", "zenodo.org", "api.crossref.org", "*.pensoft.net")
-        .doesNotContain("www.mapress.com", "onlinelibrary.wiley.com");
+  void serviceBaseUrlsOfTheYmlAreTrusted() throws Exception {
+    MockEnvironment env = new MockEnvironment();
+    new org.springframework.boot.env.YamlPropertySourceLoader()
+        .load("application.yml", new org.springframework.core.io.ClassPathResource("application.yml"))
+        .forEach(ps -> env.getPropertySources().addLast(ps));
+    ConfigurationPropertySources.attach(env);
+    for (String key : HarvestConfig.SERVICE_URLS) {
+      if (key.equals("garrulus.clb.match-base-url")) continue; // blank: CLB itself matches
+      assertThat(env.getProperty(key)).as(key).isNotBlank();
+    }
+    TrustedAuthorities t = HarvestConfig.trustedAuthorities(env);
+    for (String url : new String[] {"https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+        "https://pmc-oa-opendata.s3.amazonaws.com/x", "https://zenodo.org/api/records", "https://tb.plazi.org/x",
+        "https://query.wikidata.org/sparql", "https://www.ipni.org/api", "https://biodiversitypmc.sibils.org/x",
+        "https://api.springernature.com/meta", "https://articlemeta.scielo.org/api", "https://cir.nii.ac.jp/x",
+        "https://api.elsevier.com/x", "https://api.wiley.com/x", "https://api.crossref.org/works"}) {
+      assertThat(t.trusts(URI.create(url))).as(url).isTrue();
+    }
+    assertThat(t.trusts(URI.create("https://zookeys.pensoft.net/article/1/download/xml/"))).isFalse();
+    assertThat(t.trusts(URI.create("http://localhost:5173/"))).isFalse(); // public-url
   }
 }

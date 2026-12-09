@@ -409,6 +409,144 @@ class CrawlPolicyTest {
   }
 
   @Test
+  void robotsFetchedOnceWithoutRetries(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(aResponse().withStatus(503).withHeader("Retry-After", "120")));
+    FakeTime t = new FakeTime();
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(t, policy(t, new MemoryHosts())).get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS_UNAVAILABLE, r.reason());
+    assertEquals("robots.txt of " + site(w) + " unavailable (HTTP 503)", r.getMessage());
+    assertTrue(r.retryable(), "an outage");
+    assertEquals(1, robotsRequests());
+    assertTrue(t.sleeps.isEmpty(), t.sleeps.toString());
+  }
+
+  @Test
+  void refusalsAreNotRetryable() {
+    URI u = URI.create("https://example.org/feed");
+    assertFalse(new CrawlRefused(u, CrawlRefused.Reason.ROBOTS, "x").retryable());
+    assertFalse(new CrawlRefused(u, CrawlRefused.Reason.SEARCH_OPT_OUT, "x").retryable());
+    assertTrue(new CrawlRefused(u, CrawlRefused.Reason.ROBOTS_UNAVAILABLE, "x").retryable());
+  }
+
+  @Test
+  void oversizedRobotsIsCutNotRefused(WireMockRuntimeInfo w) {
+    String rules = "User-agent: *\nDisallow: /private\n";
+    robots(rules + "# filler line of a very long robots.txt\n".repeat(20_000)); // about 820 KB
+    stubFor(get("/public").willReturn(ok("x")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    PoliteHttp http = http(t, policy(t, hosts));
+    assertEquals(200, http.get(uri(w, "/public"), Map.of()).statusCode());
+    CrawlRefused r = assertThrows(CrawlRefused.class, () -> http.get(uri(w, "/private"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS, r.reason());
+    CrawlHost row = hosts.rows.get(site(w));
+    assertEquals(200, row.robotsStatus());
+    assertTrue(row.robotsBody().startsWith(rules));
+    assertTrue(row.robotsBody().length() <= CrawlPolicy.MAX_ROBOTS_BYTES, "" + row.robotsBody().length());
+  }
+
+  @Test
+  void interruptedRobotsFetchIsNeitherCachedNorStored(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(notFound()));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    CrawlPolicy policy = policy(t, hosts);
+    PoliteHttp http = http(t, policy);
+    URI feed = uri(w, "/feed");
+    try {
+      HttpProblem p = assertThrows(HttpProblem.class, () -> policy.check(feed, u -> {
+        Thread.currentThread().interrupt();
+        throw new HttpProblem(u, 0, false, "Interrupted: " + u, new InterruptedException());
+      }, http));
+      assertFalse(p instanceof CrawlRefused, p.toString());
+      assertTrue(Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
+    }
+    assertTrue(hosts.rows.isEmpty());
+    // the next request asks robots.txt again
+    stubFor(get("/feed").willReturn(ok("items")));
+    assertEquals(200, http.get(feed, Map.of()).statusCode());
+    assertEquals(1, robotsRequests());
+    assertEquals(404, hosts.rows.get(site(w)).robotsStatus());
+  }
+
+  @Test
+  void waitingForAnotherThreadsRobotsFetchCanBeInterrupted(WireMockRuntimeInfo w) throws Exception {
+    FakeTime t = new FakeTime();
+    CrawlPolicy policy = policy(t, new MemoryHosts());
+    PoliteHttp http = http(t, policy);
+    URI feed = uri(w, "/feed");
+    java.util.concurrent.CountDownLatch fetching = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+    Thread holder = Thread.ofPlatform().start(() -> policy.check(feed, u -> {
+      fetching.countDown();
+      try {
+        release.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      throw new HttpProblem(u, 404, false, "x", null);
+    }, http));
+    assertTrue(fetching.await(5, java.util.concurrent.TimeUnit.SECONDS));
+    java.util.concurrent.atomic.AtomicReference<Throwable> thrown = new java.util.concurrent.atomic.AtomicReference<>();
+    Thread waiter = Thread.ofPlatform().start(() -> {
+      try {
+        policy.check(feed, u -> fail("the waiter must not fetch"), http);
+      } catch (Throwable e) {
+        thrown.set(e);
+      }
+    });
+    Thread.sleep(200); // the waiter blocks on the host's lock
+    waiter.interrupt();
+    waiter.join(5000);
+    assertFalse(waiter.isAlive(), "the waiter left the lock wait");
+    assertTrue(thrown.get() instanceof HttpProblem p && p.getMessage().startsWith("Interrupted"), "" + thrown.get());
+    release.countDown();
+    holder.join(5000);
+  }
+
+  @Test
+  void pensoftChannelIsNotRobotsChecked(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /\n");
+    stubFor(get("/article/1/download/xml/").willReturn(ok("<article/>")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, policy(t, new MemoryHosts()));
+    assertEquals(200, http.get(uri(w, "/article/1/download/xml/"), Map.of(), PoliteHttp.PENSOFT_CHANNEL)
+        .statusCode());
+    verify(0, getRequestedFor(urlEqualTo("/robots.txt")));
+    // spaced on the host's own limiter, not on a channel limiter of its own
+    assertEquals(PoliteHttp.PENSOFT_KEY, PoliteHttp.keyFor(PoliteHttp.PENSOFT_CHANNEL, "zookeys.pensoft.net"));
+  }
+
+  @Test
+  void pensoftJournalSiteWithoutTheChannelIsChecked(WireMockRuntimeInfo w) {
+    // zookeys.pensoft.net through WireMock as a forward proxy: the name passes the host check, nothing is trusted
+    robots("User-agent: *\nDisallow: /rss\n");
+    stubFor(get("/rss.xml").willReturn(ok("<rss/>")));
+    stubFor(get("/article/1/download/xml/").willReturn(ok("<article/>")));
+    java.net.http.HttpClient proxied = java.net.http.HttpClient.newBuilder()
+        .version(java.net.http.HttpClient.Version.HTTP_1_1)
+        .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+        .proxy(java.net.ProxySelector.of(new java.net.InetSocketAddress("127.0.0.1", w.getHttpPort()))).build();
+    PublicHost pensoft = new PublicHost(h -> new java.net.InetAddress[] {java.net.InetAddress.getLoopbackAddress()},
+        Set.of("zookeys.pensoft.net"));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = new PoliteHttp(proxied, PoliteHttp.defaultIntervals(), PoliteHttp.userAgent(), t, t::sleep,
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, pensoft, TrustedAuthorities.NONE, policy(t, new MemoryHosts()));
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http.get(URI.create("http://zookeys.pensoft.net/rss.xml"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS, r.reason());
+    assertEquals("robots.txt of http://zookeys.pensoft.net disallows /rss.xml", r.getMessage());
+    verify(1, getRequestedFor(urlEqualTo("/robots.txt")));
+    verify(0, getRequestedFor(urlEqualTo("/rss.xml")));
+    // the route's article XML on the same host passes
+    assertEquals(200, http.get(URI.create("http://zookeys.pensoft.net/article/1/download/xml/"), Map.of(),
+        PoliteHttp.PENSOFT_CHANNEL).statusCode());
+  }
+
+  @Test
   void offAsksNothing(WireMockRuntimeInfo w) {
     robots("User-agent: *\nDisallow: /\n");
     stubFor(get("/feed").willReturn(ok("items")));

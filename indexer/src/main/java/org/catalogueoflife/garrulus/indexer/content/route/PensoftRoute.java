@@ -92,7 +92,9 @@ public class PensoftRoute implements ContentRoute {
   public Optional<FetchedContent> fetch(Work w, @Nullable Source s) {
     if (!applies(w, s)) return Optional.empty();
     URI uri = URI.create(xmlUrl(base, w.doi().toLowerCase(Locale.ROOT)));
-    HttpResponse<byte[]> resp = http.get(uri, Map.of("Accept", "application/xml, text/xml"));
+    // Pensoft's article XML API: its own channel, exempt from the crawling policy (PoliteHttp.PENSOFT_CHANNEL)
+    HttpResponse<byte[]> resp = http.get(uri, Map.of("Accept", "application/xml, text/xml"),
+        PoliteHttp.PENSOFT_CHANNEL);
     Optional<byte[]> body = JatsSupport.okBody(resp);
     if (body.isEmpty()) return Optional.empty();
     return JatsSupport.parse(body.get(), "work:" + w.id(), uri).map(p -> JatsSupport.content(ROUTE, "TAXPUB",

@@ -402,8 +402,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
 - `indexer` `PoliteHttp` follows redirects itself (the client is `Redirect.NEVER`; 301/302/303/307/308, at most 5,
   never https→http) and checks the start URL and every hop with `PublicHost`. Exempt are only the exact authorities
   (scheme, host, port) of the configured service base URLs it fetches (`HarvestConfig.SERVICE_URLS`: OpenAlex, CLB and
-  CLB match, Crossref, Europe PMC, DOAJ, PMC, Pensoft, Zenodo, Plazi, snapshot, XR zip, ISSN-L, Beacon; never
-  `public-url`, gnfinder or a finder service) and the entries of `garrulus.http.trusted-hosts` (comma-separated
+  CLB match, Crossref, Europe PMC, DOAJ, PMC, Pensoft (a template: trusts nothing), Zenodo, Plazi, snapshot, XR zip,
+  ISSN-L, Beacon, the link lookups (Wikidata, IPNI, Biodiversity PMC), the top-ups (Springer, SciELO, CiNii) and the
+  institutional APIs; each with its default in `application.yml`, else it trusts nothing; never `public-url`, gnfinder,
+  a finder service, GROBID or LibreTranslate) and the entries of `garrulus.http.trusted-hosts` (comma-separated
   `host:port` or URL; a bare host trusts every port of it), and only while the chain never left them: a public site
   cannot redirect into a trusted local service. A source folded into a CORE/BROAD one gets `VERIFY_ROUTE` for its
   PENDING routes. A name that does not resolve (in the check or at connect) is looked up once more after 2 s before it

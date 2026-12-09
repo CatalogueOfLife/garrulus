@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.net.UnknownHostException;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.junit.jupiter.api.Test;
 
@@ -33,5 +34,18 @@ class HarvestOutageTest {
         "HTTP 400", null))).isNull();
     assertThat(HarvestOutage.retryable(new HttpProblem(URI.create("https://api.crossref.org/works"), 503, true,
         "HTTP 503", null))).isNotNull();
+  }
+
+  @Test
+  void robotsUnavailableIsAnOutageTheRefusalsAreNot() {
+    URI feed = URI.create("https://journal.example.org/feed");
+    CrawlRefused unavailable = new CrawlRefused(feed, CrawlRefused.Reason.ROBOTS_UNAVAILABLE,
+        "robots.txt of https://journal.example.org unavailable (HTTP 503)");
+    assertThat(HarvestOutage.retryable(unavailable)).isSameAs(unavailable);
+    assertThat(HarvestOutage.retryable(new RuntimeException("wrapped", unavailable))).isSameAs(unavailable);
+    assertThat(HarvestOutage.retryable(new CrawlRefused(feed, CrawlRefused.Reason.ROBOTS,
+        "robots.txt of https://journal.example.org disallows /feed"))).isNull();
+    assertThat(HarvestOutage.retryable(new CrawlRefused(feed, CrawlRefused.Reason.SEARCH_OPT_OUT,
+        "https://journal.example.org asks not to be used for search (Content-Signal search=no)"))).isNull();
   }
 }

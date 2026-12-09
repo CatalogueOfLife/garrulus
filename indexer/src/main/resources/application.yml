@@ -162,6 +162,8 @@ garrulus:
       # DISCOVER_SOURCES: LCC subject classes listed as candidates (comma-separated; blank = QL1-991, QK1-989,
       # QH1-278.5, QR1-502, QH540-549.5, QE701-760)
       lcc-codes: ${GARRULUS_DISCOVERY_DOAJ_LCC_CODES:}
+    plazi:
+      base-url: https://tb.plazi.org/GgServer/srsStats/stats
     pkp-beacon:
       # DISCOVER_SOURCES: the PKP Beacon table (CC0, 32 MB, streamed) loaded into pkp_beacon; journals whose name passes
       # include/exclude (comma-separated word-start terms, accent-folded; blank = built-in lists) and that are active
@@ -186,6 +188,20 @@ garrulus:
   doaj:
     # the DOAJ search API v4, free, 2 requests a second (doaj.org is spaced 600 ms)
     base-url: ${GARRULUS_DOAJ_BASE_URL:https://doaj.org/api/v4}
+  # Service base URLs: with the others in this file they are PoliteHttp's trusted authorities (HarvestConfig.SERVICE_URLS:
+  # the exact scheme, host and port; exempt from the public-host check and the crawling policy). Keep their defaults
+  # here, not only in @Value: a key the environment does not hold trusts nothing.
+  europepmc:
+    base-url: https://www.ebi.ac.uk/europepmc/webservices
+  pmc:
+    # the PMC open access bucket on AWS
+    base-url: https://pmc-oa-opendata.s3.amazonaws.com
+  pensoft:
+    # a template, which trusts nothing: the Pensoft route's requests go through PoliteHttp.PENSOFT_CHANNEL, which the
+    # crawling policy skips; a Pensoft feed or article page fetched otherwise is checked like any journal site
+    base-url: "https://{slug}.pensoft.net"
+  zenodo:
+    base-url: https://zenodo.org
   finder:
     # the name finder of FIND_NAMES: a finder service at url, else the in-process pipeline built from the COL dictionary
     # (eval build-dictionary output; also used to de-hyphenate TEI text), else none and FIND_NAMES tasks wait
@@ -222,13 +238,16 @@ garrulus:
         # one resultType=core search per resolved work without an abstract, on the host of the Europe PMC layer
         enabled: ${GARRULUS_TOPUP_EUROPEPMC_ENABLED:true}
       springer:
+        base-url: https://api.springernature.com
         # free key from dev.springernature.com; blank = off. Requests a UTC day, counted in api_usage (SPRINGER_META)
         api-key: ${SPRINGER_API_KEY:}
         daily-cap: ${GARRULUS_TOPUP_SPRINGER_DAILY_CAP:100}
       scielo:
+        base-url: https://articlemeta.scielo.org
         # "<doi prefix>=<collection>", comma-separated
         collections: ${GARRULUS_TOPUP_SCIELO_COLLECTIONS:10.1590/=scl}
       cinii:
+        base-url: https://cir.nii.ac.jp
         # free application id; blank = off. Only abstracts whose abstractLicenseFlag is allow are taken
         app-id: ${CINII_APPID:}
     institutional:
@@ -296,3 +315,11 @@ garrulus:
     retry-cron: ${GARRULUS_LINKS_RETRY_CRON:0 15 6 * * *}
     # the daily retry sweep queues at most this many due works (and as many journals), in tasks of 5000 ids
     retry-per-day: ${GARRULUS_LINKS_RETRY_PER_DAY:100000}
+    plazi:
+      base-url: https://tb.plazi.org/GgServer/srsStats/stats
+    wikidata:
+      base-url: https://query.wikidata.org/sparql
+    ipni:
+      base-url: https://www.ipni.org
+    biodiversitypmc:
+      base-url: https://biodiversitypmc.sibils.org

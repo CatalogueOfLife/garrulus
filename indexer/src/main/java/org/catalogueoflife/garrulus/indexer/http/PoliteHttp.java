@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.indexer.http;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
@@ -39,9 +40,8 @@ import org.jspecify.annotations.Nullable;
  * instead.
  *
  * <p>Every request to a journal site also passes the {@link CrawlPolicy} (robots.txt, crawl delays, opt-outs): every
- * hop whose host is neither a trusted authority (while the chain stayed on them) nor a built-in service host
- * ({@link #SERVICE_HOSTS}), except requests of the OAI-PMH channel, which an endpoint invites. A refusal is a
- * {@link CrawlRefused}.
+ * hop that is not a trusted authority (while the chain stayed on them), except requests of the OAI-PMH channel, which an
+ * endpoint invites, and of {@link #PENSOFT_CHANNEL}, Pensoft's article XML API. A refusal is a {@link CrawlRefused}.
  */
 public class PoliteHttp {
 
@@ -142,21 +142,20 @@ public class PoliteHttp {
   }
 
   /**
-   * The services Garrulus calls by its own code (limiter keys: host names, {@code *.pensoft.net}): exempt from the
-   * crawling policy like the trusted authorities, whatever the configuration says of their base URLs. Not exempt from
-   * the public-host check.
+   * The channel of the Pensoft content route: Pensoft's article XML API on the journal hosts, called by code, not
+   * crawled. Exempt from the crawling policy (a Pensoft feed or page fetched without it is checked like any journal
+   * site) and spaced on the host's own limiter ({@code *.pensoft.net}), not on a channel limiter of its own.
    */
-  public static final Set<String> SERVICE_HOSTS = serviceHosts();
+  public static final String PENSOFT_CHANNEL = "pensoft";
 
-  private static Set<String> serviceHosts() {
-    Set<String> s = new java.util.HashSet<>(defaultIntervals().keySet());
-    s.addAll(List.of("zenodo.org", "openalex.s3.amazonaws.com", "download.checklistbank.org", "www.issn.org"));
-    return Set.copyOf(s);
+  /** Channels whose requests are exempt from the crawling policy: OAI-PMH (an invitation to harvest) and Pensoft. */
+  static boolean crawlExempt(@Nullable String channel) {
+    return OaiPmhClient.CHANNEL.equals(channel) || PENSOFT_CHANNEL.equals(channel);
   }
 
-  /** True when the host is one of the {@link #SERVICE_HOSTS}. */
-  static boolean serviceHost(@Nullable String host) {
-    return host != null && SERVICE_HOSTS.contains(keyFor(null, host));
+  /** The channel a request is spaced by: {@link #PENSOFT_CHANNEL} shares the host's own limiter. */
+  private static @Nullable String limiterChannel(@Nullable String channel) {
+    return PENSOFT_CHANNEL.equals(channel) ? null : channel;
   }
 
   public static String userAgent() {
@@ -179,6 +178,7 @@ public class PoliteHttp {
   /** The key of a host's limiter: the host, {@code *.pensoft.net} for every Pensoft host, {@code channel|host}. */
   static String keyFor(@Nullable String channel, String host) {
     String h = host.toLowerCase(Locale.ROOT);
+    channel = limiterChannel(channel);
     if (channel != null) return channel + "|" + h;
     return h.equals("pensoft.net") || h.endsWith(".pensoft.net") ? PENSOFT_KEY : h;
   }
@@ -189,7 +189,7 @@ public class PoliteHttp {
    * interval (the exact host name), else the default; a null channel is the host's own limiter.
    */
   HostLimiter limiterFor(@Nullable String channel, String host) {
-    if (channel == null) return limiterFor(host);
+    if (limiterChannel(channel) == null) return limiterFor(host);
     String h = host.toLowerCase(Locale.ROOT);
     return limiters.computeIfAbsent(keyFor(channel, h),
         k -> new HostLimiter(intervals.getOrDefault(h, loopback(h) ? Duration.ZERO : DEFAULT_INTERVAL), clock,
@@ -220,8 +220,13 @@ public class PoliteHttp {
    * hosts pass.
    */
   public void checkCrawl(URI uri) {
-    if (trusted.trusts(uri) || serviceHost(uri.getHost())) return;
-    crawl.check(uri, this::fetchRobots, this);
+    if (trusted.trusts(uri)) return;
+    try {
+      crawl.check(uri, this::fetchRobots, this);
+    } catch (UncheckedIOException e) { // robots.txt's host did not resolve
+      URI safe = redact(uri);
+      throw new HttpProblem(safe, 0, false, "Unknown host: " + safe, e.getCause());
+    }
   }
 
   /** Records a fetched page's TDM reservation meta for its site (the article page reader). */
@@ -234,9 +239,24 @@ public class PoliteHttp {
     return crawl.tdmReserved(uri);
   }
 
-  /** robots.txt: a GET like any other (spaced, checked, retried), but not crawl-checked itself. */
+  /**
+   * robots.txt: one GET (spaced, host-checked, redirects followed) without retries and without the crawl check itself;
+   * a body over {@link CrawlPolicy#MAX_ROBOTS_BYTES} is cut there, not refused. A name that does not resolve is an
+   * {@link UncheckedIOException} around the {@link UnknownHostException}, so that the request that asked for it gets
+   * {@link #get}'s second lookup; any other I/O failure a retryable {@link HttpProblem}; an interrupt a non-retryable
+   * one with the thread's flag set again.
+   */
   private HttpResponse<byte[]> fetchRobots(URI robots) {
-    return get(robots, Map.of(), null, false);
+    URI safe = redact(robots);
+    try {
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true);
+    } catch (IOException e) {
+      if (unknownHost(e)) throw new UncheckedIOException(e);
+      throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
+    }
   }
 
   /** A local service (a CLB bundle) is not rate limited unless configured. */
@@ -276,11 +296,6 @@ public class PoliteHttp {
 
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel) {
-    return get(uri, headers, channel, true);
-  }
-
-  private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
-      boolean crawlCheck) {
     URI safe = redact(uri);
     // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
     AtomicBoolean tooLarge = new AtomicBoolean();
@@ -290,7 +305,7 @@ public class PoliteHttp {
     while (true) {
       Duration wait;
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, crawlCheck);
+        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false);
         int s = resp.statusCode();
         if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
         if (s == 429 || s == 503) {
@@ -349,7 +364,7 @@ public class PoliteHttp {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
     try {
-      return follow(uri, headers, null, tooLarge, true);
+      return follow(uri, headers, null, tooLarge, false);
     } catch (IOException e) {
       if (tooLarge.get()) {
         throw new HttpProblem(safe, 0, false, "response larger than " + maxResponseBytes + " bytes: " + safe, e);
@@ -362,12 +377,12 @@ public class PoliteHttp {
   }
 
   /**
-   * One exchange: the start URL and each redirect hop checked, spaced and sent; the last answer is returned. With
-   * {@code crawlCheck}, a journal site's hop passes the crawling policy before it is sent and its answer's opt-out
-   * headers are read (robots.txt itself is fetched without it).
+   * One exchange: the start URL and each redirect hop checked, spaced and sent; the last answer is returned. A journal
+   * site's hop passes the crawling policy before it is sent and its answer's opt-out headers are read; not for
+   * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge, boolean crawlCheck) throws IOException, InterruptedException {
+      AtomicBoolean tooLarge, boolean robots) throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
@@ -375,9 +390,14 @@ public class PoliteHttp {
       trustedChain &= trusted.trusts(uri);
       if (!trustedChain) refuseUnlessPublic(uri);
       // journal sites obey robots.txt; an OAI-PMH endpoint is an invitation to harvest
-      boolean crawled = crawlCheck && !trustedChain && !OaiPmhClient.CHANNEL.equals(channel)
-          && !serviceHost(uri.getHost());
-      if (crawled) crawl.check(uri, this::fetchRobots, this);
+      boolean crawled = !robots && !trustedChain && !crawlExempt(channel);
+      if (crawled) {
+        try {
+          crawl.check(uri, this::fetchRobots, this);
+        } catch (UncheckedIOException e) { // robots.txt's host did not resolve: get() asks once more
+          throw e.getCause();
+        }
+      }
       String key = keyFor(channel, uri.getHost());
       stats.waited(key, limiterFor(channel, uri.getHost()).acquire());
       HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
@@ -393,6 +413,7 @@ public class PoliteHttp {
         resp = client.send(b.build(), info -> REDIRECTS.contains(info.statusCode())
             && info.headers().firstValue("Location").isPresent()
             ? HttpResponse.BodySubscribers.replacing(new byte[0])
+            : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
             : new LimitedSubscriber(maxResponseBytes, tooLarge));
       } catch (IOException e) {
         stats.answered(key, 0, System.nanoTime() - sent);
@@ -505,6 +526,59 @@ public class PoliteHttp {
     @Override
     public void onComplete() {
       if (!failed) delegate.onComplete();
+    }
+  }
+
+  /** The byte array body, cut at the cap: the rest is not read (the stream is cancelled). */
+  private static final class TruncatingSubscriber implements HttpResponse.BodySubscriber<byte[]> {
+    private final HttpResponse.BodySubscriber<byte[]> delegate = HttpResponse.BodySubscribers.ofByteArray();
+    private final long max;
+    private long total;
+    private boolean done;
+    private Flow.Subscription subscription;
+
+    TruncatingSubscriber(long max) {
+      this.max = max;
+    }
+
+    @Override
+    public CompletionStage<byte[]> getBody() {
+      return delegate.getBody();
+    }
+
+    @Override
+    public void onSubscribe(Flow.Subscription s) {
+      subscription = s;
+      delegate.onSubscribe(s);
+    }
+
+    @Override
+    public void onNext(List<ByteBuffer> item) {
+      if (done) return;
+      List<ByteBuffer> kept = new java.util.ArrayList<>(item.size());
+      for (ByteBuffer b : item) {
+        long room = max - total;
+        if (room <= 0) break;
+        if (b.remaining() > room) b = b.slice(b.position(), (int) room);
+        total += b.remaining();
+        kept.add(b);
+      }
+      delegate.onNext(kept);
+      if (total >= max) {
+        done = true;
+        subscription.cancel();
+        delegate.onComplete();
+      }
+    }
+
+    @Override
+    public void onError(Throwable t) {
+      if (!done) delegate.onError(t);
+    }
+
+    @Override
+    public void onComplete() {
+      if (!done) delegate.onComplete();
     }
   }
 

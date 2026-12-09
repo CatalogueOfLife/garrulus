@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,8 +35,9 @@ import org.slf4j.LoggerFactory;
  *   <li><b>robots.txt</b> (RFC 9309, crawler-commons, agent token {@value #AGENT}) per origin (scheme, host, port), kept
  *   {@value #TTL_HOURS} hours in memory and in {@code crawl_host}, so a restart reads the row instead of the file. 2xx:
  *   its rules; 3xx left over and 4xx: everything allowed; 5xx, 429 or no answer: everything refused
- *   ({@link CrawlRefused.Reason#ROBOTS_UNAVAILABLE}) and asked again after an hour. A host's file is fetched by one
- *   thread at a time.</li>
+ *   ({@link CrawlRefused.Reason#ROBOTS_UNAVAILABLE}, retryable: an outage) and asked again after an hour. A host's
+ *   file is fetched once (no retries) by one thread at a time; a thread waiting for it can be interrupted, and an
+ *   interrupted fetch is neither cached nor stored. A file over {@value #MAX_ROBOTS_BYTES} bytes is cut there.</li>
  *   <li><b>Spacing</b>, set on the host's limiter when its robots.txt is read: at least {@code minDelay} unless
  *   {@code hostDelays} names the host or {@code garrulus.http.min-interval.<host>} configures it; a {@code Crawl-delay}
  *   raises it, capped at {@value #MAX_CRAWL_DELAY_SECONDS} s. An interval is never lowered.</li>
@@ -58,8 +60,12 @@ public class CrawlPolicy {
   static final Duration UNAVAILABLE_TTL = Duration.ofHours(1);
   static final int MAX_CRAWL_DELAY_SECONDS = 60;
   static final Duration MAX_CRAWL_DELAY = Duration.ofSeconds(MAX_CRAWL_DELAY_SECONDS);
-  /** At most this much of a robots.txt is kept and parsed (RFC 9309 asks for at least 500 KiB). */
-  static final int MAX_ROBOTS_CHARS = 512 * 1024;
+  /**
+   * At most this much of a robots.txt is read (the rest is cut, not refused), kept and parsed (RFC 9309 asks for at
+   * least 500 KiB).
+   */
+  public static final int MAX_ROBOTS_BYTES = 512 * 1024;
+  static final int MAX_ROBOTS_CHARS = MAX_ROBOTS_BYTES;
   /** HTML meta tags are looked for in this much of a page (they belong in its head). */
   static final int MAX_META_SCAN = 256 * 1024;
 
@@ -100,8 +106,10 @@ public class CrawlPolicy {
     this.off = true;
   }
 
-  /** What is known of one origin; the lock of its robots.txt fetch. */
+  /** What is known of one origin. {@code fetching} is held while its robots.txt is read (interruptibly); the monitor
+   * guards state changes. */
   private static final class Slot {
+    final ReentrantLock fetching = new ReentrantLock();
     volatile @Nullable State state;
     volatile @Nullable Instant tdmReserved;
     volatile boolean tdmLoaded;
@@ -144,14 +152,25 @@ public class CrawlPolicy {
     Slot slot = slots.computeIfAbsent(key, k -> new Slot());
     State s = slot.state;
     if (s == null || s.expired(clock.instant())) {
-      synchronized (slot) {
+      try {
+        slot.fetching.lockInterruptibly();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        URI safe = PoliteHttp.redact(uri);
+        throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
+      }
+      try {
         s = slot.state;
         if (s == null || s.expired(clock.instant())) {
           State read = s == null ? fromRow(key, slot) : null;
           if (read == null || read.expired(clock.instant())) read = fetch(key, robotsFetch);
-          slot.state = s = read;
+          synchronized (slot) {
+            slot.state = s = read;
+          }
           space(uri.getHost(), s, http);
         }
+      } finally {
+        slot.fetching.unlock();
       }
     }
     refuseUnlessAllowed(key, uri, s);
@@ -331,13 +350,23 @@ public class CrawlPolicy {
         body = body.replace("\u0000", "");
       }
     } catch (HttpProblem p) {
-      if (PoliteHttp.unknownHost(p)) throw p;
+      // not an answer of the site: an interrupt (shutdown, deadline) or an unknown host is neither cached nor stored
+      if (PoliteHttp.unknownHost(p) || interrupted(p)) throw p;
       LOG.info("robots.txt of {} unavailable: {}", key, p.getMessage());
       status = p.status();
     }
     State s = state(key, status, body, clock.instant());
     persist(key, s);
     return s;
+  }
+
+  private static boolean interrupted(Throwable e) {
+    if (Thread.currentThread().isInterrupted()) return true;
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof InterruptedException) return true;
+      if (t.getCause() == t) break;
+    }
+    return false;
   }
 
   private void persist(String key, State s) {

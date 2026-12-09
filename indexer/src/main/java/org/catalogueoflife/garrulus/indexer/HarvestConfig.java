@@ -112,13 +112,21 @@ public class HarvestConfig {
         .build();
   }
 
-  /** The base URLs of the services PoliteHttp fetches (never public-url, gnfinder or a finder service). */
+  /**
+   * The base URLs of the services PoliteHttp fetches (never public-url, gnfinder, a finder service, GROBID or
+   * LibreTranslate). Each has its default in {@code application.yml}, not only in a {@code @Value}, so that the
+   * environment holds it: a key the environment does not know trusts nothing.
+   */
   static final List<String> SERVICE_URLS = List.of("garrulus.openalex.base-url",
       "garrulus.openalex.content.base-url", "garrulus.snapshot.base-url", "garrulus.clb.base-url",
       "garrulus.clb.match-base-url", "garrulus.crossref.base-url", "garrulus.europepmc.base-url",
       "garrulus.doaj.base-url", "garrulus.pmc.base-url", "garrulus.pensoft.base-url",
       "garrulus.zenodo.base-url", "garrulus.discovery.plazi.base-url", "garrulus.discovery.issnl.url",
-      "garrulus.discovery.pkp-beacon.url", "garrulus.finder.xr-zip-url");
+      "garrulus.discovery.pkp-beacon.url", "garrulus.finder.xr-zip-url", "garrulus.links.plazi.base-url",
+      "garrulus.links.wikidata.base-url", "garrulus.links.ipni.base-url", "garrulus.links.biodiversitypmc.base-url",
+      "garrulus.content.topup.springer.base-url", "garrulus.content.topup.scielo.base-url",
+      "garrulus.content.topup.cinii.base-url", "garrulus.content.institutional.elsevier.base-url",
+      "garrulus.content.institutional.wiley.base-url");
 
   /**
    * The authorities PoliteHttp may fetch whatever their addresses, while a chain stays on them: the exact scheme, host
