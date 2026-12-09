@@ -17,6 +17,17 @@ class LayerTest {
   }
 
   @Test
+  void feedLayerRanksLastAndHasItsOwnSwitch() {
+    for (Layer l : Layer.values()) {
+      if (l == Layer.FEED) continue;
+      assertThat(Layer.FEED.biblioRank()).isGreaterThan(l.biblioRank());
+      assertThat(Layer.FEED.accessRank()).isGreaterThan(l.accessRank());
+    }
+    assertThat(Layer.FEED.enabledProperty()).isEqualTo("garrulus.layers.feed.enabled");
+    assertThat(Layer.FEED.adapter()).isEqualTo("FEED");
+  }
+
+  @Test
   void adapterNames() {
     assertThat(Layer.OPENALEX.adapter()).isEqualTo("OPENALEX_LIVE");
     assertThat(Layer.CROSSREF.adapter()).isEqualTo("CROSSREF");

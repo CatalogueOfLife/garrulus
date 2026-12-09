@@ -9,7 +9,9 @@ public enum Layer {
   EUROPEPMC(2, 3),
   OAI(3, 2),
   MAGTECH(3, 2),
-  BLR(4, 4);
+  BLR(4, 4),
+  /** Journal RSS/Atom feeds: metadata and abstracts as the publisher's feed gives them; every other layer wins any field it has. */
+  FEED(5, 5);
 
   private final int biblioRank;
   private final int accessRank;
