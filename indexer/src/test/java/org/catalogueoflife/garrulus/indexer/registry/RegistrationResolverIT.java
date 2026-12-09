@@ -75,6 +75,8 @@ class RegistrationResolverIT extends AbstractPostgresIT {
   @BeforeEach
   void clean() {
     jdbc.update("DELETE FROM task");
+    // every work first: another IT may leave a source with works that shares an ISSN with these fixtures
+    jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM subscription");
     jdbc.update("DELETE FROM source_registration");
     jdbc.update("DELETE FROM app_user WHERE email LIKE '%@register.test'");
@@ -83,7 +85,7 @@ class RegistrationResolverIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_classification_raw");
     jdbc.update("DELETE FROM source_sample");
     jdbc.update("UPDATE source SET continued_by = NULL");
-    jdbc.update("DELETE FROM source s WHERE NOT EXISTS (SELECT 1 FROM work w WHERE w.source_id = s.id)");
+    jdbc.update("DELETE FROM source");
     user = jdbc.queryForObject("INSERT INTO app_user (email, email_verified) VALUES ('u' || nextval('app_user_id_seq') "
         + "|| '@register.test', now()) RETURNING id", Long.class);
   }

@@ -72,7 +72,8 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
   @BeforeEach
   void clean() {
     jdbc.update("DELETE FROM task");
-    jdbc.update("DELETE FROM work WHERE doi LIKE '10.9999/identify%'");
+    // every work first: another IT may leave a source with works that shares an ISSN with these fixtures
+    jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM subscription");
     jdbc.update("DELETE FROM source_registration");
     jdbc.update("DELETE FROM app_user WHERE email LIKE '%@identify.test'");
@@ -83,7 +84,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM pkp_beacon");
     jdbc.update("DELETE FROM issn_link");
     jdbc.update("UPDATE source SET continued_by = NULL");
-    jdbc.update("DELETE FROM source s WHERE NOT EXISTS (SELECT 1 FROM work w WHERE w.source_id = s.id)");
+    jdbc.update("DELETE FROM source");
   }
 
   // --- wiring -----------------------------------------------------------------------------------------------------
