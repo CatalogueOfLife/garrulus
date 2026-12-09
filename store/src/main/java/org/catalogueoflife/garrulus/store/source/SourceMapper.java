@@ -159,6 +159,9 @@ public interface SourceMapper {
    */
   long insertManual(@Param("o") Source s);
 
+  /** The ids of the sources whose title equals this one, case ignored (at most 20, by id). */
+  List<Long> idsByTitle(@Param("title") String title);
+
   /** Sources whose homepage has this host (as {@link HomepageHost#of}: lower case, no {@code www.}), by id. */
   List<Source> listByHomepageHost(@Param("host") String host);
 

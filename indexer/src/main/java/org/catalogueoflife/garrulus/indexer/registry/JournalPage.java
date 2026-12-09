@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.hc.client5.http.DnsResolver;
@@ -83,9 +84,22 @@ public class JournalPage {
   public static final String ADDRESS_UNKNOWN = "ADDRESS_UNKNOWN";
   public static final String PAGE_UNREACHABLE = "PAGE_UNREACHABLE";
   public static final String NO_ISSN_FOUND = "NO_ISSN_FOUND";
+  /** A hop's host is one the caller refuses ({@link #fetch(URI, Predicate)}); nothing was sent to it. */
+  public static final String EXCLUDED_HOST = "EXCLUDED_HOST";
 
-  /** The page as read: its final URL (after redirects) and the HTML, or the reason it could not be read. */
-  public record Fetched(URI uri, @Nullable String html, @Nullable String reason) {
+  /**
+   * The page as read: its final URL (after redirects) and the HTML, or the reason it could not be read. For a page not
+   * read, {@code crawl} names the crawling policy's refusal (else null), and {@code retryable} tells a failure a later
+   * attempt may get past (no connection, a time-out, HTTP 429 or 5xx, a robots.txt that could not be read) from one it
+   * will not.
+   */
+  public record Fetched(URI uri, @Nullable String html, @Nullable String reason, CrawlRefused.@Nullable Reason crawl,
+      boolean retryable) {
+
+    public Fetched(URI uri, @Nullable String html, @Nullable String reason) {
+      this(uri, html, reason, null, false);
+    }
+
     static Fetched failed(URI uri, String reason) {
       return new Fetched(uri, null, reason);
     }
@@ -116,10 +130,22 @@ public class JournalPage {
   }
 
   public Fetched fetch(URI start) {
+    return fetch(start, u -> false);
+  }
+
+  /**
+   * As {@link #fetch(URI)}; a hop (the start or a redirect target) that {@code refused} names is not requested and the
+   * fetch ends with {@link #EXCLUDED_HOST}.
+   */
+  public Fetched fetch(URI start, Predicate<URI> refused) {
     long until = System.nanoTime() + deadline.toNanos();
     URI uri = start;
     for (int hop = 0; ; hop++) {
       Hop h;
+      if (refused.test(uri)) {
+        LOG.info("Page {} not fetched: an excluded host", uri);
+        return Fetched.failed(uri, EXCLUDED_HOST);
+      }
       try {
         PublicHost.Checked checked = hosts.check(uri);
         if (!checked.ok()) {
@@ -131,10 +157,10 @@ public class JournalPage {
         h = request(uri, checked.addresses(), until);
       } catch (CrawlRefused e) {
         LOG.info("Registered page {} not fetched: {}", uri, e.getMessage());
-        return Fetched.failed(uri, PAGE_UNREACHABLE);
+        return new Fetched(uri, null, PAGE_UNREACHABLE, e.reason(), e.retryable());
       } catch (IOException | RuntimeException e) {
         LOG.info("Registered page {} unreachable: {}", uri, e.toString());
-        return Fetched.failed(uri, PAGE_UNREACHABLE);
+        return new Fetched(uri, null, PAGE_UNREACHABLE, null, true);
       }
       if (h.location() != null) {
         if (hop >= MAX_REDIRECTS) {
@@ -153,7 +179,7 @@ public class JournalPage {
       }
       if (h.status() < 200 || h.status() >= 300) {
         LOG.info("Registered page {}: HTTP {}", uri, h.status());
-        return Fetched.failed(uri, PAGE_UNREACHABLE);
+        return new Fetched(uri, null, PAGE_UNREACHABLE, null, h.status() == 429 || h.status() >= 500);
       }
       if (!html(h.contentType())) {
         LOG.info("Registered page {} is not HTML ({})", uri, h.contentType());

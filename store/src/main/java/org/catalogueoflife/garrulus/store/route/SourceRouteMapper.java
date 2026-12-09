@@ -43,6 +43,13 @@ public interface SourceRouteMapper {
   long adminCount(@Param("layer") @Nullable String layer, @Param("status") @Nullable String status,
       @Param("q") @Nullable String q);
 
+  /**
+   * The ids of the sources with a route (any layer, any status) whose config URL ({@code url}, {@code base} or
+   * {@code site}) equals one of the prefixes, both sides in the normal form of the admin site search: lower case, no
+   * {@code http(s)://}, no leading {@code www.}, no trailing slash ({@code SourceMapper.norm}). Ordered by id.
+   */
+  List<Long> sourceIdsByRouteUrl(@Param("prefixes") List<String> prefixes);
+
   /** Sets the status and replaces the stored error (null clears it). */
   int setStatus(@Param("id") long id, @Param("status") String status, @Param("error") @Nullable String error);
 

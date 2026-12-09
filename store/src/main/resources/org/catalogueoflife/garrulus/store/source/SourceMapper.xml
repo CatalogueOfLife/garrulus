@@ -141,6 +141,10 @@
     RETURNING id
   </select>
 
+  <select id="idsByTitle" resultType="long">
+    SELECT id FROM source WHERE lower(title) = lower(#{title}) ORDER BY id LIMIT 20
+  </select>
+
   <select id="listByHomepageHost" resultMap="result">
     SELECT * FROM source
     WHERE homepage IS NOT NULL

@@ -63,6 +63,15 @@
     SELECT count(*) FROM source_route r JOIN source s ON s.id = r.source_id <include refid="adminWhere"/>
   </select>
 
+  <select id="sourceIdsByRouteUrl" resultType="long">
+    SELECT DISTINCT r.source_id
+    FROM source_route r, unnest(ARRAY[r.config ->> 'url', r.config ->> 'base', r.config ->> 'site']) u(v)
+    WHERE u.v IS NOT NULL
+      AND <include refid="org.catalogueoflife.garrulus.store.source.SourceMapper.norm"><property name="x" value="u.v"/></include>
+        = ANY(#{prefixes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})
+    ORDER BY r.source_id
+  </select>
+
   <select id="insert" resultType="long" flushCache="true">
     INSERT INTO source_route (source_id, layer, config, status, origin, verified_at, last_ok, last_error, onboarded_at, backfilled_at)
     VALUES (#{o.sourceId}, #{o.layer}, #{o.config, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.status}, #{o.origin}, #{o.verifiedAt}, #{o.lastOk}, #{o.lastError}, #{o.onboardedAt}, #{o.backfilledAt})

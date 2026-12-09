@@ -478,4 +478,13 @@ class FeedParserTest {
         "aacute", "oacute", "uuml", "ouml", "auml", "szlig", "ccedil", "copy", "reg", "trade", "deg", "micro", "times"))
         .allSatisfy(n -> assertThat(FeedParser.HTML_ENTITIES).containsKey(n));
   }
+
+  @Test
+  void channelLinkIsTheSiteNeverTheFeedItself() throws IOException {
+    assertThat(parse("pensoft-rss2.xml").link()).hasToString("https://zookeys.pensoft.net/");
+    assertThat(parse("ojs-rss1.xml").link()).hasToString("https://journal.example.org/ez");
+    // Atom: the alternate link, not self or the feed link (relative to xml:base)
+    assertThat(parse("blogger-atom.xml").link()).hasToString("https://blog.example.org/");
+    assertThat(parseXml("<rss version=\"2.0\"><channel><title>No link</title></channel></rss>").link()).isNull();
+  }
 }

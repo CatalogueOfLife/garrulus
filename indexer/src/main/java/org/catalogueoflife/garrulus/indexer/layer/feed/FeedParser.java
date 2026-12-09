@@ -262,7 +262,23 @@ public final class FeedParser {
         if (items.size() >= MAX_ITEMS) break;
         items.add(item(n, feedUrl, channelIssns, channelJournal));
       }
-      return new Feed(kind, nullIfBlank(norm(title)), items);
+      return new Feed(kind, nullIfBlank(norm(title)), items, channelLink(channel));
+    }
+
+    /** The channel's own {@code <link>} (RSS) or its {@code <link rel="alternate">} (Atom); never the feed itself. */
+    static @Nullable URI channelLink(Node channel) {
+      for (Node c : channel.kids("rss:link")) {
+        String href = text(c);
+        if (href.isEmpty()) href = c.attrs.getOrDefault("href", "").strip();
+        URI u = httpUri(c.base, href);
+        if (u != null) return u;
+      }
+      for (Node c : channel.kids("atom:link")) {
+        if (!c.attrs.getOrDefault("rel", "alternate").equalsIgnoreCase("alternate")) continue;
+        URI u = httpUri(c.base, c.attrs.getOrDefault("href", ""));
+        if (u != null) return u;
+      }
+      return null;
     }
 
     static FeedItem item(Node it, URI feedUrl, List<String> channelIssns, @Nullable String channelJournal) {

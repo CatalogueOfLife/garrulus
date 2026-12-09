@@ -140,7 +140,7 @@ public final class FeedItems {
   }
 
   /** The calendar day a feed date gives, as written (no zone shift, no future cut); null for a bare year or an unreadable date. */
-  static @Nullable LocalDate dateOf(@Nullable String raw) {
+  public static @Nullable LocalDate dateOf(@Nullable String raw) {
     return parse(raw).date;
   }
 

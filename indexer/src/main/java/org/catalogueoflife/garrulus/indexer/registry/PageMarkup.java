@@ -20,8 +20,10 @@ import org.jspecify.annotations.Nullable;
  * @param links the attributes of every link tag, attribute names lower case
  * @param baseHref the {@code href} of the first {@code <base>} tag, entities decoded, or null
  * @param text the text: no scripts, styles or comments, tags as spaces, entities decoded, whitespace collapsed
+ *
+ * <p>Public only so that callers of {@link PageFacts#read} outside this package can catch {@link TooSlow} by name.
  */
-record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> links, @Nullable String baseHref,
+public record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> links, @Nullable String baseHref,
     String text) {
 
   static final int SCAN_CHARS = 512 * 1024;
@@ -32,7 +34,7 @@ record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> lin
   private static final Pattern SPACE = Pattern.compile("[\\s\\u00A0]+");
 
   /** Thrown when the deadline passes. */
-  static final class TooSlow extends RuntimeException {
+  public static final class TooSlow extends RuntimeException {
     TooSlow() {
       super("reading the page took too long", null, false, false);
     }

@@ -95,4 +95,47 @@ class JournalPageTest {
     }, Duration.ofSeconds(30), "PAGE_UNREACHABLE");
     assertThat(took).isLessThan(Duration.ofSeconds(10));
   }
+
+  /** Serves one connection with the script and returns what the fetch made of it. */
+  private static JournalPage.Fetched fetched(Script script) throws Exception {
+    try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      Thread t = Thread.ofVirtual().start(() -> {
+        try (Socket s = server.accept()) {
+          script.run(s.getOutputStream());
+        } catch (IOException | InterruptedException e) {
+          // the client hung up
+        }
+      });
+      JournalPage page = new JournalPage(EuropePmcSearchClientTest.http(), HOSTS, Duration.ofSeconds(5));
+      JournalPage.Fetched f = page.fetch(URI.create("http://journal.test:" + server.getLocalPort() + "/"));
+      t.interrupt();
+      return f;
+    }
+  }
+
+  @Test
+  void aServerErrorIsRetryableANotFoundIsNot() throws Exception {
+    JournalPage.Fetched down = fetched(out -> out.write(ascii("HTTP/1.1 503 Service Unavailable\r\n"
+        + "Content-Length: 0\r\n\r\n")));
+    assertThat(down.reason()).isEqualTo(JournalPage.PAGE_UNREACHABLE);
+    assertThat(down.retryable()).isTrue();
+    assertThat(down.crawl()).isNull();
+    JournalPage.Fetched gone = fetched(out -> out.write(ascii("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")));
+    assertThat(gone.reason()).isEqualTo(JournalPage.PAGE_UNREACHABLE);
+    assertThat(gone.retryable()).isFalse();
+  }
+
+  @Test
+  void aRefusedHostIsNeverRequested() throws Exception {
+    try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      server.setSoTimeout(500);
+      JournalPage page = new JournalPage(EuropePmcSearchClientTest.http(), HOSTS, Duration.ofSeconds(5));
+      URI uri = URI.create("http://journal.test:" + server.getLocalPort() + "/");
+      JournalPage.Fetched f = page.fetch(uri, u -> u.getHost().equals("journal.test"));
+      assertThat(f.reason()).isEqualTo(JournalPage.EXCLUDED_HOST);
+      assertThat(f.uri()).isEqualTo(uri);
+      org.assertj.core.api.Assertions.assertThatThrownBy(server::accept)
+          .isInstanceOf(java.net.SocketTimeoutException.class);
+    }
+  }
 }
