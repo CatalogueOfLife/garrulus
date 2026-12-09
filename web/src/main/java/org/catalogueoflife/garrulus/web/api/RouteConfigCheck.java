@@ -2,6 +2,8 @@ package org.catalogueoflife.garrulus.web.api;
 
 import java.net.URI;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -48,6 +50,16 @@ final class RouteConfigCheck {
     if (!v.isString() || v.asString().isBlank()) return "config needs " + field;
     String problem = urlProblem(v.asString());
     if (problem != null) return field + " " + problem;
+    if ("OAI".equals(layer) && config.has("sourceFilter") && !config.path("sourceFilter").isNull()) {
+      JsonNode f = config.path("sourceFilter");
+      if (!f.isString() || f.asString().isBlank()) return "sourceFilter must be a regular expression";
+      if (f.asString().length() > 200) return "sourceFilter is longer than 200 characters";
+      try {
+        Pattern.compile(f.asString());
+      } catch (PatternSyntaxException e) {
+        return "sourceFilter is not a valid regular expression";
+      }
+    }
     // a feed is the journal's own; "publisher" routes (one feed for many journals) come later
     if ("FEED".equals(layer) && config.has("scope") && !config.path("scope").isNull()
         && !"journal".equals(config.path("scope").asString())) {

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
@@ -41,7 +42,15 @@ import tools.jackson.databind.JsonNode;
  * {@link org.catalogueoflife.garrulus.indexer.layer.LayerWriter} sorts the records). The host is spaced 2 seconds
  * apart unless {@code garrulus.http.min-interval.<host>} says otherwise. A route without a set but with
  * {@code issns} keeps only the records that carry one of those ISSNs ({@link OaiRecordMapper#issns}: an endpoint of
- * several journals, such as MDPI's, whose sets are not journals); the others count as skipped. A Dublin Core title
+ * several journals, such as MDPI's, whose sets are not journals); the others count as skipped.
+ *
+ * <p>A route may also carry {@code "sourceFilter"}, a Java regular expression matched case-insensitively with
+ * {@code find()} against each {@code dc:source} of the record ({@link OaiRecordMapper#sources}): a record is kept when
+ * any value matches, and one without {@code dc:source} is dropped (counted as skipped). It is for a repository of
+ * several journals without sets that says the journal only there, such as natuurtijdschriften.nl
+ * ({@code "^Cainozoic Research\\b"}); the pattern is compiled once per page. With a {@code sourceFilter} the
+ * {@code issns} are not used as a filter (those records carry none); they stay in the config for the journal's
+ * identity. A Dublin Core title
  * that starts with the journal's title and a slash or colon loses that start ({@link OaiRecordMapper#toHarvested}).
  */
 @Component
@@ -99,11 +108,19 @@ public class OaiLayer implements HarvestLayer {
     Source journal = sources.get(route.sourceId()); // its title is cut from titles that start with it
     String journalTitle = journal == null ? null : journal.title();
     // a set-less route with ISSNs may read an endpoint of several journals: only records with one of them are its own
+    // a repository of several journals without sets (natuurtijdschriften.nl): the route's dc:source pattern says
+    // which records are its own, and then the ISSNs are no filter (those records carry none)
+    Pattern sourceFilter = sourceFilter(cfg);
     Set<String> wanted = new java.util.HashSet<>();
-    if (set == null) {
+    if (set == null && sourceFilter == null) {
       for (JsonNode i : cfg.path("issns")) wanted.add(i.asString().strip().toUpperCase(java.util.Locale.ROOT));
     }
     for (OaiRecord r : page.records()) {
+      if (sourceFilter != null && !r.deleted()
+          && OaiRecordMapper.sources(r).stream().noneMatch(v -> sourceFilter.matcher(v).find())) {
+        skipped++; // another journal's record, or one without dc:source
+        continue;
+      }
       if (!wanted.isEmpty() && !r.deleted()
           && java.util.Collections.disjoint(wanted, OaiRecordMapper.issns(r))) {
         skipped++;
@@ -115,6 +132,16 @@ public class OaiLayer implements HarvestLayer {
     }
     String next = page.token() == null ? null : restarted ? RESTARTED + page.token() : page.token();
     return new LayerPage(works, next, 1, skipped);
+  }
+
+  /**
+   * The route's {@code sourceFilter} (a Java regular expression, case-insensitive, matched with {@code find()}), null
+   * when it has none. A pattern that does not compile fails with {@link java.util.regex.PatternSyntaxException}; route
+   * verification refuses such a route first.
+   */
+  public static @Nullable Pattern sourceFilter(JsonNode cfg) {
+    String regex = text(cfg, "sourceFilter");
+    return regex == null ? null : Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
   }
 
   /** True for a live first page of a fullReadWeekly route on a day other than Sunday (UTC): nothing to do. */

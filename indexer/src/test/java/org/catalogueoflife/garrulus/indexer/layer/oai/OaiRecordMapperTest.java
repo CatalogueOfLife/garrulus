@@ -181,6 +181,16 @@ class OaiRecordMapperTest {
   }
 
   @Test
+  void sourcesReadFromDublinCore() throws Exception {
+    // the values are stripped and kept in order; an empty element is no value
+    assertThat(OaiRecordMapper.sources(records("magnolia-listrecords-oai_dc.xml", "oai_dc").get(0)))
+        .containsExactly("Zootaxa; Vol. 5741 No. 1: 5 Jan. 2026; 1-48", "1175-5334", "1175-5326",
+            "10.11646/zootaxa.5741.1");
+    // a JATS record has no dc:source
+    assertThat(OaiRecordMapper.sources(records("jott-listrecords-jats.xml", "jats").get(0))).isEmpty();
+  }
+
+  @Test
   void jatsIssnsComeFromTheJournalMetaOnly() throws Exception {
     String xml = "<record xmlns=\"http://www.openarchives.org/OAI/2.0/\"><header><identifier>oai:x:1</identifier>"
         + "<datestamp>2026-01-01</datestamp></header><metadata><article xmlns=\"https://jats.nlm.nih.gov/ns/archiving/1.3/\">"

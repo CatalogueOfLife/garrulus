@@ -200,6 +200,17 @@ public final class OaiRecordMapper {
     return out;
   }
 
+  /** The {@code dc:source} values of an oai_dc record, stripped, empty ones left out; none for other formats. */
+  static List<String> sources(OaiRecord r) {
+    List<String> out = new ArrayList<>();
+    if (r.metadata() == null || "jats".equals(r.prefix())) return out;
+    for (Element e : elements(r.metadata(), DC, "source")) {
+      String s = e.getTextContent().strip();
+      if (!s.isEmpty()) out.add(s);
+    }
+    return out;
+  }
+
   private static final Pattern ISSN = Pattern.compile("(?<![\\d-])(\\d{4}-\\d{3}[\\dXx])(?![\\d-])");
 
   /** An ISSN {@code NNNN-NNNC} whose check digit is right (a page range such as 1234-1250 is not). */

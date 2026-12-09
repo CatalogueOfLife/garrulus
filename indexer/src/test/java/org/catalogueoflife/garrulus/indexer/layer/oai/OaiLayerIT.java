@@ -97,6 +97,57 @@ class OaiLayerIT extends AbstractPostgresIT {
         .containsExactly("10.11646/zootaxa.5741.1.1", "10.11646/zootaxa.5741.1.2", "10.11646/zootaxa.5741.1.3");
   }
 
+  /** A route with a free config tail after {@code prefix}: {@code ,"sourceFilter":"…"} and the like. */
+  private void routeWith(WireMockRuntimeInfo w, String extra) {
+    routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'OAI', ?::jsonb, 'ACTIVE', 'SEED') RETURNING id", Long.class, sourceId,
+        "{\"base\":\"" + w.getHttpBaseUrl() + "/oai\",\"set\":null,\"prefix\":\"oai_dc\"" + extra + "}");
+  }
+
+  /** A repository of several journals without sets: its records say which journal they are in dc:source. */
+  private static String sharedRepository() {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\">"
+        + "<responseDate>2026-11-19T13:31:25Z</responseDate><request verb=\"ListRecords\">x</request><ListRecords>"
+        + record(1, "Cainozoic Research vol. 23 no. 1", "Cainozoic fish") // kept
+        + record(2, "Gorteria vol. 45", "Gorteria flora") // another journal
+        + record(3, null, "Anonymous record") // no dc:source: dropped
+        + record(4, "cainozoic research vol. 22", "Cainozoic shells") // case does not matter
+        + "</ListRecords></OAI-PMH>";
+  }
+
+  private static String record(int n, @Nullable String source, String title) {
+    return "<record><header><identifier>oai:x:" + n + "</identifier><datestamp>2026-11-10T00:00:00Z</datestamp>"
+        + "</header><metadata><oai_dc:dc xmlns:oai_dc=\"http://www.openarchives.org/OAI/2.0/oai_dc/\" "
+        + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>" + title + "</dc:title>"
+        + "<dc:identifier>10.1234/shared." + n + "</dc:identifier><dc:date>2026-11-10</dc:date>"
+        + (source == null ? "" : "<dc:source>" + source + "</dc:source>") + "</oai_dc:dc></metadata></record>";
+  }
+
+  private void harvestShared(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/oai")).withQueryParam("metadataPrefix", equalTo("oai_dc"))
+        .willReturn(aResponse().withHeader("Content-Type", "text/xml").withBody(sharedRepository())));
+    HarvestOaiHandler h = handler(WEDNESDAY);
+    enqueueFirst(h);
+    drain(h);
+  }
+
+  @Test
+  void sourceFilterKeepsOnlyMatchingRecords(WireMockRuntimeInfo w) throws Exception {
+    routeWith(w, ",\"sourceFilter\":\"^Cainozoic Research\\\\b\"");
+    harvestShared(w);
+    assertThat(jdbc.queryForList("SELECT doi FROM work ORDER BY doi", String.class))
+        .containsExactly("10.1234/shared.1", "10.1234/shared.4");
+  }
+
+  @Test
+  void sourceFilterTakesPrecedenceOverIssns(WireMockRuntimeInfo w) throws Exception {
+    // natuurtijdschriften records carry no ISSN: the ISSNs of the route are not a second condition
+    routeWith(w, ",\"issns\":[\"1570-0399\"],\"sourceFilter\":\"^Cainozoic Research\\\\b\"");
+    harvestShared(w);
+    assertThat(jdbc.queryForList("SELECT doi FROM work ORDER BY doi", String.class))
+        .containsExactly("10.1234/shared.1", "10.1234/shared.4");
+  }
+
   private HarvestOaiHandler handler(Instant now) {
     PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
         PoliteHttp.userAgent(), Clock.systemUTC(), d -> { });

@@ -60,6 +60,18 @@ class RouteConfigCheckTest {
   }
 
   @Test
+  void invalidSourceFilterRefused() {
+    String base = "\"base\":\"https://www.mapress.com/oai\"";
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":\"((\"}")).startsWith("sourceFilter");
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":5}")).startsWith("sourceFilter");
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":\"" + "a".repeat(201) + "\"}"))
+        .startsWith("sourceFilter");
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":\"^Cainozoic Research\\\\b\"}")).isNull();
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":null}")).isNull();
+    assertThat(check("MAGTECH", "{\"site\":\"http://www.zoores.ac.cn\",\"sourceFilter\":\"((\"}")).isNull();
+  }
+
+  @Test
   void theFieldIsNamedInEveryProblem() {
     assertThat(check("OAI", "{}")).isEqualTo("config needs base");
     assertThat(check("MAGTECH", "{\"site\":\"  \"}")).isEqualTo("config needs site");

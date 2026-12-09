@@ -133,6 +133,21 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void invalidSourceFilterFailsVerification(WireMockRuntimeInfo w) throws Exception {
+    stubOai();
+    long bad = route(onboarded, "OAI", "{\"base\":\"" + w.getHttpBaseUrl()
+        + "/oai\",\"prefix\":\"oai_dc\",\"sourceFilter\":\"((\"}");
+    long good = route(onboarded, "OAI", "{\"base\":\"" + w.getHttpBaseUrl()
+        + "/oai\",\"prefix\":\"oai_dc\",\"sourceFilter\":\"^Gorteria\\\\b\"}");
+    VerifyRouteHandler h = handler(w);
+    h.handle(task(bad));
+    h.handle(task(good));
+    assertThat(routes.get(bad).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(bad).lastError()).isEqualTo("sourceFilter is not a valid regular expression");
+    assertThat(routes.get(good).status()).isEqualTo("VERIFIED");
+  }
+
+  @Test
   void aCandidatesFoundRoutesWaitForPromotion(WireMockRuntimeInfo w) throws Exception {
     stubOai();
     long candidate = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, active) "

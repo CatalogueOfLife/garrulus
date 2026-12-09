@@ -220,6 +220,11 @@ public class VerifyRouteHandler implements TaskHandler {
   private @Nullable String oai(JsonNode cfg) {
     String base = text(cfg, "base");
     if (base == null) return "no base URL in the route config";
+    try {
+      OaiLayer.sourceFilter(cfg);
+    } catch (java.util.regex.PatternSyntaxException e) {
+      return "sourceFilter is not a valid regular expression";
+    }
     URI uri = URI.create(base);
     oaiLayer.polite(uri);
     oai.identify(uri);

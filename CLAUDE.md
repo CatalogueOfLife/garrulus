@@ -186,7 +186,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     its task DEAD marks the route BROKEN (no more nightly jobs until `VERIFY_ROUTE` or an admin revives it). Page
     continuations keep their task's `run_after` (depth first). A second lost OAI resumption token marks a route BROKEN
     in a LIVE job only; an ONBOARDING or BACKFILL pass starts again a day later. A set-less OAI route with `issns` keeps
-    only records that carry one of them. OAI requests have their own per-host spacing (2 s), apart from the host's
+    only records that carry one of them; a route with `sourceFilter` (a Java regex, case-insensitive, `find()` against each
+    `dc:source`, at most 200 characters, e.g. `^Cainozoic Research\b` for natuurtijdschriften.nl, which has no sets) keeps only
+    records with a matching `dc:source` (one without is dropped) and then uses `issns` as no filter; an invalid pattern is a 400 on the
+    admin routes endpoint and fails `VERIFY_ROUTE`. OAI requests have their own per-host spacing (2 s), apart from the host's
     other traffic.
   - Feed layer (M6d, `layer/feed`, ADR-0013): `GARRULUS_LAYERS_FEED_ENABLED` (`garrulus.layers.feed.enabled`, true),
     `GARRULUS_LAYERS_FEED_CRON` (`garrulus.layers.feed-cron`, `0 15 */3 * * *` UTC, behind the harvest switch): one LIVE job
