@@ -143,6 +143,18 @@ class FeedCheckTest {
         null))), journal)).isEqualTo(Belongs.NO_EVIDENCE);
     assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Other Journal", null, null))), journal))
         .isEqualTo(Belongs.NO);
+    // a name that merely begins with the journal's words is another journal's
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Bulletin of Examples and Others", null,
+        null))), journal)).isEqualTo(Belongs.NO);
+    Source acta = journal(9, "Acta Zoologica", "3333-3335");
+    when(works.countWorksUpTo(9, 5)).thenReturn(0);
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Acta Zoologica Bulgarica", null, null))),
+        acta)).isEqualTo(Belongs.NO);
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "Acta Zoologica (Stockholm) 12: 3", null,
+        null))), acta)).isEqualTo(Belongs.YES);
+    // accents and case fold: the title is found at the start of the citation
+    assertThat(check.belongs(feed("x", List.of(item("An item", null, List.of(), "ACTA zoológica, 4", null, null))), acta))
+        .isEqualTo(Belongs.YES);
   }
 
   @Test

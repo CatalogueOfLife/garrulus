@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>none: the evidence rule.</li>
  * </ul>
  * The <em>evidence rule</em>: an item's ISSN equal to one of the journal's, or an item's journal name or the feed's
- * title with the journal's {@link JournalTitleKey} (an item name may also be a citation that starts with it), is
+ * title with the journal's {@link JournalTitleKey} (an item name may also be a citation of it: the title, then a digit or one of {@code ; , : . (}), is
  * {@link Belongs#YES}; items that carry ISSNs or journal names without digits (a name with digits is a citation, such
  * as a {@code dc:source} "Other Journal; Vol. 3 No. 1", and says nothing), none of them the journal's, are
  * {@link Belongs#NO}; anything else is {@link Belongs#NO_EVIDENCE}.
@@ -163,12 +163,32 @@ public class FeedCheck {
       String name = JournalTitleKey.of(item.journal());
       if (name != null) {
         // the journal's name, or a citation that starts with it ("Bulletin of Examples 14: e1234", dc:source)
-        if (titleKey != null && (name.equals(titleKey) || name.startsWith(titleKey + " "))) return Belongs.YES;
+        if (titleKey != null && (name.equals(titleKey) || citesJournal(item.journal(), titleKey))) return Belongs.YES;
         // another journal's name counts against the feed; a citation of an unknown journal (it has digits) says nothing
         if (!hasDigit(name)) foreign = true;
       }
     }
     return foreign ? Belongs.NO : Belongs.NO_EVIDENCE;
+  }
+
+  /** Longest name read for a citation; longer values are no citation of anything. */
+  private static final int MAX_CITATION = 300;
+
+  /**
+   * True when the raw name starts with the journal's title (as {@link JournalTitleKey} folds case, accents and
+   * punctuation) and what follows, after spaces, is a citation continuation: a digit or one of {@code ; , : . (}. So
+   * "Bulletin of Examples 14: e1234" cites "Bulletin of Examples", while "Acta Zoologica Bulgarica" does not cite
+   * "Acta Zoologica" (another journal).
+   */
+  static boolean citesJournal(@Nullable String raw, String titleKey) {
+    if (raw == null || raw.length() > MAX_CITATION) return false;
+    String name = raw.strip();
+    for (int i = 1; i < name.length(); i++) {
+      if (!titleKey.equals(JournalTitleKey.of(name.substring(0, i)))) continue;
+      String rest = name.substring(i).stripLeading();
+      if (!rest.isEmpty() && (Character.isDigit(rest.charAt(0)) || ";,:.(".indexOf(rest.charAt(0)) >= 0)) return true;
+    }
+    return false;
   }
 
   private static boolean hasDigit(String s) {
