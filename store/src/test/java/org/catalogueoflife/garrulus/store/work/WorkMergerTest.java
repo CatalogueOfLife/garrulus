@@ -231,17 +231,37 @@ class WorkMergerTest {
   }
 
   @Test
-  void feedJatsDoesNotDisplaceOpenalexPlainText() {
+  void openalexPlainThenFeedJatsStoresNoFeedJats() {
     Work openalex = abs("The OpenAlex abstract.", "OPENALEX_INVERTED", null, null);
-    Work merged = WorkMerger.merge(openalex, abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED).work();
-    assertThat(merged.abstractJats()).isEqualTo(ABSTRACT_F); // kept, for a work that has no other abstract later
-    assertThat(WorkUpsert.effectiveAbstract(merged)).isEqualTo("The OpenAlex abstract."); // but not shown or indexed
-    assertThat(WorkUpsert.usableJats(merged)).isNull();
-    // alone, the feed's abstract is the abstract
+    var r = WorkMerger.merge(openalex, abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED);
+    assertThat(r.work().abstractJats()).isNull();
+    assertThat(r.work().abstractJatsSource()).isNull();
+    assertThat(r.work().abstractText()).isEqualTo("The OpenAlex abstract.");
+    assertThat(r.changed()).isFalse();
+    assertThat(WorkUpsert.effectiveAbstract(r.work())).isEqualTo("The OpenAlex abstract.");
+  }
+
+  @Test
+  void feedJatsThenOpenalexPlainClearsTheFeedJats() {
+    Work feed = abs(null, null, ABSTRACT_F, "FEED");
+    var r = WorkMerger.merge(feed, abs("The OpenAlex abstract.", "OPENALEX_INVERTED", null, null), Layer.OPENALEX);
+    assertThat(r.work().abstractText()).isEqualTo("The OpenAlex abstract.");
+    assertThat(r.work().abstractSource()).isEqualTo("OPENALEX_INVERTED");
+    assertThat(r.work().abstractJats()).isNull();
+    assertThat(r.work().abstractJatsSource()).isNull();
+    assertThat(r.changed()).isTrue();
+  }
+
+  @Test
+  void aFeedJatsAloneStaysAndOtherJatsKeepsPlainText() {
     Work alone = abs(null, null, ABSTRACT_F, "FEED");
     assertThat(WorkUpsert.effectiveAbstract(alone)).isEqualTo(ABSTRACT_F);
-    // any other JATS still wins over plain text
+    assertThat(WorkMerger.merge(alone, abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED).work().abstractJats())
+        .isEqualTo(ABSTRACT_F);
+    // JATS of another source next to plain text is the normal case and is kept
     Work oai = abs("The OpenAlex abstract.", "OPENALEX_INVERTED", ABSTRACT_A, "OAI");
-    assertThat(WorkUpsert.effectiveAbstract(oai)).isEqualTo(ABSTRACT_A);
+    var r = WorkMerger.merge(oai, abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED);
+    assertThat(r.work().abstractJats()).isEqualTo(ABSTRACT_A);
+    assertThat(r.work().abstractJatsSource()).isEqualTo("OAI");
   }
 }

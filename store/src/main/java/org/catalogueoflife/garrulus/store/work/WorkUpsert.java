@@ -367,7 +367,8 @@ public class WorkUpsert {
 
   /**
    * The JATS abstract that counts, or null: the stored one, except that a feed's (often a teaser, "…") counts only
-   * when the work has no plain abstract, OpenAlex's included.
+   * when the work has no plain abstract, OpenAlex's included. A safety net: {@link WorkMerger} never keeps a feed's
+   * JATS next to plain text, so this state should no longer occur (rows written before that rule, a direct write).
    */
   public static @Nullable String usableJats(Work w) {
     if (blank(w.abstractJats())) return null;
@@ -377,6 +378,7 @@ public class WorkUpsert {
   /**
    * The work has an abstract a top-up must not replace: plain text, or JATS from any source but the feed. A work whose
    * only abstract is the feed's (often a teaser) still gets a better one; for the text level it counts as an abstract.
+   * Plain text next to a feed's JATS should no longer occur (see {@link #usableJats}).
    */
   public static boolean hasNonFeedAbstract(Work w) {
     return !blank(w.abstractText()) || !blank(w.abstractJats()) && !FEED_JATS.equals(w.abstractJatsSource());

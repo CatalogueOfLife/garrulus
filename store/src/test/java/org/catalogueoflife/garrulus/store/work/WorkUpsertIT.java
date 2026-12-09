@@ -216,6 +216,46 @@ class WorkUpsertIT extends AbstractPostgresIT {
     assertThat(again.abstractSha()).isNull();
   }
 
+  /** A feed's record: JATS abstract only (origin as the layer writer would set it). */
+  private static Work feedWork(String doi) {
+    return new Work(null, null, doi, null, "A new species of Aus from Chile", null, null, null, null, null, null,
+        "article", null, null, null, null, null, null, "LIVE", null, null, null, null, null, null, null,
+        "<jats:p>A teaser about Aus bus.</jats:p>", null, null, null, null, "FEED", null);
+  }
+
+  /** OpenAlex's record: plain abstract text only. */
+  private static Work plainWork(String doi) {
+    return new Work(null, null, doi, null, "A new species of Aus from Chile", null, null, null, null, null, null,
+        "article", null, null, null, null, "The OpenAlex abstract of Aus bus.", "OPENALEX_INVERTED", "LIVE", null, null,
+        null, null, null, null, null, null, null, null, null, null, null, null);
+  }
+
+  @Test
+  void aFeedJatsNeverStaysNextToPlainAbstractText() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    Work feed = feedWork("10.1234/feed-jats");
+    Work plain = plainWork("10.1234/feed-jats");
+
+    // feed first, plain text later: the feed's JATS is cleared in the same write
+    long id = upsert.upsert(feed, Layer.FEED, List.of()).id();
+    assertThat(jdbc.queryForMap("SELECT abstract, abstract_jats, abstract_jats_source FROM work WHERE id = " + id))
+        .containsEntry("abstract", null).containsEntry("abstract_jats_source", "FEED");
+    upsert.upsert(plain, Layer.OPENALEX, List.of());
+    var row = jdbc.queryForMap("SELECT abstract, abstract_source, abstract_jats, abstract_jats_source, fts::text AS fts "
+        + "FROM work WHERE id = " + id);
+    assertThat(row).containsEntry("abstract", "The OpenAlex abstract of Aus bus.")
+        .containsEntry("abstract_source", "OPENALEX_INVERTED").containsEntry("abstract_jats", null)
+        .containsEntry("abstract_jats_source", null);
+    assertThat((String) row.get("fts")).doesNotContain("teaser");
+
+    // plain text first, feed later: no feed JATS is stored
+    long id2 = upsert.upsert(plainWork("10.1234/feed-jats-2"), Layer.OPENALEX, List.of()).id();
+    upsert.upsert(feedWork("10.1234/feed-jats-2"), Layer.FEED, List.of());
+    assertThat(jdbc.queryForMap("SELECT abstract, abstract_jats, abstract_jats_source FROM work WHERE id = " + id2))
+        .containsEntry("abstract", "The OpenAlex abstract of Aus bus.").containsEntry("abstract_jats", null)
+        .containsEntry("abstract_jats_source", null);
+  }
+
   @Test
   void aPlainAbstractArrivingLateIsAChange() {
     // a title-only work, named already; the OAI layer brings the plain-text abstract later

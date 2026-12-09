@@ -37,6 +37,12 @@ public final class WorkMerger {
             s.abstractSource()));
     String text = takeText ? in.abstractText() : s.abstractText();
     String textSource = takeText ? in.abstractSource() : s.abstractSource();
+    // a feed's JATS (often a teaser) is never kept next to plain abstract text: work.fts searches the JATS first, so it
+    // would shadow the abstract the page shows and the finder reads
+    if (notBlank(text) && WorkUpsert.FEED_JATS.equals(jatsSource)) {
+      jats = null;
+      jatsSource = null;
+    }
 
     Work m = new Work(
         s.id(),
