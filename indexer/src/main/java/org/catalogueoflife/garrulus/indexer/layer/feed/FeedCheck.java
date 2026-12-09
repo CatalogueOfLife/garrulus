@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -203,14 +204,58 @@ public class FeedCheck {
    * "Acta Zoologica" (another journal).
    */
   public static boolean citesJournal(@Nullable String raw, String titleKey) {
-    if (raw == null || raw.length() > MAX_CITATION) return false;
+    return citedTitleKeys(raw).contains(titleKey);
+  }
+
+  /**
+   * The title keys a raw name may cite: the keys of its prefixes that are followed, after spaces, by a citation
+   * continuation (a digit or one of {@code ; , : . (}), in order and without repeats. {@link #citesJournal} is
+   * "the list contains the key"; computing it once per name lets a caller probe a map of title keys instead of
+   * scanning every journal. Empty for null, an over-long name or one without a continuation.
+   */
+  public static List<String> citedTitleKeys(@Nullable String raw) {
+    if (raw == null || raw.length() > MAX_CITATION) return List.of();
     String name = raw.strip();
+    Set<String> keys = new LinkedHashSet<>();
     for (int i = 1; i < name.length(); i++) {
-      if (!titleKey.equals(JournalTitleKey.of(name.substring(0, i)))) continue;
-      String rest = name.substring(i).stripLeading();
-      if (!rest.isEmpty() && (Character.isDigit(rest.charAt(0)) || ";,:.(".indexOf(rest.charAt(0)) >= 0)) return true;
+      if (!continuesCitation(name, i)) continue;
+      String key = JournalTitleKey.of(name.substring(0, i));
+      if (key != null) keys.add(key);
     }
-    return false;
+    return List.copyOf(keys);
+  }
+
+  /** True when what follows position {@code i}, after spaces, is a citation continuation. */
+  private static boolean continuesCitation(String name, int i) {
+    int j = i;
+    while (j < name.length() && Character.isWhitespace(name.charAt(j))) j++;
+    return j < name.length() && (Character.isDigit(name.charAt(j)) || ";,:.(".indexOf(name.charAt(j)) >= 0);
+  }
+
+  /**
+   * The journal title of a name that may be a citation: the stripped name cut at the first position where a volume
+   * starts, that is a digit or {@code (} after spaces, or one of {@code ; , : .} followed by a digit or {@code (}
+   * ("Some Journal 5612 (1): 1–20" gives "Some Journal"; "J. Nat. Hist. 5: 3" gives "J. Nat. Hist."; an
+   * abbreviation's own full stop is no cut). A name without such a position, or an over-long one, is returned
+   * stripped and whole.
+   */
+  public static String citedTitle(String raw) {
+    String name = raw.strip();
+    if (name.length() > MAX_CITATION) return name;
+    for (int i = 1; i < name.length(); i++) {
+      if (!continuesCitation(name, i)) continue;
+      int j = i;
+      while (j < name.length() && Character.isWhitespace(name.charAt(j))) j++;
+      char c = name.charAt(j);
+      boolean volume = Character.isDigit(c) || c == '(';
+      if (!volume) {
+        int k = j + 1;
+        while (k < name.length() && Character.isWhitespace(name.charAt(k))) k++;
+        volume = k < name.length() && (Character.isDigit(name.charAt(k)) || name.charAt(k) == '(');
+      }
+      if (volume) return name.substring(0, i).stripTrailing();
+    }
+    return name;
   }
 
   private static boolean hasDigit(String s) {

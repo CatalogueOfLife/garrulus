@@ -143,4 +143,32 @@ class FeedPlacementIT extends AbstractPostgresIT {
     assertThat(place(item("  "))).isInstanceOf(FeedPlacement.Unplaceable.class);
     assertThat(place(item("183"))).isInstanceOf(FeedPlacement.Unplaceable.class);
   }
+
+  @Test
+  void aLongerJournalTitleWinsOverTheShorterOneItStartsWith() {
+    long shorter = followed("Journal of Biodiversity", "0028-0836", "0028-0836");
+    long longer = followed("Journal of Biodiversity and Conservation", "0036-8075", "0036-8075");
+    assertThat(place(item("Journal of Biodiversity and Conservation 5: 1")))
+        .isEqualTo(new FeedPlacement.Placed(longer));
+    assertThat(place(item("Journal of Biodiversity 5: 1"))).isEqualTo(new FeedPlacement.Placed(shorter));
+    assertThat(place(item("Journal of Biodiversity"))).isEqualTo(new FeedPlacement.Placed(shorter));
+  }
+
+  @Test
+  void anUnknownJournalInCitationFormKeysOnItsTitle() {
+    Placement a = place(item("Some Journal 5612 (1): 1–20"));
+    Placement b = place(item("Some Journal 5613 (2): 3–9"));
+    assertThat(a).isEqualTo(new FeedPlacement.Unknown("some journal", "Some Journal", null));
+    assertThat(b).isEqualTo(a);
+  }
+
+  @Test
+  void theSamePlacementIsComputedOnceInARun() {
+    long id = followed("Zootaxa", ZOO, ZOO);
+    FeedPlacement run = FeedPlacement.forRun(sources);
+    FeedItem first = item("Zootaxa 5612 (1): 1", ZOO);
+    assertThat(run.place(first)).isEqualTo(new FeedPlacement.Placed(id));
+    jdbc.update("DELETE FROM source");
+    assertThat(run.place(item("Zootaxa 5612 (1): 1", ZOO))).isEqualTo(new FeedPlacement.Placed(id));
+  }
 }

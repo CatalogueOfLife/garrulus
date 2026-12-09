@@ -70,7 +70,16 @@ public final class FeedPlacement {
     return new FeedPlacement(sources);
   }
 
+  private record Memo(List<String> issns, @Nullable String journal) {}
+
+  /** Placements of this run by what they depend on: a feed repeats the same journal on item after item. */
+  private final Map<Memo, Placement> memo = new HashMap<>();
+
   public Placement place(FeedItem item) {
+    return memo.computeIfAbsent(new Memo(item.issns(), item.journal()), m -> placeUncached(item));
+  }
+
+  private Placement placeUncached(FeedItem item) {
     Set<String> issns = new LinkedHashSet<>();
     for (String raw : item.issns()) {
       String issn = Issn.normalise(raw);
@@ -97,8 +106,10 @@ public final class FeedPlacement {
       if (exact != null) {
         ids.addAll(exact);
       } else {
-        for (Map.Entry<String, TreeSet<Long>> e : byKey.entrySet()) {
-          if (FeedCheck.citesJournal(name, e.getKey())) ids.addAll(e.getValue());
+        // the keys the name may cite, each probed in the map: not one scan of the name per journal
+        for (String cited : FeedCheck.citedTitleKeys(name)) {
+          TreeSet<Long> hit = byKey.get(cited);
+          if (hit != null) ids.addAll(hit);
         }
       }
       if (ids.size() == 1) return new Placed(ids.first());
@@ -106,8 +117,11 @@ public final class FeedPlacement {
     }
 
     // 3. nothing known holds it
+    // an unknown journal is named by its title, not by the citation the feed wrote it in ("Some Journal 5612 (1): 1")
+    String title = name == null ? null : FeedCheck.citedTitle(name);
+    String titleKey = JournalTitleKey.of(title);
     String firstIssn = issns.isEmpty() ? null : issns.iterator().next();
-    if (key != null) return new Unknown(key, name, firstIssn);
+    if (titleKey != null) return new Unknown(titleKey, title, firstIssn);
     if (firstIssn != null) return new Unknown(firstIssn, name, firstIssn);
 
     // 4. nothing to go by

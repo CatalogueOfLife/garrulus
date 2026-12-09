@@ -241,4 +241,25 @@ class FeedCheckTest {
     assertThat(empty.newest()).isNull();
     assertThat(empty.belongs()).isEmpty();
   }
+
+  @Test
+  void citedTitleKeysListsThePrefixesBeforeAContinuation() {
+    assertThat(FeedCheck.citedTitleKeys("Zootaxa 5612 (1): 1–20")).contains("zootaxa");
+    assertThat(FeedCheck.citedTitleKeys("Bulletin of Examples, 14: e1234")).contains("bulletin of examples");
+    assertThat(FeedCheck.citedTitleKeys("Acta Zoologica Bulgarica")).isEmpty();
+    assertThat(FeedCheck.citedTitleKeys(null)).isEmpty();
+    assertThat(FeedCheck.citedTitleKeys("Zootaxa 5612".repeat(100))).isEmpty();
+    assertThat(FeedCheck.citesJournal("Acta Zoologica Bulgarica", "acta zoologica")).isFalse();
+    assertThat(FeedCheck.citesJournal("Zootaxa 5612 (1): 1–20", "zootaxa")).isTrue();
+  }
+
+  @Test
+  void citedTitleCutsAtTheVolume() {
+    assertThat(FeedCheck.citedTitle("Some Journal 5612 (1): 1–20")).isEqualTo("Some Journal");
+    assertThat(FeedCheck.citedTitle("Some Journal, 5612")).isEqualTo("Some Journal");
+    assertThat(FeedCheck.citedTitle("  Some Journal (2020) 5  ")).isEqualTo("Some Journal");
+    assertThat(FeedCheck.citedTitle("J. Nat. Hist. 5: 3")).isEqualTo("J. Nat. Hist");
+    assertThat(FeedCheck.citedTitle("Proc. R. Soc. Lond.")).isEqualTo("Proc. R. Soc. Lond.");
+    assertThat(FeedCheck.citedTitle("Plain Journal")).isEqualTo("Plain Journal");
+  }
 }
