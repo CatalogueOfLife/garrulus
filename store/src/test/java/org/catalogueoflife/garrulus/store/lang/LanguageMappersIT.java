@@ -102,6 +102,31 @@ class LanguageMappersIT extends AbstractPostgresIT {
   }
 
   @Test
+  void originalReplacesAnEqualParallelWhicheverIsWrittenFirst() {
+    long a = work("10.21/twin-a", "An English title", "en");
+    texts.upsertRanked(title(a, "ja", "PARALLEL", "新種の記載"), 3);
+    texts.upsertRanked(title(a, "ja", "ORIGINAL", "新種の記載"), 3);
+    assertThat(texts.forWork(a)).extracting(WorkText::kind, WorkText::text)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple("ORIGINAL", "新種の記載"));
+    long b = work("10.21/twin-b", "An English title", "en");
+    texts.upsertRanked(title(b, "ja", "ORIGINAL", "新種の記載"), 3);
+    texts.upsertRanked(title(b, "ja", "PARALLEL", "新種の記載"), 3);
+    assertThat(texts.forWork(b)).extracting(WorkText::kind, WorkText::text)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple("ORIGINAL", "新種の記載"));
+  }
+
+  @Test
+  void aParallelOfOtherTextOrLanguageStaysBesideTheOriginal() {
+    long id = work("10.21/twin-c", "An English title", "en");
+    texts.upsertRanked(title(id, "ja", "ORIGINAL", "新種の記載"), 3);
+    texts.upsertRanked(title(id, "ja", "PARALLEL", "新種の記載について"), 3);
+    texts.upsertRanked(title(id, "en", "PARALLEL", "新種の記載"), 3);
+    assertThat(texts.forWork(id)).extracting(WorkText::lang, WorkText::kind)
+        .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("ja", "ORIGINAL"),
+            org.assertj.core.groups.Tuple.tuple("ja", "PARALLEL"), org.assertj.core.groups.Tuple.tuple("en", "PARALLEL"));
+  }
+
+  @Test
   void moveAllKeepsSurvivorRows() {
     long from = work("10.21/from", "f", null);
     long to = work("10.21/to", "t", null);

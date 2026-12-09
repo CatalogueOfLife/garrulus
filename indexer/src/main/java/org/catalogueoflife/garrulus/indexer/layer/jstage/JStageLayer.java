@@ -11,6 +11,7 @@ import org.catalogueoflife.garrulus.indexer.layer.ArticlePages;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
+import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.indexer.layer.LayerWorks;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
@@ -41,7 +42,8 @@ import tools.jackson.databind.JsonNode;
  * <p>The API has no abstract. An entry whose work is not stored yet, or is stored without an abstract and whose page
  * was not read within {@value #PAGE_RETRY_DAYS} days ({@code text_lookup} {@value #PAGE_LOOKUP}), gets one {@link
  * ArticlePages#read} of its article page (the meta tags: abstract, date, language), at most {@code
- * garrulus.jstage.page-requests-per-run} per job, all pages of it together. The page address is built from the
+ * garrulus.jstage.page-requests-per-run} per job, all pages of it together; a BACKFILL job reads every entry of an API
+ * page that wants its page (the budget is per API page there, the position's reads restart at 0). The page address is built from the
  * article id on {@code garrulus.jstage.page-base-url} (the API's own links are never fetched), so a page is always
  * on J-STAGE's host; those requests are journal-site fetches under the crawling policy (robots.txt, minimum delay;
  * the PDF links J-STAGE's robots.txt disallows are never requested). A page the policy refuses or that cannot be read
@@ -159,7 +161,11 @@ public class JStageLayer implements HarvestLayer {
     java.util.Map<String, Integer> abstracts = new java.util.HashMap<>();
     int skipped = 0;
     int calls = 1;
-    int reads = pos.reads();
+    // LIVE and ONBOARDING keep the budget per job; a BACKFILL reads every entry of an API page that wants its page
+    // (the page is the only abstract source of these journals), so its reads count per API page
+    boolean backfill = job.mode() == LayerMode.BACKFILL;
+    int budget = backfill ? Integer.MAX_VALUE : pageRequestsPerRun;
+    int reads = backfill ? 0 : pos.reads();
     boolean down = pos.down(); // the site is down for this job: its other pages too, they are read next run
     for (JStageEntry e : page.entries()) {
       HarvestedWork hw = JStageRecords.toHarvested(e, null, sourceId);
@@ -170,7 +176,7 @@ public class JStageLayer implements HarvestLayer {
       }
       ArticlePages.Fetched fetched = null;
       String articleId = JStageRecords.articleId(e);
-      if (articleId != null && !down && reads < pageRequestsPerRun) {
+      if (articleId != null && !down && reads < budget) {
         Long known = LayerWorks.find(identifiers, hw.ids(), sourceId);
         Work stored = known == null ? null : works.get(known);
         if (wantsPage(known, stored)) {
@@ -210,7 +216,7 @@ public class JStageLayer implements HarvestLayer {
         page.entries().size(), pos.start(), calls - 1);
 
     String next = !page.entries().isEmpty() && pos.start() + JStageClient.PAGE_SIZE <= page.total()
-        ? new Position(pos.start() + JStageClient.PAGE_SIZE, reads, down).text() : null;
+        ? new Position(pos.start() + JStageClient.PAGE_SIZE, backfill ? 0 : reads, down).text() : null;
     return new LayerPage(out, next, calls, skipped, () -> { }, () -> {
       for (Attempt a : attempts) {
         Long id = LayerWorks.find(identifiers, a.work().ids(), sourceId);

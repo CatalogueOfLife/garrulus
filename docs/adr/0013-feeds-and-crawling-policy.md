@@ -315,8 +315,12 @@ spec and the plan, and what the layers do not do.
   that answers ERR_001 makes one all-years probe: entries there mean the page is empty and last (the job is DONE, every
   January's LIVE run would otherwise break the route); none means BROKEN (non-retryable). Any other error status fails
   the task like any error. The API has no abstract: an entry whose work is not stored, or is stored without an abstract,
-  gets one article-page read (`citation_*`, `abstract` and `og:description` meta, never `description`), at most
-  `garrulus.jstage.page-requests-per-run` (50) per job, each work once in 180 days (`text_lookup` `JSTAGE_PAGE`). The page
+  gets one article-page read (`citation_*` and `abstract` meta, never `description`), at most
+  `garrulus.jstage.page-requests-per-run` (50) per job in LIVE and ONBOARDING; a BACKFILL job reads every entry of an API
+  page that wants its page (the budget is per API page there, about 8 minutes of a task at the 5 s crawl delay; the page
+  is the only abstract source of these journals, so a history without it would stay abstract-less; a 3,000-article
+  journal takes about 4 hours of BACKFILL-priority page reads, at most 2 jobs at once). Each work is read once in 180
+  days (`text_lookup` `JSTAGE_PAGE`). The page
   address is built from the article id on `garrulus.jstage.page-base-url`, never taken from the API. A refused or
   unreadable page stores the entry from the API alone; an outage ends the job's page reads and is not remembered. The
   Japanese title is stored `ORIGINAL` only when the page declares the article Japanese (`citation_language` `ja`),

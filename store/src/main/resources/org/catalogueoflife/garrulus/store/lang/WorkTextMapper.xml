@@ -32,6 +32,13 @@
         ELSE 99 END) >= #{rank}
   </insert>
 
+  <delete id="deleteParallelTwins" flushCache="true">
+    DELETE FROM work_text p
+    WHERE p.work_id = #{workId} AND p.field = #{field} AND p.lang = #{lang} AND p.kind = 'PARALLEL'
+      AND EXISTS (SELECT 1 FROM work_text o WHERE o.work_id = p.work_id AND o.field = p.field AND o.lang = p.lang
+                  AND o.kind = 'ORIGINAL' AND o.text = p.text)
+  </delete>
+
   <select id="forWork" resultMap="text">
     SELECT work_id, field, lang, kind, text, source, model, created FROM work_text
     WHERE work_id = #{workId} ORDER BY field, kind, lang

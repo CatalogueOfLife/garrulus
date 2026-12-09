@@ -113,9 +113,13 @@ class JStageLayerIT extends AbstractPostgresIT {
   }
 
   private void run(HarvestJStageHandler h) throws Exception {
+    run(h, LayerMode.LIVE);
+  }
+
+  private void run(HarvestJStageHandler h, LayerMode mode) throws Exception {
     LocalDate from = LocalDate.of(2026, 11, 1);
     queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(sourceId), from, null,
-        LayerMode.LIVE), TaskPriority.LIVE, "jstage-test-" + System.nanoTime());
+        mode), TaskPriority.LIVE, "jstage-test-" + System.nanoTime());
     for (List<Task> t = queue.claim(Set.of(h.type()), "test", 1); !t.isEmpty();
         t = queue.claim(Set.of(h.type()), "test", 1)) {
       h.handle(t.getFirst());
@@ -286,6 +290,73 @@ class JStageLayerIT extends AbstractPostgresIT {
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
   }
 
+  private void serveVenusAsJapanese() throws Exception {
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    stubFor(get(urlPathEqualTo(P1)).willReturn(ok(page(null, "en")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P2)).willReturn(ok(page(null, "ja")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P3)).willReturn(ok(page(null, "ja")).withHeader("Content-Type", "text/html")));
+  }
+
+  private List<String> venusJapaneseTitles() {
+    return jdbc.queryForList("SELECT t.kind FROM work_text t JOIN work w ON w.id = t.work_id "
+        + "WHERE w.doi = '10.18941/venusjjm.60.1_1' AND t.field = 'TITLE' AND t.lang = 'ja'", String.class);
+  }
+
+  @Test
+  void aJapaneseTitleIsOneRowWhenAPageReadJobIsFollowedByAnApiOnlyJob(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveVenusAsJapanese();
+    run(handler(w, 50)); // the page declares ja: the Japanese title is the ORIGINAL
+    assertThat(venusJapaneseTitles()).containsExactly("ORIGINAL");
+    jdbc.update("DELETE FROM text_lookup");
+    run(handler(w, 0)); // the API alone again: its Japanese title would be a PARALLEL one
+    assertThat(venusJapaneseTitles()).containsExactly("ORIGINAL");
+  }
+
+  @Test
+  void aJapaneseTitleIsOneRowWhenAnApiOnlyJobIsFollowedByAPageReadJob(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveVenusAsJapanese();
+    run(handler(w, 0));
+    assertThat(venusJapaneseTitles()).containsExactly("PARALLEL");
+    run(handler(w, 50));
+    assertThat(venusJapaneseTitles()).containsExactly("ORIGINAL");
+  }
+
+  @Test
+  void aBackfillReadsEveryPageOfAnApiPageOverTheBudget(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("1")).willReturn(aResponse()
+        .withBody(apiPage(130, 1, 1, 100))));
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("101")).willReturn(aResponse()
+        .withBody(apiPage(130, 101, 101, 130))));
+    for (int n = 1; n <= 130; n++) {
+      stubFor(get(urlPathEqualTo("/article/jjsystent/31/1/31_" + n + "/_article")).willReturn(
+          ok(page(ABSTRACT + " Specimen number " + n + ".", "en")).withHeader("Content-Type", "text/html")));
+    }
+    run(handler(w, 5), LayerMode.BACKFILL); // a budget of 5 per job would read 5 pages in all
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(130);
+    verify(2, getRequestedFor(urlPathEqualTo("/searchapi/do")));
+    verify(130, getRequestedFor(urlPathMatching("/article/jjsystent/31/1/.*")));
+    assertThat(count("SELECT count(*) FROM work WHERE abstract_jats IS NOT NULL")).isEqualTo(130);
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void aBackfillStillStopsItsPageReadsAfterAnOutage(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("1")).willReturn(aResponse()
+        .withBody(apiPage(130, 1, 1, 100))));
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("101")).willReturn(aResponse()
+        .withBody(apiPage(130, 101, 101, 130))));
+    stubFor(get(urlPathMatching("/article/jjsystent/31/1/.*")).willReturn(aResponse().withStatus(503)));
+    run(handler(w, 5), LayerMode.BACKFILL);
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(130);
+    assertThat(findAll(getRequestedFor(urlPathMatching("/article/jjsystent/31/1/.*"))).size()).isLessThan(5);
+  }
+
   @Test
   void knownWorkWithAbstractReadsNoPage(WireMockRuntimeInfo w) throws Exception {
     route("{\"cdjournal\":\"jjsystent\"}");
@@ -383,7 +454,7 @@ class JStageLayerIT extends AbstractPostgresIT {
   }
 
   private VerifyRouteHandler verifier(WireMockRuntimeInfo w) {
-    return new VerifyRouteHandler(http(w), routes, sources, oaiLayer, outage, queue, clock, works, identifiers,
+    return new VerifyRouteHandler(http(w), routes, sources, oaiLayer, outage, queue, clock, new MockEnvironment(), works, identifiers,
         w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
   }
 

@@ -21,11 +21,23 @@ public interface WorkTextMapper {
    */
   int upsertRanked(@Param("t") WorkText t, @Param("rank") int rank, @Param("ranks") Map<String, Integer> ranks);
 
+  /**
+   * As the ranked upsert with every layer's rank. A version is stored once per work, field, language and text: an
+   * ORIGINAL replaces a PARALLEL row of equal text, and a PARALLEL equal to an ORIGINAL is not kept, whichever of the
+   * two is written first (the unique key has the kind, so the two would otherwise both stay).
+   */
   default int upsertRanked(WorkText t, int rank) {
     Map<String, Integer> ranks = new LinkedHashMap<>();
     for (Layer l : Layer.values()) ranks.put(l.name(), l.biblioRank());
-    return upsertRanked(t, rank, ranks);
+    int n = upsertRanked(t, rank, ranks);
+    if ("ORIGINAL".equals(t.kind()) || "PARALLEL".equals(t.kind())) {
+      deleteParallelTwins(t.workId(), t.field(), t.lang());
+    }
+    return n;
   }
+
+  /** Deletes the PARALLEL rows of the work, field and language whose text equals that of the ORIGINAL row. */
+  int deleteParallelTwins(@Param("workId") long workId, @Param("field") String field, @Param("lang") String lang);
 
   List<WorkText> forWork(@Param("workId") long workId);
 
