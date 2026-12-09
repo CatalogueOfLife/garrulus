@@ -1026,6 +1026,9 @@ on any command lists its options.
 ## Read first
 
 - `docs/design.md`: the approved design. Goals, constraints, components, data model, workflows, roadmap.
+- `docs/merge-ranks.md`: which layer's value a work keeps, field by field (layer ranks, abstract ranks, fill-only
+  fields, the language order). **Update it in the same commit** as any change to `Layer`, `WorkMerger`, the abstract
+  ranks, `LanguageDecider.DECLARED_ORDER` or the top-up rules; `MergeRanksDocTest` checks the layer table.
 - `docs/adr/`: later decisions, one file each (0004: onboarding gate, harvest windows, budget, keyless limits; 0005:
   index pipeline, spool, XR pin, placement, salience, categorisation, OpenAPI; 0008: work identity, layered harvest, routes, coverage;
   0009: journal registry and its fold, discovery, registration, the SSRF design, admins and notices, disciplines, sampling, ceased journals;
