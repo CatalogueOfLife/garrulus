@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The parts of a page a registration reads: its {@code <meta>} and {@code <link>} tags and its text. Built for hostile
@@ -17,9 +18,11 @@ import java.util.regex.Pattern;
  *
  * @param metas every meta tag's {@code content} by its {@code name} or {@code property}, lower case
  * @param links the attributes of every link tag, attribute names lower case
+ * @param baseHref the {@code href} of the first {@code <base>} tag, entities decoded, or null
  * @param text the text: no scripts, styles or comments, tags as spaces, entities decoded, whitespace collapsed
  */
-record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> links, String text) {
+record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> links, @Nullable String baseHref,
+    String text) {
 
   static final int SCAN_CHARS = 512 * 1024;
   static final int MAX_TAG = 4096;
@@ -50,6 +53,7 @@ record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> lin
 
     Map<String, List<String>> metas = new HashMap<>();
     List<Map<String, String>> links = new ArrayList<>();
+    String baseHref = null;
     StringBuilder text = new StringBuilder();
     int i = 0;
     int steps = 0;
@@ -94,11 +98,14 @@ record PageMarkup(Map<String, List<String>> metas, List<Map<String, String>> lin
         }
       } else if (name.equals("link")) {
         links.add(attributes(tag));
+      } else if (name.equals("base") && baseHref == null) {
+        String href = attributes(tag).get("href");
+        if (href != null && !href.isBlank()) baseHref = unescape(href).strip();
       }
     }
     if (System.nanoTime() > until) throw new TooSlow();
     String t = SPACE.matcher(unescape(text)).replaceAll(" ").strip();
-    return new PageMarkup(metas, links, t);
+    return new PageMarkup(metas, links, baseHref, t);
   }
 
   /** The element name of a tag's inside ({@code meta name=…}), lower case; empty for a closing tag or a declaration. */

@@ -2,18 +2,9 @@ package org.catalogueoflife.garrulus.indexer.registry;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
@@ -45,16 +36,6 @@ import tools.jackson.databind.JsonNode;
 public class RegistrationResolver {
 
   public static final String DOI_UNKNOWN = "DOI_UNKNOWN";
-
-  private static final Pattern MAGTECH_FOOTER = Pattern.compile("(?i)powered\\s{1,4}by\\s{1,4}beijing\\s{1,4}magtech");
-  private static final Pattern MAGTECH_PATH = Pattern.compile("^/(?:CN|EN)/(\\d{4}-\\d{3}[\\dXx])/",
-      Pattern.CASE_INSENSITIVE);
-  private static final Pattern OJS_PATH = Pattern.compile("^(.*?/index\\.php/[^/]+)");
-  private static final List<String> ISSN_METAS = List.of("citation_issn", "prism.issn", "prism.eissn", "dc.identifier");
-  static final int TEXT_ISSNS = 3;
-  static final int MAX_ISSNS = 4;
-  static final int MAX_TITLE = 500;
-  static final Duration PARSE_BUDGET = Duration.ofSeconds(2);
   public static final String LOOKUP_FAILED = "LOOKUP_FAILED";
   private static final Logger LOG = LoggerFactory.getLogger(RegistrationResolver.class);
 
@@ -132,124 +113,21 @@ public class RegistrationResolver {
   }
 
   /**
-   * The journal a page names, read from its first 512 KB ({@link PageMarkup}) within {@link #PARSE_BUDGET}: at most
-   * {@value #MAX_ISSNS} ISSNs, a title of at most {@value #MAX_TITLE} code points, a route hint. A page that takes
-   * longer is {@code LOOKUP_FAILED}.
+   * The journal a page names, read as {@link PageFacts}: at most {@value PageFacts#MAX_ISSNS} ISSNs, a title of at most
+   * {@value PageFacts#MAX_TITLE} code points, the first route hint. A page that takes longer than
+   * {@link PageFacts#PARSE_BUDGET} is {@code LOOKUP_FAILED}; one without an ISSN {@code NO_ISSN_FOUND}.
    */
   static Resolution readPage(URI uri, String html) {
-    long until = System.nanoTime() + PARSE_BUDGET.toNanos();
+    PageFacts facts;
     try {
-      return read(uri, PageMarkup.scan(html, until), until);
+      facts = PageFacts.read(uri, html);
     } catch (PageMarkup.TooSlow e) {
-      LOG.warn("Registered page {}: reading it took longer than {}", uri, PARSE_BUDGET);
+      LOG.warn("Registered page {}: reading it took longer than {}", uri, PageFacts.PARSE_BUDGET);
       return Resolution.failed(LOOKUP_FAILED);
     }
-  }
-
-  private static Resolution read(URI uri, PageMarkup page, long until) {
-    Map<String, List<String>> metas = page.metas();
-    CharSequence text = new Budgeted(page.text(), until);
-    LinkedHashSet<String> found = new LinkedHashSet<>();
-    for (String name : ISSN_METAS) {
-      for (String v : metas.getOrDefault(name, List.of())) {
-        String n = Issn.normalise(v);
-        if (n != null) found.add(n);
-        else found.addAll(Issn.all(new Budgeted(v, until)));
-      }
-    }
-    if (found.isEmpty()) Issn.all(text).stream().limit(TEXT_ISSNS).forEach(found::add);
-    Matcher magtechPath = MAGTECH_PATH.matcher(uri.getRawPath() == null ? "" : uri.getRawPath());
-    String pathIssn = magtechPath.find() ? Issn.normalise(magtechPath.group(1)) : null;
-    if (found.isEmpty() && pathIssn != null) found.add(pathIssn);
-    if (found.isEmpty()) return Resolution.failed(JournalPage.NO_ISSN_FOUND);
-    List<String> issns = found.stream().limit(MAX_ISSNS).toList();
-
-    String title = cap(firstOf(metas, "citation_journal_title", "og:site_name"));
-    RouteHint route = null;
-    if (pathIssn != null || MAGTECH_FOOTER.matcher(text).find()) {
-      Map<String, Object> cfg = new LinkedHashMap<>();
-      cfg.put("site", origin(uri));
-      cfg.put("issn", pathIssn != null ? pathIssn : issns.getFirst());
-      route = new RouteHint("MAGTECH", FinderJson.mapper().writeValueAsString(cfg));
-    } else if (metas.getOrDefault("generator", List.of()).stream()
-        .anyMatch(g -> g.strip().toLowerCase(Locale.ROOT).startsWith("open journal systems"))) {
-      Map<String, Object> cfg = new LinkedHashMap<>();
-      cfg.put("base", ojsJournal(uri, page.links()) + "/oai");
-      cfg.put("prefix", "oai_dc");
-      cfg.put("issns", issns);
-      route = new RouteHint("OAI", FinderJson.mapper().writeValueAsString(cfg));
-    }
-    return new Resolution(issns, title, null, null, route, null);
-  }
-
-  /** At most {@value #MAX_TITLE} code points, on one line. */
-  private static @Nullable String cap(@Nullable String title) {
-    if (title == null) return null;
-    String t = title.replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
-    return t.codePointCount(0, t.length()) <= MAX_TITLE ? t : t.substring(0, t.offsetByCodePoints(0, MAX_TITLE));
-  }
-
-  /** A text whose reading by a regular expression stops at the deadline. */
-  private record Budgeted(CharSequence text, long until) implements CharSequence {
-    @Override
-    public int length() {
-      return text.length();
-    }
-
-    @Override
-    public char charAt(int index) {
-      if ((index & 0x3FF) == 0 && System.nanoTime() > until) throw new PageMarkup.TooSlow();
-      return text.charAt(index);
-    }
-
-    @Override
-    public CharSequence subSequence(int start, int end) {
-      return new Budgeted(text.subSequence(start, end), until);
-    }
-
-    @Override
-    public String toString() {
-      return text.toString();
-    }
-  }
-
-  /** {@code scheme://host[:port]} of the page. */
-  private static String origin(URI uri) {
-    return uri.getScheme().toLowerCase(Locale.ROOT) + "://" + uri.getRawAuthority();
-  }
-
-  /**
-   * The journal's URL on an OJS site: the part before {@code /gateway/} of its web feed link on the same site, else up
-   * to {@code /index.php/<journal>}, else the page's path without a trailing {@code /index} or slash.
-   */
-  static String ojsJournal(URI page, List<Map<String, String>> links) {
-    String origin = origin(page);
-    for (Map<String, String> a : links) {
-      String href = a.get("href");
-      int gateway = href == null ? -1 : href.indexOf("/gateway/plugin/");
-      if (gateway > 0 && "alternate".equalsIgnoreCase(a.getOrDefault("rel", "").strip())) {
-        try {
-          URI feed = page.resolve(new URI(PageMarkup.unescape(href.substring(0, gateway)).strip()));
-          if (feed.getScheme() != null && origin(feed).equalsIgnoreCase(origin)) return feed.toString();
-        } catch (URISyntaxException | IllegalArgumentException e) {
-          // an unusable link: the path rules below
-        }
-      }
-    }
-    String path = page.getRawPath() == null ? "" : page.getRawPath();
-    Matcher m = OJS_PATH.matcher(path);
-    if (m.find()) return origin + m.group(1);
-    path = path.replaceAll("/+$", "").replaceAll("/index$", "");
-    return origin + path;
-  }
-
-  private static @Nullable String firstOf(Map<String, List<String>> metas, String... names) {
-    for (String n : names) {
-      for (String v : metas.getOrDefault(n, List.of())) {
-        if (!v.isBlank()) return v;
-      }
-    }
-    return null;
+    if (facts.issns().isEmpty()) return Resolution.failed(JournalPage.NO_ISSN_FOUND);
+    return new Resolution(facts.issns(), facts.title(), null, null,
+        facts.hints().isEmpty() ? null : facts.hints().getFirst(), null);
   }
 
   private static List<String> issns(JsonNode arr) {
