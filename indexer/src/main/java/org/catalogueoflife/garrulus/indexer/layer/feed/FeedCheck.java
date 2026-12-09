@@ -202,7 +202,7 @@ public class FeedCheck {
    * "Bulletin of Examples 14: e1234" cites "Bulletin of Examples", while "Acta Zoologica Bulgarica" does not cite
    * "Acta Zoologica" (another journal).
    */
-  static boolean citesJournal(@Nullable String raw, String titleKey) {
+  public static boolean citesJournal(@Nullable String raw, String titleKey) {
     if (raw == null || raw.length() > MAX_CITATION) return false;
     String name = raw.strip();
     for (int i = 1; i < name.length(); i++) {

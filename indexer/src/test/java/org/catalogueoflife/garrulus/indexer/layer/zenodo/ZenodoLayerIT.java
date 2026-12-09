@@ -134,6 +134,17 @@ class ZenodoLayerIT extends AbstractPostgresIT {
     return FinderJson.mapper().writeValueAsString(root);
   }
 
+  /** Records of the zoonova template with the given journal titles (null: no journal title), as one last page. */
+  private static String pageOfJournals(int firstId, String... journalTitles) throws IOException {
+    JsonNode page = FinderJson.mapper().readTree(page(journalTitles.length, firstId, false));
+    for (int i = 0; i < journalTitles.length; i++) {
+      ObjectNode cf = (ObjectNode) page.path("hits").path("hits").get(i).path("custom_fields");
+      if (journalTitles[i] == null) cf.remove("journal:journal");
+      else ((ObjectNode) cf.path("journal:journal")).put("title", journalTitles[i]);
+    }
+    return FinderJson.mapper().writeValueAsString(page);
+  }
+
   @Test
   void communityRouteStoresArticlesWithAbstracts(WireMockRuntimeInfo w) throws Exception {
     route("{\"community\":\"zoonova\"}");
@@ -254,21 +265,101 @@ class ZenodoLayerIT extends AbstractPostgresIT {
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
   }
 
+  /** {@code n} records of the zoonova template created on the given days (cycled), as a page with a next link. */
+  private static String pageCreated(int n, int firstId, String... days) throws IOException {
+    JsonNode page = FinderJson.mapper().readTree(page(n, firstId, true));
+    for (int i = 0; i < n; i++) {
+      ((ObjectNode) page.path("hits").path("hits").get(i)).put("created", days[i % days.length] + "T08:00:00+00:00");
+    }
+    return FinderJson.mapper().writeValueAsString(page);
+  }
+
   @Test
-  void theTenThousandResultCapEndsTheJob(WireMockRuntimeInfo w) throws Exception {
+  void aWindowOverTheSplitPointIsCutByDateAndContinues(WireMockRuntimeInfo w) throws Exception {
     route("{\"community\":\"zoonova\"}");
-    stubFor(get(urlPathEqualTo("/api/communities/zoonova/records")).withQueryParam("page", equalTo("399"))
-        .willReturn(aResponse().withBody(page(25, 3000, true))));
-    stubFor(get(urlPathEqualTo("/api/communities/zoonova/records")).withQueryParam("page", equalTo("400"))
-        .willReturn(aResponse().withBody(page(25, 4000, true))));
+    String path = "/api/communities/zoonova/records";
+    // page 360 = 9000 records read: the oldest day read is 2026-09-30
+    stubFor(get(urlPathEqualTo(path)).withQueryParam("page", equalTo("360"))
+        .willReturn(aResponse().withBody(pageCreated(25, 3000, "2026-10-02", "2026-09-30"))));
+    stubFor(get(urlPathEqualTo(path)).withQueryParam("page", equalTo("1"))
+        .withQueryParam("q", equalTo("created:[2000-01-01 TO 2026-09-30]"))
+        .willReturn(aResponse().withBody(page(3, 5000, false))));
     ZenodoLayer layer = layer(w);
     LayerJob job = new LayerJob(Layer.ZENODO, "r" + routeId, routeId, List.of(sourceId), LocalDate.of(2000, 1, 1),
         null, LayerMode.BACKFILL, 1);
 
-    assertThat(layer.page(job, "399").nextPosition()).isEqualTo("400");
-    assertThat(layer.page(job, "400").nextPosition()).isNull(); // page 401 would be a 400 from Zenodo
-    verify(0, getRequestedFor(urlPathEqualTo("/api/communities/zoonova/records"))
-        .withQueryParam("page", equalTo("401")));
+    var first = layer.page(job, "360");
+    assertThat(first.nextPosition()).isEqualTo("1@2026-09-30"); // not the end of the job, not page 361
+    var second = layer.page(job, first.nextPosition());
+    assertThat(second.works()).hasSize(3);
+    assertThat(second.nextPosition()).isNull();
+    verify(1, getRequestedFor(urlPathEqualTo(path)).withQueryParam("q",
+        equalTo("created:[2000-01-01 TO 2026-09-30]")));
+    verify(0, getRequestedFor(urlPathEqualTo(path)).withQueryParam("page", equalTo("361")));
+  }
+
+  @Test
+  void aCutWindowKeepsCuttingBelowItsTopDayAndStopsBeforeFrom(WireMockRuntimeInfo w) throws Exception {
+    route("{\"community\":\"zoonova\"}");
+    String path = "/api/communities/zoonova/records";
+    // the whole page is on the top day itself: the cut goes one day lower
+    stubFor(get(urlPathEqualTo(path)).withQueryParam("page", equalTo("360"))
+        .willReturn(aResponse().withBody(pageCreated(25, 3000, "2026-09-30"))));
+    ZenodoLayer layer = layer(w);
+    LayerJob job = new LayerJob(Layer.ZENODO, "r" + routeId, routeId, List.of(sourceId), LocalDate.of(2000, 1, 1),
+        null, LayerMode.BACKFILL, 1);
+    assertThat(layer.page(job, "360@2026-09-30").nextPosition()).isEqualTo("1@2026-09-29");
+
+    // a cut below the window's start ends the job
+    LayerJob recent = new LayerJob(Layer.ZENODO, "r" + routeId, routeId, List.of(sourceId),
+        LocalDate.of(2026, 9, 30), null, LayerMode.LIVE, 1);
+    assertThat(layer.page(recent, "360@2026-09-30").nextPosition()).isNull();
+  }
+
+  @Test
+  void aTitleRouteKeepsOnlyItsOwnJournal(WireMockRuntimeInfo w) throws Exception {
+    route("{\"journalTitle\":\"Journal of Biodiversity and Conservation\"}");
+    stubJson("/api/records", pageOfJournals(7000, "Journal of Biodiversity and Conservation",
+        "International Journal of Biodiversity and Conservation", null,
+        "JOURNAL OF BIODIVERSITY AND CONSERVATION, SUPPLEMENT"));
+    run(handler(w));
+
+    assertThat(jdbc.queryForList("SELECT i.value FROM work_identifier i WHERE i.scheme = 'ZENODO' ORDER BY i.value",
+        String.class)).containsExactly("7000", "7003");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isEqualTo(2);
+  }
+
+  @Test
+  void aTitleRouteKeepsTheSuffixedTitleOfItsJournal(WireMockRuntimeInfo w) throws Exception {
+    route("{\"journalTitle\":\"Annals of the Upper Silesian Museum in Bytom\"}");
+    stubJson("/api/records", pageOfJournals(8000, "ANNALS OF THE UPPER SILESIAN MUSEUM IN BYTOM, ENTOMOLOGY"));
+    run(handler(w));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void aCommunityRouteWithoutATitleKeepsEveryRecordOfTheCommunity(WireMockRuntimeInfo w) throws Exception {
+    route("{\"community\":\"zoonova\"}");
+    stubJson("/api/communities/zoonova/records", pageOfJournals(9000, "ZooNova", null, "Another journal"));
+    run(handler(w));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isEqualTo(3);
+  }
+
+  @Test
+  void aCommunityRouteWithATitleFiltersToo(WireMockRuntimeInfo w) throws Exception {
+    route("{\"community\":\"zoonova\",\"journalTitle\":\"ZooNova\"}");
+    stubJson("/api/communities/zoonova/records", pageOfJournals(9500, "ZooNova", null, "Another journal"));
+    run(handler(w));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void aCommunityThatIsNoSlugNeverReachesZenodo(WireMockRuntimeInfo w) throws Exception {
+    route("{\"community\":\"../records\"}");
+    assertThatThrownBy(() -> run(handler(w))).isInstanceOf(NonRetryableTaskException.class)
+        .hasMessageContaining("invalid Zenodo community");
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    verify(0, getRequestedFor(anyUrl()));
   }
 
   @Test

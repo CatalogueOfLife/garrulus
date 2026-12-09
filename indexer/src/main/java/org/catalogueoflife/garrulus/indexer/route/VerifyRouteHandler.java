@@ -19,11 +19,13 @@ import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
+import org.catalogueoflife.garrulus.indexer.layer.zenodo.ZenodoRecords;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
@@ -44,9 +46,10 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code OAI}: {@code Identify} answers, and the route's set (if any) is among {@code ListSets}.</li>
  *   <li>{@code MAGTECH}: the current-issue feed parses as RSS with at least one item.</li>
  *   <li>{@code EUROPEPMC}: Europe PMC has records for one of the route's ISSNs.</li>
- *   <li>{@code ZENODO}: the route names a {@code community} and/or a {@code journalTitle}; a community must exist
- *       ({@code /api/communities/<id>/records} answers, not 404) and the route must have at least one article
- *       record.</li>
+ *   <li>{@code ZENODO}: the route names a {@code community} (a valid slug that exists: {@code
+ *       /api/communities/<id>/records} answers, not 404) and/or a {@code journalTitle}; a community alone needs one
+ *       article record, a title route one article of that journal on the first page (the title query also finds
+ *       other journals' titles).</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
@@ -256,9 +259,18 @@ public class VerifyRouteHandler implements TaskHandler {
     String community = text(cfg, "community");
     String journalTitle = text(cfg, "journalTitle");
     if (community == null && journalTitle == null) return "community or journalTitle is needed in the route config";
+    if (community != null && !ZenodoClient.validCommunity(community)) return "invalid Zenodo community " + community;
     // an unknown community must never reach a records query: Zenodo ignores it there and answers every record
     if (community != null && !zenodo.communityExists(community)) return "Zenodo community " + community + " does not exist";
-    return zenodo.articleCount(community, journalTitle) > 0 ? null : "Zenodo has no article records for this route";
+    if (journalTitle == null) {
+      return zenodo.articleCount(community, null) > 0 ? null : "Zenodo has no article records for this route";
+    }
+    // a title query is a phrase match: the route needs articles of its own journal
+    String key = JournalTitleKey.of(journalTitle);
+    for (JsonNode r : zenodo.sample(community, journalTitle)) {
+      if (ZenodoRecords.ofJournal(r, key)) return null;
+    }
+    return "no articles of this journal on Zenodo";
   }
 
   private @Nullable String feed(SourceRoute route, JsonNode cfg) {

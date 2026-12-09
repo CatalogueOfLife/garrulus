@@ -121,6 +121,12 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
         .withHeader("Content-Type", "text/xml").withBody(LIST_SETS)));
   }
 
+  private static String zenodoFixture(String name) throws java.io.IOException {
+    try (var in = VerifyRouteHandlerIT.class.getResourceAsStream("/zenodo/" + name)) {
+      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+  }
+
   private void stubZenodo(String path, int total) {
     stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withHeader("Content-Type",
         "application/vnd.inveniordm.v1+json").withBody("{\"hits\":{\"hits\":[],\"total\":" + total + "}}")));
@@ -136,15 +142,36 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void zenodoJournalTitleWithArticlesIsVerified(WireMockRuntimeInfo w) {
-    stubZenodo("/api/records", 190);
+  void zenodoJournalTitleWithArticlesOfThatJournalIsVerified(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/api/records")).willReturn(aResponse().withBody(
+        zenodoFixture("rdm-z5-faunitaxys-articles.json"))));
     long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"Faunitaxys\"}");
     handler(w).handle(task(id));
     assertThat(routes.get(id).lastError()).isNull();
     assertThat(routes.get(id).verifiedAt()).isNotNull();
     verify(getRequestedFor(urlPathEqualTo("/api/records")).withQueryParam("type", equalTo("publication"))
-        .withQueryParam("subtype", equalTo("article")).withQueryParam("size", equalTo("1"))
+        .withQueryParam("subtype", equalTo("article")).withQueryParam("size", equalTo("25"))
         .withQueryParam("q", equalTo("custom_fields.journal\\:journal.title:\"Faunitaxys\"")));
+  }
+
+  @Test
+  void zenodoTitleRouteWhoseHitsAreAnotherJournalIsBroken(WireMockRuntimeInfo w) throws Exception {
+    // the title query is a phrase match: Faunitaxys records answer a query for a journal that merely contains it
+    stubFor(get(urlPathEqualTo("/api/records")).willReturn(aResponse().withBody(
+        zenodoFixture("rdm-z5-faunitaxys-articles.json"))));
+    long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"International Faunitaxys\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("no articles of this journal on Zenodo");
+  }
+
+  @Test
+  void zenodoInvalidCommunityIsBrokenWithoutARequest(WireMockRuntimeInfo w) {
+    long id = route(onboarded, "ZENODO", "{\"community\":\"../records\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("invalid Zenodo community ../records");
+    verify(0, getRequestedFor(anyUrl()));
   }
 
   @Test
@@ -162,7 +189,12 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"No such journal\"}");
     handler(w).handle(task(id));
     assertThat(routes.get(id).status()).isEqualTo("BROKEN");
-    assertThat(routes.get(id).lastError()).isEqualTo("Zenodo has no article records for this route");
+    assertThat(routes.get(id).lastError()).isEqualTo("no articles of this journal on Zenodo");
+    stubZenodo("/api/communities/empty/records", 0);
+    long community = route(onboarded, "ZENODO",
+        "{\"community\":\"empty\"}");
+    handler(w).handle(task(community));
+    assertThat(routes.get(community).lastError()).isEqualTo("Zenodo has no article records for this route");
   }
 
   @Test

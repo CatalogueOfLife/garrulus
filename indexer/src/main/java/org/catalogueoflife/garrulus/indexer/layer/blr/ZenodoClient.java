@@ -107,6 +107,23 @@ public class ZenodoClient {
     }
   }
 
+  /**
+   * The first page of a route's article records, newest first, whatever their date: what verification reads to see
+   * that the route names articles of its own journal (a title query also matches other journals' titles).
+   */
+  public List<JsonNode> sample(@Nullable String community, @Nullable String journalTitle) {
+    String clause = titleClause(journalTitle);
+    JsonNode root = search(community, clause.isEmpty() ? null : clause.substring(" AND ".length()), PAGE_SIZE, 1);
+    List<JsonNode> records = new ArrayList<>();
+    root.path("hits").path("hits").forEach(records::add);
+    return records;
+  }
+
+  /** A Zenodo community slug: lower-case letters, digits, hyphen and underscore, nothing that could leave the path. */
+  public static boolean validCommunity(@Nullable String community) {
+    return community != null && community.matches("[a-z0-9_-]+");
+  }
+
   /** The number of article records of a route (all dates), by one request of size 1. */
   public long articleCount(@Nullable String community, @Nullable String journalTitle) {
     String clause = titleClause(journalTitle);
@@ -122,6 +139,9 @@ public class ZenodoClient {
   }
 
   private JsonNode search(@Nullable String community, @Nullable String q, int size, int page) {
+    if (community != null && !validCommunity(community)) {
+      throw new IllegalArgumentException("invalid Zenodo community " + community);
+    }
     String path = community == null ? "/api/records" : "/api/communities/" + enc(community) + "/records";
     URI uri = URI.create(base + path + "?type=publication&subtype=article&sort=newest&size=" + size + "&page=" + page
         + (q == null ? "" : "&q=" + enc(q)));

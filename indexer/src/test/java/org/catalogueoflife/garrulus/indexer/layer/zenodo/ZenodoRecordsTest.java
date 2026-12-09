@@ -144,4 +144,38 @@ class ZenodoRecordsTest {
         "[{\"id\":\"other-closed\",\"props\":{\"url\":\"https://example.org/terms\"}}]"));
     assertThat(ZenodoRecords.toHarvested(r, 7L).work().license()).isNull();
   }
+
+  @Test
+  void aShortAbstractThatCitesADoiButNotTheTitleIsKept() throws IOException {
+    ObjectNode r = (ObjectNode) record("rdm-z2-zoonova.json", 0).deepCopy();
+    ((ObjectNode) r.path("metadata")).put("description", "<p>The cranefly was intercepted on imported rosemary "
+        + "and identified from adult males; the specimens are deposited in the museum (DOI: 10.5281/zenodo.99999).</p>");
+    assertThat(ZenodoRecords.toHarvested(r, 7L).work().abstractJats()).contains("intercepted on imported rosemary");
+  }
+
+  private static JsonNode withJournal(String title) throws IOException {
+    ObjectNode r = (ObjectNode) record("rdm-z2-zoonova.json", 0).deepCopy();
+    ObjectNode cf = (ObjectNode) r.path("custom_fields");
+    if (title == null) cf.remove("journal:journal");
+    else ((ObjectNode) cf.path("journal:journal")).put("title", title);
+    return r;
+  }
+
+  @Test
+  void ofJournalKeepsTheRoutesOwnJournalOnly() throws IOException {
+    String key = org.catalogueoflife.garrulus.store.source.JournalTitleKey.of("Journal of Biodiversity and Conservation");
+    assertThat(ZenodoRecords.ofJournal(withJournal("Journal of Biodiversity and Conservation"), key)).isTrue();
+    assertThat(ZenodoRecords.ofJournal(withJournal("JOURNAL OF BIODIVERSITY & CONSERVATION"), key)).isTrue();
+    assertThat(ZenodoRecords.ofJournal(withJournal("International Journal of Biodiversity and Conservation"), key))
+        .isFalse();
+    assertThat(ZenodoRecords.ofJournal(withJournal(null), key)).isFalse();
+    assertThat(ZenodoRecords.ofJournal(withJournal("Journal of Biodiversity and Conservation"), null)).isFalse();
+
+    String bytom = org.catalogueoflife.garrulus.store.source.JournalTitleKey.of(
+        "Annals of the Upper Silesian Museum in Bytom");
+    assertThat(ZenodoRecords.ofJournal(withJournal("ANNALS OF THE UPPER SILESIAN MUSEUM IN BYTOM, ENTOMOLOGY"), bytom))
+        .isTrue();
+    assertThat(ZenodoRecords.ofJournal(withJournal("Annals of the Upper Silesian Museum in Bytom Botany Review"),
+        bytom)).isFalse(); // a longer title without a citation separator is another journal
+  }
 }

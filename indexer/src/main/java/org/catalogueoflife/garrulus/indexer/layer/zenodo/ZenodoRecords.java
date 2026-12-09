@@ -15,10 +15,12 @@ import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedAbstracts;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedCheck;
 import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
@@ -109,6 +111,19 @@ public final class ZenodoRecords {
     StringBuilder sb = new StringBuilder(s.length());
     s.toLowerCase(Locale.ROOT).codePoints().filter(Character::isLetterOrDigit).forEach(sb::appendCodePoint);
     return sb.toString();
+  }
+
+  /**
+   * True when the record's journal ({@code custom_fields["journal:journal"].title}) is the journal whose
+   * {@link JournalTitleKey} is {@code titleKey}: the same key, or a citation that starts with it ("ANNALS OF THE UPPER
+   * SILESIAN MUSEUM IN BYTOM, ENTOMOLOGY", the rule of {@link FeedCheck#citesJournal}). Zenodo's title query is a phrase
+   * match, so "Journal of Biodiversity and Conservation" also finds "International Journal of Biodiversity and
+   * Conservation": a record of another journal, or one without a journal title, is not the route's.
+   */
+  public static boolean ofJournal(JsonNode record, @Nullable String titleKey) {
+    if (titleKey == null) return false;
+    String title = text(record.path("custom_fields").path("journal:journal"), "title");
+    return title != null && (titleKey.equals(JournalTitleKey.of(title)) || FeedCheck.citesJournal(title, titleKey));
   }
 
   private static @Nullable Identifier doi(JsonNode record) {
