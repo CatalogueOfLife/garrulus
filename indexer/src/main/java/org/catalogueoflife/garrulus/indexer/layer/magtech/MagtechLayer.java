@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;

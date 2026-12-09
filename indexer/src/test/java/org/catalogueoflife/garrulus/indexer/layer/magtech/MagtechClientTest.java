@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
 import org.junit.jupiter.api.Test;
 
 @WireMockTest

@@ -1,4 +1,4 @@
-package org.catalogueoflife.garrulus.indexer.layer.magtech;
+package org.catalogueoflife.garrulus.indexer.layer;
 
 import java.net.URI;
 

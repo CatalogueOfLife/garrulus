@@ -2,19 +2,18 @@ package org.catalogueoflife.garrulus.indexer.layer.magtech;
 
 import java.net.URI;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.catalogueoflife.garrulus.indexer.layer.ArticlePages;
+import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
+import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
-import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -42,10 +41,6 @@ public class MagtechClient {
     }
   }
 
-  private static final Pattern META = Pattern.compile("<meta\\s[^>]*>", Pattern.CASE_INSENSITIVE);
-  private static final Pattern NAME = Pattern.compile("\\bname\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", Pattern.CASE_INSENSITIVE);
-  private static final Pattern CONTENT = Pattern.compile("\\bcontent\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", Pattern.CASE_INSENSITIVE);
-  private static final Pattern LANG = Pattern.compile("\\b(?:xml:)?lang\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", Pattern.CASE_INSENSITIVE);
   private static final Pattern DATE = Pattern.compile("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})");
 
   private final PoliteHttp http;
@@ -88,38 +83,10 @@ public class MagtechClient {
     return items;
   }
 
-  /** The DOI, publication date and language of an article page, read from its {@code citation_*} meta tags. */
+  /** The DOI, publication date and language of an article page, read from its meta tags by {@link ArticlePages}. */
   public ArticleMeta articleMeta(URI page) {
-    HttpResponse<byte[]> resp = http.get(page, Map.of("Accept", "text/html"));
-    ok(page, resp);
-    String html = new String(resp.body(), StandardCharsets.UTF_8);
-    int head = html.toLowerCase(Locale.ROOT).indexOf("</head>");
-    Map<String, String> meta = new HashMap<>();
-    String titleLanguage = null;
-    String originalTitle = null;
-    Matcher m = META.matcher(head < 0 ? html : html.substring(0, head));
-    while (m.find()) {
-      String tag = m.group();
-      Matcher n = NAME.matcher(tag);
-      Matcher c = CONTENT.matcher(tag);
-      if (n.find() && c.find()) {
-        String value = TitleText.clean(c.group(1) != null ? c.group(1) : c.group(2));
-        if (value != null) meta.putIfAbsent(n.group(1).toLowerCase(Locale.ROOT), value);
-        if (titleLanguage == null && "citation_title".equalsIgnoreCase(n.group(1))) {
-          Matcher l = LANG.matcher(tag);
-          if (l.find()) {
-            String lang = (l.group(1) != null ? l.group(1) : l.group(2)).strip();
-            if (!lang.isEmpty() && !lang.toLowerCase(Locale.ROOT).startsWith("en") && value != null) {
-              titleLanguage = lang;
-              originalTitle = value;
-            }
-          }
-        }
-      }
-    }
-    String date = meta.getOrDefault("citation_publication_date", meta.get("citation_date"));
-    return new ArticleMeta(meta.get("citation_doi"), date(date), meta.get("citation_language"), titleLanguage,
-        originalTitle);
+    PageMeta meta = ArticlePages.read(http, page);
+    return new ArticleMeta(meta.doi(), meta.date(), meta.language(), meta.titleLanguage(), meta.originalTitle());
   }
 
   static @Nullable LocalDate date(@Nullable String s) {

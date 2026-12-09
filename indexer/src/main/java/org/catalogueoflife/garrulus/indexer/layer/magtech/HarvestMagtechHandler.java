@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.indexer.layer.magtech;
 
 import java.time.Clock;
+import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
