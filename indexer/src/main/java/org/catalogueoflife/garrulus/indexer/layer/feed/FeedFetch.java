@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.http.HttpResponse;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 
@@ -24,12 +25,23 @@ public final class FeedFetch {
   private FeedFetch() {}
 
   public static HttpResponse<byte[]> get(PoliteHttp http, URI feed, Map<String, String> headers) {
+    return get(http, feed, headers, u -> false, false);
+  }
+
+  /**
+   * As {@link #get(PoliteHttp, URI, Map)}; a hop {@code refused} names is not sent ({@code HostRefused}). {@code once}:
+   * a single exchange ({@link PoliteHttp#getOnce}, no retries, no Retry-After waits) for a caller with a deadline; its
+   * 429 or 5xx is then a retryable {@link HttpProblem}.
+   */
+  public static HttpResponse<byte[]> get(PoliteHttp http, URI feed, Map<String, String> headers,
+      Predicate<URI> refused, boolean once) {
     Map<String, String> h = new HashMap<>(headers);
     h.putIfAbsent("Accept", ACCEPT);
-    HttpResponse<byte[]> resp = http.get(feed, h);
+    HttpResponse<byte[]> resp = once ? http.getOnce(feed, h, refused) : http.get(feed, h, null, refused);
     int status = resp.statusCode();
     if (status != 304 && (status < 200 || status >= 300)) {
-      throw new HttpProblem(feed, status, false, "HTTP " + status + " from the feed " + feed, null);
+      boolean down = once && (status == 429 || status >= 500);
+      throw new HttpProblem(feed, status, down, "HTTP " + status + " from the feed " + feed, null);
     }
     if (resp.body() != null && resp.body().length > MAX_BYTES) {
       throw new HttpProblem(feed, status, false, "feed larger than 20 MB: " + feed, null);

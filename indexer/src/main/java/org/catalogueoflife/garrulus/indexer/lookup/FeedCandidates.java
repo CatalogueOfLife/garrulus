@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedTemplates;
 import org.catalogueoflife.garrulus.indexer.registry.PageFacts;
 import org.catalogueoflife.garrulus.indexer.registry.SiteKind;
@@ -26,8 +27,10 @@ import org.jspecify.annotations.Nullable;
  *       journal's homepage and ISSNs;</li>
  *   <li>for a WordPress site, {@code /feed/} at the site root ({@code guess}).</li>
  * </ol>
- * One candidate per {@link WebUrls#normalise normal form} (the first wins), user info and fragment removed, hosts of
- * {@link ExcludedHosts} left out (templates included).
+ * One candidate per {@link WebUrls#normalise normal form} (the first wins), user info and fragment removed, refused
+ * ones left out (templates included): hosts of {@link ExcludedHosts}, and trusted authorities (a configured service or a
+ * {@code garrulus.http.trusted-hosts} entry, which skip the public-host check) other than the looked-up address's own,
+ * so a page cannot make the lookup fetch a local service ({@link #refused}).
  */
 public final class FeedCandidates {
 
@@ -49,7 +52,13 @@ public final class FeedCandidates {
    */
   public static List<Candidate> collect(@Nullable PageFacts facts, @Nullable URI addressFeed, List<Source> journals,
       FeedTemplates templates, boolean checkedOnly, ExcludedHosts excluded) {
-    Collector out = new Collector(excluded);
+    return collect(facts, addressFeed, journals, templates, checkedOnly, refused(excluded, u -> false, null));
+  }
+
+  /** As above; {@code refused} names the candidates left out ({@link #refused}). */
+  public static List<Candidate> collect(@Nullable PageFacts facts, @Nullable URI addressFeed, List<Source> journals,
+      FeedTemplates templates, boolean checkedOnly, Predicate<URI> refused) {
+    Collector out = new Collector(refused);
     if (addressFeed != null) out.add(addressFeed, "address");
     if (facts != null) {
       String own = origin(facts.page());
@@ -74,18 +83,27 @@ public final class FeedCandidates {
     return out.found.size() > MAX ? List.copyOf(out.found.subList(0, MAX)) : List.copyOf(out.found);
   }
 
+  /**
+   * The candidates a lookup leaves out: an excluded host, or a trusted authority ({@code trusted}, PoliteHttp's trust)
+   * other than the authority of the looked-up {@code address} (a lookup of a trusted host itself stays possible).
+   */
+  public static Predicate<URI> refused(ExcludedHosts excluded, Predicate<URI> trusted, @Nullable URI address) {
+    String own = origin(address);
+    return u -> excluded.excluded(u) || trusted.test(u) && (own == null || !own.equals(origin(u)));
+  }
+
   private static final class Collector {
-    final ExcludedHosts excluded;
+    final Predicate<URI> refused;
     final List<Candidate> found = new ArrayList<>();
     final Set<String> seen = new HashSet<>();
 
-    Collector(ExcludedHosts excluded) {
-      this.excluded = excluded;
+    Collector(Predicate<URI> refused) {
+      this.refused = refused;
     }
 
     void add(@Nullable URI raw, String origin) {
       URI url = clean(raw);
-      if (url == null || excluded.excluded(url)) return;
+      if (url == null || refused.test(url)) return;
       String normal = WebUrls.normalise(url.toString());
       if (normal != null && seen.add(normal)) found.add(new Candidate(url, origin));
     }

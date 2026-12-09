@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
@@ -77,7 +78,28 @@ public class FeedCheck {
    * {@code NotAFeedException} propagate.
    */
   public static Feed read(PoliteHttp http, URI url) {
-    return FeedParser.parse(FeedFetch.get(http, url, Map.of()).body(), url);
+    return read(http, url, u -> false, false);
+  }
+
+  /**
+   * As {@link #read(PoliteHttp, URI)}; a hop {@code refused} names is not sent ({@code HostRefused}), and {@code once}
+   * makes it a single exchange without retries ({@link FeedFetch#get(PoliteHttp, URI, Map, Predicate, boolean)}).
+   */
+  public static Feed read(PoliteHttp http, URI url, Predicate<URI> refused, boolean once) {
+    return FeedParser.parse(FeedFetch.get(http, url, Map.of(), refused, once).body(), url);
+  }
+
+  /**
+   * Whether a feed passes for a journal, the rule {@code VERIFY_ROUTE} and the site lookup share: {@code YES} passes,
+   * {@code NO} fails, {@code NO_EVIDENCE} passes only for a journal without works (nothing to compare with yet).
+   */
+  public static boolean passes(Belongs belongs, boolean hasWorks) {
+    return belongs == Belongs.YES || belongs == Belongs.NO_EVIDENCE && !hasWorks;
+  }
+
+  /** True when the journal holds any work. */
+  public boolean hasWorks(long sourceId) {
+    return works.countWorksUpTo(sourceId, 1) > 0;
   }
 
   public Belongs belongs(Feed feed, Source journal) {

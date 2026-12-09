@@ -124,4 +124,22 @@ class FeedCandidatesTest {
     assertThat(urls(FeedCandidates.collect(null, null, List.of(noHomepage), TEMPLATES, true, EXCLUDED)))
         .containsExactly("https://onlinelibrary.wiley.com/feed/14390469/most-recent");
   }
+
+  @Test
+  void trustedAuthoritiesOtherThanTheAddressesOwnAreLeftOut() {
+    // a page on a public site names a "feed" on a trusted local service (a CLB bundle, an internal API)
+    PageFacts f = facts("https://j.example.org/", SiteKind.OTHER, null, List.of(),
+        "http://localhost:18100/dataset", "https://api.internal.example:8443/feed", "https://j.example.org/feed.xml");
+    java.util.function.Predicate<URI> trusted = u -> "localhost".equals(u.getHost())
+        || "api.internal.example".equals(u.getHost());
+    URI address = URI.create("https://j.example.org/");
+    assertThat(urls(FeedCandidates.collect(f, null, List.of(), FeedTemplates.parse(""), false,
+        FeedCandidates.refused(EXCLUDED, trusted, address)))).containsExactly("https://j.example.org/feed.xml");
+    // a lookup of the trusted host itself still checks its own feeds
+    PageFacts own = facts("http://localhost:18100/", SiteKind.OTHER, null, List.of(),
+        "http://localhost:18100/feed.xml", "https://api.internal.example:8443/feed");
+    assertThat(urls(FeedCandidates.collect(own, null, List.of(), FeedTemplates.parse(""), false,
+        FeedCandidates.refused(EXCLUDED, trusted, URI.create("http://LOCALHOST:18100/x")))))
+        .containsExactly("http://localhost:18100/feed.xml");
+  }
 }

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
@@ -52,9 +53,14 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>Deadline.</b> The clock is read once before each fetch (the page, each feed); once it has reached the deadline
  * nothing more is fetched and the feeds left are reported as {@link LookupReport#NOT_CHECKED}. A fetch already started
- * is not cancelled (each has its own time-outs).
+ * is not cancelled (each has its own time-outs). For the same reason {@link #run} reads every feed in one exchange
+ * ({@link PoliteHttp#getOnce}: no retries, no Retry-After waits; a 429 or 5xx is "site unavailable"); {@link #discover},
+ * which runs in the background, keeps {@link PoliteHttp#get}'s retries. The crawl delay before a request is still
+ * waited for (it is never shortened), so a site with a long {@code Crawl-delay} can take one delay past the deadline.
  *
- * <p>Hosts of {@link ExcludedHosts} are never fetched: not the address, not a redirect target of it, not a candidate.
+ * <p>Hosts of {@link ExcludedHosts} are never fetched: not the address, not a candidate, not a redirect target of
+ * either (a feed redirected into one is reported as "excluded host"). Candidates on a trusted authority other than
+ * the address's own are left out ({@link FeedCandidates#refused}).
  */
 @Component
 public class SiteLookupService {
@@ -117,8 +123,9 @@ public class SiteLookupService {
     if (read.addressFeed() != null) parsed.put(read.addressFeed(), read.feed());
     List<JournalMatcher.Match> first = matcher.match(facts, typed, facts.feedLinks(), Map.of());
     List<FeedCandidates.Candidate> candidates = FeedCandidates.collect(facts, read.addressFeed(),
-        first.stream().map(JournalMatcher.Match::source).toList(), templates, false, excluded);
-    Checked checked = check(candidates, parsed, deadline);
+        first.stream().map(JournalMatcher.Match::source).toList(), templates, false,
+        FeedCandidates.refused(excluded, http::trusts, typed));
+    Checked checked = check(candidates, parsed, deadline, true);
     List<JournalMatcher.Match> matches = matcher.match(facts, typed,
         candidates.stream().map(FeedCandidates.Candidate::url).toList(), parsed);
     return report(facts, matches, candidates, parsed, checked, deadline);
@@ -148,9 +155,9 @@ public class SiteLookupService {
       if (addressFeed != null) parsed.put(addressFeed, read.feed());
     }
     List<FeedCandidates.Candidate> candidates = FeedCandidates.collect(facts, addressFeed, List.of(journal), templates,
-        true, excluded);
+        true, FeedCandidates.refused(excluded, http::trusts, home));
     if (home == null && candidates.isEmpty()) return LookupReport.failed(null, LookupReport.NO_HOMEPAGE);
-    Checked checked = check(candidates, parsed, deadline);
+    Checked checked = check(candidates, parsed, deadline, false);
     return report(facts, List.of(new JournalMatcher.Match(journal, List.of(), 0)), candidates, parsed, checked,
         deadline);
   }
@@ -182,7 +189,10 @@ public class SiteLookupService {
     if (!timeLeft(deadline)) return Read.failed(TIME_LIMIT);
     Feed feed;
     try {
-      feed = FeedCheck.read(http, f.uri());
+      // the admin's lookup waits: one exchange, no retries; discovery runs in the background and may retry
+      feed = FeedCheck.read(http, f.uri(), excluded::excluded, !lenient);
+    } catch (HostRefused e) {
+      return Read.failed(LookupReport.EXCLUDED_HOST);
     } catch (CrawlRefused e) {
       return Read.failed(refusal(e.reason(), LookupReport.ROBOTS));
     } catch (NotAFeedException e) {
@@ -237,7 +247,13 @@ public class SiteLookupService {
   /** The problems of the feeds that could not be used, by URL, and the URLs the deadline left. */
   private record Checked(Map<URI, String> problems, List<String> notChecked) {}
 
-  private Checked check(List<FeedCandidates.Candidate> candidates, Map<URI, Feed> parsed, Instant deadline) {
+  /**
+   * Fetches and parses the candidates in order. {@code once}: single exchanges without retries or Retry-After waits (the
+   * admin's lookup, which must keep its deadline); else {@link PoliteHttp#get}'s retries (discovery). A redirect into an
+   * excluded host is not followed.
+   */
+  private Checked check(List<FeedCandidates.Candidate> candidates, Map<URI, Feed> parsed, Instant deadline,
+      boolean once) {
     Map<URI, String> problems = new HashMap<>();
     List<String> notChecked = new ArrayList<>();
     boolean late = false;
@@ -251,7 +267,9 @@ public class SiteLookupService {
         continue;
       }
       try {
-        parsed.put(url, FeedCheck.read(http, url));
+        parsed.put(url, FeedCheck.read(http, url, excluded::excluded, once));
+      } catch (HostRefused e) {
+        problems.put(url, LookupReport.EXCLUDED_HOST);
       } catch (CrawlRefused e) {
         problems.put(url, refusal(e.reason(), "robots.txt disallows this feed"));
       } catch (NotAFeedException e) {
@@ -291,12 +309,16 @@ public class SiteLookupService {
           r.abstractShare(), newest(feed, lastDay), r.belongs(), r.multiJournal(), r.items() == 0 ? NO_ITEMS : null,
           false));
     }
-    // recommended: of the feeds that belong to the best match (without one: that parse with items), the best by DOI
-    // share, abstract share, items; the first of equals
+    // recommended: of the feeds that pass for the best match as VERIFY_ROUTE decides (FeedCheck.passes; without a
+    // match: that parse with items), the best by DOI share, abstract share, items; the first of equals
+    boolean bestHasWorks = best != null && feedCheck.hasWorks(best.id());
     LookupReport.FeedView pick = null;
     for (LookupReport.FeedView v : views) {
       if (v.format() == null || v.items() == 0) continue;
-      if (best != null && v.belongs().get(best.id()) != FeedCheck.Belongs.YES) continue;
+      if (best != null) {
+        FeedCheck.Belongs b = v.belongs().get(best.id());
+        if (b == null || !FeedCheck.passes(b, bestHasWorks)) continue;
+      }
       if (pick == null || BEST.compare(v, pick) > 0) pick = v;
     }
     List<LookupReport.FeedView> out = new ArrayList<>();

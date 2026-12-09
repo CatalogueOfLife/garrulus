@@ -21,6 +21,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
@@ -249,7 +250,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, NONE_REFUSED);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -257,6 +258,17 @@ public class PoliteHttp {
       Thread.currentThread().interrupt();
       throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
     }
+  }
+
+  /** No host refused by the caller. */
+  private static final Predicate<URI> NONE_REFUSED = u -> false;
+
+  /**
+   * True when the URL's authority is a trusted one (a configured service, a {@code garrulus.http.trusted-hosts} entry):
+   * such a request skips the public-host check and the crawling policy.
+   */
+  public boolean trusts(URI uri) {
+    return trusted.trusts(uri);
   }
 
   /** A local service (a CLB bundle) is not rate limited unless configured. */
@@ -296,6 +308,15 @@ public class PoliteHttp {
 
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel) {
+    return get(uri, headers, channel, NONE_REFUSED);
+  }
+
+  /**
+   * As {@link #get(URI, Map, String)}; a hop (the start or a redirect target) that {@code refused} names is not sent, not
+   * even its robots.txt: a {@link HostRefused}, never retried.
+   */
+  public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
+      Predicate<URI> refused) {
     URI safe = redact(uri);
     // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
     AtomicBoolean tooLarge = new AtomicBoolean();
@@ -305,7 +326,7 @@ public class PoliteHttp {
     while (true) {
       Duration wait;
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false);
+        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused);
         int s = resp.statusCode();
         if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
         if (s == 429 || s == 503) {
@@ -361,10 +382,15 @@ public class PoliteHttp {
    * refused host is a non-retryable one.
    */
   public HttpResponse<byte[]> getOnce(URI uri, Map<String, String> headers) {
+    return getOnce(uri, headers, NONE_REFUSED);
+  }
+
+  /** As {@link #getOnce(URI, Map)}, with the hops {@code refused} names not sent ({@link HostRefused}). */
+  public HttpResponse<byte[]> getOnce(URI uri, Map<String, String> headers, Predicate<URI> refused) {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
     try {
-      return follow(uri, headers, null, tooLarge, false);
+      return follow(uri, headers, null, tooLarge, false, refused);
     } catch (IOException e) {
       if (tooLarge.get()) {
         throw new HttpProblem(safe, 0, false, "response larger than " + maxResponseBytes + " bytes: " + safe, e);
@@ -382,10 +408,12 @@ public class PoliteHttp {
    * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge, boolean robots) throws IOException, InterruptedException {
+      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused) throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
+      // the caller's excluded hosts: before anything else, so not even their robots.txt is asked
+      if (refused.test(uri)) throw new HostRefused(redact(uri));
       // a trusted service is exempt only while the chain never left the trusted services
       trustedChain &= trusted.trusts(uri);
       if (!trustedChain) refuseUnlessPublic(uri);

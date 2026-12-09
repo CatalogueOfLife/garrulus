@@ -66,6 +66,7 @@ class SiteLookupIT extends AbstractPostgresIT {
   @BeforeEach
   @AfterEach
   void clean() {
+    sleeps.clear();
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM site_lookup");
     jdbc.update("DELETE FROM work");
@@ -77,9 +78,12 @@ class SiteLookupIT extends AbstractPostgresIT {
 
   // ---- wiring ----
 
+  /** The waits PoliteHttp asked for (spacing, retries): a lookup must not wait for Retry-After. */
+  private final List<Duration> sleeps = new java.util.concurrent.CopyOnWriteArrayList<>();
+
   /** Production's policy: robots.txt and opt-outs obeyed; nothing is trusted. */
   private PoliteHttp crawling() {
-    return new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock, d -> { },
+    return new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock, sleeps::add,
         PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS, Set.of("127.0.0.1", "localhost")),
         TrustedAuthorities.NONE, new CrawlPolicy(crawlHosts, clock, Duration.ZERO, Map.of()));
   }
@@ -503,5 +507,60 @@ class SiteLookupIT extends AbstractPostgresIT {
     jdbc.update("UPDATE site_lookup SET created = now() - interval '6 days' WHERE id = ?", recent);
     wiredHandler.purge();
     assertThat(jdbc.queryForList("SELECT id FROM site_lookup", Long.class)).containsExactly(recent);
+  }
+
+  // ---- fix round 1 ----
+
+  @Test
+  void aNoEvidenceFeedIsRecommendedForAJournalWithoutWorks(WireMockRuntimeInfo w) {
+    long fresh = journal("Annals of Nowhere", "CORE", null, "1234-5679");
+    html("/", plainPage("Welcome", "<meta name=\"citation_issn\" content=\"1234-5679\">" + feedLink("/news.xml")));
+    feed("/news.xml", "application/rss+xml", rss2(base(w), 3, false));
+    LookupReport r = lookup(base(w) + "/");
+    assertThat(r.matches().getFirst().sourceId()).isEqualTo(fresh);
+    LookupReport.FeedView f = r.feeds().getFirst();
+    assertThat(f.belongs()).containsEntry(fresh, FeedCheck.Belongs.NO_EVIDENCE);
+    // VERIFY_ROUTE passes it (nothing to compare with yet): so does the recommendation
+    assertThat(f.recommended()).isTrue();
+  }
+
+  @Test
+  void aNoEvidenceFeedIsNotRecommendedForAJournalWithWorks(WireMockRuntimeInfo w) {
+    long old = journal("Annals of Nowhere", "CORE", null, "1234-5679");
+    work(old, "A paper that is in no feed at all", "10.9999/nowhere.1");
+    html("/", plainPage("Welcome", "<meta name=\"citation_issn\" content=\"1234-5679\">" + feedLink("/news.xml")));
+    feed("/news.xml", "application/rss+xml", rss2(base(w), 3, false));
+    LookupReport r = lookup(base(w) + "/");
+    LookupReport.FeedView f = r.feeds().getFirst();
+    assertThat(f.belongs()).containsEntry(old, FeedCheck.Belongs.NO_EVIDENCE);
+    assertThat(f.recommended()).isFalse();
+  }
+
+  @Test
+  void aFeedRedirectedIntoAnExcludedHostIsNotFollowed(WireMockRuntimeInfo w) {
+    html("/", plainPage("Home", feedLink("/moved.xml")));
+    stubFor(get(urlPathEqualTo("/moved.xml")).willReturn(aResponse().withStatus(301)
+        .withHeader("Location", "http://localhost:" + w.getHttpPort() + "/feed.xml")));
+    feed("/feed.xml", "application/rss+xml", rss2(base(w), 2, false));
+    LookupReport r = service(Clock.systemUTC(), ExcludedHosts.of("localhost")).run(base(w) + "/",
+        Instant.now().plusSeconds(90));
+    assertThat(r.failed()).isNull();
+    assertThat(r.feeds()).extracting(LookupReport.FeedView::problem).containsExactly(LookupReport.EXCLUDED_HOST);
+    verify(1, getRequestedFor(urlPathEqualTo("/moved.xml")));
+    verify(0, getRequestedFor(urlPathEqualTo("/feed.xml")));
+    verify(0, getRequestedFor(urlPathEqualTo("/robots.txt")).withHeader("Host", containing("localhost")));
+  }
+
+  @Test
+  void aThrottledFeedIsReportedWithoutRetryOrWait(WireMockRuntimeInfo w) {
+    html("/", plainPage("Home", feedLink("/busy.xml")));
+    stubFor(get(urlPathEqualTo("/busy.xml")).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "120")));
+    long start = System.nanoTime();
+    LookupReport r = lookup(base(w) + "/");
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+    assertThat(r.failed()).isNull();
+    assertThat(r.feeds()).extracting(LookupReport.FeedView::problem).containsExactly(LookupReport.SITE_UNAVAILABLE);
+    verify(1, getRequestedFor(urlPathEqualTo("/busy.xml")));
+    assertThat(sleeps).noneMatch(d -> d.compareTo(Duration.ofSeconds(1)) >= 0);
   }
 }

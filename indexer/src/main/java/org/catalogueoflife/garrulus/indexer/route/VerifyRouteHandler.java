@@ -258,9 +258,7 @@ public class VerifyRouteHandler implements TaskHandler {
     if (feed.items().isEmpty()) return "the feed has no items";
     FeedCheck.Belongs belongs = feedCheck.belongs(feed, sources.get(route.sourceId()));
     // a journal with works keeps the item rule (no evidence is a failure); without works only a foreign feed fails
-    boolean fails = belongs == FeedCheck.Belongs.NO
-        || belongs == FeedCheck.Belongs.NO_EVIDENCE && sources.hasWorks(route.sourceId());
-    return fails ? "items do not belong to this journal" : null;
+    return FeedCheck.passes(belongs, sources.hasWorks(route.sourceId())) ? null : "items do not belong to this journal";
   }
 
   private static @Nullable String text(JsonNode n, String field) {

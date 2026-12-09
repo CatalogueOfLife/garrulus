@@ -67,8 +67,10 @@ public record LookupReport(@Nullable Page page, List<MatchView> matches, List<Fe
    * @param belongs per matched journal id
    * @param multiJournal items of several journals (a publisher's feed)
    * @param problem why it could not be used (a refusal, an HTTP error, not a feed, no items, not checked)
-   * @param recommended the feed to add: of those that belong to the best match ({@code YES}), or without a match of
-   *     those that parse with items, the highest DOI share, then abstract share, then item count
+   * @param recommended the feed to add: of those that pass for the best match as {@code VERIFY_ROUTE} decides
+   *     ({@link FeedCheck#passes}: {@code YES}, or {@code NO_EVIDENCE} for a journal without works), or without a match
+   *     of those that parse with items, the highest DOI share, then abstract share, then item count. Discovery adds a
+   *     route only for {@code YES}: it must not take this flag as its winner
    */
   public record FeedView(String url, String origin, @Nullable String format, int items, double doiShare,
       double abstractShare, @Nullable LocalDate newest, Map<Long, FeedCheck.Belongs> belongs, boolean multiJournal,

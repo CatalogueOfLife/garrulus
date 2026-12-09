@@ -300,6 +300,25 @@ class PoliteHttpTest {
   }
 
   @Test
+  void aHopTheCallerRefusesIsNeverSentNorRetried(WireMockRuntimeInfo w) {
+    // w.getHttpBaseUrl() is localhost: the redirect goes to the same server under another name, the refused one
+    stubFor(get("/start").willReturn(aResponse().withStatus(301)
+        .withHeader("Location", "http://refused.localhost:" + w.getHttpPort() + "/target")));
+    stubFor(get("/target").willReturn(ok("target")));
+    java.util.function.Predicate<URI> refused = u -> "refused.localhost".equals(u.getHost());
+    PoliteHttp http = checked(new FakeTime(), w);
+    HostRefused p = assertThrows(HostRefused.class, () -> http.get(uri(w, "/start"), Map.of(), null, refused));
+    assertFalse(p.retryable());
+    assertEquals("refused.localhost", p.uri().getHost());
+    assertThrows(HostRefused.class, () -> http.getOnce(uri(w, "/start"), Map.of(), refused));
+    verify(2, getRequestedFor(urlEqualTo("/start")));
+    verify(0, getRequestedFor(urlEqualTo("/target")));
+    // the start URL too, before anything is sent
+    assertThrows(HostRefused.class, () -> http.get(uri(w, "/start"), Map.of(), null, u -> true));
+    verify(2, getRequestedFor(urlEqualTo("/start")));
+  }
+
+  @Test
   void redirectToAPrivateHostIsRefusedUnsent(WireMockRuntimeInfo w) {
     stubFor(get("/to-loopback").willReturn(aResponse().withStatus(302)
         .withHeader("Location", "http://127.0.0.1:" + w.getHttpPort() + "/secret")));
