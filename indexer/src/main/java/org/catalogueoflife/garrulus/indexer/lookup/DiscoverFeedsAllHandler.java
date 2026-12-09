@@ -14,8 +14,9 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code DISCOVER_FEEDS_ALL}, payload {@code {"afterId":0,"batch":200}}: the sweep an admin starts (never a deploy, a
- * migration or a cron). Enqueues {@code DISCOVER_FEEDS} ({@code auto} false, so it runs whatever the switch says) at
- * BACKFILL for the next {@code batch} (1 to {@value #MAX_BATCH}) followed journals without a usable feed route
+ * migration or a cron). Enqueues {@code DISCOVER_FEEDS} ({@code auto} false, so it runs whatever the switch says; key
+ * {@code discover-feeds:<id>:manual}, so an automatic task waiting in the queue never swallows it) at BACKFILL for the
+ * next {@code batch} (1 to {@value #MAX_BATCH}) followed journals without a usable feed route
  * ({@link FeedDiscoveryMapper#followedWithoutFeedRoute}) in id order, then itself for the next batch at BACKFILL (key
  * {@code discover-feeds-all:<last id>}) while batches come back full.
  */

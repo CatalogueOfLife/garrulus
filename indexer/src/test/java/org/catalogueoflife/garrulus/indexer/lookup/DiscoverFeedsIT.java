@@ -445,7 +445,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
 
     sweep.handle(new Task(0, DiscoverFeedsAllHandler.TYPE, "{\"afterId\":0,\"batch\":2}", TaskPriority.BACKFILL,
         TaskState.RUNNING, 1, null, null, null, null, null, null));
-    assertThat(discoverTasks()).containsExactly("discover-feeds:" + a, "discover-feeds:" + b);
+    assertThat(discoverTasks()).containsExactly(manual(a), manual(b));
     for (Map<String, Object> t : jdbc.queryForList("SELECT payload::text AS p, priority FROM task WHERE type = ?",
         DiscoverFeedsHandler.TYPE)) {
       assertThat(FinderJson.mapper().readTree((String) t.get("p")).path("auto").asBoolean(true)).isFalse();
@@ -461,10 +461,69 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM task WHERE type = ?", DiscoverFeedsAllHandler.TYPE);
     sweep.handle(new Task(0, DiscoverFeedsAllHandler.TYPE, p.toString(), TaskPriority.BACKFILL, TaskState.RUNNING, 1,
         null, null, null, null, null, null));
-    assertThat(discoverTasks()).containsExactly("discover-feeds:" + a, "discover-feeds:" + b, "discover-feeds:" + c);
+    assertThat(discoverTasks()).containsExactly(manual(a), manual(b), manual(c));
     // the last batch was short: the sweep ends
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = ?", Long.class,
         DiscoverFeedsAllHandler.TYPE)).isZero();
+  }
+
+  private static String manual(long id) {
+    return "discover-feeds:" + id + ":manual";
+  }
+
+  @Test
+  void sweepIsNeverSwallowedByAQueuedAutomaticTask() {
+    long a = journal("A", "CORE", null, true);
+    // a promotion in web while discovery was switched off: an automatic task waits in the queue
+    long auto = DiscoverFeedsHandler.enqueue(queue, a, true, TaskPriority.BACKFILL);
+    new DiscoverFeedsAllHandler(discoveries, queue).handle(new Task(0, DiscoverFeedsAllHandler.TYPE,
+        "{\"afterId\":0,\"batch\":200}", TaskPriority.BACKFILL, TaskState.RUNNING, 1, null, null, null, null, null,
+        null));
+    assertThat(discoverTasks()).containsExactly("discover-feeds:" + a, manual(a));
+    assertThat(jdbc.queryForObject("SELECT payload->>'auto' FROM task WHERE type = ? AND id <> ?", String.class,
+        DiscoverFeedsHandler.TYPE, auto)).isEqualTo("false");
+  }
+
+  @Test
+  void aHomepageDownForThreeDaysEndsNoFeed(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/index.php/bex")).willReturn(aResponse().withStatus(503)));
+    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    Task young = new Task(0, DiscoverFeedsHandler.TYPE, "{\"sourceId\":" + id + ",\"auto\":false}",
+        TaskPriority.BACKFILL, TaskState.RUNNING, 1, null, null, null, null, null,
+        clock.instant().minus(Duration.ofDays(2)));
+    assertThatThrownBy(() -> handler().handle(young)).isInstanceOf(ServiceOutageException.class);
+    assertThat(discoveries.get(id)).isNull();
+
+    Task old = new Task(0, DiscoverFeedsHandler.TYPE, "{\"sourceId\":" + id + ",\"auto\":false}",
+        TaskPriority.BACKFILL, TaskState.RUNNING, 1, null, null, null, null, null,
+        clock.instant().minus(Duration.ofDays(4)));
+    handler().handle(old);
+    assertThat(discoveries.get(id).outcome()).isEqualTo("NO_FEED");
+    assertThat(feedRoutes(id)).isEmpty();
+  }
+
+  @Test
+  void aFeedRouteAddedDuringTheFetchesIsRespected(WireMockRuntimeInfo w) {
+    ojsSite(w);
+    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    // the second read of the journal's routes (just before the insert) finds the route an admin added meanwhile
+    SourceRouteMapper racing = org.mockito.Mockito.mock(SourceRouteMapper.class,
+        org.mockito.AdditionalAnswers.delegatesTo(routes));
+    java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+    org.mockito.Mockito.doAnswer(i -> {
+      if (reads.incrementAndGet() == 2) route(id, "https://elsewhere.example.org/feed", "PENDING");
+      return routes.forSource(id);
+    }).when(racing).forSource(id);
+    PoliteHttp http = crawling();
+    JournalPage page = new JournalPage(http, new PublicHost(PublicHost.DNS, Set.of("127.0.0.1", "localhost")));
+    SiteLookupService service = new SiteLookupService(http, page, FeedTemplates.parse(""),
+        new JournalMatcher(sources, issnLinks, routes, works), new FeedCheck(works, identifiers), routes,
+        ExcludedHosts.of("zobodat.at"), Clock.systemUTC());
+    new DiscoverFeedsHandler(sources, racing, discoveries, service, outage, clock, false).handle(task(id, false));
+
+    assertThat(reads.get()).isEqualTo(2);
+    assertThat(feedRoutes(id)).singleElement().satisfies(r -> assertThat(r.origin()).isEqualTo("ADMIN"));
+    assertThat(discoveries.get(id).outcome()).isEqualTo("UNCONFIRMED");
   }
 
   private List<String> discoverTasks() {

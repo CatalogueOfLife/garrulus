@@ -62,8 +62,13 @@ import tools.jackson.databind.JsonNode;
  * </ul>
  *
  * <p><b>Outages.</b> Only an outage of the homepage itself (an HTTP 429 or 5xx, an I/O failure, a robots.txt that
- * cannot be read) defers the task ({@link ServiceOutageException}: no attempt used, nothing written). A candidate feed
- * that is down is recorded as its problem and the outcome stands (the monthly cron asks again after 90 days).
+ * cannot be read) defers the task ({@link ServiceOutageException}: no attempt used, nothing written), and only while
+ * the task was first enqueued less than {@value #OUTAGE_DAYS} days ago: after that the homepage counts as dead (or
+ * walled against bots), the outcome is {@code NO_FEED} (the reason in an INFO line) and the monthly cron asks again
+ * after 90 days. A candidate feed that is down is recorded as its problem and the outcome stands.
+ *
+ * <p>The journal's routes are read again just before a route is inserted (the fetches can take minutes): a feed route
+ * an admin added meanwhile (PENDING, VERIFIED or ACTIVE), a PAUSED one or one of the winner's URL means no route.
  *
  * <p>All fetches end at a deadline of {@value #DEADLINE_MINUTES} minutes (crawl delays are never shortened); the feeds
  * left are recorded as "not checked: time limit".
@@ -73,6 +78,8 @@ public class DiscoverFeedsHandler implements TaskHandler {
 
   public static final String TYPE = "DISCOVER_FEEDS";
   static final long DEADLINE_MINUTES = 10;
+  /** A homepage outage defers a task first enqueued less than this many days ago; later it ends NO_FEED. */
+  static final long OUTAGE_DAYS = 3;
   private static final Logger LOG = LoggerFactory.getLogger(DiscoverFeedsHandler.class);
   private static final Set<String> USABLE = Set.of("PENDING", "VERIFIED", "ACTIVE");
   /** Why the homepage was refused: the outcome is REFUSED. */
@@ -112,9 +119,24 @@ public class DiscoverFeedsHandler implements TaskHandler {
     return "{\"sourceId\":" + sourceId + ",\"auto\":" + auto + "}";
   }
 
-  /** Queues discovery for the journal, key {@code discover-feeds:<id>} (a queued one is not doubled). */
+  /**
+   * Queues discovery for the journal (a queued one is not doubled). An automatic task has the key
+   * {@code discover-feeds:<id>}, one an admin starts ({@code auto} false: the sweep, "Discover now")
+   * {@link #manualKey}: an automatic task waiting in the queue (it does nothing while discovery is switched off) never
+   * swallows an admin's run.
+   */
   public static long enqueue(TaskQueue queue, long sourceId, boolean auto, TaskPriority priority) {
-    return queue.enqueue(TYPE, payload(sourceId, auto), priority, "discover-feeds:" + sourceId);
+    return queue.enqueue(TYPE, payload(sourceId, auto), priority, auto ? autoKey(sourceId) : manualKey(sourceId));
+  }
+
+  /** The key of an automatic task of the journal. */
+  public static String autoKey(long sourceId) {
+    return "discover-feeds:" + sourceId;
+  }
+
+  /** The key of a task an admin started for the journal (web's "Discover now" writes the same). */
+  public static String manualKey(long sourceId) {
+    return "discover-feeds:" + sourceId + ":manual";
   }
 
   /** Active, CORE or BROAD and not CEASED: a journal discovery is for (its routes aside). */
@@ -153,32 +175,43 @@ public class DiscoverFeedsHandler implements TaskHandler {
       report = service.discover(s, now.plus(Duration.ofMinutes(DEADLINE_MINUTES)));
     } catch (RuntimeException e) {
       HttpProblem down = HarvestOutage.retryable(e);
-      if (down != null) {
+      if (down == null) throw e;
+      if (deferrable(task, now)) {
         throw new ServiceOutageException(down.uri() == null ? "feed discovery" : down.uri().getHost(),
             outage.retryAt(), e);
       }
-      throw e;
+      report = LookupReport.failed(null, LookupReport.SITE_UNAVAILABLE);
     }
     if (LookupReport.SITE_UNAVAILABLE.equals(report.failed())) {
-      String host = s.homepage() == null ? "feed discovery" : host(s.homepage());
-      LOG.info("{}: the homepage of source {} ({}) is unavailable: deferred", TYPE, id, s.homepage());
-      throw new ServiceOutageException(host, outage.retryAt());
+      if (deferrable(task, now)) {
+        String host = s.homepage() == null ? "feed discovery" : host(s.homepage());
+        LOG.info("{}: the homepage of source {} ({}) is unavailable: deferred", TYPE, id, s.homepage());
+        throw new ServiceOutageException(host, outage.retryAt());
+      }
+      LOG.info("{}: the homepage of source {} ({}) has been unavailable for {} days: NO_FEED", TYPE, id, s.homepage(),
+          OUTAGE_DAYS);
     }
-    Outcome outcome = report.failed() != null ? failed(report.failed()) : decide(s, own, report.feeds(), now);
+    Outcome outcome = report.failed() != null ? failed(report.failed()) : decide(s, report.feeds(), now);
     discoveries.upsert(id, now, outcome.name(), FinderJson.mapper().writeValueAsString(report.feeds()));
     LOG.info("{}: source {} ({}): {}{} ({} candidates)", TYPE, id, s.title(), outcome,
         report.failed() == null ? "" : ", " + report.failed(), report.feeds().size());
   }
 
+  /** True while the task was first enqueued less than {@value #OUTAGE_DAYS} days ago (or its age is unknown). */
+  private static boolean deferrable(Task task, Instant now) {
+    return task.created() == null || task.created().isAfter(now.minus(Duration.ofDays(OUTAGE_DAYS)));
+  }
+
   private static Outcome failed(String reason) {
     if (LookupReport.NO_HOMEPAGE.equals(reason)) return Outcome.NO_HOMEPAGE;
     if (REFUSALS.contains(reason)) return Outcome.REFUSED;
-    // the homepage cannot be read (an unknown host, no page, too slow, the time limit): no feed was found
+    // the homepage cannot be read (an unknown host, no page, too slow, the time limit, an outage past its days): no
+    // feed was found
     return Outcome.NO_FEED;
   }
 
   /** The outcome of a lookup that ran; adds the route for {@code ROUTE_ADDED}. */
-  private Outcome decide(Source s, List<SourceRoute> own, List<LookupReport.FeedView> feeds, Instant now) {
+  private Outcome decide(Source s, List<LookupReport.FeedView> feeds, Instant now) {
     long id = s.id();
     LookupReport.FeedView winner = null;
     boolean noEvidence = false;
@@ -196,10 +229,15 @@ public class DiscoverFeedsHandler implements TaskHandler {
     }
     if (winner == null) return noEvidence ? Outcome.UNCONFIRMED : read ? Outcome.NONE_BELONGS : Outcome.NO_FEED;
 
+    // read again: an admin may have added or paused a feed route while the feeds were fetched
     Set<String> known = new HashSet<>();
     boolean paused = false;
-    for (SourceRoute r : own) {
+    for (SourceRoute r : routes.forSource(id)) {
       if (!"FEED".equals(r.layer())) continue;
+      if (USABLE.contains(r.status())) {
+        LOG.info("{}: source {} ({}) got feed route {} meanwhile: no route added", TYPE, id, s.title(), r.id());
+        return Outcome.UNCONFIRMED;
+      }
       if ("PAUSED".equals(r.status())) paused = true;
       String url = WebUrls.normalise(FinderJson.mapper().readTree(r.config()).path("url").asString(""));
       if (url != null) known.add(url);
