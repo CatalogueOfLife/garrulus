@@ -72,6 +72,10 @@ public final class OaiRecordMapper {
     if (doi != null) ids.add(doi);
     Identifier oai = IdScheme.id(IdScheme.OAI, r.identifier());
     if (oai != null) ids.add(oai);
+    for (String u : p.urls) {
+      Identifier url = IdScheme.id(IdScheme.URL, u);
+      if (url != null && !ids.contains(url)) ids.add(url);
+    }
     Short year = p.year == null ? null : (short) p.year.intValue();
     boolean jats = p.abstractJats != null;
     Work w = new Work(null, null, doi == null ? null : doi.value(), sourceId, p.title, p.date, year, p.volume, p.issue,
@@ -86,6 +90,8 @@ public final class OaiRecordMapper {
     String title;
     String authors;
     String doi;
+    /** The article pages among the dc:identifier values: http(s), no DOI resolver, no PDF or download link. */
+    final List<String> urls = new ArrayList<>();
     LocalDate date;
     Integer year;
     String volume;
@@ -136,10 +142,12 @@ public final class OaiRecordMapper {
     }
     p.authors = FinderJson.mapper().writeValueAsString(authors);
     for (Element i : elements(dc, DC, "identifier")) {
-      String d = doiOf(i.getTextContent().strip());
+      String text = i.getTextContent().strip();
+      String d = doiOf(text);
       if (d != null) {
-        p.doi = d;
-        break;
+        if (p.doi == null) p.doi = d;
+      } else if (isWebPage(text)) {
+        p.urls.add(text);
       }
     }
     String date = firstText(dc, DC, "date");
@@ -219,6 +227,28 @@ public final class OaiRecordMapper {
       return family;
     }
     return s;
+  }
+
+  /** An http(s) value that is not a PDF or download link: the page of the article (the DOI resolver is handled before). */
+  private static boolean isWebPage(String v) {
+    String lower = v.toLowerCase(Locale.ROOT);
+    return (lower.startsWith("http://") || lower.startsWith("https://")) && !isDownloadLink(v);
+  }
+
+  /** A link to a file rather than to the article's page: the path ends with {@code .pdf} or has a download segment. */
+  static boolean isDownloadLink(String v) {
+    String path = v.strip();
+    int cut = path.indexOf('#');
+    if (cut >= 0) path = path.substring(0, cut);
+    cut = path.indexOf('?');
+    if (cut >= 0) path = path.substring(0, cut);
+    int slashes = path.indexOf("://");
+    if (slashes >= 0) {
+      int pathStart = path.indexOf('/', slashes + 3);
+      path = pathStart < 0 ? "" : path.substring(pathStart);
+    }
+    path = path.toLowerCase(Locale.ROOT);
+    return path.endsWith(".pdf") || path.contains("/download/") || path.contains("/bitstream/");
   }
 
   private static final Pattern DOI_PREFIX = Pattern.compile("^(?:info:doi[/:]|doi:)\\s*", Pattern.CASE_INSENSITIVE);

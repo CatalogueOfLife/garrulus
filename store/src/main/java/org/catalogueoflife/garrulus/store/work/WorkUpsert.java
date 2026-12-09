@@ -20,7 +20,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * Finds or creates the single work row for a record arriving through one of the harvest layers.
  *
- * <p>Matching order, first hit wins: the record's DOI, its OpenAlex id, any other of its identifiers, then a title
+ * <p>Matching order, first hit wins: the record's DOI, its OpenAlex id, any other of its identifiers except the
+ * weak {@code URL}, its {@code URL} among the works of the same source only (a web page can serve several articles and
+ * one address can belong to different journals; the address of another journal's work is not recorded for the new
+ * work, since an identifier belongs to one work), then a title
  * match (same source, same year, same {@link TitleKey}, the same first-author family name when both have authors,
  * never between two different DOIs; a record without a DOI joins nothing when the candidates hold two DOIs). Upserts
  * of the same title in the same source and year are serialised by a transaction-level advisory lock. A found row is locked ({@code FOR UPDATE}, so run the upsert inside the caller's
@@ -139,7 +142,23 @@ public class WorkUpsert {
   private @Nullable Long record(long id, Work incoming, Layer layer, List<Identifier> all) {
     identifiers.insertAll(id, all, layer.name());
     sightings.sight(id, layer.name(), incoming.sourceId());
-    return identifiers.findWorkIds(all).stream().filter(w -> w != id).findFirst().orElse(null);
+    Long other = identifiers.findWorkIds(strong(all)).stream().filter(w -> w != id).findFirst().orElse(null);
+    Long inSource = weakInSource(all, incoming).stream().filter(w -> w != id).findFirst().orElse(null);
+    return other == null ? inSource : inSource == null ? other : Long.valueOf(Math.min(other, inSource));
+  }
+
+  private static boolean weak(Identifier i) {
+    return i.scheme().equals(IdScheme.URL.code());
+  }
+
+  private static List<Identifier> strong(List<Identifier> all) {
+    return all.stream().filter(i -> !weak(i)).toList();
+  }
+
+  /** The works of the record's own source that hold one of its weak identifiers; none for a record without a source. */
+  private List<Long> weakInSource(List<Identifier> all, Work w) {
+    List<Identifier> weak = all.stream().filter(WorkUpsert::weak).toList();
+    return weak.isEmpty() || w.sourceId() == null ? List.of() : identifiers.findWorkIdsInSource(weak, w.sourceId());
   }
 
   /** The id of the work the record belongs to, by the matching order, or null. */
@@ -155,7 +174,11 @@ public class WorkUpsert {
       found = id(mapper.findByOpenalexId(w.openalexId()));
     }
     if (found == null) {
-      found = byIds(all, i -> !FIRST_SCHEMES.contains(i.scheme()));
+      found = byIds(all, i -> !FIRST_SCHEMES.contains(i.scheme()) && !weak(i));
+    }
+    if (found == null) {
+      List<Long> ids = weakInSource(all, w);
+      found = ids.isEmpty() ? null : ids.getFirst();
     }
     return found != null ? found : byTitle(w, slot);
   }

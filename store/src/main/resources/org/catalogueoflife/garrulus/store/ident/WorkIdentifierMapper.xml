@@ -24,6 +24,18 @@
     </choose>
   </select>
 
+  <select id="findWorkIdsInSource" resultType="long">
+    <choose>
+      <when test="ids != null and !ids.isEmpty()">
+        SELECT DISTINCT i.work_id FROM work_identifier i JOIN work w ON w.id = i.work_id
+        WHERE w.source_id = #{sourceId} AND (i.scheme, i.value) IN
+        <foreach collection="ids" item="i" open="(" separator="," close=")">(#{i.scheme}, #{i.value})</foreach>
+        ORDER BY i.work_id
+      </when>
+      <otherwise>SELECT 0::bigint WHERE false</otherwise>
+    </choose>
+  </select>
+
   <select id="list" resultType="org.catalogueoflife.garrulus.store.ident.Identifier">
     SELECT scheme, value FROM work_identifier WHERE work_id = #{workId} ORDER BY scheme, value
   </select>

@@ -430,6 +430,73 @@ class WorkUpsertIT extends AbstractPostgresIT {
     assertThat(identifiers.list(older)).containsExactly(new Identifier("OAI", "oai:r:dup"));
   }
 
+  private static Identifier url(String raw) {
+    return IdScheme.id(IdScheme.URL, raw);
+  }
+
+  @Test
+  void urlMergesTwoDoiLessRecordsOfOneJournal() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long journal = source();
+    var a = upsert.upsert(rec(null, journal, 2025, "Feed title", null), Layer.OAI,
+        ids(url("https://j.example.org/article/12/?utm_source=rss")));
+    // the next poll: another title spelling and year, the same page
+    var b = upsert.upsert(rec(null, journal, 2024, "Quite another title", null), Layer.OAI,
+        ids(url("HTTPS://J.example.org/article/12#abstract")));
+    assertThat(a.created()).isTrue();
+    assertThat(b.created()).isFalse();
+    assertThat(b.id()).isEqualTo(a.id());
+    assertThat(b.duplicateOf()).isNull();
+    assertThat(identifiers.list(a.id())).containsExactly(new Identifier("URL", "https://j.example.org/article/12"));
+  }
+
+  @Test
+  void urlOfAnotherJournalNeverMerges() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long first = source();
+    long second = source();
+    var a = upsert.upsert(rec(null, first, 2025, "Same page, one journal", null), Layer.OAI,
+        ids(url("https://shared.example.org/issue/1")));
+    var b = upsert.upsert(rec(null, second, 2025, "Same page, another journal", null), Layer.OAI,
+        ids(url("https://shared.example.org/issue/1")));
+    assertThat(b.created()).isTrue();
+    assertThat(b.id()).isNotEqualTo(a.id());
+    assertThat(b.duplicateOf()).isNull();
+    // (URL, value) is unique across works: the first journal keeps it, the second work simply does not record it
+    assertThat(identifiers.list(a.id())).containsExactly(new Identifier("URL", "https://shared.example.org/issue/1"));
+    assertThat(identifiers.list(b.id())).isEmpty();
+    assertThat(sightingCount(b.id(), "OAI")).isEqualTo(1);
+    // and the second journal's next poll still finds its own work (by title, as it holds no URL id)
+    var c = upsert.upsert(rec(null, second, 2025, "Same page, another journal", null), Layer.OAI,
+        ids(url("https://shared.example.org/issue/1")));
+    assertThat(c.id()).isEqualTo(b.id());
+    assertThat(c.created()).isFalse();
+  }
+
+  @Test
+  void urlIsNotMatchedWithoutASource() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    var a = upsert.upsert(rec(null, null, 2025, null, null), Layer.OAI, ids(url("https://nosource.example.org/a")));
+    var b = upsert.upsert(rec(null, null, 2025, null, null), Layer.OAI, ids(url("https://nosource.example.org/a")));
+    assertThat(b.created()).isTrue();
+    assertThat(b.id()).isNotEqualTo(a.id());
+    assertThat(b.duplicateOf()).isNull();
+  }
+
+  @Test
+  void urlDuplicateOfOnlyWithinTheJournal() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long journal = source();
+    long viaUrl = upsert.upsert(rec(null, journal, 2025, "Found by its page", null), Layer.OAI,
+        ids(url("https://j2.example.org/a"))).id();
+    long viaDoi = upsert.upsert(rec("10.1234/urldup", journal, 2025, "Known by Crossref", null), Layer.CROSSREF,
+        ids(doi("10.1234/urldup"))).id();
+    var r = upsert.upsert(rec("10.1234/urldup", journal, 2025, null, null), Layer.OAI,
+        ids(doi("10.1234/urldup"), url("https://j2.example.org/a")));
+    assertThat(r.id()).isEqualTo(viaDoi);
+    assertThat(r.duplicateOf()).isEqualTo(viaUrl);
+  }
+
   @Test
   void crossrefOverwritesOaiTitleButOaiDoesNotOverwriteCrossref() {
     WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);

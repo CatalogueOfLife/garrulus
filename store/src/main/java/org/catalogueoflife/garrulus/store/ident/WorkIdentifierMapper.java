@@ -13,6 +13,9 @@ public interface WorkIdentifierMapper {
   /** Distinct ids of the works holding any of the identifiers, ascending. */
   List<Long> findWorkIds(@Param("ids") List<Identifier> ids);
 
+  /** As {@link #findWorkIds}, only the works of the journal {@code sourceId} (for weak identifiers such as URL). */
+  List<Long> findWorkIdsInSource(@Param("ids") List<Identifier> ids, @Param("sourceId") long sourceId);
+
   List<Identifier> list(@Param("workId") long workId);
 
   /** Re-points every identifier of one work to another (a merge); returns the rows moved. */

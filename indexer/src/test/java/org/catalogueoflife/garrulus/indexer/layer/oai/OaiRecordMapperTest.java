@@ -29,7 +29,7 @@ class OaiRecordMapperTest {
     assertThat(hw.layer()).isEqualTo(Layer.OAI);
     assertThat(w.sourceId()).isEqualTo(7L);
     assertThat(w.doi()).startsWith("10.3897/bdj.14.e205769");
-    assertThat(hw.ids()).extracting(Identifier::scheme).containsExactly("DOI");
+    assertThat(hw.ids()).extracting(Identifier::scheme).containsExactly("DOI", "URL"); // not the PDF download link
     assertThat(w.title()).startsWith("Global review of bull shark");
     assertThat(w.authors()).contains("\"name\":\"Mariana Haueisen\"", "\"orcid\":\"0000-0002-8790-594X\"",
         "Luiz Fernando Salvador-Jr.");
@@ -71,7 +71,8 @@ class OaiRecordMapperTest {
     Work w = hw.work();
     assertThat(w.license()).isNull();
     assertThat(w.doi()).isEqualTo("10.11646/zootaxa.5741.1.1");
-    assertThat(hw.ids()).extracting(Identifier::scheme).containsExactly("DOI", "OAI");
+    assertThat(hw.ids()).extracting(Identifier::scheme).containsExactly("DOI", "OAI", "URL");
+    assertThat(hw.ids().get(2).value()).isEqualTo("https://www.mapress.com/zt/article/view/zootaxa.5741.1.1");
     assertThat(w.publicationDate()).isEqualTo(LocalDate.of(2026, 1, 5));
     assertThat(w.authors()).contains("C.A. VIRAKTAMATH");
     assertThat(w.language()).isEqualTo("en");
@@ -109,6 +110,36 @@ class OaiRecordMapperTest {
     Work w = OaiRecordMapper.toHarvested(r, 1L).orElseThrow().work();
     assertThat(w.doi()).isEqualTo("10.5555/first.one");
     assertThat(w.license()).isEqualTo("cc-by-nc");
+  }
+
+  @Test
+  void ojsDcIdentifierBecomesUrl() throws Exception {
+    String xml = "<oai_dc:dc xmlns:oai_dc=\"http://www.openarchives.org/OAI/2.0/oai_dc/\" "
+        + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>T</dc:title>"
+        + "<dc:identifier>HTTPS://Journal.Example.org/index.php/j/article/view/12/?utm_source=rss#top</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/article/view/12/34.PDF</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/article/download/12/34</dc:identifier>"
+        + "<dc:identifier>https://repo.example.org/bitstream/handle/1/2/file.txt</dc:identifier>"
+        + "<dc:identifier>https://doi.org/10.5555/First.One</dc:identifier>"
+        + "<dc:identifier>hdl:10013/epic.1234</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/article/view/12</dc:identifier>"
+        + "</oai_dc:dc>";
+    OaiRecord r = new OaiRecord("oai:journal.example.org:12", false, null, List.of(),
+        OaiPmhClient.parse(xml.getBytes(StandardCharsets.UTF_8)).getDocumentElement(), "oai_dc");
+    HarvestedWork hw = OaiRecordMapper.toHarvested(r, 1L).orElseThrow();
+    assertThat(hw.ids()).containsExactly(new Identifier("DOI", "10.5555/first.one"),
+        new Identifier("OAI", "oai:journal.example.org:12"),
+        new Identifier("URL", "https://journal.example.org/index.php/j/article/view/12"));
+  }
+
+  @Test
+  void downloadLinks() {
+    assertThat(OaiRecordMapper.isDownloadLink("https://x.org/a/b.pdf")).isTrue();
+    assertThat(OaiRecordMapper.isDownloadLink("https://x.org/a/b.PDF?inline=1")).isTrue();
+    assertThat(OaiRecordMapper.isDownloadLink("https://x.org/article/download/1/2")).isTrue();
+    assertThat(OaiRecordMapper.isDownloadLink("https://x.org/bitstream/1/2/x")).isTrue();
+    assertThat(OaiRecordMapper.isDownloadLink("https://x.org/article/view/1")).isFalse();
+    assertThat(OaiRecordMapper.isDownloadLink("https://x.org/pdfs-of-the-year")).isFalse();
   }
 
   @Test
