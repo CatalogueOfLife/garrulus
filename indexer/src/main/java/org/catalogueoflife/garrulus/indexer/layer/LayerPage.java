@@ -9,11 +9,18 @@ import org.jspecify.annotations.Nullable;
  * a last page are stored and the route's lifecycle has seen it ({@link LayerHarvestHandler#lastPage}), before the run
  * is DONE: a layer puts there what must not happen before its works are safe (a feed's validators, bookkeeping that
  * needs the stored works) or must come after the lifecycle's {@code markOk} (a route's {@code last_error}).
+ * {@code afterStore} runs after the works of every page, last or not, are stored: bookkeeping about those works that
+ * needs their ids and must not wait for the end of a multi-page job (the J-STAGE page reads).
  */
 public record LayerPage(List<HarvestedWork> works, @Nullable String nextPosition, int calls, int skipped,
-    Runnable completion) {
+    Runnable completion, Runnable afterStore) {
+
+  public LayerPage(List<HarvestedWork> works, @Nullable String nextPosition, int calls, int skipped,
+      Runnable completion) {
+    this(works, nextPosition, calls, skipped, completion, () -> { });
+  }
 
   public LayerPage(List<HarvestedWork> works, @Nullable String nextPosition, int calls, int skipped) {
-    this(works, nextPosition, calls, skipped, () -> { });
+    this(works, nextPosition, calls, skipped, () -> { }, () -> { });
   }
 }

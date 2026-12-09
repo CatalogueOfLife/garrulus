@@ -80,6 +80,14 @@ class IdSchemeTest {
     assertThat(IdScheme.JSTAGE.normalise(id)).isEqualTo(id);
     assertThat(IdScheme.JSTAGE.normalise("https://example.org/x")).isNull();
     assertThat(IdScheme.JSTAGE.normalise("x")).isNull();
+    // look-alikes: another host, another path, a PDF link, a host that only starts like J-STAGE's, dot segments, escapes
+    assertThat(IdScheme.JSTAGE.normalise("https://evil.org/article/venus/83/1-2/83_KJ1/_article")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("https://www.jstage.jst.go.jp/browse/venus/83/1-2/83_KJ1")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("https://www.jstage.jst.go.jp/article/venus/83/1-2/83_KJ1/_pdf")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("https://jstage.jst.go.jp.evil.org/article/a/b/c/d")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("../../a/b")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("venus/./1/83_1")).isNull();
+    assertThat(IdScheme.JSTAGE.normalise("venus/83/1/%2e%2e")).isNull();
     assertThat(IdScheme.JSTAGE.url(IdScheme.Entity.WORK, id))
         .isEqualTo("https://www.jstage.jst.go.jp/article/" + id + "/_article");
     assertThat(IdScheme.JSTAGE.label()).isEqualTo("J-STAGE");

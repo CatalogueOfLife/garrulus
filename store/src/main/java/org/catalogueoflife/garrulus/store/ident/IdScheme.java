@@ -26,9 +26,12 @@ public final class IdScheme {
       Pattern.compile("^(?:https?://(?:www\\.)?zenodo\\.org/records?/)?(\\d+)/?$", Pattern.CASE_INSENSITIVE);
   private static final Pattern ZENODO_RE = Pattern.compile(
       "^(?:https?://(?:www\\.)?zenodo\\.org/records?/|oai:zenodo\\.org:)?(\\d+)/?(?:[?#].*)?$", Pattern.CASE_INSENSITIVE);
-  /** {@code <cdjournal>/<vol>/<no>/<article code>}, bare or inside a J-STAGE article link. */
+  /**
+   * {@code <cdjournal>/<vol>/<no>/<article code>}, bare or inside a J-STAGE article link. A segment is letters, digits,
+   * {@code _ . ~ -}: no escapes, and none is made of dots only ({@link #jstage}).
+   */
   private static final Pattern JSTAGE_RE = Pattern.compile(
-      "^(?:https?://(?:www\\.)?jstage\\.jst\\.go\\.jp/article/)?([\\w.~%-]+/[\\w.~%-]+/[\\w.~%-]+/[\\w.~%-]+)"
+      "^(?:https?://(?:www\\.)?jstage\\.jst\\.go\\.jp/article/)?([\\w.~-]+/[\\w.~-]+/[\\w.~-]+/[\\w.~-]+)"
           + "(?:/_article(?:/.*)?)?/?(?:[?#].*)?$", Pattern.CASE_INSENSITIVE);
   private static final Pattern OAI_RE = Pattern.compile("^oai:\\S+$", Pattern.CASE_INSENSITIVE);
 
@@ -63,7 +66,7 @@ public final class IdScheme {
       Map.of(Entity.WORK, "https://zenodo.org/records/{v}"), 70, true);
   public static final IdScheme ZENODO = builtin("ZENODO", "Zenodo", WORK_ONLY, raw -> group(ZENODO_RE, raw.strip(), 1, false),
       Map.of(Entity.WORK, "https://zenodo.org/records/{v}"), 75, true);
-  public static final IdScheme JSTAGE = builtin("JSTAGE", "J-STAGE", WORK_ONLY, raw -> group(JSTAGE_RE, raw.strip(), 1, false),
+  public static final IdScheme JSTAGE = builtin("JSTAGE", "J-STAGE", WORK_ONLY, raw -> jstage(raw.strip()),
       Map.of(Entity.WORK, "https://www.jstage.jst.go.jp/article/{v}/_article"), 105, true);
   public static final IdScheme MAGTECH = builtin("MAGTECH", "Magtech", WORK_ONLY, raw -> {
     Matcher m = MAGTECH_RE.matcher(raw.strip());
@@ -225,6 +228,20 @@ public final class IdScheme {
       }
     }
     return sb.toString();
+  }
+
+  /** The J-STAGE article id of a link or of the bare id, null when a segment is made of dots only ({@code .}, {@code ..}). */
+  private static @Nullable String jstage(String s) {
+    String id = group(JSTAGE_RE, s, 1, false);
+    if (id == null) {
+      return null;
+    }
+    for (String segment : id.split("/")) {
+      if (segment.chars().allMatch(c -> c == '.')) {
+        return null;
+      }
+    }
+    return id;
   }
 
   private static @Nullable String group(Pattern p, String s, int g, boolean upper) {

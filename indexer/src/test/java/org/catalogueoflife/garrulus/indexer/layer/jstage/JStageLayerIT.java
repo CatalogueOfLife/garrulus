@@ -1,0 +1,398 @@
+package org.catalogueoflife.garrulus.indexer.layer.jstage;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
+import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
+import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
+import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
+import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
+import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
+import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
+import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
+import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
+import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.task.TaskState;
+import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.work.WorkMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
+
+/**
+ * The API is the test server as {@code localhost} (a configured service: trusted, no robots.txt); the article pages
+ * are the same server as {@code 127.0.0.1}, a public journal site under the crawling policy.
+ */
+@WireMockTest
+class JStageLayerIT extends AbstractPostgresIT {
+
+  private static final String ABSTRACT = "A made-up weevil from an imaginary valley is recorded from the island for the "
+      + "first time. The female is described and figured, and its habitat, host plants and the invented measurements of "
+      + "the specimens are given in a short table.";
+  private static final String P1 = "/article/jjsystent/30/1/30_1/_article";
+  private static final String P2 = "/article/venus/60/1/60_KJ00000001/_article";
+  private static final String P3 = "/article/edaphologia/78/0/78_10/_article";
+
+  @Autowired LayerWriter writer;
+  @Autowired TaskQueue queue;
+  @Autowired HarvestRunMapper runs;
+  @Autowired SourceRouteMapper routes;
+  @Autowired SourceMapper sources;
+  @Autowired WorkMapper works;
+  @Autowired WorkIdentifierMapper identifiers;
+  @Autowired TextLookupMapper lookups;
+  @Autowired HarvestOutage outage;
+  @Autowired Clock clock;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired RouteLifecycle lifecycle;
+  @Autowired OaiLayer oaiLayer;
+  @Autowired CrawlHostMapper crawlHosts;
+
+  long sourceId;
+  long routeId;
+
+  @BeforeEach
+  void clean() {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("DELETE FROM harvest_run");
+    jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM crawl_host");
+    jdbc.update("DELETE FROM source");
+    sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at, active) "
+        + "VALUES ('1341-1160', 'Japanese Journal of systematic Entomology', 'CORE', 'MANUAL', now(), true) "
+        + "RETURNING id", Long.class);
+  }
+
+  private void route(String config) {
+    routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'JSTAGE', ?::jsonb, 'ACTIVE', 'ADMIN') RETURNING id", Long.class, sourceId, config);
+  }
+
+  private PoliteHttp http(WireMockRuntimeInfo w) {
+    return new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock, d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS, Set.of("127.0.0.1", "localhost")),
+        TrustedAuthorities.of(List.of(w.getHttpBaseUrl())), new CrawlPolicy(crawlHosts, clock, Duration.ZERO, Map.of()));
+  }
+
+  private JStageLayer layer(WireMockRuntimeInfo w, int budget) {
+    return new JStageLayer(http(w), routes, identifiers, works, lookups, clock, w.getHttpBaseUrl(),
+        "http://127.0.0.1:" + w.getHttpPort(), budget, 2000);
+  }
+
+  private HarvestJStageHandler handler(WireMockRuntimeInfo w, int budget) {
+    return new HarvestJStageHandler(writer, queue, runs, routes, sources, outage, clock, new MockEnvironment(),
+        layer(w, budget), lifecycle);
+  }
+
+  private void run(HarvestJStageHandler h) throws Exception {
+    LocalDate from = LocalDate.of(2026, 11, 1);
+    queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(sourceId), from, null,
+        LayerMode.LIVE), TaskPriority.LIVE, "jstage-test-" + System.nanoTime());
+    for (List<Task> t = queue.claim(Set.of(h.type()), "test", 1); !t.isEmpty();
+        t = queue.claim(Set.of(h.type()), "test", 1)) {
+      h.handle(t.getFirst());
+      queue.complete(t.getFirst().id(), t.getFirst().attempts());
+    }
+  }
+
+  private static void serveApi(String body) {
+    stubFor(get(urlPathEqualTo("/searchapi/do")).willReturn(aResponse().withHeader("Content-Type", "application/xml")
+        .withBody(body)));
+  }
+
+  private static String page(String abs, String language) {
+    return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+        + (language == null ? "" : "<meta name=\"citation_language\" content=\"" + language + "\" />")
+        + (abs == null ? "" : "<meta name=\"abstract\" content=\"" + abs + "\" />")
+        + "<meta name=\"citation_pdf_url\" content=\"https://www.jstage.jst.go.jp/article/x/_pdf\" />"
+        + "</head><body>text</body></html>";
+  }
+
+  private long count(String sql) {
+    return jdbc.queryForObject(sql, Long.class);
+  }
+
+  @Test
+  void routeStoresEntriesAndReadsPages(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    stubFor(get("/robots.txt").willReturn(ok(JStageClientTest.fixture("js-robots.txt")).withHeader("Content-Type",
+        "text/plain")));
+    stubFor(get(urlPathEqualTo(P1)).willReturn(ok(JStageClientTest.fixture("js-article-head.html"))
+        .withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P2)).willReturn(ok(page(null, "en")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P3)).willReturn(aResponse().withStatus(404)));
+    run(handler(w, 50));
+
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("cdjournal", equalTo("jjsystent"))
+        .withQueryParam("pubyearfrom", equalTo("2026")).withQueryParam("start", equalTo("1"))
+        .withQueryParam("count", equalTo("100")));
+    // one read per entry, and never a PDF (robots.txt disallows them and nothing links them)
+    verify(1, getRequestedFor(urlPathEqualTo(P1)));
+    verify(1, getRequestedFor(urlPathEqualTo(P2)));
+    verify(1, getRequestedFor(urlPathEqualTo(P3)));
+    verify(0, getRequestedFor(urlPathMatching(".*_pdf.*")));
+
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = " + sourceId)).isEqualTo(3);
+    Map<String, Object> row = jdbc.queryForMap("SELECT title, year, publication_date::text AS d, abstract_jats_source, "
+        + "meta_layer, language, best_oa_url, license FROM work WHERE doi = '10.69343/jjsystent.30.1_1'");
+    assertThat(row).containsEntry("year", 2024).containsEntry("d", "2024-07-15")
+        .containsEntry("abstract_jats_source", "JSTAGE").containsEntry("meta_layer", "JSTAGE")
+        .containsEntry("language", "en").containsEntry("best_oa_url", null).containsEntry("license", null);
+    assertThat(jdbc.queryForObject("SELECT abstract_jats FROM work WHERE doi = '10.69343/jjsystent.30.1_1'",
+        String.class)).contains("A made-up weevil from an imaginary valley");
+    assertThat(jdbc.queryForList("SELECT scheme || ':' || value FROM work_identifier WHERE scheme = 'JSTAGE' "
+        + "ORDER BY value", String.class)).containsExactly("JSTAGE:edaphologia/78/0/78_10",
+        "JSTAGE:jjsystent/30/1/30_1", "JSTAGE:venus/60/1/60_KJ00000001");
+    assertThat(count("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'")).isEqualTo(3);
+    // the Japanese title of the venus article is a version of it
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work_text WHERE lang = 'ja' AND field = 'TITLE' "
+        + "AND kind = 'ORIGINAL'", Long.class)).isEqualTo(1);
+    // each page read is remembered: found for the first, not for the page without an abstract or the missing one
+    assertThat(jdbc.queryForList("SELECT w.doi || ':' || t.found FROM text_lookup t JOIN work w ON w.id = t.work_id "
+        + "WHERE t.service = 'JSTAGE_PAGE' ORDER BY w.doi", String.class)).containsExactly(
+        "10.18941/venusjjm.60.1_1:false", "10.20695/edaphologia.78.0_10:false", "10.69343/jjsystent.30.1_1:true");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(routes.get(routeId).lastOk()).isNotNull();
+  }
+
+  @Test
+  void pageBudgetLimitsReads(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    for (String p : List.of(P1, P2, P3)) stubFor(get(urlPathEqualTo(p)).willReturn(ok(page(null, "en"))
+        .withHeader("Content-Type", "text/html")));
+    HarvestJStageHandler h = handler(w, 2);
+    run(h);
+
+    verify(1, getRequestedFor(urlPathEqualTo(P1)));
+    verify(1, getRequestedFor(urlPathEqualTo(P2)));
+    verify(0, getRequestedFor(urlPathEqualTo(P3)));
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3); // the third is stored from the API alone
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'JSTAGE_PAGE'")).isEqualTo(2);
+
+    run(h); // the same answer again: the third is read, the first two (looked at within 180 days) are not
+    verify(1, getRequestedFor(urlPathEqualTo(P1)));
+    verify(1, getRequestedFor(urlPathEqualTo(P2)));
+    verify(1, getRequestedFor(urlPathEqualTo(P3)));
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'JSTAGE_PAGE'")).isEqualTo(3);
+
+    run(h); // nothing is left to read
+    verify(1, getRequestedFor(urlPathEqualTo(P3)));
+    verify(3, getRequestedFor(urlPathEqualTo("/searchapi/do")));
+  }
+
+  /** A feed of {@code n} entries of one journal, {@code first}.. as of the page at {@code start}, total {@code total}. */
+  private static String apiPage(int total, int start, int from, int to) {
+    StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" "
+        + "xmlns:prism=\"http://prismstandard.org/namespaces/basic/2.0/\" "
+        + "xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"><result><status>0</status><message/></result>"
+        + "<opensearch:totalResults>" + total + "</opensearch:totalResults><opensearch:startIndex>" + start
+        + "</opensearch:startIndex>");
+    for (int n = from; n <= to; n++) {
+      String link = "https://www.jstage.jst.go.jp/article/jjsystent/31/1/31_" + n + "/_article";
+      sb.append("<entry><article_title><en>Imaginary studies of the invented genus Qorbia, part ").append(n)
+          .append("</en><ja/></article_title><article_link><en>").append(link).append("</en><ja>").append(link)
+          .append("/-char/ja/</ja></article_link><author><en><name>A. Author</name></en><ja/></author>"
+              + "<cdjournal>jjsystent</cdjournal><prism:volume>31</prism:volume><prism:number>1</prism:number>"
+              + "<prism:startingPage>").append(n).append("</prism:startingPage><prism:endingPage>").append(n)
+          .append("</prism:endingPage><pubyear>2026</pubyear><prism:doi>10.69343/jjsystent.31.1_").append(n)
+          .append("</prism:doi></entry>");
+    }
+    return sb.append("</feed>").toString();
+  }
+
+  @Test
+  void pageBudgetIsOnePerJobAcrossItsPages(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("1")).willReturn(aResponse()
+        .withBody(apiPage(130, 1, 1, 100))));
+    stubFor(get(urlPathEqualTo("/searchapi/do")).withQueryParam("start", equalTo("101")).willReturn(aResponse()
+        .withBody(apiPage(130, 101, 101, 130))));
+    stubFor(get(urlPathMatching("/article/jjsystent/31/1/.*")).willReturn(ok(page(ABSTRACT, "en"))
+        .withHeader("Content-Type", "text/html")));
+    run(handler(w, 105));
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(130);
+    verify(2, getRequestedFor(urlPathEqualTo("/searchapi/do")));
+    verify(105, getRequestedFor(urlPathMatching("/article/jjsystent/31/1/.*"))); // 100 on page 1, 5 on page 2
+    assertThat(count("SELECT count(*) FROM work WHERE abstract_jats IS NOT NULL")).isEqualTo(105);
+    // the reads of the first page were remembered once its works were stored, not only at the end of the job
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'JSTAGE_PAGE'")).isEqualTo(105);
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void knownWorkWithAbstractReadsNoPage(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, title, year, origin, abstract) VALUES "
+        + "('10.69343/jjsystent.30.1_1', ?, 'A New Record of Carponinus castaneus Notsu, 2013', 2024, 'LIVE', "
+        + "'An abstract Crossref had.') RETURNING id", Long.class, sourceId);
+    jdbc.update("INSERT INTO work_identifier (work_id, scheme, value, first_layer) VALUES "
+        + "(?, 'DOI', '10.69343/jjsystent.30.1_1', 'CROSSREF')", id);
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    for (String p : List.of(P1, P2, P3)) stubFor(get(urlPathEqualTo(p)).willReturn(ok(page(ABSTRACT, "en"))
+        .withHeader("Content-Type", "text/html")));
+    run(handler(w, 50));
+
+    verify(0, getRequestedFor(urlPathEqualTo(P1))); // the work has its abstract
+    verify(1, getRequestedFor(urlPathEqualTo(P2)));
+    verify(1, getRequestedFor(urlPathEqualTo(P3)));
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3); // the known one is joined by its DOI, not doubled
+    assertThat(jdbc.queryForObject("SELECT abstract FROM work WHERE id = ?", String.class, id))
+        .isEqualTo("An abstract Crossref had.");
+    // and the J-STAGE sighting joined it: it now has its J-STAGE id
+    assertThat(count("SELECT count(*) FROM work_identifier WHERE work_id = " + id + " AND scheme = 'JSTAGE'"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void aKnownWorkWithoutAnAbstractGetsOneFromItsPage(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, title, year, origin) VALUES "
+        + "('10.69343/jjsystent.30.1_1', ?, 'A New Record of Carponinus castaneus Notsu, 2013', 2024, 'LIVE') "
+        + "RETURNING id", Long.class, sourceId);
+    jdbc.update("INSERT INTO work_identifier (work_id, scheme, value, first_layer) VALUES "
+        + "(?, 'DOI', '10.69343/jjsystent.30.1_1', 'CROSSREF')", id);
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    stubFor(get(urlPathEqualTo(P1)).willReturn(ok(page(ABSTRACT, "en")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P2)).willReturn(ok(page(null, "en")).withHeader("Content-Type", "text/html")));
+    stubFor(get(urlPathEqualTo(P3)).willReturn(ok(page(null, "ja")).withHeader("Content-Type", "text/html")));
+    run(handler(w, 50));
+
+    verify(1, getRequestedFor(urlPathEqualTo(P1)));
+    assertThat(jdbc.queryForObject("SELECT abstract_jats_source FROM work WHERE id = ?", String.class, id))
+        .isEqualTo("JSTAGE");
+    assertThat(jdbc.queryForObject("SELECT found FROM text_lookup WHERE work_id = ? AND service = 'JSTAGE_PAGE'",
+        Boolean.class, id)).isTrue();
+  }
+
+  @Test
+  void refusedPageStoresTheEntryFromTheApiAlone(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /article/\n").withHeader("Content-Type",
+        "text/plain")));
+    stubFor(get(urlPathEqualTo(P1)).willReturn(ok(page(ABSTRACT, "en"))));
+    run(handler(w, 50));
+
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE"); // a page the policy refuses never breaks the route
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work WHERE abstract_jats IS NOT NULL")).isZero();
+    verify(0, getRequestedFor(urlPathMatching("/article/.*")));
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void aPageOutageEndsThePageReadsOfTheRun(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    stubFor(get(urlPathEqualTo(P1)).willReturn(aResponse().withStatus(503)));
+    stubFor(get(urlPathEqualTo(P2)).willReturn(ok(page(ABSTRACT, "en"))));
+    run(handler(w, 50));
+
+    verify(0, getRequestedFor(urlPathEqualTo(P2))); // the site is down: not one request per entry
+    assertThat(findAll(getRequestedFor(urlPathEqualTo(P1)))).isNotEmpty();
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'JSTAGE_PAGE'")).isZero(); // read again next run
+  }
+
+  @Test
+  void entriesBeforeTheFirstYearAndAfterTheJobsEndAreNotStored(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    serveApi(JStageClientTest.fixture("js-entries.xml").replace("<pubyear>2005</pubyear>",
+        "<pubyear>1967</pubyear>")); // 2024, 2001 and 1967
+    for (String p : List.of(P1, P2, P3)) stubFor(get(urlPathEqualTo(p)).willReturn(ok(page(null, "en"))));
+    JStageLayer layer = new JStageLayer(http(w), routes, identifiers, works, lookups, clock, w.getHttpBaseUrl(),
+        "http://127.0.0.1:" + w.getHttpPort(), 50, 2000);
+    LayerJob job = new LayerJob(Layer.JSTAGE, "r" + routeId, routeId, List.of(sourceId), LocalDate.of(1990, 1, 1),
+        LocalDate.of(2023, 12, 31), LayerMode.BACKFILL, 1);
+    var page = layer.page(job, null);
+
+    // pubyearfrom is the job's year, but never before garrulus.first-year
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("pubyearfrom", equalTo("2000")));
+    assertThat(page.works()).extracting(hw -> hw.work().year()).containsExactly((short) 2001);
+    assertThat(page.skipped()).isEqualTo(2);
+    verify(0, getRequestedFor(urlPathEqualTo(P1))); // after the job's end: no page read for it
+    verify(0, getRequestedFor(urlPathEqualTo(P3))); // before the first year too
+    verify(1, getRequestedFor(urlPathEqualTo(P2)));
+  }
+
+  private VerifyRouteHandler verifier(WireMockRuntimeInfo w) {
+    return new VerifyRouteHandler(http(w), routes, sources, oaiLayer, outage, queue, clock, works, identifiers,
+        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
+  }
+
+  private void verifyRoute(WireMockRuntimeInfo w) {
+    verifier(w).handle(new Task(0, VerifyRouteHandler.TYPE, "{\"routeId\":" + routeId + "}", TaskPriority.LIVE,
+        TaskState.RUNNING, 1, null, null, null, null, null, null));
+  }
+
+  @Test
+  void unknownCdjournalFailsVerification(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"bnmnsa\"}");
+    serveApi(JStageClientTest.fixture("js-err001.xml"));
+    verifyRoute(w);
+
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(routeId).lastError()).contains("J-STAGE answered ERR_001").contains("bnmnsa");
+    // and a harvest of it fails for good instead of storing an empty page
+    HarvestJStageHandler h = handler(w, 50);
+    assertThatThrownBy(() -> run(h)).isInstanceOf(NonRetryableTaskException.class)
+        .hasMessageContaining("ERR_001");
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+  }
+
+  @Test
+  void aRouteNeedsAValidJournalCode(WireMockRuntimeInfo w) {
+    route("{\"cdjournal\":\"Venus&x=1\"}");
+    LayerJob job = new LayerJob(Layer.JSTAGE, "r" + routeId, routeId, List.of(sourceId), LocalDate.of(2026, 1, 1), null,
+        LayerMode.LIVE, 1);
+    assertThatThrownBy(() -> layer(w, 50).page(job, null)).isInstanceOf(NonRetryableTaskException.class)
+        .hasMessageContaining("journal code");
+    verifyRoute(w);
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    verify(0, getRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void aVerifiedRouteIsVerifiedAndKeepsTheRollout(WireMockRuntimeInfo w) throws Exception {
+    route("{\"cdjournal\":\"jjsystent\"}");
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", routeId);
+    serveApi(JStageClientTest.fixture("js-entries.xml"));
+    verifyRoute(w);
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(routes.get(routeId).status()).isEqualTo("VERIFIED");
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("cdjournal", equalTo("jjsystent"))
+        .withQueryParam("pubyearfrom", absent()).withQueryParam("count", equalTo("1")));
+  }
+}

@@ -18,6 +18,8 @@ import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcLayer;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
 import org.catalogueoflife.garrulus.indexer.layer.feed.Feed;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedCheck;
+import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageClient;
+import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageLayer;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
@@ -57,6 +59,8 @@ import tools.jackson.databind.JsonNode;
  *       date, through the route's {@code query}) holds at least one record of the route's {@code types} (and on its
  *       {@code urlHost}). A {@code urlHost} route is judged on the first 1000 records in creation order only: a
  *       journal whose records come later fails, and an admin activates the route by hand.</li>
+ *   <li>{@code JSTAGE}: the route names a valid {@code cdjournal} and J-STAGE lists at least one article of it over
+ *       all years. An error answer (HTTP 200 with {@code ERR_001}, an unknown code) fails with its message.</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
@@ -88,6 +92,7 @@ public class VerifyRouteHandler implements TaskHandler {
   private final EuropePmcSearchClient europePmc;
   private final ZenodoClient zenodo;
   private final DataCiteClient dataCite;
+  private final JStageClient jstage;
   private final SourceRouteMapper routes;
   private final SourceMapper sources;
   private final OaiLayer oaiLayer;
@@ -99,7 +104,8 @@ public class VerifyRouteHandler implements TaskHandler {
       HarvestOutage outage, TaskQueue queue, Clock clock, WorkMapper works, WorkIdentifierMapper identifiers,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl,
       @Value("${garrulus.zenodo.base-url:https://zenodo.org}") String zenodoUrl,
-      @Value("${garrulus.datacite.base-url:https://api.datacite.org}") String dataCiteUrl) {
+      @Value("${garrulus.datacite.base-url:https://api.datacite.org}") String dataCiteUrl,
+      @Value("${garrulus.jstage.base-url:https://api.jstage.jst.go.jp}") String jstageUrl) {
     this.http = http;
     this.feedCheck = new FeedCheck(works, identifiers);
     this.oai = new OaiPmhClient(http);
@@ -107,6 +113,7 @@ public class VerifyRouteHandler implements TaskHandler {
     this.europePmc = new EuropePmcSearchClient(http, europePmcUrl);
     this.zenodo = new ZenodoClient(http, zenodoUrl);
     this.dataCite = new DataCiteClient(http, dataCiteUrl);
+    this.jstage = new JStageClient(http, jstageUrl);
     this.routes = routes;
     this.sources = sources;
     this.oaiLayer = oaiLayer;
@@ -230,6 +237,7 @@ public class VerifyRouteHandler implements TaskHandler {
       case "FEED" -> feed(route, cfg);
       case "ZENODO" -> zenodo(cfg);
       case "DATACITE" -> dataCite(cfg);
+      case "JSTAGE" -> jstage(cfg);
       case "EUROPEPMC" -> {
         List<String> issns = EuropePmcLayer.issns(route);
         if (issns.isEmpty()) yield "no issns in the route config";
@@ -304,6 +312,19 @@ public class VerifyRouteHandler implements TaskHandler {
       if (DataCiteRecords.toHarvested(r, 0L, types, urlHost) != null) return null;
     }
     return "DataCite has no matching records for this route";
+  }
+
+  private @Nullable String jstage(JsonNode cfg) {
+    String problem = JStageLayer.problem(cfg);
+    if (problem != null) return problem;
+    String cdjournal = text(cfg, "cdjournal");
+    JStageClient.JStagePage page;
+    try {
+      page = jstage.search(cdjournal, 0, 1, 1); // any year: one entry is enough
+    } catch (JStageClient.JStageError e) {
+      return e.getMessage(); // J-STAGE answers an unknown code with 200 and ERR_001
+    }
+    return page.entries().isEmpty() ? "J-STAGE has no articles for the journal code " + cdjournal : null;
   }
 
   private @Nullable String feed(SourceRoute route, JsonNode cfg) {

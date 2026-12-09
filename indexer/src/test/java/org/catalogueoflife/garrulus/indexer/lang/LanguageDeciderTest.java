@@ -37,6 +37,17 @@ class LanguageDeciderTest {
   }
 
   @Test
+  void jstageIsDeclaredAfterMagtechAndBeforeSciELoAndOai() {
+    assertThat(D.decide(List.of(ev("DECLARED", "OAI", "en", null), ev("DECLARED", "SCIELO", "pt", null),
+        ev("DECLARED", "JSTAGE", "ja", null)), List.of()).lang()).isEqualTo("ja");
+    assertThat(D.decide(List.of(ev("DECLARED", "JSTAGE", "ja", null), ev("DECLARED", "MAGTECH", "zh", null)),
+        List.of()).lang()).isEqualTo("zh");
+    // any other layer (Zenodo, DataCite) still comes after all of them
+    assertThat(D.decide(List.of(ev("DECLARED", "ZENODO", "es", null), ev("DECLARED", "EUROPEPMC", "fr", null)),
+        List.of()).lang()).isEqualTo("fr");
+  }
+
+  @Test
   void declaredCodesAreNormalised() {
     assertThat(D.decide(List.of(ev("DECLARED", "OAI", "ger", null)), List.of()).lang()).isEqualTo("de");
     assertThat(D.decide(List.of(ev("DECLARED", "OAI", "und", null)), List.of()).source()).isEqualTo("UNDECIDED");

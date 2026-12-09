@@ -48,7 +48,9 @@ public final class ArticlePages {
   private static final List<String> DATE_KEYS = List.of("citation_publication_date", "citation_date",
       "citation_online_date", "dc.date", "prism.publicationdate");
   private static final List<String> ISSN_KEYS = List.of("citation_issn", "prism.issn", "prism.eissn");
-  private static final List<String> ABSTRACT_KEYS = List.of("citation_abstract", "dc.description", "dcterms.abstract");
+  /** {@code abstract} is what J-STAGE writes (it has no {@code citation_abstract}); its {@code description} is a site slogan. */
+  private static final List<String> ABSTRACT_KEYS =
+      List.of("citation_abstract", "dc.description", "dcterms.abstract", "abstract");
 
   private ArticlePages() {
   }

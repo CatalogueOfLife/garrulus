@@ -184,6 +184,7 @@ public abstract class LayerHarvestHandler implements TaskHandler {
         case SKIPPED_TOO_OLD, SKIPPED_PLACEHOLDER -> skipped++;
       }
     }
+    page.afterStore().run();
     runs.addProgress(job.runId(), page.calls(), seen, created);
     LOG.info("{} harvest of {} from {}: {} works seen, {} created, {} skipped", job.layer(), job.scope(), job.from(),
         seen, created, skipped);

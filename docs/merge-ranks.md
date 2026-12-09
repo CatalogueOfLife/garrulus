@@ -39,7 +39,7 @@ Equal ranks (EUROPEPMC and DATACITE; OAI, JSTAGE and MAGTECH; BLR and ZENODO) me
 - **Access** (the `access` rank): open-access status, licence, best open-access URL.
 - **Fill only, never replaced:** OpenAlex id, DOI, journal (`source_id`), PMCID, OpenAlex check time.
 - **Never merged from a layer:** the language. It is decided from evidence by `LanguageDecider`, where a declared
-  language counts in this order: MAGTECH, SCIELO, OAI, EUROPEPMC, then any other layer.
+  language counts in this order: MAGTECH, JSTAGE, SCIELO, OAI, EUROPEPMC, then any other layer.
 
 ## Abstracts
 

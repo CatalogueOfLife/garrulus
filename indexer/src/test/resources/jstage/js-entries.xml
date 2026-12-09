@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed  xmlns="http://www.w3.org/2005/Atom"
+  xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/"
+  xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/"
+  xml:lang="ja" >
+  <result>
+    <status>0</status>
+    <message></message>
+  </result>
+  <title>Articles</title>
+  <servicecd>3</servicecd>
+  <opensearch:totalResults>3</opensearch:totalResults>
+  <opensearch:startIndex>1</opensearch:startIndex>
+  <opensearch:itemsPerPage>3</opensearch:itemsPerPage>
+  <entry>
+    <article_title>
+      <en><![CDATA[A New Record of Carponinus castaneus Notsu, 2013 (Coleoptera: Curculionidae) from Miyazaki Pref., Southwest Japan]]></en>
+      <ja></ja>
+    </article_title>
+    <article_link>
+      <en>https://www.jstage.jst.go.jp/article/jjsystent/30/1/30_1/_article</en>
+      <ja>https://www.jstage.jst.go.jp/article/jjsystent/30/1/30_1/_article/-char/ja/</ja>
+    </article_link>
+    <author>
+      <en>
+        <name><![CDATA[Yutaka NOTSU]]></name>
+      </en>
+      <ja></ja>
+    </author>
+    <cdjournal>jjsystent</cdjournal>
+    <prism:volume>30</prism:volume>
+    <prism:number>1</prism:number>
+    <prism:startingPage>1</prism:startingPage>
+    <prism:endingPage>3</prism:endingPage>
+    <pubyear>2024</pubyear>
+    <prism:doi>10.69343/jjsystent.30.1_1</prism:doi>
+    <systemcode>1</systemcode>
+    <systemname>J-STAGE</systemname>
+    <title><![CDATA[A New Record of Carponinus castaneus Notsu, 2013 (Coleoptera: Curculionidae) from Miyazaki Pref., Southwest Japan]]></title>
+    <link href="https://www.jstage.jst.go.jp/article/jjsystent/30/1/30_1/_article/-char/ja/"/>
+    <id>https://www.jstage.jst.go.jp/article/jjsystent/30/1/30_1/_article/-char/ja/</id>
+    <updated>2025-07-31T09:00+09:00</updated>
+  </entry>
+  <entry>
+    <article_title>
+      <en><![CDATA[Reallocation of Teinostoma (Calceolata) pusillum to the Genus Neritilia (Neritopsina : Neritiliidae)]]></en>
+      <ja><![CDATA[Teinostoma (Calceolata) pusillum の所属変更]]></ja>
+    </article_title>
+    <article_link>
+      <en>https://www.jstage.jst.go.jp/article/venus/60/1/60_KJ00000001/_article</en>
+      <ja>https://www.jstage.jst.go.jp/article/venus/60/1/60_KJ00000001/_article/-char/ja/</ja>
+    </article_link>
+    <author>
+      <en>
+        <name><![CDATA[Yasunori Kano]]></name>
+        <name><![CDATA[Tomoki Kase]]></name>
+      </en>
+      <ja>
+        <name><![CDATA[狩野 泰則]]></name>
+        <name><![CDATA[加瀬 友喜]]></name>
+      </ja>
+    </author>
+    <cdjournal>venus</cdjournal>
+    <prism:volume>60</prism:volume>
+    <prism:number>1</prism:number>
+    <prism:startingPage>1</prism:startingPage>
+    <prism:endingPage>10</prism:endingPage>
+    <pubyear>2001</pubyear>
+    <prism:doi>10.18941/venusjjm.60.1_1</prism:doi>
+    <systemcode>1</systemcode>
+    <systemname>J-STAGE</systemname>
+    <title><![CDATA[Reallocation of Teinostoma (Calceolata) pusillum to the Genus Neritilia (Neritopsina : Neritiliidae)]]></title>
+    <link href="https://www.jstage.jst.go.jp/article/venus/60/1/60_KJ00000001/_article/-char/ja/"/>
+    <id>https://www.jstage.jst.go.jp/article/venus/60/1/60_KJ00000001/_article/-char/ja/</id>
+    <updated>2025-07-31T09:00+09:00</updated>
+  </entry>
+  <entry>
+    <article_title>
+      <en></en>
+      <ja><![CDATA[土壌小型節足動物の抽出装置について]]></ja>
+    </article_title>
+    <article_link>
+      <en>https://www.jstage.jst.go.jp/article/edaphologia/78/0/78_10/_article</en>
+      <ja>https://www.jstage.jst.go.jp/article/edaphologia/78/0/78_10/_article/-char/ja/</ja>
+    </article_link>
+    <author>
+      <en></en>
+      <ja>
+        <name><![CDATA[新島 渓子]]></name>
+      </ja>
+    </author>
+    <cdjournal>edaphologia</cdjournal>
+    <prism:volume>78</prism:volume>
+    <prism:number>0</prism:number>
+    <prism:startingPage>10</prism:startingPage>
+    <prism:endingPage>16</prism:endingPage>
+    <pubyear>2005</pubyear>
+    <prism:doi>10.20695/edaphologia.78.0_10</prism:doi>
+    <systemcode>1</systemcode>
+    <systemname>J-STAGE</systemname>
+    <title><![CDATA[土壌小型節足動物の抽出装置について]]></title>
+    <link href="https://www.jstage.jst.go.jp/article/edaphologia/78/0/78_10/_article/-char/ja/"/>
+    <id>https://www.jstage.jst.go.jp/article/edaphologia/78/0/78_10/_article/-char/ja/</id>
+    <updated>2025-07-31T09:00+09:00</updated>
+  </entry>
+</feed>

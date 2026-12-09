@@ -307,7 +307,8 @@ class DataCiteLayerIT extends AbstractPostgresIT {
 
   private VerifyRouteHandler verifier(WireMockRuntimeInfo w) {
     return new VerifyRouteHandler(http(), routes, sources, oaiLayer, outage, queue, clock, works, identifiers,
-        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
+        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
+        w.getHttpBaseUrl());
   }
 
   private void verifyRoute(WireMockRuntimeInfo w) {

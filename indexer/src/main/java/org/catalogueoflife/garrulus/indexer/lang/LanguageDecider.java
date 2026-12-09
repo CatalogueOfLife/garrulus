@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * <ol>
  *   <li>FULLTEXT (its stored confidence is the winning language's share of the body's letters,
  *   {@link LanguageDetector#detectBody}; at least {@code min-confidence}): the body decides whenever it is read;</li>
- *   <li>DECLARED (by layer MAGTECH, SCIELO, OAI, EUROPEPMC, other layers after them);</li>
+ *   <li>DECLARED (by layer MAGTECH, JSTAGE, SCIELO, OAI, EUROPEPMC, other layers after them);</li>
  *   <li>an OPENALEX/LEGACY language the detector does not know (Uzbek), unless the journal's languages are known and
  *   lack it: kept against any detection but a clear English one (M6c finding L1; reported as {@code OPENALEX}, or
  *   {@code DETECTED} for the English);</li>
@@ -30,7 +30,8 @@ public class LanguageDecider {
 
   public record Decision(@Nullable String lang, String source) {}
 
-  private static final List<String> DECLARED_ORDER = List.of("MAGTECH", "SCIELO", "OAI", "EUROPEPMC");
+  private static final List<String> DECLARED_ORDER =
+      List.of("MAGTECH", "JSTAGE", "SCIELO", "OAI", "EUROPEPMC");
 
   private final LanguageProperties props;
 

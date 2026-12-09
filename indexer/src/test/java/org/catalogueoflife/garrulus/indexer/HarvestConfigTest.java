@@ -98,10 +98,13 @@ class HarvestConfigTest {
         "https://pmc-oa-opendata.s3.amazonaws.com/x", "https://zenodo.org/api/records", "https://tb.plazi.org/x",
         "https://query.wikidata.org/sparql", "https://www.ipni.org/api", "https://biodiversitypmc.sibils.org/x",
         "https://api.springernature.com/meta", "https://articlemeta.scielo.org/api", "https://cir.nii.ac.jp/x",
-        "https://api.elsevier.com/x", "https://api.wiley.com/x", "https://api.crossref.org/works"}) {
+        "https://api.elsevier.com/x", "https://api.wiley.com/x", "https://api.crossref.org/works",
+        "https://api.jstage.jst.go.jp/searchapi/do"}) {
       assertThat(t.trusts(URI.create(url))).as(url).isTrue();
     }
     assertThat(t.trusts(URI.create("https://zookeys.pensoft.net/article/1/download/xml/"))).isFalse();
+    // the J-STAGE article pages are a journal site under the crawling policy, not a service
+    assertThat(t.trusts(URI.create("https://www.jstage.jst.go.jp/article/venus/83/1-2/83_KJ1/_article"))).isFalse();
     assertThat(t.trusts(URI.create("http://localhost:5173/"))).isFalse(); // public-url
   }
 }

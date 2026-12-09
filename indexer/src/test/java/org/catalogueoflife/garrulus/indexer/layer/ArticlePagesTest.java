@@ -70,6 +70,31 @@ class ArticlePagesTest {
     assertThat(meta.tdmReserved()).isFalse();
   }
 
+  /** J-STAGE has no citation_abstract: the abstract is in {@code <meta name="abstract">}; its site description is no abstract. */
+  @Test
+  void abstractMetaRead(WireMockRuntimeInfo w) throws IOException {
+    String head;
+    try (var in = ArticlePagesTest.class.getResourceAsStream("/jstage/js-article-head.html")) {
+      head = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    PageMeta meta = ArticlePages.read(http(), serve(w, "/article/jjsystent/30/1/30_1/_article", "text/html",
+        head.getBytes(StandardCharsets.UTF_8)));
+    assertThat(meta.abstractHtml()).startsWith("A made-up weevil from an imaginary valley is recorded");
+    assertThat(meta.language()).isEqualTo("en");
+    assertThat(meta.date()).isEqualTo(LocalDate.of(2024, 7, 15));
+    assertThat(meta.doi()).isEqualTo("10.69343/jjsystent.30.1_1");
+    // the generic site description is never the abstract
+    PageMeta generic = ArticlePages.read(http(), serve(w, "/g", "text/html",
+        "<html><head><meta name=\"description\" content=\"Access full-text academic articles\"></head></html>"
+            .getBytes(StandardCharsets.UTF_8)));
+    assertThat(generic.abstractHtml()).isNull();
+    // citation_abstract and dc.description stay first
+    PageMeta first = ArticlePages.read(http(), serve(w, "/f", "text/html",
+        ("<html><head><meta name=\"abstract\" content=\"Last\"><meta name=\"citation_abstract\" content=\"First\">"
+            + "</head></html>").getBytes(StandardCharsets.UTF_8)));
+    assertThat(first.abstractHtml()).isEqualTo("First");
+  }
+
   @Test
   void readsTdmReservationMeta(WireMockRuntimeInfo w) {
     String html = "<html><head><meta content=\"1\" name=\"TDM-Reservation\"><meta name='dc.title' content='x'></head></html>";

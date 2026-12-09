@@ -94,7 +94,8 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
-        works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
+        works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
+        w.getHttpBaseUrl());
   }
 
   /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site, nothing is trusted. */
@@ -266,6 +267,65 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   void dataCiteThrottlingDefersTheVerification(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo("/dois")).willReturn(aResponse().withStatus(429)));
     long id = route(onboarded, "DATACITE", "{\"prefix\":\"10.48716\"}");
+    assertThatThrownBy(() -> handler(w).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+  }
+
+  private void stubJStage(String fixture) throws Exception {
+    try (var in = VerifyRouteHandlerIT.class.getResourceAsStream("/jstage/" + fixture)) {
+      stubFor(get(urlPathEqualTo("/searchapi/do")).willReturn(aResponse().withHeader("Content-Type", "application/xml")
+          .withBody(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))));
+    }
+  }
+
+  @Test
+  void jstageJournalWithArticlesIsVerified(WireMockRuntimeInfo w) throws Exception {
+    stubJStage("js-entries.xml");
+    long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"jjsystent\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED"); // the default rule: the rollout onboards it
+    assertThat(routes.get(id).lastError()).isNull();
+    // over all years, one entry is enough
+    verify(getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("cdjournal", equalTo("jjsystent"))
+        .withQueryParam("pubyearfrom", absent()).withQueryParam("count", equalTo("1")));
+  }
+
+  @Test
+  void jstageErrorAnswerIsBrokenWithItsMessage(WireMockRuntimeInfo w) throws Exception {
+    stubJStage("js-err001.xml");
+    long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"jprotozool\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).contains("J-STAGE answered ERR_001").contains("jprotozool");
+  }
+
+  @Test
+  void jstageJournalWithoutEntriesIsBroken(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/searchapi/do")).willReturn(aResponse().withBody(
+        "<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\">"
+            + "<result><status>0</status></result><opensearch:totalResults>0</opensearch:totalResults></feed>")));
+    long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"venus\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("J-STAGE has no articles for the journal code venus");
+  }
+
+  @Test
+  void jstageRouteNeedsAValidJournalCode(WireMockRuntimeInfo w) {
+    long missing = route(onboarded, "JSTAGE", "{}");
+    long bad = route(onboarded, "JSTAGE", "{\"cdjournal\":\"Venus/x\"}");
+    handler(w).handle(task(missing));
+    handler(w).handle(task(bad));
+    assertThat(routes.get(missing).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(missing).lastError()).isEqualTo("cdjournal is needed in the route config");
+    assertThat(routes.get(bad).lastError()).isEqualTo("invalid J-STAGE journal code Venus/x");
+    verify(0, getRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void jstageThrottlingDefersTheVerification(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/searchapi/do")).willReturn(aResponse().withStatus(429)));
+    long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"venus\"}");
     assertThatThrownBy(() -> handler(w).handle(task(id))).isInstanceOf(ServiceOutageException.class);
     assertThat(routes.get(id).status()).isEqualTo("PENDING");
   }

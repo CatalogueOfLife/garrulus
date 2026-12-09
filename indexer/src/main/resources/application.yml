@@ -91,6 +91,7 @@ garrulus:
     europepmc-cron: ${GARRULUS_LAYERS_EUROPEPMC_CRON:0 0 5 * * *}
     zenodo-cron: ${GARRULUS_LAYERS_ZENODO_CRON:0 30 5 * * *}
     datacite-cron: ${GARRULUS_LAYERS_DATACITE_CRON:0 45 5 * * *}
+    jstage-cron: ${GARRULUS_LAYERS_JSTAGE_CRON:0 0 6 * * *}
     blr-cron: ${GARRULUS_LAYERS_BLR_CRON:0 15 5 * * *}
     # nightly COVERAGE_CHECK of yesterday (layer health, coverage); analysis, not behind the harvest switch
     coverage-cron: ${GARRULUS_LAYERS_COVERAGE_CRON:0 30 6 * * *}
@@ -104,6 +105,7 @@ garrulus:
     blr.enabled: ${GARRULUS_LAYERS_BLR_ENABLED:true}
     zenodo.enabled: ${GARRULUS_LAYERS_ZENODO_ENABLED:true}
     datacite.enabled: ${GARRULUS_LAYERS_DATACITE_ENABLED:true}
+    jstage.enabled: ${GARRULUS_LAYERS_JSTAGE_ENABLED:true}
 
   feeds:
     # article pages read per feed job (items without a DOI; the rest is stored from the feed alone and read next run)
@@ -227,6 +229,14 @@ garrulus:
   datacite:
     # keyless; journals whose DOIs DataCite registers, read by prefix or client (DATACITE layer)
     base-url: https://api.datacite.org
+  jstage:
+    # keyless WebAPI of J-STAGE (JSTAGE layer): a configured service, so no robots.txt; its terms are checked by hand
+    base-url: https://api.jstage.jst.go.jp
+    # the article pages (abstract, date, language) are journal-site fetches under the crawling policy (robots.txt, 5 s
+    # between requests); the address of a page is built from the article id on this base, never taken from the API
+    page-base-url: https://www.jstage.jst.go.jp
+    # article pages read per job (entries without a work or without an abstract; each work once in 180 days)
+    page-requests-per-run: ${GARRULUS_JSTAGE_PAGE_REQUESTS_PER_RUN:50}
   finder:
     # the name finder of FIND_NAMES: a finder service at url, else the in-process pipeline built from the COL dictionary
     # (eval build-dictionary output; also used to de-hyphenate TEI text), else none and FIND_NAMES tasks wait

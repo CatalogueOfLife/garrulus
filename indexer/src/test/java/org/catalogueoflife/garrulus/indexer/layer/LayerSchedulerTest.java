@@ -129,6 +129,21 @@ class LayerSchedulerTest {
   }
 
   @Test
+  void jstageCronEnqueuesActiveRoutes() {
+    active("JSTAGE", route(70, 1, "JSTAGE", Instant.parse("2026-11-14T22:00:00Z")), route(71, 2, "JSTAGE", null));
+    scheduler.jstage(); // route 71 belongs to a source that is not harvestable
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    verify(queue).enqueue(eq("HARVEST_JSTAGE"), payload.capture(), eq(TaskPriority.LIVE),
+        eq("harvest:jstage:r70:LIVE:2026-11-11:start"));
+    assertThat(payload.getValue()).contains("\"routeId\":70").contains("\"mode\":\"LIVE\"")
+        .contains("\"from\":\"2026-11-11\"");
+    env.setProperty("garrulus.layers.jstage.enabled", "false");
+    org.mockito.Mockito.clearInvocations(queue);
+    scheduler.jstage();
+    verifyNoInteractions(queue);
+  }
+
+  @Test
   void skipsARouteWithALiveJob() {
     active("OAI", route(10, 1, "OAI", null));
     when(tasks.countLiveJob("HARVEST_OAI", "r10", "LIVE")).thenReturn(1L);
