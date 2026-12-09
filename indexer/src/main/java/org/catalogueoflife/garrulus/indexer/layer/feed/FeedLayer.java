@@ -126,7 +126,7 @@ public class FeedLayer implements HarvestLayer {
   }
 
   /** The route's reason when a journal's route says {@code "scope":"multi"}: the route is BROKEN. */
-  static final String PUBLISHER_WITH_JOURNAL = "a publisher feed belongs to no journal";
+  public static final String PUBLISHER_WITH_JOURNAL = "a publisher feed belongs to no journal";
 
   /** A route whose configuration contradicts itself: the handler marks it BROKEN with the message. */
   static final class FeedConfigException extends NotAFeedException {

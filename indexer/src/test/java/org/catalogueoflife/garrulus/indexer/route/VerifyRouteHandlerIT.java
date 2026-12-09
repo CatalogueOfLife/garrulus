@@ -821,4 +821,115 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
       assertThat(routes.get(id).status()).as(origin).isEqualTo("ACTIVE");
     }
   }
+
+  // ---- publisher feeds (scope multi, no journal) ----
+
+  private long publisherRoute(String url) {
+    return routes.insertPublisherFeed("{\"url\":\"" + url + "\",\"scope\":\"multi\"}", "ADMIN");
+  }
+
+  private long queued(String type) {
+    return jdbc.queryForObject("SELECT count(*) FROM task WHERE type = ?", Long.class, type);
+  }
+
+  @Test
+  void publisherFeedWithAFollowedJournalsItemIsActive(WireMockRuntimeInfo w) {
+    // the feed holds ZooKeys' items (its ISSN, followed) and another journal's (unknown): one placed item is enough
+    serveFeed(publisherFeed());
+    long id = publisherRoute(w.getHttpBaseUrl() + "/feed.xml");
+    handler(w).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("ACTIVE");
+    assertThat(r.verifiedAt()).isNotNull();
+    assertThat(r.lastError()).isNull();
+    // no journal to onboard and no history to read
+    assertThat(queued("ONBOARD_SOURCE")).isZero();
+    assertThat(queued("ROUTE_BACKFILL")).isZero();
+    assertThat(queued("HARVEST_FEED")).isZero();
+  }
+
+  @Test
+  void publisherFeedOfUnfollowedJournalsIsBroken(WireMockRuntimeInfo w) {
+    serveFeed(publisherFeed());
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE'"); // its journal is known, not followed
+    long id = publisherRoute(w.getHttpBaseUrl() + "/feed.xml");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("no item belongs to a followed journal");
+    assertThat(routes.get(id).verifiedAt()).isNull();
+  }
+
+  @Test
+  void publisherFeedChecksOnlyTheFirstTwentyItems(WireMockRuntimeInfo w) {
+    StringBuilder b = new StringBuilder("<?xml version=\"1.0\"?><rss version=\"2.0\" "
+        + "xmlns:prism=\"http://prismstandard.org/namespaces/basic/2.0/\"><channel><title>Publisher feed</title>");
+    for (int i = 1; i <= 21; i++) {
+      b.append("<item><title>An invented article number ").append(i).append("</title><link>https://p.example.org/a/")
+          .append(i).append("</link><prism:issn>").append(i == 21 ? "1313-2989" : "1111-1119").append("</prism:issn></item>");
+    }
+    serveFeed(b.append("</channel></rss>").toString());
+    long id = publisherRoute(w.getHttpBaseUrl() + "/feed.xml");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN"); // the followed item is the 21st
+  }
+
+  @Test
+  void aPublisherFeedThatIsNotAFeedOrIsEmptyIsBroken(WireMockRuntimeInfo w) throws Exception {
+    long id = publisherRoute(w.getHttpBaseUrl() + "/feed.xml");
+    serveFeed(fixture("html-error-page.html"));
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    serveFeed("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Empty</title></channel></rss>");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).lastError()).isEqualTo("the feed has no items");
+  }
+
+  @Test
+  void multiScopeOnAJournalsRouteIsBroken(WireMockRuntimeInfo w) {
+    serveFeed(publisherFeed());
+    long id = route(onboarded, "FEED", "{\"url\":\"" + w.getHttpBaseUrl() + "/feed.xml\",\"scope\":\"multi\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("a publisher feed belongs to no journal");
+    verify(0, getRequestedFor(urlPathEqualTo("/feed.xml")));
+  }
+
+  @Test
+  void publisherFeedRobotsDisallowIsBroken(WireMockRuntimeInfo w) {
+    serveFeed(publisherFeed());
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /feed.xml\n").withHeader("Content-Type", "text/plain")));
+    long id = publisherRoute("http://127.0.0.1:" + w.getHttpPort() + "/feed.xml");
+    handler(w, crawling()).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).contains("robots.txt");
+    verify(0, getRequestedFor(urlPathEqualTo("/feed.xml")));
+  }
+
+  @Test
+  void publisherFeedSearchOptOutIsRecordedAndRobotsUnavailableDefers(WireMockRuntimeInfo w) {
+    serveFeed(publisherFeed());
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nContent-Signal: search=no\nAllow: /\n")
+        .withHeader("Content-Type", "text/plain")));
+    long id = publisherRoute("http://127.0.0.1:" + w.getHttpPort() + "/feed.xml");
+    handler(w, crawling()).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).optOut()).isEqualTo("search=no");
+
+    jdbc.update("DELETE FROM crawl_host");
+    stubFor(get("/robots.txt").willReturn(aResponse().withStatus(503)));
+    jdbc.update("UPDATE source_route SET status = 'PENDING', opt_out = NULL WHERE id = ?", id);
+    assertThatThrownBy(() -> handler(w, crawling()).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+  }
+
+  @Test
+  void aSwitchedOffFeedLayerLeavesAPublisherFeedAlone(WireMockRuntimeInfo w) {
+    serveFeed(publisherFeed());
+    long id = publisherRoute(w.getHttpBaseUrl() + "/feed.xml");
+    MockEnvironment off = new MockEnvironment().withProperty("garrulus.layers.feed.enabled", "false");
+    handler(w, EuropePmcSearchClientTest.http(), off).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+    verify(0, anyRequestedFor(anyUrl()));
+  }
 }

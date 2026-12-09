@@ -18,6 +18,9 @@ import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcLayer;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
 import org.catalogueoflife.garrulus.indexer.layer.feed.Feed;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedCheck;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedItem;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedLayer;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedPlacement;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageClient;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageLayer;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
@@ -62,7 +65,8 @@ import tools.jackson.databind.JsonNode;
  *       journal whose records come later fails, and an admin activates the route by hand.</li>
  *   <li>{@code JSTAGE}: the route names a valid {@code cdjournal} and J-STAGE lists at least one article of it over
  *       all years. An error answer (HTTP 200 with {@code ERR_001}, an unknown code) fails with its message.</li>
- *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
+ *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} {@code journal}, or {@code multi} for a
+ *       publisher feed without a journal, see below) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
  *       before: the items match none of them) and passes for one without works (nothing to compare with yet), but
@@ -72,7 +76,12 @@ import tools.jackson.databind.JsonNode;
  *       it); a robots.txt that cannot be read defers the task like an outage.</li>
  * </ul>
  *
- * A pass sets {@code verified_at} and clears the route's {@code opt_out} (the site was read without a refusal). A
+ * A publisher feed ({@code "scope":"multi"}, a route without a journal) passes when at least one of its first 20 items
+ * is placed on a followed journal ({@link FeedPlacement}), else it is BROKEN "no item belongs to a followed journal";
+ * several journals in it are what it is for. A pass makes it ACTIVE at once. A {@code multi} config on a journal's
+ * route is BROKEN ("a publisher feed belongs to no journal"), without a request.
+ *
+ * <p>A pass sets {@code verified_at} and clears the route's {@code opt_out} (the site was read without a refusal). A
  * PENDING or BROKEN route then becomes ACTIVE when it was onboarded before, or when its journal has an OpenAlex id
  * and is not onboarded yet (the journal's own onboarding covers the 120 days); otherwise VERIFIED, and the nightly
  * rollout gives it its onboarding pass. A feed route is ACTIVE only when its
@@ -184,18 +193,14 @@ public class VerifyRouteHandler implements TaskHandler {
       LOG.warn("{}: no route {}; nothing to verify", TYPE, routeId);
       return;
     }
-    if (route.sourceId() == null) {
-      // a publisher feed (no journal): its verification is not built yet; the route stays as it is
-      LOG.info("{}: route {} is a publisher feed; not verified", TYPE, route.id());
-      return;
-    }
-    Source owner = sources.get(route.sourceId());
+    // a publisher feed (scope multi) has no journal: no owner to be ceased, followed or onboarded
+    Source owner = route.sourceId() == null ? null : sources.get(route.sourceId());
     if (owner != null && "CEASED".equals(owner.publicationStatus())) {
       LOG.info("{}: route {} of source {} is not verified: the journal has ceased publication", TYPE, route.id(),
           route.sourceId());
       return;
     }
-    if (FOUND.contains(route.origin()) && !followed(owner)) {
+    if (route.sourceId() != null && FOUND.contains(route.origin()) && !followed(owner)) {
       // nothing a user registered or discovery found is fetched before an admin promotes the journal
       LOG.info("{}: route {} ({}) of source {} waits until the journal is promoted", TYPE, route.id(), route.origin(),
           route.sourceId());
@@ -246,6 +251,8 @@ public class VerifyRouteHandler implements TaskHandler {
 
   private String passed(SourceRoute route) {
     if (!"PENDING".equals(route.status()) && !"BROKEN".equals(route.status())) return route.status();
+    // a publisher feed has no journal to onboard and no history to read: it is harvested from now on
+    if (route.sourceId() == null) return "ACTIVE";
     if (route.onboardedAt() != null) return "ACTIVE";
     Source s = sources.get(route.sourceId());
     // a feed has no OpenAlex pass behind it: the rollout's one-read pass onboards a journal that is not onboarded yet
@@ -355,10 +362,10 @@ public class VerifyRouteHandler implements TaskHandler {
   private @Nullable String feed(SourceRoute route, JsonNode cfg) {
     String url = text(cfg, "url");
     if (url == null) return "no url in the route config";
-    JsonNode scope = cfg.path("scope");
-    if (!scope.isMissingNode() && !scope.isNull() && !"journal".equals(scope.asString())) {
-      return "publisher-wide feeds come later";
-    }
+    String scope = text(cfg, "scope");
+    boolean multi = "multi".equals(scope);
+    if (multi && route.sourceId() != null) return FeedLayer.PUBLISHER_WITH_JOURNAL;
+    if (scope != null && !"journal".equals(scope) && !multi) return "publisher-wide feeds come later";
     URI uri;
     try {
       uri = URI.create(url);
@@ -374,6 +381,7 @@ public class VerifyRouteHandler implements TaskHandler {
       return e.getMessage();
     }
     if (feed.items().isEmpty()) return "the feed has no items";
+    if (multi) return publisher(feed);
     // a publisher feed of several journals is never a journal's route, whatever its items say about this one
     if (FeedCheck.multiJournal(feed.items())) return "a publisher feed of several journals";
     FeedCheck.Belongs belongs = feedCheck.belongs(feed, sources.get(route.sourceId()));
@@ -383,6 +391,18 @@ public class VerifyRouteHandler implements TaskHandler {
     }
     // a journal with works keeps the item rule (no evidence is a failure); without works only a foreign feed fails
     return FeedCheck.passes(belongs, sources.hasWorks(route.sourceId())) ? null : "items do not belong to this journal";
+  }
+
+  /** How many items of the feed, in feed order, a publisher feed is judged on. */
+  private static final int PUBLISHER_SAMPLE = 20;
+
+  /** A publisher feed belongs to no journal: it passes when one of its first items is placed on a followed journal. */
+  private @Nullable String publisher(Feed feed) {
+    FeedPlacement placement = FeedPlacement.forRun(sources);
+    for (FeedItem item : feed.items().subList(0, Math.min(PUBLISHER_SAMPLE, feed.items().size()))) {
+      if (placement.place(item) instanceof FeedPlacement.Placed) return null;
+    }
+    return "no item belongs to a followed journal";
   }
 
   private static @Nullable String text(JsonNode n, String field) {
