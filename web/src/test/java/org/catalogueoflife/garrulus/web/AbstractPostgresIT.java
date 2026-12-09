@@ -22,8 +22,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "garrulus.web.front-counts-ttl=0"})
 public abstract class AbstractPostgresIT {
 
+  /** Every cached test context keeps its own pool of 10 connections open: more than the default 100 in all. */
   @ServiceConnection
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19")
+      .withCommand("postgres", "-c", "max_connections=300");
 
   static {
     POSTGRES.start();
