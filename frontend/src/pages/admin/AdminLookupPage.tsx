@@ -62,7 +62,8 @@ function AddRouteButton({ sourceId, layer, config, label, disabled, onAdded, onE
 function MatchSection({ m, r, onNote, onError }: {
   m: LookupMatch; r: LookupResult; onNote: (note: string) => void; onError: (e: unknown) => void;
 }) {
-  // a feed that was read, does not belong elsewhere and is no other journal's: "no evidence" is the admin's call
+  // a feed that was read, does not belong elsewhere and is no other journal's: "no evidence" is the admin's call; a
+  // publisher feed (items of several journals) is never a journal's route, VERIFY_ROUTE would fail it
   const feeds = (r.feeds ?? []).filter((f) => !f.problem && f.format && f.belongs[String(m.sourceId)] !== 'NO');
   return (
     <li>
@@ -71,8 +72,9 @@ function MatchSection({ m, r, onNote, onError }: {
       <div className={classes.muted}>{reasonText(m)}</div>
       <div className={classes.muted}>{m.hasFeedRoute ? 'has a feed route' : 'no feed route yet'}</div>
       <div className={classes.actions}>
-        {feeds.map((f) => (
-          <AddRouteButton key={f.url} sourceId={m.sourceId} layer="FEED" config={{ url: f.url }}
+        {feeds.map((f) => (f.multiJournal
+          ? <span key={f.url} className={classes.muted}>{`${f.url}: publisher feed`}</span>
+          : <AddRouteButton key={f.url} sourceId={m.sourceId} layer="FEED" config={{ url: f.url }}
             label={f.recommended ? `Add ★ as feed route to ${m.title}` : `Add ${f.url} as feed route to ${m.title}`}
             disabled={m.routeUrls.includes(f.url)}
             onAdded={(id) => onNote(`Route ${id} added to ${m.title} (pending: the indexer checks it).`)} onError={onError} />
@@ -187,7 +189,10 @@ function LookupView({ id }: { id: string }) {
           {l && (
             <>
               <p><SafeUrl value={l.url} /></p>
-              {waiting && (gaveUp
+              {l.state === 'QUEUED' && (gaveUp
+                ? <Alert>Still waiting in the queue: the indexer has not started this lookup yet. Reload later.</Alert>
+                : <p className={classes.muted}><Loader size="xs" /> Waiting in the queue… the lookup starts when the indexer has a free worker.</p>)}
+              {l.state === 'RUNNING' && (gaveUp
                 ? <Alert>Still running, reload later. A lookup takes up to 90 seconds.</Alert>
                 : <p className={classes.muted}><Loader size="xs" /> Looking up the site… the site's crawl delays apply, so this takes 30 to 90 seconds.</p>)}
               {l.state === 'FAILED' && <Alert color="red">{l.reason ?? 'The lookup failed.'}</Alert>}

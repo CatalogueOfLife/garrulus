@@ -150,8 +150,9 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(r.statusCode()).isEqualTo(202);
     long task = JSON.readTree(r.body()).path("id").asLong();
     assertThat(jdbc.queryForObject("SELECT id FROM task WHERE type = 'DISCOVER_FEEDS'", Long.class)).isEqualTo(task);
-    // manual, at LIVE; its own key, so that a queued automatic task (which waits for the switch) does not swallow it
-    assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + ":manual false 0");
+    // manual, at LIVE; its own key, so that neither a queued automatic task (which waits for the switch) nor the
+    // sweep's task at BACKFILL swallows it
+    assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + ":now false 0");
     // a double click gives the same task
     assertThat(JSON.readTree(call("POST", "/api/admin/sources/" + id + "/discover-feeds", null, "test-token").body())
         .path("id").asLong()).isEqualTo(task);

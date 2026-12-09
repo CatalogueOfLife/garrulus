@@ -268,6 +268,22 @@ describe('AdminJournalPage', () => {
     await waitFor(() => expect(discovered).toBe(true));
     expect(await within(section).findByText(/Feed discovery is queued/)).toBeInTheDocument();
   });
+  it('aPublisherFeedCandidateCannotBeAdded', async () => {
+    const pub = 'https://j.example.org/all.rss';
+    useDetail(detail({
+      source: { ...detail().source, tier: 'CORE', active: true },
+      feedDiscovery: {
+        runAt: '2026-12-20T03:00:00Z', outcome: 'UNCONFIRMED',
+        candidates: [
+          { url: pub, origin: 'page', format: 'RSS 2.0', items: 20, doiShare: 1, abstractShare: 1, belongs: { 5: 'YES' }, multiJournal: true, recommended: false },
+        ],
+      },
+    }));
+    page();
+    const section = (await screen.findByRole('heading', { name: 'Feed discovery' })).closest('section') as HTMLElement;
+    expect(within(section).getByText(/publisher feed/)).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'Add as feed route' })).toBeNull();
+  });
   it('showsWhenDiscoveryNeverRan', async () => {
     useDetail();
     page();

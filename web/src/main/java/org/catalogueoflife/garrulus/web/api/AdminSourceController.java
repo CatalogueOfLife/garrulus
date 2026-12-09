@@ -278,10 +278,11 @@ public class AdminSourceController {
 
   /**
    * "Discover now": queues {@code DISCOVER_FEEDS} for the journal at LIVE, made by an admin ({@code auto} false), so it
-   * runs whatever {@code garrulus.discovery.feeds.enabled} says. Its key {@code discover-feeds:<id>:manual} keeps a
+   * runs whatever {@code garrulus.discovery.feeds.enabled} says. Its key {@code discover-feeds:<id>:now} keeps a
    * double click to one task, and keeps it apart from an automatic task of the journal that may wait in the queue (and
-   * would do nothing while discovery is switched off). The indexer skips a journal that is not followed or has a feed
-   * route.
+   * would do nothing while discovery is switched off) and from the sweep's task at BACKFILL ({@code :manual}), so a
+   * click never waits behind either. The indexer skips a journal that is not followed or has a feed route, so a second
+   * run of the same journal adds nothing.
    */
   @PostMapping("/api/admin/sources/{id}/discover-feeds")
   @ResponseStatus(HttpStatus.ACCEPTED)
@@ -291,7 +292,7 @@ public class AdminSourceController {
     access.check(given);
     if (sources.get(id) == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     return Map.of("id", queue.enqueue(DISCOVER_FEEDS, "{\"sourceId\":" + id + ",\"auto\":false}", TaskPriority.LIVE,
-        "discover-feeds:" + id + ":manual"));
+        "discover-feeds:" + id + ":now"));
   }
 
   /**

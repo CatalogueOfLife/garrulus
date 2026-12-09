@@ -129,6 +129,24 @@ describe('AdminLookupPage', () => {
     expect(screen.getByText(/not checked: time limit/i)).toBeInTheDocument();
   });
 
+  it('aPublisherFeedIsNeverOfferedAsARoute', async () => {
+    const r = result() as unknown as Required<LookupResult>;
+    const pub = 'https://www.example-journal.org/all-journals.rss';
+    r.feeds = [{ url: pub, origin: 'page', format: 'RSS 2.0', items: 20, doiShare: 1, abstractShare: 1,
+      belongs: { '7': 'YES' }, multiJournal: true, recommended: false }];
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    page();
+    expect(await screen.findByText(`${pub}: publisher feed`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /as feed route/ })).toBeNull();
+  });
+
+  it('queuedLookupIsWaitingInTheQueue', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('QUEUED'))));
+    page();
+    expect(await screen.findByText(/waiting in the queue/i)).toBeInTheDocument();
+    expect(screen.queryByText(/looking up/i)).toBeNull();
+  });
+
   it('unknownLookupIsNotFound', async () => {
     server.use(http.get('/api/admin/lookups/3', () => new HttpResponse(null, { status: 404 })));
     page();
@@ -139,6 +157,15 @@ describe('AdminLookupPage', () => {
 describe('AdminLookupPage polling', () => {
   beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it('aLookupStillQueuedAfterThreeMinutesIsWaitingInTheQueue', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('QUEUED'))));
+    page();
+    expect(await screen.findByText(/waiting in the queue/i)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(GIVE_UP_MS + 2000); });
+    expect(await screen.findByText(/still waiting in the queue/i)).toBeInTheDocument();
+    expect(screen.queryByText(/still running/i)).toBeNull();
+  });
 
   it('givesUpAfterThreeMinutesAndAnotherLookupPollsAgain', async () => {
     const calls: Record<string, number> = { '3': 0, '4': 0 };
@@ -186,7 +213,7 @@ describe('LookupBox', () => {
     await user.type(screen.getByLabelText('Website address'), 'https://www.example-journal.org/');
     await user.click(screen.getByRole('button', { name: 'Look up' }));
     await waitFor(() => expect(body).toEqual({ url: 'https://www.example-journal.org/', force: false }));
-    expect(await screen.findByText(/looking up/i)).toBeInTheDocument();
+    expect(await screen.findByText(/waiting in the queue/i)).toBeInTheDocument();
   });
   it('showsWhyTheAddressIsRefused', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));

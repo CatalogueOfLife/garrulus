@@ -96,7 +96,7 @@ const OUTCOMES: Record<FeedDiscoveryOutcome, string> = {
   NONE_BELONGS: 'feeds found, none belongs to this journal',
   UNCONFIRMED: 'feeds found, none with evidence that it belongs (or the journal has that route already): add one by hand if it is the journal’s',
   REFUSED: 'the site refuses to be read (robots.txt, search=no, an excluded or not public host)',
-  NO_HOMEPAGE: 'no homepage, and no checked publisher template fits its ISSNs',
+  NO_HOMEPAGE: 'no homepage: discovery needs one (set the homepage, or look the site up)',
 };
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const belongsText = (b?: string) => (b === 'YES' ? 'belongs ✓' : b === 'NO' ? 'belongs ✗' : 'no evidence');
@@ -121,7 +121,7 @@ function CandidateFeed({ f, d, onAdded, onError }: {
       {f.multiJournal && <div className={classes.muted}>items of several journals (publisher feed)</div>}
       {readable && <div className={classes.muted}>{belongsText(belongs)}</div>}
       {f.problem && <div className={classes.flagRed}>{f.problem}</div>}
-      {readable && belongs !== 'NO' && (
+      {readable && belongs !== 'NO' && !f.multiJournal && (
         <Button size="xs" loading={add.isPending} disabled={has || add.isSuccess} onClick={() => add.mutate()}>Add as feed route</Button>
       )}
     </li>
