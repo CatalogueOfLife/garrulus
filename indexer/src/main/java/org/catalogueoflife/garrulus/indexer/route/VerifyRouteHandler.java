@@ -45,8 +45,8 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code EUROPEPMC}: Europe PMC has records for one of the route's ISSNs.</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
- *       journal: it fails only on {@code NO} (the items are another journal's: not matching its works when it has 5 or
- *       more, or carrying other ISSNs or journal names), and {@code YES} and {@code NO_EVIDENCE} pass.
+ *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
+ *       before: the items match none of them) and passes for one without works (nothing to compare with yet).
  *       A refusal of robots.txt or a {@code search=no} opt-out marks the route BROKEN (the opt-out is also recorded on
  *       it); a robots.txt that cannot be read defers the task like an outage.</li>
  * </ul>
@@ -256,9 +256,11 @@ public class VerifyRouteHandler implements TaskHandler {
       return e.getMessage();
     }
     if (feed.items().isEmpty()) return "the feed has no items";
-    // an admin added the route: a feed with no evidence either way passes, only one that is another journal's fails
-    return feedCheck.belongs(feed, sources.get(route.sourceId())) == FeedCheck.Belongs.NO
-        ? "items do not belong to this journal" : null;
+    FeedCheck.Belongs belongs = feedCheck.belongs(feed, sources.get(route.sourceId()));
+    // a journal with works keeps the item rule (no evidence is a failure); without works only a foreign feed fails
+    boolean fails = belongs == FeedCheck.Belongs.NO
+        || belongs == FeedCheck.Belongs.NO_EVIDENCE && sources.hasWorks(route.sourceId());
+    return fails ? "items do not belong to this journal" : null;
   }
 
   private static @Nullable String text(JsonNode n, String field) {
