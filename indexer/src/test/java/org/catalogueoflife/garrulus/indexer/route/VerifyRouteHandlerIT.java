@@ -8,6 +8,17 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.time.Clock;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.catalogueoflife.garrulus.store.work.WorkMapper;
+import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClientTest;
@@ -48,6 +59,9 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   @Autowired HarvestOutage outage;
   @Autowired Clock clock;
   @Autowired JdbcTemplate jdbc;
+  @Autowired WorkMapper works;
+  @Autowired WorkIdentifierMapper identifiers;
+  @Autowired CrawlHostMapper crawlHosts;
 
   long onboarded;
 
@@ -55,6 +69,8 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   void clean() {
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM crawl_host");
     jdbc.update("DELETE FROM source");
     onboarded = source("S100", true);
   }
@@ -71,10 +87,21 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   private VerifyRouteHandler handler(WireMockRuntimeInfo w) {
-    MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     var http = EuropePmcSearchClientTest.http();
+    return handler(w, http);
+  }
+
+  private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http) {
+    MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
-        w.getHttpBaseUrl());
+        works, identifiers, w.getHttpBaseUrl());
+  }
+
+  /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site, nothing is trusted. */
+  private PoliteHttp crawling() {
+    return new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock, d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS, Set.of("127.0.0.1")),
+        TrustedAuthorities.NONE, new CrawlPolicy(crawlHosts, clock, Duration.ZERO, Map.of()));
   }
 
   private static Task task(long routeId) {
@@ -242,5 +269,201 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     verify(0, anyRequestedFor(anyUrl()));
     assertThat(routes.get(id).status()).isEqualTo("PENDING");
     assertThat(routes.get(id).verifiedAt()).isNull();
+  }
+
+  // ---- FEED ----
+
+  private static String fixture(String name) throws Exception {
+    try (var in = VerifyRouteHandlerIT.class.getResourceAsStream("/feed/" + name)) {
+      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+  }
+
+  private void serveFeed(String body) {
+    stubFor(get(urlPathEqualTo("/feed.xml")).willReturn(aResponse().withHeader("Content-Type", "application/rss+xml")
+        .withBody(body)));
+  }
+
+  private long feedRoute(WireMockRuntimeInfo w, long sourceId) {
+    return route(sourceId, "FEED", "{\"url\":\"" + w.getHttpBaseUrl() + "/feed.xml\"}");
+  }
+
+  private long work(long sourceId, String title, String doi) {
+    return jdbc.queryForObject("INSERT INTO work (source_id, title, doi, origin) VALUES (?, ?, ?, 'LIVE') RETURNING id",
+        Long.class, sourceId, title, doi);
+  }
+
+  private long unonboarded() {
+    return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
+        + "VALUES ('1313-2989', '{1313-2989}', 'Long tail', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+  }
+
+  /** A feed of n invented items with DOIs 10.9999/inv.1 to n. */
+  private static String invented(int n) {
+    StringBuilder b = new StringBuilder("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Invented</title>");
+    for (int i = 1; i <= n; i++) {
+      b.append("<item><title>Invented article number ").append(i).append(" of the examplary journal</title>")
+          .append("<link>https://journal.example.org/a/").append(i).append("</link>")
+          .append("<guid>https://doi.org/10.9999/inv.").append(i).append("</guid></item>");
+    }
+    return b.append("</channel></rss>").toString();
+  }
+
+  @Test
+  void feedVerifiedAndActiveForOnboardedJournal(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(fixture("pensoft-rss2.xml"));
+    // the journal has works, one of them is an item of the feed (found by its title)
+    work(onboarded, "A new species of Plagiopholis Boulenger, 1893 (Serpentes, Pseudoxenodontidae) from southern "
+        + "Yunnan, China", null);
+    work(onboarded, "An unrelated paper about the weather in an invented valley", null);
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("ACTIVE");
+    assertThat(r.verifiedAt()).isNotNull();
+    assertThat(r.lastError()).isNull();
+  }
+
+  @Test
+  void feedOfUnonboardedJournalIsVerified(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(fixture("pensoft-rss2.xml"));
+    // no works yet: nothing to compare with; and an OpenAlex id does not make a feed ACTIVE before the onboarding pass
+    long s = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active) "
+        + "VALUES ('S777', '1234-5679', '{1234-5679}', 'Other', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+    long id = feedRoute(w, s);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED");
+    assertThat(routes.get(id).verifiedAt()).isNotNull();
+  }
+
+  @Test
+  void newsFeedOfJournalWithWorksIsBroken(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(fixture("wordpress-rss2.xml"));
+    work(onboarded, "A new species of Plagiopholis Boulenger, 1893 (Serpentes, Pseudoxenodontidae) from southern "
+        + "Yunnan, China", "10.3897/zookeys.1.1");
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("items do not belong to this journal");
+    assertThat(routes.get(id).verifiedAt()).isNull();
+  }
+
+  @Test
+  void feedItemsAreMatchedByDoiAndByUrlToo(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(invented(3));
+    long a = work(onboarded, "Something else entirely", "10.9999/inv.2");
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
+
+    jdbc.update("DELETE FROM work WHERE id = ?", a);
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
+    long b = work(onboarded, "Another title not in the feed at all today", null);
+    identifiers.insertAll(b, List.of(new org.catalogueoflife.garrulus.store.ident.Identifier("URL",
+        "https://journal.example.org/a/3")), "OAI");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
+  }
+
+  @Test
+  void aShortFeedNeedsAThirdOfItsItemsAndALongOneOneOfTheFirstTwenty(WireMockRuntimeInfo w) throws Exception {
+    work(onboarded, "Something else entirely", "10.9999/inv.1");
+    // 6 items, 1 match: ceil(6/3) = 2 are needed
+    serveFeed(invented(6));
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    work(onboarded, "Something else again", "10.9999/inv.5");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
+    // 30 items: one match among the first 20 is enough, one at item 21 or later is not
+    serveFeed(invented(30));
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
+    jdbc.update("DELETE FROM work");
+    work(onboarded, "Something else once more", "10.9999/inv.21");
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+  }
+
+  @Test
+  void aFeedThatIsNotAFeedOrIsEmptyOrTooBigOrOfAnotherScopeIsBroken(WireMockRuntimeInfo w) throws Exception {
+    long id = feedRoute(w, onboarded);
+    serveFeed(fixture("html-error-page.html"));
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).contains("feed.xml");
+
+    serveFeed("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Empty</title></channel></rss>");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).lastError()).isEqualTo("the feed has no items");
+
+    serveFeed(invented(1) + " ".repeat(21 * 1024 * 1024));
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).lastError()).contains("feed larger than 20 MB");
+
+    serveFeed(invented(2));
+    long scoped = route(onboarded, "FEED", "{\"url\":\"" + w.getHttpBaseUrl() + "/feed.xml\",\"scope\":\"publisher\"}");
+    handler(w).handle(task(scoped));
+    assertThat(routes.get(scoped).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(scoped).lastError()).isEqualTo("publisher-wide feeds come later");
+    long noUrl = route(onboarded, "FEED", "{}");
+    handler(w).handle(task(noUrl));
+    assertThat(routes.get(noUrl).lastError()).contains("url");
+  }
+
+  @Test
+  void aFeedWhoseHostIsNotPublicIsBroken(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(invented(2));
+    long id = feedRoute(w, onboarded);
+    // nothing trusted and no public address allowed: localhost is a local host
+    var http = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock, d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS), TrustedAuthorities.NONE,
+        new CrawlPolicy(crawlHosts, clock, Duration.ZERO, Map.of()));
+    handler(w, http).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).contains("not a public host");
+    verify(0, anyRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void robotsDisallowMarksBrokenWithReason(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(invented(2));
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /feed.xml\n").withHeader("Content-Type", "text/plain")));
+    long id = route(onboarded, "FEED", "{\"url\":\"http://127.0.0.1:" + w.getHttpPort() + "/feed.xml\"}");
+    handler(w, crawling()).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).contains("robots.txt");
+    assertThat(r.optOut()).isNull();
+    verify(0, getRequestedFor(urlPathEqualTo("/feed.xml")));
+  }
+
+  @Test
+  void searchOptOutMarksBrokenAndIsRecorded(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(invented(2));
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nContent-Signal: search=no, ai-train=no\nAllow: /\n")
+        .withHeader("Content-Type", "text/plain")));
+    long id = route(onboarded, "FEED", "{\"url\":\"http://127.0.0.1:" + w.getHttpPort() + "/feed.xml\"}");
+    handler(w, crawling()).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).contains("search");
+    assertThat(r.optOut()).isEqualTo("search=no");
+    verify(0, getRequestedFor(urlPathEqualTo("/feed.xml")));
+  }
+
+  @Test
+  void robotsUnavailableDefersTheTaskLikeAnOutage(WireMockRuntimeInfo w) throws Exception {
+    serveFeed(invented(2));
+    stubFor(get("/robots.txt").willReturn(aResponse().withStatus(503)));
+    long id = route(onboarded, "FEED", "{\"url\":\"http://127.0.0.1:" + w.getHttpPort() + "/feed.xml\"}");
+    assertThatThrownBy(() -> handler(w, crawling()).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("PENDING");
+    assertThat(r.lastError()).isNull();
+    assertThat(r.optOut()).isNull();
   }
 }

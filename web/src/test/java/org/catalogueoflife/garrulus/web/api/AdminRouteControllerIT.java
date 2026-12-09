@@ -185,4 +185,30 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
         .statusCode()).isEqualTo(404);
     assertThat(call("POST", path, null, "wrong").statusCode()).isEqualTo(401);
   }
+
+  @Test
+  void adminAddsFeedRoute() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/zt/feed\"}}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    long id = JSON.readTree(r.body()).path("id").asLong();
+    assertThat(jdbc.queryForObject("SELECT layer || '/' || status FROM source_route WHERE id = ?", String.class, id))
+        .isEqualTo("FEED/PENDING");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'", Long.class)).isEqualTo(1);
+    // the opt-out the indexer recorded is shown in the journal's list and in the list of all routes
+    jdbc.update("UPDATE source_route SET opt_out = 'search=no' WHERE id = ?", id);
+    JsonNode list = JSON.readTree(call("GET", "/api/admin/sources/" + source + "/routes", null, "test-token").body());
+    assertThat(list.get(0).path("optOut").asString()).isEqualTo("search=no");
+    JsonNode all = JSON.readTree(call("GET", "/api/admin/routes?layer=FEED", null, "test-token").body());
+    assertThat(all.path("items").get(0).path("optOut").asString()).isEqualTo("search=no");
+  }
+
+  @Test
+  void multiScopeRefused() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/zt/feed\",\"scope\":\"publisher\"}}",
+        "test-token");
+    assertThat(r.statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
+  }
 }

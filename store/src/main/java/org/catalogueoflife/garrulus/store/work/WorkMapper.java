@@ -70,6 +70,9 @@ public interface WorkMapper {
   List<TitleCandidate> findByTitleMatch(@Param("sourceId") long sourceId, @Param("year") short year,
       @Param("doiLessOnly") boolean doiLessOnly, @Param("word") String word);
 
+  /** The titles of the journal's newest {@code limit} works (by id), skipping works without a title. */
+  List<String> recentTitles(@Param("sourceId") long sourceId, @Param("limit") int limit);
+
   /** Takes the transaction-level advisory lock of the key (released at commit or rollback; at once without one). */
   int lockTitle(@Param("key") String key);
 

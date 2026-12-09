@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Alert, Loader } from '@mantine/core';
 import { ApiError } from '../../api';
 import { NOT_ADMIN } from './AdminLayout';
+import classes from './admin.module.css';
 
 /** Loading, error (403 reads as "not an admin") or the content. */
 export function QueryState({ query, children }: {
@@ -29,9 +30,15 @@ export function SafeUrl({ value }: { value: unknown }) {
 }
 
 /** The layers an admin may add a route of, and what a route's config holds per layer (the example the config field shows). */
-export const ROUTE_LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC'];
+export const ROUTE_LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC', 'FEED'];
 export const CONFIG_EXAMPLE: Record<string, string> = {
   OAI: '{"base":"https://…/oai","set":"…","prefix":"oai_dc"}',
   MAGTECH: '{"site":"https://…","issn":"…"}',
   EUROPEPMC: '{"issns":["…"]}',
+  FEED: '{"url":"https://…/feed"}',
 };
+
+/** The site's opt-out that stopped a route (a Content-Signal such as search=no), shown beside its status. */
+export function OptOut({ value }: { value?: string | null }) {
+  return value ? <div><span className={classes.flagRed}>opted out: {value}</span></div> : null;
+}

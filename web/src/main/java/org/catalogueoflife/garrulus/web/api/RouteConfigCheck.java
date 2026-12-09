@@ -8,7 +8,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Checks the URL of an admin route config before it is stored, because the indexer fetches it: {@code base} of an OAI
- * route and {@code site} of a Magtech route must be http(s) URLs of a public host ({@link PublicHost}: no local,
+ * route, {@code site} of a Magtech route and {@code url} of a feed route must be http(s) URLs of a public host ({@link PublicHost}: no local,
  * internal, loopback, link-local or private host, a name must resolve). A name is resolved once, here (an admin-only,
  * synchronous lookup: the only outbound request of the web app). The indexer resolves the name again when it fetches,
  * so a name that changes its address afterwards is not caught.
@@ -16,7 +16,7 @@ import tools.jackson.databind.JsonNode;
 final class RouteConfigCheck {
 
   /** The layers an admin may add a route of (the one list; the route and the journal controllers both check it). */
-  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC");
+  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC", "FEED");
 
   private final PublicHost hosts;
 
@@ -40,13 +40,20 @@ final class RouteConfigCheck {
     String field = switch (layer) {
       case "OAI" -> "base";
       case "MAGTECH" -> "site";
+      case "FEED" -> "url";
       default -> null;
     };
     if (field == null) return null;
     JsonNode v = config.path(field);
     if (!v.isString() || v.asString().isBlank()) return "config needs " + field;
     String problem = urlProblem(v.asString());
-    return problem == null ? null : field + " " + problem;
+    if (problem != null) return field + " " + problem;
+    // a feed is the journal's own; "publisher" routes (one feed for many journals) come later
+    if ("FEED".equals(layer) && config.has("scope") && !config.path("scope").isNull()
+        && !"journal".equals(config.path("scope").asString())) {
+      return "publisher-wide feeds come later";
+    }
+    return null;
   }
 
   /**

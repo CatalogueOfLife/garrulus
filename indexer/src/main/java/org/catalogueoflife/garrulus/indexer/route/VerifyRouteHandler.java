@@ -2,20 +2,31 @@ package org.catalogueoflife.garrulus.indexer.route;
 
 import java.net.URI;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcLayer;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
+import org.catalogueoflife.garrulus.indexer.layer.feed.Feed;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedFetch;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedItem;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedParser;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.store.ident.IdScheme;
+import org.catalogueoflife.garrulus.store.ident.Identifier;
+import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
@@ -23,6 +34,9 @@ import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.work.TitleKey;
+import org.catalogueoflife.garrulus.store.work.Work;
+import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,11 +51,17 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code OAI}: {@code Identify} answers, and the route's set (if any) is among {@code ListSets}.</li>
  *   <li>{@code MAGTECH}: the current-issue feed parses as RSS with at least one item.</li>
  *   <li>{@code EUROPEPMC}: Europe PMC has records for one of the route's ISSNs.</li>
+ *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
+ *       crawling policy, parses, and has at least one item; when the journal already has works, among the first 20
+ *       items at least one (with fewer than 20 items at least a third) is one of them, by DOI, page URL or title.
+ *       A refusal of robots.txt or a {@code search=no} opt-out marks the route BROKEN (the opt-out is also recorded on
+ *       it); a robots.txt that cannot be read defers the task like an outage.</li>
  * </ul>
  *
  * A pass sets {@code verified_at}. A PENDING or BROKEN route then becomes ACTIVE when it was onboarded before, or
  * when its journal has an OpenAlex id and is not onboarded yet (the journal's own onboarding covers the 120 days);
- * otherwise VERIFIED, and the nightly rollout gives it its onboarding pass. A VERIFIED, ACTIVE or PAUSED route keeps
+ * otherwise VERIFIED, and the nightly rollout gives it its onboarding pass. A feed route is ACTIVE only when its
+ * journal is onboarded, else VERIFIED. A VERIFIED, ACTIVE or PAUSED route keeps
  * its status. A failure, an unusable config included, marks the route BROKEN with the reason. A service that is down
  * defers the task without using an attempt and leaves the route as it is.
  */
@@ -51,6 +71,12 @@ public class VerifyRouteHandler implements TaskHandler {
   public static final String TYPE = "VERIFY_ROUTE";
   private static final Logger LOG = LoggerFactory.getLogger(VerifyRouteHandler.class);
 
+  /** At most this many items of a feed are compared with the journal's works. */
+  static final int FEED_SAMPLE = 20;
+
+  private final PoliteHttp http;
+  private final WorkMapper works;
+  private final WorkIdentifierMapper identifiers;
   private final OaiPmhClient oai;
   private final MagtechClient magtech;
   private final EuropePmcSearchClient europePmc;
@@ -62,8 +88,11 @@ public class VerifyRouteHandler implements TaskHandler {
   private final Clock clock;
 
   public VerifyRouteHandler(PoliteHttp http, SourceRouteMapper routes, SourceMapper sources, OaiLayer oaiLayer,
-      HarvestOutage outage, TaskQueue queue, Clock clock,
+      HarvestOutage outage, TaskQueue queue, Clock clock, WorkMapper works, WorkIdentifierMapper identifiers,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl) {
+    this.http = http;
+    this.works = works;
+    this.identifiers = identifiers;
     this.oai = new OaiPmhClient(http);
     this.magtech = new MagtechClient(http);
     this.europePmc = new EuropePmcSearchClient(http, europePmcUrl);
@@ -174,6 +203,8 @@ public class VerifyRouteHandler implements TaskHandler {
     if (!"PENDING".equals(route.status()) && !"BROKEN".equals(route.status())) return route.status();
     if (route.onboardedAt() != null) return "ACTIVE";
     Source s = sources.get(route.sourceId());
+    // a feed has no OpenAlex pass behind it: the rollout's one-read pass onboards a journal that is not onboarded yet
+    if ("FEED".equals(route.layer())) return s != null && s.onboardedAt() != null ? "ACTIVE" : "VERIFIED";
     return s != null && s.onboardedAt() == null && s.openalexId() != null ? "ACTIVE" : "VERIFIED";
   }
 
@@ -183,6 +214,7 @@ public class VerifyRouteHandler implements TaskHandler {
     return switch (route.layer()) {
       case "OAI" -> oai(cfg);
       case "MAGTECH" -> magtech(cfg);
+      case "FEED" -> feed(route, cfg);
       case "EUROPEPMC" -> {
         List<String> issns = EuropePmcLayer.issns(route);
         if (issns.isEmpty()) yield "no issns in the route config";
@@ -209,6 +241,59 @@ public class VerifyRouteHandler implements TaskHandler {
     if (site == null || issn == null) return "site and issn are needed in the route config";
     URI feed = MagtechLayer.feed(site, issn, false);
     return magtech.feed(feed).isEmpty() ? "the feed " + feed + " has no items" : null;
+  }
+
+  private @Nullable String feed(SourceRoute route, JsonNode cfg) {
+    String url = text(cfg, "url");
+    if (url == null) return "no url in the route config";
+    JsonNode scope = cfg.path("scope");
+    if (!scope.isMissingNode() && !scope.isNull() && !"journal".equals(scope.asString())) {
+      return "publisher-wide feeds come later";
+    }
+    URI uri;
+    try {
+      uri = URI.create(url);
+    } catch (IllegalArgumentException e) {
+      return "url is not a URL: " + url;
+    }
+    Feed feed;
+    try {
+      feed = FeedParser.parse(FeedFetch.get(http, uri, Map.of()).body(), uri);
+    } catch (CrawlRefused e) {
+      if (e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE) throw e; // retryable: the task is deferred
+      if (e.reason() == CrawlRefused.Reason.SEARCH_OPT_OUT) routes.setOptOut(route.id(), "search=no");
+      return e.getMessage();
+    }
+    if (feed.items().isEmpty()) return "the feed has no items";
+    if (!sources.hasWorks(route.sourceId())) return null; // nothing to compare with yet
+    List<FeedItem> sample = feed.items().subList(0, Math.min(FEED_SAMPLE, feed.items().size()));
+    Set<String> keys = new HashSet<>();
+    for (String t : works.recentTitles(route.sourceId(), 200)) {
+      String k = TitleKey.of(t);
+      if (k != null) keys.add(k);
+    }
+    int matches = 0;
+    for (FeedItem item : sample) {
+      if (belongs(item, route.sourceId(), keys)) matches++;
+    }
+    int needed = sample.size() < FEED_SAMPLE ? (sample.size() + 2) / 3 : 1;
+    return matches >= needed ? null : "items do not belong to this journal";
+  }
+
+  /** True when the item is a work of the journal: by DOI, by its page URL (within the journal), or by title key. */
+  private boolean belongs(FeedItem item, long sourceId, Set<String> titleKeys) {
+    List<Identifier> ids = new ArrayList<>();
+    Identifier doi = IdScheme.id(IdScheme.DOI, item.doi());
+    if (doi != null) ids.add(doi);
+    Identifier page = item.link() == null ? null : IdScheme.id(IdScheme.URL, item.link().toString());
+    if (page != null) ids.add(page);
+    if (!ids.isEmpty() && !identifiers.findWorkIdsInSource(ids, sourceId).isEmpty()) return true;
+    if (item.doi() != null) {
+      Work w = works.findByDoi(item.doi());
+      if (w != null && w.sourceId() != null && w.sourceId() == sourceId) return true;
+    }
+    String key = TitleKey.of(item.title());
+    return key != null && titleKeys.contains(key);
   }
 
   private static @Nullable String text(JsonNode n, String field) {

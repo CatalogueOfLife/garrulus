@@ -72,4 +72,24 @@ class RouteConfigCheckTest {
     assertThat(check("OAI", "{\"base\":\"https://nowhere.example.org/oai\"}"))
         .isEqualTo("base does not resolve (nowhere.example.org)");
   }
+
+  @Test
+  void feedUrlMustBePublic() {
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/zt/feed\"}")).isNull();
+    assertThat(check("FEED", "{}")).isEqualTo("config needs url");
+    assertThat(check("FEED", "{\"url\":\"http://intranet.example.org/feed\"}")).startsWith("url ");
+    assertThat(check("FEED", "{\"url\":\"http://localhost:8080/feed\"}")).isEqualTo("url names a local host (localhost)");
+    assertThat(check("FEED", "{\"url\":\"file:///etc/passwd\"}")).isEqualTo("url must be an http or https URL");
+    assertThat(new RouteConfigCheck(FAKE).routeProblem("FEED", JSON.readTree("{\"url\":\"https://www.mapress.com/f\"}")))
+        .isNull();
+  }
+
+  @Test
+  void aFeedIsOfTheJournalAlone() {
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"journal\"}")).isNull();
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"publisher\"}"))
+        .isEqualTo("publisher-wide feeds come later");
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"\"}"))
+        .isEqualTo("publisher-wide feeds come later");
+  }
 }

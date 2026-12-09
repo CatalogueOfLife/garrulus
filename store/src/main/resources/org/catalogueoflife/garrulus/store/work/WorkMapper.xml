@@ -219,6 +219,10 @@
     ORDER BY id
   </select>
 
+  <select id="recentTitles" resultType="string">
+    SELECT title FROM work WHERE source_id = #{sourceId} AND title IS NOT NULL ORDER BY id DESC LIMIT #{limit}
+  </select>
+
   <select id="lockTitle" resultType="int" flushCache="true" useCache="false">
     SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key}, 0))) l
   </select>

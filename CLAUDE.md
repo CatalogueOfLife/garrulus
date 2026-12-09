@@ -630,8 +630,8 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   again in the transaction is only logged), stores the route PENDING (origin ADMIN) and, for CORE/BROAD, verifies it; no
   `IDENTIFY_SOURCE`, no Crossref pass: the route's onboarding pass onboards the journal. The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
 - Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
-  `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
-  `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site` is an http(s) URL of a
+  `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC"|"FEED","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
+  `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site`/`url` (FEED: `{"url":…}`, `scope` only `journal`) is an http(s) URL of a
   public host: the name is resolved there, the only outbound request of `web`, and every address must be public, not
   loopback, link-local or private; single-label and unresolvable names are refused too); `PATCH /api/admin/sources/{id}/routes/{routeId}`
   with `{"status":"PAUSED"|"ACTIVE"}`. ACTIVE is an admin override: it skips `VERIFY_ROUTE`, also for a PENDING or

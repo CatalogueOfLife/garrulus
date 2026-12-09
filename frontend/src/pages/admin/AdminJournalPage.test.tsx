@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router-dom';
@@ -116,6 +116,26 @@ describe('AdminJournalPage', () => {
     await user.selectOptions(screen.getByLabelText('Layer'), 'MAGTECH');
     await user.click(screen.getByRole('button', { name: 'Add route' }));
     await waitFor(() => expect(body).toEqual({ layer: 'MAGTECH', config: { baseUrl: 'https://x.example/oai' } }));
+  });
+  it('offersFeedLayer', async () => {
+    useDetail(detail({ routes: [{ id: 7, layer: 'FEED', status: 'BROKEN', origin: 'ADMIN', lastError: 'Content-Signal search=no',
+      optOut: 'search=no', config: { url: 'https://j.example.org/feed' } }] }));
+    let body: unknown;
+    server.use(http.post('/api/admin/sources/5/routes', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 9 }, { status: 202 }); }));
+    page();
+    const user = userEvent.setup();
+    const layer = await screen.findByLabelText('Layer');
+    expect(within(layer).getByRole('option', { name: 'FEED' })).toBeInTheDocument();
+    await user.selectOptions(layer, 'FEED');
+    expect(screen.getByText('e.g. {"url":"https://…/feed"}')).toBeInTheDocument();
+    const cfg = screen.getByLabelText('Config (JSON)');
+    await user.clear(cfg);
+    await user.click(cfg);
+    await user.paste('{"url":"https://j.example.org/feed"}');
+    await user.click(screen.getByRole('button', { name: 'Add route' }));
+    await waitFor(() => expect(body).toEqual({ layer: 'FEED', config: { url: 'https://j.example.org/feed' } }));
+    // the recorded opt-out is shown on the route
+    expect(screen.getByText('opted out: search=no')).toBeInTheDocument();
   });
   it('refusesInvalidRouteJsonWithoutCalling', async () => {
     useDetail();

@@ -590,6 +590,8 @@ export interface AdminRoute {
   id: number; layer: string; config: Record<string, unknown>; status: string; origin: string;
   verifiedAt?: string | null; lastOk?: string | null; lastError?: string | null;
   onboardedAt?: string | null; backfilledAt?: string | null; created: string;
+  /** The site's opt-out that stopped the route (e.g. `search=no`), else absent. */
+  optOut?: string | null;
 }
 export interface AdminSource {
   id: number; openalexId?: string | null; title: string; tier: Tier; active: boolean; worksPerYear?: number | null;

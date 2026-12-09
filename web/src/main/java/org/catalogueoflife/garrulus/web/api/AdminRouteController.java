@@ -51,10 +51,11 @@ public class AdminRouteController {
 
   public record RouteView(long id, String layer, JsonNode config, String status, String origin,
       @Nullable Instant verifiedAt, @Nullable Instant lastOk, @Nullable String lastError,
-      @Nullable Instant onboardedAt, @Nullable Instant backfilledAt, Instant created) {
+      @Nullable Instant onboardedAt, @Nullable Instant backfilledAt, Instant created,
+      @Nullable String optOut) {
     static RouteView of(SourceRoute r) {
       return new RouteView(r.id(), r.layer(), JSON.readTree(r.config()), r.status(), r.origin(), r.verifiedAt(),
-          r.lastOk(), r.lastError(), r.onboardedAt(), r.backfilledAt(), r.created());
+          r.lastOk(), r.lastError(), r.onboardedAt(), r.backfilledAt(), r.created(), r.optOut());
     }
   }
 
@@ -62,11 +63,12 @@ public class AdminRouteController {
   public record RouteListView(long id, long sourceId, String sourceTitle, String sourceTier, boolean sourceActive,
       String sourcePublicationStatus, String layer, JsonNode config, String status, String origin,
       @Nullable Instant verifiedAt, @Nullable Instant lastOk, @Nullable String lastError,
-      @Nullable Instant onboardedAt, @Nullable Instant backfilledAt, Instant created) {
+      @Nullable Instant onboardedAt, @Nullable Instant backfilledAt, Instant created,
+      @Nullable String optOut) {
     static RouteListView of(AdminRouteRow r) {
       return new RouteListView(r.id(), r.sourceId(), r.sourceTitle(), r.sourceTier(), r.sourceActive(),
           r.sourcePublicationStatus(), r.layer(), JSON.readTree(r.config()), r.status(), r.origin(), r.verifiedAt(),
-          r.lastOk(), r.lastError(), r.onboardedAt(), r.backfilledAt(), r.created());
+          r.lastOk(), r.lastError(), r.onboardedAt(), r.backfilledAt(), r.created(), r.optOut());
     }
   }
 

@@ -16,6 +16,7 @@
       <arg column="onboarded_at" javaType="java.time.Instant"/>
       <arg column="backfilled_at" javaType="java.time.Instant"/>
       <arg column="created" javaType="java.time.Instant"/>
+      <arg column="opt_out" javaType="string"/>
     </constructor>
   </resultMap>
 

@@ -6,11 +6,10 @@ import { listAdminRoutes, type AdminRouteFilter, type AdminRouteListItem } from 
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { QueryState, SafeUrl, errMessage } from './adminUi';
+import { OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
 import { RouteActions } from './RouteActions';
 
 const PAGE = 50;
-const LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC'];
 const STATUSES = ['PENDING', 'VERIFIED', 'ACTIVE', 'PAUSED', 'BROKEN'];
 const when = (s?: string | null) => (s ? s.slice(0, 10) : '–');
 
@@ -19,10 +18,10 @@ function filterOf(p: URLSearchParams): AdminRouteFilter {
     limit: PAGE, offset: Number(p.get('offset')) || 0 };
 }
 
-/** The config in short: where the route reads (base or site), the set, and any other key. */
+/** The config in short: where the route reads (base, site or feed url), the set, and any other key. */
 function Config({ c }: { c: Record<string, unknown> }) {
-  const where = c.base ?? c.site;
-  const rest = Object.entries(c).filter(([k, v]) => k !== 'base' && k !== 'site' && v !== null && v !== undefined);
+  const where = c.base ?? c.site ?? c.url;
+  const rest = Object.entries(c).filter(([k, v]) => k !== 'base' && k !== 'site' && k !== 'url' && v !== null && v !== undefined);
   return (
     <>
       {where !== undefined && <div><SafeUrl value={where} /></div>}
@@ -39,7 +38,7 @@ function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: st
         <div className={classes.muted}>{r.sourceTier}{r.sourceActive ? '' : ', inactive'}{r.sourcePublicationStatus === 'CEASED' ? ', ceased' : ''}</div>
       </td>
       <td>{r.layer}</td>
-      <td>{r.status === 'BROKEN' ? <span className={classes.flagRed}>BROKEN</span> : r.status}</td>
+      <td>{r.status === 'BROKEN' ? <span className={classes.flagRed}>BROKEN</span> : r.status}<OptOut value={r.optOut} /></td>
       <td>{r.origin}</td>
       <td><Config c={r.config} /></td>
       <td>{when(r.lastOk)}</td>
@@ -78,7 +77,7 @@ export function AdminRoutesPage() {
       <p className={classes.muted}>The harvest routes of all journals. Add a route on its journal&apos;s page.</p>
       <div className={classes.filters}>
         <NativeSelect label="Layer" value={f.layer ?? ''} onChange={(e) => set('layer', e.target.value)}
-          data={[{ value: '', label: 'Any' }, ...LAYERS]} />
+          data={[{ value: '', label: 'Any' }, ...ROUTE_LAYERS]} />
         <NativeSelect label="Status" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...STATUSES]} />
         <TextInput label="Search" placeholder="Journal title, base URL or set" value={text} w={280}

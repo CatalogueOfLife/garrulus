@@ -12,7 +12,7 @@ import styles from '../../ui/pages.module.css';
 import { NotFound, retryUnlessNotFound } from '../../ui/NotFound';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
+import { CONFIG_EXAMPLE, OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
 import { flagsOf } from './AdminJournalsPage';
 import { RouteActions } from './RouteActions';
 import { countryName } from '../../countries';
@@ -71,7 +71,7 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
           <thead><tr><th>Layer</th><th>Status</th><th>Origin</th><th>Config</th><th>Last ok</th><th>Last error</th><th /></tr></thead>
           <tbody>{d.routes.map((r) => (
             <tr key={r.id}>
-              <td>{r.layer}</td><td>{r.status}</td><td>{r.origin}</td>
+              <td>{r.layer}</td><td>{r.status}<OptOut value={r.optOut} /></td><td>{r.origin}</td>
               <td><KeyValues o={r.config} /></td><td>{when(r.lastOk)}</td><td>{r.lastError ?? ''}</td>
               <td><RouteActions sourceId={id} route={r} onDone={onDone} onError={onError} /></td>
             </tr>))}</tbody>

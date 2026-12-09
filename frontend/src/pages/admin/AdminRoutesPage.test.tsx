@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { AdminRoutesPage } from './AdminRoutesPage';
@@ -54,5 +54,17 @@ describe('AdminRoutesPage', () => {
     expect(verified).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(patched).toEqual({ status: 'PAUSED' }));
+  });
+  it('showsAFeedRouteWithItsUrlAndOptOut', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 1, items: [item(1, {
+      layer: 'FEED', status: 'BROKEN', config: { url: 'https://j.example.org/feed' }, optOut: 'search=no',
+      lastError: 'j.example.org asks not to be used for search' })] })));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    expect(await screen.findByText('https://j.example.org/feed')).toBeInTheDocument();
+    expect(screen.getByText('opted out: search=no')).toBeInTheDocument();
+    const user = userEvent.setup();
+    const layer = screen.getByLabelText('Layer');
+    expect(within(layer).getByRole('option', { name: 'FEED' })).toBeInTheDocument();
+    await user.selectOptions(layer, 'FEED');
   });
 });
