@@ -167,7 +167,7 @@ export function AdminJournalsPage() {
       <h1 className={styles.pageTitle}>Journals</h1>
       <AddJournal onQueued={(search) => { setText(search); set('q', search); }} />
       <div className={classes.filters}>
-        <TextInput label="Search" placeholder="Title, ISSN or OpenAlex id" value={text} w={260}
+        <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
           onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
         <NativeSelect label="Tier" value={tierOf(params)} onChange={(e) => set('tier', e.target.value)}

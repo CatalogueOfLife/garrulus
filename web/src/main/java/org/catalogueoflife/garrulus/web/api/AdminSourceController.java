@@ -15,6 +15,7 @@ import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceQuery;
 import org.catalogueoflife.garrulus.store.source.HomepageHost;
 import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
+import org.catalogueoflife.garrulus.store.source.SiteQuery;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -149,7 +150,7 @@ public class AdminSourceController {
     }
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
     AdminSourceQuery f = new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
-        : country.strip(), publicationStatus, dormant, registered, proposal, revival, order);
+        : country.strip(), publicationStatus, dormant, registered, proposal, revival, SiteQuery.of(q), order);
     return new SourcePage(sources.adminCount(f, views.thresholds()),
         views.views(sources.adminList(f, views.thresholds(), limit, offset)));
   }

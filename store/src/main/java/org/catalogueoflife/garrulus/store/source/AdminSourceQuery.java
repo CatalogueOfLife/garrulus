@@ -7,9 +7,11 @@ import org.jspecify.annotations.Nullable;
  * {@code proposal} (a name-density proposal) select true or, with false, the others. {@code sort} is {@code score},
  * {@code title} or {@code id}. A country is matched case-insensitively. {@code q} finds a title containing it
  * (case-insensitively), an ISSN or ISSN-L (with or without the hyphen) or an OpenAlex id (also as a URL).
+ * {@code site} ({@link SiteQuery#of} of {@code q}, null for a plain term) adds the journals whose homepage or route
+ * URL it names.
  */
 public record AdminSourceQuery(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
     @Nullable String origin, @Nullable String country, @Nullable String publicationStatus,
     @Nullable Boolean dormant, @Nullable Boolean registered, @Nullable Boolean proposal, @Nullable Boolean revival,
-    String sort) {
+    @Nullable SiteQuery site, String sort) {
 }

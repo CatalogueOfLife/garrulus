@@ -399,6 +399,26 @@
      OR EXISTS (SELECT 1 FROM source_registration r WHERE r.source_id = s.id AND r.state &lt;&gt; 'WITHDRAWN'))
   </sql>
 
+  <!-- a homepage or route URL named by f.site: both sides normalised as SiteQuery does (no scheme, no www., lower case,
+       no trailing slash). Homepage: the same prefix, the same host (a root query), or one address below the other. Route
+       (config url, base or site): the same address, or below the query's host (a root query). -->
+  <sql id="norm">regexp_replace(lower(rtrim(${x}, '/')), '^https?://(www\.)?', '')</sql>
+  <sql id="siteExpr">
+    (s.homepage IS NOT NULL AND (
+        <include refid="norm"><property name="x" value="s.homepage"/></include> = #{f.site.prefix}
+        <if test="f.site.root">OR split_part(<include refid="norm"><property name="x" value="s.homepage"/></include>, '/', 1)
+          = #{f.site.host}</if>
+        <if test="!f.site.root">
+        OR starts_with(#{f.site.prefix}, <include refid="norm"><property name="x" value="s.homepage"/></include> || '/')
+        OR starts_with(<include refid="norm"><property name="x" value="s.homepage"/></include>, #{f.site.prefix} || '/')
+        </if>))
+    OR EXISTS (SELECT 1 FROM source_route r, unnest(ARRAY[r.config ->> 'url', r.config ->> 'base', r.config ->> 'site']) u(v)
+               WHERE r.source_id = s.id AND u.v IS NOT NULL AND (
+        <include refid="norm"><property name="x" value="u.v"/></include> = #{f.site.prefix}
+        <if test="f.site.root">OR starts_with(<include refid="norm"><property name="x" value="u.v"/></include>,
+          #{f.site.prefix} || '/')</if>))
+  </sql>
+
   <sql id="adminWhere">
     <where>
       <if test="f.tier != null">AND s.tier = #{f.tier}</if>
@@ -406,7 +426,8 @@
       <if test="f.q != null and f.q != ''">AND (position(lower(#{f.q}) in lower(s.title)) &gt; 0
         OR EXISTS (SELECT 1 FROM unnest(s.issns || s.issn_l) i
                    WHERE replace(i, '-', '') = upper(replace(btrim(#{f.q}), '-', '')))
-        OR s.openalex_id = upper(regexp_replace(btrim(#{f.q}), '^.*/', '')))</if>
+        OR s.openalex_id = upper(regexp_replace(btrim(#{f.q}), '^.*/', ''))
+        <if test="f.site != null">OR <include refid="siteExpr"/></if>)</if>
       <if test="f.origin != null">AND s.origin = #{f.origin}</if>
       <if test="f.country != null">AND upper(s.country) = upper(#{f.country})</if>
       <if test="f.publicationStatus != null">AND s.publication_status = #{f.publicationStatus}</if>

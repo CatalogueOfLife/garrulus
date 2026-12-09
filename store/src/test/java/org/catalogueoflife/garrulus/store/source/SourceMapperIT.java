@@ -62,7 +62,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   private static final ProposalThresholds P = new ProposalThresholds(0.1f, 5f, 0.02f, 1f, 0.5f);
 
   private static AdminSourceQuery q(String tier, Boolean active, String q) {
-    return new AdminSourceQuery(tier, active, q, null, null, null, null, null, null, null, "id");
+    return new AdminSourceQuery(tier, active, q, null, null, null, null, null, null, null, SiteQuery.of(q), "id");
   }
 
   @Test
@@ -79,6 +79,28 @@ class SourceMapperIT extends AbstractPostgresIT {
       assertThat(r).containsEntry("tier", "CORE");
       assertThat(((Number) r.get("n")).longValue()).isGreaterThanOrEqualTo(1);
     });
+  }
+
+  @Test
+  void searchFindsJournalByHomepageHostPathAndRouteUrl() {
+    long j1 = jdbc.queryForObject("INSERT INTO source (title, origin, homepage) VALUES ('Bulletin of Sites One', "
+        + "'MANUAL', 'https://www.ex.org/j1') RETURNING id", Long.class);
+    long j2 = jdbc.queryForObject("INSERT INTO source (title, origin, homepage) VALUES ('Sites Two', 'MANUAL', "
+        + "'https://ex.org/j2/') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, origin) VALUES (?, 'FEED', "
+        + "'{\"url\":\"https://feeds.ex.org/j1.rss\"}'::jsonb, 'ADMIN')", j1);
+    assertThat(sources.adminList(q(null, null, "ex.org"), P, 10, 0)).extracting(Source::id)
+        .containsExactlyInAnyOrder(j1, j2);
+    assertThat(sources.adminCount(q(null, null, "https://ex.org/"), P)).isEqualTo(2);
+    assertThat(sources.adminList(q(null, null, "https://ex.org/j1/issue/5"), P, 10, 0)).extracting(Source::id)
+        .containsExactly(j1);
+    assertThat(sources.adminList(q(null, null, "ex.org/j2"), P, 10, 0)).extracting(Source::id).containsExactly(j2);
+    assertThat(sources.adminList(q(null, null, "feeds.ex.org/j1.rss"), P, 10, 0)).extracting(Source::id)
+        .containsExactly(j1);
+    assertThat(sources.adminList(q(null, null, "https://feeds.ex.org/"), P, 10, 0)).extracting(Source::id)
+        .containsExactly(j1);
+    assertThat(sources.adminList(q(null, null, "Bulletin"), P, 10, 0)).extracting(Source::id).containsExactly(j1);
+    assertThat(sources.adminList(q(null, null, "other.org"), P, 10, 0)).isEmpty();
   }
 
   @Test

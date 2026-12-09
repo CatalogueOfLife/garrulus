@@ -337,6 +337,24 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     }
   }
 
+  @Test
+  void listSearchesHomepageAndRouteUrl() throws Exception {
+    long j1 = source("S31", "Journal One", "CORE", true, false);
+    long j2 = source("S32", "Journal Two", "CORE", true, false);
+    jdbc.update("UPDATE source SET homepage = 'https://www.ex.org/j1' WHERE id = ?", j1);
+    jdbc.update("UPDATE source SET homepage = 'https://ex.org/j2' WHERE id = ?", j2);
+    route(j1, "FEED", "ACTIVE", "{\"url\":\"https://feeds.ex.org/j1.rss\"}");
+    for (String[] c : new String[][] {
+        {"ex.org", j1 + "," + j2}, {"https://ex.org/j1/issue/5", String.valueOf(j1)},
+        {"feeds.ex.org/j1.rss", String.valueOf(j1)}, {"Journal Two", String.valueOf(j2)}}) {
+      JsonNode items = JSON.readTree(call("GET", "/api/admin/sources?sort=id&q=" + java.net.URLEncoder.encode(c[0],
+          java.nio.charset.StandardCharsets.UTF_8), null, "test-token").body()).path("items");
+      java.util.List<String> ids = new java.util.ArrayList<>();
+      items.forEach(i -> ids.add(i.path("id").asString()));
+      assertThat(String.join(",", ids)).as(c[0]).isEqualTo(c[1]);
+    }
+  }
+
   long route(long sourceId, String layer, String status, String config) {
     return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, ?, ?::jsonb, ?, 'SEED') RETURNING id", Long.class, sourceId, layer, config, status);
