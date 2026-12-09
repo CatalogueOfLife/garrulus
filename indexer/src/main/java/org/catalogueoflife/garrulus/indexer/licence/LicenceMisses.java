@@ -21,11 +21,12 @@ import org.jspecify.annotations.Nullable;
  */
 public final class LicenceMisses {
 
-  /** Where the value came from: Crossref licence URLs, OAI {@code dc:rights} or JATS, a JATS {@code license}, PMC. */
+  /** Where the value came from: Crossref licence URLs, OAI {@code dc:rights} or JATS, a JATS {@code license}, PMC, a Zenodo record's {@code rights}. */
   public static final String CROSSREF = "CROSSREF";
   public static final String OAI = "OAI";
   public static final String JATS = "JATS";
   public static final String PMC = "PMC";
+  public static final String ZENODO = "ZENODO";
 
   public static final String COPYRIGHT = "(a copyright statement)";
   static final int MAX_LENGTH = 300;

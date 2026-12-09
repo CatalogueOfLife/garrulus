@@ -99,6 +99,21 @@ class LayerSchedulerTest {
   }
 
   @Test
+  void zenodoCronEnqueuesActiveRoutes() {
+    active("ZENODO", route(50, 1, "ZENODO", Instant.parse("2026-11-14T22:00:00Z")), route(51, 2, "ZENODO", null));
+    scheduler.zenodo(); // route 51 belongs to a source that is not harvestable
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    verify(queue).enqueue(eq("HARVEST_ZENODO"), payload.capture(), eq(TaskPriority.LIVE),
+        eq("harvest:zenodo:r50:LIVE:2026-11-11:start"));
+    assertThat(payload.getValue()).contains("\"routeId\":50").contains("\"mode\":\"LIVE\"")
+        .contains("\"from\":\"2026-11-11\"");
+    env.setProperty("garrulus.layers.zenodo.enabled", "false");
+    org.mockito.Mockito.clearInvocations(queue);
+    scheduler.zenodo();
+    verifyNoInteractions(queue);
+  }
+
+  @Test
   void skipsARouteWithALiveJob() {
     active("OAI", route(10, 1, "OAI", null));
     when(tasks.countLiveJob("HARVEST_OAI", "r10", "LIVE")).thenReturn(1L);
@@ -114,6 +129,7 @@ class LayerSchedulerTest {
     scheduler.magtech();
     scheduler.europePmc();
     scheduler.blr();
+    scheduler.zenodo();
     scheduler.probeEuropePmc();
     verifyNoInteractions(queue);
   }

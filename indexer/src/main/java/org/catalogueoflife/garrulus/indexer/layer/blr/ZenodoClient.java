@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +60,82 @@ public class ZenodoClient {
     root.path("hits").path("hits").forEach(records::add);
     boolean next = records.size() >= PAGE_SIZE && !root.path("links").path("next").asString("").isBlank();
     return new ZenodoPage(records, next);
+  }
+
+  /** The InvenioRDM JSON shape (ISSN, structured relations, rights); the default answer is the legacy Zenodo shape. */
+  static final String RDM = "application/vnd.inveniordm.v1+json";
+
+  /** Thrown for a community Zenodo does not know ({@code /api/communities/<id>/records} answers 404). */
+  public static final class UnknownCommunity extends HttpProblem {
+    private final String community;
+
+    UnknownCommunity(URI uri, String community) {
+      super(uri, 404, false, "Zenodo community " + community + " does not exist", null);
+      this.community = community;
+    }
+
+    public String community() {
+      return community;
+    }
+  }
+
+  /**
+   * Page {@code page} (from 1) of the article records of a journal route, newest first, in the InvenioRDM shape:
+   * those created from {@code from} to {@code until} (to now when null) of the {@code community} and/or whose journal
+   * title ({@code custom_fields.journal:journal.title}) is {@code journalTitle}; both together are an AND. A
+   * community is read through {@code /api/communities/<id>/records}: {@code /api/records?communities=} ignores a
+   * community it does not know and answers every record of Zenodo, the community endpoint answers 404
+   * ({@link UnknownCommunity}, not retryable). 429 and 5xx are retryable.
+   */
+  public ZenodoPage articles(@Nullable String community, @Nullable String journalTitle, LocalDate from,
+      @Nullable LocalDate until, int page) {
+    String created = "created:[" + from + " TO " + (until == null ? "*" : until.toString()) + "]";
+    JsonNode root = search(community, created + titleClause(journalTitle), PAGE_SIZE, page);
+    List<JsonNode> records = new ArrayList<>();
+    root.path("hits").path("hits").forEach(records::add);
+    boolean next = records.size() >= PAGE_SIZE && !root.path("links").path("next").asString("").isBlank();
+    return new ZenodoPage(records, next);
+  }
+
+  /** True when the community exists (its records answer 200), false for a 404. */
+  public boolean communityExists(String community) {
+    try {
+      search(community, null, 1, 1);
+      return true;
+    } catch (UnknownCommunity e) {
+      return false;
+    }
+  }
+
+  /** The number of article records of a route (all dates), by one request of size 1. */
+  public long articleCount(@Nullable String community, @Nullable String journalTitle) {
+    String clause = titleClause(journalTitle);
+    JsonNode root = search(community, clause.isEmpty() ? null : clause.substring(" AND ".length()), 1, 1);
+    return root.path("hits").path("total").asLong(0);
+  }
+
+  /** {@code  AND custom_fields.journal\:journal.title:"<title>"}, quotes and backslashes of the title escaped. */
+  private static String titleClause(@Nullable String journalTitle) {
+    if (journalTitle == null || journalTitle.isBlank()) return "";
+    return " AND custom_fields.journal\\:journal.title:\""
+        + journalTitle.strip().replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+  }
+
+  private JsonNode search(@Nullable String community, @Nullable String q, int size, int page) {
+    String path = community == null ? "/api/records" : "/api/communities/" + enc(community) + "/records";
+    URI uri = URI.create(base + path + "?type=publication&subtype=article&sort=newest&size=" + size + "&page=" + page
+        + (q == null ? "" : "&q=" + enc(q)));
+    HttpResponse<byte[]> resp = http.get(uri, Map.of("Accept", RDM));
+    int status = resp.statusCode();
+    if (status == 404 && community != null) throw new UnknownCommunity(uri, community);
+    if (status != 200) {
+      throw new HttpProblem(uri, status, status >= 500 || status == 429, "Zenodo answered " + status, null);
+    }
+    try {
+      return FinderJson.mapper().readTree(resp.body());
+    } catch (RuntimeException e) {
+      throw new HttpProblem(uri, status, false, "Zenodo answered unreadable JSON", e);
+    }
   }
 
   /** The records of a DOI query and the total number of hits Zenodo reports (more than the records when truncated). */

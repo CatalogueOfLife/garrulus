@@ -1,0 +1,159 @@
+{
+ "hits": {
+  "hits": [
+   {
+    "id": "18864008",
+    "created": "2026-03-04T14:10:12.415941+00:00",
+    "updated": "2026-09-21T11:29:54.685953+00:00",
+    "links": {
+     "self": "https://zenodo.org/api/records/18864008",
+     "self_html": "https://zenodo.org/records/18864008"
+    },
+    "pids": {
+     "doi": {
+      "identifier": "10.57800/faunitaxys-10(60)",
+      "provider": "external"
+     },
+     "oai": {
+      "identifier": "oai:zenodo.org:18864008",
+      "provider": "oai"
+     }
+    },
+    "metadata": {
+     "resource_type": {
+      "id": "publication-article",
+      "title": {
+       "de": "Zeitschriftenartikel",
+       "en": "Journal article"
+      }
+     },
+     "creators": [
+      {
+       "person_or_org": {
+        "type": "personal",
+        "name": "Roland Gerstmeier",
+        "family_name": "Roland Gerstmeier"
+       }
+      }
+     ],
+     "title": "New species of Tillinae from Africa (Coleoptera, Cleridae, Tillinae)",
+     "publisher": "Zenodo",
+     "publication_date": "2022-12-31",
+     "rights": [
+      {
+       "id": "cc-by-nc-nd-4.0",
+       "title": {
+        "en": "Creative Commons Attribution Non Commercial No Derivatives 4.0 International"
+       },
+       "props": {
+        "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode",
+        "scheme": "spdx"
+       }
+      }
+     ],
+     "description": "Roland Gerstmeier (2022): New species of Tillinae from Africa (Coleoptera, Cleridae, Tillinae). Faunitaxys 10 (60): 1-8, DOI: 10.57800/faunitaxys-10(60), URL: http://dx.doi.org/10.5281/zenodo.15376942"
+    },
+    "custom_fields": {
+     "journal:journal": {
+      "title": "Faunitaxys",
+      "issue": "60",
+      "volume": "10",
+      "pages": "1-8"
+     },
+     "legacy:communities": [
+      "biosyslit"
+     ]
+    },
+    "access": {
+     "record": "public",
+     "files": "public",
+     "embargo": {
+      "active": false,
+      "reason": null
+     },
+     "status": "open"
+    }
+   },
+   {
+    "id": "17603565",
+    "created": "2025-11-13T19:14:41.074277+00:00",
+    "updated": "2025-11-13T19:35:54.477516+00:00",
+    "links": {
+     "self": "https://zenodo.org/api/records/17603565",
+     "self_html": "https://zenodo.org/records/17603565"
+    },
+    "pids": {
+     "doi": {
+      "identifier": "10.57800/faunitaxys-10(49)",
+      "provider": "external"
+     },
+     "oai": {
+      "identifier": "oai:zenodo.org:17603565",
+      "provider": "oai"
+     }
+    },
+    "metadata": {
+     "resource_type": {
+      "id": "publication-article",
+      "title": {
+       "de": "Zeitschriftenartikel",
+       "en": "Journal article"
+      }
+     },
+     "creators": [
+      {
+       "person_or_org": {
+        "type": "personal",
+        "name": "Sherwood, Danniella",
+        "given_name": "Danniella",
+        "family_name": "Sherwood"
+       }
+      }
+     ],
+     "title": "Euthycaelus janae, a new species and the first record of the subfamily Schismatothelinae from Peru (Araneae: Theraphosidae)",
+     "publisher": "Zenodo",
+     "publication_date": "2022-01-31",
+     "rights": [
+      {
+       "id": "cc-by-nc-nd-4.0",
+       "title": {
+        "en": "Creative Commons Attribution Non Commercial No Derivatives 4.0 International"
+       },
+       "props": {
+        "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode",
+        "scheme": "spdx"
+       }
+      }
+     ],
+     "description": "Sherwood, Danniella (2022): Euthycaelus janae, a new species and the first record of the subfamily Schismatothelinae from Peru (Araneae: Theraphosidae). Faunitaxys (New York, N.Y.) 10 (49): 1-4, DOI: 10.57800/faunitaxys-10(49), URL: http://dx.doi.org/10.5281/zenodo.15366315"
+    },
+    "custom_fields": {
+     "journal:journal": {
+      "title": "Faunitaxys",
+      "issue": "49",
+      "volume": "10",
+      "pages": "1-4"
+     },
+     "legacy:communities": [
+      "biosyslit"
+     ]
+    },
+    "access": {
+     "record": "public",
+     "files": "public",
+     "embargo": {
+      "active": false,
+      "reason": null
+     },
+     "status": "open"
+    }
+   }
+  ],
+  "total": 190
+ },
+ "links": {
+  "self": "https://zenodo.org/api/records?page=1&q=custom_fields.journal%5C:journal.title:%22Faunitaxys%22&size=2&sort=newest&subtype=article&type=publication",
+  "next": "https://zenodo.org/api/records?page=2&q=custom_fields.journal%5C:journal.title:%22Faunitaxys%22&size=2&sort=newest&subtype=article&type=publication"
+ },
+ "sortBy": "newest"
+}

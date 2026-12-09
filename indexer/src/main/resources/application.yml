@@ -89,6 +89,7 @@ garrulus:
     # journal feeds are polled every 3 hours (conditional requests make a poll cheap)
     feed-cron: ${GARRULUS_LAYERS_FEED_CRON:0 15 */3 * * *}
     europepmc-cron: ${GARRULUS_LAYERS_EUROPEPMC_CRON:0 0 5 * * *}
+    zenodo-cron: ${GARRULUS_LAYERS_ZENODO_CRON:0 30 5 * * *}
     blr-cron: ${GARRULUS_LAYERS_BLR_CRON:0 15 5 * * *}
     # nightly COVERAGE_CHECK of yesterday (layer health, coverage); analysis, not behind the harvest switch
     coverage-cron: ${GARRULUS_LAYERS_COVERAGE_CRON:0 30 6 * * *}
@@ -100,6 +101,7 @@ garrulus:
     feed.enabled: ${GARRULUS_LAYERS_FEED_ENABLED:true}
     europepmc.enabled: ${GARRULUS_LAYERS_EUROPEPMC_ENABLED:true}
     blr.enabled: ${GARRULUS_LAYERS_BLR_ENABLED:true}
+    zenodo.enabled: ${GARRULUS_LAYERS_ZENODO_ENABLED:true}
 
   feeds:
     # article pages read per feed job (items without a DOI; the rest is stored from the feed alone and read next run)

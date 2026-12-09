@@ -1,0 +1,107 @@
+{
+ "hits": {
+  "hits": [
+   {
+    "id": "23604359",
+    "created": "2026-10-24T07:53:03.741866+00:00",
+    "updated": "2026-10-24T07:53:04.065852+00:00",
+    "links": {
+     "self": "https://zenodo.org/api/records/23604359",
+     "self_html": "https://zenodo.org/records/23604359"
+    },
+    "pids": {
+     "doi": {
+      "identifier": "10.5281/zenodo.23604359",
+      "provider": "datacite",
+      "client": "datacite"
+     },
+     "oai": {
+      "identifier": "oai:zenodo.org:23604359",
+      "provider": "oai"
+     }
+    },
+    "metadata": {
+     "resource_type": {
+      "id": "publication-article",
+      "title": {
+       "de": "Zeitschriftenartikel",
+       "en": "Journal article"
+      }
+     },
+     "creators": [
+      {
+       "person_or_org": {
+        "type": "personal",
+        "name": "Deady, R.J.",
+        "given_name": "R.J.",
+        "family_name": "Deady",
+        "identifiers": [
+         {
+          "identifier": "0000-0002-3072-3838",
+          "scheme": "orcid"
+         }
+        ]
+       }
+      },
+      {
+       "person_or_org": {
+        "type": "personal",
+        "name": "Ostojá-Starzewski, J.",
+        "given_name": "J.",
+        "family_name": "Ostojá-Starzewski"
+       }
+      },
+      {
+       "person_or_org": {
+        "type": "personal",
+        "name": "Hancock, E.G.",
+        "given_name": "E.G.",
+        "family_name": "Hancock"
+       }
+      }
+     ],
+     "title": "First interception in the United Kingdom of the short-palped cranefly Rhipidia (Rhipidia) domestica Osten Sacken, 1860 (Diptera, Limoniidae).",
+     "publisher": "Zenodo",
+     "publication_date": "2026-10-24",
+     "rights": [
+      {
+       "id": "cc-by-4.0",
+       "title": {
+        "en": "Creative Commons Attribution 4.0 International"
+       },
+       "props": {
+        "url": "https://creativecommons.org/licenses/by/4.0/legalcode",
+        "scheme": "spdx"
+       }
+      }
+     ],
+     "copyright": "R.J. Deady, J. Ostojá-Starzewski &amp; E.G. Hancock 2026",
+     "description": "<div class=\"page\">\n<div class=\"section\">\n<div class=\"layoutArea\">\n<div class=\"column\">\n<p>The first United Kingdom interception of the short-palped cranefly <em>Rhipidia (Rhipidia) domestica</em> Osten Sacken, 1860 is reported from Rosemary (<em>Salvia rosmarinus</em> Spenn.) imported from Italy. Native to the Americas, this species has been observed recently in continental Europe where it is thought to have been introduced via the horticultural trade. This record provides further evidence that plant movements facilitate the spread of craneflies.</p>\n</div>\n</div>\n</div>\n</div>"
+    },
+    "custom_fields": {
+     "journal:journal": {
+      "title": "ZooNova",
+      "issue": "55",
+      "pages": "1-5",
+      "issn": "1759-0116"
+     }
+    },
+    "access": {
+     "record": "public",
+     "files": "public",
+     "embargo": {
+      "active": false,
+      "reason": null
+     },
+     "status": "open"
+    }
+   }
+  ],
+  "total": 16
+ },
+ "links": {
+  "self": "https://zenodo.org/api/records?communities=zoonova&page=1&q=created:%5B2025-01-01+TO+*%5D&size=1&sort=newest",
+  "next": "https://zenodo.org/api/records?communities=zoonova&page=2&q=created:%5B2025-01-01+TO+*%5D&size=1&sort=newest"
+ },
+ "sortBy": "newest"
+}

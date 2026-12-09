@@ -94,7 +94,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
-        works, identifiers, w.getHttpBaseUrl());
+        works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl());
   }
 
   /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site, nothing is trusted. */
@@ -119,6 +119,68 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
         .withHeader("Content-Type", "text/xml").withBody(OaiPmhClientTest.fixture("identify.xml"))));
     stubFor(get(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("ListSets")).willReturn(aResponse()
         .withHeader("Content-Type", "text/xml").withBody(LIST_SETS)));
+  }
+
+  private void stubZenodo(String path, int total) {
+    stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withHeader("Content-Type",
+        "application/vnd.inveniordm.v1+json").withBody("{\"hits\":{\"hits\":[],\"total\":" + total + "}}")));
+  }
+
+  @Test
+  void zenodoCommunityWithArticlesIsVerified(WireMockRuntimeInfo w) {
+    stubZenodo("/api/communities/zoonova/records", 53);
+    long id = route(onboarded, "ZENODO", "{\"community\":\"zoonova\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED"); // the default rule: the rollout onboards it
+    verify(getRequestedFor(urlPathEqualTo("/api/communities/zoonova/records")).withQueryParam("size", equalTo("1")));
+  }
+
+  @Test
+  void zenodoJournalTitleWithArticlesIsVerified(WireMockRuntimeInfo w) {
+    stubZenodo("/api/records", 190);
+    long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"Faunitaxys\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).lastError()).isNull();
+    assertThat(routes.get(id).verifiedAt()).isNotNull();
+    verify(getRequestedFor(urlPathEqualTo("/api/records")).withQueryParam("type", equalTo("publication"))
+        .withQueryParam("subtype", equalTo("article")).withQueryParam("size", equalTo("1"))
+        .withQueryParam("q", equalTo("custom_fields.journal\\:journal.title:\"Faunitaxys\"")));
+  }
+
+  @Test
+  void zenodoRouteNeedsACommunityOrATitle(WireMockRuntimeInfo w) {
+    long id = route(onboarded, "ZENODO", "{}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("community or journalTitle is needed in the route config");
+    verify(0, getRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void zenodoRouteWithoutArticlesIsBroken(WireMockRuntimeInfo w) {
+    stubZenodo("/api/records", 0);
+    long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"No such journal\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("Zenodo has no article records for this route");
+  }
+
+  @Test
+  void zenodoUnknownCommunityIsBroken(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/api/communities/nope/records")).willReturn(aResponse().withStatus(404)
+        .withBody("{\"status\":404,\"message\":\"The persistent identifier does not exist.\"}")));
+    long id = route(onboarded, "ZENODO", "{\"community\":\"nope\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("Zenodo community nope does not exist");
+  }
+
+  @Test
+  void zenodoThrottlingDefersTheVerification(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/api/records")).willReturn(aResponse().withStatus(429)));
+    long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"Faunitaxys\"}");
+    assertThatThrownBy(() -> handler(w).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
   }
 
   @Test

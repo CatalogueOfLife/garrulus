@@ -240,6 +240,12 @@ class PoliteHttpTest {
     assertEquals(900, h.get(uri(w, "/small"), Map.of()).body().length);
   }
 
+  /** Zenodo allows 30 anonymous requests a minute; one every 2 seconds stays under it (BLR and the ZENODO layer). */
+  @Test
+  void zenodoIsSpacedUnderItsRateLimit() {
+    assertEquals(Duration.ofSeconds(2), PoliteHttp.defaultIntervals().get("zenodo.org"));
+  }
+
   @Test
   void clbHasNoInterval() {
     assertEquals(Duration.ZERO, PoliteHttp.defaultIntervals().get("api.checklistbank.org"));

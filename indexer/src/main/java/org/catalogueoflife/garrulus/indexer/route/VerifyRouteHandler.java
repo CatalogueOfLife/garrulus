@@ -10,6 +10,7 @@ import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.layer.blr.ZenodoClient;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcLayer;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
 import org.catalogueoflife.garrulus.indexer.layer.feed.Feed;
@@ -43,6 +44,9 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code OAI}: {@code Identify} answers, and the route's set (if any) is among {@code ListSets}.</li>
  *   <li>{@code MAGTECH}: the current-issue feed parses as RSS with at least one item.</li>
  *   <li>{@code EUROPEPMC}: Europe PMC has records for one of the route's ISSNs.</li>
+ *   <li>{@code ZENODO}: the route names a {@code community} and/or a {@code journalTitle}; a community must exist
+ *       ({@code /api/communities/<id>/records} answers, not 404) and the route must have at least one article
+ *       record.</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
@@ -72,6 +76,7 @@ public class VerifyRouteHandler implements TaskHandler {
   private final OaiPmhClient oai;
   private final MagtechClient magtech;
   private final EuropePmcSearchClient europePmc;
+  private final ZenodoClient zenodo;
   private final SourceRouteMapper routes;
   private final SourceMapper sources;
   private final OaiLayer oaiLayer;
@@ -81,12 +86,14 @@ public class VerifyRouteHandler implements TaskHandler {
 
   public VerifyRouteHandler(PoliteHttp http, SourceRouteMapper routes, SourceMapper sources, OaiLayer oaiLayer,
       HarvestOutage outage, TaskQueue queue, Clock clock, WorkMapper works, WorkIdentifierMapper identifiers,
-      @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl) {
+      @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl,
+      @Value("${garrulus.zenodo.base-url:https://zenodo.org}") String zenodoUrl) {
     this.http = http;
     this.feedCheck = new FeedCheck(works, identifiers);
     this.oai = new OaiPmhClient(http);
     this.magtech = new MagtechClient(http);
     this.europePmc = new EuropePmcSearchClient(http, europePmcUrl);
+    this.zenodo = new ZenodoClient(http, zenodoUrl);
     this.routes = routes;
     this.sources = sources;
     this.oaiLayer = oaiLayer;
@@ -208,6 +215,7 @@ public class VerifyRouteHandler implements TaskHandler {
       case "OAI" -> oai(cfg);
       case "MAGTECH" -> magtech(cfg);
       case "FEED" -> feed(route, cfg);
+      case "ZENODO" -> zenodo(cfg);
       case "EUROPEPMC" -> {
         List<String> issns = EuropePmcLayer.issns(route);
         if (issns.isEmpty()) yield "no issns in the route config";
@@ -242,6 +250,15 @@ public class VerifyRouteHandler implements TaskHandler {
     if (site == null || issn == null) return "site and issn are needed in the route config";
     URI feed = MagtechLayer.feed(site, issn, false);
     return magtech.feed(feed).isEmpty() ? "the feed " + feed + " has no items" : null;
+  }
+
+  private @Nullable String zenodo(JsonNode cfg) {
+    String community = text(cfg, "community");
+    String journalTitle = text(cfg, "journalTitle");
+    if (community == null && journalTitle == null) return "community or journalTitle is needed in the route config";
+    // an unknown community must never reach a records query: Zenodo ignores it there and answers every record
+    if (community != null && !zenodo.communityExists(community)) return "Zenodo community " + community + " does not exist";
+    return zenodo.articleCount(community, journalTitle) > 0 ? null : "Zenodo has no article records for this route";
   }
 
   private @Nullable String feed(SourceRoute route, JsonNode cfg) {
