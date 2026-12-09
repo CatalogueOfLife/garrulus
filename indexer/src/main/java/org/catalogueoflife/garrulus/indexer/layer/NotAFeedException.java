@@ -12,6 +12,12 @@ public class NotAFeedException extends RuntimeException {
     this.feed = feed;
   }
 
+  /** For a route that cannot be read as it is configured: {@code message} is the route's reason, verbatim. */
+  protected NotAFeedException(String message, URI feed) {
+    super(message);
+    this.feed = feed;
+  }
+
   public URI feed() {
     return feed;
   }

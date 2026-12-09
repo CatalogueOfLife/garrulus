@@ -147,6 +147,28 @@ class CoverageCheckHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void coverageCountsPublisherFeedWorksUnderTheirJournals() throws Exception {
+    // a publisher feed (no journal) saw two works of S1 first; Crossref created them 10 days ago
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(NULL, 'FEED', '{\"url\":\"https://p.example.org/rss\",\"scope\":\"multi\"}'::jsonb, 'ACTIVE', 'ADMIN')");
+    long a = created("10.3/p1", source, Layer.CROSSREF, DAY.minusDays(10) + "T10:00:00Z");
+    created("10.3/p2", source, Layer.CROSSREF, DAY.minusDays(10) + "T10:00:00Z");
+    sight(a, Layer.FEED, source, DAY.minusDays(1) + "T10:00:00Z"); // the feed sighted p1 within the window
+    long fed = work("10.3/p3", chinese);
+    sight(fed, Layer.FEED, chinese, DAY + "T01:00:00Z");
+    check(DAY);
+
+    // the feed's yield is counted under the journals of the works it saw
+    assertThat(jdbc.queryForObject("SELECT sightings_28d FROM source_layer_coverage WHERE source_id = ? AND layer = 'FEED'",
+        Integer.class, source)).isEqualTo(1);
+    // a journal served only through a publisher feed has no FEED misses: it is not a candidate
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_layer_coverage WHERE layer = 'FEED' AND misses > 0",
+        Integer.class)).isZero();
+    assertThat(row(Layer.FEED, DAY)).isNotNull();
+    assertThat(row(Layer.FEED, DAY).missShare()).isZero();
+  }
+
+  @Test
   void contributionCountsFirstAndOnly() throws Exception {
     long a = work("10.3/a", source); // OpenAlex first, Crossref later
     sight(a, Layer.OPENALEX, source, DAY.minusDays(5) + "T10:00:00Z");

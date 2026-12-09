@@ -78,6 +78,7 @@ public class RouteLifecycle {
     routes.resetLongRestarts(job.routeId());
     SourceRoute route = routes.get(job.routeId());
     if (route == null) return;
+    if (route.sourceId() == null) return; // a publisher feed has no journal to onboard and no history to backfill
     switch (job.mode()) {
       case ONBOARDING -> onboarded(route, now);
       case BACKFILL -> routes.setBackfilled(route.id(), now);

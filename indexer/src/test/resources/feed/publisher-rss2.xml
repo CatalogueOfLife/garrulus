@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic publisher feed: six items of four journals (two followed, one known but not followed, one unknown) and an item that names no journal. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/">
+  <channel>
+    <title>Latest articles of the Example Publisher</title>
+    <link>https://publisher.example.org/</link>
+    <item>
+      <title>Two invented beetles from an imaginary valley</title>
+      <link>https://publisher.example.org/examplea/article/1</link>
+      <description>We describe a made-up beetle from an imaginary valley and compare it with its invented relatives, adding measurements and notes on the habitat of the species.</description>
+      <prism:doi>10.5555/pub.a.1</prism:doi>
+      <prism:issn>1175-5326</prism:issn>
+      <prism:publicationName>Examplea Taxonomica</prism:publicationName>
+      <dc:date>2026-12-08</dc:date>
+    </item>
+    <item>
+      <title>A revision of the imaginary genus Fictiola</title>
+      <link>https://publisher.example.org/examplea/article/2</link>
+      <description>The genus Fictiola is revised with a key to its three invented species and a map of their made-up distribution.</description>
+      <prism:doi>10.5555/pub.a.2</prism:doi>
+      <prism:issn>1175-5326</prism:issn>
+      <prism:publicationName>Examplea Taxonomica</prism:publicationName>
+      <dc:date>2026-12-07</dc:date>
+    </item>
+    <item>
+      <title>Notes on the invented frogs of the Beta lowlands</title>
+      <link>https://publisher.example.org/beta/article/1</link>
+      <description>Calls and colour of three invented frogs are described from the imaginary lowlands.</description>
+      <prism:doi>10.5555/pub.b.1</prism:doi>
+      <prism:issn>0140-6736</prism:issn>
+      <prism:publicationName>Beta Zoologica</prism:publicationName>
+      <dc:date>2026-12-06</dc:date>
+    </item>
+    <item>
+      <title>An imaginary moss from the Gamma plateau</title>
+      <link>https://publisher.example.org/gamma/article/1</link>
+      <description>A moss that exists only in this fixture is described and illustrated.</description>
+      <prism:doi>10.5555/pub.c.1</prism:doi>
+      <prism:issn>0028-0836</prism:issn>
+      <prism:publicationName>Gamma Candidate</prism:publicationName>
+      <dc:date>2026-12-05</dc:date>
+    </item>
+    <item>
+      <title>The invented fungi of the Delta marshes</title>
+      <link>https://publisher.example.org/delta/article/1</link>
+      <description>Fungi of the imaginary marshes are listed with notes on their made-up hosts.</description>
+      <prism:doi>10.5555/pub.d.1</prism:doi>
+      <prism:issn>1234-5679</prism:issn>
+      <prism:publicationName>Delta Unknown Journal</prism:publicationName>
+      <dc:date>2026-12-04</dc:date>
+    </item>
+    <item>
+      <title>A paper that says nothing of its journal</title>
+      <link>https://publisher.example.org/other/article/1</link>
+      <description>The feed gives this item neither an ISSN nor a journal name.</description>
+      <prism:doi>10.5555/pub.x.1</prism:doi>
+      <dc:date>2026-12-03</dc:date>
+    </item>
+  </channel>
+</rss>

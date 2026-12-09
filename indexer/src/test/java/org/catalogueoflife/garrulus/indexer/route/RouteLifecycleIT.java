@@ -205,6 +205,25 @@ class RouteLifecycleIT extends AbstractPostgresIT {
   }
 
   @Test
+  void rolloutAndBackfillIgnorePublisherFeeds() throws Exception {
+    long followed = source("S1", "CORE", true);
+    long publisher = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(NULL, 'FEED', '{\"url\":\"https://p.example.org/rss\",\"scope\":\"multi\"}'::jsonb, 'VERIFIED', 'ADMIN') "
+        + "RETURNING id", Long.class);
+    Clock fixed = Clock.fixed(NOW, ZoneOffset.UTC);
+    new RouteRolloutScheduler(routes, queue, fixed, env(true)).rollout();
+    assertThat(count("SELECT count(*) FROM task WHERE payload->>'routeId' = ?", String.valueOf(publisher))).isZero();
+    assertThat(routes.listRollout(10)).isEmpty();
+
+    // a journal's route backfill reads the journal's routes only
+    long own = route(followed, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
+    backfill.handle(new Task(0, RouteBackfill.TYPE, "{\"sourceId\":" + followed + "}", TaskPriority.LIVE,
+        TaskState.RUNNING, 1, null, null, null, null, null, null));
+    assertThat(task("route-backfill:" + own).get("type")).isEqualTo("HARVEST_OAI");
+    assertThat(count("SELECT count(*) FROM task WHERE payload->>'routeId' = ?", String.valueOf(publisher))).isZero();
+  }
+
+  @Test
   void routeBackfillTaskEnqueuesForAnySource() throws Exception {
     long known = source("S4", "CORE", true);
     long active = route(known, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");

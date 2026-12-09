@@ -73,6 +73,31 @@ class LayerSchedulerTest {
   }
 
   @Test
+  void schedulerPollsActivePublisherFeed() {
+    SourceRoute publisher = new SourceRoute(40, null, "FEED", "{\"url\":\"https://p.example.org/rss\",\"scope\":\"multi\"}",
+        "ACTIVE", "ADMIN", null, Instant.parse("2026-11-10T12:00:00Z"), null, null, null, null);
+    SourceRoute neverRan = new SourceRoute(41, null, "FEED", "{}", "ACTIVE", "ADMIN", null, null, null, null, null,
+        null);
+    active("FEED", publisher, neverRan, route(42, 1, "FEED", null));
+    scheduler.feed();
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+    verify(queue, org.mockito.Mockito.times(3)).enqueue(eq("HARVEST_FEED"), payload.capture(), eq(TaskPriority.LIVE),
+        key.capture());
+    assertThat(key.getAllValues()).containsExactly("harvest:feed:r40:LIVE:2026-11-07:start",
+        "harvest:feed:r41:LIVE:2026-07-18:start", "harvest:feed:r42:LIVE:2026-07-18:start");
+    assertThat(payload.getAllValues().getFirst()).contains("\"routeId\":40").contains("\"sourceIds\":[]");
+    assertThat(payload.getAllValues().get(2)).contains("\"sourceIds\":[1]");
+  }
+
+  @Test
+  void aSourceLessRouteOfAnotherLayerIsNeverPolled() {
+    active("OAI", new SourceRoute(50, null, "OAI", "{}", "ACTIVE", "ADMIN", null, null, null, null, null, null));
+    scheduler.oai();
+    verifyNoInteractions(queue);
+  }
+
+  @Test
   void magtechAndEuropePmcUseTheirOwnTypeAndWindow() {
     active("MAGTECH", route(20, 1, "MAGTECH", null));
     active("EUROPEPMC", route(30, 1, "EUROPEPMC", Instant.parse("2026-11-14T00:00:00Z")));

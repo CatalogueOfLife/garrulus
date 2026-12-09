@@ -130,8 +130,9 @@ public class LayerScheduler {
     String type = "HARVEST_" + layer.name();
     int n = 0;
     for (SourceRoute r : routes.listByStatus(layer.name(), "ACTIVE", Integer.MAX_VALUE)) {
-      // a publisher feed (no journal) is not a journal's route: the journal-scoped jobs here skip it
-      if (r.sourceId() == null || !harvestable.contains(r.sourceId())) continue;
+      // a publisher feed (no journal; the feed layer only) is polled for all its journals, items placed one by one
+      boolean publisher = r.sourceId() == null && layer == Layer.FEED;
+      if (!publisher && (r.sourceId() == null || !harvestable.contains(r.sourceId()))) continue;
       String scope = "r" + r.id();
       if (tasks.countLiveJob(type, scope, LayerMode.LIVE.name()) > 0) {
         LOG.info("{} live harvest of route {} not scheduled: the previous one is still queued or running", layer,
@@ -141,8 +142,9 @@ public class LayerScheduler {
       LocalDate from = fixedWindow ? today().minusDays(EUROPEPMC_DAYS)
           : r.lastOk() == null ? today().minusDays(FIRST_RUN_DAYS)
           : LocalDate.ofInstant(r.lastOk(), ZoneOffset.UTC).minusDays(OVERLAP_DAYS);
-      queue.enqueue(type, LayerHarvestHandler.firstPayload(scope, r.id(), List.of(r.sourceId()), from, null,
-          LayerMode.LIVE), TaskPriority.LIVE, LayerHarvestHandler.key(layer, scope, LayerMode.LIVE, from, null));
+      queue.enqueue(type, LayerHarvestHandler.firstPayload(scope, r.id(),
+          publisher ? List.of() : List.of(r.sourceId()), from, null, LayerMode.LIVE), TaskPriority.LIVE,
+          LayerHarvestHandler.key(layer, scope, LayerMode.LIVE, from, null));
       n++;
     }
     if (n > 0) LOG.info("{} live harvest: {} routes scheduled", layer, n);

@@ -24,13 +24,16 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerWorks;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
+import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
 import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
+import org.catalogueoflife.garrulus.store.layer.LayerUnmatchedTitleMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.TitleKey;
 import org.catalogueoflife.garrulus.store.work.Work;
@@ -67,6 +70,13 @@ import tools.jackson.databind.JsonNode;
  * name (an announcement that cites another article), and for a page abstract two pages of the run share (a site's
  * tagline in {@code dc.description}). An item left without any identifier is skipped, as are those
  * before {@code garrulus.first-year}.
+ *
+ * <p>A publisher feed ({@code "scope":"multi"}, a route without a journal) is read the same way, with one difference:
+ * each item is first placed on its journal ({@link FeedPlacement}), and a placed item is handled exactly like an item of
+ * that journal's own feed (skips, dates, identifiers, page reads out of the one per-run budget, the DOI-holder rule per
+ * journal). An item of a journal that is known but not followed, an ambiguous one and one that names no journal is
+ * skipped; one of an unknown journal is noted in {@code layer_unmatched_title} (once per item) as a discovery signal.
+ * A journal's route that says {@code multi} is BROKEN ("a publisher feed belongs to no journal").
  */
 @Component
 public class FeedLayer implements HarvestLayer {
@@ -86,12 +96,15 @@ public class FeedLayer implements HarvestLayer {
   private final WorkMapper works;
   private final TextLookupMapper lookups;
   private final LicencePolicy licences;
+  private final SourceMapper sources;
+  private final LayerUnmatchedTitleMapper unmatched;
   private final Clock clock;
   private final int pageRequestsPerRun;
   private final int firstYear;
 
   public FeedLayer(PoliteHttp http, SourceRouteMapper routes, WorkIdentifierMapper identifiers, WorkMapper works,
-      TextLookupMapper lookups, LicencePolicy licences, Clock clock,
+      TextLookupMapper lookups, LicencePolicy licences, SourceMapper sources, LayerUnmatchedTitleMapper unmatched,
+      Clock clock,
       @Value("${garrulus.feeds.page-requests-per-run:50}") int pageRequestsPerRun,
       @Value("${garrulus.first-year:2000}") int firstYear) {
     this.http = http;
@@ -100,6 +113,8 @@ public class FeedLayer implements HarvestLayer {
     this.works = works;
     this.lookups = lookups;
     this.licences = licences;
+    this.sources = sources;
+    this.unmatched = unmatched;
     this.clock = clock;
     this.pageRequestsPerRun = pageRequestsPerRun;
     this.firstYear = firstYear;
@@ -110,13 +125,36 @@ public class FeedLayer implements HarvestLayer {
     return Layer.FEED;
   }
 
-  /** An item of the feed with what is known about its stored work and its page. */
-  private record Row(FeedItem item, HarvestedWork work, @Nullable Long known, @Nullable Work stored,
+  /** The route's reason when a journal's route says {@code "scope":"multi"}: the route is BROKEN. */
+  static final String PUBLISHER_WITH_JOURNAL = "a publisher feed belongs to no journal";
+
+  /** A route whose configuration contradicts itself: the handler marks it BROKEN with the message. */
+  static final class FeedConfigException extends NotAFeedException {
+    FeedConfigException(String message, URI feed) {
+      super(message, feed);
+    }
+  }
+
+  /** An item of the feed with the journal it belongs to, what is known about its stored work and its page. */
+  private record Row(FeedItem item, long sourceId, HarvestedWork work, @Nullable Long known, @Nullable Work stored,
       ArticlePages.@Nullable Fetched fetched) {
   }
 
+  /** What a publisher feed's run did with its items, for the log. */
+  private static final class PlacementCounts {
+    int placed;
+    int notFollowed;
+    int ambiguous;
+    int unknown;
+    int unplaceable;
+  }
+
+  /** An item of a journal nobody holds, noted (once per item) after the page's works are stored. */
+  private record UnknownItem(String itemKey, String titleKey, String journal, @Nullable String issn) {
+  }
+
   /** A page read whose outcome is recorded once its work is stored. */
-  private record Attempt(HarvestedWork work, boolean found) {
+  private record Attempt(HarvestedWork work, long sourceId, boolean found) {
   }
 
   @Override
@@ -129,9 +167,15 @@ public class FeedLayer implements HarvestLayer {
     JsonNode cfg = FinderJson.mapper().readTree(route.config());
     String url = text(cfg, "url");
     if (url == null) throw new IllegalArgumentException("Feed route " + routeId + " needs a url");
-    JsonNode scope = cfg.path("scope");
-    if (!scope.isMissingNode() && !scope.isNull() && !"journal".equals(scope.asString())) {
-      throw new IllegalArgumentException("Feed route " + routeId + ": publisher-wide feeds come later");
+    String scope = text(cfg, "scope");
+    if (scope != null && !"journal".equals(scope) && !"multi".equals(scope)) {
+      throw new IllegalArgumentException("Feed route " + routeId + ": unknown scope " + scope);
+    }
+    boolean multi = "multi".equals(scope); // a publisher feed: no journal, each item is placed
+    Long routeSource = route.sourceId();
+    if (multi && routeSource != null) throw new FeedConfigException(PUBLISHER_WITH_JOURNAL, URI.create(url));
+    if (!multi && routeSource == null) {
+      throw new IllegalArgumentException("Feed route " + routeId + " has no journal and is no publisher feed");
     }
     boolean pagesOn = !(cfg.path("pages").isBoolean() && !cfg.path("pages").booleanValue());
     URI uri = URI.create(url);
@@ -152,8 +196,6 @@ public class FeedLayer implements HarvestLayer {
     String etag = resp.headers().firstValue("ETag").orElse(null);
     String modified = resp.headers().firstValue("Last-Modified").orElse(null);
     Feed feed = FeedParser.parse(resp.body(), uri); // NotAFeedException: the handler marks the route BROKEN
-    // a route without a journal is a publisher feed, refused above (scope multi)
-    long sourceId = java.util.Objects.requireNonNull(route.sourceId(), "a journal feed route has a source");
     if (feed.items().isEmpty()) {
       return new LayerPage(List.of(), null, 1, 0, () -> {
         routes.setHttpState(routeId, etag, modified);
@@ -163,14 +205,20 @@ public class FeedLayer implements HarvestLayer {
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     List<FeedItem> items = withoutShared(feed.items());
+    FeedPlacement placement = multi ? FeedPlacement.forRun(sources) : null;
+    PlacementCounts counts = new PlacementCounts();
+    List<UnknownItem> unknownItems = new ArrayList<>();
     List<Row> rows = new ArrayList<>();
     int calls = 1;
     int skipped = 0;
     int sharedNoDoi = 0;
-    int budget = pageRequestsPerRun;
+    int budget = pageRequestsPerRun; // one budget for the whole feed, whatever the journals
     boolean unread = false; // an item still wants its page: the next poll must read the feed again
     for (int n = 0; n < items.size(); n++) {
       FeedItem item = items.get(n);
+      // a journal feed's items belong to the route's journal; a publisher feed's are placed after the skips, so an
+      // editorial or an item without identifier is never a discovery signal
+      long sourceId = routeSource == null ? 0 : routeSource;
       HarvestedWork hw = FeedItems.toHarvested(item, sourceId, today);
       if (hw == null || tooOld(hw.work())) {
         skipped++;
@@ -180,6 +228,37 @@ public class FeedLayer implements HarvestLayer {
         skipped++;
         if (lostLink(feed.items().get(n), item)) sharedNoDoi++;
         continue;
+      }
+      if (placement != null) {
+        switch (placement.place(item)) {
+          case FeedPlacement.Placed p -> {
+            counts.placed++;
+            sourceId = p.sourceId();
+            hw = FeedItems.toHarvested(item, sourceId, today);
+          }
+          case FeedPlacement.NotFollowed x -> {
+            counts.notFollowed++;
+            skipped++;
+            continue;
+          }
+          case FeedPlacement.Ambiguous x -> {
+            counts.ambiguous++;
+            skipped++;
+            continue;
+          }
+          case FeedPlacement.Unknown u -> {
+            counts.unknown++;
+            skipped++;
+            unknownItems.add(new UnknownItem(hw.ids().getFirst().value(), u.titleKey(),
+                u.journal() != null ? u.journal() : u.issn() != null ? u.issn() : u.titleKey(), u.issn()));
+            continue;
+          }
+          case FeedPlacement.Unplaceable x -> {
+            counts.unplaceable++;
+            skipped++;
+            continue;
+          }
+        }
       }
       Long known = workId(hw, sourceId);
       Work stored = known == null ? null : works.get(known);
@@ -199,7 +278,7 @@ public class FeedLayer implements HarvestLayer {
           unread = true;
         }
       }
-      rows.add(new Row(item, hw, known, stored, fetched));
+      rows.add(new Row(item, sourceId, hw, known, stored, fetched));
     }
     if (sharedNoDoi > 0) {
       LOG.warn("Feed route {}: {} items share one link and have no DOI: not stored", routeId, sharedNoDoi);
@@ -226,20 +305,20 @@ public class FeedLayer implements HarvestLayer {
         PageMeta meta = r.fetched().meta();
         String pageDoi = meta == null ? null : meta.doi();
         if (pageDoi != null && (feedDois.contains(pageDoi) || pageDois.get(pageDoi) > 1
-            || heldByAnother(pageDoi, r.work(), r.known(), sourceId))) {
+            || heldByAnother(pageDoi, r.work(), r.known(), r.sourceId()))) {
           pageDoi = null;
         }
         if (meta != null && meta.abstractHtml() != null && pageAbstracts.get(meta.abstractKey()) > 1) {
           meta = meta.withoutAbstract();
         }
         if (meta != null) {
-          HarvestedWork enriched = enrich(r.item(), hw, meta, pageDoi, sourceId, today);
+          HarvestedWork enriched = enrich(r.item(), hw, meta, pageDoi, r.sourceId(), today);
           pageDate = meta.date() != null && enriched != null;
           if (enriched != null) hw = enriched;
         }
         if (r.fetched().record()) {
           boolean found = meta != null && (pageDoi != null || meta.abstractHtml() != null);
-          attempts.add(new Attempt(hw, found));
+          attempts.add(new Attempt(hw, r.sourceId(), found));
         }
       }
       // a work that has a date keeps it: the feed's publication time must not undo the page's or Crossref's date
@@ -247,6 +326,11 @@ public class FeedLayer implements HarvestLayer {
       out.add(hw);
     }
     LOG.info("Feed route {}: {} items, {} article pages read", routeId, feed.items().size(), calls - 1);
+    if (multi) {
+      LOG.info("Publisher feed route {}: {} items placed, {} of journals not followed, {} ambiguous, {} of unknown "
+          + "journals, {} naming no journal", routeId, counts.placed, counts.notFollowed, counts.ambiguous,
+          counts.unknown, counts.unplaceable);
+    }
     boolean pending = unread;
     int shared = sharedNoDoi;
     return new LayerPage(out, null, calls, skipped, () -> {
@@ -254,10 +338,15 @@ public class FeedLayer implements HarvestLayer {
       if (pending) routes.setHttpState(routeId, null, null);
       else routes.setHttpState(routeId, etag, modified);
       for (Attempt a : attempts) {
-        Long id = workId(a.work(), sourceId);
+        Long id = workId(a.work(), a.sourceId());
         if (id != null) lookups.record(id, PAGE_LOOKUP, a.found());
       }
       if (shared > 0) routes.setError(routeId, shared + " items share one link and have no DOI: not stored");
+    }, () -> {
+      // the discovery signal of the journals nobody holds: one row per item, so every poll counts it once
+      for (UnknownItem u : unknownItems) {
+        unmatched.record(Layer.FEED.name(), u.itemKey(), u.titleKey(), u.journal(), u.issn());
+      }
     });
   }
 

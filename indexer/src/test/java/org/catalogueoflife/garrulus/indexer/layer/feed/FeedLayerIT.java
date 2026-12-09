@@ -27,6 +27,7 @@ import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
+import org.catalogueoflife.garrulus.store.layer.LayerUnmatchedTitleMapper;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -61,6 +62,7 @@ class FeedLayerIT extends AbstractPostgresIT {
   @Autowired JdbcTemplate jdbc;
   @Autowired RouteLifecycle lifecycle;
   @Autowired CrawlHostMapper crawlHosts;
+  @Autowired LayerUnmatchedTitleMapper unmatched;
 
   long sourceId;
   long routeId;
@@ -71,6 +73,7 @@ class FeedLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM harvest_run");
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM layer_unmatched_title");
     jdbc.update("DELETE FROM crawl_host");
     jdbc.update("DELETE FROM source");
     sourceId = source(true);
@@ -101,7 +104,8 @@ class FeedLayerIT extends AbstractPostgresIT {
   }
 
   private HarvestFeedHandler handler(PoliteHttp http, int pageBudget) {
-    FeedLayer layer = new FeedLayer(http, routes, identifiers, works, lookups, licences, clock, pageBudget, 2000);
+    FeedLayer layer = new FeedLayer(http, routes, identifiers, works, lookups, licences, sources, unmatched, clock,
+        pageBudget, 2000);
     return new HarvestFeedHandler(writer, queue, runs, routes, sources, outage, clock, new MockEnvironment(), layer,
         lifecycle);
   }
@@ -751,5 +755,182 @@ class FeedLayerIT extends AbstractPostgresIT {
 
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
     assertThat(count("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'")).isEqualTo(1);
+  }
+
+  // ---- publisher feeds (scope multi, a route without a journal) ----
+
+  private long journal(String title, String issn, String tier, boolean onboarded) {
+    return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, onboarded_at) "
+        + "VALUES (?, ARRAY[?]::text[], ?, ?, 'MANUAL', CASE WHEN ? THEN now() END) RETURNING id", Long.class, issn,
+        issn, title, tier, onboarded);
+  }
+
+  /** The followed Examplea Taxonomica (the test's own journal), Beta Zoologica, and the not followed Gamma Candidate. */
+  private long[] publisherJournals() {
+    jdbc.update("UPDATE source SET issns = ARRAY['1175-5326']::text[] WHERE id = ?", sourceId);
+    long beta = journal("Beta Zoologica", "0140-6736", "CORE", true);
+    long gamma = journal("Gamma Candidate", "0028-0836", "CANDIDATE", false);
+    return new long[] {sourceId, beta, gamma};
+  }
+
+  private void publisherRoute(WireMockRuntimeInfo w, String status) {
+    routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(NULL, 'FEED', ?::jsonb, ?, 'ADMIN') RETURNING id", Long.class,
+        "{\"url\":\"" + w.getHttpBaseUrl() + "/feed.xml\",\"scope\":\"multi\"}", status);
+  }
+
+  private void runPublisher(HarvestFeedHandler h, LayerMode mode) throws Exception {
+    LocalDate from = LocalDate.of(2026, 11, 1);
+    queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(), from, null, mode),
+        TaskPriority.LIVE, "feed-pub-test-" + System.nanoTime());
+    for (List<Task> t = queue.claim(Set.of(h.type()), "test", 1); !t.isEmpty();
+        t = queue.claim(Set.of(h.type()), "test", 1)) {
+      h.handle(t.getFirst());
+      queue.complete(t.getFirst().id(), t.getFirst().attempts());
+    }
+  }
+
+  private static String pubItem(String title, String link, String doi, String issn, String journal) {
+    return "<item><title>" + title + "</title><link>" + link + "</link>"
+        + (doi == null ? "" : "<prism:doi>" + doi + "</prism:doi>")
+        + (issn == null ? "" : "<prism:issn>" + issn + "</prism:issn>")
+        + (journal == null ? "" : "<prism:publicationName>" + journal + "</prism:publicationName>")
+        + "<dc:date>2026-12-08</dc:date></item>";
+  }
+
+  @Test
+  void publisherFeedStoresOnlyFollowedJournalsItems(WireMockRuntimeInfo w) throws Exception {
+    long[] j = publisherJournals();
+    publisherRoute(w, "ACTIVE");
+    serveFeed(new String(fixture("publisher-rss2.xml")));
+    run0(handler());
+
+    assertThat(jdbc.queryForList("SELECT doi || ' ' || source_id FROM work ORDER BY doi", String.class))
+        .containsExactly("10.5555/pub.a.1 " + j[0], "10.5555/pub.a.2 " + j[0], "10.5555/pub.b.1 " + j[1]);
+    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'FEED'")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'FEED' AND source_id = ?", j[1])).isEqualTo(1);
+    // the known journal that is not followed is no discovery signal; the unknown one and the nameless item: the
+    // unknown one only
+    assertThat(jdbc.queryForList("SELECT item_key FROM layer_unmatched_title", String.class))
+        .containsExactly("10.5555/pub.d.1");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    // the item of the journal that is not followed keeps no work; its journal is not touched
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", j[2])).isZero();
+  }
+
+  /** The route's journal-less run with the standard handler; no source ids in the payload. */
+  private void run0(HarvestFeedHandler h) throws Exception {
+    runPublisher(h, LayerMode.LIVE);
+  }
+
+  @Test
+  void unknownJournalItemsRecordedOnce(WireMockRuntimeInfo w) throws Exception {
+    publisherJournals();
+    publisherRoute(w, "ACTIVE");
+    String body = rss(
+        pubItem("The invented fungi of the Delta marshes", w.getHttpBaseUrl() + "/delta/1", "10.5555/pub.d.1",
+            "1234-5679", "Delta Unknown Journal"),
+        pubItem("Another delta paper", w.getHttpBaseUrl() + "/delta/2?utm_source=x", null, "1234-5679",
+            "Delta Unknown Journal"),
+        pubItem("An ISSN only paper", w.getHttpBaseUrl() + "/epsilon/1", "10.5555/pub.e.1", "0003-4185", null),
+        pubItem("A paper of a journal of a citation", w.getHttpBaseUrl() + "/zeta/1", "10.5555/pub.z.1", null,
+            "Zeta Journal 12 (3): 45-67"));
+    serveFeed(body);
+    HarvestFeedHandler h = handler(plain(), 0); // no page reads: the second delta item stays unread
+    run0(h);
+    run0(h); // the next poll: a 200 with the same items
+
+    var rows = jdbc.queryForList("SELECT item_key, title_key, journal, issn FROM layer_unmatched_title ORDER BY item_key");
+    assertThat(rows).hasSize(4);
+    assertThat(rows.get(0).get("item_key")).isEqualTo("10.5555/pub.d.1");
+    assertThat(rows.get(0)).containsEntry("title_key", "delta unknown journal").containsEntry("journal",
+        "Delta Unknown Journal").containsEntry("issn", "1234-5679");
+    assertThat(rows.get(1).get("item_key")).isEqualTo("10.5555/pub.e.1"); // ISSN only: the ISSN is its key and name
+    assertThat(rows.get(1)).containsEntry("title_key", "0003-4185").containsEntry("journal", "0003-4185")
+        .containsEntry("issn", "0003-4185");
+    assertThat(rows.get(2).get("item_key")).isEqualTo("10.5555/pub.z.1");
+    assertThat(rows.get(2)).containsEntry("title_key", "zeta journal").containsEntry("journal", "Zeta Journal");
+    // the DOI-less item is keyed by its normalised URL (tracking parameter and scheme case removed)
+    assertThat((String) rows.get(3).get("item_key")).startsWith("http").endsWith("/delta/2").doesNotContain("utm_");
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+  }
+
+  @Test
+  void publisherFeedPageReadsUseTheRunsBudget(WireMockRuntimeInfo w) throws Exception {
+    long[] j = publisherJournals();
+    publisherRoute(w, "ACTIVE");
+    String[][] items = {{"a1", "1175-5326", "Examplea Taxonomica"}, {"a2", "1175-5326", "Examplea Taxonomica"},
+        {"a3", "1175-5326", "Examplea Taxonomica"}, {"b1", "0140-6736", "Beta Zoologica"},
+        {"b2", "0140-6736", "Beta Zoologica"}, {"c1", "0028-0836", "Gamma Candidate"}};
+    StringBuilder sb = new StringBuilder();
+    for (String[] it : items) {
+      String link = w.getHttpBaseUrl() + "/article/" + it[0];
+      sb.append(pubItem("Studies of the genus " + it[0].toUpperCase() + " from the imaginary valley", link, null,
+          it[1], it[2]));
+      stubFor(get(urlPathEqualTo("/article/" + it[0])).willReturn(ok(page("10.7777/" + it[0], null, ABSTRACT, null))));
+    }
+    serveFeed(rss(sb.toString()));
+    run0(handler(plain(), 3)); // one budget for the whole feed, not one per journal
+
+    verify(3, getRequestedFor(urlPathMatching("/article/.*")));
+    verify(0, getRequestedFor(urlPathEqualTo("/article/c1"))); // the journal that is not followed is never read
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(5);
+    assertThat(count("SELECT count(*) FROM work WHERE doi IS NOT NULL")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", j[0])).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", j[1])).isEqualTo(2);
+    assertThat(routes.httpState(routeId).etag()).isNull(); // two items still want their page
+    run0(handler(plain(), 3)); // the rest on the next poll, nothing doubled
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(5);
+    assertThat(count("SELECT count(*) FROM work WHERE doi IS NOT NULL")).isEqualTo(5);
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE service = 'FEED_PAGE'")).isEqualTo(5);
+  }
+
+  @Test
+  void publisherFeedRunMarksTheRouteOkOnly(WireMockRuntimeInfo w) throws Exception {
+    publisherJournals();
+    long fresh = journal("Fresh Journal", "2049-3630", "CORE", false);
+    publisherRoute(w, "VERIFIED");
+    serveFeed(new String(fixture("publisher-rss2.xml")));
+    runPublisher(handler(), LayerMode.LIVE);
+    runPublisher(handler(), LayerMode.ONBOARDING);
+
+    SourceRoute r = routes.get(routeId);
+    assertThat(r.lastOk()).isNotNull();
+    assertThat(r.backfilledAt()).isNull();
+    assertThat(count("SELECT count(*) FROM task WHERE type IN ('ONBOARD_SOURCE','ROUTE_BACKFILL','PROBE_EUROPEPMC',"
+        + "'HARVEST_CROSSREF_HISTORY')")).isZero();
+    assertThat(jdbc.queryForObject("SELECT onboarded_at FROM source WHERE id = ?", java.sql.Timestamp.class, fresh))
+        .isNull();
+    assertThat(runs.recent(2)).allMatch(run -> "DONE".equals(run.state()));
+  }
+
+  @Test
+  void aJournalRouteWithScopeMultiIsBroken(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", ",\"scope\":\"multi\"");
+    serveFeed(new String(fixture("publisher-rss2.xml")));
+    run(handler());
+
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(routeId).lastError()).isEqualTo("a publisher feed belongs to no journal");
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+  }
+
+  @Test
+  void aPublisherFeedAnswers304WithoutPlacing(WireMockRuntimeInfo w) throws Exception {
+    publisherJournals();
+    publisherRoute(w, "ACTIVE");
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(5).willReturn(aResponse()
+        .withHeader("Content-Type", "application/rss+xml").withHeader("ETag", "\"p1\"")
+        .withBody(new String(fixture("publisher-rss2.xml")))));
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(1).withHeader("If-None-Match", equalTo("\"p1\""))
+        .willReturn(aResponse().withStatus(304)));
+    HarvestFeedHandler h = handler();
+    run0(h);
+    assertThat(routes.httpState(routeId).etag()).isEqualTo("\"p1\"");
+    int works = count("SELECT count(*) FROM work");
+    run0(h);
+    verify(1, getRequestedFor(urlPathEqualTo("/feed.xml")).withHeader("If-None-Match", equalTo("\"p1\"")));
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(works);
+    assertThat(count("SELECT count(*) FROM layer_unmatched_title")).isEqualTo(1);
   }
 }
