@@ -301,7 +301,8 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     anonymous requests a minute), `garrulus.datacite.base-url` (`https://api.datacite.org`), `garrulus.jstage.base-url`
     (`https://api.jstage.jst.go.jp`); J-STAGE's article pages are journal-site fetches under the crawling policy
     (`garrulus.jstage.page-base-url`, `https://www.jstage.jst.go.jp`; `garrulus.jstage.page-requests-per-run`,
-    `GARRULUS_JSTAGE_PAGE_REQUESTS_PER_RUN`, 50 per job, each work once in 180 days, `text_lookup` `JSTAGE_PAGE`). No PDF
+    `GARRULUS_JSTAGE_PAGE_REQUESTS_PER_RUN`, 50 per job in LIVE and ONBOARDING; a BACKFILL job reads every entry of an API
+    page that wants its page, the budget being per API page; each work once in 180 days, `text_lookup` `JSTAGE_PAGE`). No PDF
     is fetched. Work schemes `ZENODO` (label "Zenodo", a record id, `https://zenodo.org/records/{v}`) and `JSTAGE`
     (label "J-STAGE", `<cdjournal>/<vol>/<no>/<article code>`, `https://www.jstage.jst.go.jp/article/{v}/_article`);
     DataCite records carry their DOI only. JATS abstract sources `ZENODO`, `DATACITE`, `JSTAGE`.
@@ -843,7 +844,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   - Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; a FEED route: ACTIVE when its journal is onboarded, else
-    VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it), `LOOKUP_SITE`, `DISCOVER_FEEDS`,
+    VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it; a route of a layer whose `garrulus.layers.<layer>.enabled` is false is not verified: the task ends DONE with an INFO, the route stays as it is and nothing is requested, "Verify again" after switching on), `LOOKUP_SITE`, `DISCOVER_FEEDS`,
     `DISCOVER_FEEDS_ALL` (phase 4, see the feed layer), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC|ZENODO|DATACITE|JSTAGE>`
     (a layer job, enqueued by the crons and rollout; by hand `{"scope":"r<routeId>","routeId":n,"sourceIds":[sourceId],
     "from":"yyyy-mm-dd","until":null,"mode":"LIVE"|"ONBOARDING"|"BACKFILL"}`), `ROUTE_BACKFILL`

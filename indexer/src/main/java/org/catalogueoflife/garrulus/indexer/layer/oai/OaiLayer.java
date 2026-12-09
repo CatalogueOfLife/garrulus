@@ -108,6 +108,10 @@ public class OaiLayer implements HarvestLayer {
     } catch (PatternSyntaxException e) {
       throw new NonRetryableTaskException("sourceFilter is not a valid regular expression: " + e.getDescription());
     }
+    if (sourceFilter != null && "jats".equals(prefix)) {
+      // JATS records carry no dc:source: the filter would drop everything, never a silent empty harvest
+      throw new NonRetryableTaskException("sourceFilter needs prefix oai_dc");
+    }
     URI uri = URI.create(base);
     space(uri.getHost());
     boolean whole = fullRead || job.mode() == LayerMode.BACKFILL;

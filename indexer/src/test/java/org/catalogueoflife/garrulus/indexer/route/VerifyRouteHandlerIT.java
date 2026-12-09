@@ -92,9 +92,13 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http) {
+    return handler(w, http, new MockEnvironment());
+  }
+
+  private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http, MockEnvironment layers) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
-        works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
+        layers, works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
         w.getHttpBaseUrl());
   }
 
@@ -288,6 +292,21 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     // over all years, one entry is enough
     verify(getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("cdjournal", equalTo("jjsystent"))
         .withQueryParam("pubyearfrom", absent()).withQueryParam("count", equalTo("1")));
+  }
+
+  @Test
+  void aSwitchedOffLayerVerifiesNothingAndLeavesTheRoute(WireMockRuntimeInfo w) throws Exception {
+    stubJStage("js-entries.xml");
+    long id = route(onboarded, "JSTAGE", "{\"cdjournal\":\"jjsystent\"}");
+    var off = new MockEnvironment().withProperty("garrulus.layers.jstage.enabled", "false");
+    handler(w, EuropePmcSearchClientTest.http(), off).handle(task(id)); // ends normally: the task is DONE
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+    assertThat(routes.get(id).lastError()).isNull();
+    assertThat(routes.get(id).verifiedAt()).isNull();
+    verify(0, anyRequestedFor(anyUrl()));
+    // switched on again, "Verify again" verifies it
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED");
   }
 
   @Test

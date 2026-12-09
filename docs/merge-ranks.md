@@ -24,7 +24,7 @@ rank (`work.access_layer`). A layer only claims a group when its record carries 
 | JSTAGE | 3 | 2 | The publisher's platform, J-STAGE (Japan), ranked as OAI and Magtech. |
 | MAGTECH | 3 | 2 | The journal's own Magtech site (Chinese journals). |
 | BLR | 4 | 4 | Plazi's Biodiversity Literature Repository on Zenodo. |
-| ZENODO | 4 | 4 | Journals that publish on Zenodo (a community), ranked as BLR; a work in both joins by DOI. |
+| ZENODO | 4 | 4 | Journals that publish on Zenodo (by community or journal title), ranked as BLR; a work in both joins by DOI. |
 | FEED | 5 | 5 | Journal RSS/Atom feeds: fills gaps only, every other layer wins. |
 
 Equal ranks (EUROPEPMC and DATACITE; OAI, JSTAGE and MAGTECH; BLR and ZENODO) mean the later record wins the group.

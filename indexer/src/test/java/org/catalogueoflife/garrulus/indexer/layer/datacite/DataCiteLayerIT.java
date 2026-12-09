@@ -306,7 +306,7 @@ class DataCiteLayerIT extends AbstractPostgresIT {
   }
 
   private VerifyRouteHandler verifier(WireMockRuntimeInfo w) {
-    return new VerifyRouteHandler(http(), routes, sources, oaiLayer, outage, queue, clock, works, identifiers,
+    return new VerifyRouteHandler(http(), routes, sources, oaiLayer, outage, queue, clock, new MockEnvironment(), works, identifiers,
         w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
         w.getHttpBaseUrl());
   }
@@ -340,6 +340,30 @@ class DataCiteLayerIT extends AbstractPostgresIT {
     assertThat(r.lastError()).isNull();
     assertThat(r.verifiedAt()).isNotNull();
     assertThat(r.status()).isEqualTo("ACTIVE"); // an ACTIVE route keeps its status
+  }
+
+  @Test
+  void verificationDoesNotCountUnmappedLicences(WireMockRuntimeInfo w) throws Exception {
+    route("{\"prefix\":\"10.57800\"}");
+    var doc = (tools.jackson.databind.node.ObjectNode) org.catalogueoflife.garrulus.finder.api.FinderJson.mapper()
+        .readTree(withNext(w, "dc-faunitaxys.json", null));
+    for (var rec : doc.path("data")) {
+      ((tools.jackson.databind.node.ObjectNode) rec.path("attributes")).putArray("rightsList").addObject()
+          .put("rightsUri", "https://example.org/unmapped-terms");
+    }
+    org.catalogueoflife.garrulus.indexer.licence.LicenceMisses.reset();
+    stubFor(get(urlPathEqualTo("/dois")).willReturn(aResponse().withHeader("Content-Type", JSON_API)
+        .withBody(doc.toString())));
+    verifyRoute(w);
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(org.catalogueoflife.garrulus.indexer.licence.LicenceMissesAccess.drainValues()).isEmpty();
+    // the same records in a harvest do count them
+    for (var rec : doc.path("data")) {
+      org.catalogueoflife.garrulus.indexer.layer.datacite.DataCiteRecords.toHarvested(rec, 1L,
+          org.catalogueoflife.garrulus.indexer.layer.datacite.DataCiteRecords.DEFAULT_TYPES, null);
+    }
+    assertThat(org.catalogueoflife.garrulus.indexer.licence.LicenceMissesAccess.drainValues())
+        .anyMatch(v -> v.startsWith("DATACITE https://example.org/unmapped-terms"));
   }
 
   @Test

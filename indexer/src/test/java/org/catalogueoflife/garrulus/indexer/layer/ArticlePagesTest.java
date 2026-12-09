@@ -221,4 +221,21 @@ class ArticlePagesTest {
     assertThat(meta.titleLanguage()).isEqualTo("zh");
     assertThat(meta.originalTitle()).isEqualTo("测试标题");
   }
+
+  @Test
+  void anOnlineDateAloneIsADateButNoPublicationDate(WireMockRuntimeInfo w) {
+    String html = "<html><head><meta name=\"citation_online_date\" content=\"2026/03/04\"></head></html>";
+    PageMeta meta = ArticlePages.read(http(), serve(w, "/online", "text/html", html.getBytes(StandardCharsets.UTF_8)));
+    assertThat(meta.date()).isEqualTo(LocalDate.of(2026, 3, 4));
+    assertThat(meta.publicationDate()).isNull();
+  }
+
+  @Test
+  void aPublicationDateIsBothTheDateAndThePublicationDate(WireMockRuntimeInfo w) {
+    String html = "<html><head><meta name=\"citation_online_date\" content=\"2026/03/04\">"
+        + "<meta name=\"citation_publication_date\" content=\"2025/12/01\"></head></html>";
+    PageMeta meta = ArticlePages.read(http(), serve(w, "/pub", "text/html", html.getBytes(StandardCharsets.UTF_8)));
+    assertThat(meta.date()).isEqualTo(LocalDate.of(2025, 12, 1));
+    assertThat(meta.publicationDate()).isEqualTo(LocalDate.of(2025, 12, 1));
+  }
 }

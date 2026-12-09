@@ -410,7 +410,8 @@ After the deploy of the indexer and `web` (no migration). **Each step needs Mark
 2. **J-STAGE's WebAPI terms.** The research could not open them (the WebAPI page answered 404). Read "J-STAGE WebAPI" under
    Terms and Policy on jstage.jst.go.jp: use, attribution ("Provided by J-STAGE" is expected), commercial use, rate.
    Until Markus has confirmed them, switch the layer off in the server env
-   (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`); with it on, a JSTAGE route that is ACTIVE is read.
+   (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`); with it on, a JSTAGE route that is ACTIVE is read. With the switch off `VERIFY_ROUTE` sends nothing either: the J-STAGE routes stay PENDING; after switching
+   the layer on, press "Verify again" on the Routes tab.
 3. **The script, dry first.** `GARRULUS_URL=https://garrulus.app scripts/m6d-research-journals.sh --dry-run`, read it; then
    for real with `ADMIN_TOKEN` in the environment (the token is never printed or kept). Each answer is printed; a 409 says
    the journal is known. It adds up to 34 journals with an ISSN (`ADD_SOURCE`, then identification) and the five without

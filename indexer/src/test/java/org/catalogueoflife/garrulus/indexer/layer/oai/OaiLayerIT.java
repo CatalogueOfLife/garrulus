@@ -164,6 +164,23 @@ class OaiLayerIT extends AbstractPostgresIT {
         .contains("sourceFilter");
   }
 
+  @Test
+  void aStoredSourceFilterWithPrefixJatsBreaksTheRouteBeforeAnyRequest(WireMockRuntimeInfo w) throws Exception {
+    routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'OAI', ?::jsonb, 'ACTIVE', 'SEED') RETURNING id", Long.class, sourceId,
+        "{\"base\":\"" + w.getHttpBaseUrl() + "/oai\",\"set\":null,\"prefix\":\"jats\","
+            + "\"sourceFilter\":\"^Cainozoic Research\\\\b\"}");
+    HarvestOaiHandler h = handler(WEDNESDAY);
+    enqueueFirst(h);
+    Task t = claim(h);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> h.handle(t))
+        .isInstanceOf(org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException.class)
+        .hasMessageContaining("sourceFilter needs prefix oai_dc");
+    verify(0, anyRequestedFor(anyUrl()));
+    assertThat(jdbc.queryForObject("SELECT status FROM source_route WHERE id = ?", String.class, routeId))
+        .isEqualTo("BROKEN");
+  }
+
   private HarvestOaiHandler handler(Instant now) {
     PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
         PoliteHttp.userAgent(), Clock.systemUTC(), d -> { });

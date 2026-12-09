@@ -72,6 +72,12 @@ public final class DataCiteRecords {
    */
   public static @Nullable HarvestedWork toHarvested(JsonNode record, long sourceId, Set<String> types,
       @Nullable String urlHost) {
+    return toHarvested(record, sourceId, types, urlHost, true);
+  }
+
+  /** As above; {@code countLicences} false (a route's verification) leaves unmapped licences uncounted: only a harvest counts them. */
+  public static @Nullable HarvestedWork toHarvested(JsonNode record, long sourceId, Set<String> types,
+      @Nullable String urlHost, boolean countLicences) {
     JsonNode a = record.path("attributes");
     String type = text(a.path("types"), "resourceTypeGeneral");
     if (type == null || !types.contains(type.toLowerCase(Locale.ROOT))) return null;
@@ -143,7 +149,7 @@ public final class DataCiteRecords {
     String first = text(container, "firstPage");
     String last = text(container, "lastPage");
     String pages = first == null ? null : last == null || last.equals(first) ? first : first + "-" + last;
-    String license = license(a.path("rightsList"), doi.value());
+    String license = license(a.path("rightsList"), doi.value(), countLicences);
     Work w = new Work(null, null, doi.value(), sourceId, title, date, year, text(container, "volume"),
         text(container, "issue"), pages, authors(a.path("creators")), "article", language, null, license, null,
         null, null, null, null, null, null, null, null, null, null, abs, null, null, null, null,
@@ -210,7 +216,7 @@ public final class DataCiteRecords {
   }
 
   /** The code of the first of {@code rightsList[]} that gives one: the {@code rightsUri}s, then the identifiers. */
-  private static @Nullable String license(JsonNode rights, String example) {
+  private static @Nullable String license(JsonNode rights, String example, boolean count) {
     List<String> values = new ArrayList<>();
     for (JsonNode r : rights) {
       String url = text(r, "rightsUri");
@@ -226,7 +232,7 @@ public final class DataCiteRecords {
       if (LicencePolicy.isCode(n)) return n;
       values.add(id);
     }
-    LicenceMisses.noteAll(LicenceMisses.DATACITE, values, example);
+    if (count) LicenceMisses.noteAll(LicenceMisses.DATACITE, values, example);
     return null;
   }
 

@@ -41,6 +41,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -99,9 +100,10 @@ public class VerifyRouteHandler implements TaskHandler {
   private final HarvestOutage outage;
   private final TaskQueue queue;
   private final Clock clock;
+  private final Environment env;
 
   public VerifyRouteHandler(PoliteHttp http, SourceRouteMapper routes, SourceMapper sources, OaiLayer oaiLayer,
-      HarvestOutage outage, TaskQueue queue, Clock clock, WorkMapper works, WorkIdentifierMapper identifiers,
+      HarvestOutage outage, TaskQueue queue, Clock clock, Environment env, WorkMapper works, WorkIdentifierMapper identifiers,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl,
       @Value("${garrulus.zenodo.base-url:https://zenodo.org}") String zenodoUrl,
       @Value("${garrulus.datacite.base-url:https://api.datacite.org}") String dataCiteUrl,
@@ -120,6 +122,7 @@ public class VerifyRouteHandler implements TaskHandler {
     this.outage = outage;
     this.queue = queue;
     this.clock = clock;
+    this.env = env;
   }
 
   @Override
@@ -193,6 +196,14 @@ public class VerifyRouteHandler implements TaskHandler {
           route.sourceId());
       return;
     }
+    if (layerOff(route.layer())) {
+      // a switched-off layer sends nothing (its service may be unchecked, e.g. J-STAGE's terms): the route stays as it
+      // is; "Verify again" after switching the layer on
+      LOG.info("{}: route {} ({} of source {}) is not verified: the layer is switched off ({})", TYPE, route.id(),
+          route.layer(), route.sourceId(), org.catalogueoflife.garrulus.store.work.Layer.valueOf(route.layer())
+              .enabledProperty());
+      return;
+    }
     String reason;
     try {
       reason = check(route);
@@ -217,6 +228,15 @@ public class VerifyRouteHandler implements TaskHandler {
     String status = passed(route);
     if (!status.equals(route.status()) || route.lastError() != null) routes.setStatus(route.id(), status, null);
     LOG.info("Route {} ({} of source {}) verified: {}", route.id(), route.layer(), route.sourceId(), status);
+  }
+
+  private boolean layerOff(String layer) {
+    try {
+      return !env.getProperty(org.catalogueoflife.garrulus.store.work.Layer.valueOf(layer).enabledProperty(),
+          Boolean.class, true);
+    } catch (IllegalArgumentException e) {
+      return false; // not a layer: the check says so
+    }
   }
 
   private String passed(SourceRoute route) {
@@ -309,7 +329,7 @@ public class VerifyRouteHandler implements TaskHandler {
       return e.getMessage();
     }
     for (JsonNode r : page.records()) {
-      if (DataCiteRecords.toHarvested(r, 0L, types, urlHost) != null) return null;
+      if (DataCiteRecords.toHarvested(r, 0L, types, urlHost, false) != null) return null;
     }
     return "DataCite has no matching records for this route";
   }

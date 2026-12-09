@@ -233,7 +233,7 @@ class ZenodoLayerIT extends AbstractPostgresIT {
     stubJson("/api/records", ZenodoRecordsTest.fixture("rdm-z2-zoonova.json"));
 
     var http = http();
-    var verifier = new VerifyRouteHandler(http, routes, sources, oaiLayer, outage, queue, clock, works, identifiers,
+    var verifier = new VerifyRouteHandler(http, routes, sources, oaiLayer, outage, queue, clock, new MockEnvironment(), works, identifiers,
         w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
         w.getHttpBaseUrl());
     verifier.handle(new Task(0, VerifyRouteHandler.TYPE, "{\"routeId\":" + routeId + "}", TaskPriority.LIVE,
