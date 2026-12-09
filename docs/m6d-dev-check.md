@@ -413,7 +413,7 @@ After the deploy of the indexer and `web` (no migration). **Each step needs Mark
    (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`); with it on, a JSTAGE route that is ACTIVE is read.
 3. **The script, dry first.** `GARRULUS_URL=https://garrulus.app scripts/m6d-research-journals.sh --dry-run`, read it; then
    for real with `ADMIN_TOKEN` in the environment (the token is never printed or kept). Each answer is printed; a 409 says
-   the journal is known. It adds about 30 journals with an ISSN (`ADD_SOURCE`, then identification) and the five without
+   the journal is known. It adds up to 34 journals with an ISSN (`ADD_SOURCE`, then identification) and the five without
    one with their route, and queues `SEED_ROUTES`. Wait until the Tasks page shows no queued `ADD_SOURCE` or
    `IDENTIFY_SOURCE`, then queue `SEED_ROUTES` once more (idempotent):
    `POST /api/admin/tasks {"type":"SEED_ROUTES","payload":{},"priority":"LIVE","dedupKey":"seed-routes:m6d-research:2"}`.
