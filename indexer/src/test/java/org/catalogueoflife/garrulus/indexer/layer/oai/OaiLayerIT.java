@@ -148,6 +148,22 @@ class OaiLayerIT extends AbstractPostgresIT {
         .containsExactly("10.1234/shared.1", "10.1234/shared.4");
   }
 
+  @Test
+  void aStoredSourceFilterThatDoesNotCompileBreaksTheRouteBeforeAnyRequest(WireMockRuntimeInfo w) throws Exception {
+    routeWith(w, ",\"sourceFilter\":\"((\"");
+    HarvestOaiHandler h = handler(WEDNESDAY);
+    enqueueFirst(h);
+    Task t = claim(h);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> h.handle(t))
+        .isInstanceOf(org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException.class)
+        .hasMessageContaining("sourceFilter");
+    verify(0, anyRequestedFor(anyUrl()));
+    assertThat(jdbc.queryForObject("SELECT status FROM source_route WHERE id = ?", String.class, routeId))
+        .isEqualTo("BROKEN");
+    assertThat(jdbc.queryForObject("SELECT last_error FROM source_route WHERE id = ?", String.class, routeId))
+        .contains("sourceFilter");
+  }
+
   private HarvestOaiHandler handler(Instant now) {
     PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
         PoliteHttp.userAgent(), Clock.systemUTC(), d -> { });

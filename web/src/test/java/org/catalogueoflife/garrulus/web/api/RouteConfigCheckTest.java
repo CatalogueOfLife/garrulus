@@ -72,6 +72,19 @@ class RouteConfigCheckTest {
   }
 
   @Test
+  void sourceFilterIsStrippedAndNeedsTheDublinCorePrefix() {
+    String base = "\"base\":\"https://www.mapress.com/oai\"";
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":\"  ^Gorteria  \"}")).isNull();
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":\"   \"}")).startsWith("sourceFilter");
+    // 200 characters pass once the padding is stripped, 201 do not
+    assertThat(check("OAI", "{" + base + ",\"sourceFilter\":\" " + "a".repeat(200) + " \"}")).isNull();
+    assertThat(check("OAI", "{" + base + ",\"prefix\":\"jats\",\"sourceFilter\":\"^Gorteria\"}"))
+        .isEqualTo("sourceFilter needs prefix oai_dc");
+    assertThat(check("OAI", "{" + base + ",\"prefix\":\"oai_dc\",\"sourceFilter\":\"^Gorteria\"}")).isNull();
+    assertThat(check("OAI", "{" + base + ",\"prefix\":\"jats\"}")).isNull();
+  }
+
+  @Test
   void theFieldIsNamedInEveryProblem() {
     assertThat(check("OAI", "{}")).isEqualTo("config needs base");
     assertThat(check("MAGTECH", "{\"site\":\"  \"}")).isEqualTo("config needs site");

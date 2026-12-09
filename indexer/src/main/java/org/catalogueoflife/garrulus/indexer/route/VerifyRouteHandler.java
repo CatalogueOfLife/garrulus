@@ -225,6 +225,9 @@ public class VerifyRouteHandler implements TaskHandler {
     } catch (java.util.regex.PatternSyntaxException e) {
       return "sourceFilter is not a valid regular expression";
     }
+    if (text(cfg, "sourceFilter") != null && "jats".equals(text(cfg, "prefix"))) {
+      return "sourceFilter needs prefix oai_dc"; // JATS records carry no dc:source: it would drop everything
+    }
     URI uri = URI.create(base);
     oaiLayer.polite(uri);
     oai.identify(uri);

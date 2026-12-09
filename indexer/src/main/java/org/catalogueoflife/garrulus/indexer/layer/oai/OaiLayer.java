@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
@@ -19,6 +20,7 @@ import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
+import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
@@ -50,7 +52,8 @@ import tools.jackson.databind.JsonNode;
  * several journals without sets that says the journal only there, such as natuurtijdschriften.nl
  * ({@code "^Cainozoic Research\\b"}); the pattern is compiled once per page. With a {@code sourceFilter} the
  * {@code issns} are not used as a filter (those records carry none); they stay in the config for the journal's
- * identity. A Dublin Core title
+ * identity. The filter needs {@code "prefix":"oai_dc"} (JATS records carry no {@code dc:source}); a pattern that does
+ * not compile fails the job at once ({@link NonRetryableTaskException}, no request, the route BROKEN). A Dublin Core title
  * that starts with the journal's title and a slash or colon loses that start ({@link OaiRecordMapper#toHarvested}).
  */
 @Component
@@ -98,6 +101,13 @@ public class OaiLayer implements HarvestLayer {
     boolean restarted = position != null && position.startsWith(RESTARTED);
     String token = position == null ? null : restarted ? position.substring(RESTARTED.length()) : position;
     if (token != null && token.isEmpty()) token = null;
+    // a stored pattern that does not compile fails at once, before any request, and no attempt can fix it
+    Pattern sourceFilter;
+    try {
+      sourceFilter = sourceFilter(cfg);
+    } catch (PatternSyntaxException e) {
+      throw new NonRetryableTaskException("sourceFilter is not a valid regular expression: " + e.getDescription());
+    }
     URI uri = URI.create(base);
     space(uri.getHost());
     boolean whole = fullRead || job.mode() == LayerMode.BACKFILL;
@@ -110,7 +120,6 @@ public class OaiLayer implements HarvestLayer {
     // a set-less route with ISSNs may read an endpoint of several journals: only records with one of them are its own
     // a repository of several journals without sets (natuurtijdschriften.nl): the route's dc:source pattern says
     // which records are its own, and then the ISSNs are no filter (those records carry none)
-    Pattern sourceFilter = sourceFilter(cfg);
     Set<String> wanted = new java.util.HashSet<>();
     if (set == null && sourceFilter == null) {
       for (JsonNode i : cfg.path("issns")) wanted.add(i.asString().strip().toUpperCase(java.util.Locale.ROOT));

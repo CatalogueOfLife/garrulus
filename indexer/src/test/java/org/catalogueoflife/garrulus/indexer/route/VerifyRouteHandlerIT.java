@@ -148,6 +148,16 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void sourceFilterWithJatsPrefixFailsVerification(WireMockRuntimeInfo w) throws Exception {
+    stubOai();
+    long id = route(onboarded, "OAI", "{\"base\":\"" + w.getHttpBaseUrl()
+        + "/oai\",\"prefix\":\"jats\",\"sourceFilter\":\"^Gorteria\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("sourceFilter needs prefix oai_dc");
+  }
+
+  @Test
   void aCandidatesFoundRoutesWaitForPromotion(WireMockRuntimeInfo w) throws Exception {
     stubOai();
     long candidate = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, active) "

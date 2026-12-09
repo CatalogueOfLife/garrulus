@@ -52,12 +52,17 @@ final class RouteConfigCheck {
     if (problem != null) return field + " " + problem;
     if ("OAI".equals(layer) && config.has("sourceFilter") && !config.path("sourceFilter").isNull()) {
       JsonNode f = config.path("sourceFilter");
-      if (!f.isString() || f.asString().isBlank()) return "sourceFilter must be a regular expression";
-      if (f.asString().length() > 200) return "sourceFilter is longer than 200 characters";
+      String regex = f.isString() ? f.asString().strip() : "";
+      if (regex.isEmpty()) return "sourceFilter must be a regular expression";
+      if (regex.length() > 200) return "sourceFilter is longer than 200 characters";
       try {
-        Pattern.compile(f.asString());
+        Pattern.compile(regex);
       } catch (PatternSyntaxException e) {
         return "sourceFilter is not a valid regular expression";
+      }
+      // JATS records carry no dc:source: the filter would drop every record
+      if (config.path("prefix").isString() && "jats".equals(config.path("prefix").asString().strip())) {
+        return "sourceFilter needs prefix oai_dc";
       }
     }
     // a feed is the journal's own; "publisher" routes (one feed for many journals) come later
