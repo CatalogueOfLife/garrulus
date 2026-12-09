@@ -83,8 +83,9 @@ refusal is never worked around.
   - **`ROBOTS_UNAVAILABLE` is an outage, not a refusal.** The spec says "5xx means disallow all for now"; that means do
     not crawl now, not break the route. The task is deferred 30 minutes without an attempt (ADR-0004) and the route is
     left unchanged. Cost: a site whose robots.txt stays down is retried forever; the 24-hour deferral WARN shows it.
-  - A disallowed URL is a non-retryable `CrawlRefused` `ROBOTS`; a route meeting it goes BROKEN with "robots.txt disallows
-    …".
+  - A disallowed URL is a non-retryable `CrawlRefused` `ROBOTS`; a route meeting it goes BROKEN at once with "robots.txt
+    disallows …" (the task ends DONE, its run FAILED). Every layer handler does this (`LayerHarvestHandler`), so a
+    Magtech route on a disallowing site breaks like a feed route, without using up its attempts (final review).
 - **Spacing.** A `Crawl-delay` is honoured, capped at 60 s. Without one an untrusted host gets at least
   `garrulus.crawl.min-delay` (5 s); `garrulus.crawl.host-delays` lists hosts with another spacing, and a configured
   `garrulus.http.min-interval.<host>` is never lowered.
@@ -95,8 +96,8 @@ refusal is never worked around.
   - `ai-train=no` and the W3C TDMRep `tdm-reservation: 1` (header or HTML meta) are only recorded (`crawl_host`
     `content_signal`, `tdm_reserved_at`). Metadata and abstracts are still harvested and mined for names ("keep mining
     abstracts in all cases"); only PDFs are never fetched from such a site (phase 3, below).
-  - A header's `search=no` holds until the host's robots.txt is read again. `opt_out` is not cleared by a later
-    verification (open: decide whether a passing `VERIFY_ROUTE` should clear it).
+  - A header's `search=no` holds until the host's robots.txt is read again. A passing `VERIFY_ROUTE` clears `opt_out`:
+    the site was read without a refusal (final review).
 
 ### The `URL` identifier is a weak, same-journal match
 
@@ -107,6 +108,9 @@ refusal is never worked around.
 - **A `URL` joins two works only inside one journal** (`WorkIdentifierMapper.findWorkIdsInSource`), never joins works with
   different DOIs, and an OAI `dc:identifier` that is an OJS listing page is skipped: a link shared by many articles must
   not merge them. Cost: the same article in two journals' records never merges by URL alone (it merges by DOI).
+- **A `URL` joins only works with the same title** (final review): equal `TitleKey`s, or, when neither title has a key
+  (short or generic), equal clean titles apart from case. An OAI `dc:identifier` shared by distinct DOI-less articles
+  must not merge them. Cost: a DOI-less article retitled between two records is stored twice.
 - Not unified: http against https, `www.`, and the case of `%`-escapes.
 
 ### Journals without ISSN or OpenAlex id, homepages, ISSNs by hand
@@ -118,7 +122,8 @@ refusal is never worked around.
   `addIssns`, `removeIssns`.
 - **Admin ISSN edits are sticky** (V15 `issns_added_by_admin`, `issns_removed_by_admin`): seeding, identification and
   folds write `(incoming + kept + added) - removed`, so the 14 corrections do not melt away at the next seeding. Found in
-  the Task 4 review. Open: in a fold the loser's removed list also strips the survivor's own ISSNs.
+  the Task 4 review. In a fold the loser's removed list goes to the survivor without the ISSNs the survivor holds (its
+  ISSNs and ISSN-L): the admin judged the loser, not the survivor (final review).
 
 ### Decided for phase 3 (spec only, not built)
 

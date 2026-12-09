@@ -126,8 +126,9 @@ there, none of them is touched here).
   select host_key, robots_status from crawl_host where robots_status is null or robots_status >= 429;
   ```
 
-  A Magtech site whose robots.txt disallows its feed or pages is now refused (the job fails and the route goes BROKEN
-  as for any dead job): list them with
+  A Magtech site whose robots.txt disallows its feed, or that sends `search=no`, is now refused: the route goes BROKEN
+  at once with the reason (and `opt_out` "search=no"), as a feed route does; the task ends DONE without using up its
+  attempts. A disallowed article page only leaves that item stored from the feed alone. List them with
   `select s.title, r.last_error from source_route r join source s on s.id = r.source_id where r.layer = 'MAGTECH' and r.status = 'BROKEN'`
   and tell Markus before reviving any.
 
@@ -222,15 +223,14 @@ seeding the added ISSNs are still there.
 
 ## Open items
 
-- **For Markus:** whether a passing `VERIFY_ROUTE` should clear a route's `opt_out` (it does not today, a route that was
-  BROKEN for `search=no` keeps the note until an admin edits it); whether Magtech routes on robots-disallowing hosts stay
-  BROKEN or get an exception.
+- **For Markus:** whether Magtech routes on robots-disallowing hosts stay BROKEN or get an exception. (A passing
+  `VERIFY_ROUTE` now clears a route's `opt_out`.)
 - **Deferred minors of the build** (for the final review): `JournalPage` maps `ROBOTS_UNAVAILABLE` to `PAGE_UNREACHABLE`
   (the registration is `NOT_IDENTIFIED`) instead of deferring; `HarvestOutage.API_HOSTS` is a second hard-coded host list
   beside `SERVICE_URLS`; the `crawl_host` slots are never evicted; a robots.txt `Content-Signal` group is not chosen
-  RFC-exactly (a specific group should replace `*`); a BOM before the first robots group; in a fold the loser's removed
-  ISSN list also strips the survivor's own ISSNs; the admin source view has no "onboarded" field, so the page's warning
-  ignores that condition; `PATCH`'s fold takes a second lock round (a lost deadlock is a 500); a feed run writes a
+  RFC-exactly (a specific group should replace `*`); the admin source view has no "onboarded" field, so the page's warning
+  ignores that condition; an indexer fold takes a second identity-lock round (its partners' keys) after a row lock, so a `PATCH` with ISSN edits
+  that loses a deadlock (40P01) to it answers 500 and is sent again; a feed run writes a
   `harvest_run` row and two INFO lines per poll (8 per route a day, no purge); the page-read DOI check compares null
   title keys on the safe side (a short-titled same article stored by another layer no longer joins by page DOI); the
   legacy `WorkMapper.update`/`merge` SQL is unused and could recreate a FEED JATS beside plain text; http against https,

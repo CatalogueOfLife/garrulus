@@ -178,8 +178,9 @@ public class AdminSourceController {
   }
 
   /**
-   * One transaction that locks the row first: a fold that read the source as a candidate waits and then finds it
-   * promoted (its conditional delete refuses), and a fold that came first leaves a 404, never a half-applied PATCH.
+   * One transaction that locks the row (after the identity locks when ISSNs are added or removed, else first): a fold
+   * that read the source as a candidate waits and then finds it promoted (its conditional delete refuses), and a fold
+   * that came first leaves a 404, never a half-applied PATCH.
    */
   @PatchMapping("/api/admin/sources/{id}")
   @Transactional
@@ -260,9 +261,11 @@ public class AdminSourceController {
   }
 
   /**
-   * The identity locks of the journal's keys and the ISSNs touched, taken before the row lock (the indexer's writers take
-   * the identity locks first and the row after, so the same order here cannot deadlock with them). Released at the end of
-   * the PATCH's transaction.
+   * The identity locks of the journal's keys and the ISSNs touched, taken before the row lock, in the order the indexer's
+   * writers take them (identity locks first, the row after). A fold still takes a second round of identity locks for its
+   * partners' keys after a row lock, so a deadlock with it remains possible: Postgres aborts one side (40P01), and a
+   * PATCH that loses is not retried here, it answers 500 and the admin sends it again. Released at the end of the
+   * PATCH's transaction.
    */
   private void lockIdentity(long id, List<String> add, List<String> remove) {
     Source peek = sources.get(id);

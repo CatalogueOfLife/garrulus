@@ -121,7 +121,10 @@ They keep their own 2 s spacing.
   `search=no`. Garrulus's use is search and indexing of names; `ai-train=no` does not concern it and is only recorded.
   An opt-out found is stored on the route (`source_route.opt_out` text) and reported on the admin journal page.
   What an opt-out does (Markus, 2026-12-09, approving the proposal): `search=no` stops the route (`BROKEN`, reason
-  given); `tdm-reservation` is recorded and shown but does not stop harvesting metadata and abstracts.
+  given); `tdm-reservation` is recorded and shown but does not stop harvesting metadata and abstracts. Built: a
+  `tdm-reservation` (header or page meta) is recorded in `crawl_host` (`tdm_reserved_at`) only, not on the route and not
+  shown on the admin pages, and `/.well-known/tdmrep.json` is not read; both belong to phase 3 (PDFs), the only thing
+  it stops.
 - **Identification:** the existing `Garrulus/<version> (+https://www.catalogueoflife.org)` User-Agent, always.
 - **Conditional requests:** `PoliteHttp` gets a `getConditional(uri, etag, lastModified)` that sends `If-None-Match` /
   `If-Modified-Since` and reports a 304 as "unchanged". Feeds use it; M6e will.

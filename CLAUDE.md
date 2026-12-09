@@ -245,7 +245,8 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
     trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS
     listing page) carry it; Crossref and OpenAlex do not. It is a weak match: it joins works only within one journal
-    (`WorkIdentifierMapper.findWorkIdsInSource`) and never works with different DOIs.
+    (`WorkIdentifierMapper.findWorkIdsInSource`), never works with different DOIs, and only works with the same title
+    (equal `TitleKey`s, or two titles without a key equal apart from case; `WorkUpsert.sameTitle`).
   - Coverage monitor (M6): `GARRULUS_LAYERS_COVERAGE_CRON` (`garrulus.layers.coverage-cron`, `0 30 6 * * *` UTC, not
     behind the harvest switch) enqueues `COVERAGE_CHECK {"day":"<yesterday>"}` (key `coverage-check:<day>`; admin may
     enqueue any day, a rerun overwrites that day). It writes `layer_health` (OK/DEGRADED/FAILING per layer and day) and
@@ -663,12 +664,14 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   validation; the ISSN-L goes with it; nothing is queued). Admin ISSN edits are kept (V15 `issns_added_by_admin` / `issns_removed_by_admin`): the
   seeding (`upsertSeed`), every identity write (`updateIdentity`: identification, registry widening, folds) and a fold write
   `(incoming + kept + added) - removed` and never an ISSN-L that was removed; a fold carries both lists (and the homepage, an admin's winning) to the
-  survivor. The PATCH takes the same identity locks as the indexer (`IssnLinkMapper.lockIdentity`) before its row lock. A promotion to CORE/BROAD of an active, not yet onboarded source
+  survivor, the loser's removals without the ISSNs the survivor holds (ISSN or ISSN-L). A promotion to CORE/BROAD of an active, not yet onboarded source
   enqueues its onboarding (`ONBOARD_SOURCE`; for a journal without an OpenAlex id and without a PENDING, VERIFIED or ACTIVE
   route that is a 120-day Crossref `ONBOARDING` pass, key `onboard-crossref:<id>`, whose last page onboards it) and
   verifies its PENDING routes. When `VERIFY_ROUTE` marks the last PENDING/VERIFIED/ACTIVE route of such a followed,
-  not yet onboarded journal BROKEN, it enqueues `ONBOARD_SOURCE` again at once. The PATCH runs in one transaction that
-  locks the row first (a concurrent fold waits and then finds it promoted). 404 for an unknown id, 400 for a bad value or no recognised field.
+  not yet onboarded journal BROKEN, it enqueues `ONBOARD_SOURCE` again at once. The PATCH runs in one transaction: with
+  `addIssns`/`removeIssns` it first takes the indexer's identity locks (`IssnLinkMapper.lockIdentity`), then the row lock;
+  otherwise the row lock comes first. A concurrent fold waits and then finds it promoted; a fold's second identity-lock
+  round can still deadlock with an ISSN edit, and a PATCH that loses (40P01) answers 500. 404 for an unknown id, 400 for a bad value or no recognised field.
 - `POST /api/admin/sources/{id}/sample` (202) queues `SAMPLE_SOURCE` with `"force":true`, key
   `sample:<id>:manual:<yyyy-mm-dd>`.
 - `GET /api/admin/registrations?state=&limit=&offset=`: what users registered, newest first, with the source's current
