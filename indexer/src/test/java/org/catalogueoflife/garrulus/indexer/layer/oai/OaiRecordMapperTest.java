@@ -323,7 +323,7 @@ class OaiRecordMapperTest {
 
   @Test
   void seriesPrefixOnlyWhenItIsTheJournalsTitle() {
-    String key = org.catalogueoflife.garrulus.indexer.registry.discovery.JournalTitleKey.of(
+    String key = org.catalogueoflife.garrulus.store.source.JournalTitleKey.of(
         "Linzer Biologische Beiträge");
     assertThat(OaiRecordMapper.withoutSeries("Linzer biologische Beitrage: Neue Funde", key)).isEqualTo("Neue Funde");
     assertThat(OaiRecordMapper.withoutSeries("Linzer biologische Beiträge / ", key))

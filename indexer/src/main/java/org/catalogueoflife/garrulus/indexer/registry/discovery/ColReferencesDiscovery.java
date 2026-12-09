@@ -29,6 +29,7 @@ import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.registry.DiscoveryTitleMapper;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

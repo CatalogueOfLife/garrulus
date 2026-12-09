@@ -1,4 +1,4 @@
-package org.catalogueoflife.garrulus.indexer.registry.discovery;
+package org.catalogueoflife.garrulus.store.source;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

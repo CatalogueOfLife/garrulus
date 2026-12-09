@@ -1,4 +1,4 @@
-package org.catalogueoflife.garrulus.indexer.registry.discovery;
+package org.catalogueoflife.garrulus.store.source;
 
 import java.text.Normalizer;
 import java.util.Locale;

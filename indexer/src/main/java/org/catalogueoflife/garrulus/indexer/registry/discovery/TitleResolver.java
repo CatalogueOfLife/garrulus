@@ -13,6 +13,7 @@ import org.catalogueoflife.garrulus.indexer.registry.Candidate;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
 import org.catalogueoflife.garrulus.store.registry.DiscoveryTitle;
 import org.catalogueoflife.garrulus.store.registry.DiscoveryTitleMapper;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
