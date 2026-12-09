@@ -153,4 +153,69 @@ class SourceRouteMapperIT extends AbstractPostgresIT {
     assertThat(routes.setOptOut(id, null)).isEqualTo(1);
     assertThat(routes.adminList("FEED", null, "o/feed", 10, 0).get(0).optOut()).isNull();
   }
+
+  private static final String MULTI = "{\"url\":\"https://pub.example/feed\",\"scope\":\"multi\"}";
+
+  @Test
+  void publisherFeedHasNoSource() {
+    long id = routes.insertPublisherFeed(MULTI, "ADMIN");
+    SourceRoute got = routes.get(id);
+    assertThat(got.sourceId()).isNull();
+    assertThat(got.layer()).isEqualTo("FEED");
+    assertThat(got.status()).isEqualTo("PENDING");
+    assertThat(got.origin()).isEqualTo("ADMIN");
+    assertThat(routes.listByStatus("FEED", "PENDING", 1000)).extracting(SourceRoute::id).contains(id);
+    var row = routes.adminList("FEED", null, "pub.example/feed", 10, 0);
+    assertThat(row).hasSize(1);
+    assertThat(row.get(0).id()).isEqualTo(id);
+    assertThat(row.get(0).sourceId()).isNull();
+    assertThat(row.get(0).sourceTitle()).isNull();
+    assertThat(row.get(0).sourceTier()).isNull();
+    assertThat(row.get(0).sourceActive()).isNull();
+    assertThat(row.get(0).sourcePublicationStatus()).isNull();
+    assertThat(routes.adminCount("FEED", null, "pub.example/feed")).isEqualTo(1);
+    assertThat(routes.findPublisherFeedByUrl("https://pub.example/feed").id()).isEqualTo(id);
+    assertThat(routes.findPublisherFeedByUrl("https://pub.example/other")).isNull();
+  }
+
+  @Test
+  void findFeedByUrlFindsJournalAndPublisherFeeds() {
+    long journal = routes.insert(route(source("S-find-feed"), "FEED", "{\"url\":\"https://both.example/feed\"}"));
+    long publisher = routes.insertPublisherFeed(
+        "{\"url\":\"https://both.example/feed\",\"scope\":\"multi\"}", "ADMIN");
+    routes.insert(route(source("S-find-oai"), "OAI", "{\"url\":\"https://both.example/feed\"}"));
+    assertThat(routes.findFeedByUrl("https://both.example/feed")).extracting(SourceRoute::id)
+        .containsExactlyInAnyOrder(journal, publisher);
+    assertThat(routes.findFeedByUrl("https://none.example/feed")).isEmpty();
+  }
+
+  @Test
+  void sourceLessRouteOnlyForMultiFeeds() {
+    assertThatThrownBy(() -> jdbc.update(
+        "INSERT INTO source_route (source_id, layer, config, origin) VALUES (NULL, 'OAI', '{\"scope\":\"multi\"}', 'ADMIN')"))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> jdbc.update(
+        "INSERT INTO source_route (source_id, layer, config, origin) VALUES (NULL, 'FEED', '{\"url\":\"https://x/f\"}', 'ADMIN')"))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> jdbc.update(
+        "INSERT INTO source_route (source_id, layer, config, origin) VALUES (NULL, 'FEED', '{\"scope\":\"journal\"}', 'ADMIN')"))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void samePublisherUrlTwiceRefused() {
+    String url = "{\"url\":\"https://twice.example/feed\",\"scope\":\"multi\"}";
+    routes.insertPublisherFeed(url, "ADMIN");
+    assertThatThrownBy(() -> routes.insertPublisherFeed(
+        "{\"scope\":\"multi\",\"url\":\"https://twice.example/feed\"}", "ADMIN"))
+        .isInstanceOf(DuplicateKeyException.class);
+  }
+
+  @Test
+  void feedOriginAccepted() {
+    long id = sources.upsertSeed(new Source(null, "S-origin-feed", "5555-6666", List.of("5555-6666"), "T", "Pub", "host",
+        true, true, "CANDIDATE", "FEED", "{}", true, List.of("sf"), "sf", null, List.of(), "{}", List.of(), "GOLD", "DE",
+        null, null, 50, null, null, null, null, "SEED"));
+    assertThat(sources.get(id).origin()).isEqualTo("FEED");
+  }
 }

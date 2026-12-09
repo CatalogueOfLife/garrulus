@@ -152,7 +152,8 @@ public class FeedLayer implements HarvestLayer {
     String etag = resp.headers().firstValue("ETag").orElse(null);
     String modified = resp.headers().firstValue("Last-Modified").orElse(null);
     Feed feed = FeedParser.parse(resp.body(), uri); // NotAFeedException: the handler marks the route BROKEN
-    long sourceId = route.sourceId();
+    // a route without a journal is a publisher feed, refused above (scope multi)
+    long sourceId = java.util.Objects.requireNonNull(route.sourceId(), "a journal feed route has a source");
     if (feed.items().isEmpty()) {
       return new LayerPage(List.of(), null, 1, 0, () -> {
         routes.setHttpState(routeId, etag, modified);

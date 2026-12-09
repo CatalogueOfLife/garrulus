@@ -16,6 +16,19 @@ public interface SourceRouteMapper {
   /** As {@link #insert}, but returns null and changes nothing when the source has that layer and config already. */
   @Nullable Long insertIfAbsent(@Param("o") SourceRoute route);
 
+  /**
+   * Inserts a publisher feed: a {@code FEED} route without a source (its config has {@code "scope":"multi"}), PENDING,
+   * with the given origin. Returns the id; a second publisher feed with the same {@code url} is a
+   * {@code DuplicateKeyException}.
+   */
+  long insertPublisherFeed(@Param("config") String config, @Param("origin") String origin);
+
+  /** The publisher feed (no source) whose config {@code url} equals {@code url}, or null. */
+  @Nullable SourceRoute findPublisherFeedByUrl(@Param("url") String url);
+
+  /** Every {@code FEED} route, of a journal or a publisher, whose config {@code url} equals {@code url}, by id. */
+  List<SourceRoute> findFeedByUrl(@Param("url") String url);
+
   SourceRoute get(@Param("id") long id);
 
   /** Oldest first. */
@@ -33,7 +46,7 @@ public interface SourceRouteMapper {
   List<SourceRoute> listRollout(@Param("limit") int limit);
 
   /**
-   * The admin list of all routes, newest first: optional layer and status, and {@code q}, which finds the journal title
+   * The admin list of all routes, newest first (publisher feeds too, with no journal fields): optional layer and status, and {@code q}, which finds the journal title
    * (case-insensitively) or the route's config text (a base URL, a set).
    */
   List<AdminRouteRow> adminList(@Param("layer") @Nullable String layer, @Param("status") @Nullable String status,

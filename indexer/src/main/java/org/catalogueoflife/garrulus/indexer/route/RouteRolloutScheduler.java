@@ -50,7 +50,7 @@ public class RouteRolloutScheduler {
     int perNight = env.getProperty("garrulus.layers.rollout-per-night", Integer.class, PER_NIGHT);
     LocalDate from = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(RouteLifecycle.ONBOARDING_DAYS);
     List<SourceRoute> due = routes.listRollout(perNight);
-    for (SourceRoute r : due) {
+    for (SourceRoute r : due) { // listRollout joins the journal: a publisher feed (no source) is never in it
       queue.enqueue("HARVEST_" + r.layer(), LayerHarvestHandler.firstPayload("r" + r.id(), r.id(),
           List.of(r.sourceId()), from, null, LayerMode.ONBOARDING), TaskPriority.REPROCESS, "onboard-route:" + r.id());
     }

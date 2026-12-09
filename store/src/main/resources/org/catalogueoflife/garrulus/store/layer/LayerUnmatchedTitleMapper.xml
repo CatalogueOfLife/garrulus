@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.layer.LayerUnmatchedTitleMapper">
+
+  <insert id="record">
+    INSERT INTO layer_unmatched_title (layer, item_key, title_key, journal, issn)
+    VALUES (#{layer}, #{itemKey}, #{titleKey}, #{journal}, #{issn})
+    ON CONFLICT DO NOTHING
+  </insert>
+
+  <resultMap id="unmatchedTitle" type="org.catalogueoflife.garrulus.store.layer.UnmatchedTitle">
+    <constructor>
+      <arg column="title_key" javaType="string"/>
+      <arg column="journal" javaType="string"/>
+      <arg column="issn" javaType="string"/>
+      <arg column="items" javaType="_int"/>
+      <arg column="last_seen" javaType="java.time.Instant"/>
+      <arg column="example" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="byJournal" resultMap="unmatchedTitle">
+    SELECT title_key,
+           mode() WITHIN GROUP (ORDER BY journal) AS journal,
+           min(issn) AS issn,
+           count(*)::int AS items,
+           max(first_seen) AS last_seen,
+           min(item_key) AS example
+    FROM layer_unmatched_title
+    WHERE layer = #{layer} AND first_seen &gt;= #{since}
+    GROUP BY title_key ORDER BY title_key
+  </select>
+
+  <delete id="purgeBefore">
+    DELETE FROM layer_unmatched_title WHERE layer = #{layer} AND first_seen &lt; #{before}
+  </delete>
+
+</mapper>

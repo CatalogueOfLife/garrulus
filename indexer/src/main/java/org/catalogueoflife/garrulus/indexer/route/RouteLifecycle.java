@@ -96,7 +96,7 @@ public class RouteLifecycle {
     String reason = "resumption tokens rejected in " + (maxLongRestarts + 1) + " long passes";
     routes.setStatus(routeId, "BROKEN", reason);
     SourceRoute route = routes.get(routeId);
-    Source s = route == null ? null : sources.get(route.sourceId());
+    Source s = route == null || route.sourceId() == null ? null : sources.get(route.sourceId());
     String title = s == null ? "?" : s.title();
     LOG.warn("Route {} ({}): {}; the route is BROKEN", routeId, title, reason);
     notices.insert("ROUTE_RESTART_CAP", "route-restart-cap:" + routeId + ":" + clock.instant().atZone(
@@ -112,6 +112,7 @@ public class RouteLifecycle {
     if ("VERIFIED".equals(route.status())) routes.setStatus(route.id(), "ACTIVE", null);
     if (route.onboardedAt() == null) routes.setOnboarded(route.id(), now);
     LOG.info("Route {} ({} of source {}) onboarded", route.id(), route.layer(), route.sourceId());
+    if (route.sourceId() == null) return; // a publisher feed has no journal to onboard
     Source s = sources.get(route.sourceId());
     if (s == null || s.openalexId() != null) return;
     if (s.onboardedAt() == null && wanted(s)) {

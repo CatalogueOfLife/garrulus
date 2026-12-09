@@ -59,9 +59,13 @@ public class AdminRouteController {
     }
   }
 
-  /** A route of the list of all routes, with its journal's id, title, tier, active flag and publication status. */
-  public record RouteListView(long id, long sourceId, String sourceTitle, String sourceTier, boolean sourceActive,
-      String sourcePublicationStatus, String layer, JsonNode config, String status, String origin,
+  /**
+   * A route of the list of all routes, with its journal's id, title, tier, active flag and publication status (all null
+   * for a publisher feed, which has no journal).
+   */
+  public record RouteListView(long id, @Nullable Long sourceId, @Nullable String sourceTitle,
+      @Nullable String sourceTier, @Nullable Boolean sourceActive, @Nullable String sourcePublicationStatus,
+      String layer, JsonNode config, String status, String origin,
       @Nullable Instant verifiedAt, @Nullable Instant lastOk, @Nullable String lastError,
       @Nullable Instant onboardedAt, @Nullable Instant backfilledAt, Instant created,
       @Nullable String optOut) {
@@ -153,7 +157,7 @@ public class AdminRouteController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status must be PAUSED or ACTIVE");
     }
     SourceRoute route = routes.get(routeId);
-    if (route == null || route.sourceId() != id) {
+    if (route == null || !Long.valueOf(id).equals(route.sourceId())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no route " + routeId + " of source " + id);
     }
     routes.setStatus(routeId, req.status(), null);
@@ -168,7 +172,7 @@ public class AdminRouteController {
       @PathVariable long routeId) {
     access.check(given);
     SourceRoute route = routes.get(routeId);
-    if (route == null || route.sourceId() != id) {
+    if (route == null || !Long.valueOf(id).equals(route.sourceId())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no route " + routeId + " of source " + id);
     }
     // the indexer's VerifyRouteHandler: same type, payload and dedup key (a queued check is not doubled)

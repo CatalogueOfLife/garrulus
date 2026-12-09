@@ -160,7 +160,7 @@ public abstract class LayerHarvestHandler implements TaskHandler {
     List<Long> ids = new ArrayList<>(sourceIds);
     if (ids.isEmpty() && routeId != null) {
       SourceRoute route = routes.get(routeId);
-      if (route != null) ids.add(route.sourceId());
+      if (route != null && route.sourceId() != null) ids.add(route.sourceId()); // a publisher feed has no journal
     }
     if (ids.isEmpty()) return false;
     List<Long> ceased = sources.ceasedAmong(ids);

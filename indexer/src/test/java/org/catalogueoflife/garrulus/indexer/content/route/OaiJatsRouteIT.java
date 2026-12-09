@@ -48,7 +48,7 @@ class OaiJatsRouteIT {
   }
 
   private void route(String status, String prefix, WireMockRuntimeInfo w) {
-    when(routes.forSource(7L)).thenReturn(List.of(new SourceRoute(1, 7, "OAI",
+    when(routes.forSource(7L)).thenReturn(List.of(new SourceRoute(1, 7L, "OAI",
         "{\"base\":\"" + w.getHttpBaseUrl() + "/oai\",\"set\":null,\"prefix\":\"" + prefix + "\"}", status, "ADMIN", null,
         null, null, null, null, java.time.Instant.now())));
   }

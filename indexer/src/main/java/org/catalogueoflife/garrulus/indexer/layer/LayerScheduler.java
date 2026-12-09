@@ -130,7 +130,8 @@ public class LayerScheduler {
     String type = "HARVEST_" + layer.name();
     int n = 0;
     for (SourceRoute r : routes.listByStatus(layer.name(), "ACTIVE", Integer.MAX_VALUE)) {
-      if (!harvestable.contains(r.sourceId())) continue;
+      // a publisher feed (no journal) is not a journal's route: the journal-scoped jobs here skip it
+      if (r.sourceId() == null || !harvestable.contains(r.sourceId())) continue;
       String scope = "r" + r.id();
       if (tasks.countLiveJob(type, scope, LayerMode.LIVE.name()) > 0) {
         LOG.info("{} live harvest of route {} not scheduled: the previous one is still queued or running", layer,

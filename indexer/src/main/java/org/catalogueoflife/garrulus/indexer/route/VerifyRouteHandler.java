@@ -184,6 +184,11 @@ public class VerifyRouteHandler implements TaskHandler {
       LOG.warn("{}: no route {}; nothing to verify", TYPE, routeId);
       return;
     }
+    if (route.sourceId() == null) {
+      // a publisher feed (no journal): its verification is not built yet; the route stays as it is
+      LOG.info("{}: route {} is a publisher feed; not verified", TYPE, route.id());
+      return;
+    }
     Source owner = sources.get(route.sourceId());
     if (owner != null && "CEASED".equals(owner.publicationStatus())) {
       LOG.info("{}: route {} of source {} is not verified: the journal has ceased publication", TYPE, route.id(),
