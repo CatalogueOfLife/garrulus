@@ -171,10 +171,11 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `GARRULUS_CLB_MATCH_BASE_URL=http://localhost:18100` (never 8080/8081). It is for development only, not
     throttled, its `GET /dataset` gives the release key to pin, and a bundle of another release than the pinned one
     defers `MATCH_NAMES` 30 minutes without using an attempt (ADR-0005, "Local bundle matching").
-  - Layered harvesting (M6, M6d): `GARRULUS_LAYERS_<OAI|MAGTECH|FEED|EUROPEPMC|BLR>_ENABLED` (default true; false also turns the
+  - Layered harvesting (M6, M6d): `GARRULUS_LAYERS_<OAI|MAGTECH|FEED|EUROPEPMC|BLR|ZENODO|DATACITE|JSTAGE>_ENABLED` (default true; false also turns the
     layer's handler off, its tasks wait). Live crons, UTC, run only with the harvest switch and the layer switch on:
     `GARRULUS_LAYERS_OAI_CRON` (`0 30 4 * * *`), `..._MAGTECH_CRON` (`0 45 4 * * *`), `..._FEED_CRON`
-    (`0 15 */3 * * *`, every 3 hours), `..._EUROPEPMC_CRON` (`0 0 5 * * *`), `..._BLR_CRON` (`0 15 5 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
+    (`0 15 */3 * * *`, every 3 hours), `..._EUROPEPMC_CRON` (`0 0 5 * * *`), `..._BLR_CRON` (`0 15 5 * * *`), `..._ZENODO_CRON` (`0 30 5 * * *`),
+    `..._DATACITE_CRON` (`0 45 5 * * *`), `..._JSTAGE_CRON` (`0 0 6 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
     (`0 30 0 * * *`) with `GARRULUS_LAYERS_ROLLOUT_PER_NIGHT` (20). A cron enqueues one `LIVE` job per ACTIVE route
     of a harvestable source (none while that route's LIVE job is still queued or running), from 3 days before the
     route's last good run (120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
@@ -293,6 +294,37 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     (`GARRULUS_DISCOVERY_FEEDS_EXCLUDE_HOSTS`, default `zobodat.at`, subdomains included): nothing is fetched from them by
     lookup, discovery, templates or a registration's address (`PAGE_UNREACHABLE`), and a redirect into one is not
     followed, not even one of a site's robots.txt (the request is refused as an excluded host, nothing cached). No deploy or migration enqueues discovery.
+  - Repository layers (M6d phase 5, `layer/zenodo`, `layer/datacite`, `layer/jstage`, ADR-0013 amendment; ranks and merge
+    rules in `docs/merge-ranks.md`): `DATACITE(2, 3)`, `JSTAGE(3, 2)`, `ZENODO(4, 4)`; one LIVE job per ACTIVE route of a
+    harvestable journal, `HARVEST_JSTAGE=2` in the type limits (a server that sets `GARRULUS_INDEXER_TYPE_LIMITS` itself
+    adds it). Base URLs are configured services (no robots.txt): `garrulus.zenodo.base-url` (zenodo.org, spaced 2 s: 30
+    anonymous requests a minute), `garrulus.datacite.base-url` (`https://api.datacite.org`), `garrulus.jstage.base-url`
+    (`https://api.jstage.jst.go.jp`); J-STAGE's article pages are journal-site fetches under the crawling policy
+    (`garrulus.jstage.page-base-url`, `https://www.jstage.jst.go.jp`; `garrulus.jstage.page-requests-per-run`,
+    `GARRULUS_JSTAGE_PAGE_REQUESTS_PER_RUN`, 50 per job, each work once in 180 days, `text_lookup` `JSTAGE_PAGE`). No PDF
+    is fetched. Work schemes `ZENODO` (label "Zenodo", a record id, `https://zenodo.org/records/{v}`) and `JSTAGE`
+    (label "J-STAGE", `<cdjournal>/<vol>/<no>/<article code>`, `https://www.jstage.jst.go.jp/article/{v}/_article`);
+    DataCite records carry their DOI only. JATS abstract sources `ZENODO`, `DATACITE`, `JSTAGE`.
+    - `ZENODO` route `{"community":"zoonova"}` and/or `{"journalTitle":"Basteria"}` (an AND): articles only, RDM JSON
+      (`Accept: application/vnd.inveniordm.v1+json`), 25 a page, a window of 9,000 records is cut by day
+      (`<page>@<day>`). A community is read through `/api/communities/<id>/records` (an unknown one answers 404: route
+      BROKEN; `communities=` would silently answer all of Zenodo and is never used). A title route keeps only records
+      whose `journal:journal` title has the route title's `JournalTitleKey` or cites it (", ENTOMOLOGY"); its
+      verification sees the newest 25 hits only (the admin can set it ACTIVE). Plazi's citation-line description is no
+      abstract. A new Zenodo version of a Zenodo-DOI-only record may create a second work (known limit).
+    - `DATACITE` route `{"prefix":"10.48716"}` or `{"client":"…"}`, optional `urlHost` (shared prefix), `types`
+      (default `JournalArticle`, `Text`), `query`; cursor paging of the DOIs updated in the window; a cursor that does
+      not move ends the job normally (WARN).
+    - `JSTAGE` route `{"cdjournal":"venus"}`; ERR_001 (HTTP 200) means no hits: an unknown code fails verification and
+      breaks the route, an empty year is probed over all years and ends the job DONE. The abstract and date come from the
+      article page; the Japanese title is ORIGINAL only when the page declares `ja`. Its WebAPI terms are still to be
+      checked by Markus before production use (`docs/m6d-dev-check.md`).
+  - Seed and one-off for the research's routes (2026-12-09): the end of `routes-seed.tsv` (`SeedRoutesFileTest` holds every
+    row to the indexer's route rules); `scripts/m6d-research-journals.sh [--dry-run]` (`GARRULUS_URL` and `ADMIN_TOKEN`
+    from the environment only; `--dry-run` prints the calls and needs neither) adds the journals Garrulus lacks (ISSN
+    ones by `POST /api/admin/sources`, a 409 is "known"; the five without ISSN with their route) and queues
+    `SEED_ROUTES`; run it once after the deploy with Markus's go-ahead, and `SEED_ROUTES` again once the `ADD_SOURCE`
+    tasks have run.
   - Crawling policy (M6d, `http/CrawlPolicy` in `PoliteHttp`, ADR-0013): every request to a host that is not a configured
     service or a `garrulus.http.trusted-hosts` entry and not OAI-PMH or the Pensoft channel (feeds, homepages, article pages,
     Magtech sites, `JournalPage`; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
@@ -533,7 +565,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
 - `indexer` `PoliteHttp` follows redirects itself (the client is `Redirect.NEVER`; 301/302/303/307/308, at most 5,
   never https→http) and checks the start URL and every hop with `PublicHost`. Exempt are only the exact authorities
   (scheme, host, port) of the configured service base URLs it fetches (`HarvestConfig.SERVICE_URLS`: OpenAlex, CLB and
-  CLB match, Crossref, Europe PMC, DOAJ, PMC, Pensoft (a template: trusts nothing), Zenodo, Plazi, snapshot, XR zip,
+  CLB match, Crossref, Europe PMC, DOAJ, PMC, Pensoft (a template: trusts nothing), Zenodo, DataCite, J-STAGE's API, Plazi, snapshot, XR zip,
   ISSN-L, Beacon, the link lookups (Wikidata, IPNI, Biodiversity PMC), the top-ups (Springer, SciELO, CiNii) and the
   institutional APIs; each with its default in `application.yml`, else it trusts nothing; never `public-url`, gnfinder,
   a finder service, GROBID or LibreTranslate) and the entries of `garrulus.http.trusted-hosts` (comma-separated
@@ -812,7 +844,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; a FEED route: ACTIVE when its journal is onboarded, else
     VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it), `LOOKUP_SITE`, `DISCOVER_FEEDS`,
-    `DISCOVER_FEEDS_ALL` (phase 4, see the feed layer), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC>`
+    `DISCOVER_FEEDS_ALL` (phase 4, see the feed layer), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC|ZENODO|DATACITE|JSTAGE>`
     (a layer job, enqueued by the crons and rollout; by hand `{"scope":"r<routeId>","routeId":n,"sourceIds":[sourceId],
     "from":"yyyy-mm-dd","until":null,"mode":"LIVE"|"ONBOARDING"|"BACKFILL"}`), `ROUTE_BACKFILL`
     (`{"sourceId":n,"force":false}`: the journal's ACTIVE routes not yet backfilled in `BACKFILL` mode from 2000 to

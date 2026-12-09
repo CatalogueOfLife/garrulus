@@ -1,9 +1,9 @@
-# M6d dev check (crawling policy, URL identifier, journals without ISSN, feeds, site lookup and feed discovery)
+# M6d dev check (crawling policy, URL identifier, journals without ISSN, feeds, site lookup and feed discovery, repository layers)
 
-The dev check of M6d phases 1, 2 and 4 (ADR-0013 and its 2026-12-09 amendment). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
+The dev check of M6d phases 1, 2, 4 and 5 (ADR-0013 and its 2026-12-09 amendments). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
 (pending), and the checklist for garrulus.app, where everything that needs real nights, real sites or a week of logs runs.
-**Every production step below needs Markus's go-ahead before it is done.** Phase 4 (site lookup, feed discovery) has its own section below; phases 3, 5 and 6 of the spec (PDF
-route, Zenodo, DataCite and J-STAGE layers, publisher-wide feeds) are not built and not checked here. Paths are
+**Every production step below needs Markus's go-ahead before it is done.** Phases 4 (site lookup, feed discovery) and 5 (Zenodo, DataCite and J-STAGE layers, OAI `sourceFilter`) have their own
+sections below; phases 3 and 6 of the spec (PDF route, publisher-wide feeds) are not built and not checked here. Paths are
 relative to the run directory; `data/run/psql.sh -c "..."` is the psql helper of the dev run.
 
 The admin calls use this helper (manual run on 18080, `ADMIN_TOKEN` set as in CLAUDE.md):
@@ -293,7 +293,7 @@ stays in `garrulus.discovery.feeds.exclude-hosts` until the call of 2026-12-18 a
 changed in the server env, not in code).
 
 1. **The type limit.** The server sets `GARRULUS_INDEXER_TYPE_LIMITS` itself, so the new default does not reach it: add
-   `DISCOVER_FEEDS=2` (the line reads `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,DISCOVER_FEEDS=2`,
+   `DISCOVER_FEEDS=2` (the default line reads `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,DISCOVER_FEEDS=2`,
    plus whatever else the server has) and restart the indexer. Without it discovery runs at the full worker count.
    Check: `GET /api/admin/status`, `taskFlow` shows `DISCOVER_FEEDS` once it runs; never more than 2 RUNNING.
 2. **Check every template row live and fill `checked`.** Rows in `indexer/src/main/resources/feed-templates.tsv`: Wiley,
@@ -370,6 +370,74 @@ changed in the server env, not in code).
    `select outcome, count(*) from source_feed_discovery where run_at > now() - interval '7 days' group by 1`.
 
 zobodat.at stays excluded until agreed: two ZOBODAT journals of the research and PDFs hosted there are not touched.
+
+## Phase 5: Zenodo, DataCite and J-STAGE layers, OAI `sourceFilter`
+
+Built 2026-12-09 (no migration; ADR-0013, second amendment; ranks in `docs/merge-ranks.md`). The deploy changes nothing by
+itself: with no route of the new layers nothing polls, and the seed rows only become routes when `SEED_ROUTES` runs. The
+live APIs (zenodo.org, api.datacite.org, api.jstage.jst.go.jp) are never contacted by the local run: the WireMock tests
+carry them.
+
+### Local run (pending)
+
+Same ports and rules as above (18080/18081, harvest switch off). Nothing here reaches a real service.
+
+1. **Tests:** `mvn -B -pl indexer -am verify -Dit.test='ZenodoLayerIT,DataCiteLayerIT,JStageLayerIT,OaiLayerIT,VerifyRouteHandlerIT,SeedRoutesHandlerIT,LayerSchedulerTest'
+   -Dtest='ZenodoRecordsTest,DataCiteRecordsTest,JStageRecordsTest,JStageClientTest,SeedRoutesFileTest,ArticlePagesTest,MergeRanksDocTest,WorkMergerTest,LayerTest,IdSchemeTest,LanguageDeciderTest,HarvestConfigTest,PoliteHttpTest'`,
+   in `web` `RouteConfigCheckTest`, `AdminRouteControllerIT`; the frontend `npm test`. All green. They hold the review
+   points: an unknown Zenodo community fails verification and never harvests all of Zenodo; J-STAGE's ERR_001 is no
+   empty page; Plazi's citation line is no abstract; `urlHost` keeps one journal of a shared DataCite prefix; an OAI
+   `sourceFilter` keeps only matching `dc:source`.
+2. **The seed file and the script, offline:** `scripts/m6d-research-journals.sh --dry-run` (no URL, no token) prints about
+   90 calls: a search per ISSN, a `POST /api/admin/sources` per journal, the five ISSN-less journals with their route,
+   and `SEED_ROUTES`. Read the ISSN-less ones: titles, homepages (Geomare Zoologica and Zoolentia have a Zenodo search
+   as homepage), configs. `SeedRoutesFileTest` is green: every row passes the indexer's own route rules.
+3. **Routes through the admin page** (a local journal, no network needed to store them): add a ZENODO
+   `{"community":"zoonova"}`, a DATACITE `{"prefix":"10.48716"}` and a JSTAGE `{"cdjournal":"venus"}` route on the
+   journal's page; each is stored PENDING, a bad config (`{"community":"No Such!"}`, `{"cdjournal":""}`, an OAI
+   `sourceFilter` of `([`) is refused with a 400, and the Routes tab lists the layers. `VERIFY_ROUTE` needs the live
+   services: it is step 5 of the checklist.
+
+### garrulus.app checklist (phase 5)
+
+After the deploy of the indexer and `web` (no migration). **Each step needs Markus's go-ahead.** Nothing touches zobodat.at.
+
+1. **The type limit.** The server sets `GARRULUS_INDEXER_TYPE_LIMITS` itself: add `HARVEST_JSTAGE=2` (the default line is now
+   `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,DISCOVER_FEEDS=2`, plus whatever else
+   the server has) and restart the indexer. Without it J-STAGE jobs, each of which may wait minutes on the article
+   pages' crawl delay, can hold every worker. Check: `GET /api/admin/status`, `taskFlow` shows `HARVEST_JSTAGE`, never
+   more than 2 RUNNING.
+2. **J-STAGE's WebAPI terms.** The research could not open them (the WebAPI page answered 404). Read "J-STAGE WebAPI" under
+   Terms and Policy on jstage.jst.go.jp: use, attribution ("Provided by J-STAGE" is expected), commercial use, rate.
+   Until Markus has confirmed them, switch the layer off in the server env
+   (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`); with it on, a JSTAGE route that is ACTIVE is read.
+3. **The script, dry first.** `GARRULUS_URL=https://garrulus.app scripts/m6d-research-journals.sh --dry-run`, read it; then
+   for real with `ADMIN_TOKEN` in the environment (the token is never printed or kept). Each answer is printed; a 409 says
+   the journal is known. It adds about 30 journals with an ISSN (`ADD_SOURCE`, then identification) and the five without
+   one with their route, and queues `SEED_ROUTES`. Wait until the Tasks page shows no queued `ADD_SOURCE` or
+   `IDENTIFY_SOURCE`, then queue `SEED_ROUTES` once more (idempotent):
+   `POST /api/admin/tasks {"type":"SEED_ROUTES","payload":{},"priority":"LIVE","dedupKey":"seed-routes:m6d-research:2"}`.
+   Check `select count(*), layer from source_route where origin = 'SEED' group by 2`: OAI +8, ZENODO +11, DATACITE +4,
+   JSTAGE +6, FEED +6 for the journals found.
+4. **`VERIFY_ROUTE` outcomes** on the admin Routes tab (filter by layer): every new route is VERIFIED or ACTIVE, or BROKEN
+   with a reason to read. Expected failures to judge by hand: a ZENODO title route whose journal has 25 newer records of
+   other journals on the first page (set it ACTIVE if the journal is right), a community Zenodo does not know, a J-STAGE
+   code that gives ERR_001, a DataCite prefix with no records. The OAI `sourceFilter` routes (Cainozoic Research,
+   Gorteria) must verify (an `Identify` of natuurtijdschriften.nl; no set).
+5. **The first ONBOARDING passes.** The nightly rollout takes 20 routes a night (`garrulus.layers.rollout-per-night`); watch
+   the first of each layer: `select layer, status, count(*) from source_route where layer in ('ZENODO','DATACITE','JSTAGE') group by 1, 2`,
+   the harvest runs on the Status page (records read, kept, works created), and the WARN lines (a DataCite cursor that
+   does not move, a Zenodo window cut by day, a J-STAGE page that could not be read). Spot-check three works of each
+   layer in the web UI: the abstract (Zenodo: not a Plazi citation line; J-STAGE: the abstract of the article page),
+   the DOI, the id (`ZENODO` record, `JSTAGE` article code), the language of a Japanese article (title ORIGINAL `ja`
+   only for articles the page declares Japanese).
+6. **After a week:** `layer_health` and `source_layer_coverage` rows of ZENODO, DATACITE and JSTAGE on the Status page and
+   in `GET /api/admin/layers`: yield, misses (works another layer saw first), whether FAILING anywhere. A Zenodo article
+   a journal also publishes in BLR joins by DOI: `select count(*) from work_identifier where scheme = 'ZENODO'` against
+   duplicates by title (new Zenodo versions of Zenodo-DOI-only records may create a second work; count them before deciding
+   whether it matters).
+
+zobodat.at stays excluded until agreed.
 
 ## Open items
 

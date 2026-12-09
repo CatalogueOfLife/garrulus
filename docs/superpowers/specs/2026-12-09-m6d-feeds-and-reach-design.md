@@ -1,7 +1,7 @@
 # M6d: feeds and reach beyond OpenAlex — design
 
-Date: 2026-12-09. Status: approved by Markus on 2026-12-09. Phases 1 and 2 are built; where the build differs from the
-text below, ADR-0013 and the corrections marked "built:" are right.
+Date: 2026-12-09. Status: approved by Markus on 2026-12-09. Phases 1, 2, 4 and 5 are built (phase 5 on 2026-12-09: the Zenodo, DataCite and J-STAGE layers and the OAI
+`sourceFilter`, ADR-0013 amendment); where the build differs from the text below, ADR-0013 and the corrections marked "built:" are right.
 
 Research input: `docs/research/2026-12-09-journals-without-openalex.md` (with its TSV, the endpoints and configs of
 every structured route found), `docs/research/2026-12-09-html-adapter-sites.md` and

@@ -261,3 +261,87 @@ task payloads are in CLAUDE.md. What the build settled, where it differs from or
 - The phase-4 production steps (live checks of the template rows, the first lookups, five journals by hand, switching
   discovery on, the sweep) are in `docs/m6d-dev-check.md`, each with Markus's go-ahead. zobodat.at stays excluded until
   the call of 2026-12-18.
+
+## Amendment (2026-12-09): phase 5, the Zenodo, DataCite and J-STAGE layers and the OAI `sourceFilter`
+
+Built after phase 4; spec section "Repository layers", live API facts in `docs/research/2026-12-09-repository-apis.md`
+(every endpoint was checked on 2026-12-09). No migration: layers, work schemes and JATS sources are text columns
+without CHECKs. Configuration and endpoints are in CLAUDE.md; the seed rows are the end of
+`indexer/src/main/resources/routes-seed.tsv`. This amendment records what the build settled where it differs from the
+spec and the plan, and what the layers do not do.
+
+### Three layers, ranked by what they are
+
+- `ZENODO` (a journal that publishes on Zenodo), `DATACITE` (a journal whose DOIs DataCite registers) and `JSTAGE`
+  (J-STAGE, Japan) are harvest layers like the others: one route per journal, a LIVE job per ACTIVE route (crons
+  `0 30 5`, `0 45 5` and `0 0 6 * * *` UTC behind the harvest and layer switches), the onboarding pass and backfill of
+  every route, the rollout for a new one. Ranks (lower wins; the table and the merge rules are in
+  `docs/merge-ranks.md`, which `MergeRanksDocTest` checks): `DATACITE(2, 3)`, `JSTAGE(3, 2)`, `ZENODO(4, 4)`; `FEED`
+  stays last. Their JATS abstract sources (`ZENODO`, `DATACITE`, `JSTAGE`) rank like any non-Crossref source.
+- Work ids: `ZENODO` (a record id) and `JSTAGE` (`<cdjournal>/<vol>/<no>/<article code>`) are new schemes; DataCite
+  records carry their DOI only. A work in BLR and in a Zenodo route joins by DOI.
+- The APIs' base URLs are configured services (no robots.txt, no crawl delay); Zenodo is spaced 2 s (30 anonymous
+  requests a minute). Only J-STAGE's article pages (`www.jstage.jst.go.jp`) are journal-site fetches under the crawling
+  policy. No PDF is fetched anywhere in this phase (J-STAGE's robots.txt disallows `_pdf` anyway).
+- `web` makes no outbound request for these configs: they hold no URL, so there is nothing to resolve.
+
+### Route configs and verification (`VERIFY_ROUTE`)
+
+- **Zenodo**: `{"community":"zoonova"}`, `{"journalTitle":"Basteria"}` or both (an AND). Zenodo ignores an unknown
+  `communities=` and answers all 8 million records, so the layer never uses that parameter: a community is read through
+  `/api/communities/<id>/records`, and verification fails an unknown one ("does not exist", the 404) before any records
+  query. A `journalTitle` route keeps only records whose `custom_fields["journal:journal"].title` has the route title's
+  `JournalTitleKey` or cites it (the title followed by a digit or one of `; , : . (`), because the title query is a phrase
+  match that also finds other journals ("International Journal of Biodiversity and Conservation") and Plazi treatments;
+  a route title is the title as found on Zenodo, not the registry title. Verification of a title route looks at the
+  newest 25 hits and passes when one is the journal's. Cost: 25 newer records of other journals on that first page fail a
+  route that is fine; the admin sets it ACTIVE. Zenodo pages no further than 10,000 results: a window that reaches 9,000
+  records is cut by day (position `<page>@<day>`, as BLR does), so a backfill reads a whole journal. Records are article
+  records only (`type=publication&subtype=article`); the description (HTML) becomes the abstract through
+  `FeedAbstracts.toJats`, and Plazi's citation line ("Name (2022): Title. Faunitaxys 10 (60): 1-8, DOI: …") is no
+  abstract (the work is `TITLE_ONLY`). The DOI is the publisher's own when Zenodo holds one, else a related DOI of the
+  same article, else Zenodo's.
+- **DataCite**: `{"prefix":"10.48716"}` or `{"client":"shf.croaa"}` (exactly one), optional `urlHost` (a prefix shared
+  by several journals, e.g. 10.83318 of the Czech Entomological Society: only records whose landing page is on that
+  host or a subdomain), `types` (`resourceTypeGeneral` values kept; default `JournalArticle` and `Text`, Faunitaxys'
+  DOIs are `Text`) and `query`. Cursor paging reads the DOIs updated in the job's window; there is no 10,000 limit.
+  Verification reads the first page (1,000 records for a route with `urlHost`) and passes when one record is kept.
+  A cursor that does not move forward ends the job as the last page with a WARN (a repeat of the cursor just sent would
+  be dropped as a duplicate of the running task and leave the run RUNNING for good; one that goes back would loop). Cost:
+  a cursor stop ends the job normally, so a BACKFILL counts it as done.
+- **J-STAGE**: `{"cdjournal":"venus"}`. The WebAPI answers errors with HTTP 200 and `<status>ERR_001</status>`, and
+  ERR_001 means "no hits" for an unknown code and for a known journal in a year without articles. Verification asks for
+  one entry of any year: ERR_001 fails the route "unknown J-STAGE journal code". A harvest page of a year-limited window
+  that answers ERR_001 makes one all-years probe: entries there mean the page is empty and last (the job is DONE, every
+  January's LIVE run would otherwise break the route); none means BROKEN (non-retryable). Any other error status fails
+  the task like any error. The API has no abstract: an entry whose work is not stored, or is stored without an abstract,
+  gets one article-page read (`citation_*`, `abstract` and `og:description` meta, never `description`), at most
+  `garrulus.jstage.page-requests-per-run` (50) per job, each work once in 180 days (`text_lookup` `JSTAGE_PAGE`). The page
+  address is built from the article id on `garrulus.jstage.page-base-url`, never taken from the API. A refused or
+  unreadable page stores the entry from the API alone; an outage ends the job's page reads and is not remembered. The
+  Japanese title is stored `ORIGINAL` only when the page declares the article Japanese (`citation_language` `ja`),
+  else `PARALLEL`: J-STAGE gives English articles a Japanese title too, and an ORIGINAL title is language evidence.
+  `HARVEST_JSTAGE=2` joins the default type limits (a job may spend minutes on one host's crawl delay); a server that
+  sets `GARRULUS_INDEXER_TYPE_LIMITS` itself must add it.
+- **J-STAGE's terms** (WebAPI use, attribution, commercial use) are not verified: the research could not reach the page.
+  Markus checks them before the layer is used in production (dev check, phase 5).
+
+### OAI `sourceFilter`
+
+- A route of a repository that holds several journals without sets (natuurtijdschriften.nl: Cainozoic Research,
+  Gorteria) carries `"sourceFilter"`, a Java regular expression found with `find()` (case-insensitive) in each
+  `dc:source`; a record without `dc:source` is dropped. With it the route's `issns` are no filter (those records carry
+  none; they only name the journal), a rule the first plan text left open. It needs `prefix` `oai_dc` (JATS records have
+  no `dc:source`); a pattern that does not compile, or a combination with prefix `jats`, fails `VERIFY_ROUTE` and the
+  harvest at once, never by dropping everything. The admin forms check the pattern too. Cost: no regex time limit (the
+  input is the admin's).
+
+### Limits
+
+- A new Zenodo version of a record that has only a Zenodo DOI has an id and DOI of its own and may create a second
+  work; versions of published articles are rare. Not merged.
+- A Zenodo journal-title or J-STAGE page read can be wrong only in the ways above; the coverage monitor sees the layers
+  like any other (`layer_health`, misses).
+- The seed rows are the research's routes (OAI 8, Zenodo 11, DataCite 4, J-STAGE 6, feeds 6) for journals found by ISSN.
+  Journals Garrulus lacks, and the five without an ISSN, are added by `scripts/m6d-research-journals.sh`, run once by
+  Markus after the deploy (dev check). `SeedRoutesFileTest` holds every row to the indexer's own route rules.
