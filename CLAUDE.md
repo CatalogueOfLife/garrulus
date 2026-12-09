@@ -136,7 +136,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   (default `127.0.0.1`, loopback only like the indexer; `0.0.0.0` to serve other hosts).
 - `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS` (8), `GARRULUS_INDEXER_DB_POOL` (24, the
   connection pool; keep it above the workers, each may hold one; `web` keeps Spring Boot's 10),
-  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4`: at most that many running tasks of a
+  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3`: at most that many running tasks of a
   type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
@@ -199,7 +199,11 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `"pages":false` in the route config, and each work at most once in 180 days (`text_lookup` `FEED_PAGE`). robots.txt
     disallow, `search=no` (also `source_route.opt_out`) and a non-feed answer mark the route BROKEN; an unreadable robots.txt
     defers as an outage; a refused article page leaves the item stored from the feed alone. A feed with no items sets the
-    route's `last_error` "feed has no items" (status unchanged).
+    route's `last_error` "feed has no items" (status unchanged); items that share one link and have no DOI are not stored
+    and set "<n> items share one link and have no DOI: not stored" (both survive a 304, a 200 without them clears them).
+    New validators are stored only when no item is left wanting its page (else the next poll is unconditional). A page's DOI
+    is dropped when another item of the run carries it or another article of the journal (other title) holds it; a work that
+    already has a publication date keeps it (the feed record carries none). `HARVEST_FEED=3` caps the running jobs.
   - Coverage monitor (M6): `GARRULUS_LAYERS_COVERAGE_CRON` (`garrulus.layers.coverage-cron`, `0 30 6 * * *` UTC, not
     behind the harvest switch) enqueues `COVERAGE_CHECK {"day":"<yesterday>"}` (key `coverage-check:<day>`; admin may
     enqueue any day, a rerun overwrites that day). It writes `layer_health` (OK/DEGRADED/FAILING per layer and day) and

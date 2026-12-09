@@ -9,9 +9,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
@@ -32,6 +33,7 @@ import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.work.TitleKey;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.store.work.WorkUpsert;
@@ -72,6 +74,9 @@ public class FeedLayer implements HarvestLayer {
   /** The {@code text_lookup} service of a work whose article page was read. */
   static final String PAGE_LOOKUP = "FEED_PAGE";
   static final Duration PAGE_RETRY = Duration.ofDays(180);
+  static final String NO_ITEMS = "feed has no items";
+  /** The route's {@code last_error} when items share one link and have no DOI: {@code <n> items share ...}. */
+  private static final Pattern SHARED_ERROR = Pattern.compile("\\d+ items share one link and have no DOI: not stored");
 
   private final PoliteHttp http;
   private final SourceRouteMapper routes;
@@ -101,6 +106,18 @@ public class FeedLayer implements HarvestLayer {
   @Override
   public Layer layer() {
     return Layer.FEED;
+  }
+
+  /** An item of the feed with what is known about its stored work and its page. */
+  private record Row(FeedItem item, HarvestedWork work, @Nullable Long known, @Nullable Work stored,
+      @Nullable Fetched fetched) {
+  }
+
+  /**
+   * The result of asking for an article page: {@code meta} is null when nothing could be read; {@code record} says the
+   * outcome is worth remembering (a refusal or an empty page will not change soon, an outage will).
+   */
+  private record Fetched(@Nullable PageMeta meta, boolean record) {
   }
 
   /** A page read whose outcome is recorded once its work is stored. */
@@ -137,47 +154,109 @@ public class FeedLayer implements HarvestLayer {
       if (e.reason() == CrawlRefused.Reason.SEARCH_OPT_OUT) routes.setOptOut(routeId, "search=no");
       throw e;
     }
-    if (resp.statusCode() == 304) return new LayerPage(List.of(), null, 1, 0); // nothing changed, nothing to do
+    if (resp.statusCode() == 304) { // nothing changed, nothing to do; what the last 200 said about the feed stays
+      String keep = route.lastError() != null && (NO_ITEMS.equals(route.lastError())
+          || SHARED_ERROR.matcher(route.lastError()).matches()) ? route.lastError() : null;
+      return new LayerPage(List.of(), null, 1, 0, keep == null ? () -> { } : () -> routes.setError(routeId, keep));
+    }
     String etag = resp.headers().firstValue("ETag").orElse(null);
     String modified = resp.headers().firstValue("Last-Modified").orElse(null);
     Feed feed = FeedParser.parse(resp.body(), uri); // NotAFeedException: the handler marks the route BROKEN
     long sourceId = route.sourceId();
-    Runnable validators = () -> routes.setHttpState(routeId, etag, modified);
     if (feed.items().isEmpty()) {
       return new LayerPage(List.of(), null, 1, 0, () -> {
-        validators.run();
-        routes.setError(routeId, "feed has no items");
+        routes.setHttpState(routeId, etag, modified);
+        routes.setError(routeId, NO_ITEMS);
       });
     }
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-    List<HarvestedWork> out = new ArrayList<>();
-    List<Attempt> attempts = new ArrayList<>();
+    List<FeedItem> items = withoutShared(feed.items());
+    List<Row> rows = new ArrayList<>();
     int calls = 1;
     int skipped = 0;
+    int sharedNoDoi = 0;
     int budget = pageRequestsPerRun;
-    for (FeedItem item : withoutShared(feed.items())) {
+    boolean unread = false; // an item still wants its page: the next poll must read the feed again
+    for (int n = 0; n < items.size(); n++) {
+      FeedItem item = items.get(n);
       HarvestedWork hw = FeedItems.toHarvested(item, sourceId, today);
-      if (hw == null || hw.ids().isEmpty() || tooOld(hw.work())) {
+      if (hw == null || tooOld(hw.work())) {
         skipped++;
         continue;
       }
-      if (pagesOn && budget > 0 && item.link() != null && wantsPage(hw, sourceId)) {
-        budget--;
-        calls++;
-        Attempt a = readPage(item, hw, sourceId, today);
-        if (a != null) attempts.add(a);
-        hw = a != null ? a.work() : hw;
+      if (hw.ids().isEmpty()) { // nothing identifies it: stored again on every poll if it were stored at all
+        skipped++;
+        if (lostLink(feed.items().get(n), item)) sharedNoDoi++;
+        continue;
       }
+      Long known = workId(hw, sourceId);
+      Work stored = known == null ? null : works.get(known);
+      Fetched fetched = null;
+      if (pagesOn && item.link() != null && wantsPage(hw, known, stored)) {
+        if (budget > 0) {
+          budget--;
+          calls++;
+          fetched = fetch(item);
+          if (fetched.meta() == null && !fetched.record()) unread = true; // an outage: try again next run
+        } else {
+          unread = true;
+        }
+      }
+      rows.add(new Row(item, hw, known, stored, fetched));
+    }
+    if (sharedNoDoi > 0) {
+      LOG.warn("Feed route {}: {} items share one link and have no DOI: not stored", routeId, sharedNoDoi);
+    }
+
+    // a page's DOI is the item's only when no other item of the run carries it and no other article of the journal
+    // holds it: some platforms put the issue's or the journal's DOI into citation_doi
+    Set<String> feedDois = new HashSet<>();
+    Map<String, Integer> pageDois = new HashMap<>();
+    for (Row r : rows) {
+      if (r.work().work().doi() != null) feedDois.add(r.work().work().doi());
+      if (r.fetched() != null && r.fetched().meta() != null && r.fetched().meta().doi() != null) {
+        pageDois.merge(r.fetched().meta().doi(), 1, Integer::sum);
+      }
+    }
+    List<HarvestedWork> out = new ArrayList<>();
+    List<Attempt> attempts = new ArrayList<>();
+    for (Row r : rows) {
+      HarvestedWork hw = r.work();
+      boolean pageDate = false;
+      if (r.fetched() != null) {
+        PageMeta meta = r.fetched().meta();
+        String pageDoi = meta == null ? null : meta.doi();
+        if (pageDoi != null && (feedDois.contains(pageDoi) || pageDois.get(pageDoi) > 1
+            || heldByAnother(pageDoi, r.work(), r.known(), sourceId))) {
+          pageDoi = null;
+        }
+        if (meta != null) {
+          HarvestedWork enriched = enrich(r.item(), hw, meta, pageDoi, sourceId, today);
+          pageDate = meta.date() != null && enriched != null;
+          if (enriched != null) hw = enriched;
+        }
+        if (r.fetched().record()) {
+          boolean found = meta != null && (pageDoi != null || meta.abstractHtml() != null);
+          attempts.add(new Attempt(hw, found));
+        }
+      }
+      // a work that has a date keeps it: the feed's publication time must not undo the page's or Crossref's date
+      if (!pageDate && r.stored() != null && r.stored().publicationDate() != null) hw = withoutDate(hw);
       out.add(hw);
     }
     LOG.info("Feed route {}: {} items, {} article pages read", routeId, feed.items().size(), calls - 1);
+    boolean pending = unread;
+    int shared = sharedNoDoi;
     return new LayerPage(out, null, calls, skipped, () -> {
-      validators.run();
+      // validators only when every item got what it wanted: else the next poll must not be answered 304
+      if (pending) routes.setHttpState(routeId, null, null);
+      else routes.setHttpState(routeId, etag, modified);
       for (Attempt a : attempts) {
         Long id = workId(a.work(), sourceId);
         if (id != null) lookups.record(id, PAGE_LOOKUP, a.found());
       }
+      if (shared > 0) routes.setError(routeId, shared + " items share one link and have no DOI: not stored");
     });
   }
 
@@ -209,6 +288,11 @@ public class FeedLayer implements HarvestLayer {
           i.pdfLinks()));
     }
     return out;
+  }
+
+  /** True when the sharing rule took the item's link or URL guid, so it lost the address it had. */
+  private static boolean lostLink(FeedItem before, FeedItem after) {
+    return (before.link() != null && after.link() == null) || (isUrl(before.guid()) && after.guid() == null);
   }
 
   private static Set<String> urlsOf(FeedItem i) {
@@ -266,53 +350,69 @@ public class FeedLayer implements HarvestLayer {
    * within {@value #PAGE_RETRY} days. A stored work with a DOI or an abstract is never read: the merge with Crossref
    * or the feed's own abstract brings the rest.
    */
-  private boolean wantsPage(HarvestedWork hw, long sourceId) {
-    Long known = workId(hw, sourceId);
+  private boolean wantsPage(HarvestedWork hw, @Nullable Long known, @Nullable Work stored) {
     if (known == null) return hw.work().doi() == null;
-    Work stored = works.get(known);
     if (stored == null || stored.doi() != null || WorkUpsert.effectiveAbstract(stored) != null) return false;
     return !lookups.triedSince(known, PAGE_LOOKUP, clock.instant().minus(PAGE_RETRY));
   }
 
   /**
-   * Reads the item's page and returns the item enriched with what it says. Null when the read must be tried again next
-   * run (an outage of the site, robots.txt unreadable): the item is stored from the feed alone and nothing recorded.
-   * Otherwise the attempt, to be recorded when the work is stored; a refusal or a page without anything useful is
-   * recorded as a miss.
+   * Reads the item's page. A refusal of the crawling policy or a page that cannot be read is no meta; it is worth
+   * remembering ({@code record}) unless it is an outage (robots.txt unreadable, a retryable failure): then the read
+   * is tried again next run and the item is stored from the feed alone.
    */
-  private @Nullable Attempt readPage(FeedItem item, HarvestedWork hw, long sourceId, LocalDate today) {
-    PageMeta meta;
+  private Fetched fetch(FeedItem item) {
     try {
-      meta = ArticlePages.read(http, item.link());
+      return new Fetched(ArticlePages.read(http, item.link()), true);
     } catch (CrawlRefused e) {
       LOG.info("Article page {} not read: {}", PoliteHttp.redact(item.link()), e.getMessage());
-      return e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? null : new Attempt(hw, false);
+      return new Fetched(null, e.reason() != CrawlRefused.Reason.ROBOTS_UNAVAILABLE);
     } catch (HttpProblem e) {
       LOG.warn("Article page {} unreadable ({}); the item is stored from the feed alone", PoliteHttp.redact(item.link()),
           e.getMessage());
-      return e.retryable() ? null : new Attempt(hw, false);
+      return new Fetched(null, !e.retryable());
     }
-    boolean found = meta.doi() != null || meta.abstractHtml() != null;
-    // what the page says fills what the feed lacks; the page's own date wins over the feed's publication time
+  }
+
+  /** True when another article of this journal (not the item's own stored work) with a different title holds the DOI. */
+  private boolean heldByAnother(String doi, HarvestedWork hw, @Nullable Long known, long sourceId) {
+    Work holder = works.findByDoi(doi);
+    if (holder == null || holder.sourceId() == null || holder.sourceId() != sourceId) return false;
+    if (known != null && Objects.equals(holder.id(), known)) return false;
+    return !Objects.equals(TitleKey.of(holder.title()), TitleKey.of(hw.work().title()));
+  }
+
+  /**
+   * The item with what its page says: the DOI ({@code pageDoi}, already vetted), the abstract when the feed gave none
+   * usable, the date (the page's own date wins over the feed's publication time) and, for an open licence, the PDF link.
+   */
+  private @Nullable HarvestedWork enrich(FeedItem item, HarvestedWork hw, PageMeta meta, @Nullable String pageDoi,
+      long sourceId, LocalDate today) {
     FeedItem enriched = new FeedItem(item.title(), item.link(), item.guid(), item.authors(),
-        meta.date() != null ? meta.date().toString() : item.date(), item.doi() != null ? item.doi() : meta.doi(),
+        meta.date() != null ? meta.date().toString() : item.date(), item.doi() != null ? item.doi() : pageDoi,
         item.issns(), item.journal(), item.volume(), item.issue(), item.firstPage(), item.lastPage(), item.rights(),
         item.categories(), hw.work().abstractJats() == null && meta.abstractHtml() != null ? meta.abstractHtml()
             : item.abstractHtml(), item.pdfLinks());
     HarvestedWork out = FeedItems.toHarvested(enriched, sourceId, today);
-    if (out == null) return new Attempt(hw, found);
-    if (meta.pdfUrl() != null && licences.isOpen(out.work().license())) out = withPdf(out, meta.pdfUrl());
-    return new Attempt(out, found);
+    if (out == null) return null;
+    if (meta.pdfUrl() != null && licences.isOpen(out.work().license())) out = withWork(out, meta.pdfUrl(), true);
+    return out;
   }
 
-  private static HarvestedWork withPdf(HarvestedWork hw, String pdf) {
+  private static HarvestedWork withoutDate(HarvestedWork hw) {
+    return withWork(hw, null, false);
+  }
+
+  /** A copy with {@code bestOaUrl} set (when {@code pdf}), or without publication date and year (otherwise). */
+  private static HarvestedWork withWork(HarvestedWork hw, @Nullable String pdf, boolean setPdf) {
     Work w = hw.work();
-    Work copy = new Work(w.id(), w.openalexId(), w.doi(), w.sourceId(), w.title(), w.publicationDate(), w.year(),
-        w.volume(), w.issue(), w.pages(), w.authors(), w.type(), w.language(), w.oaStatus(), w.license(), pdf,
-        w.abstractText(), w.abstractSource(), w.origin(), w.state(), w.textLevel(), w.codes(), w.taxgroups(),
-        w.hasActs(), w.firstSeenAt(), w.modified(), w.abstractJats(), w.pmcid(), w.openalexHasTei(),
-        w.openalexCheckedAt(), w.metaLayer(), w.abstractJatsSource(), w.accessLayer(), w.languageSource(),
-        w.titleLang(), w.abstractLang(), w.titleEn(), w.titleEnKind());
+    Work copy = new Work(w.id(), w.openalexId(), w.doi(), w.sourceId(), w.title(),
+        setPdf ? w.publicationDate() : null, setPdf ? w.year() : null, w.volume(), w.issue(), w.pages(), w.authors(),
+        w.type(), w.language(), w.oaStatus(), w.license(), setPdf ? pdf : w.bestOaUrl(), w.abstractText(),
+        w.abstractSource(), w.origin(), w.state(), w.textLevel(), w.codes(), w.taxgroups(), w.hasActs(),
+        w.firstSeenAt(), w.modified(), w.abstractJats(), w.pmcid(), w.openalexHasTei(), w.openalexCheckedAt(),
+        w.metaLayer(), w.abstractJatsSource(), w.accessLayer(), w.languageSource(), w.titleLang(), w.abstractLang(),
+        w.titleEn(), w.titleEnKind());
     return new HarvestedWork(copy, hw.layer(), hw.ids(), hw.declaredLanguage(), hw.texts(), hw.titleLang(),
         hw.abstractLang());
   }

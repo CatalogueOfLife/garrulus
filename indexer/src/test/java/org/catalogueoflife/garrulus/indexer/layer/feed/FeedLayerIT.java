@@ -356,11 +356,17 @@ class FeedLayerIT extends AbstractPostgresIT {
           "2026-12-08"));
       stubFor(get(urlPathEqualTo("/article/" + n)).willReturn(ok(page("10.7777/inv." + n, null, ABSTRACT, null))));
     }
-    serveFeed(rss(items.toString()));
+    // the feed has validators and answers 304 to them: a poll that left pages unread must not send them
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(5).willReturn(aResponse()
+        .withHeader("Content-Type", "application/rss+xml").withHeader("ETag", "\"v1\"")
+        .withBody(rss(items.toString()))));
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(1).withHeader("If-None-Match", equalTo("\"v1\""))
+        .willReturn(aResponse().withStatus(304)));
     HarvestFeedHandler h = handler(plain(), 50);
     run(h);
 
     verify(50, getRequestedFor(urlPathMatching("/article/.*")));
+    assertThat(routes.httpState(routeId).etag()).isNull(); // 50 items still want their page
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(100);
     assertThat(count("SELECT count(*) FROM work WHERE doi IS NOT NULL")).isEqualTo(50);
 
@@ -370,8 +376,11 @@ class FeedLayerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM work WHERE doi IS NOT NULL")).isEqualTo(100);
     assertThat(count("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'")).isEqualTo(100);
 
-    run(h); // everything has its DOI now
+    assertThat(routes.httpState(routeId).etag()).isEqualTo("\"v1\""); // nothing is left to read
+
+    run(h); // everything has its DOI now: the feed is answered 304
     verify(100, getRequestedFor(urlPathMatching("/article/.*")));
+    verify(1, getRequestedFor(urlPathEqualTo("/feed.xml")).withHeader("If-None-Match", equalTo("\"v1\"")));
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(100);
   }
 
@@ -408,15 +417,28 @@ class FeedLayerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void sharedLinkWithoutDoiIsSkipped(WireMockRuntimeInfo w) throws Exception {
+  void sharedLinkWithoutDoiIsSkippedAndReported(WireMockRuntimeInfo w) throws Exception {
     route(w, "ACTIVE", "");
     String issue = w.getHttpBaseUrl() + "/issue/12/3";
-    serveFeed(rss(item("First paper about the imaginary Qorbia", issue, null, ABSTRACT, "2026-12-08"),
-        item("Second paper about the invented Wurzia", issue, null, ABSTRACT, "2026-12-08")));
-    run(handler());
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(5).willReturn(aResponse().withHeader("ETag", "\"v1\"")
+        .withBody(rss(item("First paper about the imaginary Qorbia", issue, null, ABSTRACT, "2026-12-08"),
+            item("Second paper about the invented Wurzia", issue, null, ABSTRACT, "2026-12-08")))));
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(1).withHeader("If-None-Match", equalTo("\"v1\""))
+        .willReturn(aResponse().withStatus(304)));
+    HarvestFeedHandler h = handler();
+    run(h);
 
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(0); // nothing identifies them
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(routes.get(routeId).lastError()).isEqualTo("2 items share one link and have no DOI: not stored");
+    run(h); // 304: the message stays
+    assertThat(routes.get(routeId).lastError()).isEqualTo("2 items share one link and have no DOI: not stored");
+    // a feed without such items clears it
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(1).willReturn(aResponse().withBody(rss(
+        item("First paper about the imaginary Qorbia", issue + "/1", null, ABSTRACT, "2026-12-08")))));
+    run(h);
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
   }
 
   @Test
@@ -466,14 +488,27 @@ class FeedLayerIT extends AbstractPostgresIT {
   @Test
   void emptyFeedSetsLastErrorWithoutChangingStatus(WireMockRuntimeInfo w) throws Exception {
     route(w, "ACTIVE", "");
-    serveFeed(rss());
-    run(handler());
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(5).willReturn(aResponse().withHeader("ETag", "\"e1\"")
+        .withBody(rss())));
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(1).withHeader("If-None-Match", equalTo("\"e1\""))
+        .willReturn(aResponse().withStatus(304)));
+    HarvestFeedHandler h = handler();
+    run(h);
 
     SourceRoute r = routes.get(routeId);
     assertThat(r.status()).isEqualTo("ACTIVE");
     assertThat(r.lastError()).isEqualTo("feed has no items");
     assertThat(r.lastOk()).isNotNull();
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+
+    run(h); // the 304 keeps what the last answer said
+    verify(1, getRequestedFor(urlPathEqualTo("/feed.xml")).withHeader("If-None-Match", equalTo("\"e1\"")));
+    assertThat(routes.get(routeId).lastError()).isEqualTo("feed has no items");
+    // a feed with items clears it
+    stubFor(get(urlPathEqualTo("/feed.xml")).atPriority(1).willReturn(aResponse().withBody(new String(
+        fixture("ojs-rss1.xml")))));
+    run(h);
+    assertThat(routes.get(routeId).lastError()).isNull();
   }
 
   @Test
@@ -555,5 +590,94 @@ class FeedLayerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT doi FROM work", String.class)).isNull();
     verify(0, getRequestedFor(urlPathEqualTo("/article/21")));
+  }
+
+  @Test
+  void pageDateIsNotUndoneByTheNextFeedRead(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    String link = w.getHttpBaseUrl() + "/article/30";
+    stubFor(get(urlPathEqualTo("/article/30")).willReturn(ok(page("10.9999/jie.2024.030", "2026-12-03", ABSTRACT,
+        null))));
+    serveFeed(rss(item("A beetle paper whose feed date is later than its page", link, null, null, "2026-12-08")));
+    HarvestFeedHandler h = handler();
+    run(h);
+    assertThat(jdbc.queryForObject("SELECT publication_date::text FROM work", String.class)).isEqualTo("2026-12-03");
+    run(h); // the feed says 2026-12-08 again: a work that has a date keeps it
+    assertThat(jdbc.queryForObject("SELECT publication_date::text FROM work", String.class)).isEqualTo("2026-12-03");
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
+  }
+
+  @Test
+  void aKnownWorkWithoutDateTakesTheFeedDate(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, title, origin) VALUES "
+        + "('10.5555/ez.12.3.1', ?, 'Notes on Examplea fictus and a new congener', 'LIVE') RETURNING id", Long.class,
+        sourceId);
+    jdbc.update("INSERT INTO work_identifier (work_id, scheme, value, first_layer) VALUES (?, 'DOI', "
+        + "'10.5555/ez.12.3.1', 'CROSSREF')", id);
+    serveFeed(new String(fixture("ojs-rss1.xml")));
+    run(handler());
+    assertThat(jdbc.queryForObject("SELECT publication_date::text FROM work WHERE id = ?", String.class, id))
+        .isEqualTo("2026-12-09");
+  }
+
+  @Test
+  void aPageDoiTwoItemsShareIsDropped(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    for (int n : new int[] {41, 42}) {
+      stubFor(get(urlPathEqualTo("/article/" + n)).willReturn(ok(page("10.5555/issue.12", null, ABSTRACT, null))));
+    }
+    serveFeed(rss(item("A beetle paper about the imaginary Qorbia", w.getHttpBaseUrl() + "/article/41", null, null,
+        "2026-12-08"), item("A second paper about the invented Wurzia", w.getHttpBaseUrl() + "/article/42", null,
+            null, "2026-12-08")));
+    run(handler());
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(count("SELECT count(*) FROM work WHERE doi IS NOT NULL")).isEqualTo(0);
+    assertThat(count("SELECT count(*) FROM work_identifier WHERE scheme = 'DOI'")).isEqualTo(0);
+  }
+
+  @Test
+  void aPageDoiAnotherItemCarriesIsDropped(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    stubFor(get(urlPathEqualTo("/article/43")).willReturn(ok(page("10.5555/own.43", null, null, null))));
+    stubFor(get(urlPathEqualTo("/article/44")).willReturn(ok(page("10.5555/own.43", null, null, null))));
+    serveFeed(rss(
+        item("A beetle paper about the imaginary Qorbia", w.getHttpBaseUrl() + "/article/43", "10.5555/own.43",
+            ABSTRACT, "2026-12-08"),
+        item("A second paper about the invented Wurzia", w.getHttpBaseUrl() + "/article/44", null, null,
+            "2026-12-08")));
+    run(handler());
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(jdbc.queryForList("SELECT doi FROM work WHERE doi IS NOT NULL", String.class))
+        .containsExactly("10.5555/own.43");
+  }
+
+  @Test
+  void aPageDoiHeldByAnotherArticleOfTheJournalIsDropped(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    work("10.5555/issue.13", "The whole issue thirteen of the imaginary journal", ABSTRACT, null);
+    stubFor(get(urlPathEqualTo("/article/45")).willReturn(ok(page("10.5555/issue.13", null, ABSTRACT, null))));
+    serveFeed(rss(item("A beetle paper about the imaginary Qorbia", w.getHttpBaseUrl() + "/article/45", null, null,
+        "2026-12-08")));
+    run(handler());
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2); // it did not merge into the issue's work
+    assertThat(count("SELECT count(*) FROM work WHERE doi = '10.5555/issue.13'")).isEqualTo(1);
+  }
+
+  @Test
+  void aPageDoiOfTheSameArticleStoredByAnotherLayerIsKept(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    work("10.5555/same.1", "A beetle paper about the imaginary Qorbia", null, null);
+    stubFor(get(urlPathEqualTo("/article/46")).willReturn(ok(page("10.5555/same.1", null, ABSTRACT, null))));
+    serveFeed(rss(item("A beetle paper about the imaginary Qorbia", w.getHttpBaseUrl() + "/article/46", null, null,
+        "2026-12-08")));
+    run(handler());
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1); // same title: the DOI joins the two
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work_identifier WHERE scheme = 'URL'", Integer.class))
+        .isEqualTo(1);
   }
 }
