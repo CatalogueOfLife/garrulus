@@ -40,6 +40,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM api_usage");
     jdbc.update("DELETE FROM source_registration");
     jdbc.update("DELETE FROM app_user WHERE email LIKE '%@seed.test'");
+    jdbc.update("DELETE FROM work"); // other ITs of this context leave works behind
     jdbc.update("DELETE FROM source");
   }
 

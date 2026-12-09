@@ -28,6 +28,7 @@ class AdminLayersControllerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM layer_contribution");
     jdbc.update("DELETE FROM layer_contribution_language");
     jdbc.update("DELETE FROM layer_health");
+    jdbc.update("DELETE FROM work"); // other ITs of this context leave works behind
     jdbc.update("DELETE FROM source");
   }
 

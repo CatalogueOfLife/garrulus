@@ -39,6 +39,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
   void clean() {
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM work"); // other ITs of this context leave works behind
     jdbc.update("DELETE FROM source");
     source = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
         + "VALUES ('S1', 'Zootaxa', 'CORE', 'MANUAL', true) RETURNING id", Long.class);

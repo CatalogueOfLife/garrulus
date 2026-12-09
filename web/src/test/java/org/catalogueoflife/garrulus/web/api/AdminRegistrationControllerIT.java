@@ -26,6 +26,7 @@ class AdminRegistrationControllerIT extends AbstractPostgresIT {
   void clean() {
     jdbc.update("DELETE FROM source_registration");
     jdbc.update("DELETE FROM app_user WHERE email LIKE 't12r%@example.org'");
+    jdbc.update("DELETE FROM work"); // other ITs of this context leave works behind
     jdbc.update("DELETE FROM source");
   }
 

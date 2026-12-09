@@ -21,6 +21,8 @@ class AddSourceHandlerIT extends AbstractPostgresIT {
   @BeforeEach
   void clean() {
     jdbc.update("DELETE FROM task");
+    jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM work"); // other ITs of this context leave works behind
     jdbc.update("DELETE FROM source");
   }
 
