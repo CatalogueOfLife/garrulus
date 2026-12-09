@@ -5,8 +5,10 @@ import java.net.URISyntaxException;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
+import org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
@@ -28,8 +30,9 @@ import tools.jackson.databind.JsonNode;
  *   three in the page's text, else from a Magtech path ({@code /EN/<ISSN>/…}); title from
  *   {@code citation_journal_title} or {@code og:site_name}. A Magtech site ("Powered by Beijing Magtech" or the Magtech
  *   path) gives a MAGTECH route hint, an Open Journal Systems page ({@code <meta name="generator">}) an OAI hint on
- *   the journal's {@code /oai}; the page's feed link adds a FEED hint (OJS gateway RSS, else the first feed; never a
- *   WordPress {@code /feed/}). Nothing is fetched for the hints. No ISSN gives reason {@code NO_ISSN_FOUND}; the page's own reasons pass through.</li>
+ *   the journal's {@code /oai}; the page's feed link adds a FEED hint (OJS gateway RSS, else the first feed; only on
+ *   the page's own host, never on an excluded host or a trusted authority, never a WordPress {@code /feed/} or
+ *   {@code ?feed=}). An address on an excluded host ({@link ExcludedHosts}) is not fetched: {@code PAGE_UNREACHABLE}. Nothing is fetched for the hints. No ISSN gives reason {@code NO_ISSN_FOUND}; the page's own reasons pass through.</li>
  * </ul>
  * Crossref and OpenAlex failures propagate (the caller defers an outage); a spent OpenAlex budget defers too.
  */
@@ -51,11 +54,14 @@ public class RegistrationResolver {
   private final CrossrefClient crossref;
   private final OpenAlexClient openalex;
   private final JournalPage page;
+  private final ExcludedHosts excluded;
 
-  public RegistrationResolver(CrossrefClient crossref, OpenAlexClient openalex, JournalPage page) {
+  public RegistrationResolver(CrossrefClient crossref, OpenAlexClient openalex, JournalPage page,
+      ExcludedHosts excluded) {
     this.crossref = crossref;
     this.openalex = openalex;
     this.page = page;
+    this.excluded = excluded;
   }
 
   public Resolution resolve(String kind, String input) {
@@ -106,11 +112,21 @@ public class RegistrationResolver {
     } catch (URISyntaxException e) {
       return Resolution.failed(JournalPage.PAGE_UNREACHABLE);
     }
-    JournalPage.Fetched f = page.fetch(start);
+    JournalPage.Fetched f = page.fetch(start, excluded::excluded);
+    if (JournalPage.EXCLUDED_HOST.equals(f.reason())) {
+      // nothing is fetched from an excluded host (garrulus.discovery.feeds.exclude-hosts), not even for a registration
+      LOG.info("Registered page {} not fetched: an excluded host", start);
+      return Resolution.failed(JournalPage.PAGE_UNREACHABLE);
+    }
     if (f.reason() != null || f.html() == null) {
       return Resolution.failed(f.reason() == null ? JournalPage.PAGE_UNREACHABLE : f.reason());
     }
-    return readPage(f.uri(), f.html());
+    // the FEED hint: never on an excluded host or a trusted authority (it is fetched after the promotion unfiltered)
+    return readPage(f.uri(), f.html(), u -> excluded.excluded(u) || page.trusts(u));
+  }
+
+  static Resolution readPage(URI uri, String html) {
+    return readPage(uri, html, u -> false);
   }
 
   /**
@@ -118,10 +134,10 @@ public class RegistrationResolver {
    * {@value PageFacts#MAX_TITLE} code points, the route hints. A page that takes longer than
    * {@link PageFacts#PARSE_BUDGET} is {@code LOOKUP_FAILED}; one without an ISSN {@code NO_ISSN_FOUND}.
    */
-  static Resolution readPage(URI uri, String html) {
+  static Resolution readPage(URI uri, String html, Predicate<URI> refusedFeed) {
     PageFacts facts;
     try {
-      facts = PageFacts.read(uri, html);
+      facts = PageFacts.read(uri, html, refusedFeed);
     } catch (PageMarkup.TooSlow e) {
       LOG.warn("Registered page {}: reading it took longer than {}", uri, PageFacts.PARSE_BUDGET);
       return Resolution.failed(LOOKUP_FAILED);

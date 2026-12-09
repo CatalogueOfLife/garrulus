@@ -142,8 +142,9 @@ public class CrawlPolicy {
   /**
    * Refuses a URL the site's robots.txt or opt-out does not allow, reading robots.txt first when it is not known or
    * stale ({@code robotsFetch}: one GET that is not checked itself, spaced on the host's limiter). Sets the host's
-   * spacing on {@code http} whenever robots.txt is (re)read. A robots.txt whose host does not resolve throws that
-   * {@link HttpProblem} as it is (nothing is cached).
+   * spacing on {@code http} whenever robots.txt is (re)read. A robots.txt whose host does not resolve, or whose
+   * redirect names a host the caller refuses ({@link HostRefused}), throws that {@link HttpProblem} as it is (nothing is
+   * cached).
    */
   public void check(URI uri, Function<URI, HttpResponse<byte[]>> robotsFetch, PoliteHttp http) {
     if (off) return;
@@ -350,8 +351,9 @@ public class CrawlPolicy {
         body = body.replace("\u0000", "");
       }
     } catch (HttpProblem p) {
-      // not an answer of the site: an interrupt (shutdown, deadline) or an unknown host is neither cached nor stored
-      if (PoliteHttp.unknownHost(p) || interrupted(p)) throw p;
+      // not an answer of the site: an interrupt (shutdown, deadline), an unknown host or a redirect into a host the
+      // caller refuses (HostRefused: the caller's, not the site's) is neither cached nor stored
+      if (p instanceof HostRefused || PoliteHttp.unknownHost(p) || interrupted(p)) throw p;
       LOG.info("robots.txt of {} unavailable: {}", key, p.getMessage());
       status = p.status();
     }

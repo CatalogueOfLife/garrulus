@@ -153,4 +153,42 @@ class PageFactsTest {
     PageFacts f = PageFacts.read(URI.create("https://zoo.example.org/EN/1005-0094/home"), html);
     assertThat(f.hints()).extracting(RouteHint::layer).containsExactly("MAGTECH", "FEED");
   }
+
+  // ---- final fixes: R12 and query feeds ----
+
+  private static String withFeeds(String... hrefs) {
+    StringBuilder b = new StringBuilder("<html><head><meta name=\"citation_issn\" content=\"1175-5326\">");
+    for (String h : hrefs) b.append("<link rel=\"alternate\" type=\"application/rss+xml\" href=\"").append(h).append("\">");
+    return b.append("</head></html>").toString();
+  }
+
+  @Test
+  void aFeedHintOnlyOnThePagesOwnHost() {
+    URI page = URI.create("https://journal.example.org/");
+    // another host is no hint; the feed list keeps it
+    PageFacts f = PageFacts.read(page, withFeeds("https://publisher.example.com/all.rss"));
+    assertThat(uris(f)).containsExactly("https://publisher.example.com/all.rss");
+    assertThat(f.hints()).isEmpty();
+    // the first feed on the page's host wins, www. and case ignored
+    f = PageFacts.read(page, withFeeds("https://publisher.example.com/all.rss", "https://WWW.Journal.example.org/rss.xml"));
+    assertThat(f.hints()).containsExactly(new RouteHint("FEED", "{\"url\":\"https://WWW.Journal.example.org/rss.xml\"}"));
+    f = PageFacts.read(URI.create("https://www.journal.example.org/"), withFeeds("https://journal.example.org/rss.xml"));
+    assertThat(f.hints()).extracting(RouteHint::layer).containsExactly("FEED");
+  }
+
+  @Test
+  void aFeedHintNeverOnARefusedHost() {
+    URI page = URI.create("https://journal.example.org/");
+    PageFacts f = PageFacts.read(page, withFeeds("/rss.xml"), u -> "journal.example.org".equals(u.getHost()));
+    assertThat(uris(f)).containsExactly("https://journal.example.org/rss.xml");
+    assertThat(f.hints()).isEmpty();
+  }
+
+  @Test
+  void wordpressQueryFeedsAreNoHint() {
+    URI page = URI.create("https://journal.example.org/");
+    assertThat(PageFacts.read(page, withFeeds("/?feed=rss2", "/index.php?feed=atom&p=3")).hints()).isEmpty();
+    assertThat(PageFacts.read(page, withFeeds("/?feed=rss2", "/issues.xml")).hints())
+        .containsExactly(new RouteHint("FEED", "{\"url\":\"https://journal.example.org/issues.xml\"}"));
+  }
 }

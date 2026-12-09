@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
+import org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
@@ -93,12 +94,16 @@ class RegistrationResolverIT extends AbstractPostgresIT {
   // --- wiring -----------------------------------------------------------------------------------------------------
 
   private IdentifySourceHandler handler(WireMockRuntimeInfo w) {
+    return handler(w, ExcludedHosts.of("zobodat.at"));
+  }
+
+  private IdentifySourceHandler handler(WireMockRuntimeInfo w, ExcludedHosts excluded) {
     PoliteHttp http = EuropePmcSearchClientTest.http();
     String base = w.getHttpBaseUrl();
     OpenAlexBudget budget = new OpenAlexBudget(usage, new BigDecimal("1.00"), new BigDecimal("0.30"), clock);
     JournalPage page = new JournalPage(http, new PublicHost(FAKE, Set.of("journal.test")));
     RegistrationResolver resolver = new RegistrationResolver(new CrossrefClient(http, null, base + "/crossref"),
-        new OpenAlexClient(http, budget, null, base + "/openalex"), page);
+        new OpenAlexClient(http, budget, null, base + "/openalex"), page, excluded);
     return new IdentifySourceHandler(completion, new RegistrationIdentifier(registrations, resolver, registry,
         identity, locks, sources, signals, tx), sources, outage, clock,
         new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(null, false));
@@ -422,5 +427,29 @@ class RegistrationResolverIT extends AbstractPostgresIT {
     SourceRegistration r = identify(w, id);
     assertThat(r.state()).isEqualTo("NOT_IDENTIFIED");
     assertThat(r.reason()).isEqualTo("LOOKUP_FAILED");
+  }
+
+  // ---- final fixes ----
+
+  @Test
+  void anAddressOnAnExcludedHostIsNeverFetched(WireMockRuntimeInfo w) {
+    stubFor(get(anyUrl()).willReturn(ok("<p>ISSN 1175-5326</p>").withHeader("Content-Type", "text/html")));
+    long id = register("URL", journal(w) + "/journal");
+    handler(w, ExcludedHosts.of("test")).handle(task(id));
+    SourceRegistration r = registrations.get(id);
+    assertThat(r.state()).isEqualTo("NOT_IDENTIFIED");
+    assertThat(r.reason()).isEqualTo("PAGE_UNREACHABLE");
+    assertThat(r.sourceId()).isNull();
+    verify(0, anyRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void aFeedHintOnlyOnThePagesOwnHost(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/home")).willReturn(ok("<html><head><meta name=\"citation_issn\" content=\"1175-5326\">"
+        + "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"https://publisher.example.com/news.rss\">"
+        + "</head></html>").withHeader("Content-Type", "text/html")));
+    SourceRegistration r = identify(w, register("URL", journal(w) + "/home"));
+    assertThat(r.state()).isEqualTo("IDENTIFIED");
+    assertThat(routes.forSource(r.sourceId())).isEmpty();
   }
 }

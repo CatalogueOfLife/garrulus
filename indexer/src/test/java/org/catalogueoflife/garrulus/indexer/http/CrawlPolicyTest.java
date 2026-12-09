@@ -578,4 +578,36 @@ class CrawlPolicyTest {
     verify(0, getRequestedFor(urlEqualTo("/robots.txt")));
     assertFalse(http.tdmReserved(uri(w, "/feed")));
   }
+
+  /** 127.0.0.1's robots.txt (and its page) redirect into localhost, a host the caller refuses. */
+  private static void robotsRedirectedToLocalhost(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").withHeader("Host", containing("127.0.0.1")).willReturn(aResponse().withStatus(301)
+        .withHeader("Location", "http://localhost:" + w.getHttpPort() + "/robots.txt")));
+    stubFor(get("/robots.txt").withHeader("Host", containing("localhost")).willReturn(ok("User-agent: *\nAllow: /\n")));
+    stubFor(get("/page").withHeader("Host", containing("127.0.0.1")).willReturn(aResponse().withStatus(301)
+        .withHeader("Location", "http://localhost:" + w.getHttpPort() + "/page")));
+    stubFor(get("/page").withHeader("Host", containing("localhost")).willReturn(ok("<p>ISSN 1175-5326</p>")
+        .withHeader("Content-Type", "text/html")));
+  }
+
+  @Test
+  void robotsRedirectedIntoARefusedHostIsNotFollowed(WireMockRuntimeInfo w) {
+    robotsRedirectedToLocalhost(w);
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    PoliteHttp http = http(t, policy(t, hosts));
+    java.util.function.Predicate<URI> refused = u -> "localhost".equals(u.getHost());
+    assertThrows(HostRefused.class, () -> http.get(uri(w, "/page"), Map.of(), null, refused));
+    verify(1, getRequestedFor(urlEqualTo("/robots.txt")).withHeader("Host", containing("127.0.0.1")));
+    verify(0, anyRequestedFor(anyUrl()).withHeader("Host", containing("localhost")));
+    verify(0, getRequestedFor(urlEqualTo("/page")));
+    // the refusal is the caller's: robots.txt is neither cached nor stored as unavailable
+    assertTrue(hosts.rows.isEmpty());
+    // the single exchange and the page reader refuse it the same way
+    assertThrows(HostRefused.class, () -> http.getOnce(uri(w, "/page"), Map.of(), refused));
+    JournalPage page = new JournalPage(http, SITES);
+    assertEquals(JournalPage.EXCLUDED_HOST, page.fetch(uri(w, "/page"), refused).reason());
+    verify(0, anyRequestedFor(anyUrl()).withHeader("Host", containing("localhost")));
+    verify(0, getRequestedFor(urlEqualTo("/page")));
+  }
 }

@@ -35,6 +35,7 @@ import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.config.Http1Config;
 import org.apache.hc.core5.util.Timeout;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
@@ -133,6 +134,11 @@ public class JournalPage {
     return fetch(start, u -> false);
   }
 
+  /** True when the URL's authority is one PoliteHttp trusts (a configured service, a trusted-hosts entry). */
+  public boolean trusts(URI uri) {
+    return http.trusts(uri);
+  }
+
   /**
    * As {@link #fetch(URI)}; a hop (the start or a redirect target) that {@code refused} names is not requested and the
    * fetch ends with {@link #EXCLUDED_HOST}.
@@ -152,9 +158,12 @@ public class JournalPage {
           LOG.info("Registered page {} not fetched: {}", uri, checked.problem());
           return Fetched.failed(uri, checked.unresolved() ? ADDRESS_UNKNOWN : ADDRESS_NOT_PUBLIC);
         }
-        http.checkCrawl(uri); // robots.txt and opt-outs of the site, per hop
+        http.checkCrawl(uri, refused); // robots.txt and opt-outs of the site, per hop
         http.space(uri.getHost());
         h = request(uri, checked.addresses(), until);
+      } catch (HostRefused e) { // robots.txt redirected into an excluded host
+        LOG.info("Page {} not fetched: its robots.txt leads to an excluded host", uri);
+        return Fetched.failed(uri, EXCLUDED_HOST);
       } catch (CrawlRefused e) {
         LOG.info("Registered page {} not fetched: {}", uri, e.getMessage());
         return new Fetched(uri, null, PAGE_UNREACHABLE, e.reason(), e.retryable());

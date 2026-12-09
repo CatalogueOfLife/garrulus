@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
@@ -38,8 +39,9 @@ import org.jspecify.annotations.Nullable;
  *     one per {@link WebUrls#normalise normal form} (the first as given); OJS gateway links first, {@code /rss} before
  *     {@code /rss2} before {@code /atom}, then page order
  * @param hints the MAGTECH route (Magtech site with an ISSN), the OAI route on the journal's {@code /oai} (OJS) and the
- *     FEED route {@code {"url"}} (the OJS gateway {@code /rss} link, else the first feed link; not a WordPress
- *     {@code /feed/}), in that order
+ *     FEED route {@code {"url"}} (the OJS gateway {@code /rss} link, else the first feed link; only a feed on the
+ *     page's own host, case and {@code www.} ignored, that the caller does not refuse; never a WordPress
+ *     {@code /feed/} or a {@code ?feed=} query feed), in that order
  */
 public record PageFacts(URI page, @Nullable String title, List<String> issns, SiteKind kind, @Nullable String ojsBase,
     List<URI> feedLinks, List<RouteHint> hints) {
@@ -60,11 +62,21 @@ public record PageFacts(URI page, @Nullable String title, List<String> issns, Si
   private static final String GATEWAY = "/gateway/plugin/WebFeedGatewayPlugin/";
 
   /**
-   * Reads the page.
+   * Reads the page; no feed host is refused (the FEED hint is still only on the page's own host).
    *
    * @throws PageMarkup.TooSlow when reading takes longer than {@link #PARSE_BUDGET}
    */
   public static PageFacts read(URI uri, String html) {
+    return read(uri, html, u -> false);
+  }
+
+  /**
+   * Reads the page; a feed {@code refusedFeed} names (an excluded host, a trusted authority) is never the FEED hint. The
+   * feed links list it all the same.
+   *
+   * @throws PageMarkup.TooSlow when reading takes longer than {@link #PARSE_BUDGET}
+   */
+  public static PageFacts read(URI uri, String html, Predicate<URI> refusedFeed) {
     long until = System.nanoTime() + PARSE_BUDGET.toNanos();
     PageMarkup page = PageMarkup.scan(html, until);
     Map<String, List<String>> metas = page.metas();
@@ -119,7 +131,7 @@ public record PageFacts(URI page, @Nullable String title, List<String> issns, Si
       hints.add(new RouteHint("OAI", FinderJson.mapper().writeValueAsString(cfg)));
     }
     List<URI> feeds = feedLinks(base, page.links());
-    URI feed = feedHint(feeds, kind);
+    URI feed = feedHint(uri, feeds, kind, refusedFeed);
     if (feed != null) {
       hints.add(new RouteHint("FEED", FinderJson.mapper().writeValueAsString(Map.of("url", feed.toString()))));
     }
@@ -128,18 +140,45 @@ public record PageFacts(URI page, @Nullable String title, List<String> issns, Si
   }
 
   /**
-   * The feed to suggest as a route: an OJS gateway {@code /rss} link (RSS 1.0), else the first feed link. A WordPress
-   * page's {@code /feed} and {@code /feed/} endpoints (posts, comments) are never suggested.
+   * The feed to suggest as a route, of the feeds on the page's own host ({@link #siteHost}) that {@code refused} does
+   * not name: an OJS gateway {@code /rss} link (RSS 1.0), else the first feed link. A WordPress page's {@code /feed}
+   * and {@code /feed/} endpoints (posts, comments) and any {@code ?feed=} query feed (WordPress without pretty links)
+   * are never suggested: a registration's hint is fetched after the promotion with no other filter.
    */
-  private static @Nullable URI feedHint(List<URI> feeds, SiteKind kind) {
-    for (URI f : feeds) {
+  private static @Nullable URI feedHint(URI page, List<URI> feeds, SiteKind kind, Predicate<URI> refused) {
+    String own = siteHost(page);
+    List<URI> ownFeeds = feeds.stream()
+        .filter(f -> own != null && own.equals(siteHost(f)) && !refused.test(f))
+        .toList();
+    for (URI f : ownFeeds) {
       if (gatewayRank(f) == 0) return f;
     }
-    for (URI f : feeds) {
+    for (URI f : ownFeeds) {
       if (kind == SiteKind.WORDPRESS && f.getRawPath() != null && f.getRawPath().matches("(?s).*/feed/?")) continue;
+      if (queryFeed(f)) continue;
       return f;
     }
     return null;
+  }
+
+  /** The host in lower case without a trailing dot and a leading {@code www.}; null without a host. */
+  static @Nullable String siteHost(URI uri) {
+    String host = uri.getHost();
+    if (host == null) return null;
+    host = host.toLowerCase(Locale.ROOT);
+    if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+    return host.startsWith("www.") ? host.substring(4) : host;
+  }
+
+  /** True for a URL with a {@code feed} query parameter ({@code ?feed=rss2}, {@code ?p=3&feed=atom}). */
+  static boolean queryFeed(URI uri) {
+    String q = uri.getRawQuery();
+    if (q == null) return false;
+    for (String param : q.split("[&;]")) {
+      int eq = param.indexOf('=');
+      if ((eq < 0 ? param : param.substring(0, eq)).equalsIgnoreCase("feed")) return true;
+    }
+    return false;
   }
 
   private static List<URI> feedLinks(URI base, List<Map<String, String>> links) {
