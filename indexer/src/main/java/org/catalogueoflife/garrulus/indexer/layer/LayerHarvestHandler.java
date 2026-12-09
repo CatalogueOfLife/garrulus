@@ -170,6 +170,7 @@ public abstract class LayerHarvestHandler implements TaskHandler {
           key(job.layer(), job.scope(), job.mode(), job.from(), page.nextPosition()), task.runAfter());
     } else {
       lastPage(job);
+      page.completion().run();
       runs.setState(job.runId(), "DONE", null);
     }
   }

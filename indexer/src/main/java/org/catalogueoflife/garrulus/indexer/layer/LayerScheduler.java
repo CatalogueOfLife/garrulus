@@ -26,7 +26,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The nightly live harvests of the OAI, Magtech, Europe PMC and BLR layers, UTC. Each cron runs only while
+ * The live harvests of the OAI, Magtech, Europe PMC and BLR layers (nightly) and of the feed layer (every 3 hours), UTC. Each cron runs only while
  * {@code garrulus.harvest.enabled} and the layer's {@code garrulus.layers.<layer>.enabled} (default true) are
  * both true; the flags are read when a job fires. A route layer enqueues one {@code LIVE} job per {@code ACTIVE} route
  * of a harvestable source, unless that route still has a live LIVE job (a long run is not started again on top of
@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
  * same day adds nothing.
  *
  * <p>The window starts three days before the route's last good run (120 days back for a route that never ran) for OAI
- * and Magtech, and {@value #EUROPEPMC_DAYS} days back for Europe PMC. BLR has no route: one job from the end of its
+ * Magtech and feeds (which ignore it), and {@value #EUROPEPMC_DAYS} days back for Europe PMC. BLR has no route: one job from the end of its
  * last DONE run (two days back without one). The monthly Europe PMC probe is behind the master switch and the
  * Europe PMC switch. The daily coverage check ({@code garrulus.layers.coverage-cron}) is analysis and not behind the
  * harvest switch.
@@ -88,6 +88,16 @@ public class LayerScheduler {
   @SchedulerLock(name = "layer-magtech", lockAtLeastFor = "PT1M")
   public void magtech() {
     if (on(Layer.MAGTECH)) routeJobs(Layer.MAGTECH, false);
+  }
+
+  /**
+   * Every 3 hours: a feed is short and conditional, so the poll is cheap. A feed has no window: the job just reads it
+   * (the {@code from} day only names the run and keeps the dedup key of one poll per route and job).
+   */
+  @Scheduled(cron = "${garrulus.layers.feed-cron:0 15 */3 * * *}", zone = "UTC")
+  @SchedulerLock(name = "layer-feed", lockAtLeastFor = "PT1M")
+  public void feed() {
+    if (on(Layer.FEED)) routeJobs(Layer.FEED, false);
   }
 
   @Scheduled(cron = "${garrulus.layers.europepmc-cron:0 0 5 * * *}", zone = "UTC")

@@ -188,6 +188,18 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     in a LIVE job only; an ONBOARDING or BACKFILL pass starts again a day later. A set-less OAI route with `issns` keeps
     only records that carry one of them. OAI requests have their own per-host spacing (2 s), apart from the host's
     other traffic.
+  - Feed layer (M6d, `layer/feed`): `GARRULUS_LAYERS_FEED_ENABLED` (default true), `GARRULUS_LAYERS_FEED_CRON` (`0 15 */3 * * *`
+    UTC, behind the harvest switch): one LIVE job per ACTIVE `FEED` route of a harvestable journal, one page = the whole feed,
+    fetched with the stored `If-None-Match`/`If-Modified-Since` (a 304 changes nothing; ONBOARDING sends none; BACKFILL is an
+    empty page that marks the route backfilled; new validators are stored after the works). Every item goes through the normal
+    upsert (known or not; a FEED sighting each time); a link or a DOI carried by two or more items of the feed is dropped from
+    those items; an item left without an identifier is skipped. A new DOI-less item, or a stored work with neither DOI nor
+    abstract, gets one article-page read (`ArticlePages`: DOI, abstract, date, PDF link into `best_oa_url` for an open licence
+    only), at most `GARRULUS_FEEDS_PAGE_REQUESTS_PER_RUN` (`garrulus.feeds.page-requests-per-run`, 50) per job, not with
+    `"pages":false` in the route config, and each work at most once in 180 days (`text_lookup` `FEED_PAGE`). robots.txt
+    disallow, `search=no` (also `source_route.opt_out`) and a non-feed answer mark the route BROKEN; an unreadable robots.txt
+    defers as an outage; a refused article page leaves the item stored from the feed alone. A feed with no items sets the
+    route's `last_error` "feed has no items" (status unchanged).
   - Coverage monitor (M6): `GARRULUS_LAYERS_COVERAGE_CRON` (`garrulus.layers.coverage-cron`, `0 30 6 * * *` UTC, not
     behind the harvest switch) enqueues `COVERAGE_CHECK {"day":"<yesterday>"}` (key `coverage-check:<day>`; admin may
     enqueue any day, a rerun overwrites that day). It writes `layer_health` (OK/DEGRADED/FAILING per layer and day) and

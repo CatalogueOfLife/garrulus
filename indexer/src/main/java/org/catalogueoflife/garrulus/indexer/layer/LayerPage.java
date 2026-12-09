@@ -5,7 +5,15 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One page of a layer: its records, the position of the next page (null on the last page), the external calls it took
- * and the records the layer itself left out (unreadable, or not an article).
+ * and the records the layer itself left out (unreadable, or not an article). {@code completion} runs once the works of
+ * a last page are stored and the route's lifecycle has seen it ({@link LayerHarvestHandler#lastPage}), before the run
+ * is DONE: a layer puts there what must not happen before its works are safe (a feed's validators, bookkeeping that
+ * needs the stored works) or must come after the lifecycle's {@code markOk} (a route's {@code last_error}).
  */
-public record LayerPage(List<HarvestedWork> works, @Nullable String nextPosition, int calls, int skipped) {
+public record LayerPage(List<HarvestedWork> works, @Nullable String nextPosition, int calls, int skipped,
+    Runnable completion) {
+
+  public LayerPage(List<HarvestedWork> works, @Nullable String nextPosition, int calls, int skipped) {
+    this(works, nextPosition, calls, skipped, () -> { });
+  }
 }

@@ -86,6 +86,8 @@ garrulus:
     # daily live harvests per layer, behind the harvest switch and the layer's own switch (default on); UTC
     oai-cron: ${GARRULUS_LAYERS_OAI_CRON:0 30 4 * * *}
     magtech-cron: ${GARRULUS_LAYERS_MAGTECH_CRON:0 45 4 * * *}
+    # journal feeds are polled every 3 hours (conditional requests make a poll cheap)
+    feed-cron: ${GARRULUS_LAYERS_FEED_CRON:0 15 */3 * * *}
     europepmc-cron: ${GARRULUS_LAYERS_EUROPEPMC_CRON:0 0 5 * * *}
     blr-cron: ${GARRULUS_LAYERS_BLR_CRON:0 15 5 * * *}
     # nightly COVERAGE_CHECK of yesterday (layer health, coverage); analysis, not behind the harvest switch
@@ -95,8 +97,13 @@ garrulus:
     # times; the next loss makes the route BROKEN and writes an admin notice
     oai.max-long-restarts: ${GARRULUS_LAYERS_OAI_MAX_LONG_RESTARTS:3}
     magtech.enabled: ${GARRULUS_LAYERS_MAGTECH_ENABLED:true}
+    feed.enabled: ${GARRULUS_LAYERS_FEED_ENABLED:true}
     europepmc.enabled: ${GARRULUS_LAYERS_EUROPEPMC_ENABLED:true}
     blr.enabled: ${GARRULUS_LAYERS_BLR_ENABLED:true}
+
+  feeds:
+    # article pages read per feed job (items without a DOI; the rest is stored from the feed alone and read next run)
+    page-requests-per-run: ${GARRULUS_FEEDS_PAGE_REQUESTS_PER_RUN:50}
 
   # base URL of the SPA, for the links in admin notices
   public-url: ${GARRULUS_PUBLIC_URL:http://localhost:5173}

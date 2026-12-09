@@ -85,6 +85,20 @@ class LayerSchedulerTest {
   }
 
   @Test
+  void schedulerEnqueuesFeedJobsForActiveRoutes() {
+    active("FEED", route(40, 1, "FEED", Instant.parse("2026-11-14T22:00:00Z")), route(41, 2, "FEED", null));
+    scheduler.feed(); // route 41 belongs to a source that is not harvestable
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    verify(queue).enqueue(eq("HARVEST_FEED"), payload.capture(), eq(TaskPriority.LIVE),
+        eq("harvest:feed:r40:LIVE:2026-11-11:start"));
+    assertThat(payload.getValue()).contains("\"routeId\":40").contains("\"mode\":\"LIVE\"");
+    env.setProperty("garrulus.layers.feed.enabled", "false");
+    org.mockito.Mockito.clearInvocations(queue);
+    scheduler.feed();
+    verifyNoInteractions(queue);
+  }
+
+  @Test
   void skipsARouteWithALiveJob() {
     active("OAI", route(10, 1, "OAI", null));
     when(tasks.countLiveJob("HARVEST_OAI", "r10", "LIVE")).thenReturn(1L);
