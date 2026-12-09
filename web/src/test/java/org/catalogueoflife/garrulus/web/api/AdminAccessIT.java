@@ -94,6 +94,20 @@ class AdminAccessIT extends AbstractAuthIT {
   }
 
   @Test
+  void lookupOfAnAdminSessionRecordsTheAccount() throws Exception {
+    long id = listedUser(null);
+    Browser admin = signedInAsAdmin(id);
+    jdbc.update("DELETE FROM site_lookup");
+    // an address literal needs no DNS
+    HttpResponse<String> r = admin.json("POST", "/api/admin/lookups", "{\"url\":\"https://93.184.215.14/zt\"}",
+        xsrf(admin));
+    assertThat(r.statusCode()).isEqualTo(202);
+    assertThat(jdbc.queryForObject("SELECT requested_by FROM site_lookup", Long.class)).isEqualTo(id);
+    jdbc.update("DELETE FROM task WHERE type = 'LOOKUP_SITE'");
+    jdbc.update("DELETE FROM site_lookup");
+  }
+
+  @Test
   void emailSignInOfListedOrcidAccountIsNotAdmin() throws Exception {
     String email = "admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.org";
     long id = listedUser(email);

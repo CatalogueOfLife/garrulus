@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, Textarea, TextInput } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ApiError, addAdminSource, listAdminSources, type AdminSource, type AdminSourceFilter } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage } from './adminUi';
+import { LookupBox } from './LookupBox';
+import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage, type JournalPrefill } from './adminUi';
 
 const PAGE = 50;
 const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
@@ -61,16 +62,16 @@ function Row({ s }: { s: AdminSource }) {
  * with neither, with an optional harvest route (ADD_SOURCE in the indexer). A journal that already holds the ISSN, or
  * the title and homepage host, is named with a link instead.
  */
-function AddJournal({ onQueued }: { onQueued: (search: string) => void }) {
+function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void; prefill?: JournalPrefill }) {
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [by, setBy] = useState<'issn' | 'openalex' | 'site'>('issn');
-  const [issn, setIssn] = useState('');
-  const [title, setTitle] = useState('');
+  const [open, setOpen] = useState(prefill !== undefined);
+  const [by, setBy] = useState<'issn' | 'openalex' | 'site'>(prefill?.by ?? 'issn');
+  const [issn, setIssn] = useState(prefill?.by === 'issn' ? prefill.issn : '');
+  const [title, setTitle] = useState(prefill?.title ?? '');
   const [openalexId, setOpenalexId] = useState('');
-  const [homepage, setHomepage] = useState('');
-  const [layer, setLayer] = useState('');
-  const [config, setConfig] = useState('{}');
+  const [homepage, setHomepage] = useState(prefill?.by === 'site' ? prefill.homepage : '');
+  const [layer, setLayer] = useState(prefill?.by === 'site' ? prefill.layer ?? '' : '');
+  const [config, setConfig] = useState(prefill?.by === 'site' && prefill.config ? JSON.stringify(prefill.config) : '{}');
   const [tier, setTier] = useState('CORE');
   const [result, setResult] = useState<ReactNode>(null);
   const add = useMutation({
@@ -151,6 +152,7 @@ function AddJournal({ onQueued }: { onQueued: (search: string) => void }) {
 export function AdminJournalsPage() {
   usePageTitle('Admin: journals');
   const [params, setParams] = useSearchParams();
+  const prefill = (useLocation().state as { prefill?: JournalPrefill } | null)?.prefill;
   const f = filterOf(params);
   const [country, setCountry] = useState(f.country ?? '');
   const [text, setText] = useState(f.q ?? '');
@@ -165,7 +167,8 @@ export function AdminJournalsPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Journals</h1>
-      <AddJournal onQueued={(search) => { setText(search); set('q', search); }} />
+      <AddJournal prefill={prefill} onQueued={(search) => { setText(search); set('q', search); }} />
+      <LookupBox />
       <div className={classes.filters}>
         <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}

@@ -735,3 +735,36 @@ export function listAdminTasks(f: AdminTaskFilter): Promise<{ total: number; err
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/tasks?${p}`);
 }
+
+export type LookupState = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
+export type FeedBelongs = 'YES' | 'NO' | 'NO_EVIDENCE';
+/** The page a lookup read. */
+export interface LookupPage { finalUrl: string; title?: string | null; issns: string[]; kind: string }
+/** A known journal the site belongs to; `reasons` are the matcher's codes (`issn`, `homepage-host`, `feed-dois`, ...). */
+export interface LookupMatch {
+  sourceId: number; title: string; tier?: Tier | null; publicationStatus?: PublicationStatus | null; reasons: string[];
+  doiHits: number; hasFeedRoute: boolean; routeUrls: string[];
+}
+/** A candidate feed; `belongs` is keyed by the matched journal's id (as a string). */
+export interface LookupFeed {
+  url: string; origin: string; format?: string | null; items: number; doiShare: number; abstractShare: number;
+  newest?: string | null; belongs: Record<string, FeedBelongs>; multiJournal: boolean; problem?: string | null; recommended: boolean;
+}
+export interface LookupRouteHint { layer: string; config: Record<string, unknown> }
+/** The report of a lookup; fields the indexer left null are missing. */
+export interface LookupResult {
+  page?: LookupPage | null; matches?: LookupMatch[]; feeds?: LookupFeed[]; otherRoutes?: LookupRouteHint[];
+  notChecked?: string[]; failed?: string | null;
+}
+export interface Lookup {
+  id: number; url: string; state: LookupState; reason?: string | null; created: string; finished?: string | null;
+  result?: LookupResult | null;
+}
+export interface LookupListItem {
+  id: number; url: string; state: LookupState; reason?: string | null; created: string; finished?: string | null;
+  bestMatch?: string | null;
+}
+/** Starts a site lookup (202); the same address looked up within the hour answers that lookup's id unless `force`. */
+export const createLookup = (url: string, force = false) => send<{ id: number }>('POST', '/api/admin/lookups', { url, force });
+export const getLookup = (id: number | string) => getAdmin<Lookup>(`/api/admin/lookups/${encodeURIComponent(id)}`);
+export const listLookups = (limit = 20) => getAdmin<LookupListItem[]>(`/api/admin/lookups?limit=${limit}`);

@@ -42,3 +42,8 @@ export const CONFIG_EXAMPLE: Record<string, string> = {
 export function OptOut({ value }: { value?: string | null }) {
   return value ? <div><span className={classes.flagRed}>opted out: {value}</span></div> : null;
 }
+
+/** What "New journal from this site" hands to the "Add a journal" form (router state of the Journals page). */
+export type JournalPrefill =
+  | { by: 'issn'; issn: string; title: string }
+  | { by: 'site'; title: string; homepage: string; layer?: string; config?: Record<string, unknown> };

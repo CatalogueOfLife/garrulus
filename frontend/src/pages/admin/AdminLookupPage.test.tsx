@@ -1,0 +1,160 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { Route, Routes } from 'react-router-dom';
+import type { LookupResult } from '../../api';
+import { AdminJournalsPage } from './AdminJournalsPage';
+import { AdminLookupPage } from './AdminLookupPage';
+import { renderApp } from '../../test/render';
+import { server } from '../../test/server';
+
+const FEED = 'https://www.example-journal.org/index.php/bex/gateway/plugin/WebFeedGatewayPlugin/rss';
+const result = (over = {}) => ({
+  page: { finalUrl: 'https://www.example-journal.org/', title: 'Bulletin of Examples', issns: ['1234-5679'], kind: 'OJS' },
+  matches: [{ sourceId: 7, title: 'Bulletin of Examples', tier: 'CORE', publicationStatus: 'ACTIVE',
+    reasons: ['issn', 'homepage-host', 'feed-dois'], doiHits: 18, hasFeedRoute: false, routeUrls: [] }],
+  feeds: [
+    { url: FEED, origin: 'gateway', format: 'RSS 1.0', items: 20, doiShare: 1, abstractShare: 0.95, newest: '2026-12-01',
+      belongs: { '7': 'YES' }, multiJournal: false, recommended: true },
+    { url: 'https://www.example-journal.org/feed/', origin: 'guess', format: 'RSS 2.0', items: 10, doiShare: 0, abstractShare: 0.5,
+      belongs: { '7': 'NO_EVIDENCE' }, multiJournal: false, recommended: false },
+    { url: 'https://www.example-journal.org/atom', origin: 'page', format: 'Atom', items: 20, doiShare: 0, abstractShare: 0.9,
+      belongs: { '7': 'NO' }, multiJournal: false, recommended: false },
+  ],
+  otherRoutes: [{ layer: 'OAI', config: { base: 'https://www.example-journal.org/index.php/bex/oai', set: null, prefix: 'oai_dc' } }],
+  notChecked: [],
+  ...over,
+});
+const lookup = (state: string, over: Record<string, unknown> = {}) => ({
+  id: 3, url: 'https://www.example-journal.org/', state, reason: null, created: '2026-12-09T10:00:00Z', finished: null, result: null, ...over,
+});
+const page = () => renderApp(
+  <Routes>
+    <Route path="/admin/lookups/:id" element={<AdminLookupPage />} />
+    <Route path="/admin/journals" element={<AdminJournalsPage />} />
+  </Routes>, '/admin/lookups/3');
+
+describe('AdminLookupPage', () => {
+  beforeEach(() => { server.use(http.get('/api/admin/lookups', () => HttpResponse.json([]))); });
+  it('pollsUntilDoneAndShowsMatchesAndFeeds', async () => {
+    let calls = 0;
+    server.use(http.get('/api/admin/lookups/3', () => {
+      calls++;
+      return HttpResponse.json(calls < 2 ? lookup('RUNNING') : lookup('DONE', { result: result() }));
+    }));
+    page();
+    expect(await screen.findByText(/looking up/i)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Bulletin of Examples' }, { timeout: 4000 })).toHaveAttribute('href', '/admin/journals/7');
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/OJS/)).toBeInTheDocument();
+    expect(screen.getByText(/1234-5679/)).toBeInTheDocument();
+    expect(screen.getByText(/18 feed DOIs/)).toBeInTheDocument();
+    expect(screen.getByText(/homepage host/)).toBeInTheDocument();
+    expect(screen.getByText('no feed route yet')).toBeInTheDocument();
+    expect(screen.getByText(/RSS 1\.0 · 20 items · DOIs 100% · abstracts 95%/)).toBeInTheDocument();
+    expect(screen.getByText(/belongs ✓/)).toBeInTheDocument();
+    expect(screen.getByText(/belongs ✗/)).toBeInTheDocument();
+    expect(screen.getByText(/no evidence/)).toBeInTheDocument();
+    expect(screen.getByText(/Also: OAI/)).toBeInTheDocument();
+  });
+
+  it('addFeedRoutePostsToMatchedJournal', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: result() }))));
+    let body: unknown;
+    server.use(http.post('/api/admin/sources/7/routes', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ id: 99 }, { status: 202 });
+    }));
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add ★ as feed route to Bulletin of Examples' }));
+    await waitFor(() => expect(body).toEqual({ layer: 'FEED', config: { url: FEED } }));
+    expect(await screen.findByText(/route .* added/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add ★ as feed route to Bulletin of Examples' })).toBeDisabled();
+
+    let oai: unknown;
+    server.use(http.post('/api/admin/sources/7/routes', async ({ request }) => {
+      oai = await request.json();
+      return HttpResponse.json({ id: 100 }, { status: 202 });
+    }));
+    await user.click(screen.getByRole('button', { name: 'Add OAI route to Bulletin of Examples' }));
+    await waitFor(() => expect(oai).toEqual({ layer: 'OAI', config: { base: 'https://www.example-journal.org/index.php/bex/oai', set: null, prefix: 'oai_dc' } }));
+  });
+
+  it('feedRouteTheJournalHasIsDisabled', async () => {
+    const r = result() as unknown as Required<LookupResult>;
+    r.matches[0] = { ...r.matches[0], hasFeedRoute: true, routeUrls: [FEED] };
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    page();
+    expect(await screen.findByRole('button', { name: 'Add ★ as feed route to Bulletin of Examples' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: `Add ${r.feeds[1].url} as feed route to Bulletin of Examples` })).toBeEnabled();
+  });
+
+  it('newJournalPrefillsNoIssnForm', async () => {
+    const r = result({ matches: [], page: { finalUrl: 'https://www.example-journal.org/', title: 'Bulletin of Examples', issns: [], kind: 'OJS' } });
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    page();
+    await userEvent.setup().click(await screen.findByRole('button', { name: /New journal from this site/ }));
+    expect(await screen.findByRole('heading', { name: 'Add a journal' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('Bulletin of Examples');
+    expect(screen.getByLabelText('Homepage')).toHaveValue('https://www.example-journal.org/');
+    expect(screen.getByLabelText('Route layer')).toHaveValue('FEED');
+    expect(screen.getByLabelText(/Route config/)).toHaveValue(JSON.stringify({ url: FEED }));
+  });
+
+  it('newJournalWithAnIssnPrefillsTheIssnForm', async () => {
+    const r = result({ matches: [] });
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    page();
+    await userEvent.setup().click(await screen.findByRole('button', { name: /New journal from this site/ }));
+    expect(await screen.findByLabelText('ISSN')).toHaveValue('1234-5679');
+    expect(screen.getByLabelText('Title')).toHaveValue('Bulletin of Examples');
+  });
+
+  it('failedLookupShowsReason', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('FAILED', { reason: 'robots.txt disallows this page' }))));
+    page();
+    expect(await screen.findByText('robots.txt disallows this page')).toBeInTheDocument();
+    expect(screen.queryByText(/looking up/i)).toBeNull();
+  });
+
+  it('noEvidenceFeedCanBeAddedAndNotCheckedIsListed', async () => {
+    const r = result({ notChecked: ['https://www.example-journal.org/rss'] });
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    page();
+    expect(await screen.findByRole('button', { name: 'Add https://www.example-journal.org/feed/ as feed route to Bulletin of Examples' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Add https://www.example-journal.org/atom as feed route to Bulletin of Examples' })).toBeNull();
+    expect(screen.getByText(/not checked: time limit/i)).toBeInTheDocument();
+  });
+
+  it('unknownLookupIsNotFound', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => new HttpResponse(null, { status: 404 })));
+    page();
+    expect(await screen.findByText(/no such lookup/i)).toBeInTheDocument();
+  });
+});
+
+describe('LookupBox', () => {
+  it('startsALookupAndListsRecentOnes', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
+    server.use(http.get('/api/admin/lookups', () => HttpResponse.json([
+      { id: 2, url: 'https://old.example.org/', state: 'DONE', created: '2026-12-08T10:00:00Z', bestMatch: 'Old Journal' },
+    ])));
+    let body: unknown;
+    server.use(http.post('/api/admin/lookups', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 3 }, { status: 202 }); }));
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('QUEUED'))));
+    renderApp(<Routes>
+      <Route path="/admin/journals" element={<AdminJournalsPage />} />
+      <Route path="/admin/lookups/:id" element={<AdminLookupPage />} />
+    </Routes>, '/admin/journals');
+    expect(await screen.findByRole('link', { name: /old\.example\.org/ })).toHaveAttribute('href', '/admin/lookups/2');
+    expect(screen.getByText(/Old Journal/)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Website address'), 'https://www.example-journal.org/');
+    await user.click(screen.getByRole('button', { name: 'Look up' }));
+    await waitFor(() => expect(body).toEqual({ url: 'https://www.example-journal.org/', force: false }));
+    expect(await screen.findByText(/looking up/i)).toBeInTheDocument();
+  });
+});

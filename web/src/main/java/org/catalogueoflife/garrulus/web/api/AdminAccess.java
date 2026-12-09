@@ -74,6 +74,15 @@ public class AdminAccess {
     }
   }
 
+  /**
+   * The account id of the admin session, or null when the request used the token (it has no account). Call after
+   * {@link #check}, which has refused everyone else.
+   */
+  public @Nullable Long requester(@Nullable String tokenHeader) {
+    if (tokenHeader != null || rawHeader() != null) return null;
+    return currentUser.require();
+  }
+
   private static @Nullable String rawHeader() {
     if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes a) {
       return a.getRequest().getHeader(AdminOrcids.TOKEN_HEADER);

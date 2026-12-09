@@ -13,6 +13,7 @@ const item = (id: number, title: string, over = {}) => ({
 });
 
 describe('AdminJournalsPage', () => {
+  beforeEach(() => { server.use(http.get('/api/admin/lookups', () => HttpResponse.json([]))); });
   it('listsCandidatesByScore', async () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/admin/sources', ({ request }) => {
