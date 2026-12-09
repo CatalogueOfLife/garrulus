@@ -6,10 +6,10 @@
          xmlns:dc="http://purl.org/dc/elements/1.1/"
          xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/">
    <channel rdf:about="https://tandf.example.com/loi/tsab20?af=R">
-      <title>example: Systematics of Nowhere: Table of Contents</title>
-      <description>Table of Contents for Systematics of Nowhere. List of articles from both the latest and ahead of print issues.</description>
+      <title>Systematics of Nowhere: newest articles</title>
+      <description>Newest articles of the invented journal Systematics of Nowhere.</description>
       <link>https://tandf.example.com/loi/tsab20?af=R</link>
-      <dc:title>example: Systematics of Nowhere: Table of Contents</dc:title>
+      <dc:title>Systematics of Nowhere: newest articles</dc:title>
       <dc:publisher>example</dc:publisher>
       <dc:language>en-US</dc:language>
       <prism:publicationName>Systematics of Nowhere</prism:publicationName>

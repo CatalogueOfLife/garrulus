@@ -56,18 +56,20 @@ public final class FeedParser {
     if (looksLikeHtml(body)) throw new NotAFeedException(feedUrl, "HTML page");
     if (isBlank(body)) throw new NotAFeedException(feedUrl, "empty body");
     String text = decode(body); // the encoding is settled here, so the reader never meets a bad byte sequence
+    Parsed parsed;
     try {
-      return new Reading(feedUrl).read(reader(new StringReader(text)));
-    } catch (XMLStreamException | RuntimeException first) {
-      if (first instanceof NotAFeedException n) throw n;
+      parsed = new Reading(feedUrl).read(reader(new StringReader(text)));
+    } catch (XMLStreamException first) { // only a reader error is retried; any other exception is a bug and propagates
       try {
-        return new Reading(feedUrl).read(reader(new StringReader(repair(text))));
-      } catch (XMLStreamException | RuntimeException second) {
-        if (second instanceof NotAFeedException n) throw n;
+        parsed = new Reading(feedUrl).read(reader(new StringReader(repair(text))));
+      } catch (XMLStreamException second) {
         throw new NotAFeedException(feedUrl, "not well-formed XML: " + firstLine(second.getMessage()));
       }
     }
+    return Mapper.map(parsed.kind(), parsed.root(), feedUrl);
   }
+
+  private record Parsed(Feed.Kind kind, Node root) {}
 
   // ---- reading the XML ----
 
@@ -144,7 +146,7 @@ public final class FeedParser {
       this.feedUrl = feedUrl;
     }
 
-    Feed read(XMLStreamReader r) throws XMLStreamException {
+    Parsed read(XMLStreamReader r) throws XMLStreamException {
       try {
         while (r.hasNext() && r.getEventType() != XMLStreamConstants.START_ELEMENT) r.next();
         if (r.getEventType() != XMLStreamConstants.START_ELEMENT) throw new NotAFeedException(feedUrl, "no root element");
@@ -156,7 +158,7 @@ public final class FeedParser {
           default -> throw new NotAFeedException(feedUrl, "root <" + rootName + ">");
         };
         Node root = build(r, feedUrl, 0);
-        return Mapper.map(kind, root, feedUrl);
+        return new Parsed(kind, root);
       } finally {
         try {
           r.close();
@@ -233,13 +235,12 @@ public final class FeedParser {
       "rss:pubDate", "atom:published", "atom:updated");
   private static final Pattern DOI_IN_LINK = Pattern.compile("10\\.\\d{4,9}/[^\\s\"'<>?#]+");
   private static final Pattern DOI_LABELLED =
-      Pattern.compile("(?i)(?:\\bdoi\\s*:?\\s*|doi\\.org/)(10\\.\\d{4,9}/[^\\s\"'<>]+)");
+      Pattern.compile("(?i)(?:\\bdoi\\s{0,5}:?\\s{0,5}|doi\\.org/)(10\\.\\d{4,9}/[^\\s\"'<>]+)");
   private static final Pattern DOI_SUFFIX = Pattern.compile("(?i)/(?:full|abstract|abs|pdf|epdf|fulltext)$");
-  private static final Pattern ANCHOR_HREF = Pattern.compile("(?is)<a\\s[^>]*?href\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+  private static final Pattern ANCHOR_HREF = Pattern.compile("(?is)<a\\s[^>]{0,1000}?href\\s{0,20}=\\s{0,20}(?:\"([^\"]{0,2000})\"|'([^']{0,2000})')");
   private static final Pattern EMAIL_PAREN = Pattern.compile("^\\S+@\\S+\\s*\\((.+)\\)$");
   private static final Pattern EMAIL_ANGLE = Pattern.compile("<[^<>]*@[^<>]*>");
   private static final Pattern PAGE_RANGE = Pattern.compile("^\\s*(\\S+?)\\s*[-\u2013\u2014]\\s*(\\S+)\\s*$");
-  private static final Pattern TRAILING_PUNCT = Pattern.compile("[.,;:]+$");
 
   private static final class Mapper {
 
@@ -282,7 +283,7 @@ public final class FeedParser {
       String lastPage = nullIfBlank(text(it.kid("prism:endingPage")));
       if (firstPage == null && lastPage == null) {
         String range = text(it.kid("prism:pageRange"));
-        Matcher m = PAGE_RANGE.matcher(range);
+        Matcher m = PAGE_RANGE.matcher(range.length() > 100 ? "" : range);
         if (m.matches()) {
           firstPage = m.group(1);
           lastPage = m.group(2);
@@ -299,10 +300,13 @@ public final class FeedParser {
 
     // -- text helpers --
 
-    /** An element's text with markup kept as given (xhtml children written out), trimmed; "" for none. */
+    /**
+     * An element's text with markup kept as given, trimmed; "" for none. An element with child elements (Atom xhtml, or
+     * an unescaped {@code <i>} in a title) is written out as markup with its text, so nothing of it is lost.
+     */
     static String text(@Nullable Node n) {
       if (n == null) return "";
-      if ("xhtml".equalsIgnoreCase(n.attr("type"))) {
+      if (!n.children().isEmpty()) {
         StringBuilder sb = new StringBuilder();
         for (Object o : n.content) write(o, sb);
         return sb.toString().strip();
@@ -325,6 +329,13 @@ public final class FeedParser {
         for (Object c : n.content) write(c, sb);
         sb.append("</").append(name).append('>');
       }
+    }
+
+    /** Linear (a {@code [x]+$} regex is quadratic on a long run). */
+    static String stripTrailing(String s, String chars) {
+      int end = s.length();
+      while (end > 0 && chars.indexOf(s.charAt(end - 1)) >= 0) end--;
+      return s.substring(0, end);
     }
 
     static String norm(String s) {
@@ -396,7 +407,7 @@ public final class FeedParser {
     static List<String> authors(Node it) {
       Set<String> out = new LinkedHashSet<>();
       for (Node c : it.kids("dc:creator")) {
-        String a = norm(c.text()).replaceAll("[,;]+$", "").strip();
+        String a = stripTrailing(norm(c.text()), ",;").strip();
         if (!a.isEmpty()) out.add(a);
       }
       for (Node c : it.kids("rss:author")) {
@@ -413,6 +424,7 @@ public final class FeedParser {
 
     static @Nullable String stripEmail(String s) {
       if (s.isEmpty()) return null;
+      if (s.length() > 1000) return s; // not an author string; no regex on it
       Matcher m = EMAIL_PAREN.matcher(s);
       if (m.matches()) s = m.group(1).strip();
       s = EMAIL_ANGLE.matcher(s).replaceAll("").strip();
@@ -557,9 +569,9 @@ public final class FeedParser {
     }
 
     static String cleanDoi(String raw) {
-      String s = TRAILING_PUNCT.matcher(raw.strip()).replaceFirst("");
+      String s = stripTrailing(raw.strip(), ".,;:");
       s = DOI_SUFFIX.matcher(s).replaceFirst("");
-      return TRAILING_PUNCT.matcher(s).replaceFirst("");
+      return stripTrailing(s, ".,;:");
     }
   }
 
@@ -632,7 +644,6 @@ public final class FeedParser {
     return text.startsWith("\uFEFF") ? text.substring(1) : text;
   }
 
-  private static final Pattern CDATA = Pattern.compile("<!\\[CDATA\\[.*?]]>", Pattern.DOTALL);
   private static final Pattern REFERENCE = Pattern.compile("&(?:(#[0-9]+;)|(#[xX][0-9a-fA-F]+;)|([A-Za-z][A-Za-z0-9]*);)?");
   private static final Set<String> XML_ENTITIES = Set.of("amp", "lt", "gt", "quot", "apos");
 
@@ -641,17 +652,117 @@ public final class FeedParser {
    * numeric reference, a bare ampersand as {@code &amp;} and any other named entity as literal text.
    */
   static String repair(String text) {
-    String clean = OaiPmhClient.stripIllegal(text);
+    String clean = declareKnownPrefixes(OaiPmhClient.stripIllegal(text));
     StringBuilder out = new StringBuilder(clean.length() + 64);
-    Matcher cd = CDATA.matcher(clean);
     int pos = 0;
-    while (cd.find()) {
-      out.append(entities(clean.substring(pos, cd.start())));
-      out.append(cd.group());
-      pos = cd.end();
+    while (pos < clean.length()) {
+      int start = clean.indexOf("<![CDATA[", pos);
+      if (start < 0) break;
+      int end = clean.indexOf("]]>", start + 9);
+      if (end < 0) break; // unterminated: the rest is plain text and stays an error
+      out.append(entities(clean.substring(pos, start)));
+      out.append(clean, start, end + 3);
+      pos = end + 3;
     }
     out.append(entities(clean.substring(pos)));
     return out.toString();
+  }
+
+  /** The prefixes feeds use without declaring them, and the namespaces they mean. */
+  private static final Map<String, String> KNOWN_PREFIXES = Map.ofEntries(
+      Map.entry("dc", "http://purl.org/dc/elements/1.1/"),
+      Map.entry("dcterms", "http://purl.org/dc/terms/"),
+      Map.entry("content", "http://purl.org/rss/1.0/modules/content/"),
+      Map.entry("prism", "http://prismstandard.org/namespaces/basic/2.0/"),
+      Map.entry("atom", "http://www.w3.org/2005/Atom"),
+      Map.entry("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"),
+      Map.entry("cc", "http://web.resource.org/cc/"),
+      Map.entry("creativeCommons", "http://backend.userland.com/creativeCommonsRssModule"),
+      Map.entry("media", "http://search.yahoo.com/mrss/"),
+      Map.entry("sy", "http://purl.org/rss/1.0/modules/syndication/"),
+      Map.entry("slash", "http://purl.org/rss/1.0/modules/slash/"),
+      Map.entry("wfw", "http://wellformedweb.org/CommentAPI/"));
+
+  /**
+   * Adds {@code xmlns:} declarations for the well-known prefixes to the root start tag when the text uses a prefix
+   * that is declared nowhere (hand-rolled RSS 2.0 often writes {@code <dc:creator>} without declaring {@code dc}).
+   * Linear: one scan for the root tag, one {@code indexOf} per use test.
+   */
+  static String declareKnownPrefixes(String text) {
+    int[] root = rootStartTag(text);
+    if (root == null) return text;
+    StringBuilder add = new StringBuilder();
+    for (Map.Entry<String, String> e : new java.util.TreeMap<>(KNOWN_PREFIXES).entrySet()) {
+      String p = e.getKey();
+      if (text.contains("xmlns:" + p + "=") || text.contains("xmlns:" + p + " =")) continue;
+      if (usesPrefix(text, p)) add.append(" xmlns:").append(p).append("=\"").append(e.getValue()).append('"');
+    }
+    if (add.length() == 0) return text;
+    int insertAt = root[1]; // just before '>' or '/>'
+    if (insertAt > root[0] && text.charAt(insertAt - 1) == '/') insertAt--;
+    return text.substring(0, insertAt) + add + text.substring(insertAt);
+  }
+
+  /** {@code <p:}, {@code </p:} or an attribute {@code p:name=}. */
+  private static boolean usesPrefix(String text, String p) {
+    if (text.contains("<" + p + ":") || text.contains("</" + p + ":")) return true;
+    int from = 0;
+    String needle = " " + p + ":";
+    while ((from = text.indexOf(needle, from)) >= 0) {
+      int i = from + needle.length();
+      while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '-' || text.charAt(i) == '_')) i++;
+      if (i > from + needle.length() && i < text.length() && text.charAt(i) == '=') return true;
+      from += needle.length();
+    }
+    return false;
+  }
+
+  /** Start and the index of the closing '>' of the first element's start tag, skipping the prolog; null if none. */
+  private static int @Nullable [] rootStartTag(String t) {
+    int i = 0;
+    int n = t.length();
+    while (i < n) {
+      int lt = t.indexOf('<', i);
+      if (lt < 0 || lt + 1 >= n) return null;
+      char c = t.charAt(lt + 1);
+      if (c == '?') {
+        int end = t.indexOf("?>", lt + 2);
+        if (end < 0) return null;
+        i = end + 2;
+      } else if (t.startsWith("<!--", lt)) {
+        int end = t.indexOf("-->", lt + 4);
+        if (end < 0) return null;
+        i = end + 3;
+      } else if (c == '!') { // DOCTYPE, possibly with an internal subset in [...]
+        int j = lt + 2;
+        int bracket = 0;
+        while (j < n) {
+          char d = t.charAt(j);
+          if (d == '[') bracket++;
+          else if (d == ']') bracket--;
+          else if (d == '>' && bracket <= 0) break;
+          j++;
+        }
+        if (j >= n) return null;
+        i = j + 1;
+      } else if (Character.isLetter(c) || c == '_') {
+        char quote = 0;
+        for (int j = lt + 1; j < n; j++) {
+          char d = t.charAt(j);
+          if (quote != 0) {
+            if (d == quote) quote = 0;
+          } else if (d == '"' || d == '\'') {
+            quote = d;
+          } else if (d == '>') {
+            return new int[] {lt, j};
+          }
+        }
+        return null;
+      } else {
+        return null;
+      }
+    }
+    return null;
   }
 
   private static String entities(String text) {

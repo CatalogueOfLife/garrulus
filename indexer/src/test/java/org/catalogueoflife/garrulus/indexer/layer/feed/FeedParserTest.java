@@ -2,10 +2,12 @@ package org.catalogueoflife.garrulus.indexer.layer.feed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
 import org.junit.jupiter.api.Test;
@@ -92,10 +94,10 @@ class FeedParserTest {
     assertThat(f.title()).isEqualTo("Examplea Taxonomica");
     assertThat(f.items()).hasSize(3);
     FeedItem i = f.items().get(0);
-    assertThat(i.title()).startsWith("<strong>A revision of <em>Examplea</em> Fictus, 1901")
+    assertThat(i.title()).startsWith("<strong>Notes on <em>Examplea</em> Fictus, 1901")
         .endsWith("(Coleoptera: Exampleidae)</strong>");
     assertThat(i.link()).isEqualTo(URI.create("https://journal.example.org/ez/article/view/ez.12.3.1"));
-    assertThat(i.abstractHtml()).startsWith("<p><em>Examplea nowherensis</em> <strong>sp. nov.</strong> is described");
+    assertThat(i.abstractHtml()).startsWith("<p><em>Examplea nowherensis</em> <strong>sp. nov.</strong> comes from");
     assertThat(i.authors()).containsExactly("JANE Q. EXAMPLE", "JOHN R. SAMPLE", "ALICE T. PLACEHOLDER");
     assertThat(i.rights()).containsExactly("Copyright (c) 2026 Example Press"); // the empty cc:license is left out
     assertThat(i.issns()).containsExactly("1175-5326"); // the channel's prism:issn
@@ -115,7 +117,7 @@ class FeedParserTest {
   void wileyRss2ContentEncoded() throws IOException {
     Feed f = parse("wiley-rss2.xml");
     assertThat(f.kind()).isEqualTo(Feed.Kind.RSS2);
-    assertThat(f.title()).isEqualTo("Example Publisher: Journal of Fictional Entomology: Table of Contents");
+    assertThat(f.title()).isEqualTo("Journal of Fictional Entomology: latest articles");
     assertThat(f.items()).hasSize(3);
     FeedItem i = f.items().get(0);
     assertThat(i.link()).isEqualTo(URI.create("https://fictional.example.com/doi/10.5555/jfe.70085?af=R"));
@@ -401,6 +403,65 @@ class FeedParserTest {
     // an enclosure is relative to the feed, anchors in the text to the item's page
     assertThat(i.pdfLinks()).containsExactly(URI.create("https://feeds.example.org/files/a.pdf"),
         URI.create("https://pub.example.org/a/1/download/pdf/"), URI.create("https://pub.example.org/a/1/x.PDF?dl=1"));
+  }
+
+  /** Item text that is garbage for the anchor, DOI and entity scans must not make the parse quadratic. */
+  @Test
+  void hostileItemTextParsesInLinearTime() {
+    for (String unit : List.of("&lt;a ", "&lt;a href=&quot;", "DOI ", "&amp;", "<![CDATA[", ",;", "....")) {
+      String hostile = unit.repeat(200_000 / unit.length());
+      String cdata = unit.equals("<![CDATA[") ? "<description>" + hostile + "</description>"
+          : "<description>" + hostile + "</description><dc:creator>" + hostile + "</dc:creator>"
+              + "<link>https://x.example.org/" + hostile.replace("&", "") + "</link><prism:pageRange>"
+              + hostile + "</prism:pageRange>";
+      assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+        try {
+          oneItem(cdata);
+        } catch (NotAFeedException expected) {
+          // an unterminated CDATA is not well-formed: refused, but quickly
+        }
+      }, "unit " + unit);
+    }
+  }
+
+  /** Only a reader error is retried and reported as "not well-formed"; a mapping bug propagates (see FeedParser.parse). */
+  @Test
+  void malformedXmlIsNotAFeedAndCleanXmlIsNotRetried() {
+    assertThatThrownBy(() -> parseXml("<rss><channel><item></channel></rss>")).isInstanceOf(NotAFeedException.class)
+        .hasMessageContaining("not well-formed");
+    assertThat(parseXml("<rss><channel><title>T</title></channel></rss>").items()).isEmpty();
+  }
+
+  @Test
+  void undeclaredKnownPrefixesAreDeclaredOnRetry() {
+    Feed f = parseXml("<?xml version=\"1.0\"?>\n<!-- hand made -->\n<rss version=\"2.0\"><channel><title>Old CMS</title>"
+        + "<item><title>A new species of Examplea</title><link>https://old.example.org/a</link>"
+        + "<dc:creator>Jane Example</dc:creator><dc:date>2026-12-01</dc:date>"
+        + "<content:encoded><![CDATA[<p>Body text of the abstract.</p>]]></content:encoded>"
+        + "<prism:doi>10.5555/old.1</prism:doi><cc:license rdf:resource=\"https://creativecommons.org/licenses/by/4.0/\"/>"
+        + "</item></channel></rss>");
+    FeedItem i = f.items().get(0);
+    assertThat(i.authors()).containsExactly("Jane Example");
+    assertThat(i.date()).isEqualTo("2026-12-01");
+    assertThat(i.doi()).isEqualTo("10.5555/old.1");
+    assertThat(i.abstractHtml()).isEqualTo("<p>Body text of the abstract.</p>");
+    assertThat(i.rights()).containsExactly("https://creativecommons.org/licenses/by/4.0/");
+    // a root that is empty-element style and one that already declares some of them
+    Feed g = parseXml("<rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>T</title>"
+        + "<item><dc:creator>A</dc:creator><atom:link rel=\"license\" href=\"https://example.org/l\"/></item></channel></rss>");
+    assertThat(g.items().get(0).authors()).containsExactly("A");
+    assertThat(g.items().get(0).rights()).containsExactly("https://example.org/l");
+    // an unknown prefix stays an error
+    assertThatThrownBy(() -> parseXml("<rss><channel><item><zzz:x>1</zzz:x></item></channel></rss>"))
+        .isInstanceOf(NotAFeedException.class);
+  }
+
+  @Test
+  void markupInsideElementsIsKept() {
+    FeedItem i = oneItem("<title>A <i>new</i> species of <em>Examplea</em> &amp; friends</title>"
+        + "<description><p>x <b>y</b> z</p></description>");
+    assertThat(i.title()).isEqualTo("A <i>new</i> species of <em>Examplea</em> &amp; friends");
+    assertThat(i.abstractHtml()).isEqualTo("<p>x <b>y</b> z</p>");
   }
 
   @Test

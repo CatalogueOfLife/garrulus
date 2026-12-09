@@ -28,10 +28,10 @@
 
 	<item rdf:about="https://journal.example.org/ez/article/view/ez.12.3.1">
 
-		<title>&lt;strong&gt;A revision of &lt;em&gt;Examplea&lt;/em&gt; Fictus, 1901, with the description of &lt;em&gt;E. nowherensis&lt;/em&gt; sp. nov. from Nowhere (Coleoptera: Exampleidae)&lt;/strong&gt;</title>
+		<title>&lt;strong&gt;Notes on &lt;em&gt;Examplea&lt;/em&gt; Fictus, 1901, and a new congener, &lt;em&gt;E. nowherensis&lt;/em&gt;, from Nowhere (Coleoptera: Exampleidae)&lt;/strong&gt;</title>
 		<link>https://journal.example.org/ez/article/view/ez.12.3.1</link>
 
-		<description>&lt;p&gt;&lt;em&gt;Examplea nowherensis&lt;/em&gt; &lt;strong&gt;sp. nov.&lt;/strong&gt; is described from the invented mountains of Nowhere. Morphological analyses confirm that &lt;em&gt;Examplea fictus&lt;/em&gt; Smith, 1901 is a valid species. A key to the species of the genus is provided.&lt;/p&gt;</description>
+		<description>&lt;p&gt;&lt;em&gt;Examplea nowherensis&lt;/em&gt; &lt;strong&gt;sp. nov.&lt;/strong&gt; comes from the made-up valleys of Nowhere. Our imaginary measurements show that &lt;em&gt;Examplea fictus&lt;/em&gt; Smith, 1901 stays distinct. An identification table is added.&lt;/p&gt;</description>
 
 		<dc:creator>JANE Q. EXAMPLE</dc:creator>
 		<dc:creator>JOHN R. SAMPLE</dc:creator>
@@ -52,10 +52,10 @@
 	</item>
 	<item rdf:about="https://journal.example.org/ez/article/view/ez.12.3.2">
 
-		<title>&lt;strong&gt;Updated keys to the species of &lt;em&gt;Placeholderia&lt;/em&gt; (Diptera: Culicidae) recorded in Nowhere&lt;/strong&gt;</title>
+		<title>&lt;strong&gt;An illustrated guide to the &lt;em&gt;Placeholderia&lt;/em&gt; mosquitoes (Diptera: Culicidae) of Nowhere&lt;/strong&gt;</title>
 		<link>https://journal.example.org/ez/article/view/ez.12.3.2</link>
 
-		<description>&lt;p&gt;Female mosquitoes of the genus &lt;em&gt;Placeholderia &lt;/em&gt;Example, 1850 are invented vectors. We provide an illustrated key.&lt;/p&gt;</description>
+		<description>&lt;p&gt;This fictional paper pictures the imaginary genus &lt;em&gt;Placeholderia &lt;/em&gt;Example, 1850, with a drawing for each made-up species.&lt;/p&gt;</description>
 
 		<dc:creator>MARIA SAMPLE</dc:creator>
 		<dc:creator>PEDRO EXEMPLO</dc:creator>

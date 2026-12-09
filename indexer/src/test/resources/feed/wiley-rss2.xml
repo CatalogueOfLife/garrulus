@@ -5,9 +5,9 @@
      xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/"
      version="2.0">
    <channel>
-      <title>Example Publisher: Journal of Fictional Entomology: Table of Contents</title>
+      <title>Journal of Fictional Entomology: latest articles</title>
       <link>https://fictional.example.com/journal/13653113?af=R</link>
-      <description>Table of Contents for Journal of Fictional Entomology. List of articles from both the latest and EarlyView issues.</description>
+      <description>Newest items of the invented Journal of Fictional Entomology.</description>
       <language>en-US</language>
       <copyright/>
       <managingEditor>editor@example.com (Fictional Entomological Society)</managingEditor>
@@ -15,14 +15,14 @@
       <lastBuildDate>Wed, 09 Dec 2026 08:29:21 +0000</lastBuildDate>
       <generator>Example Literatum</generator>
       <ttl>10080</ttl>
-      <dc:title>Example Publisher: Journal of Fictional Entomology: Table of Contents</dc:title>
+      <dc:title>Journal of Fictional Entomology: latest articles</dc:title>
       <dc:publisher>Example Publisher</dc:publisher>
       <prism:publicationName>Journal of Fictional Entomology</prism:publicationName>
       <atom:link href="https://fictional.example.com/journal/13653113?af=R"
                  rel="self"
                  type="application/atom+xml"/>
       <image>
-         <title>Example Publisher: Journal of Fictional Entomology: Table of Contents</title>
+         <title>Journal of Fictional Entomology: latest articles</title>
          <url>https://fictional.example.com/pb-assets/journal-banners/13653113.jpg</url>
          <link>https://fictional.example.com/journal/13653113?af=R</link>
       </image>
@@ -30,15 +30,15 @@
          <link>https://fictional.example.com/doi/10.5555/jfe.70085?af=R</link>
          <pubDate>Mon, 07 Dec 2026 22:23:41 -0800</pubDate>
          <dc:date>2026-12-07T10:23:41-08:00</dc:date>
-         <source url="https://fictional.example.com/journal/13653113?af=R">Example Publisher: Journal of Fictional Entomology: Table of Contents</source>
+         <source url="https://fictional.example.com/journal/13653113?af=R">Journal of Fictional Entomology: latest articles</source>
          <prism:coverDate>Thu, 01 Oct 2026 00:00:00 -0700</prism:coverDate>
          <prism:coverDisplayDate>Thu, 01 Oct 2026 00:00:00 -0700</prism:coverDisplayDate>
          <guid isPermaLink="false">10.5555/jfe.70085</guid>
-         <title>False examples, real diversity: Genomic evidence for multiple species within Examplea butterflies (Lepidoptera Nymphalidae)</title>
+         <title>Hidden lineages in the Placeholder Alps: an invented survey of Examplea moths (Lepidoptera: Exampleidae)</title>
          <description>Journal of Fictional Entomology, Volume 51, Issue 4, October–December 2026. </description>
          <dc:description>
 
-Genomic analyses reveal deep divergence between E. fictus and the invented western lineages.
+Invented sequence data separate E. fictus from two imaginary sister lineages. Pinned specimens from a fictional museum agree.
 
 
 
@@ -49,17 +49,17 @@ Genomic analyses reveal deep divergence between E. fictus and the invented weste
 
 
 Abstract
-Genomics is revealing an invented layer of biodiversity: lineages that were previously regarded as a single species.</dc:description>
+This made-up study compares imaginary moth populations from Nowhere.</dc:description>
          <content:encoded>&lt;img src="https://fictional.example.com/cms/asset/8d989d3a/jfe70085-toc-0001-m.png"
-     alt="False examples, real diversity"/&gt;
+     alt="Hidden lineages in the Placeholder Alps"/&gt;
 &lt;p&gt;
-Genomic analyses reveal deep divergence between &lt;i&gt;E. fictus&lt;/i&gt; and the invented western lineages.
-Museum specimens reveal historical distributions of &lt;i&gt;E. &lt;/i&gt;
+Invented sequence data separate &lt;i&gt;E. fictus&lt;/i&gt; from two imaginary sister lineages.
+Pinned specimens from a fictional museum agree on &lt;i&gt;E. &lt;/i&gt;
 &lt;i&gt;nowherensis&lt;/i&gt;.
 &lt;/p&gt;
 &lt;br/&gt;
 &lt;h2&gt;Abstract&lt;/h2&gt;
-&lt;p&gt;Genomics is revealing an invented layer of biodiversity: lineages that were previously regarded as a single species. &lt;a href="https://fictional.example.com/cms/attachment/jfe70085.pdf"&gt;PDF&lt;/a&gt;&lt;/p&gt;</content:encoded>
+&lt;p&gt;This made-up study compares imaginary moth populations from Nowhere. &lt;a href="https://fictional.example.com/cms/attachment/jfe70085.pdf"&gt;PDF&lt;/a&gt;&lt;/p&gt;</content:encoded>
          <dc:creator>
 Jane Example, 
 Loukia Sample, 
