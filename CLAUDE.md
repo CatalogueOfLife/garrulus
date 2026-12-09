@@ -602,7 +602,10 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   characters; JSON null or "" empties it; written with `source.homepage_set_by` ADMIN, which the seeding and `IDENTIFY_SOURCE` keep: OpenAlex's
   `homepage_url` in full, then DOAJ's, fill only an unset one). `addIssns` (valid ISSNs; one another journal holds is a 409 `{sourceId,title}`, one this
   journal holds is skipped; a new one queues `IDENTIFY_SOURCE {"sourceId":n}` in the same transaction) and `removeIssns` (as stored, no
-  validation; the ISSN-L goes with it, nothing is queued). A promotion to CORE/BROAD of an active, not yet onboarded source
+  validation; the ISSN-L goes with it; nothing is queued). Admin ISSN edits are kept (V15 `issns_added_by_admin` / `issns_removed_by_admin`): the
+  seeding (`upsertSeed`), every identity write (`updateIdentity`: identification, registry widening, folds) and a fold write
+  `(incoming + kept + added) - removed` and never an ISSN-L that was removed; a fold carries both lists (and the homepage, an admin's winning) to the
+  survivor. The PATCH takes the same identity locks as the indexer (`IssnLinkMapper.lockIdentity`) before its row lock. A promotion to CORE/BROAD of an active, not yet onboarded source
   enqueues its onboarding (`ONBOARD_SOURCE`; for a journal without an OpenAlex id and without a PENDING, VERIFIED or ACTIVE
   route that is a 120-day Crossref `ONBOARDING` pass, key `onboard-crossref:<id>`, whose last page onboards it) and
   verifies its PENDING routes. When `VERIFY_ROUTE` marks the last PENDING/VERIFIED/ACTIVE route of such a followed,

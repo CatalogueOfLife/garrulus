@@ -222,11 +222,114 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(sources.findByIssn("1234-567x")).extracting(Source::id).containsExactly(id);
     assertThat(sources.removeIssns(id, List.of("1234-567x"))).isEqualTo(1);
     assertThat(sources.get(id).issns()).containsExactly("1111-2222");
-    assertThat(sources.removeIssns(id, List.of("9999-9999"))).isEqualTo(0);
+    assertThat(sources.removeIssns(id, List.of("9999-9999"))).isEqualTo(1); // nothing held, but never to come back
     // removing the ISSN-L clears it too
     assertThat(sources.get(id).issnL()).isEqualTo("1111-2222");
     assertThat(sources.removeIssns(id, List.of("1111-2222"))).isEqualTo(1);
     assertThat(sources.get(id).issnL()).isNull();
     assertThat(sources.get(id).issns()).isEmpty();
+  }
+
+  private List<String> list(String sql, long id) {
+    return jdbc.queryForObject(sql, (rs, n) -> List.of((String[]) rs.getArray(1).getArray()), id);
+  }
+
+  @Test
+  void seedingKeepsAnAdminsIssnsAndNeverReAddsARemovedOne() {
+    long id = sources.upsertSeed(new Source(null, "S-adm", "1111-2222", List.of("1111-2222", "3333-4444"), "T", null,
+        null, null, null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null,
+        null, null, null, null, null, null, null, null, "SEED"));
+    sources.addIssns(id, List.of("5555-6666"));
+    sources.removeIssns(id, List.of("3333-4444", "1111-2222")); // the ISSN-L goes too
+    assertThat(sources.get(id).issnL()).isNull();
+    // the seeding brings what OpenAlex has: the removed ones again, not the admin's addition
+    sources.upsertSeed(new Source(null, "S-adm", "1111-2222", List.of("1111-2222", "3333-4444", "7777-8888"), "T",
+        null, null, null, null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(),
+        null, null, null, null, null, null, null, null, null, "SEED"));
+    Source s = sources.get(id);
+    assertThat(s.issns()).containsExactly("5555-6666", "7777-8888");
+    assertThat(s.issnL()).isNull(); // an ISSN-L the admin removed is not written
+    assertThat(list("SELECT issns_added_by_admin FROM source WHERE id = ?", id)).containsExactly("5555-6666");
+    assertThat(list("SELECT issns_removed_by_admin FROM source WHERE id = ?", id))
+        .containsExactly("1111-2222", "3333-4444");
+    // adding a removed one takes it off the list; removing an added one puts it on it
+    sources.addIssns(id, List.of("3333-4444"));
+    sources.removeIssns(id, List.of("5555-6666"));
+    assertThat(list("SELECT issns_added_by_admin FROM source WHERE id = ?", id)).containsExactly("3333-4444");
+    assertThat(list("SELECT issns_removed_by_admin FROM source WHERE id = ?", id))
+        .containsExactly("1111-2222", "5555-6666");
+    assertThat(sources.get(id).issns()).containsExactly("3333-4444", "7777-8888");
+  }
+
+  @Test
+  void identityWriteRespectsTheAdminsIssns() {
+    long id = sources.upsertSeed(new Source(null, "S-adm2", "1111-2222", List.of("1111-2222"), "T", null, null, null,
+        null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null,
+        null, null, null, null, null, null, "SEED"));
+    sources.removeIssns(id, List.of("1111-2222", "3333-4444"));
+    sources.addIssns(id, List.of("5555-6666"));
+    // Crossref, OpenAlex or a fold bring ISSNs and an ISSN-L: the removed ones stay out, the added one stays in
+    assertThat(sources.updateIdentity(id, "1111-2222", List.of("1111-2222", "3333-4444", "7777-8888"), null, null,
+        null, null, null)).isEqualTo(1);
+    Source s = sources.get(id);
+    assertThat(s.issns()).containsExactly("5555-6666", "7777-8888");
+    assertThat(s.issnL()).isNull();
+    // an ISSN-L that is not removed is written
+    sources.updateIdentity(id, "7777-8888", List.of(), null, null, null, null, null);
+    assertThat(sources.get(id).issnL()).isEqualTo("7777-8888");
+    // nothing new: no write
+    assertThat(sources.updateIdentity(id, null, List.of("3333-4444"), null, null, null, null, null)).isEqualTo(0);
+  }
+
+  @Test
+  void foldCarriesTheAdminsIssnsAndHomepage() {
+    long keep = sources.upsertSeed(source("S-keep", "Keep", "CORE"));
+    long dup = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Dup', 'MANUAL') RETURNING id", Long.class);
+    jdbc.update("UPDATE source SET issns_added_by_admin = '{1000-0001,1000-0002}', issns_removed_by_admin = '{1000-0003,1111-2222}', "
+        + "issns = '{1000-0001,1000-0002}' WHERE id = ?", dup);
+    // the survivor decided on its own: 1000-0002 removed, 1000-0003 added; its seeded ISSN 1111-2222 is in the loser's removed
+    sources.removeIssns(keep, List.of("1000-0002"));
+    sources.addIssns(keep, List.of("1000-0003"));
+    sources.setHomepageByAdmin(dup, "https://admin.example/j");
+    sources.foldInto(dup, keep);
+    Source s = sources.get(keep);
+    assertThat(list("SELECT issns_added_by_admin FROM source WHERE id = ?", keep))
+        .containsExactly("1000-0001", "1000-0003");
+    assertThat(list("SELECT issns_removed_by_admin FROM source WHERE id = ?", keep))
+        .containsExactly("1000-0002", "1111-2222");
+    assertThat(s.issns()).containsExactly("1000-0001", "1000-0003");
+    assertThat(s.issnL()).isNull(); // 1111-2222 was the ISSN-L
+    assertThat(s.homepage()).isEqualTo("https://admin.example/j");
+    assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, keep)).isEqualTo("ADMIN");
+  }
+
+  @Test
+  void foldCarriesAHomepageOnlyWhereItBelongs() {
+    // a non-admin homepage fills an empty one
+    long a = sources.upsertSeed(source("S-ha", "A", "CORE"));
+    long da = sources.insertCandidate(source("S-x", "DA", "CANDIDATE"));
+    sources.setHomepageIfUnset(da, "https://seeded.example/j");
+    sources.foldInto(da, a);
+    assertThat(sources.get(a).homepage()).isEqualTo("https://seeded.example/j");
+    assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, a)).isNull();
+    // ... but not one the survivor has, and not over an admin's
+    long b = sources.upsertSeed(source("S-hb", "B", "CORE"));
+    sources.setHomepageByAdmin(b, "https://mine.example/j");
+    long db = sources.insertCandidate(source("S-y", "DB", "CANDIDATE"));
+    sources.setHomepageIfUnset(db, "https://other.example/j");
+    sources.foldInto(db, b);
+    assertThat(sources.get(b).homepage()).isEqualTo("https://mine.example/j");
+    long c = sources.upsertSeed(withHomepage(source("S-hc", "C", "CORE"), "https://c-seeded.example/j"));
+    long dc = sources.insertCandidate(source("S-z", "DC", "CANDIDATE"));
+    sources.setHomepageIfUnset(dc, "https://other2.example/j");
+    sources.foldInto(dc, c);
+    assertThat(sources.get(c).homepage()).isEqualTo("https://c-seeded.example/j");
+    // an admin's emptied homepage on the loser empties the survivor's seeded one: the admin decided
+    long d = sources.upsertSeed(withHomepage(source("S-hd", "D", "CORE"), "https://d-seeded.example/j"));
+    long dd = sources.insertCandidate(source("S-w", "DD", "CANDIDATE"));
+    sources.setHomepageByAdmin(dd, null);
+    sources.foldInto(dd, d);
+    assertThat(sources.get(d).homepage()).isNull();
+    assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, d)).isEqualTo("ADMIN");
   }
 }

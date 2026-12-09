@@ -71,14 +71,16 @@ public interface SourceMapper {
   int setHomepageByAdmin(@Param("id") long id, @Param("url") @Nullable String url);
 
   /**
-   * Adds ISSNs to the source: upper-cased (the hyphenated form is kept as given), unioned with the existing ones,
-   * sorted. Writes only on a change; returns 0 for an unchanged row. Does not look at other sources.
+   * An admin adds ISSNs to the source: upper-cased, unioned with the existing ones, sorted, and recorded in
+   * {@code issns_added_by_admin} (and taken out of {@code issns_removed_by_admin}), so seeding, identification and folds
+   * keep them. Writes only on a change; returns 0 for an unchanged row. Does not look at other sources.
    */
   int addIssns(@Param("id") long id, @Param("issns") List<String> issns);
 
   /**
-   * Removes ISSNs (upper-cased before comparing) from the source's {@code issns}, and clears {@code issn_l} when it is
-   * one of them; writes only on a change.
+   * An admin removes ISSNs (upper-cased before comparing) from the source's {@code issns}, clears {@code issn_l} when it
+   * is one of them and records them in {@code issns_removed_by_admin} (taking them out of {@code issns_added_by_admin}),
+   * so no other write brings them back; writes only on a change.
    */
   int removeIssns(@Param("id") long id, @Param("issns") List<String> issns);
 
@@ -191,12 +193,13 @@ public interface SourceMapper {
    * registrations, layer coverage, sightings, follows and {@code continued_by} references move to {@code to} (a route,
    * a classification scheme, a coverage layer or a follow the holder already has is dropped), then {@code from} is
    * deleted. Its signals move separately ({@code SourceSignalMapper.moveAll}) and its ISSNs through
-   * {@link #updateIdentity}. A registration that waited as a candidate and lands on an EXCLUDED journal counts as a
+   * {@link #updateIdentity}, filtered by the lists {@link #carryAdminData} moved. A registration that waited as a candidate and lands on an EXCLUDED journal counts as a
    * direct hit on it ({@code tier_at_identification} EXCLUDED): no admin decided anything, so no "declined" mail. Call in
    * a transaction, for a source without works. Returns the number of moved rows; throws IllegalStateException (roll
    * back) when {@code from} is no longer a candidate without admin curation, e.g. promoted since the fold read it.
    */
   default int foldInto(long from, long to) {
+    carryAdminData(from, to);
     int moved = moveToHolder(from, to);
     if (deleteFoldable(from) != 1) {
       // promoted or curated by an admin after the fold read it (or gone): the caller's transaction must roll back
@@ -205,6 +208,14 @@ public interface SourceMapper {
     }
     return moved;
   }
+
+  /**
+   * The loser's admin-added and admin-removed ISSNs and its homepage go to the survivor (the first part of {@link
+   * #foldInto}): both lists are unioned, where they conflict the survivor's own decision stands, and the survivor's ISSNs
+   * and ISSN-L follow the lists. A homepage fills an empty one, and an admin-set one replaces one no admin set (with its
+   * {@code homepage_set_by}).
+   */
+  int carryAdminData(@Param("from") long from, @Param("to") long to);
 
   /** The moves of {@link #foldInto} in one statement; returns the number of moved rows. */
   int moveToHolder(@Param("from") long from, @Param("to") long to);

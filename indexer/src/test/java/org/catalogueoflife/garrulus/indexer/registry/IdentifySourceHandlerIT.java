@@ -269,6 +269,49 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void anAdminsIssnEditsSurviveIdentification(WireMockRuntimeInfo w) throws Exception {
+    stubNothingKnown();
+    stubZootaxa(ZOOTAXA_E, ZOOTAXA_E); // OpenAlex answers with the print ISSN too
+    long id = candidate(ZOOTAXA_E);
+    sources.addIssns(id, List.of("0253-116X"));
+    sources.removeIssns(id, List.of(ZOOTAXA_P));
+
+    handler(w).handle(task(id));
+
+    Source s = sources.get(id);
+    assertThat(s.issns()).containsExactly("0253-116X", ZOOTAXA_E);
+    assertThat(s.issnL()).isNull(); // OpenAlex's ISSN-L is the one the admin removed
+    assertThat(s.openalexId()).isEqualTo(ZOOTAXA_OA);
+  }
+
+  @Test
+  void anAdminsHomepageAndIssnListsFollowAFold(WireMockRuntimeInfo w) throws Exception {
+    stubNothingKnown();
+    stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_E))
+        .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
+    long holder = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active) "
+        + "VALUES (?, ?, ?::text[], 'Zootaxa', 'CORE', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
+        ZOOTAXA_P, "{" + ZOOTAXA_P + "}");
+    long cand = candidate(ZOOTAXA_E);
+    sources.setHomepageByAdmin(cand, "https://admin.example.org/zootaxa");
+    sources.addIssns(cand, List.of("0253-116X"));
+    sources.removeIssns(cand, List.of("0000-0019"));
+
+    handler(w).handle(task(cand));
+
+    assertThat(sources.get(cand)).isNull(); // folded into the holder
+    Source s = sources.get(holder);
+    assertThat(s.homepage()).isEqualTo("https://admin.example.org/zootaxa"); // not OpenAlex's, which came later
+    assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, holder))
+        .isEqualTo("ADMIN");
+    assertThat(s.issns()).contains("0253-116X", ZOOTAXA_E, ZOOTAXA_P);
+    assertThat(jdbc.queryForObject("SELECT issns_added_by_admin::text FROM source WHERE id = ?", String.class, holder))
+        .isEqualTo("{0253-116X}");
+    assertThat(jdbc.queryForObject("SELECT issns_removed_by_admin::text FROM source WHERE id = ?", String.class, holder))
+        .isEqualTo("{0000-0019}");
+  }
+
+  @Test
   void doajDiscontinuedIsStored(WireMockRuntimeInfo w) throws Exception {
     stubNothingKnown();
     stubFor(get(urlPathEqualTo("/doaj/search/journals/issn:" + DISCONTINUED))

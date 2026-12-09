@@ -135,12 +135,21 @@
     RETURNING id
   </select>
 
+  <!-- The ISSN set after any write that is not an admin's: (base + admin-added) - admin-removed, sorted, without NULLs -->
+  <sql id="issnSet">
+    ARRAY(SELECT DISTINCT i FROM unnest(${base} || ${added}) i WHERE i IS NOT NULL AND i &lt;&gt; ALL (${removed}) ORDER BY i)
+  </sql>
+
   <update id="updateIdentity" flushCache="true">
     UPDATE source s SET issn_l = n.issn_l, issns = n.issns, title = n.title, publisher = n.publisher,
       country = n.country, openalex_id = n.openalex_id, host = n.host, modified = now()
     FROM (SELECT id,
-            COALESCE(#{issnL}, issn_l) AS issn_l,
-            ARRAY(SELECT DISTINCT i FROM unnest(issns || COALESCE(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[])) i WHERE i IS NOT NULL ORDER BY i) AS issns,
+            COALESCE(CASE WHEN #{issnL} = ANY (issns_removed_by_admin) THEN NULL ELSE #{issnL} END, issn_l) AS issn_l,
+            <include refid="issnSet">
+              <property name="base" value="issns || COALESCE(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[])"/>
+              <property name="added" value="issns_added_by_admin"/>
+              <property name="removed" value="issns_removed_by_admin"/>
+            </include> AS issns,
             COALESCE(#{title}, title) AS title,
             COALESCE(#{publisher}, publisher) AS publisher,
             COALESCE(#{country}, country) AS country,
@@ -176,20 +185,52 @@
     UPDATE source SET homepage = #{url}, homepage_set_by = 'ADMIN', modified = now() WHERE id = #{id}
   </update>
 
+  <!-- the admin's own edits: kept in the two lists, which every other write of the ISSNs respects (issnSet) -->
   <update id="addIssns" flushCache="true">
-    UPDATE source s SET issns = n.issns, modified = now()
-    FROM (SELECT id, ARRAY(SELECT DISTINCT i FROM unnest(issns || ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x)) i WHERE i IS NOT NULL ORDER BY i) AS issns
-          FROM source WHERE id = #{id}) n
-    WHERE s.id = n.id AND s.issns IS DISTINCT FROM n.issns
+    UPDATE source s SET issns = n.issns, issns_added_by_admin = n.added, issns_removed_by_admin = n.removed, modified = now()
+    FROM (SELECT o.id,
+            ARRAY(SELECT DISTINCT i FROM unnest(o.issns || w.v) i WHERE i IS NOT NULL ORDER BY i) AS issns,
+            ARRAY(SELECT DISTINCT i FROM unnest(o.issns_added_by_admin || w.v) i WHERE i IS NOT NULL ORDER BY i) AS added,
+            ARRAY(SELECT r FROM unnest(o.issns_removed_by_admin) r WHERE r &lt;&gt; ALL (w.v)) AS removed
+          FROM source o, LATERAL (SELECT ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x) AS v) w
+          WHERE o.id = #{id}) n
+    WHERE s.id = n.id
+      AND (s.issns, s.issns_added_by_admin, s.issns_removed_by_admin) IS DISTINCT FROM (n.issns, n.added, n.removed)
   </update>
 
   <update id="removeIssns" flushCache="true">
-    UPDATE source s SET issns = n.issns,
-      issn_l = CASE WHEN s.issn_l = ANY(n.gone) THEN NULL ELSE s.issn_l END, modified = now()
-    FROM (SELECT id, ARRAY(SELECT i FROM unnest(issns) i WHERE i &lt;&gt; ALL (ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x))) AS issns,
-                 ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x) AS gone
-          FROM source WHERE id = #{id}) n
-    WHERE s.id = n.id AND (s.issns IS DISTINCT FROM n.issns OR s.issn_l = ANY(n.gone))
+    UPDATE source s SET issns = n.issns, issns_added_by_admin = n.added, issns_removed_by_admin = n.removed,
+      issn_l = CASE WHEN s.issn_l = ANY (n.gone) THEN NULL ELSE s.issn_l END, modified = now()
+    FROM (SELECT o.id, w.v AS gone,
+            ARRAY(SELECT i FROM unnest(o.issns) i WHERE i &lt;&gt; ALL (w.v)) AS issns,
+            ARRAY(SELECT a FROM unnest(o.issns_added_by_admin) a WHERE a &lt;&gt; ALL (w.v)) AS added,
+            ARRAY(SELECT DISTINCT i FROM unnest(o.issns_removed_by_admin || w.v) i WHERE i IS NOT NULL ORDER BY i) AS removed
+          FROM source o, LATERAL (SELECT ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x) AS v) w
+          WHERE o.id = #{id}) n
+    WHERE s.id = n.id
+      AND ((s.issns, s.issns_added_by_admin, s.issns_removed_by_admin) IS DISTINCT FROM (n.issns, n.added, n.removed)
+           OR s.issn_l = ANY (n.gone))
+  </update>
+
+  <!-- A fold: the loser's admin ISSN lists and homepage go to the survivor, which wins a conflict between the lists; the
+       loser's admin-set homepage replaces a survivor's that no admin set, a homepage fills a survivor's empty one -->
+  <update id="carryAdminData" flushCache="true">
+    UPDATE source s SET issns = n.issns, issns_added_by_admin = n.added, issns_removed_by_admin = n.removed,
+      issn_l = CASE WHEN s.issn_l = ANY (n.removed) THEN NULL ELSE s.issn_l END,
+      homepage = CASE WHEN n.take_homepage THEN n.lhomepage ELSE s.homepage END,
+      homepage_set_by = CASE WHEN n.take_homepage THEN n.lhomepage_set_by ELSE s.homepage_set_by END,
+      modified = now()
+    FROM (SELECT t.id, a.added, r.removed, l.homepage AS lhomepage, l.homepage_set_by AS lhomepage_set_by,
+            (l.homepage_set_by = 'ADMIN' AND t.homepage_set_by IS DISTINCT FROM 'ADMIN')
+              OR (t.homepage IS NULL AND t.homepage_set_by IS NULL AND l.homepage IS NOT NULL) AS take_homepage,
+            ARRAY(SELECT DISTINCT i FROM unnest(t.issns || a.added) i WHERE i IS NOT NULL AND i &lt;&gt; ALL (r.removed) ORDER BY i) AS issns
+          FROM source t JOIN source l ON l.id = #{from},
+            LATERAL (SELECT ARRAY(SELECT DISTINCT i FROM unnest(t.issns_added_by_admin
+                       || ARRAY(SELECT x FROM unnest(l.issns_added_by_admin) x WHERE x &lt;&gt; ALL (t.issns_removed_by_admin))) i ORDER BY i) AS added) a,
+            LATERAL (SELECT ARRAY(SELECT DISTINCT i FROM unnest(t.issns_removed_by_admin
+                       || ARRAY(SELECT x FROM unnest(l.issns_removed_by_admin) x WHERE x &lt;&gt; ALL (t.issns_added_by_admin))) i ORDER BY i) AS removed) r
+          WHERE t.id = #{to}) n
+    WHERE s.id = n.id
   </update>
 
   <select id="languages" resultType="string">
@@ -295,8 +336,12 @@
     INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, journal_type, taxgroups, taxgroup_shares, codes, oa_model, country, name_density, act_rate, works_per_year, last_harvested, tier_set_by, homepage)
     VALUES (#{o.openalexId}, #{o.issnL}, COALESCE(#{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, COALESCE(#{o.tier}, 'CANDIDATE'), #{o.origin}, COALESCE(#{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.active}, true), COALESCE(#{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.primarySubfield}, #{o.journalType}, COALESCE(#{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), COALESCE(#{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.oaModel}, #{o.country}, #{o.nameDensity}, #{o.actRate}, #{o.worksPerYear}, #{o.lastHarvested}, COALESCE(#{o.tierSetBy}, 'SEED'), #{o.homepage})
     ON CONFLICT (openalex_id) DO UPDATE SET
-      issn_l = EXCLUDED.issn_l,
-      issns = EXCLUDED.issns,
+      issn_l = CASE WHEN EXCLUDED.issn_l = ANY (source.issns_removed_by_admin) THEN source.issn_l ELSE EXCLUDED.issn_l END,
+      issns = <include refid="issnSet">
+        <property name="base" value="EXCLUDED.issns"/>
+        <property name="added" value="source.issns_added_by_admin"/>
+        <property name="removed" value="source.issns_removed_by_admin"/>
+      </include>,
       title = CASE WHEN source.title_set_by = 'ADMIN' THEN source.title ELSE EXCLUDED.title END,
       publisher = EXCLUDED.publisher,
       host = EXCLUDED.host, is_oa = EXCLUDED.is_oa, in_doaj = EXCLUDED.in_doaj, oa_model = EXCLUDED.oa_model, country = EXCLUDED.country,

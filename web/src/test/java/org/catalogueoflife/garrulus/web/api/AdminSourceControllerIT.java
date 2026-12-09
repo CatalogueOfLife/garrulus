@@ -735,6 +735,9 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(task.get("dedup_key")).isEqualTo("identify:s" + id);
     assertThat(JSON.readTree((String) task.get("p")).path("sourceId").asLong()).isEqualTo(id);
     assertThat(((Number) task.get("priority")).intValue()).isEqualTo(0); // LIVE
+    // the admin's addition is recorded, so seeding and identification keep it
+    assertThat(jdbc.queryForObject("SELECT issns_added_by_admin::text FROM source WHERE id = ?", String.class, id))
+        .isEqualTo("{1175-5326,1175-5334}");
 
     // an ISSN the journal already holds: nothing new, no task, no 409
     jdbc.update("DELETE FROM task");
@@ -779,6 +782,9 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(r.statusCode()).isEqualTo(200);
     assertThat(jdbc.queryForMap("SELECT issn_l, issns::text AS i FROM source WHERE id = ?", id))
         .containsEntry("issn_l", null).containsEntry("i", "{}");
+    // the removal is recorded, so seeding and identification do not bring them back
+    assertThat(jdbc.queryForObject("SELECT issns_removed_by_admin::text FROM source WHERE id = ?", String.class, id))
+        .isEqualTo("{1175-5326,1175-5334}");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
     // an ISSN stored with a wrong check digit (as a service had it) can be removed too
     jdbc.update("UPDATE source SET issns = '{1175-5320}' WHERE id = ?", id);

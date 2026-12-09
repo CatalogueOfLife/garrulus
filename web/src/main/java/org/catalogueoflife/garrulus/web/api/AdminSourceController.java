@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.catalogueoflife.garrulus.store.registry.IssnLinkMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceQuery;
@@ -92,10 +93,12 @@ public class AdminSourceController {
   private final AdminSourceViews views;
   private final Clock clock;
   private final RouteConfigCheck urlCheck;
+  private final IssnLinkMapper links;
 
   public AdminSourceController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue, AdminAccess access,
       SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock,
-      ObjectProvider<PublicHost.Resolver> resolver) {
+      ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links) {
+    this.links = links;
     this.urlCheck = new RouteConfigCheck(resolver.getIfAvailable(() -> PublicHost.DNS));
     this.status = status;
     this.disciplines = disciplines;
@@ -196,6 +199,7 @@ public class AdminSourceController {
     if (req.tier() != null && !TIERS.contains(req.tier())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown tier " + req.tier());
     }
+    if (!add.isEmpty() || !remove.isEmpty()) lockIdentity(id, add, remove);
     Source current = sources.getForUpdate(id);
     if (current == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
@@ -220,7 +224,8 @@ public class AdminSourceController {
     if (setHomepage) sources.setHomepageByAdmin(id, homepage);
     if (!remove.isEmpty()) sources.removeIssns(id, remove);
     // IDENTIFY_SOURCE in this transaction: it looks the journal up by the new ISSNs (Crossref, OpenAlex, DOAJ, fold)
-    if (!add.isEmpty() && sources.addIssns(id, add) > 0) {
+    boolean newIssn = add.stream().anyMatch(i -> current.issns() == null || !current.issns().contains(i));
+    if (!add.isEmpty() && sources.addIssns(id, add) > 0 && newIssn) {
       queue.enqueue("IDENTIFY_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.LIVE, "identify:s" + id);
     }
     String tier = req.tier() != null ? req.tier() : current.tier();
@@ -244,6 +249,24 @@ public class AdminSourceController {
       }
     }
     return ResponseEntity.ok(views.view(updated));
+  }
+
+  /**
+   * The identity locks of the journal's keys and the ISSNs touched, taken before the row lock (the indexer's writers take
+   * the identity locks first and the row after, so the same order here cannot deadlock with them). Released at the end of
+   * the PATCH's transaction.
+   */
+  private void lockIdentity(long id, List<String> add, List<String> remove) {
+    Source peek = sources.get(id);
+    if (peek == null) return;
+    Set<String> keys = new java.util.LinkedHashSet<>();
+    for (String i : peek.issns() == null ? List.<String>of() : peek.issns()) keys.add(i);
+    if (peek.issnL() != null) keys.add(peek.issnL());
+    keys.addAll(add);
+    keys.addAll(remove);
+    // as the indexer's JournalCompletion.lookupIssns: only valid ISSNs are keys
+    List<String> issns = keys.stream().map(Issn::normalise).filter(java.util.Objects::nonNull).distinct().toList();
+    links.lockIdentity(issns, peek.openalexId());
   }
 
   /** The homepage as given: null for JSON null or blank (empties it), else a public http(s) URL or a 400. */

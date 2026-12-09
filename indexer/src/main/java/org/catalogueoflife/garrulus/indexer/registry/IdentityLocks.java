@@ -1,7 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.registry;
 
 import java.util.List;
-import java.util.TreeSet;
 import org.catalogueoflife.garrulus.store.registry.IssnLinkMapper;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -25,18 +24,6 @@ public class IdentityLocks {
    * Call inside a transaction; the locks are released at its end. Returns the first ISSN-L the table knows, or null.
    */
   public @Nullable String lock(List<String> issns, @Nullable String openalexId) {
-    TreeSet<String> keys = new TreeSet<>();
-    String issnL = null;
-    for (String issn : issns) {
-      keys.add("issn:" + issn);
-      String l = links.issnL(issn);
-      if (l != null) {
-        keys.add("issnl:" + l);
-        if (issnL == null) issnL = l;
-      }
-    }
-    if (openalexId != null) keys.add("oa:" + openalexId);
-    for (String key : keys) links.lock("registry:" + key);
-    return issnL;
+    return links.lockIdentity(issns, openalexId);
   }
 }
