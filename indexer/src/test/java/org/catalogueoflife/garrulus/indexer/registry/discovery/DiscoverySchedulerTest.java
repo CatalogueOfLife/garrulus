@@ -33,12 +33,12 @@ class DiscoverySchedulerTest {
   void monthlyEnqueuesEveryEnabledOrigin() {
     env.setProperty("garrulus.harvest.enabled", "true");
     scheduler.monthly();
-    for (String o : new String[] {"DOAJ", "PKP_BEACON", "PLAZI", "COL_REFERENCES", "BLR"}) {
+    for (String o : new String[] {"DOAJ", "PKP_BEACON", "PLAZI", "COL_REFERENCES", "BLR", "FEED"}) {
       verify(queue).enqueue("DISCOVER_SOURCES", "{\"origin\":\"" + o + "\"}", TaskPriority.BACKFILL,
           "discover:" + o + ":2026-12");
     }
     verify(queue, never()).enqueue(eq("REFRESH_ISSNL"), anyString(), any(), anyString()); // ISSN-L defaults off
-    verify(queue, times(5)).enqueue(anyString(), anyString(), any(), anyString());
+    verify(queue, times(6)).enqueue(anyString(), anyString(), any(), anyString());
   }
 
   @Test
@@ -65,6 +65,6 @@ class DiscoverySchedulerTest {
         any(), anyString());
     verify(queue, never()).enqueue(eq("DISCOVER_SOURCES"), org.mockito.ArgumentMatchers.contains("PKP_BEACON"), any(),
         anyString());
-    verify(queue, times(3)).enqueue(anyString(), anyString(), any(), anyString());
+    verify(queue, times(4)).enqueue(anyString(), anyString(), any(), anyString());
   }
 }

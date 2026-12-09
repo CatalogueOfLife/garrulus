@@ -188,6 +188,11 @@ garrulus:
       lcc-codes: ${GARRULUS_DISCOVERY_DOAJ_LCC_CODES:}
     plazi:
       base-url: https://tb.plazi.org/GgServer/srsStats/stats
+    feed:
+      # DISCOVER_SOURCES FEED: journals seen only in publisher feeds (layer_unmatched_title) with at least min-items
+      # items in the last 12 months; an ISSN group is offered at once, a name-only group is resolved through Crossref
+      enabled: ${GARRULUS_DISCOVERY_FEED_ENABLED:true}
+      min-items: ${GARRULUS_DISCOVERY_FEED_MIN_ITEMS:2}
     pkp-beacon:
       # DISCOVER_SOURCES: the PKP Beacon table (CC0, 32 MB, streamed) loaded into pkp_beacon; journals whose name passes
       # include/exclude (comma-separated word-start terms, accent-folded; blank = built-in lists) and that are active

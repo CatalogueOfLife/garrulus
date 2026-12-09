@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 public class DiscoveryScheduler {
 
   static final String ENABLED = "garrulus.harvest.enabled";
-  static final List<String> ORIGINS = List.of("DOAJ", "PKP_BEACON", "PLAZI", "COL_REFERENCES", "BLR");
+  static final List<String> ORIGINS = List.of("DOAJ", "PKP_BEACON", "PLAZI", "COL_REFERENCES", "BLR", "FEED");
   private static final Logger LOG = LoggerFactory.getLogger(DiscoveryScheduler.class);
 
   private final TaskQueue queue;
