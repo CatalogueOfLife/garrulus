@@ -1,0 +1,421 @@
+package org.catalogueoflife.garrulus.indexer.http;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttpTest.FakeTime;
+import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
+import org.catalogueoflife.garrulus.indexer.registry.JournalPage;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHost;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The crawling policy inside PoliteHttp. 127.0.0.1 (and localhost, for a second host) play public journal sites: they
+ * pass the host check and nothing is trusted, as for a site named in a route config.
+ */
+@WireMockTest
+class CrawlPolicyTest {
+
+  /** crawl_host in memory. */
+  static class MemoryHosts implements CrawlHostMapper {
+    final Map<String, CrawlHost> rows = new ConcurrentHashMap<>();
+
+    @Override
+    public @Nullable CrawlHost get(String hostKey) {
+      return rows.get(hostKey);
+    }
+
+    @Override
+    public int upsertRobots(String hostKey, int status, @Nullable String body, Instant fetched,
+        @Nullable String contentSignal, boolean searchRefused) {
+      CrawlHost old = rows.get(hostKey);
+      rows.put(hostKey, new CrawlHost(hostKey, status, body, fetched, contentSignal,
+          old == null ? null : old.tdmReservedAt(), searchRefused, fetched));
+      return 1;
+    }
+
+    @Override
+    public int markTdmReserved(String hostKey, Instant at) {
+      CrawlHost old = rows.get(hostKey);
+      rows.put(hostKey, old == null
+          ? new CrawlHost(hostKey, null, null, null, null, at, false, at)
+          : new CrawlHost(hostKey, old.robotsStatus(), old.robotsBody(), old.robotsFetchedAt(), old.contentSignal(), at,
+              old.searchRefused(), at));
+      return 1;
+    }
+  }
+
+  private static final PublicHost SITES = new PublicHost(PublicHost.DNS, Set.of("127.0.0.1", "localhost"));
+
+  private static CrawlPolicy policy(FakeTime t, MemoryHosts hosts) {
+    return new CrawlPolicy(hosts, t, Duration.ofSeconds(5), Map.of());
+  }
+
+  private static PoliteHttp http(FakeTime t, CrawlPolicy policy) {
+    return http(t, policy, Map.of(), TrustedAuthorities.NONE);
+  }
+
+  private static PoliteHttp http(FakeTime t, CrawlPolicy policy, Map<String, Duration> intervals,
+      TrustedAuthorities trusted) {
+    return new PoliteHttp(TestHttpClients.production(), intervals, PoliteHttp.userAgent(), t, t::sleep,
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, SITES, trusted, policy);
+  }
+
+  private static String site(WireMockRuntimeInfo w) {
+    return "http://127.0.0.1:" + w.getHttpPort();
+  }
+
+  private static URI uri(WireMockRuntimeInfo w, String path) {
+    return URI.create(site(w) + path);
+  }
+
+  private static void robots(String body) {
+    stubFor(get("/robots.txt").willReturn(ok(body).withHeader("Content-Type", "text/plain")));
+  }
+
+  @Test
+  void disallowedPathRefusedWithoutRequestingIt(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /private\n");
+    stubFor(get(urlPathMatching("/private.*")).willReturn(ok("secret")));
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(new FakeTime(), policy(new FakeTime(), new MemoryHosts())).get(uri(w, "/private/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS, r.reason());
+    assertFalse(r.retryable());
+    assertEquals(0, r.status());
+    assertEquals("robots.txt of " + site(w) + " disallows /private/feed", r.getMessage());
+    verify(0, getRequestedFor(urlPathMatching("/private.*")));
+    verify(1, getRequestedFor(urlEqualTo("/robots.txt")));
+  }
+
+  @Test
+  void disallowForOurAgentAppliesToUs(WireMockRuntimeInfo w) {
+    robots("User-agent: Googlebot\nDisallow:\n\nUser-agent: Garrulus\nDisallow: /\n");
+    FakeTime t = new FakeTime();
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(t, policy(t, new MemoryHosts())).get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS, r.reason());
+  }
+
+  @Test
+  void allowedPathFetched(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /private\n");
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    assertEquals("items", new String(http(t, policy(t, new MemoryHosts())).get(uri(w, "/feed"), Map.of()).body()));
+    verify(1, getRequestedFor(urlEqualTo("/robots.txt"))
+        .withHeader("User-Agent", matching("Garrulus/.*")));
+  }
+
+  @Test
+  void robots404AllowsAll(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(notFound()));
+    stubFor(get("/anything").willReturn(ok("x")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    assertEquals(200, http(t, policy(t, hosts)).get(uri(w, "/anything"), Map.of()).statusCode());
+    assertEquals(404, hosts.rows.get(site(w)).robotsStatus());
+  }
+
+  @Test
+  void robots500RefusesThenAsksAgainAfterAnHour(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(serverError()));
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, policy(t, new MemoryHosts()));
+    CrawlRefused r = assertThrows(CrawlRefused.class, () -> http.get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS_UNAVAILABLE, r.reason());
+    assertEquals("robots.txt of " + site(w) + " unavailable (HTTP 500)", r.getMessage());
+    int asked = robotsRequests();
+    // within the hour: refused again without asking
+    t.sleep(Duration.ofMinutes(59));
+    assertThrows(CrawlRefused.class, () -> http.get(uri(w, "/feed"), Map.of()));
+    assertEquals(asked, robotsRequests());
+    verify(0, getRequestedFor(urlEqualTo("/feed")));
+    // after it: asked again, and now the site answers
+    t.sleep(Duration.ofMinutes(2));
+    stubFor(get("/robots.txt").willReturn(notFound()));
+    assertEquals(200, http.get(uri(w, "/feed"), Map.of()).statusCode());
+    assertEquals(asked + 1, robotsRequests());
+  }
+
+  @Test
+  void robotsStillThrottledIsUnavailable(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(aResponse().withStatus(429).withHeader("Retry-After", "1")));
+    FakeTime t = new FakeTime();
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(t, policy(t, new MemoryHosts())).get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS_UNAVAILABLE, r.reason());
+    assertEquals("robots.txt of " + site(w) + " unavailable (HTTP 429)", r.getMessage());
+  }
+
+  private static int robotsRequests() {
+    return findAll(getRequestedFor(urlEqualTo("/robots.txt"))).size();
+  }
+
+  @Test
+  void crawlDelaySetsHostInterval(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nCrawl-delay: 10\n");
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, policy(t, new MemoryHosts()));
+    http.get(uri(w, "/feed"), Map.of());
+    assertEquals(Duration.ofSeconds(10), http.intervalFor("127.0.0.1"));
+    // the page waited for the robots request's slot
+    assertTrue(t.sleeps.contains(Duration.ofSeconds(10)), t.sleeps.toString());
+
+    // a larger delay is capped at 60 s, and the site is still fetched
+    robots("User-agent: *\nCrawl-delay: 120\n");
+    FakeTime t2 = new FakeTime();
+    PoliteHttp http2 = http(t2, policy(t2, new MemoryHosts()));
+    assertEquals(200, http2.get(uri(w, "/feed"), Map.of()).statusCode());
+    assertEquals(Duration.ofSeconds(60), http2.intervalFor("127.0.0.1"));
+  }
+
+  @Test
+  void defaultMinDelayFiveSeconds(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(notFound()));
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, policy(t, new MemoryHosts()));
+    http.get(uri(w, "/feed"), Map.of());
+    http.get(uri(w, "/feed"), Map.of());
+    assertEquals(Duration.ofSeconds(5), http.intervalFor("127.0.0.1"));
+    assertEquals(List.of(Duration.ofSeconds(5), Duration.ofSeconds(5)), t.sleeps);
+
+    // garrulus.crawl.host-delays says otherwise
+    FakeTime t2 = new FakeTime();
+    PoliteHttp listed = http(t2, new CrawlPolicy(new MemoryHosts(), t2, Duration.ofSeconds(5),
+        Map.of("127.0.0.1", Duration.ofSeconds(1))));
+    listed.get(uri(w, "/feed"), Map.of());
+    assertEquals(Duration.ofSeconds(1), listed.intervalFor("127.0.0.1"));
+
+    // so does garrulus.http.min-interval.<host>: a configured interval is never changed by the minimum
+    FakeTime t3 = new FakeTime();
+    PoliteHttp configured = http(t3, policy(t3, new MemoryHosts()), Map.of("127.0.0.1", Duration.ofSeconds(2)),
+        TrustedAuthorities.NONE);
+    configured.get(uri(w, "/feed"), Map.of());
+    assertEquals(Duration.ofSeconds(2), configured.intervalFor("127.0.0.1"));
+  }
+
+  @Test
+  void contentSignalSearchNoRefuses(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nContent-Signal: search=no, ai-train=no\nAllow: /\n");
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(t, policy(t, hosts)).get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.SEARCH_OPT_OUT, r.reason());
+    assertEquals(site(w) + " asks not to be used for search (Content-Signal search=no)", r.getMessage());
+    verify(0, getRequestedFor(urlEqualTo("/feed")));
+    assertTrue(hosts.rows.get(site(w)).searchRefused());
+    assertEquals("search=no, ai-train=no", hosts.rows.get(site(w)).contentSignal());
+  }
+
+  @Test
+  void contentSignalSearchNoInAResponseHeaderRefusesThatAndLaterRequests(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(notFound()));
+    stubFor(get("/feed").willReturn(ok("items").withHeader("Content-Signal", "search=no")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    PoliteHttp http = http(t, policy(t, hosts));
+    CrawlRefused r = assertThrows(CrawlRefused.class, () -> http.get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.SEARCH_OPT_OUT, r.reason());
+    assertThrows(CrawlRefused.class, () -> http.get(uri(w, "/other"), Map.of()));
+    verify(1, getRequestedFor(urlEqualTo("/feed")));
+    verify(0, getRequestedFor(urlEqualTo("/other")));
+    assertTrue(hosts.rows.get(site(w)).searchRefused());
+    // a restart remembers it
+    FakeTime t2 = new FakeTime();
+    assertThrows(CrawlRefused.class, () -> http(t2, policy(t2, hosts)).get(uri(w, "/other"), Map.of()));
+    verify(0, getRequestedFor(urlEqualTo("/other")));
+  }
+
+  @Test
+  void aiTrainNoIsOnlyRecorded(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nContent-Signal: search=yes, ai-train=no\nAllow: /\n");
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    assertEquals(200, http(t, policy(t, hosts)).get(uri(w, "/feed"), Map.of()).statusCode());
+    assertEquals("search=yes, ai-train=no", hosts.rows.get(site(w)).contentSignal());
+    assertFalse(hosts.rows.get(site(w)).searchRefused());
+  }
+
+  @Test
+  void contentSignalOnlyFromOurGroups() {
+    String body = """
+        # Cloudflare managed
+        User-agent: Googlebot
+        Content-Signal: search=no
+        Disallow: /x
+
+        User-agent: *
+        Content-Signal: search=yes,ai-train=no # comment
+        Allow: /
+        """;
+    assertEquals("search=yes,ai-train=no", CrawlPolicy.robotsSignal(body));
+    assertNull(CrawlPolicy.robotsSignal("User-agent: *\nDisallow:\n"));
+    assertEquals("search=no", CrawlPolicy.robotsSignal("User-agent: Garrulus\nContent-signal: search=no\n"));
+    assertTrue(CrawlPolicy.searchRefused("ai-train=no, SEARCH = no"));
+    assertFalse(CrawlPolicy.searchRefused("search=yes, ai-train=no"));
+    assertFalse(CrawlPolicy.searchRefused(null));
+  }
+
+  @Test
+  void oaiChannelIgnoresDisallow(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /\n");
+    stubFor(get(urlPathEqualTo("/oai")).willReturn(ok("<OAI-PMH/>")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, policy(t, new MemoryHosts()));
+    assertEquals(200, http.get(uri(w, "/oai?verb=Identify"), Map.of(), OaiPmhClient.CHANNEL).statusCode());
+    verify(0, getRequestedFor(urlEqualTo("/robots.txt")));
+  }
+
+  @Test
+  void trustedHostNeverAsksRobots(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /\n");
+    stubFor(get("/api").willReturn(ok("{}")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, policy(t, new MemoryHosts()), Map.of(),
+        TrustedAuthorities.of(List.of(site(w))));
+    assertEquals(200, http.get(uri(w, "/api"), Map.of()).statusCode());
+    verify(0, getRequestedFor(urlEqualTo("/robots.txt")));
+    assertEquals(Duration.ZERO, http.intervalFor("127.0.0.1"));
+  }
+
+  @Test
+  void robotsCachedAcrossRequestsAndRestart(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /private\n");
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    PoliteHttp http = http(t, policy(t, hosts));
+    http.get(uri(w, "/feed"), Map.of());
+    http.get(uri(w, "/feed"), Map.of());
+    assertEquals(1, robotsRequests());
+    // a restart reads crawl_host: no new request, the same rules
+    FakeTime t2 = new FakeTime();
+    t2.now = t.now.plus(Duration.ofHours(2));
+    PoliteHttp restarted = http(t2, policy(t2, hosts));
+    assertEquals(200, restarted.get(uri(w, "/feed"), Map.of()).statusCode());
+    assertThrows(CrawlRefused.class, () -> restarted.get(uri(w, "/private"), Map.of()));
+    assertEquals(1, robotsRequests());
+    assertEquals(Duration.ofSeconds(5), restarted.intervalFor("127.0.0.1"));
+    // after 24 hours it is read again
+    t2.sleep(Duration.ofHours(23));
+    restarted.get(uri(w, "/feed"), Map.of());
+    assertEquals(2, robotsRequests());
+  }
+
+  @Test
+  void redirectToOtherHostChecksThatHostsRobots(WireMockRuntimeInfo w) {
+    // 127.0.0.1 allows everything and redirects its feed to localhost (a feed proxy), whose robots.txt disallows it
+    stubFor(get("/robots.txt").withHeader("Host", containing("127.0.0.1")).willReturn(notFound()));
+    stubFor(get("/robots.txt").withHeader("Host", containing("localhost"))
+        .willReturn(ok("User-agent: *\nDisallow: /proxied\n")));
+    stubFor(get("/feed").willReturn(aResponse().withStatus(301)
+        .withHeader("Location", "http://localhost:" + w.getHttpPort() + "/proxied/feed")));
+    stubFor(get("/proxied/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    CrawlRefused r = assertThrows(CrawlRefused.class,
+        () -> http(t, policy(t, new MemoryHosts())).get(uri(w, "/feed"), Map.of()));
+    assertEquals(CrawlRefused.Reason.ROBOTS, r.reason());
+    assertEquals("robots.txt of http://localhost:" + w.getHttpPort() + " disallows /proxied/feed", r.getMessage());
+    verify(1, getRequestedFor(urlEqualTo("/feed")));
+    verify(0, getRequestedFor(urlEqualTo("/proxied/feed")));
+    verify(2, getRequestedFor(urlEqualTo("/robots.txt")));
+  }
+
+  @Test
+  void tdmReservationHeaderRecorded(WireMockRuntimeInfo w) {
+    stubFor(get("/robots.txt").willReturn(notFound()));
+    stubFor(get("/article").willReturn(ok("<html/>").withHeader("tdm-reservation", "1")));
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    CrawlPolicy policy = policy(t, hosts);
+    PoliteHttp http = http(t, policy);
+    assertFalse(http.tdmReserved(uri(w, "/article")));
+    // recorded, not refused
+    assertEquals(200, http.get(uri(w, "/article"), Map.of()).statusCode());
+    assertTrue(http.tdmReserved(uri(w, "/other")));
+    assertTrue(policy.tdmReserved(site(w)));
+    assertNotNull(hosts.rows.get(site(w)).tdmReservedAt());
+    // a restart reads it
+    assertTrue(policy(t, hosts).tdmReserved(uri(w, "/x")));
+  }
+
+  @Test
+  void tdmReservationMetaRecorded() {
+    FakeTime t = new FakeTime();
+    MemoryHosts hosts = new MemoryHosts();
+    CrawlPolicy policy = policy(t, hosts);
+    URI page = URI.create("https://journal.example.org/article/1");
+    policy.observeMeta(page, "<html><head><meta content=\"0\" name=\"tdm-reservation\"></head></html>");
+    assertFalse(policy.tdmReserved(page));
+    policy.observeMeta(page, "<html><head><META NAME='tdm-reservation' CONTENT='1'/></head></html>");
+    assertTrue(policy.tdmReserved(page));
+    assertTrue(policy.tdmReserved("journal.example.org"));
+    assertNotNull(hosts.rows.get("https://journal.example.org").tdmReservedAt());
+    assertFalse(policy.tdmReserved(URI.create("http://journal.example.org/")));
+  }
+
+  @Test
+  void robotsAskedOnceUnderConcurrency(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get("/robots.txt").willReturn(notFound().withFixedDelay(300)));
+    stubFor(get("/feed").willReturn(ok("items")));
+    PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(),
+        java.time.Clock.systemUTC(), d -> {}, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, SITES, TrustedAuthorities.NONE,
+        new CrawlPolicy(new MemoryHosts(), java.time.Clock.systemUTC(), Duration.ZERO, Map.of()));
+    ExecutorService pool = Executors.newFixedThreadPool(6);
+    try {
+      List<Future<Integer>> fs = new ArrayList<>();
+      for (int i = 0; i < 6; i++) fs.add(pool.submit(() -> http.get(uri(w, "/feed"), Map.of()).statusCode()));
+      for (Future<Integer> f : fs) assertEquals(200, f.get());
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals(1, robotsRequests());
+  }
+
+  @Test
+  void journalPageObeysRobots(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /closed\n");
+    stubFor(get("/closed").willReturn(ok("<p>ISSN 1175-5326</p>").withHeader("Content-Type", "text/html")));
+    stubFor(get("/open").willReturn(ok("<p>ISSN 1175-5326</p>").withHeader("Content-Type", "text/html")));
+    FakeTime t = new FakeTime();
+    JournalPage page = new JournalPage(http(t, policy(t, new MemoryHosts())), SITES);
+    assertEquals(JournalPage.PAGE_UNREACHABLE, page.fetch(uri(w, "/closed")).reason());
+    verify(0, getRequestedFor(urlEqualTo("/closed")));
+    assertNull(page.fetch(uri(w, "/open")).reason());
+    verify(1, getRequestedFor(urlEqualTo("/robots.txt")));
+  }
+
+  @Test
+  void offAsksNothing(WireMockRuntimeInfo w) {
+    robots("User-agent: *\nDisallow: /\n");
+    stubFor(get("/feed").willReturn(ok("items")));
+    FakeTime t = new FakeTime();
+    PoliteHttp http = http(t, CrawlPolicy.OFF);
+    assertEquals(200, http.get(uri(w, "/feed"), Map.of()).statusCode());
+    verify(0, getRequestedFor(urlEqualTo("/robots.txt")));
+    assertFalse(http.tdmReserved(uri(w, "/feed")));
+  }
+}

@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.blob.FileBlobStore;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper;
 import org.catalogueoflife.garrulus.indexer.backfill.SnapshotClient;
@@ -23,6 +24,7 @@ import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.cost.OpenAlexBudget;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.HttpStats;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
@@ -51,7 +53,7 @@ import org.springframework.core.env.Environment;
 /**
  * The one place that creates and binds the harvest beans. Properties (all optional, env names in
  * {@code application.yml}): {@code garrulus.openalex.*}, {@code garrulus.seed.*}, {@code garrulus.http.*},
- * {@code garrulus.content.*}, {@code garrulus.crossref.*} and {@code garrulus.snapshot.*}. The content and
+ * {@code garrulus.content.*}, {@code garrulus.crossref.*}, {@code garrulus.snapshot.*} and {@code garrulus.crawl.*}. The content and
  * Crossref properties are read by the content tasks.
  */
 @Configuration
@@ -64,10 +66,34 @@ public class HarvestConfig {
 
   /** The default per-host intervals, each overridable as {@code garrulus.http.min-interval.<host>=<duration>}. */
   @Bean
-  PoliteHttp politeHttp(Environment env,
+  PoliteHttp politeHttp(Environment env, CrawlPolicy crawl,
       @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes) {
     return new PoliteHttp(httpClient(), intervals(env), PoliteHttp.userAgent(), Clock.systemUTC(),
-        d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env));
+        d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env), crawl);
+  }
+
+  /**
+   * The crawling policy of journal sites: {@code garrulus.crawl.min-delay} (5s) between requests to a site without a
+   * Crawl-delay, {@code garrulus.crawl.host-delays} ({@code host=duration,...}) for hosts that get another spacing.
+   */
+  @Bean
+  CrawlPolicy crawlPolicy(CrawlHostMapper crawlHosts, Clock clock,
+      @Value("${garrulus.crawl.min-delay:5s}") Duration minDelay,
+      @Value("${garrulus.crawl.host-delays:}") String hostDelays) {
+    return new CrawlPolicy(crawlHosts, clock, minDelay, hostDelays(hostDelays));
+  }
+
+  /** {@code host=duration,...} (durations as {@code 1s}, {@code 500ms} or ISO-8601); blank entries skipped. */
+  static Map<String, Duration> hostDelays(String spec) {
+    Map<String, Duration> m = new HashMap<>();
+    for (String entry : spec.split(",")) {
+      if (entry.isBlank()) continue;
+      int eq = entry.indexOf('=');
+      if (eq <= 0) throw new IllegalArgumentException("garrulus.crawl.host-delays: not host=duration: " + entry);
+      m.put(entry.substring(0, eq).strip().toLowerCase(Locale.ROOT),
+          DurationStyle.detectAndParse(entry.substring(eq + 1).strip()));
+    }
+    return m;
   }
 
   /** The counters of the shared PoliteHttp, also fed by the content routes and top-ups. */

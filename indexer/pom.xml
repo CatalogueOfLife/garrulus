@@ -48,6 +48,12 @@
       <groupId>org.apache.httpcomponents.client5</groupId>
       <artifactId>httpclient5</artifactId>
     </dependency>
+    <!-- robots.txt (RFC 9309) for the crawling policy of PoliteHttp (Apache 2.0) -->
+    <dependency>
+      <groupId>com.github.crawler-commons</groupId>
+      <artifactId>crawler-commons</artifactId>
+      <version>1.6</version>
+    </dependency>
     <!-- offline language detection (Apache 2.0); built lazily, see LanguageDetector -->
     <dependency>
       <groupId>com.github.pemistahl</groupId>

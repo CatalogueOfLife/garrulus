@@ -135,6 +135,12 @@ garrulus:
   http:
     # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
     stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}
+  crawl:
+    # journal sites (not a configured service, not OAI-PMH) obey robots.txt (agent token garrulus, read once a day per
+    # site) and its Crawl-delay (capped at 60 s); without one a site gets at least min-delay between requests, unless
+    # garrulus.http.min-interval.<host> or host-delays (host=duration,...; e.g. onlinelibrary.wiley.com=1s) says otherwise
+    min-delay: ${GARRULUS_CRAWL_MIN_DELAY:5s}
+    host-delays: ${GARRULUS_CRAWL_HOST_DELAYS:}
   seed:
     core-min-works: ${GARRULUS_SEED_CORE_MIN_WORKS:20}
     core-min-share: ${GARRULUS_SEED_CORE_MIN_SHARE:0.30}

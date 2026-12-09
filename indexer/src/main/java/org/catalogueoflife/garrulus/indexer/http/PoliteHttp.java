@@ -20,6 +20,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
 
@@ -36,6 +37,11 @@ import org.jspecify.annotations.Nullable;
  * local service either. The JDK client resolves the name again when it connects, so DNS rebinding between check and
  * connect is a known limit (ADR-0009); {@code JournalPage}, which reads pages users register, pins the connection
  * instead.
+ *
+ * <p>Every request to a journal site also passes the {@link CrawlPolicy} (robots.txt, crawl delays, opt-outs): every
+ * hop whose host is neither a trusted authority (while the chain stayed on them) nor a built-in service host
+ * ({@link #SERVICE_HOSTS}), except requests of the OAI-PMH channel, which an endpoint invites. A refusal is a
+ * {@link CrawlRefused}.
  */
 public class PoliteHttp {
 
@@ -60,6 +66,7 @@ public class PoliteHttp {
   private final long maxResponseBytes;
   private final PublicHost hosts;
   private final TrustedAuthorities trusted;
+  private final CrawlPolicy crawl;
   private final HttpStats stats = new HttpStats();
 
   /** The default of {@code garrulus.http.max-response-bytes}: 50 MiB. */
@@ -82,10 +89,18 @@ public class PoliteHttp {
 
   /**
    * {@code hosts} decides which URLs may be fetched (start and every redirect hop), {@code trusted} the service
-   * authorities exempt from it while a chain has stayed on them.
+   * authorities exempt from it while a chain has stayed on them. No crawling policy ({@link CrawlPolicy#OFF}).
    */
   public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, CrawlPolicy.OFF);
+  }
+
+  /** As above, with the crawling policy every journal-site request obeys (production). */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl) {
+    this.crawl = crawl;
     this.hosts = hosts;
     this.trusted = trusted;
     this.maxResponseBytes = maxResponseBytes;
@@ -124,6 +139,24 @@ public class PoliteHttp {
     m.put("pmc-oa-opendata.s3.amazonaws.com", Duration.ofMillis(100));
     m.put(PENSOFT_KEY, Duration.ofSeconds(1));
     return m;
+  }
+
+  /**
+   * The services Garrulus calls by its own code (limiter keys: host names, {@code *.pensoft.net}): exempt from the
+   * crawling policy like the trusted authorities, whatever the configuration says of their base URLs. Not exempt from
+   * the public-host check.
+   */
+  public static final Set<String> SERVICE_HOSTS = serviceHosts();
+
+  private static Set<String> serviceHosts() {
+    Set<String> s = new java.util.HashSet<>(defaultIntervals().keySet());
+    s.addAll(List.of("zenodo.org", "openalex.s3.amazonaws.com", "download.checklistbank.org", "www.issn.org"));
+    return Set.copyOf(s);
+  }
+
+  /** True when the host is one of the {@link #SERVICE_HOSTS}. */
+  static boolean serviceHost(@Nullable String host) {
+    return host != null && SERVICE_HOSTS.contains(keyFor(null, host));
   }
 
   public static String userAgent() {
@@ -176,6 +209,36 @@ public class PoliteHttp {
     limiterFor(channel, host).setMinInterval(minInterval);
   }
 
+  /** True when an interval is configured for the host (defaults, {@code garrulus.http.min-interval.<host>}). */
+  boolean configured(String host) {
+    return intervals.containsKey(keyFor(null, host));
+  }
+
+  /**
+   * Refuses a URL the crawling policy does not allow ({@link CrawlRefused}), reading the site's robots.txt first when
+   * needed: for a request that cannot go through {@link #get} ({@code JournalPage}). Trusted authorities and service
+   * hosts pass.
+   */
+  public void checkCrawl(URI uri) {
+    if (trusted.trusts(uri) || serviceHost(uri.getHost())) return;
+    crawl.check(uri, this::fetchRobots, this);
+  }
+
+  /** Records a fetched page's TDM reservation meta for its site (the article page reader). */
+  public void observeMeta(URI page, String html) {
+    crawl.observeMeta(page, html);
+  }
+
+  /** True when the URL's site reserved text and data mining (W3C TDMRep header or meta, as recorded). */
+  public boolean tdmReserved(URI uri) {
+    return crawl.tdmReserved(uri);
+  }
+
+  /** robots.txt: a GET like any other (spaced, checked, retried), but not crawl-checked itself. */
+  private HttpResponse<byte[]> fetchRobots(URI robots) {
+    return get(robots, Map.of(), null, false);
+  }
+
   /** A local service (a CLB bundle) is not rate limited unless configured. */
   static boolean loopback(String host) {
     return host.equals("localhost") || host.equals("127.0.0.1") || host.equals("::1") || host.equals("[::1]");
@@ -213,6 +276,11 @@ public class PoliteHttp {
 
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel) {
+    return get(uri, headers, channel, true);
+  }
+
+  private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
+      boolean crawlCheck) {
     URI safe = redact(uri);
     // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
     AtomicBoolean tooLarge = new AtomicBoolean();
@@ -222,7 +290,7 @@ public class PoliteHttp {
     while (true) {
       Duration wait;
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge);
+        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, crawlCheck);
         int s = resp.statusCode();
         if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
         if (s == 429 || s == 503) {
@@ -281,7 +349,7 @@ public class PoliteHttp {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
     try {
-      return follow(uri, headers, null, tooLarge);
+      return follow(uri, headers, null, tooLarge, true);
     } catch (IOException e) {
       if (tooLarge.get()) {
         throw new HttpProblem(safe, 0, false, "response larger than " + maxResponseBytes + " bytes: " + safe, e);
@@ -293,15 +361,23 @@ public class PoliteHttp {
     }
   }
 
-  /** One exchange: the start URL and each redirect hop checked, spaced and sent; the last answer is returned. */
+  /**
+   * One exchange: the start URL and each redirect hop checked, spaced and sent; the last answer is returned. With
+   * {@code crawlCheck}, a journal site's hop passes the crawling policy before it is sent and its answer's opt-out
+   * headers are read (robots.txt itself is fetched without it).
+   */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge) throws IOException, InterruptedException {
+      AtomicBoolean tooLarge, boolean crawlCheck) throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
       // a trusted service is exempt only while the chain never left the trusted services
       trustedChain &= trusted.trusts(uri);
       if (!trustedChain) refuseUnlessPublic(uri);
+      // journal sites obey robots.txt; an OAI-PMH endpoint is an invitation to harvest
+      boolean crawled = crawlCheck && !trustedChain && !OaiPmhClient.CHANNEL.equals(channel)
+          && !serviceHost(uri.getHost());
+      if (crawled) crawl.check(uri, this::fetchRobots, this);
       String key = keyFor(channel, uri.getHost());
       stats.waited(key, limiterFor(channel, uri.getHost()).acquire());
       HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
@@ -323,6 +399,7 @@ public class PoliteHttp {
         throw e;
       }
       stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
+      if (crawled) crawl.observe(uri, resp.headers());
       URI next = next(uri, resp);
       if (next == null) return resp;
       if (hop >= MAX_REDIRECTS) {

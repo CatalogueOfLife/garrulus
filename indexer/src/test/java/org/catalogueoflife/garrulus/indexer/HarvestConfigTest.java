@@ -68,4 +68,19 @@ class HarvestConfigTest {
     assertThat(HarvestConfig.trustedAuthorities(new MockEnvironment()).trusts(URI.create("http://localhost:8080/")))
         .isFalse();
   }
+
+  @Test
+  void crawlHostDelaysAreParsed() {
+    assertThat(HarvestConfig.hostDelays(" onlinelibrary.wiley.com=1s, Www.Tandfonline.com = 500ms ,"))
+        .containsEntry("onlinelibrary.wiley.com", Duration.ofSeconds(1))
+        .containsEntry("www.tandfonline.com", Duration.ofMillis(500))
+        .hasSize(2);
+    assertThat(HarvestConfig.hostDelays("")).isEmpty();
+  }
+
+  @Test
+  void journalSitesAreNoServiceHosts() {
+    assertThat(PoliteHttp.SERVICE_HOSTS).contains("www.ebi.ac.uk", "zenodo.org", "api.crossref.org", "*.pensoft.net")
+        .doesNotContain("www.mapress.com", "onlinelibrary.wiley.com");
+  }
 }

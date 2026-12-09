@@ -33,6 +33,7 @@ import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.config.Http1Config;
 import org.apache.hc.core5.util.Timeout;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
@@ -50,7 +51,9 @@ import org.springframework.stereotype.Component;
  * not downloaded). One fetch, every hop and the whole of each exchange (connect, TLS, headers, body) included, ends at
  * {@link #DEADLINE}: a timer cancels the request, so a server that trickles cannot hold a worker. Status and header
  * lines are at most 8 KB, at most 100 headers. Only the web ports (80, 443, 8080, 8443). Requests are spaced per host
- * like every other ({@link PoliteHttp#space}), carry the Garrulus user agent and no cookies; there are no retries.
+ * like every other ({@link PoliteHttp#space}), carry the Garrulus user agent and no cookies; there are no retries. Every
+ * hop obeys the site's crawling policy first ({@link PoliteHttp#checkCrawl}: robots.txt, opt-outs); a refusal is
+ * {@code PAGE_UNREACHABLE}.
  *
  * <p>A page that cannot be read gives a {@link Fetched#reason()}: {@code ADDRESS_NOT_PUBLIC} (a hop names a refused
  * host), {@code ADDRESS_UNKNOWN} (a hop's name does not resolve), {@code PAGE_UNREACHABLE} (connection or TLS failure,
@@ -123,8 +126,12 @@ public class JournalPage {
           LOG.info("Registered page {} not fetched: {}", uri, checked.problem());
           return Fetched.failed(uri, checked.unresolved() ? ADDRESS_UNKNOWN : ADDRESS_NOT_PUBLIC);
         }
+        http.checkCrawl(uri); // robots.txt and opt-outs of the site, per hop
         http.space(uri.getHost());
         h = request(uri, checked.addresses(), until);
+      } catch (CrawlRefused e) {
+        LOG.info("Registered page {} not fetched: {}", uri, e.getMessage());
+        return Fetched.failed(uri, PAGE_UNREACHABLE);
       } catch (IOException | RuntimeException e) {
         LOG.info("Registered page {} unreachable: {}", uri, e.toString());
         return Fetched.failed(uri, PAGE_UNREACHABLE);
