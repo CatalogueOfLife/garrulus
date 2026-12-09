@@ -100,6 +100,21 @@ class WorkTextsStoreIT extends AbstractPostgresIT {
   }
 
   @Test
+  void fillAbstractReplacesAFeedAbstractOnly() {
+    long id = store("10.1234/feed", EN, null, Layer.OAI, List.of(), null, null);
+    jdbc.update("UPDATE work SET abstract_jats = '<jats:p>teaser</jats:p>', abstract_jats_source = 'FEED' WHERE id = ?", id);
+    assertThat(works.fillAbstract(id, "Real.", null, "EUROPEPMC")).isEqualTo(1);
+    assertThat(jdbc.queryForMap("SELECT abstract, abstract_source, abstract_jats, abstract_jats_source FROM work WHERE id = " + id))
+        .containsEntry("abstract", "Real.").containsEntry("abstract_source", "EUROPEPMC")
+        .containsEntry("abstract_jats", null).containsEntry("abstract_jats_source", null);
+    assertThat(works.fillAbstract(id, "Again.", null, "OAI")).isZero();
+    // JATS of another source is not replaced
+    long other = store("10.1234/oaijats", EN, null, Layer.OAI, List.of(), null, null);
+    jdbc.update("UPDATE work SET abstract_jats = '<jats:p>real</jats:p>', abstract_jats_source = 'OAI' WHERE id = ?", other);
+    assertThat(works.fillAbstract(other, "Other.", null, "EUROPEPMC")).isZero();
+  }
+
+  @Test
   void unsureTitleLanguageDropsTheOriginal() {
     long id = store("10.1234/g", "Notes", null, Layer.CROSSREF, List.of(new TextIn("TITLE", null, "ORIGINAL", ZH)),
         null, null);

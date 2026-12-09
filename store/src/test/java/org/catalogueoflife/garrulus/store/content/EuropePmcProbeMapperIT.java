@@ -52,6 +52,22 @@ class EuropePmcProbeMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aFeedAbstractIsNoAbstractForTheProbe() {
+    String p = "10.9999/" + UUID.randomUUID() + "-";
+    long feed = work(p + "1", null);
+    jdbc.update("UPDATE work SET abstract_jats = '<jats:p>teaser</jats:p>', abstract_jats_source = 'FEED' WHERE id = ?", feed);
+    long oai = work(p + "2", null);
+    jdbc.update("UPDATE work SET abstract_jats = '<jats:p>real</jats:p>', abstract_jats_source = 'OAI' WHERE id = ?", oai);
+    queue.enqueue("RESOLVE_CONTENT", "{\"workId\":" + feed + "}", TaskPriority.LIVE, null);
+    queue.enqueue("RESOLVE_CONTENT", "{\"workId\":" + oai + "}", TaskPriority.LIVE, null);
+    var got = probes.upcoming("RESOLVE_CONTENT", Instant.now().plus(Duration.ofMinutes(10)),
+        Instant.now().minus(Duration.ofDays(3)), 500, 10);
+    assertThat(got).extracting(EuropePmcProbeMapper.Upcoming::workId).containsExactly(feed, oai);
+    assertThat(got.get(0).hasAbstract()).isFalse(); // Europe PMC's abstract is kept for it
+    assertThat(got.get(1).hasAbstract()).isTrue();
+  }
+
+  @Test
   void upcomingInClaimOrderWithoutFreshAnswers() {
     String p = "10.9999/" + UUID.randomUUID() + "-";
     long w1 = work(p + "1", null);

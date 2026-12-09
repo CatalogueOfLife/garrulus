@@ -374,6 +374,14 @@ public class WorkUpsert {
     return FEED_JATS.equals(w.abstractJatsSource()) && !blank(w.abstractText()) ? null : w.abstractJats();
   }
 
+  /**
+   * The work has an abstract a top-up must not replace: plain text, or JATS from any source but the feed. A work whose
+   * only abstract is the feed's (often a teaser) still gets a better one; for the text level it counts as an abstract.
+   */
+  public static boolean hasNonFeedAbstract(Work w) {
+    return !blank(w.abstractText()) || !blank(w.abstractJats()) && !FEED_JATS.equals(w.abstractJatsSource());
+  }
+
   /** The abstract the finder reads: the JATS one ({@link #usableJats}), else the plain text, else null. */
   public static @Nullable String effectiveAbstract(Work w) {
     String jats = usableJats(w);

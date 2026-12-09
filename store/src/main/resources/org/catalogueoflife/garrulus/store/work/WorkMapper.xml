@@ -249,7 +249,8 @@
       abstract_source = CASE WHEN #{text}::text IS NOT NULL THEN #{source}::text END,
       abstract_jats_source = CASE WHEN #{jats}::text IS NOT NULL THEN #{source}::text END,
       modified = now()
-    WHERE id = #{id} AND abstract IS NULL AND abstract_jats IS NULL
+    WHERE id = #{id} AND abstract IS NULL
+      AND (abstract_jats IS NULL OR abstract_jats_source = 'FEED')
       AND (#{text}::text IS NOT NULL OR #{jats}::text IS NOT NULL)
   </update>
 

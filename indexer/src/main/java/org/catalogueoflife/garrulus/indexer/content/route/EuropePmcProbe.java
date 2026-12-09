@@ -88,7 +88,7 @@ public class EuropePmcProbe {
   /** Europe PMC's answer for the work's DOI ({@link Answer#NONE} without one). */
   public Answer probe(Work w) {
     if (w.doi() == null || w.doi().isBlank()) return Answer.NONE;
-    Asked me = new Asked(DoiBatching.key(w.doi()), w.doi().strip(), WorkUpsert.effectiveAbstract(w) == null);
+    Asked me = new Asked(DoiBatching.key(w.doi()), w.doi().strip(), !WorkUpsert.hasNonFeedAbstract(w));
     if (store == null) return ask(List.of(me)).getOrDefault(me.key(), Answer.NONE);
     Instant since = clock.instant().minus(ttl);
     EuropePmcProbeRow row = store.get(me.key(), since);

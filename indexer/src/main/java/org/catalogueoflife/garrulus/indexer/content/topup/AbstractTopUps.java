@@ -32,7 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * The abstract top-up chain of {@code RESOLVE_CONTENT}: Europe PMC, Springer, SciELO, CiNii in order, each asked at most
  * once in {@value #RETRY_DAYS} days per work ({@code text_lookup}). A service is asked while the work has no abstract
- * (the first abstract found is stored by {@link WorkMapper#fillAbstract}, which fills nothing that exists), or always
+ * or only a feed's (the first abstract found is stored by {@link WorkMapper#fillAbstract}, which fills nothing that
+ * exists but replaces a feed abstract), or always
  * when it is {@link AbstractTopUp#always()} (SciELO's parallel texts and declared language). Only a definite answer is
  * recorded: an outage, a spent cap or a refused key is not, so it cannot block the service for the retry period. An
  * outage defers the task only on a {@code reprocess} run, otherwise it is logged and the next service is asked.
@@ -93,7 +94,7 @@ public class AbstractTopUps {
     boolean capped = false;
     for (AbstractTopUp t : topUps) {
       if (!t.enabled()) continue;
-      if (WorkUpsert.effectiveAbstract(cur) != null && !t.always()) continue; // before applies(): it may read the DB
+      if (WorkUpsert.hasNonFeedAbstract(cur) && !t.always()) continue; // before applies(): it may read the DB
       if (!t.applies(cur, source)) continue;
       if (lookups.triedSince(cur.id(), t.service(), clock.instant().minus(Duration.ofDays(RETRY_DAYS)))) continue;
       Optional<TopUpResult> got;
@@ -154,7 +155,7 @@ public class AbstractTopUps {
   private void store(long workId, String service, TopUpResult r) {
     Work w = works.get(workId);
     if (w == null) return;
-    if (r.hasAbstract() && WorkUpsert.effectiveAbstract(w) == null
+    if (r.hasAbstract() && !WorkUpsert.hasNonFeedAbstract(w)
         && works.fillAbstract(workId, blankToNull(r.abstractText()), blankToNull(r.abstractJats()),
             r.abstractSource()) == 1) {
       String lang = LanguageCodes.normalise(r.abstractLang());

@@ -94,9 +94,10 @@ public interface WorkMapper {
       @Param("abstractLang") @Nullable String abstractLang);
 
   /**
-   * Stores the first abstract of a work that has none ({@code abstract}, {@code abstract_jats} both null): the plain
-   * text and/or the JATS, with their sources ({@code abstract_source} for the text, {@code abstract_jats_source} for
-   * the JATS). Returns 1 when written, 0 when the work already has an abstract or does not exist.
+   * Stores the first abstract of a work that has none ({@code abstract}, {@code abstract_jats} both null), or whose
+   * only abstract is a feed's ({@code abstract_jats_source} FEED, replaced): the plain text and/or the JATS, with their
+   * sources ({@code abstract_source} for the text, {@code abstract_jats_source} for the JATS). Returns 1 when written,
+   * 0 when the work already has another abstract or does not exist.
    */
   int fillAbstract(@Param("id") long id, @Param("text") @Nullable String text, @Param("jats") @Nullable String jats,
       @Param("source") String source);

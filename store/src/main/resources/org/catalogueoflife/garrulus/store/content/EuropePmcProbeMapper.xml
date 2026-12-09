@@ -40,7 +40,8 @@
   <!-- The head of the queue as the claim reads it (task_claim_idx), then the works' DOIs without a fresh answer. -->
   <select id="upcoming" resultMap="upcoming" flushCache="true">
     SELECT w.id AS work_id, w.doi,
-           (nullif(btrim(w.abstract_jats), '') IS NOT NULL OR nullif(btrim(w.abstract), '') IS NOT NULL) AS has_abstract
+           (nullif(btrim(w.abstract), '') IS NOT NULL
+            OR nullif(btrim(w.abstract_jats), '') IS NOT NULL AND w.abstract_jats_source IS DISTINCT FROM 'FEED') AS has_abstract
     FROM (SELECT payload FROM task
           WHERE state = 'QUEUED' AND type = #{type} AND run_after &lt;= #{horizon}
           ORDER BY priority, run_after, id

@@ -31,6 +31,7 @@ import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
+import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -248,8 +249,10 @@ public class CrossrefHarvestHandler implements TaskHandler {
     String doi = rec.doi();
     Work known = works.findByDoi(doi);
     if (known != null) {
-      // the Crossref layer saw the work; it only brings a JATS abstract when the work has none
-      String jats = known.abstractJats() == null ? rec.abstractJats() : null;
+      // the Crossref layer saw the work; it only brings a JATS abstract when the work has none (or a feed's, which
+      // every other source replaces)
+      String jats = known.abstractJats() == null || WorkUpsert.FEED_JATS.equals(known.abstractJatsSource())
+          ? rec.abstractJats() : null;
       pager.store(jatsOnly(doi, jats), Layer.CROSSREF, CrossrefWorks.identifiers(rec), TaskPriority.LIVE);
       return false;
     }

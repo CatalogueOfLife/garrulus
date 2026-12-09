@@ -71,6 +71,19 @@ class EuropePmcProbeTest {
   }
 
   @Test
+  void aFeedAbstractDoesNotStopEuropePmcsAbstractBeingKept(WireMockRuntimeInfo w) {
+    answer(1, row("10.1234/a", "PMC1", "11", "Y", "<p>A</p>"));
+    org.catalogueoflife.garrulus.store.work.Work feedOnly = new org.catalogueoflife.garrulus.store.work.Work(1L, null,
+        "10.1234/a", null, "T", null, null, null, null, null, null, null, null, null, null, null, null, null, "LIVE", null,
+        null, null, null, null, null, null, "<jats:p>teaser</jats:p>", null, null, null, "FEED", "FEED", null);
+
+    EuropePmcProbe.Answer a = probe(w).probe(feedOnly);
+
+    assertThat(a.abstractHtml()).isEqualTo("<p>A</p>");
+    assertThat(stored()).containsExactly(new EuropePmcProbeRow("10.1234/a", true, "PMC1", "11", true, "<p>A</p>", null));
+  }
+
+  @Test
   void aFreshAnswerAsksNothing(WireMockRuntimeInfo w) {
     when(store.get(eq("10.1234/a"), any())).thenReturn(new EuropePmcProbeRow("10.1234/a", true, "PMC1", null, true, null,
         null));
