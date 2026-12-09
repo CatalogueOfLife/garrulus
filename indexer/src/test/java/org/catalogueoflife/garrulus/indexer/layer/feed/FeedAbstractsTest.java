@@ -74,6 +74,29 @@ class FeedAbstractsTest {
   }
 
   @Test
+  void teaserEndingInEllipsisIsNoAbstract() {
+    String body = "Male adult of Examplea fictus sp. n. is described based on invented material collected in springs of "
+        + "the hills of Nowhere and compared with its congeners";
+    for (String end : new String[] {" [\u2026]", " [&#8230;]", "\u2026", "...", " [...]"}) {
+      assertThat(FeedAbstracts.toJats("<p>" + body + end + "</p>", "T")).as(end).isNull();
+    }
+    assertThat(FeedAbstracts.toJats("<p>" + body + ".</p>", "T")).isNotNull();
+    assertThat(FeedAbstracts.toJats("<p>" + body + " (cf. Smith et al. ...) and more.</p>", "T")).isNotNull();
+  }
+
+  @Test
+  void hostileMarkupIsLinear() {
+    String spaces = " ".repeat(200_000);
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+      FeedAbstracts.toJats("<" + spaces + "<" + spaces + "p" + spaces, "T");
+      FeedAbstracts.toJats(("<" + " ".repeat(20_000)).repeat(10), "T");
+      FeedAbstracts.toJats("<a href=x>" + spaces + "Download" + spaces + "</a>".repeat(3), "T");
+      FeedAbstracts.toJats("<p>Volume 3" + spaces + ",</p><p>x" + spaces + "</p>", "T");
+      FeedAbstracts.toJats("<p>" + "word ".repeat(40_000) + "</p>", "T");
+    });
+  }
+
+  @Test
   void textEqualToTitleIsNoAbstract() {
     String title = "A new species of the genus Examplea from the made-up mountains of Nowhere, with a long title that "
         + "goes on and on for more than one hundred letters in total";

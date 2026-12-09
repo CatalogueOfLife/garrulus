@@ -15,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  * {@code Authors:}; MDPI: the bold title, {@code doi: …}, the author list), a volume stub (Taylor &amp; Francis, Wiley:
  * {@code Volume 24, Issue 2, July-December 2026}), link lists ({@code HTML | XML | PDF}) and a heading "Abstract".
  * Those paragraphs are dropped, a leading {@code Abstract:} is removed, and what is left is an abstract only when it
- * is not the title and has at least {@value #MIN_LETTERS} letters; a stub is never stored as an abstract.
+ * is not the title, has at least {@value #MIN_LETTERS} letters and does not end in an ellipsis (a teaser); a stub or
+ * teaser is never stored as an abstract.
  */
 public final class FeedAbstracts {
 
@@ -24,13 +25,15 @@ public final class FeedAbstracts {
 
   /** Block boundaries: the text between two of them is one paragraph. */
   private static final Pattern BOUNDARY = Pattern.compile(
-      "(?i)<\\s*/?\\s*(?:p|div|br|h[1-6]|li|ul|ol|table|tr|td|th|blockquote|section|article|figure|dl|dt|dd)\\b[^<>]*>");
+      "(?i)<\\s{0,5}/?\\s{0,5}(?:p|div|br|h[1-6]|li|ul|ol|table|tr|td|th|blockquote|section|article|figure|dl|dt|dd)\\b[^<>]*>");
   /** Anchors that only name a link target ({@code PDF}, {@code HTML}, {@code Download the article}). */
   private static final Pattern LINK_ANCHOR = Pattern.compile(
-      "(?is)<a\\b[^<>]*>\\s*(?:PDF|HTML|XML|EPUB|Full[ -]?text|DOI|Download[^<]{0,40}|View[^<]{0,40})\\s*</a>");
+      "(?is)<a\\b[^<>]*>\\s{0,20}(?:PDF|HTML|XML|EPUB|Full[ -]?text|DOI|Download[^<]{0,40}|View[^<]{0,40})\\s{0,20}</a>");
   private static final Pattern LEADING_LABEL = Pattern.compile(
       "(?is)^(\\s*(?:<[^/<>][^<>]*>\\s*)*)Abstract\\s*:\\s*(?:</[a-z0-9]+>\\s*)*");
 
+  /** A description cut off with an ellipsis ("…", "...", "[…]", "[...]") is a teaser, not an abstract. */
+  private static final Pattern TEASER_END = Pattern.compile("(?:\u2026|\\.\\.\\.)\\s?\\]?$");
   private static final Pattern LABELLED = Pattern.compile("(?i)^(?:doi|authors?|keywords?)\\s*:");
   private static final Pattern DOI_LINE = Pattern.compile("(?i)^.{0,80}\\bdoi:?\\s*10\\.\\d{4,9}/\\S+$");
   /** {@code ZooKeys 1299: 193-206}, {@code Journal 12(3): e45}. */
@@ -73,6 +76,7 @@ public final class FeedAbstracts {
     }
     if (kept.isEmpty() || letters(text) < MIN_LETTERS) return null;
     if (sameAsTitle(key(text.toString()), titleKey)) return null;
+    if (TEASER_END.matcher(text.toString().stripTrailing()).find()) return null; // a teaser cut off with an ellipsis
     StringBuilder in = new StringBuilder();
     for (String k : kept) in.append("<p>").append(k).append("</p>");
     String jats = MagtechAbstracts.toJats(in.toString());

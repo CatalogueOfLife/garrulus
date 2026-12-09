@@ -104,9 +104,9 @@ public final class WorkMerger {
     return inRank < storedRank || inRank == storedRank && java.util.Objects.equals(inSource, storedSource);
   }
 
-  /** CROSSREF 0; every other JATS kind, also an unlabelled one, 1. */
+  /** CROSSREF 0; every other JATS kind, also an unlabelled one, 1; FEED (often a teaser) 2, replaced by any other. */
   private static int jatsRank(String source) {
-    return "CROSSREF".equals(source) ? 0 : 1;
+    return "CROSSREF".equals(source) ? 0 : WorkUpsert.FEED_JATS.equals(source) ? 2 : 1;
   }
 
   /** Plain text: JATS-derived 0 or 1 (CROSSREF_JATS first), other plain 2, inverted index 3, unlabelled 2. */

@@ -10,6 +10,7 @@ import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.content.Content;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.work.Work;
+import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -73,7 +74,7 @@ public class DocumentLoader {
 
   /** The title and abstract of the work as a document. */
   public static Document abstractDoc(Work w) {
-    return AbstractConverter.fromParts("work:" + w.id(), w.title(), w.abstractText(), w.abstractJats());
+    return AbstractConverter.fromParts("work:" + w.id(), w.title(), w.abstractText(), WorkUpsert.usableJats(w));
   }
 
   /** The SHA-256 of the JSON of {@link #abstractDoc}. */

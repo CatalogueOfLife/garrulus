@@ -362,9 +362,22 @@ public class WorkUpsert {
     return w == null ? null : w.id();
   }
 
-  /** The abstract the finder reads: the JATS one, else the plain text, else null. */
+  /** The {@code abstract_jats_source} of an abstract a journal feed gave: used only when there is no other abstract. */
+  public static final String FEED_JATS = "FEED";
+
+  /**
+   * The JATS abstract that counts, or null: the stored one, except that a feed's (often a teaser, "…") counts only
+   * when the work has no plain abstract, OpenAlex's included.
+   */
+  public static @Nullable String usableJats(Work w) {
+    if (blank(w.abstractJats())) return null;
+    return FEED_JATS.equals(w.abstractJatsSource()) && !blank(w.abstractText()) ? null : w.abstractJats();
+  }
+
+  /** The abstract the finder reads: the JATS one ({@link #usableJats}), else the plain text, else null. */
   public static @Nullable String effectiveAbstract(Work w) {
-    return !blank(w.abstractJats()) ? w.abstractJats() : !blank(w.abstractText()) ? w.abstractText() : null;
+    String jats = usableJats(w);
+    return jats != null ? jats : !blank(w.abstractText()) ? w.abstractText() : null;
   }
 
   private static boolean blank(@Nullable String s) {

@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.Set;
-import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
@@ -16,15 +14,15 @@ import org.junit.jupiter.api.Test;
 
 class FeedItemsTest {
 
-  private static final LicencePolicy LICENCES = new LicencePolicy(Set.of("cc-by"));
+  private static final LocalDate TODAY = LocalDate.of(2026, 12, 9);
   private static final long SOURCE = 77L;
 
   private static @Nullable HarvestedWork map(String fixture, int n) throws IOException {
-    return FeedItems.toHarvested(FeedParserTest.parse(fixture).items().get(n), SOURCE, LICENCES);
+    return FeedItems.toHarvested(FeedParserTest.parse(fixture).items().get(n), SOURCE, TODAY);
   }
 
   private static HarvestedWork mapXml(String itemXml) {
-    return FeedItems.toHarvested(FeedParserTest.oneItem(itemXml), SOURCE, LICENCES);
+    return FeedItems.toHarvested(FeedParserTest.oneItem(itemXml), SOURCE, TODAY);
   }
 
   private static boolean hasId(HarvestedWork hw, IdScheme scheme, String value) {
@@ -85,8 +83,8 @@ class FeedItemsTest {
     // the 2 abstract-less volume line and a short abstract: no JATS, no source
     assertThat(hw.work().abstractJats()).isNull();
     assertThat(hw.work().abstractJatsSource()).isNull();
-    // the date is the cover date of the item, as written
-    assertThat(hw.work().publicationDate()).isEqualTo(LocalDate.of(2026, 10, 1));
+    // dc:date, as written; the cover date (1 Oct) is only the last resort
+    assertThat(hw.work().publicationDate()).isEqualTo(LocalDate.of(2026, 12, 7));
     // the link without af=R is the URL id
     assertThat(hasId(hw, IdScheme.URL, "https://fictional.example.com/doi/10.5555/jfe.70086")).isTrue();
     HarvestedWork first = map("wiley-rss2.xml", 0);
@@ -109,6 +107,11 @@ class FeedItemsTest {
     assertThat(mapXml("<title>Why a new genus</title><category>Research Article</category>")).isNotNull();
     assertThat(mapXml("<title>Why a new genus</title><category>News and Views on Plants</category>")).isNotNull(); // whole value
     assertThat(mapXml("<title>Editorial Board changes in the genus Examplea</title>")).isNotNull(); // a real title
+    assertThat(mapXml("<title>Event-related changes in Examplea</title>")).isNotNull();
+    assertThat(mapXml("<title>News-based species lists of Examplea</title>")).isNotNull();
+    assertThat(mapXml("<title>Events in the life of Examplea</title>")).isNotNull();
+    assertThat(mapXml("<title>News - what is new in Examplea</title>")).isNull();
+    assertThat(mapXml("<title>Obituary of Dr Example</title>")).isNull();
   }
 
   @Test
@@ -125,7 +128,11 @@ class FeedItemsTest {
     assertThat(wiley.work().type()).isEqualTo("erratum");
     assertThat(mapXml("<title>Something fixed</title><category>Erratum</category>").work().type()).isEqualTo("erratum");
     assertThat(mapXml("<title>Correction: invented errors</title>").work().type()).isEqualTo("erratum");
-    assertThat(mapXml("<title>Corrections in the genus Examplea</title>").work().type()).isEqualTo("erratum");
+    assertThat(mapXml("<title>Correction to: invented errors</title>").work().type()).isEqualTo("erratum");
+    assertThat(mapXml("<title>Corrigendum</title>").work().type()).isEqualTo("erratum");
+    assertThat(mapXml("<title>Corrections in the genus Examplea</title>").work().type()).isEqualTo("article");
+    assertThat(mapXml("<title>Correction of the type locality of Examplea fictus</title>").work().type())
+        .isEqualTo("article");
     assertThat(mapXml("<title>Corrected taxonomy of the genus Examplea</title>").work().type()).isEqualTo("article");
   }
 
@@ -169,6 +176,31 @@ class FeedItemsTest {
       assertThat(hw.work().year()).as(bad).isNull();
     }
     assertThat(mapXml("<title>x y z</title>").work().publicationDate()).isNull();
+  }
+
+  @Test
+  void datesMoreThanAWeekAheadAreDropped() throws IOException {
+    // an issue date as the only date: placed by first-seen instead (HitWindow rejects dates beyond today + 7)
+    HarvestedWork ahead = mapXml("<title>x y z</title><prism:coverDate>2026-12-17</prism:coverDate>");
+    assertThat(ahead.work().publicationDate()).isNull();
+    assertThat(ahead.work().year()).isNull();
+    assertThat(date("<dc:date>2026-12-16</dc:date>")).isEqualTo(LocalDate.of(2026, 12, 16)); // today + 7: kept
+    assertThat(date("<dc:date>2026-12-17T00:00:00Z</dc:date>")).isNull(); // today + 8
+    assertThat(mapXml("<title>x y z</title><dc:date>2027</dc:date>").work().year()).isNull();
+    assertThat(mapXml("<title>x y z</title><dc:date>2026</dc:date>").work().year()).isEqualTo((short) 2026);
+    // T&F: dc:date (online) is used and the later cover date ignored
+    assertThat(map("tandf-rss1.xml", 0).work().publicationDate()).isEqualTo(LocalDate.of(2026, 6, 18));
+  }
+
+  @Test
+  void hostileInputIsLinear() {
+    String spaces = " ".repeat(200_000);
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+      FeedItem item = FeedParserTest.oneItem("<title>A paper on Examplea</title><description>"
+          + ("&lt;" + spaces).repeat(2) + "</description><dc:rights>" + spaces + "(" + spaces + "</dc:rights>"
+          + "<category>" + spaces + "</category><dc:date>" + spaces + "x</dc:date>");
+      FeedItems.toHarvested(item, SOURCE, TODAY);
+    });
   }
 
   private static LocalDate date(String xml) {
@@ -219,7 +251,7 @@ class FeedItemsTest {
     assertThat(w.abstractJats()).isNull();
     assertThat(w.volume()).isEqualTo("24");
     assertThat(w.issue()).isEqualTo("2");
-    assertThat(w.publicationDate()).isEqualTo(LocalDate.of(2026, 7, 3));
+    assertThat(w.publicationDate()).isEqualTo(LocalDate.of(2026, 6, 18)); // dc:date, not the cover date
     assertThat(w.authors()).isEqualTo("[]"); // an affiliation run, not names
     assertThat(map("tandf-rss1.xml", 2).work().title()).startsWith("Book review"); // kept: not in the skip list
   }

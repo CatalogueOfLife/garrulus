@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import org.catalogueoflife.garrulus.finder.doc.AbstractConverter;
 import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
 import org.catalogueoflife.garrulus.store.work.Work;
+import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 
 /** Route {@code ABSTRACT}: the title and abstract the harvest already holds; no network. Not a {@code ContentRoute}. */
 public final class AbstractRoute {
@@ -24,10 +25,10 @@ public final class AbstractRoute {
   }
 
   public static FetchedContent fetch(Work w) {
-    String raw = notBlank(w.abstractJats()) ? w.abstractJats()
-        : notBlank(w.abstractText()) ? w.abstractText() : w.title();
+    String jats = WorkUpsert.usableJats(w);
+    String raw = notBlank(jats) ? jats : notBlank(w.abstractText()) ? w.abstractText() : w.title();
     return new FetchedContent(ROUTE, "ABSTRACT", raw.getBytes(StandardCharsets.UTF_8),
-        AbstractConverter.fromParts("work:" + w.id(), w.title(), w.abstractText(), w.abstractJats()), w.license(),
+        AbstractConverter.fromParts("work:" + w.id(), w.title(), w.abstractText(), jats), w.license(),
         w.doi() == null ? null : "https://doi.org/" + w.doi(), false);
   }
 

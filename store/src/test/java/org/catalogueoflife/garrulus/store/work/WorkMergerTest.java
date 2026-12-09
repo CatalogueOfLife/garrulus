@@ -197,4 +197,51 @@ class WorkMergerTest {
     assertThat(WorkMerger.merge(stored, work(null, null, null, "DISCOVERED"), Layer.CROSSREF).work().openalexHasTei())
         .isTrue();
   }
+
+  // ---- the FEED abstract ranks below every other source ----
+
+  private static final String ABSTRACT_A = "<jats:p>An abstract from the OAI layer.</jats:p>";
+  private static final String ABSTRACT_F = "<jats:p>An abstract from the feed.</jats:p>";
+
+  @Test
+  void feedJatsThenOaiJatsOaiWins() {
+    Work stored = abs(null, null, ABSTRACT_F, "FEED");
+    var r = WorkMerger.merge(stored, abs(null, null, ABSTRACT_A, "OAI"), Layer.OAI);
+    assertThat(r.work().abstractJats()).isEqualTo(ABSTRACT_A);
+    assertThat(r.work().abstractJatsSource()).isEqualTo("OAI");
+    var m = WorkMerger.merge(stored, abs(null, null, ABSTRACT_A, "MAGTECH"), Layer.MAGTECH);
+    assertThat(m.work().abstractJatsSource()).isEqualTo("MAGTECH");
+    var c = WorkMerger.merge(stored, abs(null, null, ABSTRACT_A, "CROSSREF"), Layer.CROSSREF);
+    assertThat(c.work().abstractJatsSource()).isEqualTo("CROSSREF");
+  }
+
+  @Test
+  void oaiJatsThenFeedJatsOaiStays() {
+    var r = WorkMerger.merge(abs(null, null, ABSTRACT_A, "OAI"), abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED);
+    assertThat(r.work().abstractJats()).isEqualTo(ABSTRACT_A);
+    assertThat(r.work().abstractJatsSource()).isEqualTo("OAI");
+    assertThat(r.changed()).isFalse();
+  }
+
+  @Test
+  void feedJatsRefreshesFromTheFeedItself() {
+    var r = WorkMerger.merge(abs(null, null, ABSTRACT_F, "FEED"), abs(null, null, "<jats:p>Newer.</jats:p>", "FEED"),
+        Layer.FEED);
+    assertThat(r.work().abstractJats()).isEqualTo("<jats:p>Newer.</jats:p>");
+  }
+
+  @Test
+  void feedJatsDoesNotDisplaceOpenalexPlainText() {
+    Work openalex = abs("The OpenAlex abstract.", "OPENALEX_INVERTED", null, null);
+    Work merged = WorkMerger.merge(openalex, abs(null, null, ABSTRACT_F, "FEED"), Layer.FEED).work();
+    assertThat(merged.abstractJats()).isEqualTo(ABSTRACT_F); // kept, for a work that has no other abstract later
+    assertThat(WorkUpsert.effectiveAbstract(merged)).isEqualTo("The OpenAlex abstract."); // but not shown or indexed
+    assertThat(WorkUpsert.usableJats(merged)).isNull();
+    // alone, the feed's abstract is the abstract
+    Work alone = abs(null, null, ABSTRACT_F, "FEED");
+    assertThat(WorkUpsert.effectiveAbstract(alone)).isEqualTo(ABSTRACT_F);
+    // any other JATS still wins over plain text
+    Work oai = abs("The OpenAlex abstract.", "OPENALEX_INVERTED", ABSTRACT_A, "OAI");
+    assertThat(WorkUpsert.effectiveAbstract(oai)).isEqualTo(ABSTRACT_A);
+  }
 }

@@ -31,6 +31,7 @@ import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
+import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 import org.catalogueoflife.garrulus.web.api.public_.dto.Author;
 import org.catalogueoflife.garrulus.web.api.public_.dto.ContextDto;
 import org.catalogueoflife.garrulus.web.api.public_.dto.MentionSpan;
@@ -245,7 +246,7 @@ public class WorkController {
    * so the abstract mentions are found in the text they came from, and JATS keeps the paragraphs.
    */
   private static @Nullable String abstractOf(Work w) {
-    String jats = JatsAbstract.plain(w.abstractJats());
+    String jats = JatsAbstract.plain(WorkUpsert.usableJats(w));
     return jats != null ? jats : w.abstractText() != null && !w.abstractText().isBlank() ? w.abstractText() : null;
   }
 

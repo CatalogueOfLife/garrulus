@@ -123,8 +123,8 @@ class FeedParserTest {
     assertThat(i.link()).isEqualTo(URI.create("https://fictional.example.com/doi/10.5555/jfe.70085?af=R"));
     assertThat(i.guid()).isEqualTo("10.5555/jfe.70085");
     assertThat(i.doi()).isEqualTo("10.5555/jfe.70085");
-    // prism:coverDate comes before dc:date
-    assertThat(i.date()).isEqualTo("Thu, 01 Oct 2026 00:00:00 -0700");
+    // prism:coverDate (the issue date) comes last: dc:date first
+    assertThat(i.date()).isEqualTo("2026-12-07T10:23:41-08:00");
     // the description is the issue line; content:encoded is the longest
     assertThat(i.abstractHtml()).contains("<h2>Abstract</h2>").contains("<i>E. fictus</i>");
     // one dc:creator element holding a comma-separated list stays one entry, whitespace collapsed
@@ -136,7 +136,7 @@ class FeedParserTest {
     assertThat(second.abstractHtml()).startsWith("<p>A short invented abstract about <i>Placeholderia</i>");
     assertThat(second.authors()).containsExactly("Maria Sample", "Pedro Exemplo");
     assertThat(second.journal()).isEqualTo("Journal of Fictional Entomology"); // the channel's
-    assertThat(second.date()).isEqualTo("Thu, 01 Oct 2026 00:00:00 -0700");
+    assertThat(second.date()).isEqualTo("2026-12-07T08:00:00-08:00");
     FeedItem third = f.items().get(2);
     assertThat(third.abstractHtml()).startsWith("Journal of Fictional Entomology, Volume 51"); // all there is
     assertThat(third.date()).isEqualTo("Sun, 06 Dec 2026 12:00:00 -0800");
@@ -152,7 +152,7 @@ class FeedParserTest {
     assertThat(i.journal()).isEqualTo("Systematics of Nowhere");
     assertThat(i.volume()).isEqualTo("24");
     assertThat(i.issue()).isEqualTo("2");
-    assertThat(i.date()).isEqualTo("2026-07-03T07:00:00Z"); // prism:coverDate before dc:date
+    assertThat(i.date()).isEqualTo("2026-06-18T01:57:26Z"); // dc:date before prism:coverDate
     assertThat(i.rights()).isEmpty(); // <prism:copyright/> is empty
     assertThat(i.abstractHtml()).contains("<a href=\"/toc/tsab20/24/2\">Volume 24, Issue 2</a>");
     assertThat(f.items().get(2).journal()).isEqualTo("Systematics of Nowhere"); // dc:source
@@ -326,7 +326,9 @@ class FeedParserTest {
   void dateOrder() {
     assertThat(oneItem("<pubDate>P</pubDate><dc:date>D</dc:date><prism:coverDate>C</prism:coverDate>"
         + "<prism:publicationDate>U</prism:publicationDate>").date()).isEqualTo("U");
-    assertThat(oneItem("<pubDate>P</pubDate><dc:date>D</dc:date><prism:coverDate>C</prism:coverDate>").date()).isEqualTo("C");
+    assertThat(oneItem("<pubDate>P</pubDate><dc:date>D</dc:date><prism:coverDate>C</prism:coverDate>").date()).isEqualTo("D");
+    assertThat(oneItem("<pubDate>P</pubDate><prism:coverDate>C</prism:coverDate>").date()).isEqualTo("P");
+    assertThat(oneItem("<prism:coverDate>C</prism:coverDate>").date()).isEqualTo("C"); // the cover date only as a last resort
     assertThat(oneItem("<pubDate>P</pubDate><dc:date>D</dc:date>").date()).isEqualTo("D");
     assertThat(oneItem("<pubDate> P </pubDate>").date()).isEqualTo("P");
     assertThat(oneItem("<title>x</title>").date()).isNull();

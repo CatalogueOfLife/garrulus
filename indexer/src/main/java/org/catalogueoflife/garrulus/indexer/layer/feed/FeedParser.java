@@ -231,8 +231,8 @@ public final class FeedParser {
 
   // ---- mapping the tree to items ----
 
-  private static final List<String> DATE_KEYS = List.of("prism:publicationDate", "prism:coverDate", "dc:date",
-      "rss:pubDate", "atom:published", "atom:updated");
+  private static final List<String> DATE_KEYS = List.of("prism:publicationDate", "dc:date",
+      "rss:pubDate", "atom:published", "atom:updated", "prism:coverDate");
   private static final Pattern DOI_IN_LINK = Pattern.compile("10\\.\\d{4,9}/[^\\s\"'<>?#]+");
   private static final Pattern DOI_LABELLED =
       Pattern.compile("(?i)(?:\\bdoi\\s{0,5}:?\\s{0,5}|doi\\.org/)(10\\.\\d{4,9}/[^\\s\"'<>]+)");

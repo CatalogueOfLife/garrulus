@@ -10,7 +10,11 @@ public enum Layer {
   OAI(3, 2),
   MAGTECH(3, 2),
   BLR(4, 4),
-  /** Journal RSS/Atom feeds: metadata and abstracts as the publisher's feed gives them; every other layer wins any field it has. */
+  /**
+   * Journal RSS/Atom feeds: metadata and abstracts as the publisher's feed gives them. It ranks below every other
+   * layer for bibliographic and access fields; its JATS abstract is replaced by any other JATS source and is shown or
+   * read only when the work has no other abstract (see {@code WorkUpsert.usableJats}).
+   */
   FEED(5, 5);
 
   private final int biblioRank;

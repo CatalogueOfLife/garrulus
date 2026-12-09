@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Maps a parsed feed item to a work of the {@link Layer#FEED} layer: the title, a DOI and page URLs as identifiers, the
  * date, volume, issue, pages and authors the feed gives, a licence code from its rights statements and an abstract
- * cleaned by {@link FeedAbstracts}. The feed ranks below every other layer, so any field another layer has wins.
+ * cleaned by {@link FeedAbstracts}. The feed ranks below every other layer, so any field another layer has wins. A date
+ * more than a week ahead (Wiley and T&F feeds give the issue date) is dropped, so the work is placed by when it was seen.
  *
  * <p>The abstract goes into {@code abstract_jats} with {@code abstract_jats_source} FEED; {@code abstract_source}
  * stays null because its CHECK constraint does not list FEED. The journal name and ISSNs of an item are not stored:
@@ -34,13 +35,15 @@ public final class FeedItems {
   /** Items that are no articles, by category (whole value) or as the whole title or its start before a colon or dash. */
   private static final Set<String> SKIPPED_CATEGORIES = Set.of("editorial", "editorials", "news", "announcement",
       "announcements", "call for papers", "calls for papers", "event", "events", "obituary", "obituaries");
+  /** The word alone, or followed by a colon or a dash with spaces ("Editorial: …", "News – …"); never "Event-related …". */
   private static final Pattern SKIPPED_TITLE = Pattern.compile(
-      "(?i)^(?:(?:editorials?|news|announcements?|calls? for papers|events?|obituar(?:y|ies)|in memoriam)"
-          + "(?:\\s*[:\\-–—,.].*)?|obituary\\b.*)$", Pattern.DOTALL);
+      "(?i)^(?:editorials?|news|announcements?|calls? for papers|events?|obituar(?:y|ies)|in memoriam)"
+          + "(?:\\s{0,3}[:–—].*|\\s-\\s.*)?$|^obituary\\s.*$", Pattern.DOTALL);
   private static final Set<String> ERRATUM_CATEGORIES = Set.of("erratum", "errata", "corrigendum", "corrigenda",
       "correction", "corrections");
-  private static final Pattern ERRATUM_TITLE = Pattern.compile("(?i)^(?:erratum|errata|corrigendum|corrigenda|corrections?)\\b.*",
-      Pattern.DOTALL);
+  /** The notice forms only: "Erratum", "Corrigendum: …", "Correction to …"; "Corrections in the genus …" is an article. */
+  private static final Pattern ERRATUM_TITLE = Pattern.compile(
+      "(?i)^(?:erratum|errata|corrigendum|corrigenda|corrections?)(?:\\s{0,3}:.*|\\s(?:to|for|on)\\b.*)?$", Pattern.DOTALL);
   /** MDPI writes the citation into the title: {@code Diversity, Vol. 18, Pages 777: The title}. */
   private static final Pattern CITATION_PREFIX = Pattern.compile(
       "^[^:]{1,120}?,\\s*Vol\\.\\s*\\d+,\\s*(?:Pages?|Article|No\\.)\\s*[\\w.-]+:\\s+(?=\\S)");
@@ -60,13 +63,15 @@ public final class FeedItems {
 
   private FeedItems() {}
 
+  /** Items dated further ahead than this many days (an issue date) are placed by their first-seen day (HitWindow). */
+  static final int FUTURE_DAYS = 7;
+
   /**
-   * @param licences the policy the layer is run with; licence codes are decided by its static rules
-   *     ({@link LicencePolicy#urlCode}, {@link LicencePolicy#normalise}), so it is not consulted here
+   * @param todayUtc the current UTC day: a date more than {@value #FUTURE_DAYS} days after it is not kept
    * @return the work, or null for an item to skip: no title once cleaned, a placeholder title, or an editorial, news,
    *     announcement, call for papers, event or obituary item
    */
-  public static @Nullable HarvestedWork toHarvested(FeedItem item, long sourceId, LicencePolicy licences) {
+  public static @Nullable HarvestedWork toHarvested(FeedItem item, long sourceId, LocalDate todayUtc) {
     String title = cleanTitle(item.title());
     if (title == null || TitleText.isPlaceholder(title)) return null;
     if (skipped(title, item.categories())) return null;
@@ -78,7 +83,7 @@ public final class FeedItems {
     String guid = item.guid();
     if (guid != null && guid.regionMatches(true, 0, "http", 0, 4)) addUrl(ids, guid);
 
-    Parsed date = date(item.date());
+    Parsed date = date(item.date(), todayUtc);
     String abs = FeedAbstracts.toJats(item.abstractHtml(), title);
     Work w = new Work(null, null, doi == null ? null : doi.value(), sourceId, title, date.date, date.year,
         blankToNull(item.volume()), blankToNull(item.issue()), pages(item), authors(item.authors()),
@@ -127,7 +132,14 @@ public final class FeedItems {
   private record Parsed(@Nullable LocalDate date, @Nullable Short year) {}
 
   /** The date as written (its own zone): an ISO date or date-time, an RFC 1123/822 date, {@code yyyy-mm}, a year. */
-  private static Parsed date(@Nullable String raw) {
+  private static Parsed date(@Nullable String raw, LocalDate todayUtc) {
+    Parsed p = parse(raw);
+    LocalDate latest = todayUtc.plusDays(FUTURE_DAYS);
+    boolean ahead = p.date != null ? p.date.isAfter(latest) : p.year != null && p.year > todayUtc.getYear();
+    return ahead ? new Parsed(null, null) : p;
+  }
+
+  private static Parsed parse(@Nullable String raw) {
     if (raw == null) return new Parsed(null, null);
     String s = raw.strip();
     try {

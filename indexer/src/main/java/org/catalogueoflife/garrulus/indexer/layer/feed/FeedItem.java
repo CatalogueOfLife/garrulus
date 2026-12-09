@@ -15,8 +15,9 @@ import org.jspecify.annotations.Nullable;
  * @param guid RSS {@code guid}, Atom {@code id}, else RSS 1.0 {@code rdf:about} (resolved)
  * @param authors one entry per {@code dc:creator} / {@code author} element as given (whitespace collapsed, an e-mail
  *     address removed); a single entry may list several authors
- * @param date the raw date string: {@code prism:publicationDate}, {@code prism:coverDate}, {@code dc:date},
- *     {@code pubDate}, Atom {@code published}, Atom {@code updated}, the first present
+ * @param date the raw date string: {@code prism:publicationDate}, {@code dc:date}, {@code pubDate}, Atom
+ *     {@code published}, Atom {@code updated}, and last {@code prism:coverDate} (the issue date, often weeks ahead of
+ *     the article), the first present
  * @param doi normalised DOI: {@code prism:doi}, {@code dc:identifier}, the guid, a DOI in the link, else a DOI the
  *     item text labels as such ("DOI: 10.…")
  * @param issns normalised, valid ISSNs: the item's {@code prism:issn}/{@code prism:eIssn}, else the channel's
