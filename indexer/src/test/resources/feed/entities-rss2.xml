@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Journal&nbsp;of Entities &ndash; latest</title>
+    <link>https://entities.example.org/</link>
+    <description>Invented feed with HTML entities</description>
+    <item>
+      <title>Caf&eacute; fauna of the Gal&aacute;pagos&hellip; a new species of Examplea (AT&T 2026)</title>
+      <link>https://entities.example.org/article/1</link>
+      <description>Abstract&nbsp;with&nbsp;spaces and a &lt;b&gt;bold&lt;/b&gt; word &mdash; &amp; an ampersand. Caf&#233; &#x00E9;. Unknown &foo; entity.</description>
+    </item>
+    <item>
+      <title>CDATA keeps its entities</title>
+      <link>https://entities.example.org/article/2</link>
+      <description><![CDATA[<p>Raw&nbsp;html &eacute; stays as written</p>]]></description>
+    </item>
+  </channel>
+</rss>

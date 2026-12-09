@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF
+	xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+	xmlns="http://purl.org/rss/1.0/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:prism="http://prismstandard.org/namespaces/1.2/basic/"
+	xmlns:cc="http://web.resource.org/cc/">
+
+	<channel rdf:about="https://journal.example.org/ez">
+				<title>Examplea Taxonomica</title>
+		<link>https://journal.example.org/ez</link>
+
+		<description>&lt;p&gt;&lt;strong&gt;Examplea Taxonomica&lt;/strong&gt; is an invented journal for test fixtures&lt;/p&gt;</description>
+
+		<dc:publisher>Example Press</dc:publisher>
+		<dc:language>en-US</dc:language>
+		<prism:publicationName>Examplea Taxonomica</prism:publicationName>
+		<prism:issn>1175-5326</prism:issn>
+
+		<items>
+			<rdf:Seq>
+				<rdf:li rdf:resource="https://journal.example.org/ez/article/view/ez.12.3.1"/>
+				<rdf:li rdf:resource="https://journal.example.org/ez/article/view/ez.12.3.2"/>
+				<rdf:li rdf:resource="https://journal.example.org/ez/article/view/ez.12.3.3"/>
+			</rdf:Seq>
+		</items>
+	</channel>
+
+	<item rdf:about="https://journal.example.org/ez/article/view/ez.12.3.1">
+
+		<title>&lt;strong&gt;A revision of &lt;em&gt;Examplea&lt;/em&gt; Fictus, 1901, with the description of &lt;em&gt;E. nowherensis&lt;/em&gt; sp. nov. from Nowhere (Coleoptera: Exampleidae)&lt;/strong&gt;</title>
+		<link>https://journal.example.org/ez/article/view/ez.12.3.1</link>
+
+		<description>&lt;p&gt;&lt;em&gt;Examplea nowherensis&lt;/em&gt; &lt;strong&gt;sp. nov.&lt;/strong&gt; is described from the invented mountains of Nowhere. Morphological analyses confirm that &lt;em&gt;Examplea fictus&lt;/em&gt; Smith, 1901 is a valid species. A key to the species of the genus is provided.&lt;/p&gt;</description>
+
+		<dc:creator>JANE Q. EXAMPLE</dc:creator>
+		<dc:creator>JOHN R. SAMPLE</dc:creator>
+		<dc:creator>ALICE T. PLACEHOLDER</dc:creator>
+
+		<dc:rights>
+			Copyright (c) 2026 Example Press
+
+		</dc:rights>
+		<cc:license></cc:license>
+
+		<dc:date>2026-12-09</dc:date>
+		<prism:publicationDate>2026-12-09</prism:publicationDate>
+		<prism:volume>12</prism:volume>		<prism:number>3</prism:number>
+		<prism:startingPage>151</prism:startingPage>
+		<prism:endingPage>173</prism:endingPage>
+		<prism:doi>10.5555/ez.12.3.1</prism:doi>
+	</item>
+	<item rdf:about="https://journal.example.org/ez/article/view/ez.12.3.2">
+
+		<title>&lt;strong&gt;Updated keys to the species of &lt;em&gt;Placeholderia&lt;/em&gt; (Diptera: Culicidae) recorded in Nowhere&lt;/strong&gt;</title>
+		<link>https://journal.example.org/ez/article/view/ez.12.3.2</link>
+
+		<description>&lt;p&gt;Female mosquitoes of the genus &lt;em&gt;Placeholderia &lt;/em&gt;Example, 1850 are invented vectors. We provide an illustrated key.&lt;/p&gt;</description>
+
+		<dc:creator>MARIA SAMPLE</dc:creator>
+		<dc:creator>PEDRO EXEMPLO</dc:creator>
+
+		<dc:rights>
+			Copyright (c) 2026 Example Press
+
+		</dc:rights>
+		<cc:license></cc:license>
+
+		<dc:date>2026-12-08</dc:date>
+		<prism:publicationDate>2026-12-08</prism:publicationDate>
+		<prism:volume>12</prism:volume>		<prism:number>3</prism:number>
+		<prism:startingPage>174</prism:startingPage>
+		<prism:endingPage>194</prism:endingPage>
+		<prism:doi>10.5555/ez.12.3.2</prism:doi>
+	</item>
+	<item rdf:about="https://journal.example.org/ez/article/view/ez.12.3.3">
+
+		<title>&lt;strong&gt;Editorial: a year of &lt;em&gt;Examplea Taxonomica&lt;/em&gt;&lt;/strong&gt;</title>
+		<link>https://journal.example.org/ez/article/view/ez.12.3.3</link>
+
+		<description></description>
+
+		<dc:creator>THE EDITORS</dc:creator>
+
+		<dc:date>2026-12-07</dc:date>
+		<prism:publicationDate>2026-12-07</prism:publicationDate>
+		<prism:volume>12</prism:volume>		<prism:number>3</prism:number>
+	</item>
+</rdf:RDF>

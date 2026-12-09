@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rss [
+  <!ENTITY xxe SYSTEM "file:///etc/passwd">
+  <!ENTITY local "invented">
+]>
+<rss version="2.0">
+  <channel>
+    <title>Journal of Doctypes</title>
+    <link>https://doctype.example.org/</link>
+    <item>
+      <title>A new species of Examplea &xxe; from Nowhere</title>
+      <link>https://doctype.example.org/article/1</link>
+      <description>Abstract &xxe; and &local; text.</description>
+    </item>
+  </channel>
+</rss>

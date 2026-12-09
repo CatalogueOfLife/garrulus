@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Publications &#8211; Journal of Examples</title>
+	<atom:link href="https://wp.example.org/publication/feed/" rel="self" type="application/rss+xml" />
+	<link>https://wp.example.org</link>
+	<description>An invented journal on aquatic insects.</description>
+	<lastBuildDate>Thu, 03 Dec 2026 09:56:13 +0000</lastBuildDate>
+	<language>fr-FR</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+
+<image>
+	<url>https://wp.example.org/wp-content/uploads/logo-150x150.png</url>
+	<title>Publications &#8211; Journal of Examples</title>
+	<link>https://wp.example.org</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+	<item>
+		<title>Examplea fictus sp. n., a new crenophilic species occurring in the invented hills of Nowhere (Diptera, Exampleidae)</title>
+		<link>https://wp.example.org/publication/examplea-fictus-sp-n/</link>
+		
+		<dc:creator><![CDATA[Michel Example]]></dc:creator>
+		<pubDate>Thu, 03 Dec 2026 09:56:12 +0000</pubDate>
+				<category><![CDATA[conservation]]></category>
+		<category><![CDATA[new species]]></category>
+		<category><![CDATA[nouvelle espèce]]></category>
+		<guid isPermaLink="false">https://wp.example.org/?post_type=publication&#038;p=2490</guid>
+
+					<description><![CDATA[Male adult of Examplea fictus sp. n. is described based on invented material collected in springs. [&#8230;]]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">Male adult of <em>Examplea fictus</em> sp. n. is described based on invented material collected in springs of the hills of Nowhere. It keys directly close to <em>E</em>. <em>montlibanus</em> Moubayed, 2026.</p>
+<p><a href="https://wp.example.org/wp-content/uploads/2026/12/examplea-fictus.pdf">Download the article (PDF)</a></p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>Les &#201;ph&#233;m&#232;res d&#8217;un torrent invent&#233; (Hautes-Alpes, France) : diversit&#233; et enjeux</title>
+		<link>https://wp.example.org/publication/torrent-invente/</link>
+		
+		<dc:creator><![CDATA[Michel Example]]></dc:creator>
+		<dc:creator><![CDATA[Anne Exemple]]></dc:creator>
+		<pubDate>Thu, 19 Nov 2026 10:24:24 +0000</pubDate>
+				<category><![CDATA[aquatic invertebrates]]></category>
+		<guid isPermaLink="false">https://wp.example.org/?post_type=publication&#038;p=2482</guid>
+
+					<description><![CDATA[Un inventaire invent&eacute; a &eacute;t&eacute; r&eacute;alis&eacute; sur deux torrents. [&#8230;]]]></description>
+										<enclosure url="https://wp.example.org/wp-content/uploads/2026/11/torrent.pdf" length="123456" type="application/pdf" />
+		<content:encoded><![CDATA[
+<p class="wp-block-paragraph">Un inventaire invent&eacute; a &eacute;t&eacute; r&eacute;alis&eacute; sur deux torrents d&rsquo;altitude.</p>
+]]></content:encoded>
+			</item>
+	<item>
+		<title>Obituary</title>
+		<link>https://wp.example.org/publication/obituary/</link>
+		<guid isPermaLink="true">https://wp.example.org/publication/obituary/</guid>
+		<pubDate>Thu, 12 Nov 2026 10:24:24 +0000</pubDate>
+	</item>
+</channel>
+</rss>

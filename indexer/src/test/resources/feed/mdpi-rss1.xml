@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns="http://purl.org/rss/1.0/"
+ xmlns:dc="http://purl.org/dc/elements/1.1/"
+ xmlns:dcterms="http://purl.org/dc/terms/"
+ xmlns:cc="http://web.resource.org/cc/"
+ xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/"
+ xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+ xmlns:admin="http://webns.net/mvcb/"
+ xmlns:content="http://purl.org/rss/1.0/modules/content/">
+    <channel rdf:about="https://www.mdpi.com/rss/journal/diversity">
+		<title>Diversity</title>
+		<description>Latest open access articles published in Diversity at https://www.mdpi.com/journal/diversity</description>
+		<link>https://www.mdpi.com/journal/diversity</link>
+		<admin:generatorAgent rdf:resource="https://www.mdpi.com/journal/diversity"/>
+		<admin:errorReportsTo rdf:resource="mailto:support@mdpi.com"/>
+		<dc:publisher>MDPI</dc:publisher>
+		<dc:language>en</dc:language>
+		<dc:rights>Creative Commons Attribution (CC-BY)</dc:rights>
+						<prism:copyright>MDPI</prism:copyright>
+		<prism:rightsAgent>support@mdpi.com</prism:rightsAgent>
+        						<items>
+			<rdf:Seq>
+				<rdf:li rdf:resource="https://www.mdpi.com/1424-2818/18/12/777" />
+				<rdf:li rdf:resource="https://www.mdpi.com/1424-2818/18/12/776" />
+				<rdf:li rdf:resource="https://www.mdpi.com/1424-2818/18/12/775" />
+			</rdf:Seq>
+		</items>
+				<cc:license rdf:resource="https://creativecommons.org/licenses/by/4.0/" />
+	</channel>
+
+        <item rdf:about="https://www.mdpi.com/1424-2818/18/12/777">
+
+	<title>Diversity, Vol. 18, Pages 777: Beyond the Amniote Dichotomy: Osteoderm Development in Armadillos (Xenarthra) Shares Conserved Ossification Patterns with Some Sauropsids</title>
+	<link>https://www.mdpi.com/1424-2818/18/12/777</link>
+	<description>This study presents a comprehensive histological analysis of osteoderm ontogeny and adult structure in armadillos (Xenarthra), establishing a comparative framework with sauropsid dermal ossification. Unlike cranial bones, osteoderms develop later, within an already mature dermis rich in type I collagen. Their formation involves direct differentiation of dermal fibroblasts into osteoblasts, a localized shift toward a type III collagen-rich pseudomesenchymal matrix, and incorporation of pre-existing collagen fibers into the mineralizing tissue. Therefore, osteoderms begin with cell-mediated intramembranous ossification during early development, whereas metaplastic ossification subsequently contributes to the formation of the deepest layer of adult osteoderms, bridging classical developmental dichotomies. Adult osteoderms show three differentiated bone layers beneath a cornified epidermal scale: an outer layer of non-Haversian compact bone with low vascularization and oblique collagen bundles; a middle Haversian layer with osteons and cavities housing adnexal structures and adipose tissue; and a vascularized inner non-Haversian layer linked to the reticular dermis. Sharpey&amp;amp;rsquo;s fibers connect adjacent osteoderms and mobile bands, acting as shock absorbers during locomotion. While osteoderm morphogenesis varies across sauropsids, the cell-mediated developmental stages observed in armadillos closely parallel updated models in Alligator mississippiensis, indicating that comparable osteogenic pathways occur in at least some sauropsid and mammalian lineages despite independent specializations.</description>
+	<pubDate>2026-12-09</pubDate>
+
+	<content:encoded><![CDATA[
+	<p><b>Diversity, Vol. 18, Pages 777: Beyond the Amniote Dichotomy: Osteoderm Development in Armadillos (Xenarthra) Shares Conserved Ossification Patterns with Some Sauropsids</b></p>
+	<p>Diversity <a href="https://www.mdpi.com/1424-2818/18/12/777">doi: 10.3390/d18120777</a></p>
+	<p>Authors:
+		Cecilia M. Krmpotic
+		Alejo C. Scarano
+		Fernando C. Galliari
+		Francisco Acuña
+		Carolina N. Zanuzzi
+		Nicolás N. Castro
+		Guadalupe Guidi
+		Cleopatra M. Loza
+		Claudio G. Barbeito
+		</p>
+	<p>This study presents a comprehensive histological analysis of osteoderm ontogeny and adult structure in armadillos (Xenarthra), establishing a comparative framework with sauropsid dermal ossification. Unlike cranial bones, osteoderms develop later, within an already mature dermis rich in type I collagen. Their formation involves direct differentiation of dermal fibroblasts into osteoblasts, a localized shift toward a type III collagen-rich pseudomesenchymal matrix, and incorporation of pre-existing collagen fibers into the mineralizing tissue. Therefore, osteoderms begin with cell-mediated intramembranous ossification during early development, whereas metaplastic ossification subsequently contributes to the formation of the deepest layer of adult osteoderms, bridging classical developmental dichotomies. Adult osteoderms show three differentiated bone layers beneath a cornified epidermal scale: an outer layer of non-Haversian compact bone with low vascularization and oblique collagen bundles; a middle Haversian layer with osteons and cavities housing adnexal structures and adipose tissue; and a vascularized inner non-Haversian layer linked to the reticular dermis. Sharpey&amp;amp;rsquo;s fibers connect adjacent osteoderms and mobile bands, acting as shock absorbers during locomotion. While osteoderm morphogenesis varies across sauropsids, the cell-mediated developmental stages observed in armadillos closely parallel updated models in Alligator mississippiensis, indicating that comparable osteogenic pathways occur in at least some sauropsid and mammalian lineages despite independent specializations.</p>
+	]]></content:encoded>
+
+	<dc:title>Beyond the Amniote Dichotomy: Osteoderm Development in Armadillos (Xenarthra) Shares Conserved Ossification Patterns with Some Sauropsids</dc:title>
+			<dc:creator>Cecilia M. Krmpotic</dc:creator>
+			<dc:creator>Alejo C. Scarano</dc:creator>
+			<dc:creator>Fernando C. Galliari</dc:creator>
+			<dc:creator>Francisco Acuña</dc:creator>
+			<dc:creator>Carolina N. Zanuzzi</dc:creator>
+			<dc:creator>Nicolás N. Castro</dc:creator>
+			<dc:creator>Guadalupe Guidi</dc:creator>
+			<dc:creator>Cleopatra M. Loza</dc:creator>
+			<dc:creator>Claudio G. Barbeito</dc:creator>
+		<dc:identifier>doi: 10.3390/d18120777</dc:identifier>
+	<dc:source>Diversity</dc:source>
+	<dc:date>2026-12-09</dc:date>
+
+	<prism:publicationName>Diversity</prism:publicationName>
+	<prism:publicationDate>2026-12-09</prism:publicationDate>
+	<prism:volume>18</prism:volume>
+	<prism:number>12</prism:number>
+	<prism:section>Article</prism:section>
+	<prism:startingPage>777</prism:startingPage>
+		<prism:doi>10.3390/d18120777</prism:doi>
+	<prism:url>https://www.mdpi.com/1424-2818/18/12/777</prism:url>
+
+	<cc:license rdf:resource="CC BY 4.0"/>
+</item>
+<item rdf:about="https://www.mdpi.com/1424-2818/18/12/776">
+
+	<title>Diversity, Vol. 18, Pages 776: Biogeographical Structure and Conservation Status of Amphibians and Reptiles in the Mexican Yucat&amp;aacute;n Peninsula Biogeographic Province</title>
+	<link>https://www.mdpi.com/1424-2818/18/12/776</link>
+	<description>The Yucat&amp;amp;aacute;n Peninsula is a geologically and environmentally unique biogeographic province in southeastern Mexico. Its uniqueness and its biogeographic context influence its amphibian and reptile diversity. We examined the diversity, conservation status, and biogeographic relationships of amphibians and reptiles in the Mexican portion of the province. Using updated species lists for the Mexican states that make up the province, we recorded 24 native amphibians and 110 native reptile species and 10 non-native species. Despite its low latitude and large area, the Yucat&amp;amp;aacute;n Peninsula is not one of Mexico&amp;amp;rsquo;s most species-rich biogeographic provinces and exhibits low numbers of species endemic to the Mexican portion (one amphibian and nine reptiles) and to the broader peninsula (one amphibian and six reptiles). Hierarchical clustering grouped the Yucat&amp;amp;aacute;n Peninsula with the Veracruzan and Chiapas Highlands provinces, while the Pacific Lowlands and Balsas Basin formed a separate group for both amphibians and reptiles, indicating compositional similarity among the humid Mesoamerican provinces. Exploratory comparisons of Jaccard dissimilarity with area, elevation, and latitude and longitude did not reveal a consistent pattern. The Yucat&amp;amp;aacute;n Peninsula is a distinct component of the Mesoamerican herpetofauna, with biogeographic relationships that can be examined within a continental-island framework. Conservation assessments integrating IUCN Red List categories, Mexican national protection categories (NOM-059-SEMARNAT), and Environmental Vulnerability Scores found that 22.7% of reptiles have high scores and 16 species lack IUCN assessments, highlighting the need to monitor endemic and highly vulnerable species, assess unevaluated species, and protect areas that sustain regional biodiversity. Future conservation planning should incorporate population trends, habitat distribution, protected-area coverage, and spatially explicit assessments of environmental threats.</description>
+	<pubDate>2026-12-09</pubDate>
+
+	<content:encoded><![CDATA[
+	<p><b>Diversity, Vol. 18, Pages 776: Biogeographical Structure and Conservation Status of Amphibians and Reptiles in the Mexican Yucat&amp;aacute;n Peninsula Biogeographic Province</b></p>
+	<p>Diversity <a href="https://www.mdpi.com/1424-2818/18/12/776">doi: 10.3390/d18120776</a></p>
+	<p>Authors:
+		Julio A. Lemos-Espinal
+		Geoffrey R. Smith
+		Erik Joaquín Torres-Romero
+		Guillermo A. Woolrich-Piña
+		</p>
+	<p>The Yucat&amp;amp;aacute;n Peninsula is a geologically and environmentally unique biogeographic province in southeastern Mexico. Its uniqueness and its biogeographic context influence its amphibian and reptile diversity. We examined the diversity, conservation status, and biogeographic relationships of amphibians and reptiles in the Mexican portion of the province. Using updated species lists for the Mexican states that make up the province, we recorded 24 native amphibians and 110 native reptile species and 10 non-native species. Despite its low latitude and large area, the Yucat&amp;amp;aacute;n Peninsula is not one of Mexico&amp;amp;rsquo;s most species-rich biogeographic provinces and exhibits low numbers of species endemic to the Mexican portion (one amphibian and nine reptiles) and to the broader peninsula (one amphibian and six reptiles). Hierarchical clustering grouped the Yucat&amp;amp;aacute;n Peninsula with the Veracruzan and Chiapas Highlands provinces, while the Pacific Lowlands and Balsas Basin formed a separate group for both amphibians and reptiles, indicating compositional similarity among the humid Mesoamerican provinces. Exploratory comparisons of Jaccard dissimilarity with area, elevation, and latitude and longitude did not reveal a consistent pattern. The Yucat&amp;amp;aacute;n Peninsula is a distinct component of the Mesoamerican herpetofauna, with biogeographic relationships that can be examined within a continental-island framework. Conservation assessments integrating IUCN Red List categories, Mexican national protection categories (NOM-059-SEMARNAT), and Environmental Vulnerability Scores found that 22.7% of reptiles have high scores and 16 species lack IUCN assessments, highlighting the need to monitor endemic and highly vulnerable species, assess unevaluated species, and protect areas that sustain regional biodiversity. Future conservation planning should incorporate population trends, habitat distribution, protected-area coverage, and spatially explicit assessments of environmental threats.</p>
+	]]></content:encoded>
+
+	<dc:title>Biogeographical Structure and Conservation Status of Amphibians and Reptiles in the Mexican Yucat&amp;amp;aacute;n Peninsula Biogeographic Province</dc:title>
+			<dc:creator>Julio A. Lemos-Espinal</dc:creator>
+			<dc:creator>Geoffrey R. Smith</dc:creator>
+			<dc:creator>Erik Joaquín Torres-Romero</dc:creator>
+			<dc:creator>Guillermo A. Woolrich-Piña</dc:creator>
+		<dc:identifier>doi: 10.3390/d18120776</dc:identifier>
+	<dc:source>Diversity</dc:source>
+	<dc:date>2026-12-09</dc:date>
+
+	<prism:publicationName>Diversity</prism:publicationName>
+	<prism:publicationDate>2026-12-09</prism:publicationDate>
+	<prism:volume>18</prism:volume>
+	<prism:number>12</prism:number>
+	<prism:section>Article</prism:section>
+	<prism:startingPage>776</prism:startingPage>
+		<prism:doi>10.3390/d18120776</prism:doi>
+	<prism:url>https://www.mdpi.com/1424-2818/18/12/776</prism:url>
+
+	<cc:license rdf:resource="CC BY 4.0"/>
+</item>
+<item rdf:about="https://www.mdpi.com/1424-2818/18/12/775">
+
+	<title>Diversity, Vol. 18, Pages 775: Distribution and Nest-Site Suitability of the Osprey Pandion haliaetus in Cabo Verde</title>
+	<link>https://www.mdpi.com/1424-2818/18/12/775</link>
+	<description>Cabo Verde holds the largest Osprey Pandion haliaetus population in the eastern Atlantic. Working with local NGOs across the archipelago between January 2025 and January 2026, we mapped active nests, described the sites they occupy and asked what makes a stretch of coast suitable for nesting. Most nests (61%) were within 500 m of the sea, typically on steep ground at a modest elevation (median 53 m). We fitted an ensemble of four algorithms to 157 territories and judged it by how well it predicted islands left out of the fitting. Distance to the coast carried most of the signal. Nevertheless, adding islets, cliffs, local relief, bare rock and distance from people improved the ranking of habitat on every main island we could test, flat eastern islands included (Boyce index 0.78, against 0.60 for a coast-only model). Of 652 km2 of a suitable habitat, 45% lay within 500 m of a road or settlement; on Sal and Maio, the figure reached 75&amp;amp;ndash;80%. Occupied nests tended to be further away from roads than unoccupied ones, although the effect was only marginally significant. We also tested the long-held view that richer fishing waters explain why Ospreys concentrate in Barlavento. Neither productive nor shallow water within foraging range improved predictions, within islands or between them. The distribution seems to owe more to undisturbed cliffs and islets, and to a history of persecution, than to the sea. Keeping new roads and tourist development away from these cliffs and islets, particularly on Sal, Boa Vista and Maio, looks like the most direct way to let the population keep growing.</description>
+	<pubDate>2026-12-09</pubDate>
+
+	<content:encoded><![CDATA[
+	<p><b>Diversity, Vol. 18, Pages 775: Distribution and Nest-Site Suitability of the Osprey Pandion haliaetus in Cabo Verde</b></p>
+	<p>Diversity <a href="https://www.mdpi.com/1424-2818/18/12/775">doi: 10.3390/d18120775</a></p>
+	<p>Authors:
+		Rosiane Fortes
+		Jaime A. Ramos
+		Silvana Roque
+		Gilda Monteiro
+		Isabel Fortes
+		Keider Neves
+		Albert Taxonera
+		Maldini dos Santos
+		Rúben Taccola
+		Pedro López
+		Jairson Veiga
+		Janete Agues
+		Ana Veiga
+		Samir Martins
+		Vítor H. Paiva
+		</p>
+	<p>Cabo Verde holds the largest Osprey Pandion haliaetus population in the eastern Atlantic. Working with local NGOs across the archipelago between January 2025 and January 2026, we mapped active nests, described the sites they occupy and asked what makes a stretch of coast suitable for nesting. Most nests (61%) were within 500 m of the sea, typically on steep ground at a modest elevation (median 53 m). We fitted an ensemble of four algorithms to 157 territories and judged it by how well it predicted islands left out of the fitting. Distance to the coast carried most of the signal. Nevertheless, adding islets, cliffs, local relief, bare rock and distance from people improved the ranking of habitat on every main island we could test, flat eastern islands included (Boyce index 0.78, against 0.60 for a coast-only model). Of 652 km2 of a suitable habitat, 45% lay within 500 m of a road or settlement; on Sal and Maio, the figure reached 75&amp;amp;ndash;80%. Occupied nests tended to be further away from roads than unoccupied ones, although the effect was only marginally significant. We also tested the long-held view that richer fishing waters explain why Ospreys concentrate in Barlavento. Neither productive nor shallow water within foraging range improved predictions, within islands or between them. The distribution seems to owe more to undisturbed cliffs and islets, and to a history of persecution, than to the sea. Keeping new roads and tourist development away from these cliffs and islets, particularly on Sal, Boa Vista and Maio, looks like the most direct way to let the population keep growing.</p>
+	]]></content:encoded>
+
+	<dc:title>Distribution and Nest-Site Suitability of the Osprey Pandion haliaetus in Cabo Verde</dc:title>
+			<dc:creator>Rosiane Fortes</dc:creator>
+			<dc:creator>Jaime A. Ramos</dc:creator>
+			<dc:creator>Silvana Roque</dc:creator>
+			<dc:creator>Gilda Monteiro</dc:creator>
+			<dc:creator>Isabel Fortes</dc:creator>
+			<dc:creator>Keider Neves</dc:creator>
+			<dc:creator>Albert Taxonera</dc:creator>
+			<dc:creator>Maldini dos Santos</dc:creator>
+			<dc:creator>Rúben Taccola</dc:creator>
+			<dc:creator>Pedro López</dc:creator>
+			<dc:creator>Jairson Veiga</dc:creator>
+			<dc:creator>Janete Agues</dc:creator>
+			<dc:creator>Ana Veiga</dc:creator>
+			<dc:creator>Samir Martins</dc:creator>
+			<dc:creator>Vítor H. Paiva</dc:creator>
+		<dc:identifier>doi: 10.3390/d18120775</dc:identifier>
+	<dc:source>Diversity</dc:source>
+	<dc:date>2026-12-09</dc:date>
+
+	<prism:publicationName>Diversity</prism:publicationName>
+	<prism:publicationDate>2026-12-09</prism:publicationDate>
+	<prism:volume>18</prism:volume>
+	<prism:number>12</prism:number>
+	<prism:section>Article</prism:section>
+	<prism:startingPage>775</prism:startingPage>
+		<prism:doi>10.3390/d18120775</prism:doi>
+	<prism:url>https://www.mdpi.com/1424-2818/18/12/775</prism:url>
+
+	<cc:license rdf:resource="CC BY 4.0"/>
+</item>
+</rdf:RDF>
