@@ -668,6 +668,18 @@ class FeedLayerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aPageDoiHeldByAWorkWithAShortTitleIsDropped(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    work("10.5555/issue.14", "Whole issue fourteen", ABSTRACT, null); // both titles have no key (under 4 words)
+    stubFor(get(urlPathEqualTo("/article/47")).willReturn(ok(page("10.5555/issue.14", null, ABSTRACT, null))));
+    serveFeed(rss(item("Notes on beetles", w.getHttpBaseUrl() + "/article/47", null, null, "2026-12-08")));
+    run(handler(plain(), 50));
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2); // no merge into the issue's work
+    assertThat(count("SELECT count(*) FROM work WHERE doi = '10.5555/issue.14'")).isEqualTo(1);
+  }
+
+  @Test
   void aPageDoiOfTheSameArticleStoredByAnotherLayerIsKept(WireMockRuntimeInfo w) throws Exception {
     route(w, "ACTIVE", "");
     work("10.5555/same.1", "A beetle paper about the imaginary Qorbia", null, null);

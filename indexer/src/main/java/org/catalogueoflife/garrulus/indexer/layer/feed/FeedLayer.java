@@ -374,12 +374,15 @@ public class FeedLayer implements HarvestLayer {
     }
   }
 
-  /** True when another article of this journal (not the item's own stored work) with a different title holds the DOI. */
+  /** True when another article of this journal (not the item's own stored work) with a different or key-less title holds the DOI. */
   private boolean heldByAnother(String doi, HarvestedWork hw, @Nullable Long known, long sourceId) {
     Work holder = works.findByDoi(doi);
     if (holder == null || holder.sourceId() == null || holder.sourceId() != sourceId) return false;
     if (known != null && Objects.equals(holder.id(), known)) return false;
-    return !Objects.equals(TitleKey.of(holder.title()), TitleKey.of(hw.work().title()));
+    // a title without a key (under 4 words, generic: "Editorial", "Volume 12 issue 3") says nothing: different
+    String a = TitleKey.of(holder.title());
+    String b = TitleKey.of(hw.work().title());
+    return a == null || b == null || !a.equals(b);
   }
 
   /**
