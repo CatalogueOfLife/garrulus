@@ -1,9 +1,9 @@
-# M6d dev check (crawling policy, URL identifier, journals without ISSN, feeds)
+# M6d dev check (crawling policy, URL identifier, journals without ISSN, feeds, site lookup and feed discovery)
 
-The dev check of M6d phases 1 and 2 (ADR-0013). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
+The dev check of M6d phases 1, 2 and 4 (ADR-0013 and its 2026-12-09 amendment). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
 (pending), and the checklist for garrulus.app, where everything that needs real nights, real sites or a week of logs runs.
-**Every production step below needs Markus's go-ahead before it is done.** Phases 3 to 6 of the spec (PDF route, feed
-discovery, Zenodo, DataCite and J-STAGE layers, publisher-wide feeds) are not built and not checked here. Paths are
+**Every production step below needs Markus's go-ahead before it is done.** Phase 4 (site lookup, feed discovery) has its own section below; phases 3, 5 and 6 of the spec (PDF
+route, Zenodo, DataCite and J-STAGE layers, publisher-wide feeds) are not built and not checked here. Paths are
 relative to the run directory; `data/run/psql.sh -c "..."` is the psql helper of the dev run.
 
 The admin calls use this helper (manual run on 18080, `ADMIN_TOKEN` set as in CLAUDE.md):
@@ -220,6 +220,144 @@ seeding the added ISSNs are still there.
   select percentile_cont(0.5) within group (order by extract(epoch from (o.first_seen - f.first_seen)) / 3600) median_hours, count(*)
     from work_sighting f join work_sighting o on o.work_id = f.work_id and o.layer in ('CROSSREF','OPENALEX') where f.layer = 'FEED' and o.first_seen > f.first_seen;
   ```
+
+## Phase 4: site lookup and feed discovery
+
+Built 2026-12-09 (V16; ADR-0013, amendment). The deploy changes nothing by itself: `GARRULUS_DISCOVERY_FEEDS_ENABLED` is
+false, no migration or start enqueues discovery, the template rows are unchecked and zobodat.at is excluded. The lookup
+needs a public address, so it cannot be tried on a local test page through `web` (`RouteConfigCheck` refuses loopback
+and private addresses, and the indexer's `JournalPage` trusts no local host): the WireMock tests cover the site
+side, and the local run below covers what needs no site.
+
+### Local run (pending)
+
+Same ports and rules as the local run above (18080/18081, harvest switch off, `GARRULUS_DISCOVERY_FEEDS_ENABLED` unset).
+Nothing here fetches a real site: an excluded host is refused before any request, and a journal without a homepage
+makes no request.
+
+1. **Tests that carry the site side:** `mvn -B -pl indexer -am verify -Dit.test='SiteLookupIT,DiscoverFeedsIT,VerifyRouteHandlerIT,RegistrationResolverIT,CoverageCheckHandlerIT' -Dtest='FeedCheckTest,FeedTemplatesTest,FeedCandidatesTest,JournalMatcherTest,PageFactsTest,FeedDiscoverySchedulerTest' -Dsurefire.failIfNoSpecifiedTests=false`
+   (WireMock sites: an OJS journal with its gateway feed and OAI endpoint, a WordPress society with a news feed, Blogger,
+   a publisher feed of several journals, robots.txt and `search=no` refusals, a redirect into an excluded host), and in
+   `web` `AdminLookupControllerIT`, `AdminSourceControllerIT`. All green.
+2. **Migration:** `data/run/psql.sh -c "\d site_lookup"`, `\d source_feed_discovery`, `\d feed_lead` exist; the indexer was
+   deployed before web.
+3. **A lookup the web refuses, and one the indexer refuses:**
+
+   ```
+   adm -X POST localhost:18080/api/admin/lookups -d '{"url":"http://localhost:8080/"}'
+   id=$(adm -X POST localhost:18080/api/admin/lookups -d '{"url":"https://www.zobodat.at/"}' | sed 's/.*"id":\([0-9]*\).*/\1/')
+   sleep 5; adm localhost:18080/api/admin/lookups/$id
+   data/run/psql.sh -c "select http_stats.key from http_stats where key like '%zobodat%'"
+   ```
+
+   Expected: the first answers 400 `{"error":"url …"}` (not a public address); the second becomes `FAILED` with reason
+   "excluded host", `result.feeds` empty, and no request to zobodat.at (no `http_stats` or `crawl_host` row for it). The
+   same address again within an hour returns the same id unless `"force":true`.
+4. **Discovery refuses without fetching:** on a followed journal of the dev database that has no homepage
+   (`select id, title from source where active and tier in ('CORE','BROAD') and homepage is null and not exists (select 1 from source_route r where r.source_id = source.id and r.layer = 'FEED') limit 3`)
+   and on one whose homepage an admin sets to a zobodat.at address (`PATCH homepage`):
+
+   ```
+   adm -X POST localhost:18080/api/admin/sources/<no homepage id>/discover-feeds
+   adm -X POST localhost:18080/api/admin/sources/<zobodat id>/discover-feeds
+   data/run/psql.sh -c "select source_id, outcome, run_at, jsonb_array_length(candidates) from source_feed_discovery"
+   ```
+
+   Expected (the indexer log has one INFO line each): `NO_HOMEPAGE` (every template row is unchecked, so no ISSN fills one)
+   and `REFUSED`. Reset the homepage of the second journal afterwards. Then the switch: an automatic task does nothing while
+   it is off:
+
+   ```
+   task '{"type":"DISCOVER_FEEDS","payload":{"sourceId":<no homepage id>,"auto":true},"priority":"BACKFILL","dedupKey":"discover-feeds:<no homepage id>"}'
+   ```
+
+   Expected: DONE, INFO "feed discovery is switched off", the `source_feed_discovery` row unchanged. A second "Discover now"
+   click while the first is queued is one task (`discover-feeds:<id>:manual`). **Do not start `DISCOVER_FEEDS_ALL` on the dev
+   database:** it would read the homepages of every followed journal there.
+5. **Search by site:** the Journals page search with a followed journal's homepage URL, with its host alone (every journal
+   on it), with a feed route's URL (the journal that has it), and with a platform host plus a path.
+6. **The measure:** `task '{"type":"COVERAGE_CHECK","payload":{"day":"<yesterday>"},"priority":"LIVE","dedupKey":"coverage-check:manual-p4"}'`,
+   then `data/run/psql.sh -c "select * from feed_lead order by day desc limit 2"` and `GET /api/admin/status`: `feedLead` is
+   the newest row (works 0 and `medianHours` null until feeds ran).
+7. **Browser** (Markus): the "Look up a website" box and the result page `/admin/lookups/<id>` (polling, the failed state with
+   its reason, the disabled "Add as feed route" for a feed the journal already has), "Discover now" and the outcome with
+   its candidates on a journal's page, the Status page's "Feed lead" line.
+
+### garrulus.app checklist (phase 4)
+
+After the deploy of V16 (indexer first, then web). **Each step needs Markus's go-ahead.** Nothing touches zobodat.at, which
+stays in `garrulus.discovery.feeds.exclude-hosts` until the call of 2026-12-18 and what is agreed there (then the list is
+changed in the server env, not in code).
+
+1. **The type limit.** The server sets `GARRULUS_INDEXER_TYPE_LIMITS` itself, so the new default does not reach it: add
+   `DISCOVER_FEEDS=2` (the line reads `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,DISCOVER_FEEDS=2`,
+   plus whatever else the server has) and restart the indexer. Without it discovery runs at the full worker count.
+   Check: `GET /api/admin/status`, `taskFlow` shows `DISCOVER_FEEDS` once it runs; never more than 2 RUNNING.
+2. **Check every template row live and fill `checked`.** Rows in `indexer/src/main/resources/feed-templates.tsv`: Wiley,
+   Taylor & Francis, MDPI (expected to fail: 403 seen in the 2026-11 research), Pensoft, Eco-Vector, Sinaweb (`*.ac.ir`),
+   Blogger, and the two OJS gateway rows. For each, find followed journals on that host:
+
+   ```
+   select s.id, s.title, s.homepage, s.issns from source s
+    where s.active and s.tier in ('CORE','BROAD') and s.publication_status = 'ACTIVE' and s.homepage ilike '%<host>%' limit 5;
+   ```
+
+   Look up the journal's homepage on the Journals page ("Look up a website", one at a time, a lookup takes up to 90 s and
+   the crawl delays hold). A row **passes** when the lookup lists the template's feed with origin `template`, format
+   known, items, and belongs `YES` for the matched journal (check two journals per row where the host has two; Wiley by
+   the ISSN of a journal without a homepage too). A row that fails stays unchecked, with the reason in its note; MDPI
+   most likely. Fill `checked` (the date, `YYYY-MM-DD`) of the passing rows, rebuild and deploy the indexer, and commit
+   `feed-templates.tsv` (`docs: feed template rows checked live`). Discovery uses a row only from then on.
+3. **Lookups of the research journals** (`docs/research/2026-12-09-journals-without-openalex.md`, the `homepage` column of
+   its `.tsv`): the six journals of section 2 of the checklist above (Giornale italiano di entomologia, Ephemera,
+   Richardiana, Suara Serangga Papua, Botanicheskii Zhurnal, Taxonomy and Biosystematics), then ten more with a
+   platform of OJS, WordPress or Blogger. Per lookup: the matched journal (or none: "New journal from this site"), the
+   feeds with their format, items, DOI and abstract shares and belongs, the recommended one against the research's feed,
+   the OAI hint. Note every wrong match, every news feed marked `YES` or recommended, every feed missed that the research
+   found. Add routes through "Add as feed route" only after looking (it is the same as the checklist's step 2).
+4. **`DISCOVER_FEEDS` on five journals by hand:** five followed journals with a homepage and no feed route, from different
+   platforms (one OJS, one WordPress, one Wiley or Pensoft by a checked row, one Blogger, one without an expected feed),
+   "Discover now" on each journal's page. Then:
+
+   ```
+   select s.id, s.title, d.outcome, d.run_at, jsonb_array_length(d.candidates) candidates from source_feed_discovery d join source s on s.id = d.source_id order by d.run_at desc limit 10;
+   select r.id, r.source_id, r.status, r.origin, r.config from source_route r where r.layer = 'FEED' and r.origin = 'DISCOVERED';
+   ```
+
+   Expected: `ROUTE_ADDED` only where the feed belongs by items or evidence (open each added feed, read ten titles);
+   `UNCONFIRMED` where the only feed is a society's news feed, with the candidates on the journal's page. Each discovered
+   route is ACTIVE (onboarded journal) or VERIFIED. The `http_stats` hosts show the crawl delays kept (at least 5 s).
+5. **Switch discovery on:** `GARRULUS_DISCOVERY_FEEDS_ENABLED=true` in the server env and restart the indexer. This
+   starts nothing: it arms the triggers (a promotion, an identification, the monthly cron on the 2nd at 02:00 UTC, which
+   takes no journal that has no outcome). Check the indexer log for the first promotion or identification, if any.
+6. **The sweep:** `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}` at `BACKFILL` (dedup key `discover-feeds-all:manual`).
+   About 2,200 followed journals at two tasks and 5 s between requests per host take some days. Watch `taskFlow` and the
+   outcomes after a day:
+
+   ```
+   select outcome, count(*) from source_feed_discovery group by 1 order by 2 desc;
+   select count(*) from source_route where layer = 'FEED' and origin = 'DISCOVERED' group by status;
+   select s.title, r.config from source_route r join source s on s.id = r.source_id where r.origin = 'DISCOVERED' order by random() limit 30;
+   ```
+
+   Read the 30 by hand for feeds that are not the journal's. `NO_FEED` and `REFUSED` counts show the sites that walled the
+   crawler: `select s.homepage from source_feed_discovery d join source s on s.id = d.source_id where d.outcome = 'REFUSED'`.
+   Stop the sweep (`UPDATE task SET state = 'DEAD' WHERE type IN ('DISCOVER_FEEDS', 'DISCOVER_FEEDS_ALL') AND state = 'QUEUED'`, with Markus) if the
+   wrong-feed rate is more than a few in 30.
+7. **More templates from the data:** the most frequent homepage hosts of the followed journals, to see which publishers
+   deserve a row (each new row ships unchecked and goes through step 2):
+
+   ```
+   select regexp_replace(lower(substring(homepage from '^https?://([^/]+)')), '^www\.', '') host, count(*) journals
+     from source where active and tier in ('CORE','BROAD') and publication_status = 'ACTIVE' and homepage is not null
+    group by 1 order by 2 desc limit 40;
+   ```
+
+8. **After a week with discovery on:** the Status page's "Feed lead" (first for n works in 28 days, the median hours ahead,
+   works only in feeds), `layer_health` of FEED, the discovered routes that went BROKEN (`last_error`), and
+   `select outcome, count(*) from source_feed_discovery where run_at > now() - interval '7 days' group by 1`.
+
+zobodat.at stays excluded until agreed: two ZOBODAT journals of the research and PDFs hosted there are not touched.
 
 ## Open items
 

@@ -1,6 +1,6 @@
 # M6d phase 4: feed discovery and the admin site lookup
 
-Status: draft, 2026-12-09 (builder check done; calls marked below). Extends `2026-12-09-m6d-feeds-and-reach-design.md` (the M6d design, "Feed discovery",
+Status: built, 2026-12-09 (ADR-0013 amendment, CLAUDE.md, `docs/m6d-dev-check.md` "Phase 4"; the production steps wait for Markus's go-ahead). Builder check done; calls marked below. Extends `2026-12-09-m6d-feeds-and-reach-design.md` (the M6d design, "Feed discovery",
 goals 1 and 2, phase 4) and ADR-0013. Where this document and the M6d design differ, this one wins for phase 4.
 
 ## Intent

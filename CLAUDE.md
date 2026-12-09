@@ -136,7 +136,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   (default `127.0.0.1`, loopback only like the indexer; `0.0.0.0` to serve other hosts).
 - `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS` (8), `GARRULUS_INDEXER_DB_POOL` (24, the
   connection pool; keep it above the workers, each may hold one; `web` keeps Spring Boot's 10),
-  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3`: at most that many running tasks of a
+  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,DISCOVER_FEEDS=2`: at most that many running tasks of a
   type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
@@ -225,10 +225,62 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       and have no DOI are not stored and set "<n> items share one link and have no DOI: not stored" (both survive a 304, a
       200 without them clears them). A non-feed answer (an HTML page) and a crawl refusal (below) mark the route BROKEN;
       `ROBOTS_UNAVAILABLE` defers as an outage, route unchanged.
-    - `VERIFY_ROUTE` for FEED: the URL parses as a feed with at least one item, and for a journal with works the first 20
-      items match it (at least one, or at least ceil(n/3) when fewer than 20) by DOI, `URL` within the journal or title key,
-      else "items do not belong to this journal". The route is ACTIVE at once when its journal is onboarded, else VERIFIED
-      and its one-read onboarding pass (the rollout) onboards the journal.
+    - `VERIFY_ROUTE` for FEED: the URL parses as a feed with at least one item and `FeedCheck` (phase 4, below) says it
+      belongs: `YES` passes, `NO` fails (also for a journal without works), `NO_EVIDENCE` fails for a journal that has works
+      and passes for one without; else "items do not belong to this journal". The route is ACTIVE at once when its
+      journal is onboarded, else VERIFIED and its one-read onboarding pass (the rollout) onboards the journal.
+    - `FeedCheck` (`layer/feed`, shared by `VERIFY_ROUTE`, the lookup and discovery): with 5 or more works of the journal
+      the item rule alone (of the first 20 items one, or ceil(n/3) of fewer, is a work of it by DOI, `URL` within the
+      journal or title key: `YES`/`NO`); with 1 to 4 works the item rule can say `YES`; else the evidence rule: an item's
+      ISSN (`prism:issn`, `prism:eIssn`) is the journal's, or an item's journal name (`prism:publicationName`,
+      `dc:source`) or the channel title has the journal's `JournalTitleKey` (a name may be a citation of it: the title
+      followed by a digit or one of `; , : . (`) is `YES`; items with other ISSNs or journal names without digits are
+      `NO` (a foreign name with digits says nothing); the rest `NO_EVIDENCE`. Two or more journals on two or more items
+      each mark a publisher feed (`multiJournal`, phase 6: never added).
+  - Site lookup (M6d phase 4, ADR-0013 amendment, admin only): `LOOKUP_SITE {"lookupId":n}` (LIVE, key `lookup-site:<n>`)
+    reads an address and writes the report to `site_lookup.result` (V16; state QUEUED, RUNNING, DONE, FAILED + `reason`;
+    rows purged after 7 days, `garrulus.lookup.purge-cron` `0 50 5 * * *`). No side effects: no candidate, signal, route or
+    work. `garrulus.lookup.deadline` (`90s`) ends all steps; crawl delays are never shortened (one delay may overrun), and
+    feeds are read in a single exchange (`PoliteHttp.getOnce`: no retries, no Retry-After wait; 429/5xx = "site
+    unavailable"). It never defers: every failure is the row's `reason` ("robots.txt disallows this page", "the site asks
+    not to be searched (search=no)", "site unavailable, try again later", "excluded host", …). Order: read the address
+    (`JournalPage`; an address that parses as a feed is the first candidate and its channel link is read as the page) →
+    candidates (`FeedCandidates`, at most 6: the address, the page's feed links with the OJS gateway first, the OJS gateway,
+    `feed-templates.tsv` rows filled from the page and the matched journals, a WordPress `/feed/`) → fetch and parse →
+    match journals (`JournalMatcher`, at most 5, reasons `issn`, `issn-l`, `homepage-host` (only when at most 3 journals
+    share the host), `homepage-path` (platform hosts), `route-url`, `title`, `feed-dois`; CEASED and EXCLUDED shown with
+    their status) → `FeedCheck` per feed and journal → recommend (feeds that pass for the best match: DOIs, then abstracts,
+    then items). Report keys: `page`, `matches`, `feeds`, `otherRoutes` (OAI and Magtech hints, never FEED), `notChecked`, `failed`.
+    Endpoints: `POST /api/admin/lookups {"url","force"}` (202 `{"id"}`; 400 `{"error"}` when the URL fails
+    `RouteConfigCheck.urlProblem`; the same normalised URL within an hour returns that lookup unless `force`), `GET
+    /api/admin/lookups/{id}`, `GET /api/admin/lookups?limit=` (1 to 100, default 20). The Journals page has "Look up a
+    website", the result is `/admin/lookups/<id>` with "Add as feed route" and the OAI/Magtech/new-journal actions (the
+    existing endpoints).
+  - `feed-templates.tsv` (`host<TAB>template<TAB>checked<TAB>note`; host exact, `*.domain` or `*` for `{ojs}` rows;
+    placeholders `{issn}`, `{issn_nohyphen}` (each ISSN of the journal, at most 2), `{homepage}`, `{root}`, `{path1}`,
+    `{path2}`, `{lastpath}`, `{sub}`, `{ojs}`; a row whose placeholder cannot be filled gives nothing). Rows ship with
+    `checked` empty: the lookup uses every row, discovery only checked ones (a live lookup with Markus's go-ahead, then
+    the date, `docs/m6d-dev-check.md`).
+  - Feed discovery (M6d phase 4): `DISCOVER_FEEDS {"sourceId":n,"auto":false}` for an active, not CEASED CORE/BROAD journal
+    without a PENDING, VERIFIED or ACTIVE `FEED` route (else DONE, nothing fetched): its homepage (read leniently: a 404 or
+    non-HTML page still lets the templates run), the page's feed links and the *checked* templates (Wiley by ISSN needs no
+    homepage); the journal is the only match. The winner is the best feed that is `YES` (not a publisher feed) → `FEED`
+    route, origin `DISCOVERED`, `verified_at` set, ACTIVE when the journal is onboarded, else VERIFIED. Outcome per journal in
+    `source_feed_discovery` (`ROUTE_ADDED`, `NO_FEED`, `NONE_BELONGS`, `UNCONFIRMED` (only `NO_EVIDENCE` feeds, a winner the
+    journal already has as a route in any status, or a PAUSED feed route), `REFUSED` (robots, `search=no`, excluded or non-public
+    host), `NO_HOMEPAGE`) with the candidates, shown on the journal's page. Deadline 10 minutes, retries kept. Only an outage
+    of the homepage defers it (no attempt) and only while the task is under 3 days old, then `NO_FEED`; an outage of a single
+    candidate feed is its problem. The routes are re-read before the insert. `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}`
+    (admin; at most 5000) enqueues `DISCOVER_FEEDS` (`auto` false) for the followed journals without a feed route in id order
+    and continues itself per batch at `BACKFILL`. Keys: automatic `discover-feeds:<id>`, sweep and "Discover now"
+    `discover-feeds:<id>:manual`. `POST /api/admin/sources/{id}/discover-feeds` (202 `{"id"}`, LIVE, `auto` false).
+    Properties: `garrulus.discovery.feeds.enabled` (env `GARRULUS_DISCOVERY_FEEDS_ENABLED`, **false**) gates only the
+    automatic triggers (promotion by the seeding, `ADD_SOURCE` or the admin PATCH, the end of `IDENTIFY_SOURCE` of a followed
+    journal, the monthly cron); `garrulus.discovery.feeds.cron` (`0 0 2 2 * *` UTC, also behind the harvest switch) enqueues
+    journals without a feed route whose last outcome is older than 90 days (`REFUSED`: 180); a journal with no outcome is
+    never due, so switching it on starts no sweep; `garrulus.discovery.feeds.exclude-hosts`
+    (`GARRULUS_DISCOVERY_FEEDS_EXCLUDE_HOSTS`, default `zobodat.at`, subdomains included): nothing is fetched from them by
+    lookup, discovery or templates, and a redirect into one is not followed. No deploy or migration enqueues discovery.
   - Crawling policy (M6d, `http/CrawlPolicy` in `PoliteHttp`, ADR-0013): every request to a host that is not a configured
     service or a `garrulus.http.trusted-hosts` entry and not OAI-PMH or the Pensoft channel (feeds, homepages, article pages,
     Magtech sites, `JournalPage`; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
@@ -266,7 +318,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `GET /api/admin/status` adds `layers` (last 7 days), `routes` (layer, status, count) and the 28-day `contribution`
     (first-found and only-found per layer, also `contributionByCountry`), as of the last coverage check: the check
     stores them in `layer_contribution` for LIVE works created in the 28 days up to its day, and the endpoint
-    reads the newest stored day. A zero-yield day counts for FAILING only with a DONE run that day.
+    reads the newest stored day. A zero-yield day counts for FAILING only with a DONE run that day. The check also writes
+    `feed_lead` (V16, one row per day): over LIVE works first seen in the 28 days up to its day, `works` that `FEED` saw
+    before Crossref and OpenAlex, `median_hours` and `p90_hours` of the lead, and `only_feed` (works only `FEED` found, 14
+    days after their first sighting); `GET /api/admin/status` returns the newest as `feedLead`, the Status page shows it.
   - `GARRULUS_HARVEST_OUTAGE_DELAY` (30m): a harvest or onboarding page that meets an outage is enqueued again after
     this delay instead of failing.
   - Placeholder deposits: a record whose title is a publisher's stand-in (`TitleText.isPlaceholder`: "Title Pending",
@@ -681,6 +736,9 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   round can still deadlock with an ISSN edit, and a PATCH that loses (40P01) answers 500. 404 for an unknown id, 400 for a bad value or no recognised field.
 - `POST /api/admin/sources/{id}/sample` (202) queues `SAMPLE_SOURCE` with `"force":true`, key
   `sample:<id>:manual:<yyyy-mm-dd>`.
+- `POST /api/admin/sources/{id}/discover-feeds` (202) queues `DISCOVER_FEEDS` for the journal ("Discover now", see Feed
+  discovery); the source detail carries `feedDiscovery` (`runAt`, `outcome`, `candidates`). The lookups endpoints are
+  under Site lookup.
 - `GET /api/admin/registrations?state=&limit=&offset=`: what users registered, newest first, with the source's current
   tier and publication status. `GET /api/admin/layers?days=28` (1 to 90): daily layer health, 28-day contribution (in
   total and by country) and the 200 coverage rows with most misses.
@@ -741,7 +799,8 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   - Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; a FEED route: ACTIVE when its journal is onboarded, else
-    VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC>`
+    VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it), `LOOKUP_SITE`, `DISCOVER_FEEDS`,
+    `DISCOVER_FEEDS_ALL` (phase 4, see the feed layer), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC>`
     (a layer job, enqueued by the crons and rollout; by hand `{"scope":"r<routeId>","routeId":n,"sourceIds":[sourceId],
     "from":"yyyy-mm-dd","until":null,"mode":"LIVE"|"ONBOARDING"|"BACKFILL"}`), `ROUTE_BACKFILL`
     (`{"sourceId":n,"force":false}`: the journal's ACTIVE routes not yet backfilled in `BACKFILL` mode from 2000 to

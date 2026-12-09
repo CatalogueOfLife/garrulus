@@ -150,3 +150,98 @@ refusal is never worked around.
 - Robots.txt state and the 5 s floor slow a first page-read run: 50 pages at 5 s is over four minutes per job.
 - The research's feed routes, the 14 ISSN corrections and the first week's measures are production steps with Markus's
   go-ahead (`docs/m6d-dev-check.md`).
+
+## Amendment (2026-12-09): phase 4, the site lookup and feed discovery
+
+Built after the decisions above; spec `docs/superpowers/specs/2026-12-09-m6d-phase4-feed-discovery-design.md`, schema
+`V16__site_lookup_and_feed_discovery.sql` (deploy the indexer first, `web` validates it). Configuration, endpoints and
+task payloads are in CLAUDE.md. What the build settled, where it differs from or adds to the spec:
+
+### The lookup is an indexer task with no side effects
+
+- `web` stores a `site_lookup` row and enqueues `LOOKUP_SITE`; the indexer reads the site (`JournalPage` for the typed
+  address: public hosts, pinned DNS, 2 MB; `PoliteHttp` for feeds). `web` still makes no outbound request apart from
+  the route-config DNS check. A lookup writes no candidate, signal, route or work; the admin's click on an action goes
+  through the existing route and journal endpoints. Rows older than 7 days are purged daily.
+- All steps end at `garrulus.lookup.deadline` (90 s) and crawl delays are never shortened, so a site with a long
+  `Crawl-delay` can overrun the deadline by one delay (the feeds left are "not checked: time limit"). **The lookup
+  reads every feed in a single exchange** (`PoliteHttp.getOnce`: no retries, no Retry-After waits; a 429 or 5xx is "site
+  unavailable"), because an admin is waiting; discovery runs in the background and keeps the retries.
+- Order (the spec numbers its steps for presentation): read the address, collect the candidates, fetch and parse the
+  feeds, match the known journals, decide per feed and journal whether it belongs, recommend. Matching comes after the
+  parse because the DOIs of the feed items are one of its reasons. The report's `otherRoutes` lists the OAI and Magtech
+  hints only; a page's feed links are under `feeds`.
+- **Excluded hosts** (`garrulus.discovery.feeds.exclude-hosts`, default `zobodat.at`, subdomains included): never
+  fetched by lookup, discovery or templates, and a redirect of a feed or the page into one is not followed (reported
+  "excluded host"). A candidate on a trusted authority (a configured service, `garrulus.http.trusted-hosts`) other than
+  the typed address's own is dropped, so a public page cannot steer the indexer into a local service. Cost: a candidate
+  on a trusted host is not shown; only development setups have such.
+
+### `FeedCheck`: one rule for verification, lookup and discovery
+
+- Answers `YES`, `NO` or `NO_EVIDENCE` for a feed and a journal. With 5 or more works the item rule decides (of the
+  first 20 items one, or a third of fewer, is a work of the journal by DOI, page URL or title key). With 1 to 4 works
+  the item rule can say yes. Otherwise the **evidence rule**: an item's ISSN is the journal's, or an item's journal name
+  or the feed's channel title has the journal's `JournalTitleKey`, or the name is a citation of the journal (the title
+  followed by a digit or one of `; , : . (`) is `YES`. Items that carry ISSNs, or journal names without digits, none of
+  them the journal's, are `NO`; a foreign name with digits (a `dc:source` citation "Other Journal; Vol. 3 No. 1") says
+  nothing. The rest is `NO_EVIDENCE`. A feed with two or more journals on two or more items each is a publisher feed
+  (`multiJournal`, "items of several journals"): phase 6, never added by discovery.
+- `VERIFY_ROUTE` passes `YES`, fails `NO` (also for a journal without works: items with foreign ISSNs or journal names
+  are no feed of it), and fails `NO_EVIDENCE` when the journal has works, so a news feed of a journal with 1 to 4 works
+  cannot pass. `NO_EVIDENCE` passes for a journal without works, as before phase 4. An admin who knows better sets the
+  route ACTIVE by hand.
+
+### Discovery adds a route only with evidence
+
+- `DISCOVER_FEEDS` reads the journal's homepage (a homepage that cannot be read for good, a 404 or no HTML, still lets
+  the templates be tried), collects the page's feed links and the **checked** templates, and chooses among feeds that
+  are `YES` (not publisher feeds): most DOIs, then abstracts, then items. The route is `FEED`, origin `DISCOVERED`,
+  `verified_at` set, ACTIVE when the journal is onboarded, else VERIFIED. A feed with `NO_EVIDENCE` is never added
+  (`UNCONFIRMED`: a society's news feed on a WordPress homepage), the admin decides on the journal's page.
+- The outcome is kept in `source_feed_discovery` (`ROUTE_ADDED`, `NO_FEED`, `NONE_BELONGS`, `UNCONFIRMED`, `REFUSED`,
+  `NO_HOMEPAGE`) with the candidates, and shown on the journal's page with "Discover now".
+- **Never overriding an admin:** a winner whose URL the journal already has as a route in any status adds nothing and
+  records `UNCONFIRMED`; a `PAUSED` feed route blocks any discovered route (the admin who paused it decides that
+  journal's feeds); the routes are read again right before the insert, since the fetches take minutes. Cost: the label
+  "unconfirmed" also covers a feed the admin knows, and a journal with a paused feed gets no new one until the admin acts.
+- **Outages:** only an outage of the homepage itself defers the task (no attempt used). An outage of one candidate feed
+  is recorded as its problem and the outcome stands (a template URL answering 5xx for good would otherwise defer the task
+  for ever). A homepage outage defers only while the task is younger than 3 days; then the outcome is `NO_FEED`, since
+  across about 2,000 journals a dead or bot-walled site would be asked every 30 minutes for ever. Cost: a site down for
+  3 days or more waits 90 days for the monthly run, or a manual "Discover now".
+- **Switch off by default.** `garrulus.discovery.feeds.enabled` (env `GARRULUS_DISCOVERY_FEEDS_ENABLED`, false) gates only
+  the automatic triggers (a promotion by the seeding, `ADD_SOURCE` or the admin PATCH, the end of `IDENTIFY_SOURCE` for
+  a followed journal, the monthly cron). The seeding also triggers for a newly seeded CORE/BROAD journal (a promotion),
+  not for re-seeds of followed ones. A `DISCOVER_FEEDS` or `DISCOVER_FEEDS_ALL` an admin enqueues runs regardless. No
+  deploy or migration enqueues discovery, and a journal without any outcome is not due for the monthly cron, so
+  switching it on never starts the sweep by itself.
+- **Dedup keys:** automatic tasks `discover-feeds:<id>`; the sweep and "Discover now" `discover-feeds:<id>:manual`, so
+  an automatic task waiting in the queue (it does nothing while the switch is off) never swallows an admin's run.
+  `DISCOVER_FEEDS=2` joins the type limits.
+
+### Templates, search, hints and the measure
+
+- `feed-templates.tsv` rows ship with `checked` empty. The lookup uses every row, discovery only checked ones; a row
+  is checked by a live lookup with Markus's go-ahead and gets its date (dev check). Wiley is filled by ISSN and needs
+  no homepage. There is no electronic/print ISSN distinction, so a row is tried with each of the journal's ISSNs (at
+  most 2).
+- The Journals page search also finds a journal by homepage host and by a route's `url`, `base` or `site`
+  (`SiteQuery`). On a shared platform host the homepage path, not the host, is the reason (in the lookup too: the
+  host counts only when at most 3 journals share it).
+- A registration by URL adds the page's feed link as a `FEED` route hint (PENDING, verified at the promotion, nothing
+  fetched at registration); registrations carry a list of hints. A page without an ISSN is still `NO_ISSN_FOUND`: an
+  admin reaches such a site through the lookup.
+- `feed_lead` (one row per coverage check): over the LIVE works first seen in the 28 days up to its day, the median and
+  90th percentile of the hours `FEED` saw a work before Crossref or OpenAlex did, and `only_feed`, the works only `FEED`
+  found 14 days after their first sighting. The Status page shows the newest row.
+
+### Consequences
+
+- Discovery makes up to 7 fetches per followed journal (the homepage and at most 6 feeds) within the crawl delays: about
+  2,216 journals take some days at `DISCOVER_FEEDS=2`. A journal's feed that is down when its turn comes waits for the
+  monthly run.
+- A server whose `GARRULUS_INDEXER_TYPE_LIMITS` is set explicitly must add `DISCOVER_FEEDS=2` itself.
+- The phase-4 production steps (live checks of the template rows, the first lookups, five journals by hand, switching
+  discovery on, the sweep) are in `docs/m6d-dev-check.md`, each with Markus's go-ahead. zobodat.at stays excluded until
+  the call of 2026-12-18.
