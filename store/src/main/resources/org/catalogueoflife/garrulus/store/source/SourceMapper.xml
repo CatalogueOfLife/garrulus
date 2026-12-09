@@ -48,6 +48,7 @@
       <arg column="discipline_set_by" javaType="string"/>
       <arg column="doaj_discontinued" javaType="java.time.LocalDate"/>
       <arg column="successor_issns" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="homepage" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -165,6 +166,30 @@
         (#{inDoaj}, #{discontinued}::date, #{successorIssns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})
   </update>
 
+  <!-- an admin's homepage (homepage_set_by ADMIN, also an emptied one) is never replaced by the seeding or the identification -->
+  <update id="setHomepageIfUnset" flushCache="true">
+    UPDATE source SET homepage = #{url}, modified = now()
+    WHERE id = #{id} AND homepage IS NULL AND homepage_set_by IS NULL AND #{url}::text IS NOT NULL
+  </update>
+
+  <update id="setHomepageByAdmin" flushCache="true">
+    UPDATE source SET homepage = #{url}, homepage_set_by = 'ADMIN', modified = now() WHERE id = #{id}
+  </update>
+
+  <update id="addIssns" flushCache="true">
+    UPDATE source s SET issns = n.issns, modified = now()
+    FROM (SELECT id, ARRAY(SELECT DISTINCT i FROM unnest(issns || ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x)) i WHERE i IS NOT NULL ORDER BY i) AS issns
+          FROM source WHERE id = #{id}) n
+    WHERE s.id = n.id AND s.issns IS DISTINCT FROM n.issns
+  </update>
+
+  <update id="removeIssns" flushCache="true">
+    UPDATE source s SET issns = n.issns, modified = now()
+    FROM (SELECT id, ARRAY(SELECT i FROM unnest(issns) i WHERE i &lt;&gt; ALL (ARRAY(SELECT upper(x) FROM unnest(#{issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}) x))) AS issns
+          FROM source WHERE id = #{id}) n
+    WHERE s.id = n.id AND s.issns IS DISTINCT FROM n.issns
+  </update>
+
   <select id="languages" resultType="string">
     SELECT unnest(languages) FROM source WHERE id = #{id}
   </select>
@@ -265,15 +290,17 @@
   </select>
 
   <select id="upsertSeed" resultType="long" flushCache="true">
-    INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, journal_type, taxgroups, taxgroup_shares, codes, oa_model, country, name_density, act_rate, works_per_year, last_harvested, tier_set_by)
-    VALUES (#{o.openalexId}, #{o.issnL}, COALESCE(#{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, COALESCE(#{o.tier}, 'CANDIDATE'), #{o.origin}, COALESCE(#{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.active}, true), COALESCE(#{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.primarySubfield}, #{o.journalType}, COALESCE(#{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), COALESCE(#{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.oaModel}, #{o.country}, #{o.nameDensity}, #{o.actRate}, #{o.worksPerYear}, #{o.lastHarvested}, COALESCE(#{o.tierSetBy}, 'SEED'))
+    INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, journal_type, taxgroups, taxgroup_shares, codes, oa_model, country, name_density, act_rate, works_per_year, last_harvested, tier_set_by, homepage)
+    VALUES (#{o.openalexId}, #{o.issnL}, COALESCE(#{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, COALESCE(#{o.tier}, 'CANDIDATE'), #{o.origin}, COALESCE(#{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.active}, true), COALESCE(#{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.primarySubfield}, #{o.journalType}, COALESCE(#{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), COALESCE(#{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.oaModel}, #{o.country}, #{o.nameDensity}, #{o.actRate}, #{o.worksPerYear}, #{o.lastHarvested}, COALESCE(#{o.tierSetBy}, 'SEED'), #{o.homepage})
     ON CONFLICT (openalex_id) DO UPDATE SET
       issn_l = EXCLUDED.issn_l,
       issns = EXCLUDED.issns,
       title = CASE WHEN source.title_set_by = 'ADMIN' THEN source.title ELSE EXCLUDED.title END,
       publisher = EXCLUDED.publisher,
       host = EXCLUDED.host, is_oa = EXCLUDED.is_oa, in_doaj = EXCLUDED.in_doaj, oa_model = EXCLUDED.oa_model, country = EXCLUDED.country,
-      works_per_year = EXCLUDED.works_per_year, modified = now()
+      works_per_year = EXCLUDED.works_per_year,
+      homepage = CASE WHEN source.homepage_set_by = 'ADMIN' THEN source.homepage ELSE COALESCE(EXCLUDED.homepage, source.homepage) END,
+      modified = now()
     RETURNING id
   </select>
 

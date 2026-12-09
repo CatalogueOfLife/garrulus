@@ -37,6 +37,7 @@
       <arg column="source_tier" javaType="string"/>
       <arg column="source_active" javaType="_boolean"/>
       <arg column="source_publication_status" javaType="string"/>
+      <arg column="opt_out" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -98,6 +99,18 @@
                       AND (r.verified_at IS NULL OR t.finished &gt; r.verified_at))
     ORDER BY r.id LIMIT #{limit}
   </select>
+
+  <select id="httpStateRow" resultType="map">
+    SELECT id, http_etag AS etag, http_last_modified AS "lastModified" FROM source_route WHERE id = #{routeId}
+  </select>
+
+  <update id="setHttpState" flushCache="true">
+    UPDATE source_route SET http_etag = #{etag}, http_last_modified = #{lastModified} WHERE id = #{routeId}
+  </update>
+
+  <update id="setOptOut" flushCache="true">
+    UPDATE source_route SET opt_out = #{optOut} WHERE id = #{routeId}
+  </update>
 
   <update id="setStatus">
     UPDATE source_route SET status = #{status}, last_error = #{error} WHERE id = #{id}

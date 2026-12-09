@@ -49,9 +49,10 @@ public record Source(
     String disciplineSource,
     String disciplineSetBy,
     LocalDate doajDiscontinued,
-    List<String> successorIssns) {
+    List<String> successorIssns,
+    String homepage) {
 
-  /** The 29 original columns; the registry columns take their defaults (ACTIVE, DERIVED, no successors). */
+  /** The 29 original columns; the registry columns take their defaults (ACTIVE, DERIVED, no successors, no homepage). */
   public Source(Long id, String openalexId, String issnL, List<String> issns, String title, String publisher,
       String host, Boolean isOa, Boolean inDoaj, String tier, String origin, String adapterConfig, Boolean active,
       List<String> subfields, String primarySubfield, String journalType, List<String> taxgroups,
@@ -61,6 +62,6 @@ public record Source(
     this(id, openalexId, issnL, issns, title, publisher, host, isOa, inDoaj, tier, origin, adapterConfig, active,
         subfields, primarySubfield, journalType, taxgroups, taxgroupShares, codes, oaModel, country, nameDensity,
         actRate, worksPerYear, lastHarvested, created, modified, onboardedAt, tierSetBy, "ACTIVE", null, null, null,
-        null, null, null, null, null, null, null, null, "DERIVED", null, List.of());
+        null, null, null, null, null, null, null, null, "DERIVED", null, List.of(), null);
   }
 }

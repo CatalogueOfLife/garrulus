@@ -130,4 +130,27 @@ class SourceRouteMapperIT extends AbstractPostgresIT {
     assertThat(routes.get(id).lastError()).isNull();
     assertThat(routes.get(id).lastOk()).isNotNull();
   }
+
+  @Test
+  void httpStateRoundTrip() {
+    long id = routes.insert(route(source("S-http"), "FEED", "{\"url\":\"https://a/feed\"}"));
+    assertThat(routes.httpState(id)).isEqualTo(new SourceRouteMapper.HttpState(null, null));
+    assertThat(routes.setHttpState(id, "\"abc\"", "Wed, 01 Jan 2025 00:00:00 GMT")).isEqualTo(1);
+    assertThat(routes.httpState(id)).isEqualTo(
+        new SourceRouteMapper.HttpState("\"abc\"", "Wed, 01 Jan 2025 00:00:00 GMT"));
+    assertThat(routes.setHttpState(id, null, null)).isEqualTo(1);
+    assertThat(routes.httpState(id)).isEqualTo(new SourceRouteMapper.HttpState(null, null));
+    assertThat(routes.httpState(-1L)).isNull();
+  }
+
+  @Test
+  void optOutShownInAdminRow() {
+    long id = routes.insert(route(source("S-optout"), "FEED", "{\"url\":\"https://o/feed\"}"));
+    assertThat(routes.adminList("FEED", null, "o/feed", 10, 0)).extracting(AdminRouteRow::id, AdminRouteRow::optOut)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(id, null));
+    assertThat(routes.setOptOut(id, "robots.txt")).isEqualTo(1);
+    assertThat(routes.adminList("FEED", null, "o/feed", 10, 0).get(0).optOut()).isEqualTo("robots.txt");
+    assertThat(routes.setOptOut(id, null)).isEqualTo(1);
+    assertThat(routes.adminList("FEED", null, "o/feed", 10, 0).get(0).optOut()).isNull();
+  }
 }

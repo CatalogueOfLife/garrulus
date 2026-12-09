@@ -61,6 +61,24 @@ public interface SourceMapper {
    */
   long upsertSeed(@Param("o") Source o);
 
+  /**
+   * Sets the homepage only while the source has none and no admin ever set it (also not to empty); a null url writes
+   * nothing. Returns 0 when nothing was written.
+   */
+  int setHomepageIfUnset(@Param("id") long id, @Param("url") String url);
+
+  /** An admin's homepage (null empties it): written with {@code homepage_set_by} ADMIN, which the seeding then leaves alone. */
+  int setHomepageByAdmin(@Param("id") long id, @Param("url") @Nullable String url);
+
+  /**
+   * Adds ISSNs to the source: upper-cased (the hyphenated form is kept as given), unioned with the existing ones,
+   * sorted. Writes only on a change; returns 0 for an unchanged row. Does not look at other sources.
+   */
+  int addIssns(@Param("id") long id, @Param("issns") List<String> issns);
+
+  /** Removes ISSNs (upper-cased before comparing) from the source's {@code issns}; writes only on a change. */
+  int removeIssns(@Param("id") long id, @Param("issns") List<String> issns);
+
   /** An admin's title: written with {@code title_set_by} ADMIN, which the seeding then leaves alone. */
   int setTitleByAdmin(@Param("id") long id, @Param("title") String title);
 

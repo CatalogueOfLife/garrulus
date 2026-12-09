@@ -172,4 +172,53 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT continued_by FROM source WHERE id = ?", Long.class, keep)).isNull();
     assertThat(jdbc.queryForObject("SELECT continued_by FROM source WHERE id = ?", Long.class, old)).isEqualTo(keep);
   }
+
+  @Test
+  void homepageRoundTripAndAdminWins() {
+    long id = sources.upsertSeed(source("S-home", "A", "CORE"));
+    assertThat(sources.get(id).homepage()).isNull();
+    assertThat(sources.setHomepageIfUnset(id, "https://a.example/j")).isEqualTo(1);
+    assertThat(sources.get(id).homepage()).isEqualTo("https://a.example/j");
+    // only when unset
+    assertThat(sources.setHomepageIfUnset(id, "https://b.example/j")).isEqualTo(0);
+    assertThat(sources.get(id).homepage()).isEqualTo("https://a.example/j");
+    // the seeding refreshes a seeded homepage
+    sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://c.example/j"));
+    assertThat(sources.get(id).homepage()).isEqualTo("https://c.example/j");
+    // an admin's wins over the seeding and over setHomepageIfUnset
+    assertThat(sources.setHomepageByAdmin(id, "https://admin.example/j")).isEqualTo(1);
+    sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://d.example/j"));
+    assertThat(sources.setHomepageIfUnset(id, "https://e.example/j")).isEqualTo(0);
+    assertThat(sources.get(id).homepage()).isEqualTo("https://admin.example/j");
+    assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, id))
+        .isEqualTo("ADMIN");
+    // clearing by the admin leaves the row admin-owned and empty
+    assertThat(sources.setHomepageByAdmin(id, null)).isEqualTo(1);
+    sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://f.example/j"));
+    assertThat(sources.get(id).homepage()).isNull();
+  }
+
+  private static Source withHomepage(Source s, String homepage) {
+    return new Source(s.id(), s.openalexId(), s.issnL(), s.issns(), s.title(), s.publisher(), s.host(), s.isOa(),
+        s.inDoaj(), s.tier(), s.origin(), s.adapterConfig(), s.active(), s.subfields(), s.primarySubfield(),
+        s.journalType(), s.taxgroups(), s.taxgroupShares(), s.codes(), s.oaModel(), s.country(), s.nameDensity(),
+        s.actRate(), s.worksPerYear(), s.lastHarvested(), s.created(), s.modified(), s.onboardedAt(), s.tierSetBy(),
+        "ACTIVE", null, null, null, null, null, null, null, null, null, null, null, "DERIVED", null, List.of(),
+        homepage);
+  }
+
+  @Test
+  void addAndRemoveIssnsNormalised() {
+    long id = sources.upsertSeed(new Source(null, "S-issn", "1111-2222", List.of("1111-2222"), "T", null, null, null,
+        null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null,
+        null, null, null, null, null, null, "SEED"));
+    assertThat(sources.addIssns(id, List.of("1234-567x", "1111-2222", "1234-567X"))).isEqualTo(1);
+    assertThat(sources.get(id).issns()).containsExactlyInAnyOrder("1111-2222", "1234-567X");
+    // nothing new: no write
+    assertThat(sources.addIssns(id, List.of("1234-567x"))).isEqualTo(0);
+    assertThat(sources.findByIssn("1234-567x")).extracting(Source::id).containsExactly(id);
+    assertThat(sources.removeIssns(id, List.of("1234-567x"))).isEqualTo(1);
+    assertThat(sources.get(id).issns()).containsExactly("1111-2222");
+    assertThat(sources.removeIssns(id, List.of("9999-9999"))).isEqualTo(0);
+  }
 }

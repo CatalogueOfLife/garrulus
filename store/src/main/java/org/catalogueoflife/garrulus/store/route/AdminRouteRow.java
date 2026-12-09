@@ -20,5 +20,6 @@ public record AdminRouteRow(
     String sourceTitle,
     String sourceTier,
     boolean sourceActive,
-    String sourcePublicationStatus) {
+    String sourcePublicationStatus,
+    @Nullable String optOut) {
 }

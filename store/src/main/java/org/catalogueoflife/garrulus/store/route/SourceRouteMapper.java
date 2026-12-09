@@ -77,4 +77,23 @@ public interface SourceRouteMapper {
    * cleared, so VERIFY_ROUTE decides what each is. Returns their ids.
    */
   List<Long> resumePaused(@Param("sourceId") long sourceId, @Param("reason") String reason);
+
+  /** The validators of the last read of a feed route, for a conditional GET; both null when none were kept. */
+  record HttpState(@Nullable String etag, @Nullable String lastModified) {
+  }
+
+  /** The route's {@link HttpState}; null for an unknown route. */
+  default @Nullable HttpState httpState(long routeId) {
+    Map<String, Object> row = httpStateRow(routeId);
+    return row == null ? null : new HttpState((String) row.get("etag"), (String) row.get("lastModified"));
+  }
+
+  Map<String, Object> httpStateRow(@Param("routeId") long routeId);
+
+  /** Stores the validators of the last read (null clears them). */
+  int setHttpState(@Param("routeId") long routeId, @Param("etag") @Nullable String etag,
+      @Param("lastModified") @Nullable String lastModified);
+
+  /** Marks the route as opted out by the site, with the reason (e.g. where it said so); null clears the mark. */
+  int setOptOut(@Param("routeId") long routeId, @Param("optOut") @Nullable String optOut);
 }
