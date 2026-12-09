@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.lookup.SiteLookupMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.lookup.SiteLookup">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="url" javaType="string"/>
+      <arg column="url_norm" javaType="string"/>
+      <arg column="requested_by" javaType="java.lang.Long"/>
+      <arg column="created" javaType="java.time.Instant"/>
+      <arg column="started" javaType="java.time.Instant"/>
+      <arg column="finished" javaType="java.time.Instant"/>
+      <arg column="state" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="result" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
+    </constructor>
+  </resultMap>
+
+  <select id="create" resultType="long" flushCache="true">
+    INSERT INTO site_lookup (url, url_norm, requested_by) VALUES (#{url}, #{urlNorm}, #{requestedBy}) RETURNING id
+  </select>
+
+  <select id="recent" resultType="long">
+    SELECT id FROM site_lookup
+    WHERE url_norm = #{urlNorm} AND created >= #{since} AND state &lt;&gt; 'FAILED'
+    ORDER BY id DESC LIMIT 1
+  </select>
+
+  <select id="get" resultMap="result">
+    SELECT * FROM site_lookup WHERE id = #{id}
+  </select>
+
+  <select id="newest" resultMap="result">
+    SELECT * FROM site_lookup ORDER BY id DESC LIMIT #{limit}
+  </select>
+
+  <update id="start" flushCache="true">
+    UPDATE site_lookup SET state = 'RUNNING', started = #{at} WHERE id = #{id}
+  </update>
+
+  <update id="finish" flushCache="true">
+    UPDATE site_lookup SET state = #{state}, reason = #{reason}, finished = #{at},
+      result = #{resultJson, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}
+    WHERE id = #{id}
+  </update>
+
+  <delete id="purgeBefore" flushCache="true">
+    DELETE FROM site_lookup WHERE created &lt; #{cutoff}
+  </delete>
+</mapper>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.feed.FeedLeadMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.feed.FeedLead">
+    <constructor>
+      <idArg column="day" javaType="java.time.LocalDate"/>
+      <arg column="works" javaType="_int"/>
+      <arg column="median_hours" javaType="java.lang.Double"/>
+      <arg column="p90_hours" javaType="java.lang.Double"/>
+      <arg column="only_feed" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <select id="compute" resultMap="result">
+    WITH bounds AS (
+      SELECT ((#{day}::date - 27)::timestamp AT TIME ZONE 'UTC') AS lo,
+             ((#{day}::date + 1)::timestamp AT TIME ZONE 'UTC') AS hi
+    ), seen AS (
+      SELECT min(s.first_seen) FILTER (WHERE s.layer = 'FEED') AS f,
+             min(s.first_seen) FILTER (WHERE s.layer IN ('CROSSREF', 'OPENALEX')) AS o
+      FROM work w JOIN work_sighting s ON s.work_id = w.id, bounds b
+      WHERE w.origin = 'LIVE' AND w.first_seen_at &gt;= b.lo AND w.first_seen_at &lt; b.hi
+      GROUP BY w.id
+    )
+    SELECT #{day}::date AS day,
+           count(*) FILTER (WHERE f &lt; o)::int AS works,
+           (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM (o - f)) / 3600.0) FILTER (WHERE f &lt; o))::float8 AS median_hours,
+           (percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM (o - f)) / 3600.0) FILTER (WHERE f &lt; o))::float8 AS p90_hours,
+           count(*) FILTER (WHERE f IS NOT NULL AND o IS NULL AND f &lt; (SELECT hi FROM bounds) - interval '14 days')::int AS only_feed
+    FROM seen
+  </select>
+
+  <update id="upsert" flushCache="true">
+    INSERT INTO feed_lead (day, works, median_hours, p90_hours, only_feed)
+    VALUES (#{l.day}, #{l.works}, #{l.medianHours}, #{l.p90Hours}, #{l.onlyFeed})
+    ON CONFLICT (day) DO UPDATE SET works = EXCLUDED.works, median_hours = EXCLUDED.median_hours,
+      p90_hours = EXCLUDED.p90_hours, only_feed = EXCLUDED.only_feed
+  </update>
+
+  <select id="newest" resultMap="result">
+    SELECT * FROM feed_lead ORDER BY day DESC LIMIT 1
+  </select>
+</mapper>

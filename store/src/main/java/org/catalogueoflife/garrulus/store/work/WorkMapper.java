@@ -108,6 +108,12 @@ public interface WorkMapper {
   /** Deletes the work; mentions, identifiers, sightings, content and hits cascade. Returns the rows deleted. */
   int deleteWork(@Param("id") long id);
 
+  /** The number of works of the journal, counted up to {@code cap} (a journal with many works costs no more). */
+  int countWorksUpTo(@Param("sourceId") long sourceId, @Param("cap") int cap);
+
+  /** Rows {@code source_id}, {@code n}: how many of the works with these DOIs each journal holds (works without a journal left out). */
+  List<Map<String, Object>> sourcesByDois(@Param("dois") List<String> dois);
+
   /** Rows state, text_level (may be null), n. */
   List<Map<String, Object>> countByStateAndTextLevel();
 }

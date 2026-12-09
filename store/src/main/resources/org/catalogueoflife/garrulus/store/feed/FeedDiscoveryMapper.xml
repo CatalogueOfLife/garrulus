@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.feed.FeedDiscoveryMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.feed.FeedDiscovery">
+    <constructor>
+      <idArg column="source_id" javaType="_long"/>
+      <arg column="run_at" javaType="java.time.Instant"/>
+      <arg column="outcome" javaType="string"/>
+      <arg column="candidates" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
+    </constructor>
+  </resultMap>
+
+  <!-- followed journals without a live feed route -->
+  <sql id="followedWithoutFeed">
+    s.active AND s.tier IN ('CORE', 'BROAD') AND s.publication_status &lt;&gt; 'CEASED'
+    AND NOT EXISTS (SELECT 1 FROM source_route r WHERE r.source_id = s.id AND r.layer = 'FEED'
+                    AND r.status IN ('PENDING', 'VERIFIED', 'ACTIVE'))
+  </sql>
+
+  <update id="upsert" flushCache="true">
+    INSERT INTO source_feed_discovery (source_id, run_at, outcome, candidates)
+    VALUES (#{sourceId}, #{runAt}, #{outcome}, #{candidatesJson, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler})
+    ON CONFLICT (source_id) DO UPDATE SET run_at = EXCLUDED.run_at, outcome = EXCLUDED.outcome,
+      candidates = EXCLUDED.candidates
+  </update>
+
+  <select id="get" resultMap="result">
+    SELECT * FROM source_feed_discovery WHERE source_id = #{sourceId}
+  </select>
+
+  <select id="followedWithoutFeedRoute" resultType="long">
+    SELECT s.id FROM source s
+    WHERE s.id &gt; #{afterId} AND <include refid="followedWithoutFeed"/>
+    ORDER BY s.id LIMIT #{limit}
+  </select>
+
+  <select id="dueForMonthly" resultType="long">
+    SELECT s.id FROM source s JOIN source_feed_discovery d ON d.source_id = s.id
+    WHERE <include refid="followedWithoutFeed"/>
+      AND d.outcome &lt;&gt; 'ROUTE_ADDED'
+      AND ((d.outcome = 'REFUSED' AND d.run_at &lt; #{refusedBefore})
+        OR (d.outcome &lt;&gt; 'REFUSED' AND d.run_at &lt; #{retryBefore}))
+    ORDER BY d.run_at, s.id LIMIT #{limit}
+  </select>
+</mapper>

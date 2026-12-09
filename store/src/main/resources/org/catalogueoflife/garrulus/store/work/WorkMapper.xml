@@ -266,5 +266,16 @@
   </select>
 
 
+  <select id="countWorksUpTo" resultType="int">
+    SELECT count(*) FROM (SELECT 1 FROM work WHERE source_id = #{sourceId} LIMIT #{cap}) t
+  </select>
+
+  <select id="sourcesByDois" resultType="map">
+    SELECT source_id, count(*) AS n FROM work
+    WHERE doi = ANY(#{dois, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})
+      AND source_id IS NOT NULL
+    GROUP BY source_id ORDER BY source_id
+  </select>
+
   <delete id="deleteWork">DELETE FROM work WHERE id = #{id}</delete>
 </mapper>
