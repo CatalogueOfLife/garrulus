@@ -252,7 +252,8 @@ makes no request.
 
    Expected: the first answers 400 `{"error":"url …"}` (not a public address); the second becomes `FAILED` with reason
    "excluded host", `result.feeds` empty, and no request to zobodat.at (no `http_stats` or `crawl_host` row for it). The
-   same address again within an hour returns the same id unless `"force":true`.
+   same address again within an hour returns the same id unless `"force":true`, except after a FAILED lookup: a failed one
+   is never reused (here: a new id). While a lookup is QUEUED its page says "Waiting in the queue".
 4. **Discovery refuses without fetching:** on a followed journal of the dev database that has no homepage
    (`select id, title from source where active and tier in ('CORE','BROAD') and homepage is null and not exists (select 1 from source_route r where r.source_id = source.id and r.layer = 'FEED') limit 3`)
    and on one whose homepage an admin sets to a zobodat.at address (`PATCH homepage`):
@@ -263,8 +264,8 @@ makes no request.
    data/run/psql.sh -c "select source_id, outcome, run_at, jsonb_array_length(candidates) from source_feed_discovery"
    ```
 
-   Expected (the indexer log has one INFO line each): `NO_HOMEPAGE` (every template row is unchecked, so no ISSN fills one)
-   and `REFUSED`. Reset the homepage of the second journal afterwards. Then the switch: an automatic task does nothing while
+   Expected (the indexer log has one INFO line each): `NO_HOMEPAGE` (discovery uses no template for a journal without a
+   homepage, checked or not, R15) and `REFUSED`. Reset the homepage of the second journal afterwards. Then the switch: an automatic task does nothing while
    it is off:
 
    ```
@@ -272,7 +273,8 @@ makes no request.
    ```
 
    Expected: DONE, INFO "feed discovery is switched off", the `source_feed_discovery` row unchanged. A second "Discover now"
-   click while the first is queued is one task (`discover-feeds:<id>:manual`). **Do not start `DISCOVER_FEEDS_ALL` on the dev
+   click while the first is queued is one task (`discover-feeds:<id>:now`; the sweep's tasks are `:manual`, the automatic
+   ones have no suffix, so a click never waits behind either). **Do not start `DISCOVER_FEEDS_ALL` on the dev
    database:** it would read the homepages of every followed journal there.
 5. **Search by site:** the Journals page search with a followed journal's homepage URL, with its host alone (every journal
    on it), with a feed route's URL (the journal that has it), and with a platform host plus a path.
@@ -280,8 +282,9 @@ makes no request.
    then `data/run/psql.sh -c "select * from feed_lead order by day desc limit 2"` and `GET /api/admin/status`: `feedLead` is
    the newest row (works 0 and `medianHours` null until feeds ran).
 7. **Browser** (Markus): the "Look up a website" box and the result page `/admin/lookups/<id>` (polling, the failed state with
-   its reason, the disabled "Add as feed route" for a feed the journal already has), "Discover now" and the outcome with
-   its candidates on a journal's page, the Status page's "Feed lead" line.
+   its reason, "Waiting in the queue" while QUEUED, the disabled "Add as feed route" for a feed the journal already has,
+   "publisher feed" and no add button for a feed of several journals), "Discover now" and the outcome with its candidates
+   on a journal's page, the Status page's "Feed lead" line.
 
 ### garrulus.app checklist (phase 4)
 
@@ -304,9 +307,13 @@ changed in the server env, not in code).
 
    Look up the journal's homepage on the Journals page ("Look up a website", one at a time, a lookup takes up to 90 s and
    the crawl delays hold). A row **passes** when the lookup lists the template's feed with origin `template`, format
-   known, items, and belongs `YES` for the matched journal (check two journals per row where the host has two; Wiley by
-   the ISSN of a journal without a homepage too). A row that fails stays unchecked, with the reason in its note; MDPI
-   most likely. Fill `checked` (the date, `YYYY-MM-DD`) of the passing rows, rebuild and deploy the indexer, and commit
+   known, items, and belongs `YES` for the matched journal (check two journals per row where the host has two), and is
+   not marked "publisher feed" (a feed of several journals is never ★ nor a route). **A lookup of a Pensoft or MDPI site
+   must not ★ a publisher feed**: `www.pensoft.net/rss.php` (the `*.pensoft.net` row with `{sub}` = `www`) is likely
+   publisher-wide, so narrow the `*.pensoft.net` row to the journal subdomains (or list them) and the `*.ac.ir` row to the
+   Sinaweb journal hosts that pass before checking them. Discovery uses a row only for a journal whose homepage is on the row's host (R15), so a Wiley row is checked
+   with Wiley journals that have a homepage on `onlinelibrary.wiley.com`. A row that fails stays unchecked, with the
+   reason in its note; MDPI most likely. Fill `checked` (the date, `YYYY-MM-DD`) of the passing rows, rebuild and deploy the indexer, and commit
    `feed-templates.tsv` (`docs: feed template rows checked live`). Discovery uses a row only from then on.
 3. **Lookups of the research journals** (`docs/research/2026-12-09-journals-without-openalex.md`, the `homepage` column of
    its `.tsv`): the six journals of section 2 of the checklist above (Giornale italiano di entomologia, Ephemera,
@@ -314,7 +321,10 @@ changed in the server env, not in code).
    platform of OJS, WordPress or Blogger. Per lookup: the matched journal (or none: "New journal from this site"), the
    feeds with their format, items, DOI and abstract shares and belongs, the recommended one against the research's feed,
    the OAI hint. Note every wrong match, every news feed marked `YES` or recommended, every feed missed that the research
-   found. Add routes through "Add as feed route" only after looking (it is the same as the checklist's step 2).
+   found. Add routes through "Add as feed route" only after looking (it is the same as the checklist's step 2). A
+   registration by URL now suggests a feed only on the page's own host (R12), and a registered or discovered feed route
+   passes `VERIFY_ROUTE` only with positive evidence (`YES`, R13): a registered journal's feed whose items carry no ISSN
+   waits for works or for an admin's ACTIVE.
 4. **`DISCOVER_FEEDS` on five journals by hand:** five followed journals with a homepage and no feed route, from different
    platforms (one OJS, one WordPress, one Wiley or Pensoft by a checked row, one Blogger, one without an expected feed),
    "Discover now" on each journal's page. Then:
@@ -330,7 +340,9 @@ changed in the server env, not in code).
 5. **Switch discovery on:** `GARRULUS_DISCOVERY_FEEDS_ENABLED=true` in the server env and restart the indexer. This
    starts nothing: it arms the triggers (a promotion, an identification, the monthly cron on the 2nd at 02:00 UTC, which
    takes no journal that has no outcome). Check the indexer log for the first promotion or identification, if any.
-6. **The sweep:** `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}` at `BACKFILL` (dedup key `discover-feeds-all:manual`).
+6. **The sweep:** `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}` at `BACKFILL` (dedup key `discover-feeds-all:manual`;
+   `batch` at most 5000, each continuation is keyed `discover-feeds-all:<last id>`; the monthly cron takes at most 5000
+   journals per run).
    About 2,200 followed journals at two tasks and 5 s between requests per host take some days. Watch `taskFlow` and the
    outcomes after a day:
 

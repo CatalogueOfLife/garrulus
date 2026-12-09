@@ -159,7 +159,8 @@ task payloads are in CLAUDE.md. What the build settled, where it differs from or
 
 ### The lookup is an indexer task with no side effects
 
-- `web` stores a `site_lookup` row and enqueues `LOOKUP_SITE`; the indexer reads the site (`JournalPage` for the typed
+- `web` stores a `site_lookup` row and enqueues `LOOKUP_SITE` (the same normalised address within an hour returns that
+  lookup unless forced, but a FAILED lookup is never reused); the indexer reads the site (`JournalPage` for the typed
   address: public hosts, pinned DNS, 2 MB; `PoliteHttp` for feeds). `web` still makes no outbound request apart from
   the route-config DNS check. A lookup writes no candidate, signal, route or work; the admin's click on an action goes
   through the existing route and journal endpoints. Rows older than 7 days are purged daily.
@@ -172,8 +173,10 @@ task payloads are in CLAUDE.md. What the build settled, where it differs from or
   parse because the DOIs of the feed items are one of its reasons. The report's `otherRoutes` lists the OAI and Magtech
   hints only; a page's feed links are under `feeds`.
 - **Excluded hosts** (`garrulus.discovery.feeds.exclude-hosts`, default `zobodat.at`, subdomains included): never
-  fetched by lookup, discovery or templates, and a redirect of a feed or the page into one is not followed (reported
-  "excluded host"). A candidate on a trusted authority (a configured service, `garrulus.http.trusted-hosts`) other than
+  fetched by lookup, discovery, templates or a registration's address (that is `PAGE_UNREACHABLE`), and a redirect of a
+  feed or the page into one is not followed (reported "excluded host"), not even a redirect of the site's robots.txt:
+  the request it was read for is refused as an excluded host and nothing is cached (the refusal is the caller's, not the
+  site's). A candidate on a trusted authority (a configured service, `garrulus.http.trusted-hosts`) other than
   the typed address's own is dropped, so a public page cannot steer the indexer into a local service. Cost: a candidate
   on a trusted host is not shown; only development setups have such.
 
@@ -186,11 +189,15 @@ task payloads are in CLAUDE.md. What the build settled, where it differs from or
   followed by a digit or one of `; , : . (`) is `YES`. Items that carry ISSNs, or journal names without digits, none of
   them the journal's, are `NO`; a foreign name with digits (a `dc:source` citation "Other Journal; Vol. 3 No. 1") says
   nothing. The rest is `NO_EVIDENCE`. A feed with two or more journals on two or more items each is a publisher feed
-  (`multiJournal`, "items of several journals"): phase 6, never added by discovery.
+  (`multiJournal`, "items of several journals"): phase 6. It is never recommended by the lookup, never a discovery
+  winner, the admin pages offer no "Add as feed route" for it, and `VERIFY_ROUTE` fails it ("a publisher feed of
+  several journals") whatever it says of the journal, so a route added by hand cannot pass either.
 - `VERIFY_ROUTE` passes `YES`, fails `NO` (also for a journal without works: items with foreign ISSNs or journal names
   are no feed of it), and fails `NO_EVIDENCE` when the journal has works, so a news feed of a journal with 1 to 4 works
-  cannot pass. `NO_EVIDENCE` passes for a journal without works, as before phase 4. An admin who knows better sets the
-  route ACTIVE by hand.
+  cannot pass. `NO_EVIDENCE` passes for a journal without works, as before phase 4, but only for a route an admin added
+  (or a seeded one): a route of origin `REGISTERED` or `DISCOVERED` passes on `YES` alone, since nobody has looked at
+  such a hint yet (R13). Cost: a newly registered journal's real feed whose items carry no ISSN waits until the journal
+  has works, or until an admin activates it. An admin who knows better sets the route ACTIVE by hand.
 
 ### Discovery adds a route only with evidence
 
@@ -216,21 +223,30 @@ task payloads are in CLAUDE.md. What the build settled, where it differs from or
   not for re-seeds of followed ones. A `DISCOVER_FEEDS` or `DISCOVER_FEEDS_ALL` an admin enqueues runs regardless. No
   deploy or migration enqueues discovery, and a journal without any outcome is not due for the monthly cron, so
   switching it on never starts the sweep by itself.
-- **Dedup keys:** automatic tasks `discover-feeds:<id>`; the sweep and "Discover now" `discover-feeds:<id>:manual`, so
-  an automatic task waiting in the queue (it does nothing while the switch is off) never swallows an admin's run.
-  `DISCOVER_FEEDS=2` joins the type limits.
+- **Dedup keys:** automatic tasks `discover-feeds:<id>`; the sweep `discover-feeds:<id>:manual`, so an automatic task
+  waiting in the queue (it does nothing while the switch is off) never swallows an admin's run; "Discover now"
+  `discover-feeds:<id>:now`, so a click never waits behind the sweep's queued BACKFILL task (R14; a journal may then be
+  discovered twice, the second run adding nothing once it has a feed route). `DISCOVER_FEEDS_ALL` takes `batch` journals
+  (at most 5000) per task and continues itself with the key `discover-feeds-all:<last id>`; the monthly cron enqueues
+  at most 5000 journals per run. `DISCOVER_FEEDS=2` joins the type limits.
 
 ### Templates, search, hints and the measure
 
 - `feed-templates.tsv` rows ship with `checked` empty. The lookup uses every row, discovery only checked ones; a row
-  is checked by a live lookup with Markus's go-ahead and gets its date (dev check). Wiley is filled by ISSN and needs
-  no homepage. There is no electronic/print ISSN distinction, so a row is tried with each of the journal's ISSNs (at
+  is checked by a live lookup with Markus's go-ahead and gets its date (dev check). In the lookup Wiley is filled by ISSN
+  and needs no homepage. **Discovery** uses a fixed-host row only when the journal's homepage host matches it, and a
+  journal without a homepage gets no template at all (R15): otherwise every homepage-less journal would cost one or two
+  blind requests to Wiley and the like. Cost: a homepage-less Wiley journal needs a lookup or an admin-set homepage.
+  There is no electronic/print ISSN distinction, so a row is tried with each of the journal's ISSNs (at
   most 2).
 - The Journals page search also finds a journal by homepage host and by a route's `url`, `base` or `site`
   (`SiteQuery`). On a shared platform host the homepage path, not the host, is the reason (in the lookup too: the
   host counts only when at most 3 journals share it).
 - A registration by URL adds the page's feed link as a `FEED` route hint (PENDING, verified at the promotion, nothing
-  fetched at registration); registrations carry a list of hints. A page without an ISSN is still `NO_ISSN_FOUND`: an
+  fetched at registration); registrations carry a list of hints. The hint is only a feed on the page's own host (case
+  and `www.` ignored), never on an excluded host or a trusted authority (R12), and never a WordPress `/feed/` or
+  `?feed=` query feed: the hint is fetched after the promotion with no other filter. Cost: a journal's feed on a
+  publisher platform's host is added by hand or found by discovery. A page without an ISSN is still `NO_ISSN_FOUND`: an
   admin reaches such a site through the lookup.
 - `feed_lead` (one row per coverage check): over the LIVE works first seen in the 28 days up to its day, the median and
   90th percentile of the hours `FEED` saw a work before Crossref or OpenAlex did, and `only_feed`, the works only `FEED`
