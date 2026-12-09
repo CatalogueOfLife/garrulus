@@ -55,7 +55,8 @@ import tools.jackson.databind.JsonNode;
  *       other journals' titles).</li>
  *   <li>{@code DATACITE}: the route names a {@code prefix} or a {@code client}, and the first page of its DOIs (any
  *       date, through the route's {@code query}) holds at least one record of the route's {@code types} (and on its
- *       {@code urlHost}).</li>
+ *       {@code urlHost}). A {@code urlHost} route is judged on the first 1000 records in creation order only: a
+ *       journal whose records come later fails, and an admin activates the route by hand.</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as

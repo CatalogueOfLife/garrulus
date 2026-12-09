@@ -180,6 +180,76 @@ class DataCiteLayerIT extends AbstractPostgresIT {
         equalTo("updated:[2026-01-01T00:00:00Z TO 2026-06-30T23:59:59Z]")));
   }
 
+  private static String cursor(long ms, String doi) {
+    return java.util.Base64.getUrlEncoder().withoutPadding()
+        .encodeToString((ms + "," + doi).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  private void assertEndedLikeANormalEnd(int requests) {
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(routes.get(routeId).lastOk()).isNotNull(); // lastPage ran
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE state IN ('QUEUED', 'RUNNING') "
+        + "AND type = 'HARVEST_DATACITE'", Long.class)).isZero();
+    verify(requests, getRequestedFor(urlPathEqualTo("/dois")));
+  }
+
+  @Test
+  void aRepeatedCursorEndsTheJob(WireMockRuntimeInfo w) throws Exception {
+    route("{\"prefix\":\"10.57800\"}");
+    stubDois(withNext(w, "dc-faunitaxys.json", CURSOR2), "1");
+    stubDois(withNext(w, "dc-bullshf.json", CURSOR2), CURSOR2); // the same cursor again
+    run(handler(w));
+
+    assertEndedLikeANormalEnd(2);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isEqualTo(3);
+  }
+
+  @Test
+  void aCursorThatGoesBackEndsTheJob(WireMockRuntimeInfo w) throws Exception {
+    route("{\"prefix\":\"10.57800\"}");
+    String a = cursor(1651775569000L, "10.57800/a");
+    String b = cursor(1651775569000L, "10.57800/b");
+    String earlier = cursor(1651775568999L, "10.57800/z");
+    stubDois(withNext(w, "dc-faunitaxys.json", b), "1"); // an undecodable cursor is followed
+    stubDois(withNext(w, "dc-bullshf.json", a), b); // a < b in the same millisecond: back
+    run(handler(w));
+    assertEndedLikeANormalEnd(2);
+
+    // an earlier millisecond goes back too, a later one (or the same with a greater DOI) goes on
+    assertThat(DataCiteLayer.advances(b, earlier)).isFalse();
+    assertThat(DataCiteLayer.advances(a, b)).isTrue();
+    assertThat(DataCiteLayer.advances(a, cursor(1651775569001L, "10.57800/0"))).isTrue();
+    assertThat(DataCiteLayer.advances(b, b)).isFalse();
+    assertThat(DataCiteLayer.advances("1", CURSOR2)).isTrue();
+    assertThat(DataCiteLayer.advances(CURSOR2, "opaque")).isTrue(); // one that does not decode is followed
+  }
+
+  @Test
+  void anEmptyPageWithANextLinkEndsTheJob(WireMockRuntimeInfo w) throws Exception {
+    route("{\"prefix\":\"10.57800\"}");
+    JsonNode root = FinderJson.mapper().readTree(withNext(w, "dc-faunitaxys.json", CURSOR2));
+    ((ObjectNode) root).putArray("data");
+    stubDois(FinderJson.mapper().writeValueAsString(root), "1");
+    run(handler(w));
+
+    assertEndedLikeANormalEnd(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Long.class)).isZero();
+  }
+
+  @Test
+  void urlHostMustBeAHostName(WireMockRuntimeInfo w) {
+    for (String bad : List.of("https://klapalekiana.cz", "klapalekiana.cz/cz", "localhost", "Klapalekiana.cz", "a b.cz")) {
+      assertThat(DataCiteLayer.problem(FinderJson.mapper().readTree("{\"prefix\":\"10.83318\",\"urlHost\":\"" + bad
+          + "\"}"))).as(bad).isEqualTo("urlHost must be a host name such as klapalekiana.cz");
+    }
+    assertThat(DataCiteLayer.problem(FinderJson.mapper().readTree(
+        "{\"prefix\":\"10.83318\",\"urlHost\":\"klapalekiana.cz\"}"))).isNull();
+    route("{\"prefix\":\"10.83318\",\"urlHost\":\"https://klapalekiana.cz\"}");
+    verifyRoute(w);
+    assertThat(routes.get(routeId).lastError()).isEqualTo("urlHost must be a host name such as klapalekiana.cz");
+    verify(0, getRequestedFor(anyUrl()));
+  }
+
   @Test
   void foreignNextLinkRefused(WireMockRuntimeInfo w) throws Exception {
     route("{\"prefix\":\"10.57800\"}");

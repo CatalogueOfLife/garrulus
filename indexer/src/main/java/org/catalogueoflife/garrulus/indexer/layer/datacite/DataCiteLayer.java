@@ -1,6 +1,8 @@
 package org.catalogueoflife.garrulus.indexer.layer.datacite;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
@@ -14,6 +16,8 @@ import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -28,10 +32,18 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>Cursor paging has no limit on the number of results, so, unlike Zenodo, a large window is never cut by date. The
  * cursor DataCite hands out stands for a position in creation order and nothing else: the filter is sent again with
- * every page.
+ * every page, whatever the next link carries.
+ *
+ * <p>A next cursor that does not move forward ends the job as the last page (WARN): one equal to the cursor just sent
+ * would be dropped as a duplicate of the running task and leave the run RUNNING for good, one that goes back would loop.
+ * DataCite's cursors are base64url of {@code <created epoch ms>,<doi>}; when both decode, the next must be greater in
+ * that order ({@link #advances}); a cursor that does not decode is followed.
  */
 @Component
 public class DataCiteLayer implements HarvestLayer {
+
+  private static final Logger LOG = LoggerFactory.getLogger(DataCiteLayer.class);
+  private static final java.util.regex.Pattern HOST = java.util.regex.Pattern.compile("[a-z0-9-]+(?:\\.[a-z0-9-]+)+");
 
   private final DataCiteClient client;
   private final SourceRouteMapper routes;
@@ -55,6 +67,10 @@ public class DataCiteLayer implements HarvestLayer {
     if (prefix != null && clientId != null) return "only one of prefix and client is allowed in the route config";
     if (prefix != null && !DataCiteClient.validPrefix(prefix)) return "invalid DOI prefix " + prefix;
     if (clientId != null && !DataCiteClient.validClient(clientId)) return "invalid DataCite client " + clientId;
+    String urlHost = text(cfg, "urlHost");
+    if (urlHost != null && !HOST.matcher(urlHost).matches()) {
+      return "urlHost must be a host name such as klapalekiana.cz";
+    }
     return null;
   }
 
@@ -82,7 +98,39 @@ public class DataCiteLayer implements HarvestLayer {
       if (hw == null) skipped++;
       else works.add(hw);
     }
-    return new LayerPage(works, page.nextCursor(), 1, skipped);
+    String current = position == null ? DataCiteClient.FIRST_CURSOR : position;
+    String next = page.nextCursor();
+    if (next != null && !advances(current, next)) {
+      LOG.warn("DataCite route {}: the next cursor {} does not move on from {}; the job ends here", route.id(), next,
+          current);
+      next = null;
+    }
+    return new LayerPage(works, next, 1, skipped);
+  }
+
+  /**
+   * True when {@code next} is a cursor that moves forward from {@code current}: different, and, when both decode as
+   * {@code <epoch ms>,<doi>}, greater in (ms, doi) order. Cursors that do not decode are not compared.
+   */
+  static boolean advances(String current, String next) {
+    if (next.equals(current)) return false;
+    Object[] c = decode(current);
+    Object[] n = decode(next);
+    if (c == null || n == null) return true;
+    int byTime = Long.compare((Long) n[0], (Long) c[0]);
+    return byTime != 0 ? byTime > 0 : ((String) n[1]).compareTo((String) c[1]) > 0;
+  }
+
+  /** {@code [ms, doi]} of a cursor, or null when it is not base64url of {@code <digits>,<text>}. */
+  private static Object @Nullable [] decode(String cursor) {
+    try {
+      String s = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+      int comma = s.indexOf(',');
+      if (comma <= 0) return null;
+      return new Object[] {Long.parseLong(s.substring(0, comma)), s.substring(comma + 1)};
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   static @Nullable String text(JsonNode n, String field) {

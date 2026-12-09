@@ -21,9 +21,8 @@ import tools.jackson.databind.JsonNode;
  * DataCite client, read by cursor ({@code page[cursor]}, which has no limit on the number of results, unlike the
  * offset paging that stops at 10,000).
  *
- * <p>The {@code links.next} DataCite answers carries only the cursor, prefix/client and page size: it drops {@code
- * query} (and {@code sort}). The client therefore takes the cursor out of it ({@link DataCitePage#nextCursor}) and the
- * caller asks again with the route's own filter. A next link on another host than the configured base URL, or one
+ * <p>The client takes only the cursor out of the {@code links.next} DataCite answers ({@link
+ * DataCitePage#nextCursor}); the caller asks again with the route's own filter, whatever the link carries. A next link on another host than the configured base URL, or one
  * without a cursor, is refused ({@link RefusedLink}): a hostile answer cannot send the harvest anywhere else.
  */
 public class DataCiteClient {
