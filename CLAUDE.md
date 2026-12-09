@@ -139,7 +139,14 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4`: at most that many running tasks of a
   type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
-  `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m). The dispatcher's poll, heartbeat and requeue run on a scheduler thread of their own; the cron jobs share `GARRULUS_INDEXER_SCHEDULER_THREADS` (1), so a hung cron job cannot stop task claiming. A QUEUED task waits for its `run_after`: besides deferrals (outage, budget), `RESOLVE_CONTENT` of a work without full text plans rechecks 7, 30 and 90 days after `first_seen_at` (`recheck` 1 to 3), so QUEUED with nothing RUNNING is normal for an idle indexer; the admin Tasks page shows when a queued task runs ("due" or its time). Task delivery is
+  `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
+  `GARRULUS_INDEXER_SPREAD_TYPES` (`RESOLVE_CONTENT`; blank = plain queue order) and `GARRULUS_INDEXER_SPREAD_SCAN`
+  (2000): claims of those types take turns by publisher (the work's DOI prefix, else its journal) among the first 2000
+  due tasks, within each priority, a publisher's RUNNING tasks counting as turns taken; one publisher alone still gets
+  every slot (`TaskQueue.claimSpread`, ADR-0012). `GARRULUS_HTTP_STATS_INTERVAL` (10m): one INFO line from
+  `HttpStatsLogger` with requests, waits for the host's slot, answer times and retries per host and the time per content
+  route and top-up since the last line, also stored in `http_stats` (V13, one row per host or step and period, kept 7
+  days; a failed write is a WARN) for `GET /api/admin/http?hours=24` (1 to 168) and the admin Status page. The dispatcher's poll, heartbeat and requeue run on a scheduler thread of their own; the cron jobs share `GARRULUS_INDEXER_SCHEDULER_THREADS` (1), so a hung cron job cannot stop task claiming. A QUEUED task waits for its `run_after`: besides deferrals (outage, budget), `RESOLVE_CONTENT` of a work without full text plans rechecks 7, 30 and 90 days after `first_seen_at` (`recheck` 1 to 3), so QUEUED with nothing RUNNING is normal for an idle indexer; the admin Tasks page shows when a queued task runs ("due" or its time). Task delivery is
   at-least-once, so handlers must be idempotent. A finished task claims for the free workers at once; the poll
   (`GARRULUS_INDEXER_POLL_INTERVAL`, 2s) only picks up tasks enqueued by `web` or newly due. `task.started` is the start of the last attempt; `finished - started` is its run time.
 - `indexer` harvest (see ADR-0004):
@@ -242,6 +249,13 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     task → the whole task is deferred as an outage and nothing is written.
   - A task deferred by an outage that was first enqueued more than 24 hours ago is logged as a WARN on every deferral.
   - `GARRULUS_SPOOL_MAX_AGE` (14d) bounds the spool; it is purged daily at 05:30 UTC.
+  - Europe PMC by DOI (`EuropePmcProbe`, ADR-0012): the Europe PMC route, the PMC route and the Europe PMC abstract top-up
+    read one answer per DOI from `europepmc_probe` (V12). A DOI without a fresh answer is asked together with up to 19
+    DOIs of the next due `RESOLVE_CONTENT` tasks (`DOI:"a" OR DOI:"b"`, `resultType=core`, one batch at a time), so
+    www.ebi.ac.uk gets about one search per 20 works at its 200 ms spacing. Answers are kept
+    `GARRULUS_CONTENT_EUROPEPMC_PROBE_TTL` (3d, below the 7-day re-check) and purged daily at 05:40 UTC; a miss only
+    when its page was complete; Europe PMC's abstract only for a work that had none. A work without a DOI is searched
+    by PMCID, and the top-up asks by PMID only when the DOI's answer has no abstract.
   - Layer health (`garrulus.coverage.*`, properties and `GARRULUS_COVERAGE_*`, start values to tune after a month):
     `fail-days` 2 (failed run days), `zero-fail-days` 3 (zero-yield days, counted only on days with a DONE run whose
     expected yield, the median of that weekday over 8 weeks, is at least `zero-yield-min-expected` 3.0; quiet days are
@@ -658,7 +672,11 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - `GET /api/admin/status`: task counts by type and state, work counts by state and text level, today's (UTC) `api_usage`
   rows, the last 20 harvest runs, source counts by tier, and (M5) `xrReleases` (key, alias, state, current, `keysTotal`,
   `keysLost`, `switchStarted`, `switchedAt`), `backfillRuns` (years, snapshot date, files total and done, records read and
-  kept, works created) and `finderRollouts` (config hash, started, enqueued, baseline), each the newest 20. Only COUNT/GROUP BY queries, but they scan the whole task
+  kept, works created) and `finderRollouts` (config hash, started, enqueued, baseline), each the newest 20, and
+  `taskFlow` per task type: QUEUED `due` now by priority and `waiting` for a later `run_after` (re-checks, deferrals),
+  `doneLastHour`, `doneLastDay`, `medianSeconds`/`p90Seconds` of the last hour's run times and `oldestDue` (the earliest
+  `run_after` of a due task). The Status page shows it as "Task flow" and, from `/api/admin/http`, "Outbound HTTP, last
+  24 hours" (hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time). Only COUNT/GROUP BY queries, but they scan the whole task
   and work tables, which grow with the backlog: poll it every few minutes, not in a tight loop. The admin Status page
   links every task count to the Tasks page.
 - `GET /api/admin/tasks?type=&state=DEAD&error=&limit=50&offset=` (state QUEUED, RUNNING, DONE or DEAD, default DEAD;

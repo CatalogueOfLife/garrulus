@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Alert, Button } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { getAdminStatus, listIgnoredLicences, setLicenceIgnored, type UnmappedLicence } from '../../api';
+import {
+  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type HttpStatRow, type TaskFlow, type UnmappedLicence,
+} from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
@@ -83,6 +85,98 @@ function UnmappedLicences({ rows }: { rows: UnmappedLicence[] }) {
   );
 }
 
+const PRIORITIES = ['LIVE', 'REPROCESS', 'BACKFILL'];
+
+/** Seconds as "0.7 s", "12 s", "3.5 min", "2.1 h". */
+export function seconds(s: number | null | undefined): string {
+  if (s === null || s === undefined) return '';
+  if (s < 10) return `${s.toFixed(1)} s`;
+  if (s < 120) return `${Math.round(s)} s`;
+  if (s < 7200) return `${(s / 60).toFixed(1)} min`;
+  return `${(s / 3600).toFixed(1)} h`;
+}
+
+const avg = (ms: number, n: number) => (n === 0 ? '' : seconds(ms / n / 1000));
+const fmt = (n: number) => n.toLocaleString('en');
+
+/**
+ * Per task type: what is due now by priority (each a link to those tasks), what waits for a later time (re-checks,
+ * deferrals), what finished in the last hour and day, the median and 90th percentile run time of the last hour, and
+ * how long the oldest due task has waited.
+ */
+function TaskFlowTable({ flow }: { flow: Record<string, TaskFlow> }) {
+  const now = Date.now();
+  return (
+    <section className={classes.section}>
+      <h2>Task flow</h2>
+      <p className={classes.muted}>Due: QUEUED and runnable now, by priority. Waiting: QUEUED for a later time (re-checks,
+        deferrals). Run times are those of the last hour.</p>
+      <div className={classes.tableWrap}><table className={classes.table}>
+        <thead><tr><th />{PRIORITIES.map((p) => <th key={p} className={classes.num}>Due {p}</th>)}
+          <th className={classes.num}>Waiting</th><th className={classes.num}>Done 1 h</th>
+          <th className={classes.num}>Done 24 h</th><th className={classes.num}>Median</th>
+          <th className={classes.num}>p90</th><th className={classes.num}>Oldest due</th></tr></thead>
+        <tbody>{Object.entries(flow).map(([type, f]) => (
+          <tr key={type}><th scope="row">{type}</th>
+            {PRIORITIES.map((p) => (
+              <td key={p} className={classes.num}>{f.due[p] ? <Link to={taskLink(type, 'QUEUED')}>{fmt(f.due[p])}</Link> : ''}</td>))}
+            <td className={classes.num}>{f.waiting ? fmt(f.waiting) : ''}</td>
+            <td className={classes.num}>{fmt(f.doneLastHour)}</td>
+            <td className={classes.num}>{fmt(f.doneLastDay)}</td>
+            <td className={classes.num}>{seconds(f.medianSeconds)}</td>
+            <td className={classes.num}>{seconds(f.p90Seconds)}</td>
+            <td className={classes.num}>{f.oldestDue ? seconds(Math.max(0, (now - Date.parse(f.oldestDue)) / 1000)) : ''}</td>
+          </tr>))}</tbody>
+      </table></div>
+    </section>
+  );
+}
+
+/** The indexer's outbound HTTP of the last day: hosts by time spent (waiting for their slot plus answering), then steps. */
+function OutboundHttp() {
+  const q = useQuery({ queryKey: ['admin', 'http'], queryFn: () => getAdminHttp(24), refetchInterval: 5 * 60_000 });
+  const hostRow = (h: HttpStatRow) => (
+    <tr key={h.key}><th scope="row" className={classes.mono}>{h.key}</th>
+      <td className={classes.num}>{fmt(h.calls)}</td><td className={classes.num}>{seconds(h.waitMs / 1000)}</td>
+      <td className={classes.num}>{avg(h.waitMs, h.calls)}</td><td className={classes.num}>{seconds(h.maxWaitMs / 1000)}</td>
+      <td className={classes.num}>{avg(h.timeMs, h.calls)}</td><td className={classes.num}>{fmt(h.retries)}</td>
+      <td className={classes.num}>{fmt(h.clientErrors)}</td><td className={classes.num}>{fmt(h.serverErrors)}</td>
+      <td className={classes.num}>{fmt(h.ioErrors)}</td></tr>
+  );
+  const stepRow = (s: HttpStatRow) => (
+    <tr key={s.key}><th scope="row">{s.key}</th><td className={classes.num}>{fmt(s.calls)}</td>
+      <td className={classes.num}>{fmt(s.hits)}</td>
+      <td className={classes.num}>{s.calls ? `${Math.round((100 * s.hits) / s.calls)}%` : ''}</td>
+      <td className={classes.num}>{seconds(s.timeMs / 1000)}</td><td className={classes.num}>{avg(s.timeMs, s.calls)}</td></tr>
+  );
+  return (
+    <section className={classes.section}>
+      <h2>Outbound HTTP, last 24 hours</h2>
+      <QueryState query={q}>
+        {q.data && (q.data.periods === 0 ? <p className={classes.muted}>No summary yet (the indexer writes one every 10 minutes).</p> : (
+          <>
+            <p className={classes.muted}>{q.data.periods} summaries{q.data.start ? ` since ${q.data.start.slice(0, 16).replace('T', ' ')} UTC` : ''}.
+              Wait is the time spent waiting for the host's next slot (its politeness spacing), answer the time on the wire.</p>
+            <div className={classes.tableWrap}><table className={classes.table}>
+              <thead><tr><th>Host</th><th className={classes.num}>Requests</th><th className={classes.num}>Wait</th>
+                <th className={classes.num}>Avg wait</th><th className={classes.num}>Max wait</th>
+                <th className={classes.num}>Avg answer</th><th className={classes.num}>Retries</th>
+                <th className={classes.num}>4xx</th><th className={classes.num}>5xx</th><th className={classes.num}>I/O</th></tr></thead>
+              <tbody>{q.data.hosts.map(hostRow)}</tbody>
+            </table></div>
+            <div className={classes.tableWrap}><table className={classes.table}>
+              <thead><tr><th>Step</th><th className={classes.num}>Calls</th><th className={classes.num}>Hits</th>
+                <th className={classes.num}>Hit rate</th><th className={classes.num}>Time</th>
+                <th className={classes.num}>Avg</th></tr></thead>
+              <tbody>{q.data.steps.map(stepRow)}</tbody>
+            </table></div>
+          </>
+        ))}
+      </QueryState>
+    </section>
+  );
+}
+
 const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 function RowsTable({ title, rows }: { title: string; rows: Record<string, unknown>[] }) {
@@ -111,6 +205,8 @@ export function AdminStatusPage() {
           <>
             <NestedTable title="Tasks by type and state" data={q.data.tasks} link={taskLink}
               note="A count opens those tasks with their last errors." />
+            {q.data.taskFlow && Object.keys(q.data.taskFlow).length > 0 && <TaskFlowTable flow={q.data.taskFlow} />}
+            <OutboundHttp />
             <NestedTable title="Works by state and text level" data={q.data.works} />
             <RowsTable title="Sources by tier" rows={[q.data.sources]} />
             <RowsTable title="API usage today" rows={q.data.apiUsage} />

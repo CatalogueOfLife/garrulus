@@ -53,6 +53,50 @@
     RETURNING task.*
   </select>
 
+  <!-- The group a task is spread by: a task of a spread type by its work's DOI prefix, else its work's journal; any
+       other task is a group of its own. -->
+  <sql id="spreadGroup">
+    CASE WHEN w.id IS NULL THEN 't:' || t.id
+         WHEN nullif(btrim(w.doi), '') IS NOT NULL THEN 'd:' || split_part(lower(btrim(w.doi)), '/', 1)
+         WHEN w.source_id IS NOT NULL THEN 's:' || w.source_id
+         ELSE 't:' || t.id END
+  </sql>
+
+  <!-- As claim, but among the first #{scan} due tasks a task of a spread type takes its turn within its priority: the
+       n-th queued task of a group, plus the tasks of that group already RUNNING. So a publisher already running k tasks
+       waits behind the idle publishers of the same priority, and one alone still gets every slot. Other types have
+       turn 1 and keep their order. The picked ids are fixed before the lock (no SKIP LOCKED inside the IN subquery),
+       so a rescan of the semi-join picks the same ones. -->
+  <select id="claimSpread" resultMap="taskResult" flushCache="true">
+    WITH head AS MATERIALIZED (
+      SELECT t.id, t.priority, t.run_after, <include refid="spreadGroup"/> AS grp
+      FROM (SELECT id, type, priority, run_after, payload FROM task
+            WHERE state = 'QUEUED' AND run_after &lt;= now()
+              AND type IN <foreach collection="types" item="x" open="(" separator="," close=")">#{x}</foreach>
+            ORDER BY priority, run_after, id
+            LIMIT #{scan}) t
+      LEFT JOIN work w ON t.type IN <foreach collection="spread" item="x" open="(" separator="," close=")">#{x}</foreach>
+        AND w.id = (t.payload->>'workId')::bigint),
+    busy AS (
+      SELECT <include refid="spreadGroup"/> AS grp, count(*) AS n
+      FROM task t JOIN work w ON w.id = (t.payload->>'workId')::bigint
+      WHERE t.state = 'RUNNING'
+        AND t.type IN <foreach collection="spread" item="x" open="(" separator="," close=")">#{x}</foreach>
+      GROUP BY 1),
+    ranked AS MATERIALIZED (
+      SELECT h.id, h.priority, h.run_after,
+             row_number() OVER (PARTITION BY h.priority, h.grp ORDER BY h.run_after, h.id) + coalesce(b.n, 0) AS turn
+      FROM head h LEFT JOIN busy b ON b.grp = h.grp
+      ORDER BY h.priority, turn, h.run_after, h.id
+      LIMIT #{limit}),
+    picked AS MATERIALIZED (
+      SELECT id FROM task WHERE id IN (SELECT id FROM ranked) AND state = 'QUEUED'
+      FOR UPDATE SKIP LOCKED)
+    UPDATE task SET state = 'RUNNING', locked_by = #{workerId}, locked_at = now(), started = now(), attempts = attempts + 1
+    FROM picked WHERE task.id = picked.id
+    RETURNING task.*
+  </select>
+
   <update id="complete">
     UPDATE task SET state = 'DONE', finished = now(), locked_by = NULL, locked_at = NULL
     WHERE id = #{id} AND state = 'RUNNING' AND attempts = #{attempt}
@@ -108,6 +152,49 @@
   <select id="countLiveJob" resultType="long">
     SELECT count(*) FROM task WHERE type = #{type} AND state IN ('QUEUED','RUNNING')
       AND payload->>'scope' = #{scope} AND payload->>'mode' = #{mode}
+  </select>
+
+  <resultMap id="queuedFlow" type="org.catalogueoflife.garrulus.store.task.TaskMapper$QueuedFlow">
+    <constructor>
+      <arg column="type" javaType="string"/>
+      <arg column="priority" javaType="_int"/>
+      <arg column="due" javaType="_boolean"/>
+      <arg column="n" javaType="_long"/>
+      <arg column="oldest" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <!-- QUEUED tasks per type and priority, due now or waiting for a later run_after (re-checks, deferrals). -->
+  <select id="queuedFlow" resultMap="queuedFlow">
+    SELECT type, priority, run_after &lt;= now() AS due, count(*) AS n, min(run_after) AS oldest
+    FROM task WHERE state = 'QUEUED'
+    GROUP BY type, priority, due
+    ORDER BY type, priority, due
+  </select>
+
+  <resultMap id="doneFlow" type="org.catalogueoflife.garrulus.store.task.TaskMapper$DoneFlow">
+    <constructor>
+      <arg column="type" javaType="string"/>
+      <arg column="recent" javaType="_long"/>
+      <arg column="total" javaType="_long"/>
+      <arg column="p50" javaType="java.lang.Double"/>
+      <arg column="p90" javaType="java.lang.Double"/>
+    </constructor>
+  </resultMap>
+
+  <!-- DONE tasks per type finished since #{since} (task_done_finished_idx), those since #{recent}, and the median and
+       90th percentile run time of the recent ones in seconds (finished - started: the last attempt). -->
+  <select id="doneFlow" resultMap="doneFlow">
+    SELECT type,
+           count(*) FILTER (WHERE finished &gt;= #{recent}) AS recent,
+           count(*) AS total,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM finished - started))
+             FILTER (WHERE finished &gt;= #{recent}) AS p50,
+           percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM finished - started))
+             FILTER (WHERE finished &gt;= #{recent}) AS p90
+    FROM task WHERE state = 'DONE' AND finished &gt;= #{since}
+    GROUP BY type
+    ORDER BY type
   </select>
 
   <select id="countByTypeAndState" resultType="map">

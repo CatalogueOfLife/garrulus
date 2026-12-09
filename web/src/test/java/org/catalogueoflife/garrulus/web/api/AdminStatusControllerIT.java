@@ -30,7 +30,11 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
   }
 
   HttpResponse<String> get(String token) throws Exception {
-    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/admin/status"));
+    return get(token, "/api/admin/status");
+  }
+
+  HttpResponse<String> get(String token, String path) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
     if (token != null) {
       b.header("X-Admin-Token", token);
     }
@@ -70,6 +74,66 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/apiUsage/0/remainingUsd").asDouble()).isEqualTo(0.0988);
     assertThat(s.path("harvestRuns").size()).isEqualTo(20);
     assertThat(s.at("/harvestRuns/0/adapter").asString()).isEqualTo("OPENALEX_LIVE");
+  }
+
+  @Test
+  void reportsTheFlowOfEachTaskType() throws Exception {
+    jdbc.update("INSERT INTO task (type, priority, run_after) VALUES "
+        + "('RESOLVE_CONTENT', 0, now() - interval '5 minutes'), ('RESOLVE_CONTENT', 2, now() - interval '1 minute'), "
+        + "('RESOLVE_CONTENT', 2, now()), ('RESOLVE_CONTENT', 0, now() + interval '7 days')");
+    jdbc.update("INSERT INTO task (type, priority, state, started, finished) VALUES "
+        + "('RESOLVE_CONTENT', 0, 'DONE', now() - interval '10 minutes', now() - interval '9 minutes'), "
+        + "('RESOLVE_CONTENT', 0, 'DONE', now() - interval '20 minutes', now() - interval '17 minutes'), "
+        + "('RESOLVE_CONTENT', 0, 'DONE', now() - interval '3 hours', now() - interval '3 hours'), "
+        + "('RESOLVE_CONTENT', 0, 'DONE', now() - interval '3 days', now() - interval '3 days'), "
+        + "('FIND_NAMES', 0, 'DONE', now() - interval '2 hours', now() - interval '2 hours')");
+
+    JsonNode s = new ObjectMapper().readTree(get("test-token").body());
+    JsonNode rc = s.at("/taskFlow/RESOLVE_CONTENT");
+
+    assertThat(rc.at("/due/LIVE").asLong()).isEqualTo(1);
+    assertThat(rc.at("/due/BACKFILL").asLong()).isEqualTo(2);
+    assertThat(rc.path("waiting").asLong()).isEqualTo(1); // the re-check a week ahead
+    assertThat(rc.path("doneLastHour").asLong()).isEqualTo(2);
+    assertThat(rc.path("doneLastDay").asLong()).isEqualTo(3);
+    assertThat(rc.path("medianSeconds").asDouble()).isEqualTo(120.0); // 60 s and 180 s
+    assertThat(rc.path("p90Seconds").asDouble()).isEqualTo(168.0);
+    assertThat(rc.path("oldestDue").isNull()).isFalse();
+    JsonNode fn = s.at("/taskFlow/FIND_NAMES");
+    assertThat(fn.path("doneLastHour").asLong()).isZero();
+    assertThat(fn.path("doneLastDay").asLong()).isEqualTo(1);
+    assertThat(fn.path("medianSeconds").isNull()).isTrue();
+  }
+
+  @Test
+  void sumsTheIndexersHttpSummaries() throws Exception {
+    jdbc.update("DELETE FROM http_stats");
+    jdbc.update("INSERT INTO http_stats (period_start, period_end, kind, key, calls, hits, wait_ms, max_wait_ms, time_ms, "
+        + "retries, ok, client_errors, server_errors, io_errors) VALUES "
+        + "(now() - interval '20 minutes', now() - interval '10 minutes', 'HOST', 'www.ebi.ac.uk', 10, 0, 500, 200, 3000, 1, 9, 0, 1, 0), "
+        + "(now() - interval '10 minutes', now(), 'HOST', 'www.ebi.ac.uk', 5, 0, 100, 400, 1000, 0, 5, 0, 0, 0), "
+        + "(now() - interval '10 minutes', now(), 'HOST', '*.pensoft.net', 2, 0, 50, 50, 20000, 0, 2, 0, 0, 0), "
+        + "(now() - interval '10 minutes', now(), 'STEP', 'route EUROPEPMC', 15, 3, 0, 0, 4500, 0, 0, 0, 0, 0), "
+        + "(now() - interval '3 days', now() - interval '3 days', 'HOST', 'old.example.org', 1, 0, 0, 0, 1, 0, 1, 0, 0, 0)");
+
+    HttpResponse<String> r = get("test-token", "/api/admin/http");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode h = new ObjectMapper().readTree(r.body());
+
+    assertThat(h.path("hours").asInt()).isEqualTo(24);
+    assertThat(h.path("periods").asLong()).isEqualTo(2);
+    assertThat(h.path("hosts").size()).isEqualTo(2);
+    assertThat(h.at("/hosts/0/key").asString()).isEqualTo("*.pensoft.net"); // most time first
+    JsonNode ebi = h.at("/hosts/1");
+    assertThat(ebi.path("calls").asLong()).isEqualTo(15);
+    assertThat(ebi.path("waitMs").asLong()).isEqualTo(600);
+    assertThat(ebi.path("maxWaitMs").asLong()).isEqualTo(400);
+    assertThat(ebi.path("serverErrors").asLong()).isEqualTo(1);
+    assertThat(h.at("/steps/0/key").asString()).isEqualTo("route EUROPEPMC");
+    assertThat(h.at("/steps/0/hits").asLong()).isEqualTo(3);
+
+    assertThat(get("test-token", "/api/admin/http?hours=0").statusCode()).isEqualTo(400);
+    assertThat(get(null, "/api/admin/http").statusCode()).isEqualTo(401);
   }
 
   @Test

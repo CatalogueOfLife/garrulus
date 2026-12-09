@@ -23,6 +23,7 @@ import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.cost.OpenAlexBudget;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.HttpStats;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.indexer.match.ClbClient;
@@ -67,6 +68,12 @@ public class HarvestConfig {
       @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes) {
     return new PoliteHttp(httpClient(), intervals(env), PoliteHttp.userAgent(), Clock.systemUTC(),
         d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env));
+  }
+
+  /** The counters of the shared PoliteHttp, also fed by the content routes and top-ups. */
+  @Bean
+  HttpStats httpStats(PoliteHttp http) {
+    return http.stats();
   }
 
   /**

@@ -98,7 +98,7 @@ class TaskDispatcherRefillIT extends AbstractPostgresIT {
 
   private long claims() {
     return mockingDetails(queue).getInvocations().stream()
-        .filter(i -> i.getMethod().getName().equals("claim"))
+        .filter(i -> i.getMethod().getName().startsWith("claim")) // claim or claimSpread
         .count();
   }
 

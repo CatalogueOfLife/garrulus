@@ -45,6 +45,12 @@ import org.springframework.stereotype.Component;
  * remaining cap among the others allows, so no batch can take a type past its cap; it claims again while batches come
  * back full and workers are free. The queue order (priority, run_after, id) is kept among the types that may run. When
  * no cap is near, that is one batch, as without caps.
+ *
+ * <p><b>Turns by publisher</b> ({@code garrulus.indexer.spread-types}, default {@code RESOLVE_CONTENT}; blank = plain
+ * queue order): tasks of these types are claimed by turns among the first {@code garrulus.indexer.spread-scan} (2000)
+ * due tasks, grouped by their work's DOI prefix (else its journal), so one publisher's backlog does not fill every slot
+ * and wait on its one host's spacing while other journals wait ({@link TaskQueue#claimSpread}). Priority still comes
+ * first, and a publisher alone still gets every slot.
  */
 @Component
 public class TaskDispatcher implements DisposableBean {
@@ -66,6 +72,9 @@ public class TaskDispatcher implements DisposableBean {
   private final Map<String, AtomicInteger> runningByType = new ConcurrentHashMap<>();
   /** The caps of {@code garrulus.indexer.type-limits}; empty = none. */
   private final Map<String, Integer> limits;
+  /** The types whose claims take turns by publisher ({@code garrulus.indexer.spread-types}); empty = queue order. */
+  private final Set<String> spread;
+  private final int spreadScan;
   private final int workers;
   private final int maxAttempts;
   private final Duration backoff;
@@ -80,6 +89,12 @@ public class TaskDispatcher implements DisposableBean {
     this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, "", clock);
   }
 
+  /** With caps per type, claims in plain queue order (no spread types). */
+  public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans, int workers, int maxAttempts, Duration backoff,
+                        Duration staleAfter, String typeLimits, Clock clock) {
+    this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, typeLimits, "", 0, clock);
+  }
+
   @org.springframework.beans.factory.annotation.Autowired
   public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans,
                         @Value("${garrulus.indexer.workers:8}") int workers,
@@ -87,9 +102,13 @@ public class TaskDispatcher implements DisposableBean {
                         @Value("${garrulus.indexer.backoff:1m}") Duration backoff,
                         @Value("${garrulus.indexer.stale-after:1h}") Duration staleAfter,
                         @Value("${garrulus.indexer.type-limits:}") String typeLimits,
+                        @Value("${garrulus.indexer.spread-types:RESOLVE_CONTENT}") String spreadTypes,
+                        @Value("${garrulus.indexer.spread-scan:2000}") int spreadScan,
                         Clock clock) {
     this.queue = queue;
     this.limits = parseLimits(typeLimits);
+    this.spread = parseTypes(spreadTypes);
+    this.spreadScan = spreadScan;
     this.workers = workers;
     this.maxAttempts = maxAttempts;
     this.backoff = backoff;
@@ -108,6 +127,17 @@ public class TaskDispatcher implements DisposableBean {
       if (!handlers.containsKey(type)) LOG.warn("garrulus.indexer.type-limits names {}, which this process does not handle", type);
     }
     if (!limits.isEmpty()) LOG.info("Running tasks capped per type: {} (of {} workers)", limits, workers);
+    if (!spread.isEmpty()) LOG.info("Claims of {} take turns by publisher among the first {} due tasks", spread, spreadScan);
+  }
+
+  /** {@code TYPE,TYPE}; blank = none. */
+  static Set<String> parseTypes(String spec) {
+    Set<String> out = new java.util.TreeSet<>();
+    if (spec == null) return out;
+    for (String part : spec.split(",")) {
+      if (!part.isBlank()) out.add(part.strip());
+    }
+    return out;
   }
 
   /** {@code TYPE=n,TYPE=n}; blank = no caps. */
@@ -153,7 +183,8 @@ public class TaskDispatcher implements DisposableBean {
         Integer cap = limits.get(t);
         if (cap != null) batch = Math.min(batch, cap - runningCount(t));
       }
-      List<Task> got = queue.claim(types, workerId, batch);
+      List<Task> got = spread.isEmpty() ? queue.claim(types, workerId, batch)
+          : queue.claimSpread(types, spread, workerId, batch, spreadScan);
       for (Task task : got) start(task);
       if (got.size() < batch) return; // nothing more of these types is due
       free -= got.size();

@@ -34,8 +34,11 @@ public class HostLimiter {
     minInterval = d;
   }
 
-  /** Blocks until minInterval has passed since the previous start. Each caller gets its own slot. */
-  public void acquire() {
+  /**
+   * Blocks until minInterval has passed since the previous start. Each caller gets its own slot. Returns how long it
+   * waited (zero when the slot was free).
+   */
+  public Duration acquire() {
     Duration wait;
     synchronized (this) {
       Instant now = clock.instant();
@@ -50,6 +53,8 @@ public class HostLimiter {
         Thread.currentThread().interrupt();
         throw new IllegalStateException("Interrupted while waiting for the host limiter", e);
       }
+      return wait;
     }
+    return Duration.ZERO;
   }
 }

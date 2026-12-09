@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.catalogueoflife.garrulus.store.backfill.BackfillMapper;
 import org.catalogueoflife.garrulus.store.backfill.BackfillSummary;
 import org.catalogueoflife.garrulus.store.content.InstitutionalFetchMapper;
@@ -23,7 +24,10 @@ import org.catalogueoflife.garrulus.store.licence.LicenceUnmappedMapper;
 import org.catalogueoflife.garrulus.store.licence.UnmappedLicence;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.stats.HttpStatRow;
+import org.catalogueoflife.garrulus.store.stats.HttpStatsMapper;
 import org.catalogueoflife.garrulus.store.task.TaskMapper;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
@@ -52,6 +56,8 @@ public class AdminStatusController {
   /** The unmapped licences the status lists (most often seen first); {@code /api/admin/licences} lists more. */
   static final int LICENCES = 50;
   static final int MAX_LICENCES = 2000;
+  /** {@code /api/admin/http} reads at most this many hours back (the indexer keeps 7 days). */
+  static final int MAX_HTTP_HOURS = 168;
 
   public record Status(
       Map<String, Map<String, Long>> tasks,
@@ -67,7 +73,24 @@ public class AdminStatusController {
       Map<String, Map<String, Long>> contribution,
       Map<String, Map<String, Map<String, Long>>> contributionByCountry,
       Map<String, Map<String, Long>> institutional,
-      List<UnmappedLicence> unmappedLicences) {}
+      List<UnmappedLicence> unmappedLicences,
+      Map<String, TaskFlow> taskFlow) {}
+
+  /**
+   * How a task type flows: QUEUED tasks due now by priority and those waiting for a later {@code run_after} (re-checks,
+   * deferrals), DONE in the last hour and day, the median and 90th percentile run time of the last hour's in seconds
+   * ({@code finished - started}, the last attempt), and the earliest {@code run_after} of a due task (how long the
+   * oldest one has waited).
+   */
+  public record TaskFlow(Map<String, Long> due, long waiting, long doneLastHour, long doneLastDay,
+      @Nullable Double medianSeconds, @Nullable Double p90Seconds, @Nullable Instant oldestDue) {}
+
+  /**
+   * The indexer's outbound summaries of the last {@code hours} ({@code http_stats}): how many 10-minute periods, from
+   * when to when, and the hosts and steps (content routes, top-ups) summed over them, most time first.
+   */
+  public record HttpSummary(int hours, long periods, @Nullable Instant start, @Nullable Instant end,
+      List<HttpStatRow> hosts, List<HttpStatRow> steps) {}
 
   /** A release with its switch progress; the raw note of the row (switch options, who refused) is not exposed. */
   public record XrReleaseStatus(int key, String alias, String state, boolean current, @Nullable Integer keysTotal,
@@ -85,14 +108,16 @@ public class AdminStatusController {
   private final SourceRouteMapper routes;
   private final InstitutionalFetchMapper institutional;
   private final LicenceUnmappedMapper licences;
+  private final HttpStatsMapper httpStats;
   private final Clock clock;
   private final AdminAccess access;
 
   public AdminStatusController(TaskMapper tasks, WorkMapper works, SourceMapper sources, ApiUsageMapper usage,
       HarvestRunMapper runs, IndexMapper index, BackfillMapper backfill, FinderRolloutMapper rollouts,
       LayerHealthMapper health, SourceRouteMapper routes, InstitutionalFetchMapper institutional,
-      LicenceUnmappedMapper licences, Clock clock, AdminAccess access) {
+      LicenceUnmappedMapper licences, HttpStatsMapper httpStats, Clock clock, AdminAccess access) {
     this.licences = licences;
+    this.httpStats = httpStats;
     this.tasks = tasks;
     this.works = works;
     this.sources = sources;
@@ -133,7 +158,58 @@ public class AdminStatusController {
             r.keysTotal(), r.keysLost(), r.switchStarted(), r.switchedAt())).toList(),
         backfill.recentSummaries(LISTED), rollouts.list(LISTED), health.latest(HEALTH_DAYS),
         nested(routes.countByLayerAndStatus(), "layer", "status"), c.total(), c.byCountry(),
-        institutional(today), licences.list(null, false, LICENCES));
+        institutional(today), licences.list(null, false, LICENCES), taskFlow());
+  }
+
+  /** {@link TaskFlow} per type that has QUEUED tasks or finished one in the last day, by type name. */
+  private Map<String, TaskFlow> taskFlow() {
+    Instant now = clock.instant();
+    Map<String, Map<String, Long>> due = new TreeMap<>();
+    Map<String, Long> waiting = new TreeMap<>();
+    Map<String, Instant> oldest = new TreeMap<>();
+    for (TaskMapper.QueuedFlow q : tasks.queuedFlow()) {
+      if (q.due()) {
+        due.computeIfAbsent(q.type(), k -> new LinkedHashMap<>())
+            .merge(TaskPriority.fromCode(q.priority()).name(), q.n(), Long::sum);
+        oldest.merge(q.type(), q.oldest(), (a, b) -> a.isBefore(b) ? a : b);
+      } else {
+        waiting.merge(q.type(), q.n(), Long::sum);
+      }
+    }
+    Map<String, TaskMapper.DoneFlow> done = new TreeMap<>();
+    for (TaskMapper.DoneFlow d : tasks.doneFlow(now.minus(Duration.ofDays(1)), now.minus(Duration.ofHours(1)))) {
+      done.put(d.type(), d);
+    }
+    Map<String, TaskFlow> out = new TreeMap<>();
+    java.util.Set<String> types = new java.util.TreeSet<>(due.keySet());
+    types.addAll(waiting.keySet());
+    types.addAll(done.keySet());
+    for (String t : types) {
+      TaskMapper.DoneFlow d = done.get(t);
+      out.put(t, new TaskFlow(due.getOrDefault(t, Map.of()), waiting.getOrDefault(t, 0L), d == null ? 0 : d.recent(),
+          d == null ? 0 : d.total(), d == null ? null : d.p50(), d == null ? null : d.p90(), oldest.get(t)));
+    }
+    return out;
+  }
+
+  /**
+   * The indexer's outbound HTTP summaries ({@code http_stats}) of the last {@code hours} (1 to 168, default 24): the
+   * hosts (requests, waits for the host's slot, answer time, retries, answers by class) and the steps (content routes and
+   * abstract top-ups: calls, hits, time), summed over the periods.
+   */
+  @GetMapping("/api/admin/http")
+  public HttpSummary http(@RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestParam(defaultValue = "24") int hours) {
+    access.check(given);
+    if (hours < 1 || hours > MAX_HTTP_HOURS) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "hours must be 1.." + MAX_HTTP_HOURS);
+    }
+    Instant since = clock.instant().minus(Duration.ofHours(hours));
+    HttpStatsMapper.Window w = httpStats.window(since);
+    List<HttpStatRow> rows = httpStats.summary(since);
+    return new HttpSummary(hours, w.periods(), w.start(), w.end(),
+        rows.stream().filter(r -> "HOST".equals(r.kind())).toList(),
+        rows.stream().filter(r -> "STEP".equals(r.kind())).toList());
   }
 
   /**

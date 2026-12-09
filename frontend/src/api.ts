@@ -644,6 +644,21 @@ export interface AdminStatus {
   backfillRuns: Record<string, unknown>[];
   finderRollouts: Record<string, unknown>[];
   unmappedLicences?: UnmappedLicence[];
+  /** Per task type: QUEUED due now by priority and waiting for later, DONE in the last hour and day, run times. */
+  taskFlow?: Record<string, TaskFlow>;
+}
+/** How a task type flows; run times in seconds over the last hour, `oldestDue` the earliest run_after of a due task. */
+export interface TaskFlow {
+  due: Record<string, number>; waiting: number; doneLastHour: number; doneLastDay: number;
+  medianSeconds?: number | null; p90Seconds?: number | null; oldestDue?: string | null;
+}
+/** One host (limiter key) or step (content route, top-up) of the indexer's outbound summaries; times in ms. */
+export interface HttpStatRow {
+  kind: 'HOST' | 'STEP'; key: string; calls: number; hits: number; waitMs: number; maxWaitMs: number; timeMs: number;
+  retries: number; ok: number; clientErrors: number; serverErrors: number; ioErrors: number;
+}
+export interface HttpSummary {
+  hours: number; periods: number; start?: string | null; end?: string | null; hosts: HttpStatRow[]; steps: HttpStatRow[];
 }
 
 export async function getAdmin<T>(url: string): Promise<T> {
@@ -686,6 +701,8 @@ export type AddAdminSource = { openalexId: string; tier: string } | { issn: stri
 export const addAdminSource = (r: AddAdminSource) => send<{ id: number }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
 export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');
+/** The indexer's outbound HTTP summed over the last `hours` (1 to 168). */
+export const getAdminHttp = (hours = 24) => getAdmin<HttpSummary>(`/api/admin/http?hours=${hours}`);
 /** The unmapped licence values an admin ignored, most seen first. */
 export const listIgnoredLicences = () => getAdmin<UnmappedLicence[]>('/api/admin/licences?ignored=true&limit=2000');
 /** Marks an unmapped licence value as no licence to map (ignored) or lists it again. */

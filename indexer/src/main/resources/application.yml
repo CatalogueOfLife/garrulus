@@ -47,6 +47,10 @@ garrulus:
     stale-after: ${GARRULUS_INDEXER_STALE_AFTER:1h}
     requeue-interval: ${GARRULUS_INDEXER_REQUEUE_INTERVAL:10m}
     heartbeat-interval: ${GARRULUS_INDEXER_HEARTBEAT_INTERVAL:2m}
+    # claims of these types take turns by publisher (the work's DOI prefix, else its journal) among the first
+    # spread-scan due tasks, so one publisher's backlog does not fill every slot; blank = plain queue order
+    spread-types: ${GARRULUS_INDEXER_SPREAD_TYPES:RESOLVE_CONTENT}
+    spread-scan: ${GARRULUS_INDEXER_SPREAD_SCAN:2000}
 
   stats:
     # nightly REBUILD_STATS (name ubiquity, taxon stats; LIVE priority); UTC, six fields; not behind the harvest switch
@@ -128,6 +132,9 @@ garrulus:
     # a works file that delivers no byte for this long counts as broken off (the task fails and reads it again)
     read-timeout: ${GARRULUS_SNAPSHOT_READ_TIMEOUT:5m}
   # per-host request spacing overrides: garrulus.http.min-interval.<host>=<duration>, e.g. api.crossref.org=500ms
+  http:
+    # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
+    stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}
   seed:
     core-min-works: ${GARRULUS_SEED_CORE_MIN_WORKS:20}
     core-min-share: ${GARRULUS_SEED_CORE_MIN_SHARE:0.30}
@@ -193,6 +200,11 @@ garrulus:
     # transient store of full text that may not be kept, until FIND_NAMES has run; purged after spool-max-age
     spool-dir: ${GARRULUS_SPOOL_DIR:./data/spool}
     spool-max-age: ${GARRULUS_SPOOL_MAX_AGE:14d}
+    # Europe PMC's answers by DOI, asked in batches for the next queued works, are kept this long (shorter than the
+    # first content re-check, 7 days) and purged daily (UTC)
+    europepmc-probe:
+      ttl: ${GARRULUS_CONTENT_EUROPEPMC_PROBE_TTL:3d}
+      purge-cron: "0 40 5 * * *"
     open-licences: ${GARRULUS_CONTENT_OPEN_LICENCES:cc-by,cc-by-sa,cc0,public-domain,ogl,boai}
     # abstract top-up after the full-text routes: Europe PMC (keyless, on by default), Springer Nature Meta, SciELO,
     # CiNii Research

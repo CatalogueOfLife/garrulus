@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.content.EuropePmcProbeMapper">
+
+  <resultMap id="probe" type="org.catalogueoflife.garrulus.store.content.EuropePmcProbeRow">
+    <constructor>
+      <arg column="key" javaType="string"/>
+      <arg column="found" javaType="_boolean"/>
+      <arg column="pmcid" javaType="string"/>
+      <arg column="pmid" javaType="string"/>
+      <arg column="open_access" javaType="_boolean"/>
+      <arg column="abstract_html" javaType="string"/>
+      <arg column="probed_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="upcoming" type="org.catalogueoflife.garrulus.store.content.EuropePmcProbeMapper$Upcoming">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="doi" javaType="string"/>
+      <arg column="has_abstract" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="get" resultMap="probe">
+    SELECT * FROM europepmc_probe WHERE key = #{key} AND probed_at &gt;= #{since}
+  </select>
+
+  <insert id="upsert" flushCache="true">
+    INSERT INTO europepmc_probe (key, found, pmcid, pmid, open_access, abstract_html, probed_at)
+    VALUES (#{key}, #{found}, #{pmcid}, #{pmid}, #{openAccess}, #{abstractHtml}, now())
+    ON CONFLICT (key) DO UPDATE SET found = EXCLUDED.found, pmcid = EXCLUDED.pmcid, pmid = EXCLUDED.pmid,
+      open_access = EXCLUDED.open_access, abstract_html = EXCLUDED.abstract_html, probed_at = now()
+  </insert>
+
+  <delete id="purgeBefore" flushCache="true">
+    DELETE FROM europepmc_probe WHERE probed_at &lt; #{before}
+  </delete>
+
+  <!-- The head of the queue as the claim reads it (task_claim_idx), then the works' DOIs without a fresh answer. -->
+  <select id="upcoming" resultMap="upcoming" flushCache="true">
+    SELECT w.id AS work_id, w.doi,
+           (nullif(btrim(w.abstract_jats), '') IS NOT NULL OR nullif(btrim(w.abstract), '') IS NOT NULL) AS has_abstract
+    FROM (SELECT payload FROM task
+          WHERE state = 'QUEUED' AND type = #{type} AND run_after &lt;= #{horizon}
+          ORDER BY priority, run_after, id
+          LIMIT #{scan}) t
+    JOIN work w ON w.id = (t.payload->>'workId')::bigint
+    WHERE w.doi IS NOT NULL AND btrim(w.doi) &lt;&gt; ''
+      AND NOT EXISTS (SELECT 1 FROM europepmc_probe p
+                      WHERE p.key = lower(btrim(w.doi)) AND p.probed_at &gt;= #{since})
+    LIMIT #{limit}
+  </select>
+
+</mapper>

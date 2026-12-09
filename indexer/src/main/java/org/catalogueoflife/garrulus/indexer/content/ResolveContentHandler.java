@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.indexer.content.route.AbstractRoute;
 import org.catalogueoflife.garrulus.indexer.content.topup.AbstractTopUps;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.HttpStats;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.content.Content;
@@ -94,6 +95,7 @@ public class ResolveContentHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final Clock clock;
   private final @Nullable AbstractTopUps topUps;
+  private @Nullable HttpStats stats;
 
   /** The full-text routes in the order given, no abstract top-up. */
   public ResolveContentHandler(List<ContentRoute> routes, WorkMapper works, SourceMapper sources,
@@ -127,6 +129,12 @@ public class ResolveContentHandler implements TaskHandler {
       TransactionTemplate tx, Clock clock, AbstractTopUps topUps) {
     this(routes.orderedStream().toList(), works, sources, contents, blobs, policy, spool, index, queue, tx, clock,
         topUps);
+  }
+
+  /** Spring: where each route's time is counted (none in tests). */
+  @Autowired(required = false)
+  public void setStats(@Nullable HttpStats stats) {
+    this.stats = stats;
   }
 
   @Override
@@ -254,7 +262,15 @@ public class ResolveContentHandler implements TaskHandler {
         // a route of last resort only when every earlier route answered: one that is down may have the open text
         if (r.lastResort() && (down || budgetRetry != null)) continue;
         if (!r.applies(work, source, reprocess)) continue;
-        Optional<FetchedContent> got = r.fetch(work, source);
+        long t0 = System.nanoTime();
+        Optional<FetchedContent> got = Optional.empty();
+        try {
+          got = r.fetch(work, source);
+        } finally {
+          if (stats != null) {
+            stats.step("route " + r.route(), got.isPresent() && got.get().fulltext(), System.nanoTime() - t0);
+          }
+        }
         if (got.isPresent() && got.get().fulltext()) return new FullText(got.get(), down, null, null);
       } catch (BudgetExhaustedException e) {
         LOG.info("Route {} skipped for work {}: budget spent until {}", r.route(), work.id(), e.retryAt());

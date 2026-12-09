@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.http.HttpStats;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageService;
 import org.catalogueoflife.garrulus.indexer.lang.ParallelTexts;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
@@ -53,6 +54,7 @@ public class AbstractTopUps {
   private final LanguageService languages;
   private final TransactionTemplate tx;
   private final Clock clock;
+  private @Nullable HttpStats stats;
 
   public AbstractTopUps(List<AbstractTopUp> topUps, WorkMapper works, TextLookupMapper lookups, WorkTextMapper texts,
       ParallelTexts parallelTexts, LanguageService languages, TransactionTemplate tx, Clock clock) {
@@ -74,6 +76,12 @@ public class AbstractTopUps {
     this(topUps.orderedStream().toList(), works, lookups, texts, parallelTexts, languages, tx, clock);
   }
 
+  /** Spring: where each service's time is counted (none in tests). */
+  @Autowired(required = false)
+  public void setStats(@Nullable HttpStats stats) {
+    this.stats = stats;
+  }
+
   /**
    * Runs the chain for the work. Returns what was stored and whether a service was down or at its cap. Throws
    * {@link ServiceOutageException} for an outage on a {@code reprocess} run.
@@ -89,13 +97,19 @@ public class AbstractTopUps {
       if (!t.applies(cur, source)) continue;
       if (lookups.triedSince(cur.id(), t.service(), clock.instant().minus(Duration.ofDays(RETRY_DAYS)))) continue;
       Optional<TopUpResult> got;
+      long t0 = System.nanoTime();
       try {
         got = t.fetch(cur, source);
+        if (stats != null) {
+          stats.step("top-up " + t.service(), got.isPresent() && got.get().found(), System.nanoTime() - t0);
+        }
       } catch (BudgetExhaustedException | TopUpSkipped e) {
+        if (stats != null) stats.step("top-up " + t.service(), false, System.nanoTime() - t0);
         LOG.info("Top-up {} skipped for work {}: {}", t.service(), cur.id(), e.getMessage());
         capped |= e instanceof BudgetExhaustedException;
         continue;
       } catch (IOException | RuntimeException e) {
+        if (stats != null) stats.step("top-up " + t.service(), false, System.nanoTime() - t0);
         if (HarvestOutage.retryable(e) != null || e instanceof ServiceOutageException) {
           if (reprocess) throw new ServiceOutageException(t.service(), clock.instant().plus(OUTAGE_DELAY), e);
           outage = true;

@@ -1,11 +1,14 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { AdminStatusPage } from './AdminStatusPage';
+import { AdminStatusPage, seconds } from './AdminStatusPage';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
 
 describe('AdminStatusPage', () => {
+  beforeEach(() => {
+    server.use(http.get('/api/admin/http', () => HttpResponse.json({ hours: 24, periods: 0, hosts: [], steps: [] })));
+  });
   it('rendersTaskCounts', async () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
       tasks: { FIND_NAMES: { QUEUED: 17, DONE: 4 } }, works: { INDEXED: { FULL: 3 } }, sources: { CORE: 5 },
@@ -57,5 +60,39 @@ describe('AdminStatusPage', () => {
     await user.click(screen.getByRole('button', { name: 'List again' }));
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[1]).toEqual({ origin: 'CROSSREF', value: 'http://www.springer.com/tdm', ignored: false });
+  });
+  it('showsTaskFlowAndOutboundHttp', async () => {
+    server.use(
+      http.get('/api/admin/status', () => HttpResponse.json({
+        tasks: { RESOLVE_CONTENT: { QUEUED: 4 } }, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [],
+        backfillRuns: [], finderRollouts: [],
+        taskFlow: { RESOLVE_CONTENT: { due: { LIVE: 2, BACKFILL: 1234 }, waiting: 77, doneLastHour: 600, doneLastDay: 9000,
+          medianSeconds: 0.68, p90Seconds: 9.4, oldestDue: new Date(Date.now() - 90_000).toISOString() } },
+      })),
+      http.get('/api/admin/http', () => HttpResponse.json({
+        hours: 24, periods: 144, start: '2026-12-08T12:00:00Z', end: '2026-12-09T12:00:00Z',
+        hosts: [{ kind: 'HOST', key: 'www.ebi.ac.uk', calls: 4000, hits: 0, waitMs: 120000, maxWaitMs: 3000, timeMs: 800000,
+          retries: 3, ok: 3990, clientErrors: 4, serverErrors: 6, ioErrors: 0 }],
+        steps: [{ kind: 'STEP', key: 'route EUROPEPMC', calls: 200, hits: 50, waitMs: 0, maxWaitMs: 0, timeMs: 40000,
+          retries: 0, ok: 0, clientErrors: 0, serverErrors: 0, ioErrors: 0 }],
+      })),
+    );
+    renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByRole('heading', { name: 'Task flow' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '1,234' })).toHaveAttribute('href', '/admin/tasks?type=RESOLVE_CONTENT&state=QUEUED');
+    expect(screen.getByText('9,000')).toBeInTheDocument();
+    expect(screen.getByText('0.7 s')).toBeInTheDocument();
+    expect(screen.getByText('9.4 s')).toBeInTheDocument();
+    expect(await screen.findByText('www.ebi.ac.uk')).toBeInTheDocument();
+    expect(screen.getByText('4,000')).toBeInTheDocument();
+    expect(screen.getByText('route EUROPEPMC')).toBeInTheDocument();
+    expect(screen.getByText('25%')).toBeInTheDocument();
+  });
+  it('formatsSeconds', () => {
+    expect(seconds(0.68)).toBe('0.7 s');
+    expect(seconds(45)).toBe('45 s');
+    expect(seconds(210)).toBe('3.5 min');
+    expect(seconds(9000)).toBe('2.5 h');
+    expect(seconds(null)).toBe('');
   });
 });

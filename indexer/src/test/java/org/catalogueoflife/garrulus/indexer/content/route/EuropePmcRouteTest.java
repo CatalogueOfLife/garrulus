@@ -46,7 +46,7 @@ class EuropePmcRouteTest {
     assertThat(c.sourceUrl()).endsWith("/rest/PMC9836452/fullTextXML");
     org.mockito.Mockito.verify(works).setPmcid(5L, "PMC9836452");
     verify(1, getRequestedFor(urlPathEqualTo("/rest/search")).withQueryParam("query", equalTo("DOI:\"" + DOI + "\""))
-        .withQueryParam("format", equalTo("json")).withQueryParam("resultType", equalTo("lite"))
+        .withQueryParam("format", equalTo("json")).withQueryParam("resultType", equalTo("core"))
         .withHeader("User-Agent", containing("Garrulus/")));
   }
 

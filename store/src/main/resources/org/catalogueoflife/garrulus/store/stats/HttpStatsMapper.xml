@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.stats.HttpStatsMapper">
+
+  <resultMap id="row" type="org.catalogueoflife.garrulus.store.stats.HttpStatRow">
+    <constructor>
+      <arg column="kind" javaType="string"/>
+      <arg column="key" javaType="string"/>
+      <arg column="calls" javaType="_long"/>
+      <arg column="hits" javaType="_long"/>
+      <arg column="wait_ms" javaType="_long"/>
+      <arg column="max_wait_ms" javaType="_long"/>
+      <arg column="time_ms" javaType="_long"/>
+      <arg column="retries" javaType="_long"/>
+      <arg column="ok" javaType="_long"/>
+      <arg column="client_errors" javaType="_long"/>
+      <arg column="server_errors" javaType="_long"/>
+      <arg column="io_errors" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="window" type="org.catalogueoflife.garrulus.store.stats.HttpStatsMapper$Window">
+    <constructor>
+      <arg column="periods" javaType="_long"/>
+      <arg column="start" javaType="java.time.Instant"/>
+      <arg column="end" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert" flushCache="true">
+    INSERT INTO http_stats (period_start, period_end, kind, key, calls, hits, wait_ms, max_wait_ms, time_ms, retries, ok,
+                            client_errors, server_errors, io_errors)
+    VALUES (#{start}, #{end}, #{r.kind}, #{r.key}, #{r.calls}, #{r.hits}, #{r.waitMs}, #{r.maxWaitMs}, #{r.timeMs},
+            #{r.retries}, #{r.ok}, #{r.clientErrors}, #{r.serverErrors}, #{r.ioErrors})
+    ON CONFLICT (period_end, kind, key) DO NOTHING
+  </insert>
+
+  <select id="summary" resultMap="row">
+    SELECT kind, key, sum(calls) AS calls, sum(hits) AS hits, sum(wait_ms) AS wait_ms, max(max_wait_ms) AS max_wait_ms,
+           sum(time_ms) AS time_ms, sum(retries) AS retries, sum(ok) AS ok, sum(client_errors) AS client_errors,
+           sum(server_errors) AS server_errors, sum(io_errors) AS io_errors
+    FROM http_stats WHERE period_end &gt; #{since}
+    GROUP BY kind, key
+    ORDER BY kind, sum(wait_ms) + sum(time_ms) DESC, key
+  </select>
+
+  <select id="window" resultMap="window">
+    SELECT count(DISTINCT period_end) AS periods, min(period_start) AS start, max(period_end) AS "end"
+    FROM http_stats WHERE period_end &gt; #{since}
+  </select>
+
+  <delete id="purgeBefore" flushCache="true">
+    DELETE FROM http_stats WHERE period_end &lt; #{before}
+  </delete>
+
+</mapper>

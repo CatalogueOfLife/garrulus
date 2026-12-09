@@ -46,6 +46,13 @@ public class EuropePmcSearchClient {
     return read(uri, "*");
   }
 
+  /** One page of {@code query} as {@code resultType=core} (with abstracts), at most {@code pageSize} records. */
+  public EpmcPage core(String query, int pageSize) {
+    URI uri = URI.create(base + "/rest/search?query=" + enc(query) + "&resultType=core&pageSize=" + pageSize
+        + "&format=json");
+    return read(uri, "*");
+  }
+
   /** One page of {@code query} as {@code resultType=lite} (ids, DOI, PMID, PMCID), at most {@code pageSize} records. */
   public EpmcPage lite(String query, int pageSize) {
     URI uri = URI.create(base + "/rest/search?query=" + enc(query) + "&resultType=lite&pageSize=" + pageSize

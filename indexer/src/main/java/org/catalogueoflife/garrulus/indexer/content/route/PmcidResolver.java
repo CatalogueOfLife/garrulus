@@ -22,10 +22,11 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The PMCID of a work and whether Europe PMC has it open access. {@code work.pmcid} when set, else the first open
- * access Europe PMC search hit for the DOI; a PMCID found that way is stored on the work ({@link WorkMapper#setPmcid},
- * only when empty). The Europe PMC and the PMC route share one instance, which remembers the search answer per work id
- * for a few minutes, so the second route neither searches again nor needs a reloaded work.
+ * The PMCID of a work and whether Europe PMC has it open access. {@code work.pmcid} when set, else the open access
+ * PMCID Europe PMC gives the DOI ({@link EuropePmcProbe}, asked in batches); a PMCID found that way is stored on the
+ * work ({@link WorkMapper#setPmcid}, only when empty). A work without a DOI is searched by its PMCID alone. The Europe
+ * PMC and the PMC route share one instance, which remembers the answer per work id for a few minutes, so the second
+ * route neither asks again nor needs a reloaded work.
  */
 @Component
 public class PmcidResolver {
@@ -44,6 +45,7 @@ public class PmcidResolver {
 
   private final PoliteHttp http;
   private final WorkMapper works;
+  private final EuropePmcProbe probe;
   private final String base;
   private final Map<Long, Found> cache = new LinkedHashMap<>(64, 0.75f, true) {
     @Override
@@ -52,11 +54,17 @@ public class PmcidResolver {
     }
   };
 
+  /** With a probe of its own that asks Europe PMC for each DOI alone (tests). */
+  public PmcidResolver(PoliteHttp http, WorkMapper works, String baseUrl) {
+    this(http, works, new EuropePmcProbe(http, baseUrl), baseUrl);
+  }
+
   @Autowired
-  public PmcidResolver(PoliteHttp http, WorkMapper works,
+  public PmcidResolver(PoliteHttp http, WorkMapper works, EuropePmcProbe probe,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String baseUrl) {
     this.http = http;
     this.works = works;
+    this.probe = probe;
     this.base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
   }
 
@@ -80,8 +88,8 @@ public class PmcidResolver {
   }
 
   /**
-   * Whether Europe PMC's search says the work is open access ({@code isOpenAccess = Y}), searched by DOI, else by
-   * PMCID. A PMCID alone (OpenAlex gives one for many closed PMC articles) is no promise: Europe PMC answers such a
+   * Whether Europe PMC says the work is open access ({@code isOpenAccess = Y} on a record with a PMCID), asked by DOI,
+   * else searched by PMCID. A PMCID alone (OpenAlex gives one for many closed PMC articles) is no promise: Europe PMC answers such a
    * {@code fullTextXML} with HTTP 500.
    */
   public boolean openAccess(Work w) {
@@ -103,10 +111,13 @@ public class PmcidResolver {
   }
 
   private Hit search(Work w) {
-    String doi = w.doi() == null || w.doi().isBlank() ? null : w.doi();
+    if (w.doi() != null && !w.doi().isBlank()) {
+      EuropePmcProbe.Answer a = probe.probe(w);
+      return new Hit(Optional.ofNullable(a.pmcid()), a.openAccess());
+    }
     String known = normalise(w.pmcid());
-    if (doi == null && known == null) return Hit.NONE;
-    String query = doi != null ? "DOI:\"" + doi + "\"" : "PMCID:" + known;
+    if (known == null) return Hit.NONE;
+    String query = "PMCID:" + known;
     URI uri = URI.create(base + "/rest/search?query=" + URLEncoder.encode(query, StandardCharsets.UTF_8)
         + "&format=json&resultType=lite");
     HttpResponse<byte[]> resp = http.get(uri, Map.of("Accept", "application/json"));
@@ -127,8 +138,7 @@ public class PmcidResolver {
     }
     for (JsonNode r : root.path("resultList").path("result")) { // only the first hit counts
       String id = normalise(r.path("pmcid").asString(""));
-      boolean same = doi != null ? r.path("doi").asString("").equalsIgnoreCase(doi) : known.equals(id);
-      if (!same) return Hit.NONE;
+      if (!known.equals(id)) return Hit.NONE;
       return new Hit(Optional.ofNullable(id), "Y".equals(r.path("isOpenAccess").asString("")));
     }
     return Hit.NONE;

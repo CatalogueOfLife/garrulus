@@ -23,6 +23,25 @@ public interface TaskMapper {
 
   List<Task> claim(@Param("types") Set<String> types, @Param("workerId") String workerId, @Param("limit") int limit);
 
+  /** QUEUED tasks of a type and priority, due now or not, and the earliest run_after among them. */
+  record QueuedFlow(String type, int priority, boolean due, long n, Instant oldest) {
+  }
+
+  /** DONE tasks of a type since the longer and the shorter time, and the run time percentiles of the latter. */
+  record DoneFlow(String type, long recent, long total, @Nullable Double p50,
+      @Nullable Double p90) {
+  }
+
+  /** QUEUED tasks by type, priority and whether they are due. */
+  List<QueuedFlow> queuedFlow();
+
+  /** DONE tasks by type finished since {@code since}, of which since {@code recent}, with run time percentiles. */
+  List<DoneFlow> doneFlow(@Param("since") Instant since, @Param("recent") Instant recent);
+
+  /** As {@link #claim}, the tasks of the {@code spread} types interleaved by group among the first {@code scan}. */
+  List<Task> claimSpread(@Param("types") Set<String> types, @Param("spread") Set<String> spread,
+      @Param("workerId") String workerId, @Param("limit") int limit, @Param("scan") int scan);
+
   /** Returns the number of rows changed: 0 when the task is not RUNNING with that attempt number any more. */
   int complete(@Param("id") long id, @Param("attempt") int attempt);
 

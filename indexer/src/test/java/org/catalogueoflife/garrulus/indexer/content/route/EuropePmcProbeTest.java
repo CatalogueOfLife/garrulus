@@ -1,0 +1,113 @@
+package org.catalogueoflife.garrulus.indexer.content.route;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.catalogueoflife.garrulus.indexer.content.route.RouteTestSupport.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.catalogueoflife.garrulus.store.content.EuropePmcProbeMapper;
+import org.catalogueoflife.garrulus.store.content.EuropePmcProbeRow;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+@WireMockTest
+class EuropePmcProbeTest {
+
+  private final EuropePmcProbeMapper store = mock(EuropePmcProbeMapper.class);
+
+  private EuropePmcProbe probe(WireMockRuntimeInfo w) {
+    return new EuropePmcProbe(http(), w.getHttpBaseUrl(), store, Clock.systemUTC(), Duration.ofDays(3));
+  }
+
+  private static String row(String doi, String pmcid, String pmid, String oa, String abs) {
+    return "{\"doi\":\"" + doi + "\"" + (pmcid == null ? "" : ",\"pmcid\":\"" + pmcid + "\"")
+        + (pmid == null ? "" : ",\"pmid\":\"" + pmid + "\"") + ",\"isOpenAccess\":\"" + oa + "\""
+        + (abs == null ? "" : ",\"abstractText\":\"" + abs + "\"") + "}";
+  }
+
+  private static void answer(int hitCount, String... rows) {
+    stubFor(get(urlPathEqualTo("/rest/search")).willReturn(aResponse().withHeader("Content-Type", "application/json")
+        .withBody("{\"hitCount\":" + hitCount + ",\"resultList\":{\"result\":[" + String.join(",", rows) + "]}}")));
+  }
+
+  private List<EuropePmcProbeRow> stored() {
+    ArgumentCaptor<EuropePmcProbeRow> c = ArgumentCaptor.forClass(EuropePmcProbeRow.class);
+    org.mockito.Mockito.verify(store, org.mockito.Mockito.atLeast(0)).upsert(c.capture());
+    return new ArrayList<>(c.getAllValues());
+  }
+
+  @Test
+  void asksTheNextQueuedDoisAlongInOneSearch(WireMockRuntimeInfo w) {
+    when(store.upcoming(eq("RESOLVE_CONTENT"), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
+        new EuropePmcProbeMapper.Upcoming(2, "10.1234/b", false),
+        new EuropePmcProbeMapper.Upcoming(3, "10.1234/c", true),
+        new EuropePmcProbeMapper.Upcoming(4, "10.1234/a;odd", false))); // not batchable: left out
+    answer(3, row("10.1234/a", "PMC1", "11", "Y", "<p>A</p>"), row("10.1234/c", null, "33", "N", "<p>C</p>"),
+        row("10.1234/C", "PMC3", null, "N", null));
+
+    EuropePmcProbe.Answer a = probe(w).probe(work(1L, "10.1234/A", null));
+
+    assertThat(a).isEqualTo(new EuropePmcProbe.Answer(true, "PMC1", "11", true, "<p>A</p>"));
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search"))
+        .withQueryParam("query", equalTo("DOI:\"10.1234/A\" OR DOI:\"10.1234/b\" OR DOI:\"10.1234/c\""))
+        .withQueryParam("resultType", equalTo("core")));
+    assertThat(stored()).containsExactlyInAnyOrder(
+        new EuropePmcProbeRow("10.1234/a", true, "PMC1", "11", true, "<p>A</p>", null),
+        new EuropePmcProbeRow("10.1234/b", false, null, null, false, null, null), // a miss
+        // closed PMCID, and the work has an abstract: Europe PMC's is not kept
+        new EuropePmcProbeRow("10.1234/c", true, "PMC3", "33", false, null, null));
+  }
+
+  @Test
+  void aFreshAnswerAsksNothing(WireMockRuntimeInfo w) {
+    when(store.get(eq("10.1234/a"), any())).thenReturn(new EuropePmcProbeRow("10.1234/a", true, "PMC1", null, true, null,
+        null));
+    assertThat(probe(w).probe(work(1L, "10.1234/a", null)).pmcid()).isEqualTo("PMC1");
+    verify(0, getRequestedFor(urlPathEqualTo("/rest/search")));
+    org.mockito.Mockito.verify(store, never()).upcoming(anyString(), any(), any(), anyInt(), anyInt());
+  }
+
+  @Test
+  void aCutPageKeepsNoMissesAndAsksItsOwnDoiAgainAlone(WireMockRuntimeInfo w) {
+    when(store.upcoming(eq("RESOLVE_CONTENT"), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
+        new EuropePmcProbeMapper.Upcoming(2, "10.1234/b", false)));
+    answer(500, row("10.1234/b", "PMC2", null, "Y", null)); // more hits than the page holds, 10.1234/a not among them
+    stubFor(get(urlPathEqualTo("/rest/search")).withQueryParam("query", equalTo("DOI:\"10.1234/a\""))
+        .willReturn(aResponse().withHeader("Content-Type", "application/json")
+            .withBody("{\"hitCount\":1,\"resultList\":{\"result\":[" + row("10.1234/a", "PMC1", null, "Y", null)
+                + "]}}")));
+
+    EuropePmcProbe.Answer a = probe(w).probe(work(1L, "10.1234/a", null));
+
+    assertThat(a.pmcid()).isEqualTo("PMC1"); // from the second search, for 10.1234/a alone
+    verify(2, getRequestedFor(urlPathEqualTo("/rest/search")));
+    // the cut page kept no miss, only what it found; the search alone was answered in full
+    assertThat(stored()).extracting(EuropePmcProbeRow::key).containsExactly("10.1234/b", "10.1234/a");
+  }
+
+  @Test
+  void withoutAStoreEachDoiIsAskedAlone(WireMockRuntimeInfo w) {
+    answer(0);
+    EuropePmcProbe.Answer a = new EuropePmcProbe(http(), w.getHttpBaseUrl()).probe(work(1L, "10.1234/a", null));
+    assertThat(a).isEqualTo(EuropePmcProbe.Answer.NONE);
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search")).withQueryParam("query", equalTo("DOI:\"10.1234/a\"")));
+  }
+
+  @Test
+  void aWorkWithoutDoiIsNone(WireMockRuntimeInfo w) {
+    assertThat(probe(w).probe(work(1L, null, "PMC1"))).isEqualTo(EuropePmcProbe.Answer.NONE);
+    verify(0, getRequestedFor(urlPathEqualTo("/rest/search")));
+  }
+}

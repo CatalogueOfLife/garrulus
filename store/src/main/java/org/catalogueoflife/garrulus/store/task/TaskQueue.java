@@ -48,6 +48,25 @@ public class TaskQueue {
   }
 
   /**
+   * As {@link #claim}, but fair across publishers for the {@code spread} types: among the first {@code scan} due tasks
+   * (queue order), a task of a spread type is grouped by its work's DOI prefix (else its journal), and within each
+   * priority the groups take turns, a group's RUNNING tasks counting as turns taken. Other types keep the queue order.
+   * Work-conserving: a group alone still gets every task asked for. Without a spread type among {@code types} this is
+   * {@link #claim}.
+   */
+  public List<Task> claimSpread(Set<String> types, Set<String> spread, String workerId, int limit, int scan) {
+    if (types.isEmpty() || limit <= 0) {
+      return List.of();
+    }
+    Set<String> s = new java.util.HashSet<>(spread);
+    s.retainAll(types);
+    if (s.isEmpty() || scan <= 0) {
+      return mapper.claim(types, workerId, limit);
+    }
+    return mapper.claimSpread(types, s, workerId, limit, Math.max(scan, limit));
+  }
+
+  /**
    * Marks the task DONE. The attempt number from the claim is a fencing token: if the task has been requeued and
    * claimed again in the meantime, nothing changes and false is returned.
    */

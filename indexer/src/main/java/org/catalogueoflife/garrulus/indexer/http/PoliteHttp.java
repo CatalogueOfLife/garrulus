@@ -60,6 +60,7 @@ public class PoliteHttp {
   private final long maxResponseBytes;
   private final PublicHost hosts;
   private final TrustedAuthorities trusted;
+  private final HttpStats stats = new HttpStats();
 
   /** The default of {@code garrulus.http.max-response-bytes}: 50 MiB. */
   public static final long DEFAULT_MAX_RESPONSE_BYTES = 52_428_800L;
@@ -130,12 +131,23 @@ public class PoliteHttp {
     return "Garrulus/" + (v == null || v.isBlank() ? "dev" : v) + " (+https://www.catalogueoflife.org)";
   }
 
+  /** What this instance counted since the last summary (requests, waits, answers per limiter key). */
+  public HttpStats stats() {
+    return stats;
+  }
+
   HostLimiter limiterFor(String host) {
-    String h = host.toLowerCase(Locale.ROOT);
-    String key = h.equals("pensoft.net") || h.endsWith(".pensoft.net") ? PENSOFT_KEY : h;
+    String key = keyFor(null, host);
     return limiters.computeIfAbsent(key,
         k -> new HostLimiter(intervals.getOrDefault(k, loopback(k) ? Duration.ZERO : DEFAULT_INTERVAL), clock,
             sleeper));
+  }
+
+  /** The key of a host's limiter: the host, {@code *.pensoft.net} for every Pensoft host, {@code channel|host}. */
+  static String keyFor(@Nullable String channel, String host) {
+    String h = host.toLowerCase(Locale.ROOT);
+    if (channel != null) return channel + "|" + h;
+    return h.equals("pensoft.net") || h.endsWith(".pensoft.net") ? PENSOFT_KEY : h;
   }
 
   /**
@@ -146,7 +158,7 @@ public class PoliteHttp {
   HostLimiter limiterFor(@Nullable String channel, String host) {
     if (channel == null) return limiterFor(host);
     String h = host.toLowerCase(Locale.ROOT);
-    return limiters.computeIfAbsent(channel + "|" + h,
+    return limiters.computeIfAbsent(keyFor(channel, h),
         k -> new HostLimiter(intervals.getOrDefault(h, loopback(h) ? Duration.ZERO : DEFAULT_INTERVAL), clock,
             sleeper));
   }
@@ -212,6 +224,7 @@ public class PoliteHttp {
       try {
         HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge);
         int s = resp.statusCode();
+        if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
         if (s == 429 || s == 503) {
           if (throttled >= THROTTLE_RETRIES) {
             throw new HttpProblem(safe, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe, null);
@@ -235,11 +248,13 @@ public class PoliteHttp {
           // host, and a route that names it is BROKEN
           if (dnsRetried) throw new HttpProblem(safe, 0, false, "Unknown host: " + safe, e);
           dnsRetried = true;
+          stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
           wait = ERROR_BACKOFF[0];
         } else {
           if (failed >= ERROR_BACKOFF.length) {
             throw new HttpProblem(safe, 0, true, "I/O failure after " + failed + " retries: " + safe, e);
           }
+          stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
           wait = ERROR_BACKOFF[failed++];
         }
       } catch (InterruptedException e) {
@@ -248,6 +263,12 @@ public class PoliteHttp {
       }
       sleep(safe, wait);
     }
+  }
+
+  /** Counts a retry of {@link #get} when the answer will be asked again (not on the last try, which throws). */
+  private void countRetry(URI uri, @Nullable String channel, int status, int throttled, int failed) {
+    boolean again = status == 429 || status == 503 ? throttled < THROTTLE_RETRIES : failed < ERROR_BACKOFF.length;
+    if (again) stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
   }
 
   /**
@@ -281,7 +302,8 @@ public class PoliteHttp {
       // a trusted service is exempt only while the chain never left the trusted services
       trustedChain &= trusted.trusts(uri);
       if (!trustedChain) refuseUnlessPublic(uri);
-      limiterFor(channel, uri.getHost()).acquire();
+      String key = keyFor(channel, uri.getHost());
+      stats.waited(key, limiterFor(channel, uri.getHost()).acquire());
       HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
           .header("User-Agent", userAgent);
       // the caller's headers may carry a token: they stay on the start authority, only Accept follows a redirect
@@ -289,10 +311,18 @@ public class PoliteHttp {
       headers.forEach((k, v) -> {
         if (sameAuthority || "accept".equalsIgnoreCase(k)) b.header(k, v);
       });
-      HttpResponse<byte[]> resp = client.send(b.build(), info -> REDIRECTS.contains(info.statusCode())
-          && info.headers().firstValue("Location").isPresent()
-          ? HttpResponse.BodySubscribers.replacing(new byte[0])
-          : new LimitedSubscriber(maxResponseBytes, tooLarge));
+      long sent = System.nanoTime();
+      HttpResponse<byte[]> resp;
+      try {
+        resp = client.send(b.build(), info -> REDIRECTS.contains(info.statusCode())
+            && info.headers().firstValue("Location").isPresent()
+            ? HttpResponse.BodySubscribers.replacing(new byte[0])
+            : new LimitedSubscriber(maxResponseBytes, tooLarge));
+      } catch (IOException e) {
+        stats.answered(key, 0, System.nanoTime() - sent);
+        throw e;
+      }
+      stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
       URI next = next(uri, resp);
       if (next == null) return resp;
       if (hop >= MAX_REDIRECTS) {
