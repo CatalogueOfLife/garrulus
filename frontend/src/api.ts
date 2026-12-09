@@ -648,6 +648,8 @@ export interface LayersView {
 export interface UnmappedLicence {
   origin: string; value: string; seen: number; firstSeen: string; lastSeen: string; example?: string | null; ignoredAt?: string | null;
 }
+/** How far the feed layer is ahead of Crossref and OpenAlex over the 28 days up to `day` (feed_lead); hours are null without such works. */
+export interface FeedLead { day: string; works: number; medianHours?: number | null; p90Hours?: number | null; onlyFeed: number }
 export interface AdminStatus {
   tasks: Record<string, Record<string, number>>;
   works: Record<string, Record<string, number>>;
@@ -660,6 +662,8 @@ export interface AdminStatus {
   unmappedLicences?: UnmappedLicence[];
   /** Per task type: QUEUED due now by priority and waiting for later, DONE in the last hour and day, run times. */
   taskFlow?: Record<string, TaskFlow>;
+  /** The newest feed lead row of the coverage check, null before the first one. */
+  feedLead?: FeedLead | null;
 }
 /** How a task type flows; run times in seconds over the last hour, `oldestDue` the earliest run_after of a due task. */
 export interface TaskFlow {

@@ -13,6 +13,8 @@ import java.util.TreeMap;
 import org.catalogueoflife.garrulus.store.backfill.BackfillMapper;
 import org.catalogueoflife.garrulus.store.backfill.BackfillSummary;
 import org.catalogueoflife.garrulus.store.content.InstitutionalFetchMapper;
+import org.catalogueoflife.garrulus.store.feed.FeedLead;
+import org.catalogueoflife.garrulus.store.feed.FeedLeadMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRun;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.index.FinderRollout;
@@ -74,7 +76,8 @@ public class AdminStatusController {
       Map<String, Map<String, Map<String, Long>>> contributionByCountry,
       Map<String, Map<String, Long>> institutional,
       List<UnmappedLicence> unmappedLicences,
-      Map<String, TaskFlow> taskFlow) {}
+      Map<String, TaskFlow> taskFlow,
+      @Nullable FeedLead feedLead) {}
 
   /**
    * How a task type flows: QUEUED tasks due now by priority and those waiting for a later {@code run_after} (re-checks,
@@ -109,13 +112,16 @@ public class AdminStatusController {
   private final InstitutionalFetchMapper institutional;
   private final LicenceUnmappedMapper licences;
   private final HttpStatsMapper httpStats;
+  private final FeedLeadMapper feedLead;
   private final Clock clock;
   private final AdminAccess access;
 
   public AdminStatusController(TaskMapper tasks, WorkMapper works, SourceMapper sources, ApiUsageMapper usage,
       HarvestRunMapper runs, IndexMapper index, BackfillMapper backfill, FinderRolloutMapper rollouts,
       LayerHealthMapper health, SourceRouteMapper routes, InstitutionalFetchMapper institutional,
-      LicenceUnmappedMapper licences, HttpStatsMapper httpStats, Clock clock, AdminAccess access) {
+      LicenceUnmappedMapper licences, HttpStatsMapper httpStats, FeedLeadMapper feedLead, Clock clock,
+      AdminAccess access) {
+    this.feedLead = feedLead;
     this.licences = licences;
     this.httpStats = httpStats;
     this.tasks = tasks;
@@ -158,7 +164,8 @@ public class AdminStatusController {
             r.keysTotal(), r.keysLost(), r.switchStarted(), r.switchedAt())).toList(),
         backfill.recentSummaries(LISTED), rollouts.list(LISTED), health.latest(HEALTH_DAYS),
         nested(routes.countByLayerAndStatus(), "layer", "status"), c.total(), c.byCountry(),
-        institutional(today), licences.list(null, false, LICENCES), taskFlow());
+        institutional(today), licences.list(null, false, LICENCES), taskFlow(),
+        feedLead.newest());
   }
 
   /** {@link TaskFlow} per type that has QUEUED tasks or finished one in the last day, by type name. */

@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.store.feed.FeedLead;
+import org.catalogueoflife.garrulus.store.feed.FeedLeadMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper;
 import org.catalogueoflife.garrulus.store.layer.LayerHealth;
 import org.catalogueoflife.garrulus.store.layer.LayerHealthMapper;
@@ -23,6 +25,7 @@ class CoverageCheckHandlerIT extends AbstractPostgresIT {
   @Autowired CoverageCheckHandler handler;
   @Autowired LayerHealthMapper health;
   @Autowired WorkSightingMapper sightings;
+  @Autowired FeedLeadMapper feedLead;
   @Autowired JdbcTemplate jdbc;
 
   long source;
@@ -33,6 +36,7 @@ class CoverageCheckHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM layer_health");
     jdbc.update("DELETE FROM layer_contribution");
     jdbc.update("DELETE FROM layer_contribution_language");
+    jdbc.update("DELETE FROM feed_lead");
     jdbc.update("DELETE FROM source_layer_coverage");
     jdbc.update("DELETE FROM harvest_run");
     jdbc.update("DELETE FROM admin_notice");
@@ -166,6 +170,43 @@ class CoverageCheckHandlerIT extends AbstractPostgresIT {
     assertThat(byLayer.get("OAI")).containsExactly(1, 1);
     check(DAY); // a rerun replaces the day's rows
     assertThat(health.latestContribution()).hasSize(3);
+  }
+
+  @Test
+  void feedLeadRowWritten() throws Exception {
+    // four works the feed saw 2, 4, 6 and 8 hours before Crossref, one only the feed has seen for 14+ days
+    for (int i = 0; i < 4; i++) {
+      long w = created("10.1/lead" + i, source, Layer.FEED, "2026-11-10T00:00:00Z");
+      sight(w, Layer.CROSSREF, source, "2026-11-10T0" + (2 * (i + 1)) + ":00:00Z");
+    }
+    long only = jdbc.queryForObject("INSERT INTO work (origin, state, source_id, first_seen_at) "
+        + "VALUES ('LIVE', 'DISCOVERED', ?, '2026-10-25T00:00:00Z'::timestamptz) RETURNING id", Long.class, source);
+    sight(only, Layer.FEED, source, "2026-10-25T00:00:00Z");
+
+    check(DAY);
+
+    FeedLead l = feedLead.newest();
+    assertThat(l).isNotNull();
+    assertThat(l.day()).isEqualTo(DAY);
+    assertThat(l.works()).isEqualTo(4);
+    assertThat(l.medianHours()).isEqualTo(5.0);
+    assertThat(l.p90Hours()).isEqualTo(7.4);
+    assertThat(l.onlyFeed()).isEqualTo(1);
+
+    // a rerun of the same day overwrites its row
+    check(DAY);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM feed_lead", Integer.class)).isEqualTo(1);
+  }
+
+  @Test
+  void feedLeadRowWithoutFeedWorksHasNoHours() throws Exception {
+    created("10.1/x", source, Layer.CROSSREF, "2026-11-10T00:00:00Z");
+    check(DAY);
+    FeedLead l = feedLead.newest();
+    assertThat(l).isNotNull();
+    assertThat(l.works()).isZero();
+    assertThat(l.medianHours()).isNull();
+    assertThat(l.onlyFeed()).isZero();
   }
 
   @Test

@@ -3,7 +3,7 @@ import { Alert, Button } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type HttpStatRow, type TaskFlow, type UnmappedLicence,
+  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type FeedLead, type HttpStatRow, type TaskFlow, type UnmappedLicence,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
@@ -194,6 +194,16 @@ function RowsTable({ title, rows }: { title: string; rows: Record<string, unknow
   );
 }
 
+/** The feed layer's lead over Crossref and OpenAlex, as the coverage check measured it on its last day. */
+export function feedLeadText(l: FeedLead | null | undefined): string {
+  if (!l || l.works === 0 || l.medianHours == null) {
+    const only = l && l.onlyFeed > 0 ? `; ${l.onlyFeed} only in feeds` : '';
+    return `Feeds: no lead measured yet${only}`;
+  }
+  const p90 = l.p90Hours == null ? '' : ` (p90 ${Math.round(l.p90Hours)} h)`;
+  return `Feeds: first for ${l.works} works in 28 days, median ${Math.round(l.medianHours)} h ahead${p90}; ${l.onlyFeed} only in feeds`;
+}
+
 export function AdminStatusPage() {
   usePageTitle('Admin: status');
   const q = useQuery({ queryKey: ['admin', 'status'], queryFn: getAdminStatus, refetchInterval: 5 * 60_000 });
@@ -207,6 +217,10 @@ export function AdminStatusPage() {
               note="A count opens those tasks with their last errors." />
             {q.data.taskFlow && Object.keys(q.data.taskFlow).length > 0 && <TaskFlowTable flow={q.data.taskFlow} />}
             <OutboundHttp />
+            <section className={classes.section}>
+              <h2>Feed lead</h2>
+              <p>{feedLeadText(q.data.feedLead)}</p>
+            </section>
             <NestedTable title="Works by state and text level" data={q.data.works} />
             <RowsTable title="Sources by tier" rows={[q.data.sources]} />
             <RowsTable title="API usage today" rows={q.data.apiUsage} />

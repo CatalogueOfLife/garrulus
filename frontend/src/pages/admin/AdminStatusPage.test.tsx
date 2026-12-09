@@ -20,6 +20,19 @@ describe('AdminStatusPage', () => {
     expect(screen.getByRole('link', { name: '17' })).toHaveAttribute('href', '/admin/tasks?type=FIND_NAMES&state=QUEUED');
     expect(screen.getByText('openalex')).toBeInTheDocument();
   });
+  it('statusPageShowsFeedLead', async () => {
+    const base = { tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [] };
+    server.use(http.get('/api/admin/status', () => HttpResponse.json({
+      ...base, feedLead: { day: '2026-12-08', works: 12, medianHours: 5.4, p90Hours: 20.6, onlyFeed: 4 },
+    })));
+    const view = renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByText('Feeds: first for 12 works in 28 days, median 5 h ahead (p90 21 h); 4 only in feeds'))
+      .toBeInTheDocument();
+    view.unmount();
+    server.use(http.get('/api/admin/status', () => HttpResponse.json({ ...base, feedLead: null })));
+    renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByText('Feeds: no lead measured yet')).toBeInTheDocument();
+  });
   it('listsUnmappedLicences', async () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
       tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [],

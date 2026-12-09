@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.store.feed.FeedLeadMapper;
 import org.catalogueoflife.garrulus.store.layer.LayerHealth;
 import org.catalogueoflife.garrulus.store.layer.LayerHealthMapper;
 import org.catalogueoflife.garrulus.store.notice.AdminNotice;
@@ -35,7 +36,8 @@ import tools.jackson.databind.JsonNode;
  * turns {@code FAILING} is logged as a WARN and written as an {@code admin_notice} ({@code web} mails it): {@code
  * LAYER_FAILING} when its latest {@code layer-} notice is none or a recovery, {@code LAYER_STILL_FAILING} a week after
  * the latest notice, {@code LAYER_RECOVERED} when it is OK again after a failing notice. The keys carry the day, so a
- * redelivered check adds nothing. Last it runs {@link DormancyCheck}.
+ * redelivered check adds nothing. It then writes the day's {@code feed_lead} row (how far {@code FEED} is ahead of
+ * Crossref and OpenAlex over the 28 days, see {@link FeedLeadMapper}) and last runs {@link DormancyCheck}.
  *
  * <p>A zero-yield day needs a DONE run that day and an expected yield of at least {@code zero-yield-min-expected} (the
  * median of the same weekday's sightings over the last 8 weeks): a weekday publisher's weekend and a sparse issue
@@ -56,15 +58,18 @@ public class CoverageCheckHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final AdminNoticeMapper notices;
   private final DormancyCheck dormancy;
+  private final FeedLeadMapper feedLead;
   private final double zeroYieldMinExpected;
   private final String layersUrl;
 
   public CoverageCheckHandler(LayerHealthMapper mapper, LayerHealthCalculator calculator,
       WorkSightingMapper sightings, TransactionTemplate tx, AdminNoticeMapper notices, DormancyCheck dormancy,
+      FeedLeadMapper feedLead,
       @Value("${garrulus.coverage.zero-yield-min-expected:3.0}") double zeroYieldMinExpected,
       @Value("${garrulus.public-url:http://localhost:5173}") String publicUrl) {
     this.notices = notices;
     this.dormancy = dormancy;
+    this.feedLead = feedLead;
     this.zeroYieldMinExpected = zeroYieldMinExpected;
     this.layersUrl = publicUrl.strip().replaceAll("/+$", "") + "/admin/layers";
     this.mapper = mapper;
@@ -88,6 +93,7 @@ public class CoverageCheckHandler implements TaskHandler {
     LocalDate day = LocalDate.parse(p.path("day").asString());
     for (Layer layer : Layer.values()) check(layer, day);
     contribution(day);
+    feedLead.upsert(feedLead.compute(day));
     dormancy.run(day);
   }
 

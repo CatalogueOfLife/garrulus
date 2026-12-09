@@ -244,6 +244,23 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void statusCarriesFeedLead() throws Exception {
+    jdbc.update("DELETE FROM feed_lead");
+    JsonNode none = new ObjectMapper().readTree(get("test-token").body());
+    assertThat(none.has("feedLead")).isTrue();
+    assertThat(none.path("feedLead").isNull()).isTrue();
+
+    jdbc.update("INSERT INTO feed_lead (day, works, median_hours, p90_hours, only_feed) VALUES "
+        + "('2026-12-01', 3, 1.0, 2.0, 0), ('2026-12-02', 12, 5.5, 20.25, 4)");
+    JsonNode s = new ObjectMapper().readTree(get("test-token").body());
+    assertThat(s.at("/feedLead/day").asString()).isEqualTo("2026-12-02");
+    assertThat(s.at("/feedLead/works").asInt()).isEqualTo(12);
+    assertThat(s.at("/feedLead/medianHours").asDouble()).isEqualTo(5.5);
+    assertThat(s.at("/feedLead/p90Hours").asDouble()).isEqualTo(20.25);
+    assertThat(s.at("/feedLead/onlyFeed").asInt()).isEqualTo(4);
+  }
+
+  @Test
   void institutionalCounts() throws Exception {
     jdbc.update("DELETE FROM institutional_fetch");
     jdbc.update("INSERT INTO institutional_fetch (doi, publisher, api, status, bytes, outcome, fetched_at) VALUES "
