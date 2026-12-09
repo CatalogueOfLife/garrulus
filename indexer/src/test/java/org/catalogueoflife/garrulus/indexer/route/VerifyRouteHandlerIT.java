@@ -94,7 +94,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
-        works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl());
+        works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
   }
 
   /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site, nothing is trusted. */
@@ -211,6 +211,61 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   void zenodoThrottlingDefersTheVerification(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo("/api/records")).willReturn(aResponse().withStatus(429)));
     long id = route(onboarded, "ZENODO", "{\"journalTitle\":\"Faunitaxys\"}");
+    assertThatThrownBy(() -> handler(w).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+  }
+
+  private void stubDataCite(int records) {
+    StringBuilder data = new StringBuilder();
+    for (int i = 0; i < records; i++) {
+      data.append(i > 0 ? "," : "").append("{\"id\":\"10.48716/x").append(i).append("\",\"attributes\":{\"doi\":"
+          + "\"10.48716/x").append(i).append("\",\"titles\":[{\"title\":\"Title ").append(i).append("\"}],"
+          + "\"publicationYear\":2026,\"types\":{\"resourceTypeGeneral\":\"JournalArticle\"}}}");
+    }
+    stubFor(get(urlPathEqualTo("/dois")).willReturn(aResponse().withHeader("Content-Type", "application/vnd.api+json")
+        .withBody("{\"data\":[" + data + "],\"meta\":{\"total\":" + records + "},\"links\":{}}")));
+  }
+
+  @Test
+  void dataCitePrefixWithArticlesIsVerified(WireMockRuntimeInfo w) {
+    stubDataCite(1);
+    long id = route(onboarded, "DATACITE", "{\"prefix\":\"10.48716\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED"); // the default rule: the rollout onboards it
+    verify(getRequestedFor(urlPathEqualTo("/dois")).withQueryParam("prefix", equalTo("10.48716"))
+        .withQueryParam("page[cursor]", equalTo("1")));
+  }
+
+  @Test
+  void dataCiteClientRouteIsVerifiedByClientId(WireMockRuntimeInfo w) {
+    stubDataCite(1);
+    long id = route(onboarded, "DATACITE", "{\"client\":\"shf.croaa\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).lastError()).isNull();
+    verify(getRequestedFor(urlPathEqualTo("/dois")).withQueryParam("client-id", equalTo("shf.croaa")));
+  }
+
+  @Test
+  void dataCiteEmptyPrefixIsBroken(WireMockRuntimeInfo w) {
+    stubDataCite(0);
+    long id = route(onboarded, "DATACITE", "{\"prefix\":\"10.99999\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("DataCite has no matching records for this route");
+  }
+
+  @Test
+  void dataCiteInvalidPrefixIsBroken(WireMockRuntimeInfo w) {
+    long id = route(onboarded, "DATACITE", "{\"prefix\":\"10.1/..\"}");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    verify(0, getRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void dataCiteThrottlingDefersTheVerification(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/dois")).willReturn(aResponse().withStatus(429)));
+    long id = route(onboarded, "DATACITE", "{\"prefix\":\"10.48716\"}");
     assertThatThrownBy(() -> handler(w).handle(task(id))).isInstanceOf(ServiceOutageException.class);
     assertThat(routes.get(id).status()).isEqualTo("PENDING");
   }

@@ -234,7 +234,7 @@ class ZenodoLayerIT extends AbstractPostgresIT {
 
     var http = http();
     var verifier = new VerifyRouteHandler(http, routes, sources, oaiLayer, outage, queue, clock, works, identifiers,
-        w.getHttpBaseUrl(), w.getHttpBaseUrl());
+        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
     verifier.handle(new Task(0, VerifyRouteHandler.TYPE, "{\"routeId\":" + routeId + "}", TaskPriority.LIVE,
         TaskState.RUNNING, 1, null, null, null, null, null, null));
     SourceRoute r = routes.get(routeId);

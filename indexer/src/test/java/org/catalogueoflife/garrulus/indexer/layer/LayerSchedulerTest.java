@@ -114,6 +114,21 @@ class LayerSchedulerTest {
   }
 
   @Test
+  void dataciteCronEnqueuesActiveRoutes() {
+    active("DATACITE", route(60, 1, "DATACITE", Instant.parse("2026-11-14T22:00:00Z")), route(61, 2, "DATACITE", null));
+    scheduler.datacite(); // route 61 belongs to a source that is not harvestable
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    verify(queue).enqueue(eq("HARVEST_DATACITE"), payload.capture(), eq(TaskPriority.LIVE),
+        eq("harvest:datacite:r60:LIVE:2026-11-11:start"));
+    assertThat(payload.getValue()).contains("\"routeId\":60").contains("\"mode\":\"LIVE\"")
+        .contains("\"from\":\"2026-11-11\"");
+    env.setProperty("garrulus.layers.datacite.enabled", "false");
+    org.mockito.Mockito.clearInvocations(queue);
+    scheduler.datacite();
+    verifyNoInteractions(queue);
+  }
+
+  @Test
   void skipsARouteWithALiveJob() {
     active("OAI", route(10, 1, "OAI", null));
     when(tasks.countLiveJob("HARVEST_OAI", "r10", "LIVE")).thenReturn(1L);
@@ -130,6 +145,7 @@ class LayerSchedulerTest {
     scheduler.europePmc();
     scheduler.blr();
     scheduler.zenodo();
+    scheduler.datacite();
     scheduler.probeEuropePmc();
     verifyNoInteractions(queue);
   }

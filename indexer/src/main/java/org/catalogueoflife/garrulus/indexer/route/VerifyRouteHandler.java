@@ -11,6 +11,9 @@ import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.blr.ZenodoClient;
+import org.catalogueoflife.garrulus.indexer.layer.datacite.DataCiteClient;
+import org.catalogueoflife.garrulus.indexer.layer.datacite.DataCiteLayer;
+import org.catalogueoflife.garrulus.indexer.layer.datacite.DataCiteRecords;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcLayer;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
 import org.catalogueoflife.garrulus.indexer.layer.feed.Feed;
@@ -50,6 +53,9 @@ import tools.jackson.databind.JsonNode;
  *       /api/communities/<id>/records} answers, not 404) and/or a {@code journalTitle}; a community alone needs one
  *       article record, a title route one article of that journal on the first page (the title query also finds
  *       other journals' titles).</li>
+ *   <li>{@code DATACITE}: the route names a {@code prefix} or a {@code client}, and the first page of its DOIs (any
+ *       date, through the route's {@code query}) holds at least one record of the route's {@code types} (and on its
+ *       {@code urlHost}).</li>
  *   <li>{@code FEED}: the feed ({@code url} in the config, {@code scope} only {@code journal}) is read through the
  *       crawling policy, parses, and has at least one item; {@link FeedCheck} then says whether it belongs to the
  *       journal. {@code YES} passes; {@code NO} fails; {@code NO_EVIDENCE} fails for a journal that has works (as
@@ -80,6 +86,7 @@ public class VerifyRouteHandler implements TaskHandler {
   private final MagtechClient magtech;
   private final EuropePmcSearchClient europePmc;
   private final ZenodoClient zenodo;
+  private final DataCiteClient dataCite;
   private final SourceRouteMapper routes;
   private final SourceMapper sources;
   private final OaiLayer oaiLayer;
@@ -90,13 +97,15 @@ public class VerifyRouteHandler implements TaskHandler {
   public VerifyRouteHandler(PoliteHttp http, SourceRouteMapper routes, SourceMapper sources, OaiLayer oaiLayer,
       HarvestOutage outage, TaskQueue queue, Clock clock, WorkMapper works, WorkIdentifierMapper identifiers,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl,
-      @Value("${garrulus.zenodo.base-url:https://zenodo.org}") String zenodoUrl) {
+      @Value("${garrulus.zenodo.base-url:https://zenodo.org}") String zenodoUrl,
+      @Value("${garrulus.datacite.base-url:https://api.datacite.org}") String dataCiteUrl) {
     this.http = http;
     this.feedCheck = new FeedCheck(works, identifiers);
     this.oai = new OaiPmhClient(http);
     this.magtech = new MagtechClient(http);
     this.europePmc = new EuropePmcSearchClient(http, europePmcUrl);
     this.zenodo = new ZenodoClient(http, zenodoUrl);
+    this.dataCite = new DataCiteClient(http, dataCiteUrl);
     this.routes = routes;
     this.sources = sources;
     this.oaiLayer = oaiLayer;
@@ -219,6 +228,7 @@ public class VerifyRouteHandler implements TaskHandler {
       case "MAGTECH" -> magtech(cfg);
       case "FEED" -> feed(route, cfg);
       case "ZENODO" -> zenodo(cfg);
+      case "DATACITE" -> dataCite(cfg);
       case "EUROPEPMC" -> {
         List<String> issns = EuropePmcLayer.issns(route);
         if (issns.isEmpty()) yield "no issns in the route config";
@@ -271,6 +281,28 @@ public class VerifyRouteHandler implements TaskHandler {
       if (ZenodoRecords.ofJournal(r, key)) return null;
     }
     return "no articles of this journal on Zenodo";
+  }
+
+  /** Records of the first page read for a route that shares its prefix between journals (the largest page DataCite gives). */
+  private static final int VERIFY_SIZE = 1000;
+
+  private @Nullable String dataCite(JsonNode cfg) {
+    String problem = DataCiteLayer.problem(cfg);
+    if (problem != null) return problem;
+    String urlHost = text(cfg, "urlHost");
+    java.util.Set<String> types = DataCiteRecords.types(cfg);
+    // any date: the first page in DataCite's cursor order, through the route's own query
+    DataCiteClient.DataCitePage page;
+    try {
+      page = dataCite.page(text(cfg, "prefix"), text(cfg, "client"), text(cfg, "query"), null, null,
+          DataCiteClient.FIRST_CURSOR, urlHost == null ? DataCiteClient.PAGE_SIZE : VERIFY_SIZE);
+    } catch (DataCiteClient.RefusedLink e) {
+      return e.getMessage();
+    }
+    for (JsonNode r : page.records()) {
+      if (DataCiteRecords.toHarvested(r, 0L, types, urlHost) != null) return null;
+    }
+    return "DataCite has no matching records for this route";
   }
 
   private @Nullable String feed(SourceRoute route, JsonNode cfg) {

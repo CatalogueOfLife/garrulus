@@ -90,6 +90,7 @@ garrulus:
     feed-cron: ${GARRULUS_LAYERS_FEED_CRON:0 15 */3 * * *}
     europepmc-cron: ${GARRULUS_LAYERS_EUROPEPMC_CRON:0 0 5 * * *}
     zenodo-cron: ${GARRULUS_LAYERS_ZENODO_CRON:0 30 5 * * *}
+    datacite-cron: ${GARRULUS_LAYERS_DATACITE_CRON:0 45 5 * * *}
     blr-cron: ${GARRULUS_LAYERS_BLR_CRON:0 15 5 * * *}
     # nightly COVERAGE_CHECK of yesterday (layer health, coverage); analysis, not behind the harvest switch
     coverage-cron: ${GARRULUS_LAYERS_COVERAGE_CRON:0 30 6 * * *}
@@ -102,6 +103,7 @@ garrulus:
     europepmc.enabled: ${GARRULUS_LAYERS_EUROPEPMC_ENABLED:true}
     blr.enabled: ${GARRULUS_LAYERS_BLR_ENABLED:true}
     zenodo.enabled: ${GARRULUS_LAYERS_ZENODO_ENABLED:true}
+    datacite.enabled: ${GARRULUS_LAYERS_DATACITE_ENABLED:true}
 
   feeds:
     # article pages read per feed job (items without a DOI; the rest is stored from the feed alone and read next run)
@@ -222,6 +224,9 @@ garrulus:
     base-url: "https://{slug}.pensoft.net"
   zenodo:
     base-url: https://zenodo.org
+  datacite:
+    # keyless; journals whose DOIs DataCite registers, read by prefix or client (DATACITE layer)
+    base-url: https://api.datacite.org
   finder:
     # the name finder of FIND_NAMES: a finder service at url, else the in-process pipeline built from the COL dictionary
     # (eval build-dictionary output; also used to de-hyphenate TEI text), else none and FIND_NAMES tasks wait
