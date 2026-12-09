@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Alert, Button, Group, NativeSelect, TextInput } from '@mantine/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { listAdminRoutes, type AdminRouteFilter, type AdminRouteListItem } from '../../api';
+import {
+  addAdminPublisherFeed, listAdminRoutes, type AdminRouteFilter, type AdminRouteListItem,
+} from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
@@ -34,8 +36,12 @@ function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: st
   return (
     <tr>
       <td>
-        <Link to={`/admin/journals/${r.sourceId}`}>{r.sourceTitle}</Link>
-        <div className={classes.muted}>{r.sourceTier}{r.sourceActive ? '' : ', inactive'}{r.sourcePublicationStatus === 'CEASED' ? ', ceased' : ''}</div>
+        {r.sourceId == null ? <em>publisher feed</em> : (
+          <>
+            <Link to={`/admin/journals/${r.sourceId}`}>{r.sourceTitle}</Link>
+            <div className={classes.muted}>{r.sourceTier}{r.sourceActive ? '' : ', inactive'}{r.sourcePublicationStatus === 'CEASED' ? ', ceased' : ''}</div>
+          </>
+        )}
       </td>
       <td>{r.layer}</td>
       <td>{r.status === 'BROKEN' ? <span className={classes.flagRed}>BROKEN</span> : r.status}<OptOut value={r.optOut} /></td>
@@ -49,7 +55,24 @@ function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: st
   );
 }
 
-/** The harvest routes of all journals. A route is added on its journal's page. */
+/** The form that adds a publisher feed: one URL; the indexer checks it and places its items on their journals. */
+function AddPublisherFeed({ onAdded, onError }: { onAdded: (note: string) => void; onError: (e: unknown) => void }) {
+  const [url, setUrl] = useState('');
+  const add = useMutation({
+    mutationFn: () => addAdminPublisherFeed(url.trim()),
+    onSuccess: ({ id }) => { setUrl(''); onAdded(`Publisher feed ${id} added (pending: the indexer checks it).`); },
+    onError,
+  });
+  return (
+    <form className={classes.filters} onSubmit={(e) => { e.preventDefault(); if (url.trim()) add.mutate(); }}>
+      <TextInput label="Publisher feed URL" placeholder="https://publisher.example.org/all-journals.rss" value={url} w={420}
+        onChange={(e) => setUrl(e.target.value)} />
+      <Button type="submit" loading={add.isPending} disabled={!url.trim()}>Add a publisher feed</Button>
+    </form>
+  );
+}
+
+/** The harvest routes of all journals and publisher feeds. A journal's route is added on its page. */
 export function AdminRoutesPage() {
   usePageTitle('Admin: routes');
   const client = useQueryClient();
@@ -74,7 +97,11 @@ export function AdminRoutesPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Routes</h1>
-      <p className={classes.muted}>The harvest routes of all journals. Add a route on its journal&apos;s page.</p>
+      <p className={classes.muted}>
+        The harvest routes of all journals. Add a route on its journal&apos;s page; a feed of several journals is added here.
+      </p>
+      <AddPublisherFeed onAdded={(n) => { client.invalidateQueries({ queryKey: ['admin', 'routes'] }); setProblem(null); setNote(n); }}
+        onError={onError} />
       <div className={classes.filters}>
         <NativeSelect label="Layer" value={f.layer ?? ''} onChange={(e) => set('layer', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...ROUTE_LAYERS]} />

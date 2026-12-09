@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Alert, Loader } from '@mantine/core';
-import { ApiError } from '../../api';
+import { ApiError, type RouteHolder } from '../../api';
 import { NOT_ADMIN } from './AdminLayout';
 import classes from './admin.module.css';
 
@@ -17,9 +17,18 @@ export function QueryState({ query, children }: {
   return <>{children}</>;
 }
 
+/** What a 409 that names the route holding a feed URL says (`{routeId, sourceId, sourceTitle}`), else null. */
+export function holderText(e: unknown): string | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null;
+  const h = (e.body ?? {}) as RouteHolder;
+  if (h.routeId === undefined) return null;
+  return h.sourceId == null ? `This URL is already a publisher feed (route ${h.routeId}).`
+    : `This URL is already the feed of ${h.sourceTitle ?? `journal ${h.sourceId}`} (route ${h.routeId}).`;
+}
+
 export const errMessage = (e: unknown) =>
-  e instanceof ApiError && e.status === 403 ? NOT_ADMIN : e instanceof ApiError && e.status === 409 ? 'Already exists.'
-    : e instanceof ApiError && e.status === 400 ? 'The server refused this input.' : (e as Error).message;
+  e instanceof ApiError && e.status === 403 ? NOT_ADMIN : holderText(e) ?? (e instanceof ApiError && e.status === 409 ? 'Already exists.'
+    : e instanceof ApiError && e.status === 400 ? 'The server refused this input.' : (e as Error).message);
 
 /** A link only for http(s) URLs; the URL is always shown as text next to it. */
 export function SafeUrl({ value }: { value: unknown }) {

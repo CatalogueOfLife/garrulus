@@ -34,7 +34,38 @@ final class RouteConfigCheck {
   @Nullable String routeProblem(@Nullable String layer, @Nullable JsonNode config) {
     if (layer == null || !LAYERS.contains(layer)) return "layer must be one of " + LAYERS;
     if (config == null || !config.isObject()) return "config must be a JSON object";
+    String problem = problem(layer, config);
+    if (problem == null && isPublisherFeed(layer, config)) return PUBLISHER_FEED_HAS_NO_JOURNAL;
+    return problem;
+  }
+
+  /** Why a journal's route cannot be a publisher feed, said where a route is added to a journal. */
+  static final String PUBLISHER_FEED_HAS_NO_JOURNAL =
+      "a publisher feed belongs to no journal: add it on the Routes tab";
+
+  /**
+   * Why this layer and config cannot be stored as a publisher feed (a {@code FEED} route of scope {@code multi} that
+   * belongs to no journal), or null: the layer is {@code FEED}, the scope {@code multi} and the config as
+   * {@link #problem} accepts it.
+   */
+  @Nullable String publisherFeedProblem(@Nullable String layer, @Nullable JsonNode config) {
+    if (!"FEED".equals(layer)) return "a publisher feed is a FEED route";
+    if (config == null || !config.isObject()) return "config must be a JSON object";
+    if (!"multi".equals(scope(config))) return "a publisher feed has scope multi";
     return problem(layer, config);
+  }
+
+  /** True for a {@code FEED} config whose scope is {@code multi}. */
+  static boolean isPublisherFeed(String layer, JsonNode config) {
+    return "FEED".equals(layer) && "multi".equals(scope(config));
+  }
+
+  /** The stripped {@code scope} of a feed config; null when missing, null or blank (a journal's feed). */
+  private static @Nullable String scope(JsonNode config) {
+    JsonNode v = config.path("scope");
+    if (v.isMissingNode() || v.isNull()) return null;
+    String s = v.asString().strip();
+    return s.isEmpty() ? null : s;
   }
 
   /** Why the config cannot be stored, or null. */
@@ -72,10 +103,11 @@ final class RouteConfigCheck {
         return "sourceFilter needs prefix oai_dc";
       }
     }
-    // a feed is the journal's own; "publisher" routes (one feed for many journals) come later
-    if ("FEED".equals(layer) && config.has("scope") && !config.path("scope").isNull()
-        && !"journal".equals(config.path("scope").asString())) {
-      return "publisher-wide feeds come later";
+    // a feed is a journal's own ("journal", also when blank) or a publisher's ("multi"); the indexer's VerifyRouteHandler
+    // and FeedLayer read the scope the same way
+    if ("FEED".equals(layer)) {
+      String scope = scope(config);
+      if (scope != null && !"journal".equals(scope) && !"multi".equals(scope)) return "unknown feed scope: " + scope;
     }
     return null;
   }

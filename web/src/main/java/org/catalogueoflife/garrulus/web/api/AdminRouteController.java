@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.web.api;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,6 +9,7 @@ import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.route.AdminRouteRow;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -15,7 +17,9 @@ import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,7 +41,8 @@ import tools.jackson.databind.ObjectMapper;
  * else 400. PATCH pauses a route or makes it ACTIVE; ACTIVE is an admin override that skips {@code VERIFY_ROUTE} (also
  * for a PENDING or BROKEN route): the route is harvested from the next night on as it is. {@code /verify} queues
  * {@code VERIFY_ROUTE} again (a BROKEN route that passes is revived). {@code GET /api/admin/routes} lists the routes
- * of all journals.
+ * of all journals. A publisher feed (a {@code FEED} route of scope {@code multi}, no journal) is added at
+ * {@code POST /api/admin/routes} and paused, activated and verified by its id at {@code /api/admin/routes/{routeId}}.
  */
 @RestController
 @Conditional(AdminAccessConfigured.class)
@@ -130,22 +135,49 @@ public class AdminRouteController {
   }
 
   @PostMapping("/api/admin/sources/{id}/routes")
-  @ResponseStatus(HttpStatus.ACCEPTED)
-  public Map<String, Long> add(
+  public ResponseEntity<Map<String, Object>> add(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given, @PathVariable long id,
       @RequestBody AddRequest req) {
     access.check(given);
     String problem = configCheck.routeProblem(req.layer(), req.config());
     if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
     requireSource(id);
+    // a URL a publisher feed reads is not also this journal's feed: its items would be stored twice
+    SourceRoute held = urlHeld(req.layer(), req.config());
+    if (held != null && held.sourceId() == null) return conflict(held);
     Long routeId = routes.insertIfAbsent(new SourceRoute(0, id, req.layer(), req.config().toString(), "PENDING",
         "ADMIN", null, null, null, null, null, null));
     if (routeId == null) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "the source has this route already");
     }
-    // the indexer's VerifyRouteHandler: same type, payload and dedup key
-    queue.enqueue("VERIFY_ROUTE", "{\"routeId\":" + routeId + "}", TaskPriority.LIVE, "verify-route:" + routeId);
-    return Map.of("id", routeId);
+    queueVerify(routeId);
+    return ResponseEntity.accepted().body(Map.of("id", routeId));
+  }
+
+  /**
+   * Adds a publisher feed: a {@code FEED} route of scope {@code multi} that belongs to no journal (the indexer places
+   * each item on its journal). PENDING, origin ADMIN, checked by {@code VERIFY_ROUTE}. 409 when any {@code FEED} route,
+   * a journal's or a publisher's, reads this URL already.
+   */
+  @PostMapping("/api/admin/routes")
+  public ResponseEntity<Map<String, Object>> addPublisherFeed(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestBody AddRequest req) {
+    access.check(given);
+    String problem = configCheck.publisherFeedProblem(req.layer(), req.config());
+    if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
+    SourceRoute held = urlHeld(req.layer(), req.config());
+    if (held != null) return conflict(held);
+    long routeId;
+    try {
+      routeId = routes.insertPublisherFeed(req.config().toString(), "ADMIN");
+    } catch (DuplicateKeyException e) { // a parallel request won: the unique index on the URL
+      SourceRoute won = urlHeld(req.layer(), req.config());
+      if (won == null) throw e;
+      return conflict(won);
+    }
+    queueVerify(routeId);
+    return ResponseEntity.accepted().body(Map.of("id", routeId));
   }
 
   @PatchMapping("/api/admin/sources/{id}/routes/{routeId}")
@@ -153,15 +185,16 @@ public class AdminRouteController {
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given, @PathVariable long id,
       @PathVariable long routeId, @RequestBody PatchRequest req) {
     access.check(given);
-    if (req.status() == null || !SETTABLE.contains(req.status())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status must be PAUSED or ACTIVE");
-    }
-    SourceRoute route = routes.get(routeId);
-    if (route == null || !Long.valueOf(id).equals(route.sourceId())) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no route " + routeId + " of source " + id);
-    }
-    routes.setStatus(routeId, req.status(), null);
-    return RouteView.of(routes.get(routeId));
+    return setStatus(routeId, id, req);
+  }
+
+  /** The same for any route by its id, also one that belongs to no journal. */
+  @PatchMapping("/api/admin/routes/{routeId}")
+  public RouteView patchRoute(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long routeId, @RequestBody PatchRequest req) {
+    access.check(given);
+    return setStatus(routeId, null, req);
   }
 
   /** Queues {@code VERIFY_ROUTE} for the route again (202 with the task id); the indexer decides what a pass means. */
@@ -171,13 +204,59 @@ public class AdminRouteController {
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given, @PathVariable long id,
       @PathVariable long routeId) {
     access.check(given);
+    requireRoute(routeId, id);
+    return Map.of("id", queueVerify(routeId));
+  }
+
+  /** The same for any route by its id, also one that belongs to no journal. */
+  @PostMapping("/api/admin/routes/{routeId}/verify")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public Map<String, Long> verifyRoute(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long routeId) {
+    access.check(given);
+    requireRoute(routeId, null);
+    return Map.of("id", queueVerify(routeId));
+  }
+
+  /** The route, which must belong to the journal when one is named; 404 otherwise. */
+  private SourceRoute requireRoute(long routeId, @Nullable Long sourceId) {
     SourceRoute route = routes.get(routeId);
-    if (route == null || !Long.valueOf(id).equals(route.sourceId())) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no route " + routeId + " of source " + id);
+    if (route == null || sourceId != null && !sourceId.equals(route.sourceId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+          sourceId == null ? "no route " + routeId : "no route " + routeId + " of source " + sourceId);
     }
-    // the indexer's VerifyRouteHandler: same type, payload and dedup key (a queued check is not doubled)
-    return Map.of("id", queue.enqueue("VERIFY_ROUTE", "{\"routeId\":" + routeId + "}", TaskPriority.LIVE,
-        "verify-route:" + routeId));
+    return route;
+  }
+
+  private RouteView setStatus(long routeId, @Nullable Long sourceId, PatchRequest req) {
+    if (req.status() == null || !SETTABLE.contains(req.status())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status must be PAUSED or ACTIVE");
+    }
+    requireRoute(routeId, sourceId);
+    routes.setStatus(routeId, req.status(), null);
+    return RouteView.of(routes.get(routeId));
+  }
+
+  /** The indexer's VerifyRouteHandler: same type, payload and dedup key (a queued check is not doubled). */
+  private long queueVerify(long routeId) {
+    return queue.enqueue("VERIFY_ROUTE", "{\"routeId\":" + routeId + "}", TaskPriority.LIVE, "verify-route:" + routeId);
+  }
+
+  /** The first {@code FEED} route that reads the config's URL (a journal's or a publisher's), or null. */
+  private @Nullable SourceRoute urlHeld(@Nullable String layer, @Nullable JsonNode config) {
+    if (!"FEED".equals(layer) || config == null) return null;
+    List<SourceRoute> held = routes.findFeedByUrl(config.path("url").asString());
+    return held.isEmpty() ? null : held.getFirst();
+  }
+
+  private ResponseEntity<Map<String, Object>> conflict(SourceRoute held) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("routeId", held.id());
+    body.put("sourceId", held.sourceId());
+    Source source = held.sourceId() == null ? null : sources.get(held.sourceId());
+    body.put("sourceTitle", source == null ? null : source.title());
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
   }
 
   private void requireSource(long id) {

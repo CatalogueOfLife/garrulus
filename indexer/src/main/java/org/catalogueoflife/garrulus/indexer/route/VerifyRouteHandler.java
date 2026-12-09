@@ -365,7 +365,7 @@ public class VerifyRouteHandler implements TaskHandler {
     String scope = text(cfg, "scope");
     boolean multi = "multi".equals(scope);
     if (multi && route.sourceId() != null) return FeedLayer.PUBLISHER_WITH_JOURNAL;
-    if (scope != null && !"journal".equals(scope) && !multi) return "publisher-wide feeds come later";
+    if (scope != null && !"journal".equals(scope) && !multi) return "unknown feed scope: " + scope;
     URI uri;
     try {
       uri = URI.create(url);

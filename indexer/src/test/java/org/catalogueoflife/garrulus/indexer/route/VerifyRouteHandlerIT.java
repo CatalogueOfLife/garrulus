@@ -688,7 +688,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     long scoped = route(onboarded, "FEED", "{\"url\":\"" + w.getHttpBaseUrl() + "/feed.xml\",\"scope\":\"publisher\"}");
     handler(w).handle(task(scoped));
     assertThat(routes.get(scoped).status()).isEqualTo("BROKEN");
-    assertThat(routes.get(scoped).lastError()).isEqualTo("publisher-wide feeds come later");
+    assertThat(routes.get(scoped).lastError()).isEqualTo("unknown feed scope: publisher");
     long noUrl = route(onboarded, "FEED", "{}");
     handler(w).handle(task(noUrl));
     assertThat(routes.get(noUrl).lastError()).contains("url");

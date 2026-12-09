@@ -213,6 +213,135 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
   }
 
+  private static final String PUB = "https://www.mapress.com/all/feed";
+  private static final String PUB_BODY = "{\"layer\":\"FEED\",\"config\":{\"url\":\"" + PUB + "\",\"scope\":\"multi\"}}";
+
+  @Test
+  void addPublisherFeedQueuesVerify() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/routes", PUB_BODY, "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    long id = JSON.readTree(r.body()).path("id").asLong();
+    var route = jdbc.queryForMap("SELECT source_id, layer, config::text AS config, status, origin FROM source_route "
+        + "WHERE id = ?", id);
+    assertThat(route).containsEntry("source_id", null).containsEntry("layer", "FEED")
+        .containsEntry("status", "PENDING").containsEntry("origin", "ADMIN");
+    assertThat(JSON.readTree((String) route.get("config")).path("scope").asString()).isEqualTo("multi");
+    var task = jdbc.queryForMap("SELECT type, payload::text AS p, dedup_key, priority FROM task");
+    assertThat(task).containsEntry("type", "VERIFY_ROUTE").containsEntry("dedup_key", "verify-route:" + id);
+    assertThat(((Number) task.get("priority")).intValue()).isZero(); // LIVE
+    assertThat(JSON.readTree((String) task.get("p")).path("routeId").asLong()).isEqualTo(id);
+
+    // the same URL again: 409 naming the route, no second row
+    HttpResponse<String> again = call("POST", "/api/admin/routes", PUB_BODY, "test-token");
+    assertThat(again.statusCode()).isEqualTo(409);
+    JsonNode body = JSON.readTree(again.body());
+    assertThat(body.path("routeId").asLong()).isEqualTo(id);
+    assertThat(body.path("sourceId").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(1);
+
+    // not another layer, not another scope, not a bad URL, not without the token
+    assertThat(call("POST", "/api/admin/routes", "{\"layer\":\"OAI\",\"config\":{\"base\":\"" + PUB + "\",\"scope\":\"multi\"}}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/routes", "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/x\"}}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/routes", "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/x\",\"scope\":\"journal\"}}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/routes", "{\"layer\":\"FEED\",\"config\":{\"url\":\"http://localhost/x\",\"scope\":\"multi\"}}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/routes", "{\"layer\":\"FEED\"}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/routes", PUB_BODY, "wrong").statusCode()).isEqualTo(401);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void publisherFeedUrlOfAJournalRouteIs409() throws Exception {
+    long journalFeed = route(source, "FEED", "ACTIVE", "{\"url\":\"" + PUB + "\"}");
+    HttpResponse<String> r = call("POST", "/api/admin/routes", PUB_BODY, "test-token");
+    assertThat(r.statusCode()).isEqualTo(409);
+    JsonNode body = JSON.readTree(r.body());
+    assertThat(body.path("routeId").asLong()).isEqualTo(journalFeed);
+    assertThat(body.path("sourceId").asLong()).isEqualTo(source);
+    assertThat(body.path("sourceTitle").asString()).isEqualTo("Zootaxa");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+  }
+
+  @Test
+  void journalRouteUrlOfAPublisherFeedIs409() throws Exception {
+    long pub = JSON.readTree(call("POST", "/api/admin/routes", PUB_BODY, "test-token").body()).path("id").asLong();
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"" + PUB + "\"}}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(409);
+    JsonNode body = JSON.readTree(r.body());
+    assertThat(body.path("routeId").asLong()).isEqualTo(pub);
+    assertThat(body.path("sourceId").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(1); // the publisher feed's check
+  }
+
+  @Test
+  void multiScopeOnJournalRoutesIs400() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes", PUB_BODY, "test-token");
+    assertThat(r.statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
+    // a blank scope is the journal's own, as the indexer reads it
+    assertThat(call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/zt/feed\",\"scope\":\"\"}}",
+        "test-token").statusCode()).isEqualTo(202);
+  }
+
+  @Test
+  void publisherFeedListedWithoutJournal() throws Exception {
+    long pub = JSON.readTree(call("POST", "/api/admin/routes", PUB_BODY, "test-token").body()).path("id").asLong();
+    long zt = route(source, "OAI", "ACTIVE", "{\"base\":\"https://www.mapress.com/zt/oai\"}");
+    JsonNode page = JSON.readTree(call("GET", "/api/admin/routes", null, "test-token").body());
+    assertThat(page.path("total").asInt()).isEqualTo(2);
+    assertThat(page.path("items").get(0).path("id").asLong()).isEqualTo(zt); // newest first
+    JsonNode first = page.path("items").get(1);
+    assertThat(first.path("id").asLong()).isEqualTo(pub);
+    assertThat(first.path("sourceId").isNull()).isTrue();
+    assertThat(first.path("sourceTitle").isNull()).isTrue();
+    assertThat(first.path("sourceActive").isNull()).isTrue();
+    assertThat(first.path("config").path("scope").asString()).isEqualTo("multi");
+    JsonNode feeds = JSON.readTree(call("GET", "/api/admin/routes?layer=FEED&q=mapress.com/all", null, "test-token").body());
+    assertThat(feeds.path("total").asInt()).isEqualTo(1);
+  }
+
+  @Test
+  void patchAndVerifyPublisherFeed() throws Exception {
+    long pub = JSON.readTree(call("POST", "/api/admin/routes", PUB_BODY, "test-token").body()).path("id").asLong();
+    String path = "/api/admin/routes/" + pub;
+    HttpResponse<String> r = call("PATCH", path, "{\"status\":\"ACTIVE\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(call("PATCH", path, "{\"status\":\"PAUSED\"}", "test-token").statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT status FROM source_route WHERE id = ?", String.class, pub))
+        .isEqualTo("PAUSED");
+    assertThat(call("PATCH", path, "{\"status\":\"BROKEN\"}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("PATCH", "/api/admin/routes/999999", "{\"status\":\"PAUSED\"}", "test-token").statusCode())
+        .isEqualTo(404);
+    assertThat(call("PATCH", path, "{\"status\":\"PAUSED\"}", "wrong").statusCode()).isEqualTo(401);
+
+    // the check once more: the first one is still queued, so nothing is doubled
+    assertThat(call("POST", path + "/verify", null, "test-token").statusCode()).isEqualTo(202);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE dedup_key = ?", Long.class, "verify-route:" + pub))
+        .isEqualTo(1);
+    assertThat(call("POST", "/api/admin/routes/999999/verify", null, "test-token").statusCode()).isEqualTo(404);
+    assertThat(call("POST", path + "/verify", null, "wrong").statusCode()).isEqualTo(401);
+
+    // the per-journal endpoints know no source-less route
+    assertThat(call("PATCH", "/api/admin/sources/" + source + "/routes/" + pub, "{\"status\":\"ACTIVE\"}",
+        "test-token").statusCode()).isEqualTo(404);
+    assertThat(call("POST", "/api/admin/sources/" + source + "/routes/" + pub + "/verify", null, "test-token")
+        .statusCode()).isEqualTo(404);
+
+    // the route-id endpoints serve a journal's route too
+    long zt = route(source, "OAI", "ACTIVE", "{\"base\":\"https://www.mapress.com/zt/oai\"}");
+    assertThat(call("PATCH", "/api/admin/routes/" + zt, "{\"status\":\"PAUSED\"}", "test-token").statusCode())
+        .isEqualTo(200);
+    assertThat(call("POST", "/api/admin/routes/" + zt + "/verify", null, "test-token").statusCode()).isEqualTo(202);
+  }
+
   @Test
   void adminAddsZenodoRoute() throws Exception {
     HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",

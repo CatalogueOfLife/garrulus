@@ -706,9 +706,24 @@ export const setAdminRouteStatus = (id: number, routeId: number, status: 'PAUSED
 /** Queues the route's check (VERIFY_ROUTE) again. */
 export const verifyAdminRoute = (id: number, routeId: number) =>
   send<{ id: number }>('POST', `/api/admin/sources/${id}/routes/${routeId}/verify`);
-/** A route of the list of all routes, with its journal. */
+/** Pause or activate any route by its id, also a publisher feed, which has no journal. */
+export const setAdminRouteStatusById = (routeId: number, status: 'PAUSED' | 'ACTIVE') =>
+  send<AdminRoute>('PATCH', `/api/admin/routes/${routeId}`, { status });
+/** Queues the check of any route by its id again. */
+export const verifyAdminRouteById = (routeId: number) => send<{ id: number }>('POST', `/api/admin/routes/${routeId}/verify`);
+/**
+ * Adds a publisher feed: one feed of several journals, a route of no journal (scope `multi`; the indexer places each
+ * item on its journal). 202 `{id}`; 409 `{routeId, sourceId, sourceTitle}` names the route that reads the URL already
+ * (`sourceId` null for a publisher feed).
+ */
+export const addAdminPublisherFeed = (url: string) =>
+  send<{ id: number }>('POST', '/api/admin/routes', { layer: 'FEED', config: { url, scope: 'multi' } });
+/** The route that holds a URL, as the 409 of a publisher feed names it. */
+export interface RouteHolder { routeId?: number; sourceId?: number | null; sourceTitle?: string | null }
+/** A route of the list of all routes, with its journal; a publisher feed has none (the journal fields are null). */
 export interface AdminRouteListItem extends AdminRoute {
-  sourceId: number; sourceTitle: string; sourceTier: Tier; sourceActive: boolean; sourcePublicationStatus: PublicationStatus;
+  sourceId?: number | null; sourceTitle?: string | null; sourceTier?: Tier | null; sourceActive?: boolean | null;
+  sourcePublicationStatus?: PublicationStatus | null;
 }
 export interface AdminRouteFilter { layer?: string; status?: string; q?: string; limit?: number; offset?: number }
 export function listAdminRoutes(f: AdminRouteFilter): Promise<{ total: number; items: AdminRouteListItem[] }> {

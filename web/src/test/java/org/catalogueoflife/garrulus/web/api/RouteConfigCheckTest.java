@@ -7,6 +7,7 @@ import java.net.UnknownHostException;
 import java.util.Map;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** The fields of a route config; the host rule itself is tested in the store's {@code PublicHostTest}. */
@@ -110,12 +111,28 @@ class RouteConfigCheckTest {
   }
 
   @Test
-  void aFeedIsOfTheJournalAlone() {
+  void aFeedIsOfTheJournalOrOfAPublisher() {
     assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"journal\"}")).isNull();
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"multi\"}")).isNull();
+    // a blank scope is the journal's, as the indexer reads it
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"\"}")).isNull();
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"  \"}")).isNull();
+    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":null}")).isNull();
     assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"publisher\"}"))
-        .isEqualTo("publisher-wide feeds come later");
-    assertThat(check("FEED", "{\"url\":\"https://www.mapress.com/f\",\"scope\":\"\"}"))
-        .isEqualTo("publisher-wide feeds come later");
+        .isEqualTo("unknown feed scope: publisher");
+  }
+
+  @Test
+  void aJournalsRouteIsNeverAPublisherFeed() {
+    RouteConfigCheck c = new RouteConfigCheck(FAKE);
+    JsonNode multi = JSON.readTree("{\"url\":\"https://www.mapress.com/f\",\"scope\":\"multi\"}");
+    assertThat(c.routeProblem("FEED", multi)).isEqualTo("a publisher feed belongs to no journal: add it on the Routes tab");
+    assertThat(c.publisherFeedProblem("FEED", multi)).isNull();
+    assertThat(c.publisherFeedProblem("OAI", multi)).isEqualTo("a publisher feed is a FEED route");
+    assertThat(c.publisherFeedProblem("FEED", JSON.readTree("{\"url\":\"https://www.mapress.com/f\"}")))
+        .isEqualTo("a publisher feed has scope multi");
+    assertThat(c.publisherFeedProblem("FEED", JSON.readTree("{\"url\":\"http://localhost/f\",\"scope\":\"multi\"}")))
+        .startsWith("url ");
   }
 
   @Test

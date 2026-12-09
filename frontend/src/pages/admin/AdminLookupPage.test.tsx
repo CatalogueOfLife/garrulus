@@ -140,6 +140,40 @@ describe('AdminLookupPage', () => {
     expect(screen.queryByRole('button', { name: /as feed route/ })).toBeNull();
   });
 
+  const publisherResult = () => {
+    const r = result() as unknown as Required<LookupResult>;
+    r.feeds = [{ url: 'https://www.example-journal.org/all-journals.rss', origin: 'page', format: 'RSS 2.0', items: 20, doiShare: 1,
+      abstractShare: 1, belongs: { '7': 'YES' }, multiJournal: true, recommended: false }];
+    return r;
+  };
+  it('lookupOffersAddAsPublisherFeed', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: publisherResult() }))));
+    let body: unknown;
+    server.use(http.post('/api/admin/routes', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ id: 21 }, { status: 202 });
+    }));
+    page();
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: 'Add as publisher feed' });
+    await user.click(button);
+    await waitFor(() => expect(body).toEqual({ layer: 'FEED',
+      config: { url: 'https://www.example-journal.org/all-journals.rss', scope: 'multi' } }));
+    expect(await screen.findByText(/Publisher feed route 21 added/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add as publisher feed' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /as feed route/ })).toBeNull();
+  });
+
+  it('aPublisherFeedAlreadyHeldShowsWhoHoldsIt', async () => {
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: publisherResult() }))));
+    server.use(http.post('/api/admin/routes', () => HttpResponse.json({ routeId: 5, sourceId: null, sourceTitle: null }, { status: 409 })));
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add as publisher feed' }));
+    expect(await screen.findByText(/already a publisher feed \(route 5\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add as publisher feed' })).toBeEnabled();
+  });
+
   it('queuedLookupIsWaitingInTheQueue', async () => {
     server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('QUEUED'))));
     page();

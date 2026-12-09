@@ -67,4 +67,46 @@ describe('AdminRoutesPage', () => {
     expect(within(layer).getByRole('option', { name: 'FEED' })).toBeInTheDocument();
     await user.selectOptions(layer, 'FEED');
   });
+  const publisher = (over = {}) => item(7, {
+    sourceId: null, sourceTitle: null, sourceTier: null, sourceActive: null, sourcePublicationStatus: null,
+    layer: 'FEED', status: 'PENDING', config: { url: 'https://pub.example.org/all.rss', scope: 'multi' }, ...over });
+  it('showsPublisherFeedRow', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 2, items: [publisher(), item(1)] })));
+    let verified = false; let patched: unknown;
+    server.use(http.post('/api/admin/routes/7/verify', () => { verified = true; return HttpResponse.json({ id: 9 }, { status: 202 }); }));
+    server.use(http.patch('/api/admin/routes/7', async ({ request }) => { patched = await request.json(); return HttpResponse.json(publisher({ status: 'PAUSED' })); }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    expect(await screen.findByText('publisher feed')).toBeInTheDocument();
+    expect(screen.getByText('scope: multi')).toBeInTheDocument();
+    expect(screen.queryByText(/inactive/)).toBeNull();
+    expect(screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.includes('null'))).toHaveLength(0);
+    const row = screen.getByText('publisher feed').closest('tr') as HTMLElement;
+    const user = userEvent.setup();
+    await user.click(within(row).getByRole('button', { name: 'Verify again' }));
+    expect(await screen.findByText('The check of route 7 is queued.')).toBeInTheDocument();
+    expect(verified).toBe(true);
+    await user.click(within(row).getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'PAUSED' }));
+  });
+  it('addsAPublisherFeed', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 0, items: [] })));
+    let body: unknown;
+    server.use(http.post('/api/admin/routes', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 12 }, { status: 202 }); }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Publisher feed URL'), 'https://pub.example.org/all.rss');
+    await user.click(screen.getByRole('button', { name: 'Add a publisher feed' }));
+    await waitFor(() => expect(body).toEqual({ layer: 'FEED', config: { url: 'https://pub.example.org/all.rss', scope: 'multi' } }));
+    expect(await screen.findByText(/Publisher feed 12 added/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Publisher feed URL')).toHaveValue('');
+  });
+  it('namesTheRouteThatHoldsTheUrl', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 0, items: [] })));
+    server.use(http.post('/api/admin/routes', () => HttpResponse.json({ routeId: 5, sourceId: 41, sourceTitle: 'Zootaxa' }, { status: 409 })));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Publisher feed URL'), 'https://pub.example.org/all.rss');
+    await user.click(screen.getByRole('button', { name: 'Add a publisher feed' }));
+    expect(await screen.findByText(/already the feed of Zootaxa \(route 5\)/)).toBeInTheDocument();
+  });
 });

@@ -169,7 +169,7 @@ public class FeedLayer implements HarvestLayer {
     if (url == null) throw new IllegalArgumentException("Feed route " + routeId + " needs a url");
     String scope = text(cfg, "scope");
     if (scope != null && !"journal".equals(scope) && !"multi".equals(scope)) {
-      throw new IllegalArgumentException("Feed route " + routeId + ": unknown scope " + scope);
+      throw new IllegalArgumentException("Feed route " + routeId + ": unknown feed scope: " + scope);
     }
     boolean multi = "multi".equals(scope); // a publisher feed: no journal, each item is placed
     Long routeSource = route.sourceId();

@@ -3,13 +3,13 @@ import { Alert, Button, Loader } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ApiError, addAdminRoute, createLookup, getLookup, type FeedBelongs, type Lookup, type LookupFeed, type LookupMatch,
+  ApiError, addAdminPublisherFeed, addAdminRoute, createLookup, getLookup, type FeedBelongs, type Lookup, type LookupFeed, type LookupMatch,
   type LookupResult,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
-import { QueryState, SafeUrl, errMessage, type JournalPrefill } from './adminUi';
+import { QueryState, SafeUrl, errMessage, holderText, type JournalPrefill } from './adminUi';
 
 export const POLL_MS = 1000;
 /** A lookup that runs longer than this (its own deadline is 90 s) is not waited for any more. */
@@ -25,8 +25,23 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 const belongsText = (b: FeedBelongs | undefined) => (b === 'YES' ? 'belongs ✓' : b === 'NO' ? 'belongs ✗' : 'no evidence');
 
+/** Adds a feed of several journals as a publisher feed: a route of no journal, whatever journals the lookup matched. */
+function AddPublisherFeedButton({ url, onAdded, onError }: {
+  url: string; onAdded: (id: number) => void; onError: (e: unknown) => void;
+}) {
+  const [done, setDone] = useState(false);
+  const add = useMutation({
+    mutationFn: () => addAdminPublisherFeed(url),
+    onSuccess: ({ id }) => { setDone(true); onAdded(id); },
+    onError,
+  });
+  return <Button size="xs" loading={add.isPending} disabled={done} onClick={() => add.mutate()}>Add as publisher feed</Button>;
+}
+
 /** One line per candidate feed: ★ marks the recommended one. */
-function FeedRow({ f, matches }: { f: LookupFeed; matches: LookupMatch[] }) {
+function FeedRow({ f, matches, onNote, onError }: {
+  f: LookupFeed; matches: LookupMatch[]; onNote: (note: string) => void; onError: (e: unknown) => void;
+}) {
   const facts = f.format
     ? `${f.format} · ${f.items} items · DOIs ${pct(f.doiShare)} · abstracts ${pct(f.abstractShare)}${f.newest ? ` · newest ${f.newest}` : ''}`
     : null;
@@ -35,6 +50,12 @@ function FeedRow({ f, matches }: { f: LookupFeed; matches: LookupMatch[] }) {
       {f.recommended ? '★ ' : ''}<SafeUrl value={f.url} /> <span className={classes.chip}>{f.origin}</span>
       {facts && <div className={classes.muted}>{facts}</div>}
       {f.multiJournal && <div className={classes.muted}>items of several journals (publisher feed)</div>}
+      {f.multiJournal && !f.problem && f.format && (
+        <div className={classes.actions}>
+          <AddPublisherFeedButton url={f.url} onError={onError}
+            onAdded={(id) => onNote(`Publisher feed route ${id} added (pending: the indexer checks it).`)} />
+        </div>
+      )}
       {matches.length > 0 && !f.problem && (
         <div className={classes.muted}>
           {matches.map((m) => (matches.length > 1 ? `${m.title}: ` : '') + belongsText(f.belongs[String(m.sourceId)])).join(' · ')}
@@ -109,7 +130,7 @@ function Result({ l }: { l: Lookup }) {
     mutationFn: () => createLookup(l.url, true),
     onSuccess: ({ id }) => { client.invalidateQueries({ queryKey: ['admin', 'lookups'] }); navigate(`/admin/lookups/${id}`); },
   });
-  const onError = (e: unknown) => setProblem(e instanceof ApiError && e.status === 409 ? 'The journal has this route already.' : errMessage(e));
+  const onError = (e: unknown) => setProblem(e instanceof ApiError && e.status === 409 && holderText(e) === null ? 'The journal has this route already.' : errMessage(e));
   const hints = r.otherRoutes ?? [];
   return (
     <div>
@@ -132,7 +153,7 @@ function Result({ l }: { l: Lookup }) {
       <section className={classes.section}>
         <h2>Feeds found</h2>
         {(r.feeds ?? []).length === 0 ? <p className={classes.muted}>No feed found.</p> : (
-          <ul>{(r.feeds ?? []).map((f) => <FeedRow key={f.url} f={f} matches={matches} />)}</ul>
+          <ul>{(r.feeds ?? []).map((f) => <FeedRow key={f.url} f={f} matches={matches} onNote={(n) => { setProblem(null); setNote(n); }} onError={onError} />)}</ul>
         )}
         {hints.length > 0 && (
           <ul className={classes.muted}>
