@@ -229,14 +229,22 @@ public final class OaiRecordMapper {
     return s;
   }
 
-  /** An http(s) value that is not a PDF or download link: the page of the article (the DOI resolver is handled before). */
+  /** An http(s) value that is not a PDF, download link or listing page: the page of the article (the DOI resolver is handled before). */
   private static boolean isWebPage(String v) {
     String lower = v.toLowerCase(Locale.ROOT);
-    return (lower.startsWith("http://") || lower.startsWith("https://")) && !isDownloadLink(v);
+    return (lower.startsWith("http://") || lower.startsWith("https://")) && !isDownloadLink(v) && !isListingPage(v);
   }
 
-  /** A link to a file rather than to the article's page: the path ends with {@code .pdf} or has a download segment. */
-  static boolean isDownloadLink(String v) {
+  /** An OJS listing page (an issue, the archive, the current issue) is the page of many articles, not of one. */
+  static boolean isListingPage(String v) {
+    String path = pathOf(v).toLowerCase(Locale.ROOT);
+    while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+    return path.contains("/issue/view/") || path.endsWith("/issue/view") || path.endsWith("/issue/archive")
+        || path.endsWith("/issue/current");
+  }
+
+  /** The path of an http(s) URL without query and fragment. */
+  private static String pathOf(String v) {
     String path = v.strip();
     int cut = path.indexOf('#');
     if (cut >= 0) path = path.substring(0, cut);
@@ -247,7 +255,12 @@ public final class OaiRecordMapper {
       int pathStart = path.indexOf('/', slashes + 3);
       path = pathStart < 0 ? "" : path.substring(pathStart);
     }
-    path = path.toLowerCase(Locale.ROOT);
+    return path;
+  }
+
+  /** A link to a file rather than to the article's page: the path ends with {@code .pdf} or has a download segment. */
+  static boolean isDownloadLink(String v) {
+    String path = pathOf(v).toLowerCase(Locale.ROOT);
     return path.endsWith(".pdf") || path.contains("/download/") || path.contains("/bitstream/");
   }
 

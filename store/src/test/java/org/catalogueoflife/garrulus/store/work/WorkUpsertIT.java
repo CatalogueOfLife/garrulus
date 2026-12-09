@@ -474,6 +474,27 @@ class WorkUpsertIT extends AbstractPostgresIT {
   }
 
   @Test
+  void urlNeverMergesTwoDifferentDois() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long journal = source();
+    var a = upsert.upsert(rec("10.1234/urla", journal, 2025, "Article A", null), Layer.OAI,
+        ids(doi("10.1234/urla"), url("https://j3.example.org/listing")));
+    var b = upsert.upsert(rec("10.1234/urlb", journal, 2025, "Article B", null), Layer.OAI,
+        ids(doi("10.1234/urlb"), url("https://j3.example.org/listing")));
+    assertThat(b.created()).isTrue();
+    assertThat(b.id()).isNotEqualTo(a.id());
+    assertThat(b.duplicateOf()).isNull();
+    assertThat(works.get(a.id()).doi()).isEqualTo("10.1234/urla");
+    assertThat(works.get(b.id()).doi()).isEqualTo("10.1234/urlb");
+    assertThat(identifiers.list(a.id())).containsExactlyInAnyOrder(new Identifier("DOI", "10.1234/urla"),
+        new Identifier("URL", "https://j3.example.org/listing"));
+    // a DOI-less record of the page still joins a work (accepted limitation), and the same DOI joins by URL
+    var c = upsert.upsert(rec("10.1234/urla", journal, 2025, null, null), Layer.OAI,
+        ids(url("https://j3.example.org/listing")));
+    assertThat(c.id()).isEqualTo(a.id());
+  }
+
+  @Test
   void urlIsNotMatchedWithoutASource() {
     WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
     var a = upsert.upsert(rec(null, null, 2025, null, null), Layer.OAI, ids(url("https://nosource.example.org/a")));

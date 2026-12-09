@@ -122,6 +122,9 @@ class OaiRecordMapperTest {
         + "<dc:identifier>https://repo.example.org/bitstream/handle/1/2/file.txt</dc:identifier>"
         + "<dc:identifier>https://doi.org/10.5555/First.One</dc:identifier>"
         + "<dc:identifier>hdl:10013/epic.1234</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/issue/view/3</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/issue/archive/</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/issue/current</dc:identifier>"
         + "<dc:identifier>https://journal.example.org/index.php/j/article/view/12</dc:identifier>"
         + "</oai_dc:dc>";
     OaiRecord r = new OaiRecord("oai:journal.example.org:12", false, null, List.of(),
@@ -130,6 +133,17 @@ class OaiRecordMapperTest {
     assertThat(hw.ids()).containsExactly(new Identifier("DOI", "10.5555/first.one"),
         new Identifier("OAI", "oai:journal.example.org:12"),
         new Identifier("URL", "https://journal.example.org/index.php/j/article/view/12"));
+  }
+
+  @Test
+  void listingPages() {
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/index.php/j/issue/view/3")).isTrue();
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/j/issue/view/3/showToc?x=1")).isTrue();
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/j/issue/archive")).isTrue();
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/j/issue/archive/")).isTrue();
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/j/ISSUE/Current")).isTrue();
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/j/article/view/3")).isFalse();
+    assertThat(OaiRecordMapper.isListingPage("https://x.org/issues-of-note/view/3")).isFalse();
   }
 
   @Test

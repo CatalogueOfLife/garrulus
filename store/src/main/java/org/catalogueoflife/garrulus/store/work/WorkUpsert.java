@@ -23,7 +23,9 @@ import org.jspecify.annotations.Nullable;
  * <p>Matching order, first hit wins: the record's DOI, its OpenAlex id, any other of its identifiers except the
  * weak {@code URL}, its {@code URL} among the works of the same source only (a web page can serve several articles and
  * one address can belong to different journals; the address of another journal's work is not recorded for the new
- * work, since an identifier belongs to one work), then a title
+ * work, since an identifier belongs to one work; a work with another DOI never matches by URL; accepted limitation:
+ * a DOI-less record that shares a page with an earlier article of its journal joins it, which is why the OAI mapper
+ * leaves out listing pages), then a title
  * match (same source, same year, same {@link TitleKey}, the same first-author family name when both have authors,
  * never between two different DOIs; a record without a DOI joins nothing when the candidates hold two DOIs). Upserts
  * of the same title in the same source and year are serialised by a transaction-level advisory lock. A found row is locked ({@code FOR UPDATE}, so run the upsert inside the caller's
@@ -155,10 +157,49 @@ public class WorkUpsert {
     return all.stream().filter(i -> !weak(i)).toList();
   }
 
-  /** The works of the record's own source that hold one of its weak identifiers; none for a record without a source. */
+  /**
+   * The works of the record's own source that hold one of its weak identifiers, without those whose DOI is another than
+   * the record's (a page both articles list, such as an issue page, never joins two DOIs: as in {@link #byTitle}); none
+   * for a record without a source.
+   */
   private List<Long> weakInSource(List<Identifier> all, Work w) {
     List<Identifier> weak = all.stream().filter(WorkUpsert::weak).toList();
-    return weak.isEmpty() || w.sourceId() == null ? List.of() : identifiers.findWorkIdsInSource(weak, w.sourceId());
+    if (weak.isEmpty() || w.sourceId() == null) {
+      return List.of();
+    }
+    Set<String> mine = dois(all, w.doi());
+    return identifiers.findWorkIdsInSource(weak, w.sourceId()).stream()
+        .filter(id -> mine.isEmpty() || !differentDois(mine, id)).toList();
+  }
+
+  private static Set<String> dois(List<Identifier> all, @Nullable String column) {
+    Set<String> out = new HashSet<>();
+    for (Identifier i : all) {
+      if (i.scheme().equals(IdScheme.DOI.code())) {
+        out.add(i.value());
+      }
+    }
+    String d = normalizeDoi(column);
+    if (d != null) {
+      out.add(d);
+    }
+    return out;
+  }
+
+  /** True when the work holds a DOI and none of its DOIs is among {@code mine}. */
+  private boolean differentDois(Set<String> mine, long workId) {
+    Work other = mapper.get(workId);
+    Set<String> theirs = new HashSet<>();
+    String column = other == null ? null : normalizeDoi(other.doi());
+    if (column != null) {
+      theirs.add(column);
+    }
+    for (Identifier i : identifiers.list(workId)) {
+      if (i.scheme().equals(IdScheme.DOI.code())) {
+        theirs.add(i.value());
+      }
+    }
+    return !theirs.isEmpty() && theirs.stream().noneMatch(mine::contains);
   }
 
   /** The id of the work the record belongs to, by the matching order, or null. */
