@@ -13,8 +13,8 @@ CLAUDE.md and are not repeated here. The dev check is `docs/m6d-dev-check.md`.
 
 Binding constraints: free only (no key), the User-Agent stays `Garrulus/<version> (+https://www.catalogueoflife.org)`,
 a refusal is never worked around, `web` makes no outbound request except the route-config DNS check, expand-only
-migrations (**V14**, **V15**). Phases 3 to 6 of the spec (PDF route, feed discovery, Zenodo/DataCite/J-STAGE layers,
-publisher-wide feeds) are not built.
+migrations (**V14**, **V15**). Of the spec's phases only phase 3 (PDF route) is not built; phases 4 to 6 (feed discovery, the repository layers,
+publisher feeds) are in the amendments below.
 
 ## Decisions
 
@@ -64,8 +64,8 @@ publisher-wide feeds) are not built.
   URL (within the journal) or title key. This filters a society's news feed and a publisher-wide feed offered as one
   journal's. A FEED route is ACTIVE at once when its journal is onboarded (the live crons harvest onboarded journals only,
   and the nightly rollout admits 20 routes a night), else VERIFIED, and its one-read onboarding pass onboards the journal.
-  BACKFILL of a feed is an empty last page (feeds have no history). Scope `multi` is refused ("publisher-wide feeds come
-  later").
+  BACKFILL of a feed is an empty last page (feeds have no history). Scope `multi` was refused here ("publisher-wide feeds come
+  later"); since phase 6 it is a publisher feed (see the amendment "phase 6").
 - `HARVEST_FEED` is capped at 3 running jobs in the default type limits, so page reads cannot take every worker.
 
 ### Crawling policy (`PoliteHttp`, `CrawlPolicy`)
@@ -406,14 +406,15 @@ narrowed to a position where a volume starts (a digit or `(` after spaces, or on
   `search=no`, `ROBOTS_UNAVAILABLE` defers) are those of a journal feed. A scope other than `journal` and `multi` fails
   "unknown feed scope: <value>"; a blank scope is `journal` in the indexer and in `RouteConfigCheck`.
 - `layer_unmatched_title` has one row per item of an unknown journal (key: its DOI, else its normalised link; `title_key`,
-  `journal`, `issn`, `first_seen`), because the feed is polled eight times a day and a count per sighting would count every
+  `journal` = the name cut before its volume (`FeedCheck.citedTitle`), else the ISSN, else the key; `issn`, `first_seen`), because the feed is polled eight times a day and a count per sighting would count every
   item eight times. BLR's `layer_unmatched` is per DOI in the same way. Rows older than 13 months are purged, by the
   discovery run only.
 
 ### Discovery origin `FEED`
 
-`DISCOVER_SOURCES {"origin":"FEED"}` groups the rows of the last 12 months by ISSN, else title key, and offers groups of at
-least `garrulus.discovery.feed.min-items` (2) items. An ISSN group is offered at once; a journal the registry already holds
+`DISCOVER_SOURCES {"origin":"FEED"}` groups the rows of the last 12 months by `title_key` (an item that names its journal keys on the name, even with an ISSN;
+an item with only an ISSN keys on the ISSN), and offers groups of at
+least `garrulus.discovery.feed.min-items` (2) items. A group is an ISSN group when any of its rows carries an ISSN (`min(issn)`); it is offered at once; a journal the registry already holds
 only gets the signal (the registry folds on the ISSN). A name group goes to `discovery_title` and through Crossref as
 Plazi's and COL's titles do. Offers are not identity evidence (as BLR and COL references). Detail
 `{"items","lastSeen","example"}`. The origin is in `DiscoveryScheduler`'s monthly list, behind the harvest switch and
@@ -435,5 +436,8 @@ the route that holds the URL.
   feed whose first 20 items name no followed journal even when later ones do.
 - `layer_unmatched_title` is purged only when the `FEED` discovery runs; with the harvest switch or the origin off it grows
   by one row per distinct unknown item.
-- A journal known under both an ISSN and a name in two groups is offered twice (once per group, `min-items` each).
+- A journal whose items sometimes carry only an ISSN and sometimes a name forms two groups (the ISSN's key and the name's key)
+  and is offered twice, `min-items` each; both offers carry signal key "" and the later detail overwrites the earlier.
+- A journal fed only by a publisher feed has no `FEED` route of its own, so the coverage check never counts it as a `FEED`
+  miss candidate; its works count as `FEED` yield under their journal.
 - No ZOBODAT route is added by this phase; zobodat.at stays excluded.

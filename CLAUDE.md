@@ -194,7 +194,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     other traffic.
   - Feed layer (M6d, `layer/feed`, ADR-0013): `GARRULUS_LAYERS_FEED_ENABLED` (`garrulus.layers.feed.enabled`, true),
     `GARRULUS_LAYERS_FEED_CRON` (`garrulus.layers.feed-cron`, `0 15 */3 * * *` UTC, behind the harvest switch): one LIVE job
-    (`HARVEST_FEED`, at most 3 running, `HARVEST_FEED=3` in the type limits) per ACTIVE `FEED` route of a harvestable journal.
+    (`HARVEST_FEED`, at most 3 running, `HARVEST_FEED=3` in the type limits) per ACTIVE `FEED` route of a harvestable journal, and one per ACTIVE publisher feed (below).
     Route config `{"url":"<feed>"}` (`scope` `journal` (default, also blank) or `multi`, a publisher feed, see "Publisher feeds"; `"pages":false` turns the page reads off). One page = the whole
     feed (RSS 0.9x/2.0, RSS 1.0, Atom; `FeedParser`, our own StAX parser; a body over 20 MB is refused), fetched with the
     stored `If-None-Match`/`If-Modified-Since` (`source_route.http_etag`, `http_last_modified`; a 304 changes nothing;
@@ -264,18 +264,19 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     next 200 and items gone from the feed by then are lost.
     A journal's route with scope `multi` is BROKEN "a publisher feed belongs to no journal". The coverage check counts the
     stored works under their journals (`work.source_id`); rollout, backfill, folds, seeding and identification only read
-    routes by source id and never see a publisher feed.
+    routes by source id and never see a publisher feed. A journal fed only by a publisher feed has no `FEED` route, so it is never a
+    `FEED` miss candidate; its works count as `FEED` yield under their journal.
     - `VERIFY_ROUTE` of a publisher feed (same fetch, parse, robots and `search=no` rules as a journal feed; `FeedCheck.multiJournal`
       is not consulted): it passes when one of the first 20 items is placed on a followed journal, and is then ACTIVE at once
       (no onboarding); else BROKEN "no item belongs to a followed journal". Any other scope: "unknown feed scope: <v>".
     - `layer_unmatched_title` (V17): one row per item of an unknown journal (`layer`, `item_key` = its DOI, else its
-      normalised link, `title_key`, `journal` = the name, else the ISSN, else the key, `issn`, `first_seen`), so the same item on every
+      normalised link, `title_key`, `journal` = the name cut before its volume (`FeedCheck.citedTitle`), else the ISSN, else the key, `issn`, `first_seen`), so the same item on every
       3-hourly poll counts once; an item of a known journal that is not followed is never recorded.
     - Discovery origin `FEED` (`FeedDiscovery`, `DISCOVER_SOURCES {"origin":"FEED"}`, monthly with the other origins):
-      groups the table's rows of the last 12 months by journal (ISSN, else title key) and keeps groups of at least
+      groups the table's rows of the last 12 months by `title_key` (a named item keys on its name, even with an ISSN; an ISSN-only item on the ISSN) and keeps groups of at least
       `garrulus.discovery.feed.min-items` (`GARRULUS_DISCOVERY_FEED_MIN_ITEMS`, 2) items; switch
-      `garrulus.discovery.feed.enabled` (`GARRULUS_DISCOVERY_FEED_ENABLED`, true; not the `feeds` of `DISCOVER_FEEDS`). An ISSN
-      group is offered at once (a journal the registry holds only gets the signal, tier unchanged), a name group goes to
+      `garrulus.discovery.feed.enabled` (`GARRULUS_DISCOVERY_FEED_ENABLED`, true; not the `feeds` of `DISCOVER_FEEDS`). A group
+      with any ISSN (`min(issn)`) is offered at once (a journal the registry holds only gets the signal, tier unchanged), a name group goes to
       `discovery_title` and is resolved through Crossref as Plazi's titles are. Signal detail `{"items","lastSeen","example"}`;
       its `lastSeen` is not revival evidence (the revival SQL reads BLR's only; FEED signals come from journals Garrulus did
       not know). Phase 1 also purges rows first seen more than 13 months ago, so the table is purged only when this origin runs
@@ -839,7 +840,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   `IDENTIFY_SOURCE`, no Crossref pass: the route's onboarding pass onboards the journal. The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
 - Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
   `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC"|"FEED"|"ZENODO"|"DATACITE"|"JSTAGE","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
-  `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site`/`url` (FEED: `{"url":…}`, `scope` `journal`, or blank; `multi` is a 400 here: "a publisher feed belongs to no journal", add it with `POST /api/admin/routes`; any other scope "unknown feed scope: <v>") is an http(s) URL of a
+  `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site`/`url` (FEED: `{"url":…}`, `scope` `journal`, or blank; `multi` is a 400 here ("a publisher feed belongs to no journal: add it on the Routes tab"; the bare phrase is the BROKEN reason of a journal's route), add it with `POST /api/admin/routes`; any other scope "unknown feed scope: <v>") is an http(s) URL of a
   public host: the name is resolved there, the only outbound request of `web`, and every address must be public, not
   loopback, link-local or private; single-label and unresolvable names are refused too); `PATCH /api/admin/sources/{id}/routes/{routeId}`
   with `{"status":"PAUSED"|"ACTIVE"}`. ACTIVE is an admin override: it skips `VERIFY_ROUTE`, also for a PENDING or

@@ -3,7 +3,7 @@
 The dev check of M6d phases 1, 2, 4, 5 and 6 (ADR-0013 and its 2026-12-09 amendments). Two parts: a local run on the dev-run database of `docs/m2-dev-run.md`
 (pending), and the checklist for garrulus.app, where everything that needs real nights, real sites or a week of logs runs.
 **Every production step below needs Markus's go-ahead before it is done.** Phases 4 (site lookup, feed discovery) and 5 (Zenodo, DataCite and J-STAGE layers, OAI `sourceFilter`) have their own
-sections below; phases 3 and 6 of the spec (PDF route, publisher-wide feeds) are not built and not checked here. Paths are
+sections below; phase 6 (publisher feeds) has its own section too; phase 3 of the spec (PDF route) is not built and not checked here. Paths are
 relative to the run directory; `data/run/psql.sh -c "..."` is the psql helper of the dev run.
 
 The admin calls use this helper (manual run on 18080, `ADMIN_TOKEN` set as in CLAUDE.md):
@@ -491,7 +491,7 @@ After the deploy. **Each step needs Markus's go-ahead.** Nothing touches zobodat
    The route must reach ACTIVE through `VERIFY_ROUTE` (the Tasks page shows it; a BROKEN route says why). Note how many of
    its first 20 items are placed.
 3. **Read the first harvest:** with the harvest switch on the scheduler polls the route within three hours, or queue
-   `HARVEST_FEED {"scope":"r<routeId>","routeId":<id>,"sourceIds":[],"mode":"LIVE"}`. The indexer log has one line "Publisher
+   `HARVEST_FEED {"scope":"r<routeId>","routeId":<id>,"sourceIds":[],"from":"yyyy-mm-dd","until":null,"mode":"LIVE"}` (`from` is required, a day or two back). The indexer log has one line "Publisher
    feed route n: x items placed, …" per run: placed, journals not followed, ambiguous, unknown, naming no journal. Open ten
    stored works under their journals. A publisher feed's items whose journal is not followed are not stored: that is
    intended, not a loss. Items of a journal promoted after the run only arrive with a later 200 answer of the feed.
