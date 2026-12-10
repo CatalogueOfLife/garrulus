@@ -393,7 +393,7 @@ describe('AdminJournalPage merge', () => {
   it('saysWhyAMergeIsRefused', async () => {
     useDetail();
     useSearch();
-    server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json({ status: 400 }, { status: 400 })));
+    server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json({ error: 'a journal cannot merge into itself' }, { status: 400 })));
     page();
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');

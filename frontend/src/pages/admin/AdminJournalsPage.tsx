@@ -204,7 +204,7 @@ function DuplicateGroupView({ g, dismissed, onMerge, onDismiss, busy }: {
               <td><Link to={`/admin/journals/${x.id}`}>{x.title}</Link></td>
               <td>{x.tier}</td><td>{x.publicationStatus}</td>
               <td>{x.issns.join(', ')}</td><td>{x.openalexId ?? ''}</td><td className={classes.num}>{x.works}</td>
-              <td>{x.id !== keptSource.id && (
+              <td>{!dismissed && x.id !== keptSource.id && (
                 <Button size="xs" variant="outline" aria-label={`Merge ${x.title} (${x.id}) into ${keptSource.title} (${keptSource.id})`} onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
               )}</td>
             </tr>
@@ -217,7 +217,8 @@ function DuplicateGroupView({ g, dismissed, onMerge, onDismiss, busy }: {
 
 /**
  * Journals that share a title key (every tier and status): open on demand, a merge per journal into the one that stays,
- * "Not duplicates" per group (it leaves the list), and "Show dismissed" to list those groups again with "Undo".
+ * "Not duplicates" per group (it leaves the list), and "Show dismissed" to list those groups again with "Undo" only
+ * (a group marked as not duplicates offers no merge).
  */
 function PossibleDuplicates() {
   const client = useQueryClient();

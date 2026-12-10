@@ -337,6 +337,7 @@ describe('AdminJournalsPage', () => {
     const group = await screen.findByRole('region', { name: 'zoo' });
     expect(asked).toBe('?dismissed=true');
     expect(within(group).queryByRole('button', { name: 'Not duplicates' })).toBeNull();
+    expect(within(group).queryByRole('button', { name: /Merge/ })).toBeNull(); // a dismissed group offers Undo only
     await user.click(within(group).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(body).toEqual({ ids: [1, 2] }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'zoo' })).toBeNull());
