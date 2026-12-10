@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.IdentifierLink;
 import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper.Sighting;
 import org.catalogueoflife.garrulus.web.api.public_.dto.LayerLine;
@@ -40,18 +41,18 @@ final class ProvenanceBuilder {
       "EUROPEPMC", "EUROPEPMC");
   private static final Map<String, String> ABSTRACT_OTHER = Map.of(
       "SPRINGER", "Springer Nature", "SCIELO", "SciELO", "CINII", "CiNii Research", "PUBLISHER", "Publisher",
-      "INSTITUTIONAL", "Institutional (KU)");
+      "INSTITUTIONAL", "Institutional");
 
   /** The content routes ({@code content.route}); ABSTRACT is no full text. */
   private static final Map<String, String> ROUTE_LABELS = Map.of(
       "PENSOFT", "Pensoft", "EUROPEPMC", "Europe PMC", "PMC", "PMC", "OPENALEX_TEI", "OpenAlex (TEI)",
-      "GROBID_LOCAL", "GROBID", "OAI_JATS", "OAI JATS", "INSTITUTIONAL", "Institutional (KU)");
+      "GROBID_LOCAL", "GROBID", "OAI_JATS", "OAI JATS", "INSTITUTIONAL", "Institutional");
   /** The content routes that are also harvest layers. */
   private static final Map<String, String> ROUTE_LAYER = Map.of("EUROPEPMC", "EUROPEPMC", "OAI_JATS", "OAI");
 
   /** Identifier schemes of a layer's record, the first found wins. */
   private static final Map<String, List<String>> LINK_SCHEMES = Map.of(
-      "CROSSREF", List.of("DOI"), "DATACITE", List.of("DOI"), "OPENALEX", List.of("OPENALEX"),
+      "OPENALEX", List.of("OPENALEX"),
       "EUROPEPMC", List.of("PMID", "PMCID"), "ZENODO", List.of("ZENODO"), "JSTAGE", List.of("JSTAGE"),
       "MAGTECH", List.of("MAGTECH"), "OAI", List.of("OAI"), "BLR", List.of("ZENODO", "BLR", "PLAZI"),
       "FEED", List.of("URL"));
@@ -113,11 +114,34 @@ final class ProvenanceBuilder {
   }
 
   private static @Nullable String url(String layer, List<IdentifierLink> identifiers) {
+    if (layer.equals("CROSSREF") || layer.equals("DATACITE")) {
+      return registryRecord(layer, identifiers);
+    }
     for (String scheme : LINK_SCHEMES.getOrDefault(layer, List.of())) {
       for (IdentifierLink l : identifiers) {
         if (l.scheme().equals(scheme) && l.url() != null) {
           return l.url();
         }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The registry's own record of the work's DOI: Crossref's {@code api.crossref.org/works/<doi>}, DataCite's
+   * {@code api.datacite.org/dois/<doi>} (not doi.org, which leads to the publisher's page).
+   */
+  private static @Nullable String registryRecord(String layer, List<IdentifierLink> identifiers) {
+    for (IdentifierLink l : identifiers) {
+      if (layer.equals("CROSSREF") && l.scheme().equals("CROSSREF") && l.url() != null) {
+        return l.url();
+      }
+    }
+    for (IdentifierLink l : identifiers) {
+      if (l.scheme().equals("DOI")) {
+        return layer.equals("CROSSREF")
+            ? IdScheme.CROSSREF.url(IdScheme.Entity.WORK, l.value())
+            : "https://api.datacite.org/dois/" + IdScheme.encodePathValue(l.value());
       }
     }
     return null;

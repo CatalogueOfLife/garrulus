@@ -14,7 +14,7 @@ read beyond the identifiers already kept; nothing about closed full text beyond 
 
 **Approach.** One sensible way: read what is stored. `work_sighting` (layer, first seen), `work.meta_layer` (whose
 metadata), `abstract_jats_source`/`abstract_source` (whose abstract), `content.route` of the served or best content
-(whose full text), and the work's identifiers for the links (CROSSREF and DATACITE → the DOI, OPENALEX → its work,
+(whose full text), and the work's identifiers for the links (CROSSREF and DATACITE → their own record of the DOI (api.crossref.org, api.datacite.org; decided 2026-12-11), not doi.org, OPENALEX → its work,
 EUROPEPMC → PMID/PMCID, ZENODO, JSTAGE, MAGTECH, OAI, BLR → its Zenodo/Plazi id, FEED → the `URL` identifier).
 
 **Design.**
@@ -23,7 +23,7 @@ EUROPEPMC → PMID/PMCID, ZENODO, JSTAGE, MAGTECH, OAI, BLR → its Zenodo/Plazi
   Layers in the order first seen. A role a layer does not hold (an abstract from a top-up such as SciELO, full text from
   PMC) is named in the two top-level fields. `content.source_url` is never exposed.
 - Labels: Crossref, OpenAlex, Europe PMC, DataCite, OAI-PMH repository, J-STAGE, Magtech site, BLR, Zenodo, Journal
-  feed; content routes Pensoft, Europe PMC, PMC, OpenAlex (TEI), GROBID, OAI JATS, Institutional (KU).
+  feed; content routes Pensoft, Europe PMC, PMC, OpenAlex (TEI), GROBID, OAI JATS, Institutional.
 - Work page: a small "Sources" label near the identifiers that opens a popover (Mantine) with one line per layer:
   label, "first seen <date>", the record link, and the roles; the newspaper design uses the same component in its type.
 - `openapi.yaml` documents the new field.

@@ -57,7 +57,7 @@ class ProvenanceBuilderTest {
         List.of(id("DOI", "10.1/a", "https://doi.org/10.1/a"), id("OPENALEX", "W1", "https://openalex.org/W1"),
             id("PMCID", "PMC9", "https://pmc.example/PMC9")));
     assertThat(line(p, "CROSSREF").roles()).containsExactly("metadata", "abstract");
-    assertThat(line(p, "CROSSREF").url()).isEqualTo("https://doi.org/10.1/a");
+    assertThat(line(p, "CROSSREF").url()).isEqualTo("https://api.crossref.org/works/10.1/a");
     assertThat(line(p, "OPENALEX").roles()).isEmpty();
     assertThat(line(p, "EUROPEPMC").roles()).containsExactly("fulltext");
     assertThat(line(p, "EUROPEPMC").label()).isEqualTo("Europe PMC");
@@ -120,7 +120,7 @@ class ProvenanceBuilderTest {
     assertThat(ProvenanceBuilder.build(List.of(), null, null, "GROBID_LOCAL", List.of()).fulltext()).isEqualTo("GROBID");
     assertThat(ProvenanceBuilder.build(List.of(), null, null, "OAI_JATS", List.of()).fulltext()).isEqualTo("OAI JATS");
     assertThat(ProvenanceBuilder.build(List.of(), null, null, "INSTITUTIONAL", List.of()).fulltext())
-        .isEqualTo("Institutional (KU)");
+        .isEqualTo("Institutional");
   }
 
   @Test
@@ -182,5 +182,20 @@ class ProvenanceBuilderTest {
     assertThat(java.util.Arrays.stream(org.catalogueoflife.garrulus.store.work.Layer.values()).map(Enum::name))
         .containsExactlyInAnyOrder("CROSSREF", "OPENALEX", "EUROPEPMC", "DATACITE", "OAI", "JSTAGE", "MAGTECH", "BLR",
             "ZENODO", "FEED");
+  }
+
+  @Test
+  void registryLinesLinkTheRegistrysOwnRecord() {
+    Provenance p = ProvenanceBuilder.build(
+        List.of(new Sighting("CROSSREF", T1), new Sighting("DATACITE", T2)), null, null, null,
+        List.of(id("DOI", "10.5281/zenodo.1<2>", "https://doi.org/10.5281/zenodo.1%3C2%3E")));
+    assertThat(line(p, "CROSSREF").url()).isEqualTo("https://api.crossref.org/works/10.5281/zenodo.1%3C2%3E");
+    assertThat(line(p, "DATACITE").url()).isEqualTo("https://api.datacite.org/dois/10.5281/zenodo.1%3C2%3E");
+    Provenance stored = ProvenanceBuilder.build(List.of(new Sighting("CROSSREF", T1)), null, null, null,
+        List.of(id("DOI", "10.1/a", "https://doi.org/10.1/a"),
+            id("CROSSREF", "10.1/a", "https://api.crossref.org/works/10.1/a")));
+    assertThat(line(stored, "CROSSREF").url()).isEqualTo("https://api.crossref.org/works/10.1/a");
+    assertThat(line(ProvenanceBuilder.build(List.of(new Sighting("CROSSREF", T1)), null, null, null, List.of()),
+        "CROSSREF").url()).isNull();
   }
 }

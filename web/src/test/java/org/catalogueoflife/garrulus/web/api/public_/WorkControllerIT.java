@@ -671,7 +671,7 @@ class WorkControllerIT extends AbstractPostgresIT {
     assertThat(p.at("/layers/0/layer").asString()).isEqualTo("CROSSREF");
     assertThat(p.at("/layers/0/label").asString()).isEqualTo("Crossref");
     assertThat(p.at("/layers/0/firstSeen").asString()).startsWith("2026-03-01T10:00:00");
-    assertThat(p.at("/layers/0/url").asString()).isEqualTo("https://doi.org/10.1/prov");
+    assertThat(p.at("/layers/0/url").asString()).isEqualTo("https://api.crossref.org/works/10.1/prov");
     assertThat(p.at("/layers/0/roles").valueStream().map(JsonNode::asString).toList()).containsExactly("metadata");
     assertThat(p.at("/layers/1/layer").asString()).isEqualTo("OPENALEX");
     assertThat(p.at("/layers/1/url").asString()).isEqualTo("https://openalex.org/works/W77");
