@@ -30,6 +30,14 @@ public interface IssnLinkMapper {
    * admin's ISSN edits). Call inside a transaction. Returns the first ISSN-L the table knows, or null.
    */
   default @Nullable String lockIdentity(List<String> issns, @Nullable String openalexId) {
+    return lockIdentity(issns, openalexId == null ? List.of() : List.of(openalexId));
+  }
+
+  /**
+   * As {@link #lockIdentity(List, String)} with several OpenAlex ids (a journal's own id and its aliases): the same
+   * sorted lock set, every id as {@code oa:<id>}.
+   */
+  default @Nullable String lockIdentity(List<String> issns, List<String> openalexIds) {
     TreeSet<String> keys = new TreeSet<>();
     String issnL = null;
     for (String issn : issns) {
@@ -40,7 +48,7 @@ public interface IssnLinkMapper {
         if (issnL == null) issnL = l;
       }
     }
-    if (openalexId != null) keys.add("oa:" + openalexId);
+    for (String openalexId : openalexIds) keys.add("oa:" + openalexId);
     for (String key : keys) lock("registry:" + key);
     return issnL;
   }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.source.SourceDistinctMapper">
+
+  <insert id="mark" flushCache="true">
+    INSERT INTO source_distinct (a, b)
+    SELECT x.id, y.id
+    FROM (SELECT DISTINCT unnest(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler}) AS id) x
+    JOIN (SELECT DISTINCT unnest(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler}) AS id) y
+      ON x.id &lt; y.id
+    ON CONFLICT DO NOTHING
+  </insert>
+
+  <delete id="unmark" flushCache="true">
+    DELETE FROM source_distinct
+    WHERE a = ANY(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler})
+      AND b = ANY(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler})
+  </delete>
+
+  <select id="among" resultType="org.catalogueoflife.garrulus.store.source.SourceDistinctMapper$DistinctPair">
+    SELECT a, b FROM source_distinct
+    WHERE a = ANY(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler})
+      AND b = ANY(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler})
+    ORDER BY a, b
+  </select>
+
+  <insert id="moveAll" flushCache="true">
+    WITH moved AS (
+      DELETE FROM source_distinct WHERE a = #{from} OR b = #{from} RETURNING a, b, marked_at
+    ), repointed AS (
+      SELECT CASE WHEN a = #{from} THEN #{to} ELSE a END AS x, CASE WHEN b = #{from} THEN #{to} ELSE b END AS y, marked_at
+      FROM moved
+    )
+    INSERT INTO source_distinct (a, b, marked_at)
+    SELECT least(x, y), greatest(x, y), marked_at FROM repointed WHERE x &lt;&gt; y
+    ON CONFLICT DO NOTHING
+  </insert>
+
+</mapper>

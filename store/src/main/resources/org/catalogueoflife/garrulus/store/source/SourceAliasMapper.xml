@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.source.SourceAliasMapper">
+
+  <insert id="add" flushCache="true">
+    INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (#{openalexId}, #{sourceId})
+    ON CONFLICT (openalex_id) DO UPDATE SET source_id = EXCLUDED.source_id
+  </insert>
+
+  <select id="forSource" resultType="string">
+    SELECT openalex_id FROM source_openalex_alias WHERE source_id = #{sourceId} ORDER BY openalex_id
+  </select>
+
+  <select id="forSources" resultType="org.catalogueoflife.garrulus.store.source.OpenalexAlias">
+    SELECT openalex_id AS openalexId, source_id AS sourceId FROM source_openalex_alias
+    WHERE source_id = ANY(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler})
+    ORDER BY source_id, openalex_id
+  </select>
+
+  <select id="all" resultType="org.catalogueoflife.garrulus.store.source.OpenalexAlias">
+    SELECT openalex_id AS openalexId, source_id AS sourceId FROM source_openalex_alias ORDER BY openalex_id
+  </select>
+
+  <update id="moveAll" flushCache="true">
+    UPDATE source_openalex_alias SET source_id = #{to} WHERE source_id = #{from}
+  </update>
+
+</mapper>

@@ -526,4 +526,20 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(tb.issns()).isEmpty();
     assertThat(tb.publicationStatus()).isEqualTo("ACTIVE");
   }
+
+  @Test
+  void adminSearchFindsAnAlias() {
+    long id = sources.upsertSeed(source("S-q-keep", "Alias search keeper", "CORE"));
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S9876543', ?)", id);
+    assertThat(sources.adminList(q(null, null, "S9876543"), P, 10, 0)).extracting(Source::id).containsExactly(id);
+    assertThat(sources.adminList(q(null, null, "https://openalex.org/s9876543"), P, 10, 0)).extracting(Source::id)
+        .containsExactly(id);
+    assertThat(sources.adminCount(q(null, null, "S9876543"), P)).isEqualTo(1);
+  }
+
+  @Test
+  void findByOpenalexIdPrefersTheSourceItself() {
+    long id = sources.upsertSeed(source("S-q-own", "Own id", "CORE"));
+    assertThat(sources.findByOpenalexId("S-q-own").id()).isEqualTo(id);
+  }
 }

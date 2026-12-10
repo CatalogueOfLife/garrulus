@@ -163,4 +163,29 @@ class RegistryMappersIT extends AbstractPostgresIT {
     assertThat(issnLinks.issnL("9999-9999")).isNull();
     assertThat(issnLinks.siblings("1000-0001")).containsExactly("1000-0001", "1000-0002");
   }
+
+  @Autowired org.springframework.transaction.PlatformTransactionManager txManager;
+
+  @Test
+  void lockIdentityTakesEveryOpenAlexIdAndKeepsTheOldSignature() {
+    jdbc.update("INSERT INTO issn_link (issn, issn_l) VALUES ('1000-0011', '1000-0011')");
+    var tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
+    tx.executeWithoutResult(st -> {
+      long before = advisoryLocks();
+      assertThat(issnLinks.lockIdentity(List.of("1000-0011"), "S-lock-1")).isEqualTo("1000-0011");
+      // issn, issn-l and one OpenAlex id
+      assertThat(advisoryLocks() - before).isEqualTo(3);
+      assertThat(issnLinks.lockIdentity(List.of("1000-0011"), List.of("S-lock-1", "S-lock-2", "S-lock-3")))
+          .isEqualTo("1000-0011");
+      // the two further ids add two locks, the rest are held already
+      assertThat(advisoryLocks() - before).isEqualTo(5);
+      assertThat(issnLinks.lockIdentity(List.of(), (String) null)).isNull();
+      assertThat(advisoryLocks() - before).isEqualTo(5);
+    });
+  }
+
+  private long advisoryLocks() {
+    return jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()",
+        Long.class);
+  }
 }

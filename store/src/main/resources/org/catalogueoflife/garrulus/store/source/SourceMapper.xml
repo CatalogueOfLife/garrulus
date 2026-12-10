@@ -112,8 +112,12 @@
     WHERE id = #{o.id}
   </update>
 
+  <!-- the source with that own OpenAlex id, else the source an alias row (V19) points at; an id is never both -->
   <select id="findByOpenalexId" resultMap="result">
-    SELECT * FROM source WHERE openalex_id = #{id}
+    SELECT * FROM source
+    WHERE openalex_id = #{id} OR id = (SELECT source_id FROM source_openalex_alias WHERE openalex_id = #{id})
+    ORDER BY COALESCE(openalex_id = #{id}, false) DESC
+    LIMIT 1
   </select>
 
   <!-- stored ISSNs are upper case (V20 and every writer), so both sides are plain column lookups on the indexes -->
@@ -505,6 +509,8 @@
         OR EXISTS (SELECT 1 FROM unnest(s.issns || s.issn_l) i
                    WHERE replace(i, '-', '') = upper(replace(btrim(#{f.q}), '-', '')))
         OR s.openalex_id = upper(regexp_replace(btrim(#{f.q}), '^.*/', ''))
+        OR EXISTS (SELECT 1 FROM source_openalex_alias al WHERE al.source_id = s.id
+                   AND al.openalex_id = upper(regexp_replace(btrim(#{f.q}), '^.*/', '')))
         <if test="f.site != null">OR <include refid="siteExpr"/></if>)</if>
       <if test="f.origin != null">AND s.origin = #{f.origin}</if>
       <if test="f.country != null">AND upper(s.country) = upper(#{f.country})</if>
