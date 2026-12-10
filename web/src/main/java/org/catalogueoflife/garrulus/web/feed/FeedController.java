@@ -83,11 +83,11 @@ public class FeedController {
   public ResponseEntity<byte[]> source(@PathVariable long id,
       @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
       @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
-    Source s = sources.get(id);
+    Source s = sources.getOrSurvivor(id); // a merged journal's feed is the survivor's
     if (s == null || !Boolean.TRUE.equals(s.active()) || !PUBLIC_TIERS.contains(s.tier())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
-    return publicFeed("source/" + id, s.title(), filter(null, null, null, id, false, mentionedIn, hasActs));
+    return publicFeed("source/" + s.id(), s.title(), filter(null, null, null, s.id(), false, mentionedIn, hasActs));
   }
 
   @GetMapping("/feeds/name/{id}.atom")

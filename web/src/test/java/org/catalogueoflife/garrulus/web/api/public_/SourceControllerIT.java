@@ -169,4 +169,39 @@ class SourceControllerIT extends AbstractPostgresIT {
     assertThat(d.at("/languages/1/language").asString()).isEmpty();
     assertThat(d.at("/languages/1/year").asInt()).isEqualTo(2025);
   }
+
+  @Test
+  void removedSourceAnswersSurvivor() throws Exception {
+    long survivor = source("Merged Journal", "CORE", true, "TAXONOMIC");
+    long gone = 910_000_301L;
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (?, ?)", gone, survivor);
+    jdbc.update("INSERT INTO work (doi, title, year, publication_date, state, origin, source_id, text_level) "
+        + "VALUES ('10.1/merged', 'A merged paper', 2024, '2024-02-01', 'INDEXED', 'LIVE', ?, 'ABSTRACT_ONLY')", survivor);
+    JsonNode viaOld = JSON.readTree(get("/api/sources/" + gone).body());
+    JsonNode direct = JSON.readTree(get("/api/sources/" + survivor).body());
+    assertThat(get("/api/sources/" + gone).statusCode()).isEqualTo(200);
+    assertThat(viaOld.path("id").asLong()).isEqualTo(survivor);
+    assertThat(viaOld).isEqualTo(direct);
+    assertThat(viaOld.path("recentWorks")).hasSize(1);
+    assertThat(JSON.readTree(get("/api/works?source=" + gone).body()).path("total").asInt()).isEqualTo(1);
+    assertThat(JSON.readTree(get("/api/works?source=" + survivor).body()).path("total").asInt()).isEqualTo(1);
+    assertThat(get("/api/sources/910000399").statusCode()).isEqualTo(404);
+    // a survivor that is not public stays hidden behind the old id too
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE' WHERE id = ?", survivor);
+    assertThat(get("/api/sources/" + gone).statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void removedSourceChainAnswersLastSurvivor() throws Exception {
+    long c = source("Chain End", "CORE", true, "TAXONOMIC");
+    long a = 910_000_311L;
+    long b = 910_000_312L;
+    // the merge keeps the table flat: A was repointed to C when B was merged into C
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (?, ?), (?, ?)", a, c, b, c);
+    jdbc.update("INSERT INTO work (doi, title, year, publication_date, state, origin, source_id, text_level) "
+        + "VALUES ('10.1/chain', 'A chained paper', 2024, '2024-02-01', 'INDEXED', 'LIVE', ?, 'ABSTRACT_ONLY')", c);
+    assertThat(JSON.readTree(get("/api/sources/" + a).body()).path("id").asLong()).isEqualTo(c);
+    assertThat(JSON.readTree(get("/api/sources/" + b).body()).path("id").asLong()).isEqualTo(c);
+    assertThat(JSON.readTree(get("/api/works?source=" + a).body()).path("total").asInt()).isEqualTo(1);
+  }
 }

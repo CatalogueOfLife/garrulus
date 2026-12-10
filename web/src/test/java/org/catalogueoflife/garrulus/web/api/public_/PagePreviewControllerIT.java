@@ -60,4 +60,20 @@ class PagePreviewControllerIT extends AbstractPostgresIT {
     assertThat(r.statusCode()).isEqualTo(200);
     assertThat(r.body()).contains("<title>Garrulus — Taxon ZZZ9</title>");
   }
+
+  @Test
+  void removedSourcePageIsTheSurvivorsPreview() throws Exception {
+    long s = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Survivor Journal', 'CORE', 'MANUAL') "
+        + "RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (910000501, ?)", s);
+    try {
+      HttpResponse<String> r = get("/source/910000501");
+      assertThat(r.statusCode()).isEqualTo(200);
+      assertThat(r.body()).contains("<title>Garrulus — Survivor Journal</title>")
+          .contains("og:url\" content=\"http://localhost:5173/source/" + s + "\"");
+      assertThat(get("/source/910000599").statusCode()).isEqualTo(404);
+    } finally {
+      jdbc.update("DELETE FROM source WHERE id = ?", s);
+    }
+  }
 }

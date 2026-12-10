@@ -3,8 +3,10 @@ package org.catalogueoflife.garrulus.web.api;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.store.ident.Issn;
@@ -18,6 +20,8 @@ import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.source.SiteQuery;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.source.SourceTitle;
+import org.catalogueoflife.garrulus.store.source.SourceWorkCount;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.web.api.AdminSourceViews.SourceAdminDetail;
@@ -92,6 +96,16 @@ public class AdminSourceController {
   /** The route a journal without ISSN is added with, as {@code POST /api/admin/sources/{id}/routes} takes it. */
   public record AddRoute(@Nullable String layer, @Nullable JsonNode config) {}
 
+  /** The journal that stays; {@code POST /api/admin/sources/{id}/merge} merges {@code {id}} into it. */
+  public record MergeRequest(@Nullable Long into) {}
+
+  /** One journal of a group of possible duplicates; {@code works} counts its works. */
+  public record DuplicateSource(long id, String title, String tier, String publicationStatus, List<String> issns,
+      @Nullable String openalexId, @Nullable String homepage, long works) {}
+
+  /** Journals whose titles have one {@link JournalTitleKey}. */
+  public record DuplicateGroup(String titleKey, List<DuplicateSource> sources) {}
+
   private final SourceMapper sources;
   private final SourceRouteMapper routes;
   private final TaskQueue queue;
@@ -158,13 +172,78 @@ public class AdminSourceController {
   }
 
   @GetMapping("/api/admin/sources/{id}")
-  public SourceAdminDetail detail(
+  public ResponseEntity<Object> detail(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
       @PathVariable long id) {
     access.check(given);
     Source s = sources.get(id);
-    if (s == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
-    return views.detail(s);
+    if (s == null) return notFound(id);
+    return ResponseEntity.ok(views.detail(s));
+  }
+
+  /** 404 for a journal that does not exist; one that was merged into another also names the survivor. */
+  private ResponseEntity<Object> notFound(long id) {
+    Long into = sources.redirectOf(id);
+    if (into == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("mergedInto", into));
+  }
+
+  /**
+   * Merges {@code {id}} into {@code into}: queues {@code MERGE_SOURCE} (202 with the task id), which the indexer does
+   * under its identity locks. The checks here are lock-free early answers; the task checks again. 400 without {@code
+   * into} or for the same journal; 404 when either does not exist (a merged one also answers {@code {"mergedInto"}});
+   * 409 when both hold an OpenAlex id and the ids differ.
+   */
+  @PostMapping("/api/admin/sources/{id}/merge")
+  public ResponseEntity<Object> merge(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long id, @RequestBody MergeRequest req) {
+    access.check(given);
+    if (req.into() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "into is required");
+    long into = req.into();
+    if (into == id) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a journal cannot merge into itself");
+    Source from = sources.get(id);
+    if (from == null) return notFound(id);
+    Source target = sources.get(into);
+    if (target == null) return notFound(into);
+    if (from.openalexId() != null && target.openalexId() != null && !from.openalexId().equals(target.openalexId())) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "different OpenAlex ids"));
+    }
+    return ResponseEntity.accepted().body(Map.of("id", queue.enqueue("MERGE_SOURCE",
+        "{\"from\":" + id + ",\"into\":" + into + "}", TaskPriority.LIVE, "merge-source:" + id)));
+  }
+
+  /**
+   * Possible duplicates: the journals (every tier and status) that share a {@link JournalTitleKey}, groups of two or
+   * more, by title key. With {@code title}, the one group of the journals that have that text's key (also a single
+   * one, none gives an empty list), for the add form. Grouped in Java over the light title rows; only the grouped
+   * journals' works are counted.
+   */
+  @GetMapping("/api/admin/sources/duplicates")
+  public List<DuplicateGroup> duplicates(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestParam(required = false) @Nullable String title) {
+    access.check(given);
+    String wanted = null;
+    if (title != null) {
+      wanted = JournalTitleKey.of(title);
+      if (wanted == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title must contain a letter");
+    }
+    Map<String, List<SourceTitle>> byKey = new LinkedHashMap<>();
+    for (SourceTitle t : sources.listTitles()) {
+      String key = JournalTitleKey.of(t.title());
+      if (key == null || (wanted != null && !key.equals(wanted))) continue;
+      byKey.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(t);
+    }
+    int min = wanted == null ? 2 : 1;
+    List<Map.Entry<String, List<SourceTitle>>> kept = byKey.entrySet().stream().filter(e -> e.getValue().size() >= min)
+        .sorted(Map.Entry.comparingByKey()).toList();
+    List<Long> ids = kept.stream().flatMap(e -> e.getValue().stream()).map(SourceTitle::id).toList();
+    Map<Long, Long> works = ids.isEmpty() ? Map.of() : sources.countWorks(ids).stream()
+        .collect(Collectors.toMap(SourceWorkCount::sourceId, SourceWorkCount::works));
+    return kept.stream().map(e -> new DuplicateGroup(e.getKey(), e.getValue().stream()
+        .map(t -> new DuplicateSource(t.id(), t.title(), t.tier(), t.publicationStatus(), t.issns(), t.openalexId(),
+            t.homepage(), works.getOrDefault(t.id(), 0L))).toList())).toList();
   }
 
   /** An admin asks for a fresh sample of a candidate now, whatever the age of the last one. */

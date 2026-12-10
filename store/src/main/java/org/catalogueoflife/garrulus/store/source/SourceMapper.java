@@ -288,8 +288,28 @@ public interface SourceMapper {
    */
   @Nullable Long redirectOf(@Param("id") long id);
 
-  /** Every journal as a light row (id order) for the admin's duplicates page; {@code works} counts its works. */
+  /**
+   * The journal of a public address: the source itself, or, when there is none (it was merged away), its survivor. The
+   * redirect is looked up on a miss only, one indexed read.
+   */
+  default @Nullable Source getOrSurvivor(long id) {
+    Source s = get(id);
+    if (s != null) return s;
+    Long to = redirectOf(id);
+    return to == null ? null : get(to);
+  }
+
+  /** {@code id}, or its survivor when it was merged away (a filter by journal needs no row, only the id). */
+  default long survivorOrSelf(long id) {
+    Long to = redirectOf(id);
+    return to == null ? id : to;
+  }
+
+  /** Every journal as a light row (id order) for the admin's duplicates page; no work is counted (see {@link #countWorks}). */
   List<SourceTitle> listTitles();
+
+  /** The works of the given journals, one row per journal that has any (the others are absent). */
+  List<SourceWorkCount> countWorks(@Param("ids") List<Long> ids);
 
   /**
    * Stores the candidate score and stamps candidate_scored_at, only when the score changed (the nightly rescore of every

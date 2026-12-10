@@ -508,7 +508,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   }
 
   @Test
-  void listTitlesGivesTheLightRecordWithWorkCounts() {
+  void listTitlesGivesTheLightRecordAndCountWorksCountsTheAskedOnes() {
     long a = jdbc.queryForObject("INSERT INTO source (title, origin, tier, host, homepage, openalex_id, issns, "
         + "publication_status) VALUES ('Titles A', 'MANUAL', 'CORE', 'h.example', 'https://h.example/a', 'S-titles-a', "
         + "'{1111-1111,2222-2222}', 'CEASED') RETURNING id", Long.class);
@@ -518,9 +518,10 @@ class SourceMapperIT extends AbstractPostgresIT {
     List<SourceTitle> all = sources.listTitles();
     SourceTitle ta = all.stream().filter(t -> t.id() == a).findFirst().orElseThrow();
     assertThat(ta).isEqualTo(new SourceTitle(a, "Titles A", "CORE", "h.example", "CEASED", List.of("1111-1111", "2222-2222"),
-        "S-titles-a", "https://h.example/a", 2));
+        "S-titles-a", "https://h.example/a"));
     SourceTitle tb = all.stream().filter(t -> t.id() == b).findFirst().orElseThrow();
-    assertThat(tb.works()).isEqualTo(0);
+    assertThat(sources.countWorks(List.of(a, b))).containsExactlyInAnyOrder(new SourceWorkCount(a, 2));
+    assertThat(sources.countWorks(List.of())).isEmpty();
     assertThat(tb.host()).isNull();
     assertThat(tb.issns()).isEmpty();
     assertThat(tb.publicationStatus()).isEqualTo("ACTIVE");

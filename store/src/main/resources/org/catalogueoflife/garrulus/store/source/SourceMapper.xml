@@ -349,17 +349,19 @@
       <arg column="issns" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
       <arg column="openalex_id" javaType="string"/>
       <arg column="homepage" javaType="string"/>
-      <arg column="works" javaType="_long"/>
     </constructor>
   </resultMap>
 
   <select id="listTitles" resultMap="title">
-    SELECT s.id, s.title, s.tier, s.host, s.publication_status, s.issns, s.openalex_id, s.homepage,
-           COALESCE(w.n, 0) AS works
+    SELECT s.id, s.title, s.tier, s.host, s.publication_status, s.issns, s.openalex_id, s.homepage
     FROM source s
-    LEFT JOIN (SELECT source_id, count(*) AS n FROM work WHERE source_id IS NOT NULL GROUP BY source_id) w
-      ON w.source_id = s.id
     ORDER BY s.id
+  </select>
+
+  <select id="countWorks" resultType="org.catalogueoflife.garrulus.store.source.SourceWorkCount">
+    SELECT source_id AS sourceId, count(*) AS works FROM work
+    WHERE source_id = ANY(#{ids, typeHandler=org.catalogueoflife.garrulus.store.type.LongListTypeHandler})
+    GROUP BY source_id
   </select>
 
   <update id="setCandidateScore">

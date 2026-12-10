@@ -70,16 +70,17 @@ public class SourceController {
 
   @GetMapping("/api/sources/{id}")
   public SourceDetail get(@PathVariable long id) {
-    Source s = sources.get(id);
+    // a journal merged into another answers with the survivor (its own id in the body, no HTTP redirect)
+    Source s = sources.getOrSurvivor(id);
     if (s == null || !Boolean.TRUE.equals(s.active()) || !PUBLIC_TIERS.contains(s.tier())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
-    WorkFilter f = WorkFilter.builder().source(id).build();
+    WorkFilter f = WorkFilter.builder().source(s.id()).build();
     return new SourceDetail(s.id(), s.title(), s.publisher(), s.issnL(), s.tier(), s.journalType(), s.primarySubfield(),
         nn(s.subfields()), nn(s.taxgroups()), shares(s), nn(s.codes()), s.oaModel(), s.country(), s.nameDensity(),
         s.actRate(), s.worksPerYear(), s.publicationStatus(), s.ceasedReason(), s.lastIssueYear(), ref(sources, s),
         search.yearCounts(f), works.page(f, RECENT, 0, List.of()).results(), identifiers.source(s),
-        statistics.sourceLanguages(id));
+        statistics.sourceLanguages(s.id()));
   }
 
   /** The continuing journal of a ceased source as a reference; null when none is set or it is not itself public. */

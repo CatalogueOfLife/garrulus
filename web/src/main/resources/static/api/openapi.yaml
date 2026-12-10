@@ -62,7 +62,7 @@ paths:
         - {name: tier, in: query, schema: {type: string, enum: [CORE, BROAD, CANDIDATE, EXCLUDED]}}
         - {name: oa, in: query, schema: {type: string, enum: [DIAMOND, GOLD, HYBRID, CLOSED]}}
         - {name: country, in: query, schema: {type: string}}
-        - {name: source, in: query, schema: {type: integer, format: int64}}
+        - {name: source, in: query, description: "A journal id; the id of a merged journal filters by its survivor.", schema: {type: integer, format: int64}}
         - {name: yearFrom, in: query, schema: {type: integer}}
         - {name: yearTo, in: query, schema: {type: integer}}
         - {name: hasActs, in: query, schema: {type: boolean}}
@@ -220,6 +220,9 @@ paths:
     get:
       tags: [sources]
       summary: A followed journal with its 10 most recent works
+      description: >-
+        The id of a journal that was merged into another answers with the survivor (its own `id` in the body, no HTTP
+        redirect); a client should store the `id` it gets back. The same holds for the `source` filter of `/api/works`.
       operationId: getSource
       parameters:
         - {name: id, in: path, required: true, schema: {type: integer, format: int64}}

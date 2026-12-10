@@ -8,5 +8,5 @@ import org.jspecify.annotations.Nullable;
  * to show what the groups hold, without loading {@link Source}.
  */
 public record SourceTitle(long id, String title, String tier, @Nullable String host, String publicationStatus,
-    List<String> issns, @Nullable String openalexId, @Nullable String homepage, long works) {
+    List<String> issns, @Nullable String openalexId, @Nullable String homepage) {
 }

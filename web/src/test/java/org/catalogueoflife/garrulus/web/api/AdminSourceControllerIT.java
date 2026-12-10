@@ -39,6 +39,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM subscription WHERE label IN ('Old Journal', 'Other')");
     jdbc.update("DELETE FROM app_user WHERE email = 'ceased@example.org' OR email LIKE 't12%@example.org'");
     jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM source_redirect");
     jdbc.update("DELETE FROM source");
   }
 
@@ -957,5 +958,153 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"removeIssns\":[\"1175-5320\"]}", "test-token")
         .statusCode()).isEqualTo(200);
     assertThat(jdbc.queryForObject("SELECT issns::text FROM source WHERE id = ?", String.class, id)).isEqualTo("{}");
+  }
+
+  // ---- merging journals and the possible duplicates (journal merge, Task 4)
+
+  long titled(String title, String openalexId, String issns) {
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, openalex_id, issns, homepage) "
+        + "VALUES (?, 'CORE', 'MANUAL', true, ?, ?::text[], 'https://dup.example/' || ?) RETURNING id", Long.class,
+        title, openalexId, issns, title.hashCode());
+  }
+
+  @Test
+  void mergeQueuesTask() throws Exception {
+    long from = titled("Merge From", null, "{}");
+    long into = titled("Merge Into", "S900", "{}");
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + from + "/merge", "{\"into\":" + into + "}",
+        "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    var t = jdbc.queryForMap("SELECT id, type, payload::text AS p, priority, dedup_key FROM task WHERE type = 'MERGE_SOURCE'");
+    assertThat(JSON.readTree(r.body()).path("id").asLong()).isEqualTo(((Number) t.get("id")).longValue());
+    assertThat(t.get("dedup_key")).isEqualTo("merge-source:" + from);
+    assertThat(((Number) t.get("priority")).intValue()).isEqualTo(0); // LIVE
+    JsonNode p = JSON.readTree((String) t.get("p"));
+    assertThat(p.path("from").asLong()).isEqualTo(from);
+    assertThat(p.path("into").asLong()).isEqualTo(into);
+    // the web app only queues the task: nothing is merged yet
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(2);
+  }
+
+  @Test
+  void mergeNeedsATokenAndAValidBody() throws Exception {
+    long a = titled("Merge A", null, "{}");
+    long b = titled("Merge B", null, "{}");
+    assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "wrong").statusCode())
+        .isEqualTo(401);
+    assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":null}", "test-token").statusCode())
+        .isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isZero();
+  }
+
+  @Test
+  void mergeIntoSelfIs400() throws Exception {
+    long a = titled("Merge Self", null, "{}");
+    assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + a + "}", "test-token").statusCode())
+        .isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isZero();
+  }
+
+  @Test
+  void mergeDifferentOpenalexIs409() throws Exception {
+    long a = titled("Merge OA1", "S1001", "{}");
+    long b = titled("Merge OA2", "S1002", "{}");
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(409);
+    assertThat(JSON.readTree(r.body()).path("error").asString()).isEqualTo("different OpenAlex ids");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isZero();
+  }
+
+  @Test
+  void mergeOfUnknownOrMergedJournalsIs404() throws Exception {
+    long a = titled("Merge Live A", null, "{}");
+    long b = titled("Merge Live B", null, "{}");
+    long gone = 910_000_111L;
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (?, ?)", gone, b);
+    assertThat(call("POST", "/api/admin/sources/987654321/merge", "{\"into\":" + b + "}", "test-token").statusCode())
+        .isEqualTo(404);
+    assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":987654321}", "test-token").statusCode())
+        .isEqualTo(404);
+    HttpResponse<String> intoMerged = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + gone + "}",
+        "test-token");
+    assertThat(intoMerged.statusCode()).isEqualTo(404);
+    assertThat(JSON.readTree(intoMerged.body()).path("mergedInto").asLong()).isEqualTo(b);
+    HttpResponse<String> fromMerged = call("POST", "/api/admin/sources/" + gone + "/merge", "{\"into\":" + a + "}",
+        "test-token");
+    assertThat(fromMerged.statusCode()).isEqualTo(404);
+    assertThat(JSON.readTree(fromMerged.body()).path("mergedInto").asLong()).isEqualTo(b);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isZero();
+  }
+
+  @Test
+  void detailOfAMergedIdIs404WithTheSurvivor() throws Exception {
+    long b = titled("Detail Survivor", null, "{}");
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (910000222, ?)", b);
+    HttpResponse<String> r = call("GET", "/api/admin/sources/910000222", null, "test-token");
+    assertThat(r.statusCode()).isEqualTo(404);
+    assertThat(JSON.readTree(r.body()).path("mergedInto").asLong()).isEqualTo(b);
+    assertThat(call("GET", "/api/admin/sources/910000223", null, "test-token").statusCode()).isEqualTo(404);
+    assertThat(call("GET", "/api/admin/sources/" + b, null, "test-token").statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void duplicatesGroupsByTitleKey() throws Exception {
+    long a = titled("Zoo Taxa Journal", "S11", "{1111-1111}");
+    long b = titled("The zoo-taxa journal", null, "{}");
+    long c = titled("ZOO TAXA JOURNAL.", null, "{}");
+    long other = titled("Quite Another Journal", null, "{}");
+    long lonely = titled("Lonely Journal", null, "{}");
+    jdbc.update("UPDATE source SET publication_status = 'CEASED', tier = 'EXCLUDED' WHERE id = ?", c);
+    for (int i = 0; i < 3; i++) {
+      jdbc.update("INSERT INTO work (doi, title, year, state, origin, source_id) VALUES (?, 'w', 2024, 'INDEXED', 'LIVE', ?)",
+          "10.9/dup" + i, a);
+    }
+    HttpResponse<String> r = call("GET", "/api/admin/sources/duplicates", null, "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode groups = JSON.readTree(r.body());
+    assertThat(groups.isArray()).isTrue();
+    JsonNode g = null;
+    for (JsonNode x : groups) {
+      for (JsonNode s : x.path("sources")) if (s.path("id").asLong() == a) g = x;
+      assertThat(x.path("sources").size()).isGreaterThanOrEqualTo(2);
+      for (JsonNode s : x.path("sources")) {
+        assertThat(s.path("id").asLong()).isNotIn(lonely, other);
+      }
+    }
+    assertThat(g).isNotNull();
+    assertThat(g.path("titleKey").asString()).isNotBlank();
+    assertThat(g.path("sources")).extracting(n -> n.path("id").asLong()).containsExactlyInAnyOrder(a, b, c);
+    JsonNode first = null;
+    for (JsonNode s : g.path("sources")) if (s.path("id").asLong() == a) first = s;
+    assertThat(first.path("title").asString()).isEqualTo("Zoo Taxa Journal");
+    assertThat(first.path("tier").asString()).isEqualTo("CORE");
+    assertThat(first.path("openalexId").asString()).isEqualTo("S11");
+    assertThat(first.path("issns").get(0).asString()).isEqualTo("1111-1111");
+    assertThat(first.path("homepage").asString()).startsWith("https://dup.example/");
+    assertThat(first.path("works").asLong()).isEqualTo(3);
+    for (JsonNode s : g.path("sources")) {
+      if (s.path("id").asLong() == c) assertThat(s.path("works").asLong()).isZero();
+    }
+    assertThat(call("GET", "/api/admin/sources/duplicates", null, "wrong").statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void duplicatesByTitle() throws Exception {
+    long a = titled("Basteria Quarterly", null, "{}");
+    long b = titled("The Basteria quarterly.", null, "{}");
+    titled("Another Quarterly", null, "{}");
+    JsonNode r = JSON.readTree(call("GET", "/api/admin/sources/duplicates?title=basteria%20QUARTERLY", null,
+        "test-token").body());
+    assertThat(r.size()).isEqualTo(1);
+    assertThat(r.get(0).path("sources")).extracting(n -> n.path("id").asLong()).containsExactlyInAnyOrder(a, b);
+    // one journal alone is shown too (the add form warns about any journal with that title)
+    JsonNode one = JSON.readTree(call("GET", "/api/admin/sources/duplicates?title=Another%20Quarterly", null,
+        "test-token").body());
+    assertThat(one.size()).isEqualTo(1);
+    assertThat(one.get(0).path("sources").size()).isEqualTo(1);
+    assertThat(JSON.readTree(call("GET", "/api/admin/sources/duplicates?title=Nothing%20Like%20It", null,
+        "test-token").body()).size()).isZero();
+    assertThat(call("GET", "/api/admin/sources/duplicates?title=123", null, "test-token").statusCode()).isEqualTo(400);
   }
 }

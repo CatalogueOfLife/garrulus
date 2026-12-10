@@ -111,10 +111,10 @@ public class PagePreviewController {
   @GetMapping("/source/{id}")
   public ResponseEntity<String> source(@PathVariable String id) {
     Long n = number(id);
-    Source s = n == null ? null : sources.get(n);
+    Source s = n == null ? null : sources.getOrSurvivor(n); // a merged journal's page previews the survivor
     if (s == null || !Boolean.TRUE.equals(s.active()) || !PUBLIC_TIERS.contains(s.tier())) return page(null);
     return page(new Preview(s.title(),
-        s.title() + ": recent papers and the scientific names in them, found by Garrulus.", "/source/" + n));
+        s.title() + ": recent papers and the scientific names in them, found by Garrulus.", "/source/" + s.id()));
   }
 
   private ResponseEntity<String> page(@Nullable Preview p) {

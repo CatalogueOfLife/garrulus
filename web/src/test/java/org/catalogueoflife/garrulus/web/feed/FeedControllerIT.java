@@ -339,4 +339,20 @@ class FeedControllerIT extends AbstractPostgresIT {
     assertThat(all).contains("Zootaxa").contains("\nMachine translation: Chinese title");
     assertThat(all).doesNotContain("English title:");
   }
+
+  @Test
+  void removedSourceFeedIsTheSurvivors() throws Exception {
+    long survivor = source();
+    long a = 910_000_401L;
+    long b = 910_000_402L;
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (?, ?), (?, ?)", a, survivor, b, survivor);
+    work("Merged feed paper", LocalDate.now(ZoneOffset.UTC).minusDays(1), survivor);
+    for (long id : new long[] {a, b}) {
+      HttpResponse<String> r = get("/feeds/source/" + id + ".atom");
+      assertThat(r.statusCode()).isEqualTo(200);
+      assertThat(parse(r.body()).getElementsByTagNameNS(NS, "entry").getLength()).isEqualTo(1);
+      assertThat(r.body()).contains("source/" + survivor).doesNotContain("source/" + id + ".atom");
+    }
+    assertThat(get("/feeds/source/910000499.atom").statusCode()).isEqualTo(404);
+  }
 }
