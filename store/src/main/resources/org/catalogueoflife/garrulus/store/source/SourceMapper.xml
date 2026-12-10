@@ -305,6 +305,50 @@
       AND discipline_set_by IS DISTINCT FROM 'ADMIN'
   </delete>
 
+  <update id="moveWorks" flushCache="true">
+    UPDATE work SET source_id = #{to}, modified = now() WHERE source_id = #{from}
+  </update>
+
+  <delete id="deleteMerged" flushCache="true">
+    DELETE FROM source WHERE id = #{id}
+  </delete>
+
+  <update id="repointRedirects" flushCache="true">
+    UPDATE source_redirect SET to_id = #{to} WHERE to_id = #{from}
+  </update>
+
+  <insert id="insertRedirect" flushCache="true">
+    INSERT INTO source_redirect (from_id, to_id) VALUES (#{from}, #{to})
+    ON CONFLICT (from_id) DO UPDATE SET to_id = EXCLUDED.to_id, merged_at = now()
+  </insert>
+
+  <select id="redirectOf" resultType="java.lang.Long">
+    SELECT to_id FROM source_redirect WHERE from_id = #{id}
+  </select>
+
+  <resultMap id="title" type="org.catalogueoflife.garrulus.store.source.SourceTitle">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="title" javaType="string"/>
+      <arg column="tier" javaType="string"/>
+      <arg column="host" javaType="string"/>
+      <arg column="publication_status" javaType="string"/>
+      <arg column="issns" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="openalex_id" javaType="string"/>
+      <arg column="homepage" javaType="string"/>
+      <arg column="works" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <select id="listTitles" resultMap="title">
+    SELECT s.id, s.title, s.tier, s.host, s.publication_status, s.issns, s.openalex_id, s.homepage,
+           COALESCE(w.n, 0) AS works
+    FROM source s
+    LEFT JOIN (SELECT source_id, count(*) AS n FROM work WHERE source_id IS NOT NULL GROUP BY source_id) w
+      ON w.source_id = s.id
+    ORDER BY s.id
+  </select>
+
   <update id="setCandidateScore">
     UPDATE source SET candidate_score = #{score}, candidate_scored_at = now(), modified = now()
     WHERE id = #{id} AND candidate_score IS DISTINCT FROM #{score}::real

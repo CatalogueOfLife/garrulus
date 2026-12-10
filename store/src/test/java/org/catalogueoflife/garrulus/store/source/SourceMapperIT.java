@@ -388,4 +388,113 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(sources.get(d).homepage()).isNull();
     assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, d)).isEqualTo("ADMIN");
   }
+
+  private long insertSource(String title, String tier) {
+    return jdbc.queryForObject("INSERT INTO source (title, origin, tier) VALUES (?, 'MANUAL', ?) RETURNING id",
+        Long.class, title, tier);
+  }
+
+  private long insertWork(long sourceId, String title) {
+    return jdbc.queryForObject("INSERT INTO work (source_id, title, origin) VALUES (?, ?, 'LIVE') RETURNING id", Long.class, sourceId,
+        title);
+  }
+
+  @Test
+  void moveWorksMovesAll() {
+    long from = insertSource("Merge from", "CORE");
+    long to = insertSource("Merge to", "CORE");
+    long other = insertSource("Merge other", "CORE");
+    long w1 = insertWork(from, "w1");
+    long w2 = insertWork(from, "w2");
+    long w3 = insertWork(to, "w3");
+    long w4 = insertWork(other, "w4");
+    jdbc.update("UPDATE work SET modified = now() - interval '1 day' WHERE id IN (?, ?)", w1, w2);
+    assertThat(sources.moveWorks(from, to)).isEqualTo(2);
+    assertThat(jdbc.queryForList("SELECT id FROM work WHERE source_id = ? ORDER BY id", Long.class, to))
+        .containsExactly(w1, w2, w3);
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w4)).isEqualTo(other);
+    assertThat(sources.hasWorks(from)).isFalse();
+    assertThat(jdbc.queryForObject("SELECT modified > now() - interval '1 hour' FROM work WHERE id = ?",
+        Boolean.class, w1)).isTrue();
+    assertThat(sources.moveWorks(from, to)).isEqualTo(0);
+  }
+
+  @Test
+  void deleteMergedDeletesAFollowedJournal() {
+    long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by, discipline_set_by) VALUES "
+        + "('Followed', 'MANUAL', 'CORE', 'ADMIN', 'ADMIN') RETURNING id", Long.class);
+    long candidate = insertSource("Cand", "CANDIDATE");
+    long keep = insertSource("Keeper", "CORE");
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, origin) VALUES (?, 'FEED', "
+        + "'{\"url\":\"https://merge.example/f\"}'::jsonb, 'ADMIN')", core);
+    assertThat(sources.deleteMerged(core)).isEqualTo(1);
+    assertThat(sources.get(core)).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route WHERE source_id = ?", Long.class, core))
+        .isEqualTo(0L);
+    assertThat(sources.deleteMerged(candidate)).isEqualTo(1);
+    assertThat(sources.deleteMerged(core)).isEqualTo(0);
+    assertThat(sources.get(keep)).isNotNull();
+  }
+
+  @Test
+  void deleteMergedFailsWhileAWorkStillPointsAtTheJournal() {
+    long from = insertSource("Still has works", "CORE");
+    long w = insertWork(from, "late work");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.deleteMerged(from))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    assertThat(sources.get(from)).isNotNull();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w)).isEqualTo(from);
+  }
+
+  @Test
+  void redirectChainCollapses() {
+    long b = insertSource("Redirect B", "CORE");
+    long c = insertSource("Redirect C", "CORE");
+    long a = 900_000_001L; // removed: no row any more
+    sources.addRedirect(a, b);
+    assertThat(sources.redirectOf(a)).isEqualTo(b);
+    // B is merged into C: A's redirect is repointed, B gets its own
+    sources.addRedirect(b, c);
+    assertThat(sources.redirectOf(a)).isEqualTo(c);
+    assertThat(sources.redirectOf(b)).isEqualTo(c);
+    assertThat(sources.redirectOf(c)).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_redirect WHERE to_id = ?", Long.class, b))
+        .isEqualTo(0L);
+  }
+
+  @Test
+  void aRedirectGoesWithItsTargetAndNeverPointsAtItself() {
+    long to = insertSource("Redirect target", "CORE");
+    assertThat(sources.redirectOf(910_000_001L)).isNull();
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.addRedirect(to, to))
+        .isInstanceOf(IllegalArgumentException.class);
+    sources.addRedirect(910_000_002L, to);
+    assertThat(sources.redirectOf(910_000_002L)).isEqualTo(to);
+    jdbc.update("DELETE FROM source WHERE id = ?", to);
+    assertThat(sources.redirectOf(910_000_002L)).isNull();
+  }
+
+  @Test
+  void redirectOfUnknownIsNull() {
+    assertThat(sources.redirectOf(987_654_321L)).isNull();
+  }
+
+  @Test
+  void listTitlesGivesTheLightRecordWithWorkCounts() {
+    long a = jdbc.queryForObject("INSERT INTO source (title, origin, tier, host, homepage, openalex_id, issns, "
+        + "publication_status) VALUES ('Titles A', 'MANUAL', 'CORE', 'h.example', 'https://h.example/a', 'S-titles-a', "
+        + "'{1111-1111,2222-2222}', 'CEASED') RETURNING id", Long.class);
+    long b = insertSource("Titles B", "CANDIDATE");
+    insertWork(a, "t1");
+    insertWork(a, "t2");
+    List<SourceTitle> all = sources.listTitles();
+    SourceTitle ta = all.stream().filter(t -> t.id() == a).findFirst().orElseThrow();
+    assertThat(ta).isEqualTo(new SourceTitle(a, "Titles A", "CORE", "h.example", "CEASED", List.of("1111-1111", "2222-2222"),
+        "S-titles-a", "https://h.example/a", 2));
+    SourceTitle tb = all.stream().filter(t -> t.id() == b).findFirst().orElseThrow();
+    assertThat(tb.works()).isEqualTo(0);
+    assertThat(tb.host()).isNull();
+    assertThat(tb.issns()).isEmpty();
+    assertThat(tb.publicationStatus()).isEqualTo("ACTIVE");
+  }
 }

@@ -251,6 +251,50 @@ public interface SourceMapper {
   int deleteFoldable(@Param("id") long id);
 
   /**
+   * Journal merge: every work of {@code from} now belongs to {@code to} (works are only moved, never deduplicated).
+   * Returns the number of moved works.
+   */
+  int moveWorks(@Param("from") long from, @Param("to") long to);
+
+  /**
+   * Journal merge: deletes the source whatever its tier or curation (what it holds cascades as in {@link
+   * #deleteFoldable}; unlike a fold the journal may be followed). Returns 0 when it is gone already. Fails with a
+   * foreign-key violation while a work (or a {@code continued_by} reference) still points at it: nothing is orphaned,
+   * and the caller's transaction rolls back. Call {@link #addRedirect} first: the delete cascades to the redirects that
+   * point at the removed source.
+   */
+  int deleteMerged(@Param("id") long id);
+
+  /**
+   * Journal merge: records that {@code from} (a source being removed) now lives on as {@code to}, and repoints every
+   * redirect that led to {@code from} to {@code to}, so the table holds no chains. Call in the merge's transaction
+   * before {@link #deleteMerged}, while both rows still exist. Throws IllegalArgumentException for {@code from ==
+   * to}.
+   */
+  default void addRedirect(long from, long to) {
+    if (from == to) {
+      throw new IllegalArgumentException("A source cannot redirect to itself: " + from);
+    }
+    repointRedirects(from, to);
+    insertRedirect(from, to);
+  }
+
+  /** The first half of {@link #addRedirect}. */
+  int repointRedirects(@Param("from") long from, @Param("to") long to);
+
+  /** The second half of {@link #addRedirect}; an existing redirect of {@code from} is replaced. */
+  int insertRedirect(@Param("from") long from, @Param("to") long to);
+
+  /**
+   * The survivor of a source that was merged away and deleted, or null when {@code id} was never merged. One hop: the
+   * table holds no chains.
+   */
+  @Nullable Long redirectOf(@Param("id") long id);
+
+  /** Every journal as a light row (id order) for the admin's duplicates page; {@code works} counts its works. */
+  List<SourceTitle> listTitles();
+
+  /**
    * Stores the candidate score and stamps candidate_scored_at, only when the score changed (the nightly rescore of every
    * candidate rewrites no unchanged row); returns 0 for an unchanged one.
    */
