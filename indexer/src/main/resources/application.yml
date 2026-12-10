@@ -36,7 +36,7 @@ garrulus:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;
     # blank = no caps
-    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,DISCOVER_FEEDS=2}
+    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
     # threads of the cron jobs and other scheduled methods; the dispatcher's poll, heartbeat and requeue have a thread
     # of their own (SchedulerConfig), so a slow cron job never stops task claiming
@@ -93,6 +93,8 @@ garrulus:
     datacite-cron: ${GARRULUS_LAYERS_DATACITE_CRON:0 45 5 * * *}
     jstage-cron: ${GARRULUS_LAYERS_JSTAGE_CRON:0 0 6 * * *}
     blr-cron: ${GARRULUS_LAYERS_BLR_CRON:0 15 5 * * *}
+    # journal sites read by their adapters (HTML layer); a site is visited only when its adapter's revisit is due
+    html-cron: ${GARRULUS_LAYERS_HTML_CRON:0 0 7 * * *}
     # nightly COVERAGE_CHECK of yesterday (layer health, coverage); analysis, not behind the harvest switch
     coverage-cron: ${GARRULUS_LAYERS_COVERAGE_CRON:0 30 6 * * *}
     oai.enabled: ${GARRULUS_LAYERS_OAI_ENABLED:true}
@@ -106,6 +108,12 @@ garrulus:
     zenodo.enabled: ${GARRULUS_LAYERS_ZENODO_ENABLED:true}
     datacite.enabled: ${GARRULUS_LAYERS_DATACITE_ENABLED:true}
     jstage.enabled: ${GARRULUS_LAYERS_JSTAGE_ENABLED:true}
+    html.enabled: ${GARRULUS_LAYERS_HTML_ENABLED:true}
+
+  html:
+    # requests for issue pages per HTML job page (the listing, read again by every page, not counted); the job goes on
+    # at the next issue
+    pages-per-run: ${GARRULUS_HTML_PAGES_PER_RUN:50}
 
   feeds:
     # article pages read per feed job (items without a DOI; the rest is stored from the feed alone and read next run)

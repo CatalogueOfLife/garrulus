@@ -169,6 +169,25 @@ class LayerSchedulerTest {
   }
 
   @Test
+  void schedulerEnqueuesHtmlJobsForActiveRoutes() {
+    active("HTML", route(80, 1, "HTML", Instant.parse("2026-11-14T22:00:00Z")), route(81, 2, "HTML", null));
+    scheduler.html(); // route 81 belongs to a source that is not harvestable
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    verify(queue).enqueue(eq("HARVEST_HTML"), payload.capture(), eq(TaskPriority.LIVE),
+        eq("harvest:html:r80:LIVE:2026-11-11:start"));
+    assertThat(payload.getValue()).contains("\"routeId\":80").contains("\"mode\":\"LIVE\"")
+        .contains("\"sourceIds\":[1]");
+    env.setProperty("garrulus.layers.html.enabled", "false");
+    org.mockito.Mockito.clearInvocations(queue);
+    scheduler.html();
+    verifyNoInteractions(queue);
+    env.setProperty("garrulus.layers.html.enabled", "true");
+    env.setProperty("garrulus.harvest.enabled", "false");
+    scheduler.html();
+    verifyNoInteractions(queue);
+  }
+
+  @Test
   void skipsARouteWithALiveJob() {
     active("OAI", route(10, 1, "OAI", null));
     when(tasks.countLiveJob("HARVEST_OAI", "r10", "LIVE")).thenReturn(1L);

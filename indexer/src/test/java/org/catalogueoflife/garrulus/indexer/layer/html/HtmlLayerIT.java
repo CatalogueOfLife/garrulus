@@ -1,0 +1,662 @@
+package org.catalogueoflife.garrulus.indexer.layer.html;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.io.IOException;
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
+import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
+import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
+import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
+import org.catalogueoflife.garrulus.store.html.HtmlIssue;
+import org.catalogueoflife.garrulus.store.html.HtmlRoute;
+import org.catalogueoflife.garrulus.store.html.HtmlStateMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
+import org.catalogueoflife.garrulus.store.route.SourceRoute;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
+
+/**
+ * The HTML layer's visits against a synthetic two-level site served by WireMock: a listing of issues
+ * ({@code /issues.html}) and one page per issue ({@code /issue/<key>.html}) with one {@code div.entry} per article. All
+ * titles, authors and abstracts are invented. The adapter that reads it ({@link TestSite}) lives here only: the
+ * application itself ships no adapter yet.
+ */
+@WireMockTest
+class HtmlLayerIT extends AbstractPostgresIT {
+
+  private static final String ABSTRACT = "We describe <i>Examplea nowherensis</i> sp. nov., an invented beetle from an "
+      + "imaginary valley, and compare it with its made-up relatives using measurements and a table of characters.";
+  private static final Instant START = Instant.parse("2026-12-10T08:00:00Z");
+
+  @Autowired LayerWriter writer;
+  @Autowired TaskQueue queue;
+  @Autowired HarvestRunMapper runs;
+  @Autowired SourceRouteMapper routes;
+  @Autowired SourceMapper sources;
+  @Autowired HarvestOutage outage;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired RouteLifecycle lifecycle;
+  @Autowired CrawlHostMapper crawlHosts;
+  @Autowired HtmlStateMapper state;
+  @Autowired AdminNoticeMapper notices;
+  @Autowired SiteAdapters contextAdapters;
+  @Autowired HarvestHtmlHandler contextHandler;
+
+  final MovableClock clock = new MovableClock(START);
+  long sourceId;
+  long routeId;
+
+  @BeforeEach
+  void clean() {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("DELETE FROM harvest_run");
+    jdbc.update("DELETE FROM admin_notice");
+    jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM html_issue");
+    jdbc.update("DELETE FROM html_route");
+    jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM crawl_host");
+    jdbc.update("DELETE FROM source");
+    sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
+        + "VALUES ('1175-5326', 'Examplea Taxonomica', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+  }
+
+  // ---- the synthetic site and its adapter ----
+
+  /** Reads the synthetic site: {@code a.issue} links on the listing, {@code div.entry} per article on an issue page. */
+  static final class TestSite implements SiteAdapter {
+
+    @Override
+    public String id() {
+      return "test-site";
+    }
+
+    @Override
+    public URI defaultBase() {
+      return URI.create("https://example.invalid/");
+    }
+
+    @Override
+    public Duration revisit() {
+      return Duration.ofDays(7);
+    }
+
+    @Override
+    public int reread() {
+      return 1;
+    }
+
+    @Override
+    public Expectations expect() {
+      return new Expectations(1, 0.9, 0, 0.95, null, Period.ofMonths(2));
+    }
+
+    @Override
+    public List<IssueRef> issues(SiteContext ctx) throws IOException {
+      if (ctx.config().path("cumulative").asBoolean(false)) { // one page holds every article: a pseudo-issue
+        URI all = ctx.base().resolve("all.html");
+        ctx.listing(all);
+        return List.of(new IssueRef("all", all, "all", null));
+      }
+      Document doc = ctx.listing(ctx.base().resolve("issues.html"));
+      List<IssueRef> out = new ArrayList<>();
+      for (Element a : doc.select("a.issue")) {
+        out.add(new IssueRef(a.attr("data-key"), URI.create(a.absUrl("href")), a.text(), date(a.attr("data-date"))));
+      }
+      return out;
+    }
+
+    @Override
+    public IssueEntries entries(SiteContext ctx, IssueRef issue) throws IOException {
+      Document doc = ctx.page(issue.url());
+      List<Entry> entries = new ArrayList<>();
+      for (Element e : doc.select("div.entry")) {
+        Element title = e.selectFirst(".title");
+        Element authors = e.selectFirst(".authors");
+        Element doi = e.selectFirst(".doi");
+        Element article = e.selectFirst("a.article");
+        Element pdf = e.selectFirst("a.pdf");
+        Element abs = e.selectFirst(".abstract");
+        entries.add(new Entry(title == null ? null : title.html(),
+            authors == null ? List.of() : Arrays.stream(authors.text().split(";")).map(String::strip).toList(), "12",
+            issue.key(), null, issue.date(), abs == null ? null : abs.html(), doi == null ? null : doi.text(),
+            article == null ? null : URI.create(article.absUrl("href")), pdf == null ? null : URI.create(pdf.absUrl("href")),
+            null));
+      }
+      List<String> unparsed = doc.select("div.broken").eachAttr("data-key");
+      return new IssueEntries(entries, unparsed);
+    }
+
+    private static PartialDate date(String s) {
+      if (s == null || s.isBlank()) return null;
+      String[] p = s.split("-");
+      return new PartialDate(Integer.parseInt(p[0]), p.length > 1 ? Integer.valueOf(p[1]) : null,
+          p.length > 2 ? Integer.valueOf(p[2]) : null);
+    }
+  }
+
+  static final class MovableClock extends Clock {
+    private Instant now;
+
+    MovableClock(Instant now) {
+      this.now = now;
+    }
+
+    void plus(Duration d) {
+      now = now.plus(d);
+    }
+
+    void set(Instant i) {
+      now = i;
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+  }
+
+  private static String issue(String key, String date) {
+    return "<li><a class=\"issue\" data-key=\"" + key + "\" data-date=\"" + (date == null ? "" : date)
+        + "\" href=\"/issue/" + key + ".html\">Vol. 12, No. " + key + "</a></li>";
+  }
+
+  private static String listing(String... issues) {
+    return "<!DOCTYPE html><html><head><title>Issues</title></head><body><h1>Archive</h1><ul>"
+        + String.join("", issues) + "</ul></body></html>";
+  }
+
+  private static String entry(String id, String doi, String abs) {
+    return "<div class=\"entry\"><h3 class=\"title\">On <i>Examplea</i> species number " + id
+        + " from an imaginary valley</h3><p class=\"authors\">Ann Example; Bert Sample</p>"
+        + "<a class=\"article\" href=\"/article/" + id + "\">Article</a><a class=\"pdf\" href=\"/pdf/" + id
+        + ".pdf\">PDF</a>" + (doi == null ? "" : "<span class=\"doi\">" + doi + "</span>")
+        + (abs == null ? "" : "<div class=\"abstract\"><p>" + abs + "</p></div>") + "</div>";
+  }
+
+  private static String issuePage(String... entries) {
+    return "<!DOCTYPE html><html><head><title>Issue</title></head><body>" + String.join("", entries)
+        + "</body></html>";
+  }
+
+  /** The page after a redesign: the articles are there, in markup the adapter does not know. */
+  private static String redesigned() {
+    return "<!DOCTYPE html><html><body><section class=\"paper\"><h2>On a moved beetle</h2></section></body></html>";
+  }
+
+  private static void serve(String path, String html) {
+    stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withHeader("Content-Type", "text/html; charset=utf-8")
+        .withBody(html)));
+  }
+
+  private void route(WireMockRuntimeInfo w, String status, String extra) {
+    route(w.getHttpBaseUrl() + "/", status, "test-site", extra);
+  }
+
+  private void route(String base, String status, String adapter, String extra) {
+    routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'HTML', ?::jsonb, ?, 'ADMIN') RETURNING id", Long.class, sourceId,
+        "{\"adapter\":\"" + adapter + "\",\"base\":\"" + base + "\"" + extra + "}", status);
+  }
+
+  private PoliteHttp plain() {
+    return new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO), PoliteHttp.userAgent(),
+        Clock.systemUTC(), d -> { });
+  }
+
+  /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site. */
+  private PoliteHttp crawling() {
+    return new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), Clock.systemUTC(), d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS, Set.of("127.0.0.1")),
+        TrustedAuthorities.NONE, new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of()));
+  }
+
+  private HtmlLayer layer(PoliteHttp http, int budget) {
+    return new HtmlLayer(http, routes, sources, state, notices, new SiteAdapters(List.of(new TestSite())), clock,
+        budget, 2000);
+  }
+
+  private HarvestHtmlHandler handler(PoliteHttp http, int budget, MockEnvironment env) {
+    return new HarvestHtmlHandler(writer, queue, runs, routes, sources, outage, clock, env, layer(http, budget),
+        lifecycle);
+  }
+
+  private HarvestHtmlHandler handler() {
+    return handler(plain(), 50, new MockEnvironment());
+  }
+
+  /** Runs a job to its end; returns the number of pages (tasks) it took. */
+  private int run(HarvestHtmlHandler h, LayerMode mode) throws Exception {
+    LocalDate from = LocalDate.of(2026, 11, 1);
+    queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(sourceId), from, null,
+        mode), TaskPriority.LIVE, "html-test-" + System.nanoTime());
+    int pages = 0;
+    for (List<Task> t = queue.claim(Set.of(h.type()), "test", 1); !t.isEmpty();
+        t = queue.claim(Set.of(h.type()), "test", 1)) {
+      h.handle(t.getFirst());
+      queue.complete(t.getFirst().id(), t.getFirst().attempts());
+      pages++;
+    }
+    return pages;
+  }
+
+  private int run(HarvestHtmlHandler h) throws Exception {
+    return run(h, LayerMode.LIVE);
+  }
+
+  private int count(String sql, Object... args) {
+    return jdbc.queryForObject(sql, Integer.class, args);
+  }
+
+  private static int requests(String path) {
+    return findAll(getRequestedFor(urlPathEqualTo(path))).size();
+  }
+
+  // ---- tests ----
+
+  @Test
+  void contextStartsWithNoAdapters() {
+    assertThat(contextAdapters.ids()).isEmpty();
+    assertThat(contextHandler.type()).isEqualTo("HARVEST_HTML");
+  }
+
+  @Test
+  void firstVisitStoresEntriesWithPdfCandidates(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    stubFor(get(urlPathEqualTo("/issues.html")).willReturn(aResponse().withHeader("Content-Type", "text/html")
+        .withHeader("ETag", "\"v1\"").withBody(listing(issue("2", "2026-11-15"), issue("1", "2026-06-01")))));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT), entry("22", null, null)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null), entry("12", null, ABSTRACT)));
+    run(handler());
+
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", sourceId)).isEqualTo(4);
+    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'HTML'")).isEqualTo(4);
+    assertThat(jdbc.queryForList("SELECT value FROM work_identifier WHERE scheme = 'URL' ORDER BY value", String.class))
+        .hasSize(4).allMatch(u -> u.contains("/article/"));
+    assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE origin = 'HTML' ORDER BY url", String.class))
+        .hasSize(4).allMatch(u -> u.endsWith(".pdf"));
+    assertThat(jdbc.queryForObject("SELECT title FROM work WHERE doi = '10.5555/ex.21'", String.class))
+        .isEqualTo("On Examplea species number 21 from an imaginary valley");
+    assertThat(jdbc.queryForObject("SELECT abstract_jats_source FROM work WHERE doi = '10.5555/ex.21'", String.class))
+        .isEqualTo("HTML");
+    assertThat(jdbc.queryForObject("SELECT abstract_jats FROM work WHERE doi = '10.5555/ex.21'", String.class))
+        .contains("<jats:italic>Examplea nowherensis</jats:italic>");
+
+    List<HtmlIssue> issues = state.issues(routeId);
+    assertThat(issues).extracting(HtmlIssue::issueKey).containsExactly("1", "2");
+    assertThat(issues).allSatisfy(i -> {
+      assertThat(i.entries()).hasSize(2);
+      assertThat(i.lastRead()).isEqualTo(START);
+    });
+    HtmlRoute r = state.route(routeId);
+    assertThat(r.listingCount()).isEqualTo(2);
+    assertThat(r.lastVisit()).isEqualTo(START);
+    assertThat(r.lastNewIssue()).isEqualTo(START);
+    assertThat(r.failedVisits()).isZero();
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(routes.get(routeId).lastOk()).isNotNull();
+    assertThat(routes.httpState(routeId).etag()).isEqualTo("\"v1\"");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(runs.recent(1).getFirst().calls()).isEqualTo(3);
+  }
+
+  @Test
+  void secondVisitWritesNothingUnchanged(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2", "2026-11-15"), issue("1", "2026-06-01")));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
+    HarvestHtmlHandler h = handler();
+    run(h);
+    java.sql.Timestamp modified = jdbc.queryForObject("SELECT max(modified) FROM work", java.sql.Timestamp.class);
+
+    clock.plus(Duration.ofDays(8));
+    run(h);
+
+    assertThat(requests("/issue/2.html")).isEqualTo(2); // the newest is read again (reread 1)
+    assertThat(requests("/issue/1.html")).isEqualTo(1);
+    assertThat(runs.recent(1).getFirst().worksSeen()).isZero();
+    assertThat(jdbc.queryForObject("SELECT max(modified) FROM work", java.sql.Timestamp.class)).isEqualTo(modified);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(START); // no new issue came
+    assertThat(state.route(routeId).lastVisit()).isEqualTo(START.plus(Duration.ofDays(8)));
+  }
+
+  @Test
+  void duplicateKeysStoredOnceAndChangedEntryRewritten(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("1", "2026-11-15")));
+    // the same article twice (a list repeated in a sidebar), and one without abstract yet
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT), entry("12", "10.5555/ex.12", null),
+        entry("11", "10.5555/ex.11", ABSTRACT)));
+    HarvestHtmlHandler h = handler();
+    run(h);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(runs.recent(1).getFirst().worksSeen()).isEqualTo(2);
+    assertThat(state.issue(routeId, "1").entries()).hasSize(2);
+
+    // the site adds the abstract later
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT), entry("12", "10.5555/ex.12", ABSTRACT),
+        entry("11", "10.5555/ex.11", ABSTRACT)));
+    clock.plus(Duration.ofDays(8));
+    run(h);
+
+    assertThat(runs.recent(1).getFirst().worksSeen()).isEqualTo(1); // only the changed one
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT abstract_jats FROM work WHERE doi = '10.5555/ex.12'", String.class))
+        .contains("imaginary valley");
+  }
+
+  @Test
+  void notModifiedListingReadsNothing(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    stubFor(get(urlPathEqualTo("/issues.html")).atPriority(5).willReturn(aResponse()
+        .withHeader("Content-Type", "text/html").withHeader("ETag", "\"v1\"")
+        .withHeader("Last-Modified", "Tue, 08 Dec 2026 10:00:00 GMT").withBody(listing(issue("1", "2026-11-15")))));
+    stubFor(get(urlPathEqualTo("/issues.html")).atPriority(1).withHeader("If-None-Match", equalTo("\"v1\""))
+        .willReturn(aResponse().withStatus(304)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
+    HarvestHtmlHandler h = handler();
+    run(h);
+    // as if the visit before had failed once
+    jdbc.update("UPDATE html_route SET failed_visits = 1 WHERE route_id = ?", routeId);
+    routes.setError(routeId, "1: 0 entries (expected at least 1)");
+
+    clock.plus(Duration.ofDays(8));
+    run(h);
+
+    verify(1, getRequestedFor(urlPathEqualTo("/issues.html")).withHeader("If-None-Match", equalTo("\"v1\""))
+        .withHeader("If-Modified-Since", equalTo("Tue, 08 Dec 2026 10:00:00 GMT")));
+    assertThat(requests("/issue/1.html")).isEqualTo(1); // no issue read on the 304
+    HtmlRoute r = state.route(routeId);
+    assertThat(r.failedVisits()).isEqualTo(1);
+    assertThat(r.lastVisit()).isEqualTo(START.plus(Duration.ofDays(8)));
+    assertThat(routes.get(routeId).lastError()).isNull(); // marked ok
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(routes.httpState(routeId).etag()).isEqualTo("\"v1\"");
+  }
+
+  @Test
+  void redesignBreaksRouteOnSecondVisit(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("1", "2026-11-15")));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
+    HarvestHtmlHandler h = handler();
+    run(h);
+
+    // a new issue in the new design; the newest known one is read again and is redesigned too
+    serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-11-15")));
+    serve("/issue/2.html", redesigned());
+    clock.plus(Duration.ofDays(8));
+    run(h);
+    assertThat(state.issue(routeId, "2")).isNull(); // nothing of it stored
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
+    assertThat(routes.get(routeId).lastError()).contains("0 entries");
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(routes.httpState(routeId).etag()).isNull();
+    assertThat(count("SELECT count(*) FROM admin_notice")).isZero();
+
+    // the site is fine again: the count resets
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    clock.plus(Duration.ofDays(8));
+    run(h);
+    assertThat(state.route(routeId).failedVisits()).isZero();
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(state.issue(routeId, "2").entries()).containsOnlyKeys("10.5555/ex.21");
+
+    // two failed visits in a row: BROKEN, one notice
+    serve("/issues.html", listing(issue("3", "2026-12-20"), issue("2", "2026-12-01"), issue("1", "2026-11-15")));
+    serve("/issue/3.html", redesigned());
+    clock.plus(Duration.ofDays(8));
+    run(h);
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    clock.plus(Duration.ofDays(8));
+    run(h);
+
+    SourceRoute r = routes.get(routeId);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).contains("0 entries");
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(2);
+    List<Map<String, Object>> rows = jdbc.queryForList("SELECT kind, dedup_key, subject, body FROM admin_notice");
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().get("kind")).isEqualTo("HTML_ADAPTER_BROKEN");
+    assertThat(rows.getFirst().get("dedup_key")).isEqualTo("html-broken:" + routeId + ":"
+        + LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
+    assertThat(rows.getFirst().get("subject"))
+        .isEqualTo("Garrulus: HTML adapter test-site of \"Examplea Taxonomica\" is broken");
+    assertThat((String) rows.getFirst().get("body")).contains("route " + routeId).contains("0 entries")
+        .contains("check the site, adjust the adapter, then verify the route again");
+  }
+
+  @Test
+  void liveVisitNotDueFetchesNothing(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("1", "2026-11-15")));
+    serve("/issue/1.html", redesigned());
+    HarvestHtmlHandler h = handler();
+    run(h); // a failed visit
+    String error = routes.get(routeId).lastError();
+    assertThat(error).contains("0 entries");
+
+    clock.plus(Duration.ofDays(6)); // revisit is 7 days
+    run(h);
+
+    assertThat(requests("/issues.html")).isEqualTo(1);
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(runs.recent(1).getFirst().calls()).isZero();
+    assertThat(state.route(routeId).lastVisit()).isEqualTo(START);
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
+    assertThat(routes.get(routeId).lastError()).isEqualTo(error); // what the last visit found stays
+  }
+
+  @Test
+  void pageBudgetContinuesAtNextIssue(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("5", "2026-11-15"), issue("4", "2026-09-15"), issue("3", "2026-06-15"),
+        issue("2", "2026-03-15"), issue("1", "2025-12-15")));
+    for (int i = 1; i <= 5; i++) serve("/issue/" + i + ".html", issuePage(entry(i + "1", "10.5555/ex." + i, null)));
+    int pages = run(handler(plain(), 3, new MockEnvironment()));
+
+    assertThat(pages).isEqualTo(2);
+    for (int i = 1; i <= 5; i++) assertThat(requests("/issue/" + i + ".html")).as("issue " + i).isEqualTo(1);
+    assertThat(requests("/issues.html")).isEqualTo(2); // read again by the continuation
+    assertThat(state.issues(routeId)).hasSize(5);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(5);
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(START);
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void backfillReadsOldIssuesFromFirstYear(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2026", "2026-11-15"), issue("special", null), issue("2001", "2001"),
+        issue("1998", "1998-05")));
+    for (String k : List.of("2026", "special", "2001", "1998")) {
+      serve("/issue/" + k + ".html", issuePage(entry(k, "10.5555/ex." + k, null)));
+    }
+    state.upsertIssue(new HtmlIssue(routeId, "2026", "Vol. 12, No. 2026", "x", START, START,
+        Map.of("10.5555/ex.2026", "h"), List.of()));
+    run(handler(), LayerMode.BACKFILL);
+
+    assertThat(requests("/issue/2026.html")).isZero(); // known
+    assertThat(requests("/issue/special.html")).isEqualTo(1); // undated
+    assertThat(requests("/issue/2001.html")).isEqualTo(1);
+    assertThat(requests("/issue/1998.html")).isZero(); // before garrulus.first-year
+    assertThat(state.issues(routeId)).extracting(HtmlIssue::issueKey).containsExactlyInAnyOrder("2026", "special",
+        "2001");
+    assertThat(state.route(routeId)).isNull(); // a backfill is no visit of the live site
+    assertThat(routes.get(routeId).backfilledAt()).isNotNull();
+  }
+
+  @Test
+  void onboardingReadsWindowAndNewest(WireMockRuntimeInfo w) throws Exception {
+    route(w, "VERIFIED", "");
+    serve("/issues.html", listing(issue("current", null), issue("b", "2026-11-10"), issue("m", "2026-11"),
+        issue("a", "2026-10-01"), issue("y", "2025")));
+    for (String k : List.of("current", "b", "m", "a", "y")) {
+      serve("/issue/" + k + ".html", issuePage(entry(k, "10.5555/ex." + k, null)));
+    }
+    // a journal OpenAlex has: its onboarding pass queues no route backfill, which would read the older issues
+    jdbc.update("UPDATE source SET openalex_id = 'S4242' WHERE id = ?", sourceId);
+    run(handler(), LayerMode.ONBOARDING); // from 2026-11-01
+
+    assertThat(requests("/issue/current.html")).isEqualTo(1); // the newest, undated
+    assertThat(requests("/issue/b.html")).isEqualTo(1);
+    assertThat(requests("/issue/m.html")).isEqualTo(1); // November 2026 reaches into the window
+    assertThat(requests("/issue/a.html")).isZero();
+    assertThat(requests("/issue/y.html")).isZero();
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(state.route(routeId).lastVisit()).isEqualTo(START);
+  }
+
+  @Test
+  void quietSiteWritesOneNoticeAMonth(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("1", "2026-01-01")));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null)));
+    HarvestHtmlHandler h = handler();
+    clock.set(Instant.parse("2026-01-01T07:00:00Z"));
+    run(h);
+    assertThat(count("SELECT count(*) FROM admin_notice")).isZero();
+
+    clock.set(Instant.parse("2026-03-20T07:00:00Z")); // 78 days: within 1.5 x 2 months
+    run(h);
+    assertThat(count("SELECT count(*) FROM admin_notice")).isZero();
+
+    clock.set(Instant.parse("2026-04-11T07:00:00Z")); // 100 days
+    run(h);
+    clock.set(Instant.parse("2026-04-20T07:00:00Z"));
+    run(h);
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM admin_notice WHERE kind = 'HTML_ADAPTER_QUIET'", String.class))
+        .containsExactly("html-quiet:" + routeId + ":2026-04");
+
+    clock.set(Instant.parse("2026-05-02T07:00:00Z"));
+    run(h);
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM admin_notice ORDER BY dedup_key", String.class))
+        .containsExactly("html-quiet:" + routeId + ":2026-04", "html-quiet:" + routeId + ":2026-05");
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE"); // a notice only
+  }
+
+  @Test
+  void robotsDisallowMarksRouteBroken(WireMockRuntimeInfo w) throws Exception {
+    route("http://127.0.0.1:" + w.getHttpPort() + "/", "ACTIVE", "test-site", "");
+    serve("/issues.html", listing(issue("1", "2026-11-15")));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null)));
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /issue/\n").withHeader("Content-Type",
+        "text/plain")));
+    run(handler(crawling(), 50, new MockEnvironment()));
+
+    SourceRoute r = routes.get(routeId);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).contains("robots.txt");
+    assertThat(requests("/issue/1.html")).isZero();
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+  }
+
+  @Test
+  void unknownAdapterFails(WireMockRuntimeInfo w) throws Exception {
+    route(w.getHttpBaseUrl() + "/", "ACTIVE", "nope", "");
+    MockEnvironment env = new MockEnvironment().withProperty("garrulus.indexer.max-attempts", "2");
+    HarvestHtmlHandler h = handler(plain(), 50, env);
+    queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(sourceId),
+        LocalDate.of(2026, 11, 1), null, LayerMode.LIVE), TaskPriority.LIVE, "html-test-unknown");
+    Task t = queue.claim(Set.of(h.type()), "test", 1).getFirst();
+
+    assertThatThrownBy(() -> h.handle(t)).isInstanceOf(IllegalStateException.class)
+        .hasMessage("unknown adapter: nope");
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(routes.get(routeId).lastError()).contains("unknown adapter: nope");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("FAILED");
+
+    // the last attempt makes the route BROKEN
+    Task last = new Task(t.id(), t.type(), t.payload(), t.priority(), t.state(), 2, t.runAfter(), t.lockedBy(),
+        t.lockedAt(), t.lastError(), t.dedupKey(), t.created());
+    assertThatThrownBy(() -> h.handle(last)).isInstanceOf(IllegalStateException.class);
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(findAll(anyRequestedFor(anyUrl()))).isEmpty();
+  }
+
+  @Test
+  void cumulativePageIsFetchedOnce(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", ",\"cumulative\":true");
+    serve("/all.html", issuePage(entry("11", "10.5555/ex.11", null), entry("12", "10.5555/ex.12", null)));
+    run(handler());
+
+    assertThat(requests("/all.html")).isEqualTo(1); // the listing's document serves the pseudo-issue
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(runs.recent(1).getFirst().calls()).isEqualTo(1);
+  }
+
+  @Test
+  void verifyIsDry(WireMockRuntimeInfo w) throws Exception {
+    route(w, "PENDING", "");
+    stubFor(get(urlPathEqualTo("/issues.html")).willReturn(aResponse().withHeader("Content-Type", "text/html")
+        .withHeader("ETag", "\"v1\"").withBody(listing(issue("2", "2026-11-15"), issue("1", "2026-06-01")))));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
+    HtmlLayer layer = layer(plain(), 50);
+
+    assertThat(layer.verify(routes.get(routeId))).isNull();
+    assertThat(requests("/issue/2.html")).isEqualTo(1); // the newest issue only
+    assertThat(requests("/issue/1.html")).isZero();
+    assertThat(state.route(routeId)).isNull();
+    assertThat(state.issues(routeId)).isEmpty();
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+    assertThat(routes.httpState(routeId).etag()).isNull();
+    assertThat(routes.get(routeId).status()).isEqualTo("PENDING");
+
+    serve("/issue/2.html", redesigned());
+    assertThat(layer.verify(routes.get(routeId))).contains("0 entries");
+
+    route(w.getHttpBaseUrl() + "/", "PENDING", "nope", ",\"x\":1");
+    assertThat(layer.verify(routes.get(routeId))).isEqualTo("unknown adapter: nope");
+  }
+}

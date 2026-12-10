@@ -26,7 +26,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The live harvests of the OAI, Magtech, Zenodo, DataCite, J-STAGE, Europe PMC and BLR layers (nightly) and of the feed layer (every 3 hours), UTC. Each cron runs only while
+ * The live harvests of the OAI, Magtech, Zenodo, DataCite, J-STAGE, HTML, Europe PMC and BLR layers (nightly) and of the feed layer (every 3 hours), UTC. Each cron runs only while
  * {@code garrulus.harvest.enabled} and the layer's {@code garrulus.layers.<layer>.enabled} (default true) are
  * both true; the flags are read when a job fires. A route layer enqueues one {@code LIVE} job per {@code ACTIVE} route
  * of a harvestable source, unless that route still has a live LIVE job (a long run is not started again on top of
@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
  * same day adds nothing.
  *
  * <p>The window starts three days before the route's last good run (120 days back for a route that never ran) for OAI,
- * Magtech, Zenodo, DataCite, J-STAGE and feeds (which ignore it), and {@value #EUROPEPMC_DAYS} days back for Europe PMC. BLR has no route: one job from the end of its
+ * Magtech, Zenodo, DataCite, J-STAGE, feeds and HTML sites (the last two ignore it), and {@value #EUROPEPMC_DAYS} days back for Europe PMC. BLR has no route: one job from the end of its
  * last DONE run (two days back without one). The monthly Europe PMC probe is behind the master switch and the
  * Europe PMC switch. The daily coverage check ({@code garrulus.layers.coverage-cron}) is analysis and not behind the
  * harvest switch.
@@ -116,6 +116,16 @@ public class LayerScheduler {
   @SchedulerLock(name = "layer-jstage", lockAtLeastFor = "PT1M")
   public void jstage() {
     if (on(Layer.JSTAGE)) routeJobs(Layer.JSTAGE, false);
+  }
+
+  /**
+   * Daily; a site is read only when its adapter's revisit interval has passed since the last visit (the job of a route
+   * that is not due ends at once, without a request).
+   */
+  @Scheduled(cron = "${garrulus.layers.html-cron:0 0 7 * * *}", zone = "UTC")
+  @SchedulerLock(name = "layer-html", lockAtLeastFor = "PT1M")
+  public void html() {
+    if (on(Layer.HTML)) routeJobs(Layer.HTML, false);
   }
 
   @Scheduled(cron = "${garrulus.layers.europepmc-cron:0 0 5 * * *}", zone = "UTC")
