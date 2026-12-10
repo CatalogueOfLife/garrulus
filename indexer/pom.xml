@@ -54,6 +54,12 @@
       <artifactId>crawler-commons</artifactId>
       <version>1.6</version>
     </dependency>
+    <!-- HTML parser for the per-site journal page adapters of the HTML layer (MIT) -->
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+      <version>1.23.2</version>
+    </dependency>
     <!-- offline language detection (Apache 2.0); built lazily, see LanguageDetector -->
     <dependency>
       <groupId>com.github.pemistahl</groupId>
