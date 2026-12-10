@@ -306,6 +306,8 @@ describe('AdminJournalPage', () => {
 });
 
 describe('AdminJournalPage merge', () => {
+  // the intermediate ids of a typed number (4, 40, 404) are unknown journals; a test's own handlers win
+  beforeEach(() => { server.use(http.get('/api/admin/sources/:id', () => HttpResponse.json({ error: 'not found' }, { status: 404 }))); });
   const other = { id: 9, title: 'Revista X (older record)', tier: 'CORE', active: true, issns: ['8765-4321'], origin: 'MANUAL', openalexId: 'S99',
     publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes: {}, registrations: 0 };
   const dup = (id: number, title: string, works: number, over = {}) => ({ id, title, tier: 'CANDIDATE', publicationStatus: 'ACTIVE', issns: [], openalexId: null, homepage: null, works, ...over });
@@ -433,6 +435,17 @@ describe('AdminJournalPage merge', () => {
     // the swap stays available, and the merge is not blocked
     expect(within(dialog).getByRole('button', { name: /Keep .* instead/ })).toBeEnabled();
     expect(within(dialog).getByRole('button', { name: 'Merge journals' })).toBeEnabled();
+  });
+
+  it('warnsAboutIssnsOnlyWhenTheKeptJournalHasNone', async () => {
+    const { dialog } = await openDialog(keptLike({ openalexId: 'S99', issns: [] }), removedWith({ issns: ['1234-5678'] }));
+    expect(await within(dialog).findByText(/has identifiers the kept one lacks/)).toBeInTheDocument();
+  });
+
+  it('doesNotWarnForAPrintAndOnlinePairOfIssns', async () => {
+    const { dialog } = await openDialog(keptLike({ issns: ['8765-4321'] }), removedWith({ issns: ['1234-5678'] }));
+    expect(await within(dialog).findByRole('group', { name: 'Kept' })).toHaveTextContent('8765-4321');
+    expect(within(dialog).queryByText(/identifiers the kept one lacks/)).toBeNull();
   });
 
   it('warnsWhenTheRemovedJournalIsFollowedAndTheKeptOneIsNot', async () => {

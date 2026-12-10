@@ -13,7 +13,17 @@ const item = (id: number, title: string, over = {}) => ({
 });
 
 describe('AdminJournalsPage', () => {
-  beforeEach(() => { server.use(http.get('/api/admin/lookups', () => HttpResponse.json([]))); });
+  const quietDetail = (id: number) => ({ source: { id, title: 'Zoo', tier: 'CORE', active: true, issns: [], origin: 'DOAJ',
+    publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes: {}, registrations: 0 }, signals: [], samples: [],
+    routes: [], registrations: [], disciplines: [], disciplineSetBy: 'DERIVED' });
+  // defaults, so a test that does not care about them prints no unhandled-request warning (a test's own handlers win)
+  beforeEach(() => {
+    server.use(
+      http.get('/api/admin/lookups', () => HttpResponse.json([])),
+      http.get('/api/admin/sources/:id', ({ params }) => HttpResponse.json(quietDetail(Number(params.id)))),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([])),
+    );
+  });
   it('listsCandidatesByScore', async () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/admin/sources', ({ request }) => {

@@ -96,7 +96,8 @@ const countText = (c: Count | undefined) => (c === undefined || c === 'pending' 
 /** Warnings that never block: the removed journal looks like the better one to keep, or the kept one is not harvested. */
 export function mergeWarnings(from: MergeSide, into: MergeSide, intoActive: boolean | undefined): string[] {
   const out: string[] = [];
-  const lacks = (from.openalexId && !into.openalexId) || from.issns.some((i) => !into.issns.includes(i));
+  // ISSNs only when the kept journal has none at all: print/online pairs of true duplicates carry one each
+  const lacks = (from.openalexId && !into.openalexId) || (from.issns.length > 0 && into.issns.length === 0);
   if (lacks) {
     out.push('The removed journal has identifiers the kept one lacks (OpenAlex id / ISSNs). Usually keep the journal with identifiers.');
   }
