@@ -824,38 +824,52 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   makes `{id}` vanish into `n` (202 `{"id"}` = the task `MERGE_SOURCE {"from","into"}`, LIVE, key `merge-source:<from>`). 400 for a
   missing `into` or `into` = `{id}`; 404 for an unknown journal, and `{"mergedInto":n}` for one already merged (`from` or `into`);
   409 `{"error":"different OpenAlex ids"}` (the seeding would bring the removed one back); 409 `{"error","into","taskId"}` when a
-  merge of `{id}` is queued with another target ("a merge of this journal is already queued") or the target is itself queued to be merged
-  away; an identical repeat is 202 with the same task id (`TaskQueue.live`). The reverse order (A to B queued, then B to C) is
-  accepted: if B to C runs first, A to B ends DONE (its target is gone) and the admin merges A again. `GET /api/admin/sources/duplicates`
-  lists groups of two or more journals with one `JournalTitleKey` (`{id,title,tier,publicationStatus,issns,openalexId,homepage,works}`,
-  works counted only for the grouped ids; the Journals page's "Possible duplicates", Keep radio per group and "Merge…" per other row);
+  merge of `{id}` is queued with another target ("a merge of this journal is already queued", `into` = that queued target) or the target is
+  itself queued to be merged away ("the target journal is already queued to be merged away", `into` = the target's own queued target);
+  an identical repeat is 202 with the same task id (`TaskQueue.live`). The reverse order (A to B queued, then B to C) is accepted: if B
+  to C runs first, A to B follows the redirect and merges A into C. Two concurrent POSTs with different targets can both answer 202 with
+  the first task's id (a seconds-wide race, known). `GET /api/admin/sources/duplicates` lists groups of two or more journals with one
+  `JournalTitleKey` as `[{"titleKey","sources":[{id,title,tier,publicationStatus,issns,openalexId,homepage,works}]}]`
+  (works counted only for the grouped ids; the Journals page's "Possible duplicates", Keep radio per group and a "Merge <removed> into
+  <kept>" button per other row);
   `?title=` gives the group of that title (at most one, which may hold a single journal; `[]` for none; 400 for a title without a
   letter) and warns the ISSN-less add form on title blur (it never refuses). The journal page has "Merge into another journal"
-  (target by id or search, a confirmation naming both journals with tier, ISSNs, OpenAlex id and works, "This cannot be undone", a swap
-  button); the admin detail of a merged id is 404 `{"mergedInto"}` and the page says where it went.
+  (target by id or search, in a labelled radio group; a numeric search that finds nothing says so; a confirmation naming both journals
+  with tier, status, ISSNs, OpenAlex id, works ("counting…", "unknown" on a failed read) and routes, "This cannot be undone", a swap
+  button, and two warnings that never block: the removed journal has an OpenAlex id or ISSNs the kept one lacks ("usually keep the
+  journal with identifiers"), and the removed journal is CORE or BROAD while the kept one is not followed, inactive or CEASED ("will
+  not be harvested or shown publicly, promote it first")); the admin detail of a merged id is 404 `{"mergedInto"}` and the page says
+  where it went. A malformed payload (no `from` or `into`) fails like any error (attempts, DEAD); only a journal that is gone ends DONE.
   - The task (`MergeSourceHandler`, `registry/`): `IdentityLocks` of both journals' keys (ISSNs, ISSN-L, OpenAlex id), row locks in id
     order, re-read, a second lock round for keys that changed meanwhile; then `moveWorks` (only moved, **no work deduplication**: two
     copies of one article stay two works), `SourceFold.moveAll` (signals, lookup identifiers, journal languages, `carryAdminData`,
     `moveToHolder`: routes, raw classifications, samples, registrations, coverage, sightings, follows deduplicated per user,
-    `continued_by`, and redirects pointing at the loser), `carryHarvestState` (`onboarded_at` and `crossref_history_at`: the survivor's,
+    `continued_by`, and redirects pointing at the loser; a route, raw classification (per scheme) or coverage row the survivor has an
+    equal one of is dropped, not moved; a private feed token of the removed follow of a user who follows both is kept on the survivor's
+    follow when that has none, `SourceMapper.keepFeedTokens`), `carryHarvestState` (`onboarded_at` and `crossref_history_at`: the survivor's,
     else the loser's; `last_harvested` the later), `addRedirect` (before the delete: `to_id` cascades), `deleteMerged`, and only then
     `SourceFold.fillIdentity` (`updateIdentity`: OpenAlex id, ISSNs, ISSN-L, publisher, country, host only where the survivor lacks them;
     the delete comes first because `openalex_id` is unique; ISSNs the survivor's admin removed never come back). The survivor keeps its
-    title, tier, status, disciplines and curation. After the commit: `VERIFY_ROUTE` for the PENDING routes of a followed survivor,
-    `IDENTIFY_SOURCE` when it gained an ISSN, `ONBOARD_SOURCE` (key `onboard:<into>`, BACKFILL) when it is followed, active, not CEASED
-    and still not onboarded. Refusals end DONE (WARN/INFO, nothing changed): different OpenAlex ids, `from` or `into` missing, equal ids.
+    title, tier, status, disciplines and curation. In the same transaction (the queue writes the same database, so a crash after the commit cannot lose them
+    and a rollback leaves none): `VERIFY_ROUTE` for the PENDING routes of a followed survivor, `IDENTIFY_SOURCE` when it gained an ISSN,
+    `ONBOARD_SOURCE` (key `onboard:<into>`, BACKFILL) when it is followed, active, not CEASED and still not onboarded. When `into` is
+    gone but has a redirect (it was merged away since the task was queued), the merge goes into that survivor and every refusal runs
+    against it (from equal to it: DONE with an INFO). Refusals end DONE (WARN/INFO, nothing changed): different OpenAlex ids, `from` or
+    `into` gone (without a redirect), equal ids.
     A lost deadlock (40P01, also at the second lock round or after the works moved: all rolled back) defers one minute without an
-    attempt. The automatic fold (`SourceFold.foldPair`) shares `moveAll`/`fillIdentity`, also repoints `source_redirect`, and its INFO
-    line counts signals, identifiers and other rows.
+    attempt. The automatic fold (`SourceFold.foldPair`) shares `moveAll`/`fillIdentity`, also repoints `source_redirect` and
+    now writes a redirect from the folded candidate to the survivor (so its id resolves and gets `mergedInto`), and its INFO line counts
+    signals, identifiers and other rows.
   - Tasks that name a removed journal end DONE with an INFO instead of DEAD: `ONBOARD_SOURCE`, `ROUTE_BACKFILL`, `IDENTIFY_SOURCE`,
-    `SAMPLE_SOURCE`, `LINK_SOURCE`, `DISCOVER_FEEDS`, `PROBE_EUROPEPMC`, `VERIFY_ROUTE` (a route the merge dropped as a duplicate) and every
-    `HARVEST_*` job (`LayerHarvestHandler.goneJob`: gone ids are dropped from `sourceIds`; a job with a route runs for that route, which
-    keeps its id, under the survivor; a journal-only job whose ids are all gone, or whose route is gone, ends DONE). `GoneSource` words
-    the log line ("source n is gone (merged into m)").
+    `SAMPLE_SOURCE`, `LINK_SOURCE`, `DISCOVER_FEEDS`, `PROBE_EUROPEPMC`, `VERIFY_ROUTE` (a route the merge dropped as a duplicate; logs a WARN)
+    and every layer `HARVEST_*` job (`LayerHarvestHandler.goneJob`: gone ids are dropped from `sourceIds`; a job with a route runs for
+    that route, which keeps its id, under the survivor; a journal-only job whose ids are all gone, or whose route is gone, ends DONE and
+    closes the `harvest_run` its earlier pages started, as does a continuation that finds its journal ceased); `HARVEST_OPENALEX` and
+    `HARVEST_CROSSREF` name no journal and are unaffected. `GoneSource` words the log line ("source n is gone (merged into m)") for
+    onboarding, route backfill and the layer jobs only.
   - Known limits: a merge cannot be undone; duplicate works stay (see above); the survivor's source stats (categorisation, languages)
-    are stale until the nightly `REBUILD_STATS`; a continuation page of a harvest job that meets the merge leaves its `harvest_run`
-    RUNNING (as for a ceased journal); the Crossref history of ISSNs gained by the merge is not read unless
-    `ROUTE_BACKFILL {"force":true}`; the admin `discover-feeds`, `sample` and routes endpoints answer a plain 404 for a merged id.
+    are stale until the nightly `REBUILD_STATS`; the Crossref history of ISSNs gained by the merge is not read unless
+    `ROUTE_BACKFILL {"force":true}`; `PATCH /api/admin/sources/{id}` and the admin `discover-feeds`, `sample` and routes endpoints answer a plain 404 (no `mergedInto`) for a merged id.
 - `POST /api/admin/sources/{id}/discover-feeds` (202) queues `DISCOVER_FEEDS` for the journal ("Discover now", see Feed
   discovery); the source detail carries `feedDiscovery` (`runAt`, `outcome`, `candidates`). The lookups endpoints are
   under Site lookup.
@@ -964,7 +978,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 `yearFrom`, `yearTo`, `hasActs`, `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
 `offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions (`partFlag` in `SearchMapper.xml`) repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
-to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
+to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not CORE/BROAD) answers 404 on these redirects too; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
 `/api/stats/languages` (works per language and year, `taxgroup/code/country/yearFrom/yearTo`; read from `language_stats`, as are a taxon's and a source's `languages` from `taxon_language_stats` and a live per-source count; `REBUILD_STATS` fills them), repeatable `language` filter and facet on works (`none` = undecided; the facet shows undecided as `''`), `taxgroup=none` for works none of whose main subjects has a group (the taxgroup facet counts them as `''`; the UI's "Unknown", which offers no feed or follow), `/api/vocab/taxgroup`, `/api/vocab/discipline` (`discipline` is an alias of the `subfield` filter; a retired code resolves to
 its replacement). Work and journal details carry `identifiers` (scheme, label, value, url); a work detail also
 `languageSource`, `titleLang`, `abstractLang` and `titles`/`abstracts` with their `kind` (ORIGINAL, PARALLEL, MACHINE: a
