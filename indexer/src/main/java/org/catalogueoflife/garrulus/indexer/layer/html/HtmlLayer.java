@@ -56,7 +56,8 @@ import tools.jackson.databind.JsonNode;
  * and its listing is read conditionally with the route's validators: a 304 ends the visit at once, the route marked ok
  * and its failure count unchanged.
  *
- * <p>Every issue read is held to the adapter's {@link Expectations} ({@link ExpectationCheck}). An issue that fails stores
+ * <p>Every issue read is held to the adapter's {@link Expectations} ({@link ExpectationCheck}), except that the newest
+ * issue of several, which may still be filling up, is not held to the minimum of entries. An issue that fails stores
  * nothing (no work, no {@code html_issue}) and makes the visit failed; the other issues go on. An issue that passes
  * stores its entries once per key, and only the entries whose key is new or whose content hash changed become works;
  * its {@code html_issue} row (entry key to hash, the unparsed candidates) is written after the works. At the end of a
@@ -202,7 +203,7 @@ public class HtmlLayer implements HarvestLayer {
       HtmlIssue old = known.get(issue.key());
       Map<String, String> oldEntries = old == null ? Map.of() : old.entries();
       String problem = ExpectationCheck.check(adapter.expect(), read, oldEntries.keySet(),
-          old == null ? Set.of() : Set.copyOf(old.unparsed()));
+          old == null ? Set.of() : Set.copyOf(old.unparsed()), growing(listing, issue));
       if (problem != null) {
         LOG.warn("HTML route {} ({}), issue {}: {}; nothing of it is stored", routeId, adapter.id(), issue.key(),
             problem);
@@ -248,9 +249,11 @@ public class HtmlLayer implements HarvestLayer {
 
   /**
    * A dry visit for {@code VERIFY_ROUTE}: the adapter exists, the listing reads and lists issues, and the newest issue
-   * yields entries that meet the adapter's expectations (none of them known). Nothing is stored: no works, no
-   * {@code html_route} or {@code html_issue} row, no validators. Returns null when the route passes, else the reason.
-   * What the fetches throw (a refusal of the crawling policy, an outage, a 4xx) is the caller's to judge.
+   * yields entries that meet the adapter's expectations (none of them known). The newest issue of several may still be
+   * filling up: when it has fewer entries than the adapter's minimum (or none), the issue listed after it is read as
+   * well and held to all expectations. Nothing is stored: no works, no {@code html_route} or {@code html_issue} row, no
+   * validators. Returns null when the route passes, else the reason. What the fetches throw (a refusal of the crawling
+   * policy, an outage, a 4xx) is the caller's to judge.
    */
   public @Nullable String verify(SourceRoute route) throws IOException {
     JsonNode cfg = FinderJson.mapper().readTree(route.config());
@@ -261,10 +264,26 @@ public class HtmlLayer implements HarvestLayer {
     String problem = ExpectationCheck.listing(listing.size(), null);
     if (problem != null) return "listing: " + problem;
     IssueRef newest = listing.getFirst();
+    boolean growing = growing(listing, newest);
     IssueEntries read = adapter.entries(visit, newest);
+    problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of(), growing);
+    if (problem != null) return "issue " + newest.key() + ": " + problem;
+    int n = read.entries().size();
+    if (n > 0 && n >= adapter.expect().minEntries()) return null;
+    if (!growing) return "issue " + newest.key() + ": no entries";
+    IssueRef next = listing.get(1);
+    read = adapter.entries(visit, next);
     problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of());
     if (problem == null && read.entries().isEmpty()) problem = "no entries";
-    return problem == null ? null : "issue " + newest.key() + ": " + problem;
+    return problem == null ? null : "issue " + next.key() + ": " + problem;
+  }
+
+  /**
+   * True for the newest issue of a listing of several: it may still be filling up, so it is not held to the adapter's
+   * minimum of entries. The only issue of a listing (a cumulative page) is.
+   */
+  private static boolean growing(List<IssueRef> listing, IssueRef issue) {
+    return listing.size() > 1 && listing.getFirst().key().equals(issue.key());
   }
 
   private @Nullable SiteAdapter adapter(JsonNode cfg) {

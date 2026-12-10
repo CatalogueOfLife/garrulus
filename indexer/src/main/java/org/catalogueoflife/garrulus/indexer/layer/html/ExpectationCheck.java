@@ -15,15 +15,23 @@ public final class ExpectationCheck {
 
   private ExpectationCheck() {}
 
+  /** The check of an issue that is complete: {@link #check(Expectations, IssueEntries, Set, Set, boolean)}. */
+  public static @Nullable String check(Expectations x, IssueEntries read, Set<String> knownKeys,
+      Set<String> knownUnparsed) {
+    return check(x, read, knownKeys, knownUnparsed, false);
+  }
+
   /**
    * @param knownKeys keys of entries stored on an earlier visit
    * @param knownUnparsed candidate keys that failed on an earlier visit (they are not held against this one)
+   * @param growing the issue is the newest of a listing of several: it may still be filling up (a volume that grows
+   *     through its year), so it is not held to {@link Expectations#minEntries()}; every other rule applies
    */
   public static @Nullable String check(Expectations x, IssueEntries read, Set<String> knownKeys,
-      Set<String> knownUnparsed) {
+      Set<String> knownUnparsed, boolean growing) {
     var entries = read.entries();
     int n = entries.size();
-    if (n < x.minEntries()) return n + " entries (expected at least " + x.minEntries() + ")";
+    if (!growing && n < x.minEntries()) return n + " entries (expected at least " + x.minEntries() + ")";
 
     long untitled = entries.stream().filter(e -> e.title() == null || e.title().isBlank()).count();
     if (untitled > 0) return "title missing on " + untitled + " of " + n + " entries";

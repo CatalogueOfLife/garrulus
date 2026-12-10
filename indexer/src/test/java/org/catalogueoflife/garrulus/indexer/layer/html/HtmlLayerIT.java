@@ -113,6 +113,18 @@ class HtmlLayerIT extends AbstractPostgresIT {
   /** Reads the synthetic site: {@code a.issue} links on the listing, {@code div.entry} per article on an issue page. */
   static final class TestSite implements SiteAdapter {
 
+    private final int reread;
+    private final int minEntries;
+
+    TestSite() {
+      this(1, 1);
+    }
+
+    TestSite(int reread, int minEntries) {
+      this.reread = reread;
+      this.minEntries = minEntries;
+    }
+
     @Override
     public String id() {
       return "test-site";
@@ -130,12 +142,12 @@ class HtmlLayerIT extends AbstractPostgresIT {
 
     @Override
     public int reread() {
-      return 1;
+      return reread;
     }
 
     @Override
     public Expectations expect() {
-      return new Expectations(1, 0.9, 0, 0.95, null, Period.ofMonths(2));
+      return new Expectations(minEntries, 0.9, 0, 0.95, null, Period.ofMonths(2));
     }
 
     @Override
@@ -269,13 +281,25 @@ class HtmlLayerIT extends AbstractPostgresIT {
   }
 
   private HtmlLayer layer(PoliteHttp http, int budget) {
-    return new HtmlLayer(http, routes, sources, state, notices, new SiteAdapters(List.of(new TestSite())), clock,
-        budget, 2000);
+    return layer(http, budget, new TestSite());
+  }
+
+  private HtmlLayer layer(PoliteHttp http, int budget, SiteAdapter adapter) {
+    return new HtmlLayer(http, routes, sources, state, notices, new SiteAdapters(List.of(adapter)), clock, budget,
+        2000);
   }
 
   private HarvestHtmlHandler handler(PoliteHttp http, int budget, MockEnvironment env) {
-    return new HarvestHtmlHandler(writer, queue, runs, routes, sources, outage, clock, env, layer(http, budget),
-        lifecycle);
+    return handler(layer(http, budget), env);
+  }
+
+  private HarvestHtmlHandler handler(HtmlLayer layer, MockEnvironment env) {
+    return new HarvestHtmlHandler(writer, queue, runs, routes, sources, outage, clock, env, layer, lifecycle);
+  }
+
+  /** A handler for one adapter, with the default budget. */
+  private HarvestHtmlHandler handler(SiteAdapter adapter) {
+    return handler(layer(plain(), 50, adapter), new MockEnvironment());
   }
 
   private HarvestHtmlHandler handler() {
@@ -450,15 +474,17 @@ class HtmlLayerIT extends AbstractPostgresIT {
     route(w, "ACTIVE", "");
     serve("/issues.html", listing(issue("1", "2026-11-15")));
     serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
-    HarvestHtmlHandler h = handler();
+    HarvestHtmlHandler h = handler(new TestSite(2, 1));
     run(h);
 
-    // a new issue in the new design; the newest known one is read again and is redesigned too
+    // a new issue in the new design; the issue before it is read again and is redesigned too. The newest one may still
+    // be growing, so its 0 entries are no failure; the issue before it is held to the minimum
     serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-11-15")));
     serve("/issue/2.html", redesigned());
+    serve("/issue/1.html", redesigned());
     clock.plus(Duration.ofDays(8));
     run(h);
-    assertThat(state.issue(routeId, "2")).isNull(); // nothing of it stored
+    assertThat(state.issue(routeId, "1").entries()).containsOnlyKeys("10.5555/ex.11"); // nothing of it stored
     assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
     assertThat(routes.get(routeId).lastError()).contains("0 entries");
     assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
@@ -467,6 +493,7 @@ class HtmlLayerIT extends AbstractPostgresIT {
 
     // the site is fine again: the count resets
     serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
     clock.plus(Duration.ofDays(8));
     run(h);
     assertThat(state.route(routeId).failedVisits()).isZero();
@@ -476,6 +503,7 @@ class HtmlLayerIT extends AbstractPostgresIT {
     // two failed visits in a row: BROKEN, one notice
     serve("/issues.html", listing(issue("3", "2026-12-20"), issue("2", "2026-12-01"), issue("1", "2026-11-15")));
     serve("/issue/3.html", redesigned());
+    serve("/issue/2.html", redesigned());
     clock.plus(Duration.ofDays(8));
     run(h);
     assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
@@ -728,8 +756,12 @@ class HtmlLayerIT extends AbstractPostgresIT {
     assertThat(routes.httpState(routeId).etag()).isNull();
     assertThat(routes.get(routeId).status()).isEqualTo("PENDING");
 
+    // the newest issue may still be growing: below the minimum, the issue before it is checked instead
     serve("/issue/2.html", redesigned());
-    assertThat(layer.verify(routes.get(routeId))).contains("0 entries");
+    assertThat(layer.verify(routes.get(routeId))).isNull();
+    assertThat(requests("/issue/1.html")).isEqualTo(1);
+    serve("/issue/1.html", redesigned());
+    assertThat(layer.verify(routes.get(routeId))).isEqualTo("issue 1: 0 entries (expected at least 1)");
 
     route(w.getHttpBaseUrl() + "/", "PENDING", "nope", ",\"x\":1");
     assertThat(layer.verify(routes.get(routeId))).isEqualTo("unknown adapter: nope");
@@ -809,5 +841,61 @@ class HtmlLayerIT extends AbstractPostgresIT {
     run(h); // the same entries again
     assertThat(state.route(routeId).lastNewIssue()).isEqualTo(START);
     assertThat(state.route(routeId).lastVisit()).isEqualTo(clock.instant());
+  }
+
+  // ---- the newest issue may still be growing ----
+
+  @Test
+  void newestIssueBelowTheMinimumIsStored(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-06-01")));
+    // a new volume with its first paper: fewer than the minimum of three, but it is the newest and may still grow
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null), entry("12", "10.5555/ex.12", null),
+        entry("13", "10.5555/ex.13", null)));
+    run(handler(new TestSite(2, 3)));
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(4);
+    assertThat(state.issue(routeId, "2").entries()).containsOnlyKeys("10.5555/ex.21");
+    assertThat(state.route(routeId).failedVisits()).isZero();
+    assertThat(routes.get(routeId).lastError()).isNull();
+  }
+
+  @Test
+  void olderIssueBelowTheMinimumFails(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-06-01")));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", null), entry("22", "10.5555/ex.22", null),
+        entry("23", "10.5555/ex.23", null)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null), entry("12", "10.5555/ex.12", null)));
+    run(handler(new TestSite(2, 3)));
+
+    assertThat(state.issue(routeId, "1")).isNull();
+    assertThat(state.issue(routeId, "2").entries()).hasSize(3);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
+    assertThat(routes.get(routeId).lastError()).isEqualTo("issue 1: 2 entries (expected at least 3)");
+  }
+
+  @Test
+  void verifyChecksTheNextIssueWhenTheNewestIsBelowTheMinimum(WireMockRuntimeInfo w) throws Exception {
+    route(w, "PENDING", "");
+    serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-06-01")));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null), entry("12", "10.5555/ex.12", null),
+        entry("13", "10.5555/ex.13", null)));
+    HtmlLayer layer = layer(plain(), 50, new TestSite(2, 3));
+
+    assertThat(layer.verify(routes.get(routeId))).isNull();
+    assertThat(requests("/issue/1.html")).isEqualTo(1);
+
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", null), entry("12", "10.5555/ex.12", null)));
+    assertThat(layer.verify(routes.get(routeId))).isEqualTo("issue 1: 2 entries (expected at least 3)");
+
+    // an issue that is full enough is the one checked
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", null), entry("22", "10.5555/ex.22", null),
+        entry("23", "10.5555/ex.23", null)));
+    assertThat(layer.verify(routes.get(routeId))).isNull();
+    assertThat(requests("/issue/1.html")).isEqualTo(2);
   }
 }

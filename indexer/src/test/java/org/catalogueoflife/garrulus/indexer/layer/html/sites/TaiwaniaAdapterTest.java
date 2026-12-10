@@ -129,8 +129,11 @@ class TaiwaniaAdapterTest {
   }
 
   @Test
-  void taiwaniaIssueBelowTheMinimumIsReported() throws Exception {
-    // two entries are fewer than the minimum of three, which is the only thing the check finds wrong
-    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of())).isEqualTo("2 entries (expected at least 3)");
+  void taiwaniaGrowingIssueBelowTheMinimumPasses() throws Exception {
+    // the newest issue gets its articles month by month: two of them pass while it is the newest listed
+    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of(), true)).isNull();
+    // once a newer issue is listed, two entries are fewer than the minimum of three, the only thing the check finds wrong
+    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of(), false))
+        .isEqualTo("2 entries (expected at least 3)");
   }
 }

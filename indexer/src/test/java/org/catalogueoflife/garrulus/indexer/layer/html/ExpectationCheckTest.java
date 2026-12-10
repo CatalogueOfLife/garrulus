@@ -44,6 +44,16 @@ class ExpectationCheckTest {
   }
 
   @Test
+  void growingIssueIsNotHeldToTheMinimum() {
+    Expectations x = x(5, 0.9, 0.9, 0.95, null);
+    assertThat(ExpectationCheck.check(x, read(entries(1, true, true)), Set.of(), Set.of(), true)).isNull();
+    assertThat(ExpectationCheck.check(x, read(List.of()), Set.of(), Set.of(), true)).isNull();
+    // every other rule still applies
+    assertThat(ExpectationCheck.check(x, read(entries(2, false, true)), Set.of(), Set.of(), true))
+        .isEqualTo("authors on 0% of 2 entries (expected 90%)");
+  }
+
+  @Test
   void missingTitleFails() {
     List<Entry> e = entries(8, true, true);
     e.set(2, entry(2, " ", true, true));
