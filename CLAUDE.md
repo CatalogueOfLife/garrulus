@@ -823,17 +823,22 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - Merging journals (2026-12-11, ADR-0009 amendment, V18 `source_redirect`): `POST /api/admin/sources/{id}/merge` with `{"into":n}`
   makes `{id}` vanish into `n` (202 `{"id"}` = the task `MERGE_SOURCE {"from","into"}`, LIVE, key `merge-source:<from>`). 400 for a
   missing `into` or `into` = `{id}`; 404 for an unknown journal, and `{"mergedInto":n}` for one already merged (`from` or `into`);
-  409 `{"error":"different OpenAlex ids"}` (the seeding would bring the removed one back); 409 `{"error","into","taskId"}` when a
+  409 `{"error","into","taskId"}` when a
   merge of `{id}` is queued with another target ("a merge of this journal is already queued", `into` = that queued target) or the target is
   itself queued to be merged away ("the target journal is already queued to be merged away", `into` = the target's own queued target);
   an identical repeat is 202 with the same task id (`TaskQueue.live`). The reverse order (A to B queued, then B to C) is accepted: if B
   to C runs first, A to B follows the redirect and merges A into C. Two concurrent POSTs with different targets can both answer 202 with
   the first task's id (a seconds-wide race, known). `GET /api/admin/sources/duplicates` lists groups of two or more journals with one
   `JournalTitleKey` as `[{"titleKey","sources":[{id,title,tier,publicationStatus,issns,openalexId,homepage,works}]}]`
-  (works counted only for the grouped ids; the Journals page's "Possible duplicates", Keep radio per group and a "Merge <removed> into
-  <kept>" button per other row);
-  `?title=` gives the group of that title (at most one, which may hold a single journal; `[]` for none; 400 for a title without a
-  letter) and warns the ISSN-less add form on title blur (it never refuses). The journal page has "Merge into another journal"
+  (groups every pair of whose journals is marked "not duplicates" are left out; `?dismissed=true` lists exactly those; `?title=` ignores
+  the marks; works counted only for the grouped ids; the Journals page's "Possible duplicates", Keep radio per group and a "Merge <removed> into
+  <kept>" button per other row, "Not duplicates" per group (marks every pair of it), "Show dismissed" with "Undo");
+  `POST /api/admin/sources/duplicates/dismiss` and `/undismiss` `{"ids":[…]}` (2 to 20 existing ids, 204; 400 for a bad list, 404 for an
+  unknown id; `source_distinct`, V19, a<b pairs) mark or unmark every pair of them; a journal that joins the group (a new pair is unmarked)
+  brings it back. `?title=` gives the group of that title (at most one, which may hold a single journal; `[]` for none; 400 for a title without a
+  letter) and warns the ISSN-less add form on title blur (it never refuses); `POST /api/admin/sources` with an ISSN answers 202
+  `{"id","similar":[{id,title,tier}]}` (any journal with the same `JournalTitleKey`, nothing refused) and the form says "Added. Journals with the
+  same title: …". The journal page has "Merge into another journal"
   (target by id or search, in a labelled radio group; a numeric search that finds nothing says so; a confirmation naming both journals
   with tier, status, ISSNs, OpenAlex id, works ("counting…", "unknown" on a failed read) and routes, "This cannot be undone", a swap
   button, and two warnings that never block: the removed journal has an OpenAlex id the kept one lacks, or ISSNs while the kept one has none at all ("usually
@@ -841,7 +846,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   not be harvested or shown publicly, "Promote it first" for a tier that is not followed, "Activate it or change its status first" for an inactive or CEASED one)); the admin detail of a merged id is 404 `{"mergedInto"}` and the page says
   where it went. A malformed payload (no `from` or `into`) fails like any error (attempts, DEAD); only a journal that is gone ends DONE.
   - The task (`MergeSourceHandler`, `registry/`): `IdentityLocks` of both journals' keys (ISSNs, ISSN-L, OpenAlex id), row locks in id
-    order, re-read, a second lock round for keys that changed meanwhile; then `moveWorks` (only moved, **no work deduplication**: two
+    order (the keys include each journal's OpenAlex aliases), re-read, a second lock round for keys that changed meanwhile; then `moveWorks` (only moved, **no work deduplication**: two
     copies of one article stay two works), `SourceFold.moveAll` (signals, lookup identifiers, journal languages, `carryAdminData`,
     `moveToHolder`: routes, raw classifications, samples, registrations, coverage, sightings, follows deduplicated per user,
     `continued_by`, and redirects pointing at the loser; a route, raw classification (per scheme) or coverage row the survivor has an
@@ -854,12 +859,28 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
     and a rollback leaves none): `VERIFY_ROUTE` for the PENDING routes of a followed survivor, `IDENTIFY_SOURCE` when it gained an ISSN,
     `ONBOARD_SOURCE` (key `onboard:<into>`, BACKFILL) when it is followed, active, not CEASED and still not onboarded. When `into` is
     gone but has a redirect (it was merged away since the task was queued), the merge goes into that survivor and every refusal runs
-    against it (from equal to it: DONE with an INFO). Refusals end DONE (WARN/INFO, nothing changed): different OpenAlex ids, `from` or
+    against it (from equal to it: DONE with an INFO). Refusals end DONE (WARN/INFO, nothing changed): `from` or
     `into` gone (without a redirect), equal ids.
     A lost deadlock (40P01, also at the second lock round or after the works moved: all rolled back) defers one minute without an
     attempt. The automatic fold (`SourceFold.foldPair`) shares `moveAll`/`fillIdentity`, also repoints `source_redirect` and
     now writes a redirect from the folded candidate to the survivor (so its id resolves and gets `mergedInto`), and its INFO line counts
     signals, identifiers and other rows.
+  - OpenAlex aliases (2026-12-11, V19 `source_openalex_alias`: `openalex_id` PK → `source_id`, cascade): a merge of journals that both have an
+    OpenAlex id is allowed (no 409, no refusal); the removed id becomes an alias of the kept journal, and the removed journal's aliases and
+    "not duplicates" marks (`source_distinct`, moved to the kept one; the automatic fold moves them too but still never merges two OpenAlex ids)
+    go with it. When the kept journal is followed (CORE/BROAD, active, not CEASED) and onboarded, `ONBOARD_SOURCE {"sourceId","alias":"S…"}`
+    (BACKFILL, key `onboard-alias:<id>`, in the merge transaction) reads the alias's last 120 days, filed under the kept journal,
+    without touching `onboarded_at`; when both had ids and the kept journal was not onboarded, `onboarded_at` is not taken from the removed
+    one, and its normal onboarding reads `<id>|<aliases>`. An OpenAlex id is never both an alias and a `source.openalex_id` (no trigger:
+    writers find the holder through `SourceMapper.findByOpenalexId`, which also finds by alias). Aliases count wherever an OpenAlex source id
+    maps to a journal or fetches its works: the live and sweep harvest (a batch holds 50 ids, own plus aliases, a journal never split; a
+    resumed batch maps stored ids through aliases), onboarding, snapshot backfill, the Crossref harvest's OpenAlex lookup and the re-check
+    (`OpenalexSourceIds`); the registry, seeding and identification treat an alias as the kept journal (seeding an alias writes only a
+    `SEED_TOPIC` signal with `signal_key` = the alias id; `ADD_SOURCE` of an alias acts on the kept journal; identification takes an answer
+    equal to the journal's own alias as its own) and every identity locker (`IdentityLocks.lock(issns, openalexIds)`) locks the aliases of the
+    journals whose keys it locks. Not in sampling, `LINK_SOURCE`, the Europe PMC probe, route checks or layer health. Admin only: the source
+    detail has `aliases`, admin `q` finds an alias, the journal page shows "OpenAlex aliases", the merge dialog notes that the removed id
+    becomes an alias; no public API change.
   - Tasks that name a removed journal end DONE with an INFO instead of DEAD: `ONBOARD_SOURCE`, `ROUTE_BACKFILL`, `IDENTIFY_SOURCE`,
     `SAMPLE_SOURCE`, `LINK_SOURCE`, `DISCOVER_FEEDS`, `PROBE_EUROPEPMC`, `VERIFY_ROUTE` (a route the merge dropped as a duplicate; logs a WARN)
     and every layer `HARVEST_*` job (`LayerHarvestHandler.goneJob`: gone ids are dropped from `sourceIds`; a job with a route runs for

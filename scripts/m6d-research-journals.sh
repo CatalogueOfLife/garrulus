@@ -130,7 +130,15 @@ for entry in "${issn_journals[@]}"; do
     continue
   fi
   call POST "api/admin/sources" "{\"issn\":\"${list[0]}\",\"title\":\"$(js "$title")\",\"tier\":\"CORE\"}"
-  if [ "$status" = 409 ]; then echo "known: $title ($issns)"; fi
+  if [ "$status" = 409 ]; then
+    echo "known: $title ($issns)"
+  elif ! $dry; then
+    # the 202 lists the journals with the same title (any tier or status); nothing is refused, but an admin should look
+    similar="$(printf '%s' "$answer" | grep -o '"similar":\[.*\]' | grep -Eo '"title":"([^"\\]|\\.)*"' | sed -e 's/^"title":"//' -e 's/"$//' || true)"
+    if [ -n "$similar" ]; then
+      echo "similar titles already held (check for a duplicate): $(printf '%s' "$similar" | paste -sd ';' - | sed 's/;/; /g')"
+    fi
+  fi
 done
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -274,8 +274,7 @@ migration V18 (`source_redirect`).
 
 - **A task, not a web transaction.** `POST /api/admin/sources/{id}/merge {"into"}` queues `MERGE_SOURCE {"from","into"}`
   (LIVE, key `merge-source:<from>`); the indexer does the work, because the fold's moves, the identity locks and the
-  follow-ups live there and a second code path in `web` would drift. `web` refuses early (400, 404, 409 for different
-  OpenAlex ids, 409 for a merge of that journal already queued with another target or a target that is itself queued
+  follow-ups live there and a second code path in `web` would drift. `web` refuses early (400, 404, 409 for a merge of that journal already queued with another target or a target that is itself queued
   to be merged away: `into` is then the target's own queued target) but makes no outbound request; the handler checks again
   and ends DONE (WARN/INFO) on a refusal. A malformed payload (no `from` or `into`) is no refusal: it fails like any error
   (attempts, DEAD); only a journal that is gone ends DONE. A target that was merged away since the task was queued (it has a
@@ -292,7 +291,8 @@ migration V18 (`source_redirect`).
   The fold shares these steps, repoints redirects and now writes a redirect from the folded candidate to its survivor too.
 - **What the survivor keeps.** Title, tier, publication status, disciplines and curation. Merging into a CEASED or
   EXCLUDED journal is the admin's decision and allowed.
-- **Different OpenAlex ids are refused.** The monthly seeding would bring the removed journal back from OpenAlex.
+- **Different OpenAlex ids were refused** (the monthly seeding would bring the removed journal back); the amendment of 2026-12-11
+  (aliases, below) lifts this.
 - **Afterwards**, as after a fold: `VERIFY_ROUTE` for the survivor's PENDING routes when it is followed, `IDENTIFY_SOURCE`
   when it gained an ISSN (which also folds a third copy), `ONBOARD_SOURCE` when it is active, not CEASED, followed and still
   not onboarded. They are enqueued inside the merge transaction, so a crash after the commit cannot lose them. A lost deadlock defers the task one minute without an attempt, everything rolled back.
@@ -321,3 +321,33 @@ Known limits:
 - **Two concurrent merge requests** of one journal with different targets can both answer 202 with the first task's id (the
   check and the enqueue are not one step; admin only, a seconds-wide window).
 - **Crossref history** of ISSNs gained by the merge is not read unless `ROUTE_BACKFILL {"force":true}`.
+
+## Amendment (2026-12-11): OpenAlex aliases and journals marked not duplicates
+
+Merging the two copies of a journal that OpenAlex itself holds twice (two source ids) was refused, so those duplicates stayed.
+Design: `docs/superpowers/specs/2026-12-11-duplicate-journals-design.md`; migration V19 (`source_openalex_alias`,
+`source_distinct`).
+
+- **The removed id becomes an alias.** `source_openalex_alias (openalex_id PK, source_id)`, cascading with the journal. A merge
+  of journals with different OpenAlex ids is allowed; the removed id is recorded as an alias of the kept journal, and the removed
+  journal's aliases and "not duplicates" marks move to it. The automatic fold moves them too but still never merges two journals
+  with different OpenAlex ids; only `MERGE_SOURCE` does.
+- **Wherever an OpenAlex source id maps to a journal or fetches its works, aliases count:** the live and sweep harvest (a batch
+  holds 50 ids, a journal's own plus its aliases, a journal never split across batches; a resumed batch maps stored ids through
+  aliases), onboarding, snapshot backfill, the Crossref harvest's OpenAlex lookup and the re-check. `findByOpenalexId` finds a
+  journal by alias too, so the registry, the seeding and identification treat an alias as the kept journal: seeding an alias only
+  writes a `SEED_TOPIC` signal (`signal_key` = the alias id), `ADD_SOURCE` of an alias acts on the kept journal, an identification
+  answer equal to the journal's own alias is its own. An id is never both an alias and a `source.openalex_id` (no trigger; the
+  writers find the holder first). Sampling, link lookups, the Europe PMC probe, route checks and layer health do not use aliases.
+  Every identity locker locks the aliases of the journals whose keys it locks.
+- **The alias pass.** When the kept journal is followed (CORE/BROAD, active, not CEASED) and already onboarded, the merge enqueues
+  `ONBOARD_SOURCE {"sourceId","alias"}` (BACKFILL, key `onboard-alias:<id>`, in the merge transaction): the alias's last 120 days
+  are read and filed under the kept journal, without touching `onboarded_at`. When both journals had ids and the kept one was not
+  onboarded, its `onboarded_at` is not taken from the removed one, and its normal onboarding reads `<id>|<aliases>`.
+- **Not duplicates.** `source_distinct (a, b)` with a < b, cascading. `POST /api/admin/sources/duplicates/dismiss` and `/undismiss`
+  take `{"ids":[…]}` (2 to 20 existing ids) and mark or unmark every pair; `GET .../duplicates` leaves out groups every pair of which
+  is marked, `?dismissed=true` lists them, `?title=` ignores the marks. A journal that joins a group makes new unmarked pairs and
+  brings it back. The Journals page has "Not duplicates", "Show dismissed" and "Undo".
+- **Adding warns.** `POST /api/admin/sources` with an ISSN answers 202 `{"id","similar":[{id,title,tier}]}` (journals with the same
+  title key; nothing is refused) and the form says so.
+- **Admin only.** The source detail has `aliases`, the admin `q` finds an alias; no public API change.
