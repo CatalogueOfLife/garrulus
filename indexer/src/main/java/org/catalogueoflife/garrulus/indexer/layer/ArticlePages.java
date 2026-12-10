@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
@@ -89,20 +90,40 @@ public final class ArticlePages {
     }
   }
 
+  /** A page read through redirects: its meta and the address that answered (the last hop). */
+  public record Landed(PageMeta meta, URI uri) {
+  }
+
   public static PageMeta read(PoliteHttp http, URI page) {
-    HttpResponse<byte[]> resp = http.get(page, Map.of("Accept", "text/html"));
+    return load(http, page, false, u -> false).meta();
+  }
+
+  /**
+   * As {@link #read}, for an address that redirects to the page (a DOI): relative links ({@code citation_pdf_url}) are
+   * resolved against, and a {@code tdm-reservation} meta is recorded for, the address that answered, not the one asked.
+   * A redirect hop that {@code refused} names is not sent ({@link org.catalogueoflife.garrulus.indexer.http.HostRefused}).
+   */
+  public static Landed readLanded(PoliteHttp http, URI page, Predicate<URI> refused) {
+    return load(http, page, true, refused);
+  }
+
+  private static Landed load(PoliteHttp http, URI asked, boolean atFinal, Predicate<URI> refused) {
+    HttpResponse<byte[]> resp = http.get(asked, Map.of("Accept", "text/html"), null, refused);
+    URI page = atFinal && resp.uri() != null ? resp.uri() : asked;
     int status = resp.statusCode();
     if (status < 200 || status >= 300) {
-      URI safe = PoliteHttp.redact(page);
+      URI safe = PoliteHttp.redact(asked);
       throw new HttpProblem(safe, status, false, "HTTP " + status + " from article page: " + safe, null);
     }
     String type = resp.headers().firstValue("Content-Type").orElse("");
     String mime = type.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
-    if (!mime.isEmpty() && !mime.equals("text/html") && !mime.equals("application/xhtml+xml")) return PageMeta.EMPTY;
+    if (!mime.isEmpty() && !mime.equals("text/html") && !mime.equals("application/xhtml+xml")) {
+      return new Landed(PageMeta.EMPTY, page);
+    }
     byte[] body = resp.body();
     String html = decode(body, Math.min(body.length, MAX_BYTES), type);
     http.observeMeta(page, html);
-    return parse(page, headOf(html));
+    return new Landed(parse(page, headOf(html)), page);
   }
 
   private static String headOf(String html) {

@@ -681,6 +681,42 @@ class PdfRouteIT extends AbstractPostgresIT {
   }
 
   @Test
+  void grobidServerErrorOnItsVersionIsAnOutageNotRouteOff(WireMockRuntimeInfo w) {
+    pdfAt("/pdf/e.pdf", pdf("grobid-5xx"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/e.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w));
+    for (int status : new int[] {500, 502, 503}) {
+      stubFor(get(urlPathEqualTo(VERSION)).willReturn(aResponse().withStatus(status)));
+      Instant before = Instant.now();
+
+      ServiceOutageException e = assertThrows(ServiceOutageException.class, () -> r.fetch(w(id), null));
+
+      assertThat(e.service()).isEqualTo("GROBID");
+      assertThat(e.retryAt()).isAfter(before.plus(Duration.ofMinutes(29)));
+      assertThat(r.applies(w(id), null)).isTrue(); // not switched off
+    }
+    // GROBID is back: the same route instance goes on, the PDF kept from the first try
+    grobid("0.8.2");
+    assertThat(r.fetch(w(id), null)).isPresent();
+    verify(1, getRequestedFor(urlEqualTo("/pdf/e.pdf")));
+  }
+
+  @Test
+  void aNonGrobidAnswerOnItsVersionSwitchesTheRouteOff(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/web/api/version")).willReturn(ok("<html>Welcome</html>")
+        .withHeader("Content-Type", "text/html")));
+    pdfAt("/pdf/h.pdf", pdf("not-grobid"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/h.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w.getHttpBaseUrl() + "/web", 104_857_600L, 5000, ""));
+
+    assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class, () -> r.fetch(w(id), null));
+
+    assertThat(r.applies(w(id), null)).isFalse();
+  }
+
+  @Test
   void redirectIntoAReservedHostIsNotFollowed(WireMockRuntimeInfo w) {
     crawlHosts.markTdmReserved(other(w), Instant.now());
     stubFor(get(urlEqualTo("/go/a.pdf")).willReturn(aResponse().withStatus(302)

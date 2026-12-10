@@ -306,6 +306,16 @@ garrulus:
       # both PDF trees together (bytes or a size such as 5TB); when reached the route defers and writes one admin
       # notice PDF_STORE_FULL a day. Blank = no cap
       max-store-bytes: ${GARRULUS_CONTENT_PDF_MAX_STORE_BYTES:}
+      landing:
+        # landing-page fallback: a live work (not BACKFILL) with a DOI and no PDF candidate gets its DOI resolved, the
+        # landing page read for citation_pdf_url (crawling policy; never a TDM-reserved or search=no site) and a link found
+        # stored as a candidate of origin LANDING, tried last. Each work once in 180 days (text_lookup PDF_LANDING).
+        enabled: ${GARRULUS_CONTENT_PDF_LANDING_ENABLED:true}
+        # landing pages read a UTC day (api_usage PDF_LANDING)
+        daily-cap: ${GARRULUS_CONTENT_PDF_LANDING_DAILY_CAP:2000}
+        # the DOI resolver; doi.org is no trusted service, it is crawled like any site (raise its pace with
+        # garrulus.crawl.host-delays, doi.org=1s). Tests point it at a mock server.
+        doi-base-url: https://doi.org/
     institutional:
       # University of Copenhagen subscriber TDM APIs (route INSTITUTIONAL, after every open route). OFF by default, and
       # it may be switched on ONLY after the KU library has confirmed in writing which licences permit text and data

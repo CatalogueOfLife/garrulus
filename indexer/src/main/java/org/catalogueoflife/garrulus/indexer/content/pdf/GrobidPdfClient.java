@@ -51,7 +51,8 @@ public final class GrobidPdfClient {
   /**
    * GROBID's version ({@code GET {base}/api/version}: JSON with {@code version}, or plain text in older releases), kept
    * for an hour ({@link #VERSION_TTL}): the stored TEI files are named after it. GROBID down is a retryable
-   * {@link HttpProblem}, also when an older reading is kept (GROBID cannot convert anything then).
+   * {@link HttpProblem}, also when an older reading is kept (GROBID cannot convert anything then); so are a server error
+   * (5xx) and an interrupt, while a 4xx or an answer that is no version (a wrong URL) is a non-retryable one.
    */
   public String version() {
     String v = version;
@@ -65,13 +66,16 @@ public final class GrobidPdfClient {
     } catch (IOException e) {
       throw new HttpProblem(uri, 0, true, "GROBID at " + uri + " is not available: " + e, e);
     } catch (InterruptedException e) {
+      // an interrupt says nothing about the URL: an outage for the caller, with the flag kept
       Thread.currentThread().interrupt();
-      throw new HttpProblem(uri, 0, false, "Interrupted while calling GROBID", e);
+      throw new HttpProblem(uri, 0, true, "Interrupted while calling GROBID", e);
     }
     int s = resp.statusCode();
     @Nullable String parsed = s == 200 ? parseVersion(resp.body()) : null;
     if (parsed == null) {
-      throw new HttpProblem(uri, s, s == 503, "GROBID at " + uri + " returned HTTP " + s + " without a version", null);
+      // a server error is GROBID being down or busy (retryable); a 4xx or a 200 that is no version (another service
+      // at that URL) is a wrong URL that will repeat
+      throw new HttpProblem(uri, s, s >= 500, "GROBID at " + uri + " returned HTTP " + s + " without a version", null);
     }
     versionReadAt = System.nanoTime();
     version = parsed;
