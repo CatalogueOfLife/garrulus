@@ -27,7 +27,8 @@ import tools.jackson.databind.JsonNode;
  * current TEI, and {@code RESOLVE_CONTENT} enqueues {@code FIND_NAMES} only when the document changed. A full batch
  * continues at REPROCESS (key {@code pdf-regrobid:next:<afterId>}). A missing PDF is skipped; a PDF GROBID cannot read
  * is marked unreadable for that version; GROBID down defers the task 30 minutes without an attempt (what is done stays
- * done). Needs {@code garrulus.content.pdf.grobid-url}, else the task logs a WARN and does nothing.
+ * done); a PDF GROBID took but did not finish within {@code garrulus.content.pdf.grobid-timeout} is marked unreadable
+ * for that version and the batch goes on. Needs {@code garrulus.content.pdf.grobid-url}, else the task logs a WARN and does nothing.
  */
 @Component
 public class PdfRegrobidHandler implements TaskHandler {
@@ -49,7 +50,7 @@ public class PdfRegrobidHandler implements TaskHandler {
     this.pdfs = pdfs;
     this.queue = queue;
     this.clock = clock;
-    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl()) : null;
+    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout()) : null;
   }
 
   @Override
@@ -96,7 +97,7 @@ public class PdfRegrobidHandler implements TaskHandler {
     String sha = row.sha256();
     boolean open = "OPEN".equals(row.store());
     if (!store.exists(sha, open)) return false; // gone (removed by hand): nothing to read
-    if (store.getTei(sha, open, version).isPresent() || store.unreadable(sha, open, version)) return false;
+    if (store.hasTei(sha, open, version) || store.unreadable(sha, open, version)) return false;
     byte[] pdf = store.get(sha, open).orElse(null);
     if (pdf == null) return false;
     byte[] tei;

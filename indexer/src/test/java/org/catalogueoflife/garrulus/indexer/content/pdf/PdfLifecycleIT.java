@@ -403,6 +403,23 @@ class PdfLifecycleIT extends AbstractPostgresIT {
   }
 
   @Test
+  void regrobidMovesPastAPdfGrobidCannotFinish(WireMockRuntimeInfo w) throws Exception {
+    grobid("0.9.0");
+    stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withHeader("Content-Type", "application/xml")
+        .withBody(PdfRouteIT.tei()).withFixedDelay(3000)));
+    long id = work(null);
+    String sha = stored(id, "rg-slow", false, "https://rg.example/slow.pdf", null);
+    PdfRegrobidHandler h = new PdfRegrobidHandler(new PdfProperties(true, w.getHttpBaseUrl() + "/grobid",
+        104_857_600L, 5000, 5, "").withGrobidTimeout(java.time.Duration.ofMillis(300)), store, pdfs, queue,
+        Clock.systemUTC());
+
+    h.handle(task(PdfRegrobidHandler.TYPE, "{\"afterId\":" + (id - 1) + "}")); // no outage: the batch goes on
+
+    assertThat(store.unreadable(sha, false, "0.9.0")).isTrue();
+    assertThat(tasks("RESOLVE_CONTENT")).isEmpty();
+  }
+
+  @Test
   void regrobidDefersWithoutAnAttemptWhenGrobidIsDown(WireMockRuntimeInfo w) {
     grobid("0.9.0");
     stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withStatus(503)));

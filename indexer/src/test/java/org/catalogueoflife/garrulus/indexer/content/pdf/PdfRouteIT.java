@@ -352,6 +352,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void rankingTriesOpenThenRepositoryFirst(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     long id = work(null);
     // stored in the worst order; nothing answers a PDF (WireMock: 404)
     candidate(id, site(w) + "/landing.pdf", "LANDING", null, false);
@@ -368,6 +369,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void notFoundPageIsNoRefusal(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     stubFor(get(urlPathMatching("/gone/.*")).willReturn(aResponse().withStatus(404)
         .withHeader("Content-Type", "text/html").withBody("<html><body>Not found</body></html>")));
     long id = work(null);
@@ -381,6 +383,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void refusalsSkipTheHostAfterFive(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     stubFor(get(urlPathMatching("/r/.*")).willReturn(aResponse().withStatus(403).withBody("Forbidden")));
     long id = work(null);
     for (int i = 1; i <= 6; i++) candidate(id, site(w) + "/r/" + i + ".pdf", "OPENALEX", null, false);
@@ -422,7 +425,7 @@ class PdfRouteIT extends AbstractPostgresIT {
   }
 
   @Test
-  void grobidDownDefers(WireMockRuntimeInfo w) {
+  void grobidDownDownloadsNothing(WireMockRuntimeInfo w) {
     byte[] body = pdf("down");
     pdfAt("/pdf/d.pdf", body);
     long id = work(null);
@@ -434,12 +437,52 @@ class PdfRouteIT extends AbstractPostgresIT {
 
     assertThat(e.service()).isEqualTo("GROBID");
     assertThat(e.retryAt()).isAfter(before.plus(Duration.ofMinutes(29)));
-    // the PDF is kept: the next run converts it without downloading it again
-    assertThat(pdfs.forWork(id)).hasSize(1);
+    // GROBID is asked before the download: nothing fetched, the candidate stays untried
+    verify(0, getRequestedFor(urlEqualTo("/pdf/d.pdf")));
+    assertThat(pdfs.forWork(id)).isEmpty();
+    assertThat(outcome(id, site(w) + "/pdf/d.pdf")).isNull();
+    assertThat(pdfUsage()).isZero();
     grobid("0.8.2");
     assertThat(route(props(w)).fetch(w(id), null)).isPresent();
     verify(1, getRequestedFor(urlEqualTo("/pdf/d.pdf")));
-    verify(1, postRequestedFor(urlPathEqualTo(PROCESS))); // the stored PDF had no TEI
+  }
+
+  @Test
+  void grobidDownAfterTheDownloadLeavesThePdfStored(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(ok("0.8.2")));
+    stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withStatus(503)));
+    pdfAt("/pdf/s.pdf", pdf("stored-unconverted"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/s.pdf", "OPENALEX", null, false);
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class, () -> route(props(w)).fetch(w(id), null));
+
+    assertThat(e.service()).isEqualTo("GROBID");
+    assertThat(outcome(id, site(w) + "/pdf/s.pdf")).isEqualTo("STORED"); // not OK before it is converted
+    assertThat(pdfs.forWork(id)).hasSize(1);
+    grobid("0.8.2");
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+    verify(1, getRequestedFor(urlEqualTo("/pdf/s.pdf")));
+    assertThat(outcome(id, site(w) + "/pdf/s.pdf")).isEqualTo("OK"); // converted from the stored copy
+  }
+
+  @Test
+  void aPdfGrobidCannotFinishIsUnreadableNotAnOutage(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(ok("0.8.2")));
+    stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withHeader("Content-Type", "application/xml")
+        .withBody(tei()).withFixedDelay(3000)));
+    byte[] body = pdf("monograph");
+    pdfAt("/pdf/m.pdf", body);
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/m.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w).withGrobidTimeout(Duration.ofMillis(300)));
+
+    assertThat(r.fetch(w(id), null)).isEmpty();
+
+    assertThat(outcome(id, site(w) + "/pdf/m.pdf")).isEqualTo("UNREADABLE");
+    assertThat(store.unreadable(BlobStore.sha256(body), false, "0.8.2")).isTrue();
+    assertThat(r.fetch(w(id), null)).isEmpty(); // not sent to GROBID again
+    verify(1, postRequestedFor(urlPathEqualTo(PROCESS)));
   }
 
   @Test
@@ -485,6 +528,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void allHostsDownDefers(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     stubFor(get(urlPathMatching("/down/.*")).willReturn(aResponse().withStatus(502)));
     long id = work(null);
     candidate(id, site(w) + "/down/1.pdf", "OPENALEX", null, false);
@@ -679,8 +723,8 @@ class PdfRouteIT extends AbstractPostgresIT {
 
     assertThat(r.applies(w(id), null)).isFalse();
     assertThat(r.fetch(w(id), null)).isEmpty();
-    verify(1, getRequestedFor(urlEqualTo("/pdf/x.pdf")));
-    assertThat(pdfs.forWork(id)).hasSize(1); // kept for when GROBID is fixed
+    verify(0, getRequestedFor(urlEqualTo("/pdf/x.pdf"))); // GROBID is asked before any download
+    assertThat(pdfs.forWork(id)).isEmpty();
   }
 
   @Test
@@ -721,6 +765,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void redirectIntoAReservedHostIsNotFollowed(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     crawlHosts.markTdmReserved(other(w), Instant.now());
     stubFor(get(urlEqualTo("/go/a.pdf")).willReturn(aResponse().withStatus(302)
         .withHeader("Location", other(w) + "/pdf/target.pdf")));
@@ -739,6 +784,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void redirectIntoASkippedHostIsNotFollowed(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     crawlHosts.pdfRefused(other(w), 1, Instant.now().plus(Duration.ofDays(30)));
     stubFor(get(urlEqualTo("/go/b.pdf")).willReturn(aResponse().withStatus(302)
         .withHeader("Location", other(w) + "/sso/login.pdf")));
@@ -756,6 +802,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void throttlingCountsOnTheHostThatAnswered(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     stubFor(get(urlEqualTo("/go/c.pdf")).willReturn(aResponse().withStatus(302)
         .withHeader("Location", other(w) + "/busy/c.pdf")));
     stubFor(get(urlEqualTo("/busy/c.pdf")).willReturn(aResponse().withStatus(429).withHeader("Retry-After", "0")));
@@ -941,6 +988,7 @@ class PdfRouteIT extends AbstractPostgresIT {
 
   @Test
   void redirectIntoAHostWhoseTdmRepFileReservesIsNotFollowed(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
     stubFor(get(urlEqualTo("/go/t.pdf")).willReturn(aResponse().withStatus(302)
         .withHeader("Location", other(w) + "/reserved/t.pdf")));
     stubFor(get(urlEqualTo(TDMREP)).willReturn(ok("[{\"location\":\"/reserved/\",\"tdm-reservation\":1}]")));

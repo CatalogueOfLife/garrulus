@@ -93,6 +93,16 @@ public class PdfStore {
     }
   }
 
+  /** True when the TEI that GROBID {@code grobidVersion} made of the PDF is kept (the file is not read). */
+  public boolean hasTei(String sha, boolean open, String grobidVersion) {
+    return Files.isRegularFile(teiPath(sha, open, grobidVersion));
+  }
+
+  /** True when any TEI of the PDF is kept, whatever GROBID version made it. */
+  public boolean hasAnyTei(String sha, boolean open) {
+    return !derivedFiles(sha, open, "*" + TEI_SUFFIX).isEmpty();
+  }
+
   /**
    * Notes that GROBID {@code grobidVersion} could not read the PDF (an empty marker next to it), so the same version is
    * not asked again; it moves and is deleted with the PDF.

@@ -63,4 +63,46 @@ class GrobidPdfClientTest {
       server.stop();
     }
   }
+
+  @Test
+  void aTimeoutOnOnePdfIsNoOutageButAnInterruptAndADownGrobidAre() {
+    com.github.tomakehurst.wiremock.WireMockServer server =
+        new com.github.tomakehurst.wiremock.WireMockServer(com.github.tomakehurst.wiremock.core.WireMockConfiguration
+            .options().dynamicPort());
+    server.start();
+    try {
+      String base = "http://localhost:" + server.port();
+      GrobidPdfClient client = new GrobidPdfClient(base, java.time.Duration.ofMillis(300));
+      byte[] pdf = PdfStoreTest.pdf("grobid-client");
+      // GROBID took the PDF but does not finish in time: that PDF cannot be read (not an outage)
+      server.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post("/api/processFulltextDocument")
+          .willReturn(com.github.tomakehurst.wiremock.client.WireMock.ok("<TEI/>").withFixedDelay(3000)));
+      org.catalogueoflife.garrulus.indexer.http.HttpProblem slow = org.junit.jupiter.api.Assertions.assertThrows(
+          org.catalogueoflife.garrulus.indexer.http.HttpProblem.class, () -> client.processFulltext(pdf));
+      assertThat(slow.retryable()).isFalse();
+      assertThat(GrobidPdfClient.timedOut(slow)).isTrue();
+      // busy: an outage
+      server.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post("/api/processFulltextDocument")
+          .willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(503)));
+      assertThat(org.junit.jupiter.api.Assertions.assertThrows(
+          org.catalogueoflife.garrulus.indexer.http.HttpProblem.class, () -> client.processFulltext(pdf)).retryable())
+          .isTrue();
+      // an interrupt says nothing about the PDF: an outage, the flag kept
+      Thread.currentThread().interrupt();
+      try {
+        org.catalogueoflife.garrulus.indexer.http.HttpProblem e = org.junit.jupiter.api.Assertions.assertThrows(
+            org.catalogueoflife.garrulus.indexer.http.HttpProblem.class, () -> client.processFulltext(pdf));
+        assertThat(e.retryable()).isTrue();
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      } finally {
+        Thread.interrupted();
+      }
+    } finally {
+      server.stop();
+    }
+    // nobody listening: an outage
+    GrobidPdfClient gone = new GrobidPdfClient("http://127.0.0.1:9", java.time.Duration.ofMillis(300));
+    assertThat(org.junit.jupiter.api.Assertions.assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class,
+        () -> gone.processFulltext(PdfStoreTest.pdf("gone"))).retryable()).isTrue();
+  }
 }

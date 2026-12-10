@@ -86,10 +86,15 @@ import org.springframework.stereotype.Component;
  *       or a 2xx HTML page (login, bot challenge) also counts as a refusal of the host (a 404 does not);</li>
  *   <li>a host that is down (5xx, no answer, robots.txt unreadable) is {@code DOWN} and counts no refusal; when every
  *       candidate asked was down the route throws {@link ServiceOutageException} ("PDF hosts", 30 minutes);</li>
- *   <li>else the PDF is stored (open tree for an open licence, else closed), a {@code work_pdf} row written, GROBID
- *       reads it and its TEI is stored: an unreadable PDF ({@code UNREADABLE}, GROBID 500/204) or a TEI without body
- *       text ({@code NO_TEXT}) keeps the PDF and goes on to the next candidate; GROBID down is
- *       {@link ServiceOutageException} ("GROBID", 30 minutes), the PDF kept for the next run.</li>
+ *   <li>GROBID is asked for its version (cached an hour) before any download or landing-page read: GROBID down is
+ *       {@link ServiceOutageException} ("GROBID", 30 minutes) and nothing is fetched;</li>
+ *   <li>the download, headers and body, must end within {@code download-timeout} ({@code DOWN} otherwise);</li>
+ *   <li>else the PDF is stored (open tree for an open licence, else closed), a {@code work_pdf} row written (with the
+ *       URL that served it), the candidate {@code STORED}; GROBID reads it and its TEI is stored ({@code OK}): an
+ *       unreadable PDF ({@code UNREADABLE}, GROBID 500/204 or not done within {@code grobid-timeout}, marked for that
+ *       version) or a TEI without body text ({@code NO_TEXT}) keeps the PDF and goes on to the next candidate; GROBID
+ *       down after the download is {@link ServiceOutageException} ("GROBID", 30 minutes), the candidate left
+ *       {@code STORED} and the stored copy converted by a later run.</li>
  * </ul>
  * With {@code max-store-bytes} set and reached the route asks nothing and defers ({@code "PDF store full"}, one day;
  * one admin notice {@code PDF_STORE_FULL} a day).
@@ -105,6 +110,8 @@ public class PdfRoute implements ContentRoute {
   /** The {@code api_usage} service of the daily cap. */
   public static final String USAGE = "PDF";
   public static final String OK = "OK";
+  /** Downloaded and stored, not converted yet (GROBID went down meanwhile): the stored copy is converted later. */
+  public static final String STORED = "STORED";
   public static final String NOT_PDF = "NOT_PDF";
   public static final String TDM_RESERVED = "TDM_RESERVED";
   public static final String DOWN = "DOWN";
@@ -168,7 +175,7 @@ public class PdfRoute implements ContentRoute {
     this.clock = clock;
     this.isKnownWord = isKnownWord;
     this.fallback = fallback;
-    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl()) : null;
+    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout()) : null;
     if (!props.enabled()) {
       LOG.info("PDF route switched off (garrulus.content.pdf.enabled)");
     } else if (grobid == null) {
@@ -225,7 +232,12 @@ public class PdfRoute implements ContentRoute {
       storedUrls.add(p.url());
       Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null),
           p.licence() != null ? p.licence() : w.license(), p.url());
-      if (c.content() != null) return Optional.of(c.content());
+      if (c.content() != null) {
+        // a candidate left STORED (GROBID was down after its download) is converted now
+        links.forWork(id).stream().filter(l -> l.url().equals(p.url()) && STORED.equals(l.outcome()))
+            .forEach(l -> links.setOutcome(id, l.url(), OK));
+        return Optional.of(c.content());
+      }
     }
 
     if (closedGone) {
@@ -238,7 +250,10 @@ public class PdfRoute implements ContentRoute {
     boolean useFallback = due.isEmpty() && fallback != null && fallback.applies(w);
     if (due.isEmpty() && !useFallback) return Optional.empty();
     checkStoreSize(); // a full store asks nothing, not even the fallback's landing page
-    if (useFallback) due = due(fallback.find(w), storedUrls);
+    if (useFallback) {
+      grobidUp(); // no landing page read while GROBID could not read its PDF
+      due = due(fallback.find(w), storedUrls);
+    }
     if (due.isEmpty()) return Optional.empty();
     int asked = 0;
     int down = 0;
@@ -327,6 +342,7 @@ public class PdfRoute implements ContentRoute {
       throw e;
     }
     if (blocked != null) return Attempt.skipped(blocked);
+    grobidUp(); // nothing is downloaded while GROBID is down: an outage of the route, the candidate stays as it was
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     reserve(today);
@@ -382,10 +398,10 @@ public class PdfRoute implements ContentRoute {
     String sha = store.put(body, open);
     String served = fin.toString().equals(c.url()) ? null : fin.toString();
     pdfs.insert(new WorkPdf(c.workId(), sha, c.url(), body.length, open ? "OPEN" : "CLOSED", licence, null, served));
-    // stored: a GROBID outage below leaves it for the next run, which converts the stored copy
-    links.setOutcome(c.workId(), c.url(), OK);
+    // stored, not yet converted: a GROBID outage below leaves it STORED, and a later run converts the stored copy
+    links.setOutcome(c.workId(), c.url(), STORED);
     Converted conv = convert(w, sha, open, () -> body, licence, c.url());
-    return new Attempt(conv.content() != null ? null : conv.outcome(), true, conv.content());
+    return new Attempt(conv.outcome(), true, conv.content());
   }
 
   private void reserve(LocalDate today) {
@@ -447,6 +463,7 @@ public class PdfRoute implements ContentRoute {
     try {
       tei = grobid.processFulltext(bytes);
     } catch (HttpProblem e) {
+      // down, busy or interrupted: an outage, no mark; a 500/204 or a PDF it did not finish in time: unreadable
       if (e.retryable()) throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
       LOG.info("GROBID {} cannot read the PDF {} of work {}: {}", version, sha, w.id(), e.getMessage());
       store.markUnreadable(sha, open, version);
@@ -454,6 +471,22 @@ public class PdfRoute implements ContentRoute {
     }
     store.putTei(sha, open, version, tei);
     return converted(w, sha, tei, licence, url);
+  }
+
+  /**
+   * GROBID's version (cached an hour), asked before anything is downloaded: GROBID down is a
+   * {@link ServiceOutageException} ("GROBID", 30 minutes), a wrong URL switches the route off and throws.
+   */
+  private void grobidUp() {
+    try {
+      grobid.version();
+    } catch (HttpProblem e) {
+      if (!e.retryable()) {
+        misconfigured(e);
+        throw e;
+      }
+      throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
+    }
   }
 
   /** GROBID answers its version request with an error that will repeat (a wrong URL): off until the next start. */

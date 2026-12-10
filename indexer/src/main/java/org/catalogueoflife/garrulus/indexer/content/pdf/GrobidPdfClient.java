@@ -4,8 +4,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
@@ -19,14 +21,16 @@ import org.jspecify.annotations.Nullable;
  * The local GROBID ({@code POST {base}/api/processFulltextDocument}, the PDF in the multipart field {@code input},
  * without consolidation, which would call Crossref), as the eval harness's {@code GrobidClient} calls it. It is a
  * local service, not an external one: its own JDK client, the configured URL only, no redirects, no token. An
- * unreachable or busy GROBID (I/O failure, 503) is a retryable {@link HttpProblem}, any other answer but 200 with a
- * body (a PDF GROBID cannot read gives 500 or 204) a non-retryable one. Used by the PDF route and by the institutional
- * route (Wiley's PDFs).
+ * unreachable or busy GROBID (connection refused or any other I/O failure, 503) and an interrupt are a retryable
+ * {@link HttpProblem}; any other answer but 200 with a body (a PDF GROBID cannot read gives 500 or 204) and a PDF GROBID
+ * took but did not finish within the timeout ({@link #timedOut}) a non-retryable one: the callers mark such a PDF
+ * unreadable for that GROBID version. Used by the PDF route and by the institutional route (Wiley's PDFs).
  */
 public final class GrobidPdfClient {
 
   /** Large PDFs with many tables take GROBID a while. */
   static final Duration TIMEOUT = Duration.ofMinutes(5);
+  private final Duration timeout;
   private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(30);
   /** A GROBID upgraded while the indexer runs is noticed within this time. */
   static final Duration VERSION_TTL = Duration.ofHours(1);
@@ -40,6 +44,12 @@ public final class GrobidPdfClient {
   private volatile long versionReadAt;
 
   public GrobidPdfClient(String baseUrl) {
+    this(baseUrl, TIMEOUT);
+  }
+
+  /** {@code timeout}: how long one PDF may take (GROBID answers when it is done). */
+  public GrobidPdfClient(String baseUrl, Duration timeout) {
+    this.timeout = timeout;
     String b = baseUrl.strip();
     if (b.endsWith("/")) b = b.substring(0, b.length() - 1);
     this.base = URI.create(b);
@@ -96,7 +106,7 @@ public final class GrobidPdfClient {
   /** The TEI XML of the PDF's full text. */
   public byte[] processFulltext(byte[] pdf) {
     String boundary = "garrulus-" + UUID.randomUUID();
-    HttpRequest req = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)
+    HttpRequest req = HttpRequest.newBuilder(endpoint).timeout(timeout)
         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
         .header("Accept", "application/xml")
         .header("User-Agent", PoliteHttp.userAgent())
@@ -104,15 +114,27 @@ public final class GrobidPdfClient {
     HttpResponse<byte[]> resp;
     try {
       resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+    } catch (HttpTimeoutException e) {
+      if (e instanceof HttpConnectTimeoutException) {
+        throw new HttpProblem(endpoint, 0, true, "GROBID at " + endpoint + " is not available: " + e, e);
+      }
+      // GROBID took the PDF and is still at it: this PDF, not GROBID, is the problem
+      throw new HttpProblem(endpoint, 0, false, "GROBID did not finish the PDF within " + timeout, e);
     } catch (IOException e) {
       throw new HttpProblem(endpoint, 0, true, "GROBID at " + endpoint + " is not available: " + e, e);
     } catch (InterruptedException e) {
+      // an interrupt (a shutdown) says nothing about the PDF: an outage for the caller, never an unreadable mark
       Thread.currentThread().interrupt();
-      throw new HttpProblem(endpoint, 0, false, "Interrupted while calling GROBID", e);
+      throw new HttpProblem(endpoint, 0, true, "Interrupted while calling GROBID", e);
     }
     int s = resp.statusCode();
     if (s == 200 && resp.body() != null && resp.body().length > 0) return resp.body();
     throw new HttpProblem(endpoint, s, s == 503, "GROBID at " + endpoint + " returned HTTP " + s, null);
+  }
+
+  /** True when the problem is GROBID not finishing a PDF within the timeout. */
+  public static boolean timedOut(HttpProblem p) {
+    return p.getCause() instanceof HttpTimeoutException && !(p.getCause() instanceof HttpConnectTimeoutException);
   }
 
   private static byte[] multipart(String boundary, byte[] pdf) {
