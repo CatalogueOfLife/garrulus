@@ -377,10 +377,13 @@ payloads are in CLAUDE.md ("Publisher feeds"). What the build settled, where it 
 `FeedPlacement` decides per item, in this order, among the harvestable journals (active, onboarded CORE/BROAD, not CEASED):
 
 1. **ISSN** (`prism:issn`, `prism:eIssn`; a source's ISSNs or ISSN-L). One source: placed when it is harvestable, else
-   known but not followed. Several sources: ambiguous. An ISSN decides even when the name names another journal.
+   known but not followed. Several sources hold them: exactly one harvestable among them is placed; two or more
+   harvestable ones are ambiguous; none harvestable is known but not followed (the lowest source id). An ISSN decides
+   even when the name names another journal.
 2. **Journal name**: its `JournalTitleKey` exact, else the name as a citation of a journal (`FeedCheck.citedTitleKeys`:
-   "Zootaxa 5612 (1): 1–20" places on Zootaxa; a longer title wins over a shorter one it starts with). Two journals with one
-   key: ambiguous.
+   "Zootaxa 5612 (1): 1–20" places on Zootaxa). Of the cited keys that a harvestable journal has, the longest key wins
+   ("Raffles Bulletin of Zoology. Supplement 38: 1" is the Supplement journal, not the Bulletin it starts with); only
+   two or more journals at that longest key are ambiguous.
 3. **Nothing found**: the item is *unknown* when it has a name (the name cut before its volume, `FeedCheck.citedTitle`, so
    the key does not differ per article) or an ISSN no source holds (then the ISSN is the key); else *unplaceable*.
 

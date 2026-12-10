@@ -250,9 +250,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     CHECK `source_route_publisher_feed`: only `FEED` with `coalesce(config->>'scope','') = 'multi'` may have none; partial
     unique index on the URL for source-less rows, so one publisher feed per URL). Each item is placed (`FeedPlacement`):
     its ISSN (`prism:issn`/`eIssn`, matching a source's ISSN or ISSN-L) first: one harvestable journal → stored, a journal
-    known but not followed (CANDIDATE, EXCLUDED, CEASED, inactive, not onboarded) → skipped, two sources → ambiguous
-    (skipped); else the journal name's title key, exact, else cited (citation form "Zootaxa 5612 (1): 1–20", cut before
-    the volume), among harvestable journals only (two journals with one title key → ambiguous); no journal found → unknown
+    known but not followed (CANDIDATE, EXCLUDED, CEASED, inactive, not onboarded) → skipped; several sources hold it:
+    exactly one harvestable → stored, two harvestable → ambiguous (skipped), none → not followed; else the journal name's title key, exact, else cited (citation form "Zootaxa 5612 (1): 1–20", cut before
+    the volume; the longest cited key a harvestable journal has wins), among harvestable journals only (two journals with
+    that one title key → ambiguous); no journal found → unknown
     (a name or an unheld ISSN: recorded in `layer_unmatched_title`, below); no name and no ISSN → unplaceable (skipped).
     A placed item is handled like an item of that journal's own feed (skips, dates, DOIs, abstracts, the DOI-holder rule per
     journal, crawling policy, conditional GET) with one page-read budget per run across all its journals; skip rules run

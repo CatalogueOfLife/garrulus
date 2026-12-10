@@ -16,8 +16,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Places an item of a publisher feed ({@code multi} scope) on its journal: by ISSN first, then by the journal's name.
- * One instance serves one feed page ({@link #forRun}): it reads the harvestable journals once and remembers each ISSN
- * it looked up. Not thread-safe.
+ * Of several journals holding the item's ISSNs exactly one followed journal wins; two followed ones are ambiguous, none
+ * followed is the lowest id's {@link NotFollowed}. Of the titles a citation may start with, the longest one a followed
+ * journal has wins; only journals at that very key are ambiguous. One instance serves one feed page
+ * ({@link #forRun}): it reads the harvestable journals once and remembers each ISSN it looked up. Not thread-safe.
  *
  * <p>Harvestable is what {@link SourceMapper#listHarvestable()} returns (active, onboarded CORE/BROAD, not CEASED);
  * an item is stored only on such a journal, as in every layer. Title keys are compared against harvestable journals
@@ -91,10 +93,13 @@ public final class FeedPlacement {
     for (String issn : issns) {
       for (Source s : byIssn.computeIfAbsent(issn, sources::findByIssn)) held.add(s.id());
     }
-    if (held.size() > 1) return new Ambiguous(new ArrayList<>(held));
-    if (held.size() == 1) {
-      long id = held.first();
-      return harvestable.contains(id) ? new Placed(id) : new NotFollowed(id);
+    if (!held.isEmpty()) {
+      // several holders: the one that is followed, if there is exactly one; two followed ones fit equally well
+      TreeSet<Long> followed = new TreeSet<>(held);
+      followed.retainAll(harvestable);
+      if (followed.size() == 1) return new Placed(followed.first());
+      if (followed.size() > 1) return new Ambiguous(new ArrayList<>(followed));
+      return new NotFollowed(held.first()); // none is followed: the lowest id, whatever the order of the ISSNs
     }
 
     // 2. the journal's name, as a whole or as the start of a citation
@@ -106,11 +111,14 @@ public final class FeedPlacement {
       if (exact != null) {
         ids.addAll(exact);
       } else {
-        // the keys the name may cite, each probed in the map: not one scan of the name per journal
+        // the keys the name may cite, each probed in the map (not one scan of the name per journal); of the keys
+        // that hold a followed journal the longest wins ("Bulletin. Supplement 38: 1" is the Supplement, not the
+        // Bulletin it starts with), and only journals at that very key are ambiguous
+        String longest = null;
         for (String cited : FeedCheck.citedTitleKeys(name)) {
-          TreeSet<Long> hit = byKey.get(cited);
-          if (hit != null) ids.addAll(hit);
+          if (byKey.containsKey(cited) && (longest == null || cited.length() > longest.length())) longest = cited;
         }
+        if (longest != null) ids.addAll(byKey.get(longest));
       }
       if (ids.size() == 1) return new Placed(ids.first());
       if (ids.size() > 1) return new Ambiguous(new ArrayList<>(ids));

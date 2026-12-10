@@ -116,6 +116,34 @@ class FeedPlacementIT extends AbstractPostgresIT {
   }
 
   @Test
+  void theLongestCitedTitleWins() {
+    long base = followed("Raffles Bulletin of Zoology", "0028-0836", "0028-0836");
+    long supplement = followed("Raffles Bulletin of Zoology Supplement", "0036-8075", "0036-8075");
+    assertThat(place(item("Raffles Bulletin of Zoology. Supplement 38: 1"))).isEqualTo(new FeedPlacement.Placed(supplement));
+    // the shorter title alone still places on the shorter journal
+    assertThat(place(item("Raffles Bulletin of Zoology 70: 1"))).isEqualTo(new FeedPlacement.Placed(base));
+  }
+
+  @Test
+  void twoJournalsAtTheLongestCitedTitleAreAmbiguous() {
+    followed("Raffles Bulletin of Zoology", "0028-0836", "0028-0836");
+    long a = followed("Raffles Bulletin of Zoology Supplement", "0036-8075", "0036-8075");
+    long b = followed("Raffles Bulletin of Zoology Supplement", "1476-4687", "1476-4687");
+    assertThat(place(item("Raffles Bulletin of Zoology. Supplement 38: 1")))
+        .isEqualTo(new FeedPlacement.Ambiguous(List.of(a, b)));
+  }
+
+  @Test
+  void issnsHeldByOneFollowedAndOneUnfollowedJournalPlaceOnTheFollowed() {
+    long candidate = source("Zootaxa (old)", "0028-0836", ZOO + ",0028-0836", "CANDIDATE", "ACTIVE", true, false);
+    long followed = followed("Zootaxa", ZOO, ZOO);
+    assertThat(place(item(null, ZOO, "0028-0836"))).isEqualTo(new FeedPlacement.Placed(followed));
+    // none of the holders followed: the lowest id, so the answer does not depend on the order of the lookup
+    jdbc.update("UPDATE source SET tier = 'EXCLUDED' WHERE id = ?", followed);
+    assertThat(place(item(null, "0028-0836", ZOO))).isEqualTo(new FeedPlacement.NotFollowed(candidate));
+  }
+
+  @Test
   void nameOfUnfollowedJournalWithoutIssnIsUnknown() {
     source("Candidate Journal", "0028-0836", "0028-0836", "CANDIDATE", "ACTIVE", true, false);
     assertThat(place(item("Candidate Journal")))
