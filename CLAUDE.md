@@ -41,7 +41,9 @@ dev check is `docs/m6b-dev-check.md` (local run done 2026-11-20 except the brows
 abstract and full-text fallbacks, the mentioned-in filter, the KU route, off: ADR-0010) is built locally; its dev check
 is `docs/m6c-dev-check.md` (local run done 2026-11-21 except LibreTranslate and the browser steps; GBIF checklist; open:
 one question for Markus; the language findings L1 to L3 there are fixed). M7 (judging) started 2026-11-29: the trained
-judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`).
+judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`). M6e (per-site
+HTML adapters, five of them, no routes seeded: ADR-0014) is built locally; its dev check is `docs/m6e-dev-check.md` (GBIF
+checklist only, each step with Markus's go-ahead).
 
 ## Commands
 
@@ -136,7 +138,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   (default `127.0.0.1`, loopback only like the indexer; `0.0.0.0` to serve other hosts).
 - `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS` (8), `GARRULUS_INDEXER_DB_POOL` (24, the
   connection pool; keep it above the workers, each may hold one; `web` keeps Spring Boot's 10),
-  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,DISCOVER_FEEDS=2`: at most that many running tasks of a
+  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2`: at most that many running tasks of a
   type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
@@ -171,11 +173,11 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `GARRULUS_CLB_MATCH_BASE_URL=http://localhost:18100` (never 8080/8081). It is for development only, not
     throttled, its `GET /dataset` gives the release key to pin, and a bundle of another release than the pinned one
     defers `MATCH_NAMES` 30 minutes without using an attempt (ADR-0005, "Local bundle matching").
-  - Layered harvesting (M6, M6d): `GARRULUS_LAYERS_<OAI|MAGTECH|FEED|EUROPEPMC|BLR|ZENODO|DATACITE|JSTAGE>_ENABLED` (default true; false also turns the
+  - Layered harvesting (M6, M6d): `GARRULUS_LAYERS_<OAI|MAGTECH|FEED|EUROPEPMC|BLR|ZENODO|DATACITE|JSTAGE|HTML>_ENABLED` (default true; false also turns the
     layer's handler off, its tasks wait). Live crons, UTC, run only with the harvest switch and the layer switch on:
     `GARRULUS_LAYERS_OAI_CRON` (`0 30 4 * * *`), `..._MAGTECH_CRON` (`0 45 4 * * *`), `..._FEED_CRON`
     (`0 15 */3 * * *`, every 3 hours), `..._EUROPEPMC_CRON` (`0 0 5 * * *`), `..._BLR_CRON` (`0 15 5 * * *`), `..._ZENODO_CRON` (`0 30 5 * * *`),
-    `..._DATACITE_CRON` (`0 45 5 * * *`), `..._JSTAGE_CRON` (`0 0 6 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
+    `..._DATACITE_CRON` (`0 45 5 * * *`), `..._JSTAGE_CRON` (`0 0 6 * * *`), `..._HTML_CRON` (`0 0 7 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
     (`0 30 0 * * *`) with `GARRULUS_LAYERS_ROLLOUT_PER_NIGHT` (20). A cron enqueues one `LIVE` job per ACTIVE route
     of a harvestable source (none while that route's LIVE job is still queued or running), from 3 days before the
     route's last good run (120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
@@ -200,7 +202,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     stored `If-None-Match`/`If-Modified-Since` (`source_route.http_etag`, `http_last_modified`; a 304 changes nothing;
     ONBOARDING sends none; BACKFILL is an empty last page that marks the route backfilled). New validators are stored
     after the works, and only when no item is left wanting its page (else the next poll is unconditional). `FEED` is the
-    last layer (`Layer.FEED(5, 5)`): it fills gaps and no other layer's field loses to it.
+    last layer with `HTML` (`Layer.FEED(5, 5)`, `Layer.HTML(5, 5)`, equal: the later record wins the group): they fill gaps and no other layer's field loses to them.
     - Items: a title is needed; skipped are placeholder titles, items older than `garrulus.first-year`, and categories or
       titles Editorial, News, Announcement, Call for papers, Event, Obituary; items typed erratum keep that type. Dates:
       `publicationDate`, `dc:date`, `pubDate`, `published`, `updated`, `prism:coverDate` last; a date more than 7 days ahead
@@ -365,6 +367,78 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     ones by `POST /api/admin/sources`, a 409 is "known"; the five without ISSN with their route) and queues
     `SEED_ROUTES`; run it once after the deploy with Markus's go-ahead, and `SEED_ROUTES` again once the `ADD_SOURCE`
     tasks have run.
+  - HTML layer (M6e, `layer/html`, V22, ADR-0014): journals that publish only on their own web pages (no Crossref, OpenAlex,
+    feed, OAI) are read by one small Java class each, a `SiteAdapter` bean in `layer/html/sites`; the framework (`HtmlLayer`,
+    `HtmlVisit`, `HarvestHtmlHandler`) does scheduling, the crawling policy, state, breakage checks and the hand-over to
+    works. `Layer.HTML(5, 5)` ranks with `FEED` (`docs/merge-ranks.md`), JATS abstract source `HTML` (rank 1, "any other
+    source"); the work's provenance label is "Journal website". **No routes are seeded**: the adapters ship unused, every
+    route is an admin act after a live look. Route config `{"adapter":"<id>"}` plus an optional `"base"` (the site's
+    address, a public http(s) URL, overriding the adapter's default; for tests and a moved site); `web` checks only the
+    form of the id (`[a-z0-9-]`, 2 to 40 characters) and `base`, the indexer fails an unknown id ("unknown adapter: x").
+    The five adapters (id, site, revisit, newest issues read again, cadence the quiet check expects): `kr-coleoptera`
+    (Koleopterologische Rundschau, kr.coleoptera.at: `/volumes` then a volume page, one `article` per paper, heading split by
+    regex, PDF, abstract when the site has it; 7 days, 1, 12 months), `taiwania` (taiwania.ntu.edu.tw: the inline JSON of
+    `/allissues`, an issue page for the article ids and per article the RIS export, which carries the Airiti DOI and the
+    abstract with italics; 1 day, 1, 4 months), `amm-biol` (Acta Musei Moraviae, ammbiol.com: the archive's tiles, a `li` per
+    paper with PDF and full abstract, bilingual titles verbatim; 14 days, 1, 12 months), `bishop-op` (Bishop Museum Occasional
+    Papers, hbs.bishopmuseum.org: one cumulative page that is listing and only issue, oldest first, entries are text segments
+    read by regex, found again by their PDF; 7 days, 1, 12 months) and `bje` (Belgian Journal of Entomology, srbe-kbve.be:
+    the year pages linked from the home page's menu, `h3` sibling pairs, PDF only; 7 days, 1, 6 months). An entry without
+    DOI, article URL and PDF URL is not stored (`HtmlEntries.toHarvested` is null: it could not be found again); titles are
+    cleaned by `TitleText.clean` (italics dropped, as for every layer), abstracts keep `<i>` through `FeedAbstracts.toJats`;
+    no licence is set (closed), so the PDFs, `PdfCandidate` origin `HTML`, go to `pdf-closed` through the PDF route (the
+    Bishop and BJE adapters have nothing else to read, their dev check waits for it). Identity needs no new code: DOI,
+    `URL` identifier (article URL, else PDF URL) and `WorkUpsert`'s title rule within the journal.
+    - Switches and properties: `GARRULUS_LAYERS_HTML_ENABLED` (`garrulus.layers.html.enabled`, true; false also turns the
+      handler off), `GARRULUS_LAYERS_HTML_CRON` (`garrulus.layers.html-cron`, `0 0 7 * * *` UTC, behind the harvest
+      switch: one LIVE `HARVEST_HTML` job per ACTIVE route of a harvestable journal, `HARVEST_HTML=2` in the type limits; the
+      `from` of the generic job is ignored), `GARRULUS_HTML_PAGES_PER_RUN` (`garrulus.html.pages-per-run`, 50 requests for
+      issue pages and their follow-ups per job page; the listing, read again by each page, is not counted; a job goes on
+      with a continuation at the next issue, its position JSON `{"next","failed","fresh","held"}`).
+    - The visit (one job, `HtmlLayer.page`): a LIVE job does nothing before the UTC day `revisit` after the last visit (no
+      request; `html_route.last_visit`; it is due on that day, not that instant, so a daily cron does not slip a tick). It
+      reads the listing (conditional with `source_route.http_etag`/`http_last_modified` only through `ctx.listing`, which
+      only Bishop uses: a 304 ends the visit, route ok, failure count unchanged; the other four read their listing with
+      `ctx.page`, because their issues grow while the listing stays the same; every page is cached for the visit, so reading
+      a page twice costs one request), then: `LIVE` reads the newest `reread` issues and the issues listed above the topmost one
+      the route holds that it does not hold (an issue below it that it does not hold is history, the backfill's; holding
+      none, the onboarding window); `ONBOARDING` the issues dated on or after the job's `from` (120 days; a partial date
+      reaches to its last day) and always the newest; `BACKFILL` every issue not read before from `garrulus.first-year`
+      on (undated ones too). The rollout, `ROUTE_BACKFILL` and `RouteLifecycle` treat the route like every other layer's.
+    - State (V22): `html_route` (listing count, last visit, last new issue, failed visits) and `html_issue` (issue key,
+      label, url, first seen, last read, entry key to content hash, candidate keys the adapter could not parse), both
+      cascading from `source_route`. Only entries whose key is new or whose hash changed become works (an unchanged entry
+      writes nothing; the same key twice in an issue is one entry); the issue row is written after the works.
+    - Expectations (`Expectations`, `ExpectationCheck`), held to every issue read: minimum entries, no entry without a
+      title, author and link fill (0 = the site has none, not checked), parse rate over the new candidates (from 5 of them;
+      with fewer, one new parsed entry is enough; an entry with no key counts as unparsed), an entry-key pattern (Taiwania's
+      DOI), and across visits the listing count never decreasing (`ExpectationCheck.listing`; a failed listing check keeps
+      the old count). Parse rate 0.9 for all but Taiwania (0.95); AMM tolerates one stray title-less `li` that way. An
+      issue that fails stores **nothing** (no work, no `html_issue`) and makes the visit failed; the other issues go on.
+    - Breakage: a failed LIVE or ONBOARDING visit puts its first reason into the route's `last_error` and clears the
+      listing validators (the next visit reads again); the second failed visit in a row makes the route BROKEN and writes
+      the admin notice `HTML_ADAPTER_BROKEN` (key `html-broken:<route>:<day>`); a visit without failure resets the count
+      and stores the validators. A BACKFILL job only sets `last_error` (old issues may be laid out differently): it
+      never counts toward BROKEN nor touches `html_route` or the validators. A crawling-policy refusal (robots.txt,
+      `search=no`) makes the route BROKEN as for any layer, `ROBOTS_UNAVAILABLE` defers; a 4xx on a page fails it like any
+      error (BROKEN at once for an issue page, Ruling 11 of the build). `HTML_ADAPTER_QUIET` (key `html-quiet:<route>:<yyyy-mm>`,
+      at most one a month): no new issue for 1.5 times the adapter's cadence. The visit counts as fresh (sets
+      `last_new_issue`) when a new issue appeared **or** an issue stored an entry key new to it (the cumulative pages of
+      Bishop, BJE, AMM and KR's current volume grow in place), so only a site that publishes nothing looks quiet. The
+      notices are mailed like the other admin notices.
+    - `VERIFY_ROUTE` of an HTML route (`HtmlLayer.verify`, a dry visit: nothing stored, no validators): the adapter exists,
+      the listing is not empty and the newest issue yields at least one entry that passes the expectations; refusals as
+      for a feed. A passing verification **resets `html_route`** (listing count null, failed visits 0; last visit and last
+      new issue stay): a site whose listing legitimately shrank must be revivable. The admin ACTIVE override does not reset it.
+    - Coverage monitor and layer health count the layer like the other route layers (no zero-yield FAILING without a DONE run).
+    - Adding an adapter: a `@Component` implementing `SiteAdapter` in `layer/html/sites` (id, `defaultBase`, `revisit`,
+      `reread`, `expect`, `issues`, `entries`) built on the kit (`layer/html/kit`: `Groups`, `Fields`, `Dates`, `Markup`,
+      `Pages`, `Ris`, `InlineJson`, `PartialDate`; an adapter never builds an HTTP client, it reads through the
+      `SiteContext`), synthetic fixtures under `indexer/src/test/resources` (the real site's element structure, invented
+      titles, authors and abstracts; never a real page, all these sites are rights reserved), a unit test with `FakeSiteContext`
+      and a test of its expectations; no route, no seed. Never fetched and no adapter: Australasian Journal of Herpetology,
+      Folia Conchyliologica, Zoological Systematics (they refuse automated clients), Entomotaxonomia (TDM), Studies and
+      Reports (TLS chain), ZOBODAT, whole-issue-PDF sites, Google Sites (`docs/research/2026-12-09-html-adapter-sites.md`).
   - Crawling policy (M6d, `http/CrawlPolicy` in `PoliteHttp`, ADR-0013): every request to a host that is not a configured
     service or a `garrulus.http.trusted-hosts` entry and not OAI-PMH or the Pensoft channel (feeds, homepages, article pages,
     Magtech sites, `JournalPage`, PDF downloads and DOI landing pages; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
@@ -1029,7 +1103,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   again in the transaction is only logged), stores the route PENDING (origin ADMIN) and, for CORE/BROAD, verifies it; no
   `IDENTIFY_SOURCE`, no Crossref pass: the route's onboarding pass onboards the journal. The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
 - Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
-  `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC"|"FEED"|"ZENODO"|"DATACITE"|"JSTAGE","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
+  `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC"|"FEED"|"ZENODO"|"DATACITE"|"JSTAGE"|"HTML","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
   `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site`/`url` (FEED: `{"url":…}`, `scope` `journal`, or blank; `multi` is a 400 here ("a publisher feed belongs to no journal: add it on the Routes tab"; the bare phrase is the BROKEN reason of a journal's route), add it with `POST /api/admin/routes`; any other scope "unknown feed scope: <v>") is an http(s) URL of a
   public host: the name is resolved there, the only outbound request of `web`, and every address must be public, not
   loopback, link-local or private; single-label and unresolvable names are refused too); `PATCH /api/admin/sources/{id}/routes/{routeId}`
@@ -1081,7 +1155,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
     those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
     its journal has an OpenAlex id and is not onboarded yet; a FEED route: ACTIVE when its journal is onboarded, else
     VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it; a route of a layer whose `garrulus.layers.<layer>.enabled` is false is not verified: the task ends DONE with an INFO, the route stays as it is and nothing is requested, "Verify again" after switching on), `LOOKUP_SITE`, `DISCOVER_FEEDS`,
-    `DISCOVER_FEEDS_ALL` (phase 4, see the feed layer), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC|ZENODO|DATACITE|JSTAGE>`
+    `DISCOVER_FEEDS_ALL` (phase 4, see the feed layer), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC|ZENODO|DATACITE|JSTAGE|HTML>`
     (a layer job, enqueued by the crons and rollout; by hand `{"scope":"r<routeId>","routeId":n,"sourceIds":[sourceId],
     "from":"yyyy-mm-dd","until":null,"mode":"LIVE"|"ONBOARDING"|"BACKFILL"}`), `ROUTE_BACKFILL`
     (`{"sourceId":n,"force":false}`: the journal's ACTIVE routes not yet backfilled in `BACKFILL` mode from 2000 to
