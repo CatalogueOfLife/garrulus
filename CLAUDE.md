@@ -873,14 +873,14 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
     without touching `onboarded_at`; when both had ids and the kept journal was not onboarded, `onboarded_at` is not taken from the removed
     one, and its normal onboarding reads `<id>|<aliases>`, frozen in the continuation payload (`"ids":[…]`, carried by every continuation, budget deferral
     and outage retry, so a merge landing mid-pagination never changes the filter under a cursor); at its last page the pass queues an alias pass
-    (`onboard-alias:<alias>`) for any alias that came meanwhile and was not in the frozen list, before it marks the journal onboarded. An OpenAlex id is never both an alias and a `source.openalex_id` (no trigger:
+    (`onboard-alias:<alias>`) for any alias that came meanwhile and was not in the frozen list; it marks the journal onboarded first and reads the aliases after, so a merge overlapping the last page either sees it onboarded and queues the alias pass itself or has committed its alias before the read (one key, one pass). An OpenAlex id is never both an alias and a `source.openalex_id` (no trigger:
     writers find the holder through `SourceMapper.findByOpenalexId`, which also finds by alias). Aliases count wherever an OpenAlex source id
     maps to a journal or fetches its works: the live and sweep harvest (a batch holds 50 ids, own plus aliases, a journal never split; a
     resumed batch maps stored ids through aliases), onboarding, snapshot backfill, the Crossref harvest's OpenAlex lookup and the re-check
     (`OpenalexSourceIds`); the registry, seeding and identification treat an alias as the kept journal (seeding an alias writes only a
     `SEED_TOPIC` signal with `signal_key` = the alias id; `ADD_SOURCE` of an alias acts on the kept journal; identification takes an answer
     equal to the journal's own alias as its own); the seeding tiers a journal that has aliases from the sum of its own id's and its aliases'
-    taxonomy, broad and total counts of the run (an id the run did not see counts 0, a kept journal the run did not see itself is tiered too; sums
+    taxonomy, broad and total counts of the run (an id the run did not see counts 0, a kept journal the run did not see itself is tiered too, but gets no zero-count signal of its own; sums
     are made before any tiering, so the order of the OpenAlex pages does not matter; an admin-set tier is untouched), while the signals stay
     separate. The merge, fold partners, identification, adoption and `ADD_SOURCE` lock a journal's aliases with it (`IdentityLocks.lock(issns,
     openalexIds)`); the invariant rests on the `oa:<id>` lock every writer of an OpenAlex id takes. Not in sampling, `LINK_SOURCE`, the Europe PMC probe, route checks or layer health. Admin only: the source

@@ -340,7 +340,7 @@ Design: `docs/superpowers/specs/2026-12-11-duplicate-journals-design.md`; migrat
   answer equal to the journal's own alias is its own. An id is never both an alias and a `source.openalex_id` (no trigger; the
   writers find the holder first). Sampling, link lookups, the Europe PMC probe, route checks and layer health do not use aliases.
   The seeding tiers a journal that has aliases from the sum of its own id's and its aliases' counts of the run (an id the run did
-  not see counts 0; the sums are made before any tiering, so page order does not matter; an admin-set tier is untouched; the signals stay
+  not see counts 0, and a kept journal it did not see keeps its own signal instead of getting a zero one; the sums are made before any tiering, so page order does not matter; an admin-set tier is untouched; the signals stay
   separate), so the usual OpenAlex split of one journal over an old print source and a live online source does not demote it.
   The merge, fold partners, identification, adoption and `ADD_SOURCE` lock a journal's aliases with it; the invariant rests on the
   `oa:<id>` lock every writer of an OpenAlex id takes.
@@ -349,7 +349,7 @@ Design: `docs/superpowers/specs/2026-12-11-duplicate-journals-design.md`; migrat
   are read and filed under the kept journal, without touching `onboarded_at`. When both journals had ids and the kept one was not
   onboarded, its `onboarded_at` is not taken from the removed one, and its normal onboarding reads `<id>|<aliases>`, frozen
   in the continuation payload (`"ids"`) so a merge landing mid-pagination cannot change the filter under a cursor; at its last page it
-  queues an alias pass for any alias that came meanwhile.
+  queues an alias pass for any alias that came meanwhile (it marks the journal onboarded first, then reads the aliases, so an overlapping merge is never lost).
 - **Not duplicates.** `source_distinct (a, b)` with a < b, cascading. `POST /api/admin/sources/duplicates/dismiss` and `/undismiss`
   take `{"ids":[…]}` (2 to 20 existing ids) and mark or unmark every pair; `GET .../duplicates` leaves out groups in which every pair of
   journals is marked, `?dismissed=true` lists them, `?title=` ignores the marks. A journal that joins a group makes new unmarked pairs and
