@@ -962,7 +962,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
 
   // ---- HTML routes: a synthetic site (issues.html, issue/<key>.html) read by a test-only adapter ----
 
-  /** Lists {@code a.issue} links and reads one {@code div.entry} per article; the application ships no adapter yet. */
+  /** Lists {@code a.issue} links and reads one {@code div.entry} per article; a test-only adapter stands in for the real ones (their own tests read fixtures). */
   static final class TestSite implements SiteAdapter {
     @Override public String id() { return "test-site"; }
     @Override public URI defaultBase() { return URI.create("https://example.invalid/"); }
