@@ -1173,6 +1173,27 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(none.path("similar").size()).isZero();
   }
 
+  /** The indexer may add the journal as soon as the task is queued: it must not list itself as a similar one. */
+  @Test
+  void similarJournalsAreListedBeforeTheAddIsQueued() throws Exception {
+    jdbc.execute("CREATE FUNCTION test_add_source_race() RETURNS trigger AS $$ BEGIN IF NEW.type = 'ADD_SOURCE' THEN "
+        + "INSERT INTO source (title, tier, origin, active) VALUES ('Raced Quarterly', 'CORE', 'MANUAL', true); "
+        + "END IF; RETURN NEW; END $$ LANGUAGE plpgsql");
+    jdbc.execute("CREATE TRIGGER test_add_source_race AFTER INSERT ON task FOR EACH ROW "
+        + "EXECUTE FUNCTION test_add_source_race()");
+    try {
+      HttpResponse<String> r = call("POST", "/api/admin/sources",
+          "{\"issn\":\"0253116x\",\"title\":\"Raced Quarterly\",\"tier\":\"CORE\"}", "test-token");
+      assertThat(r.statusCode()).isEqualTo(202);
+      assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE title = 'Raced Quarterly'", Long.class))
+          .isEqualTo(1); // the race happened
+      assertThat(JSON.readTree(r.body()).path("similar").size()).isZero();
+    } finally {
+      jdbc.execute("DROP TRIGGER test_add_source_race ON task");
+      jdbc.execute("DROP FUNCTION test_add_source_race()");
+    }
+  }
+
   @Test
   void mergeOfUnknownOrMergedJournalsIs404() throws Exception {
     long a = titled("Merge Live A", null, "{}");

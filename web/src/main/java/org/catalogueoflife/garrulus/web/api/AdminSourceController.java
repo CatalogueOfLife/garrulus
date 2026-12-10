@@ -557,9 +557,11 @@ public class AdminSourceController {
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("sourceId", held.getFirst().id(),
           "title", held.getFirst().title()));
     }
+    // listed before the task is queued: the indexer may add the journal at once, and it is not its own duplicate
+    List<Map<String, Object>> similar = similar(title);
     ObjectNode payload = JSON.createObjectNode().put("issn", issn).put("title", title).put("tier", req.tier());
     long taskId = queue.enqueue("ADD_SOURCE", payload.toString(), TaskPriority.LIVE, "add-source:issn:" + issn);
-    return ResponseEntity.accepted().body(Map.of("id", taskId, "similar", similar(title)));
+    return ResponseEntity.accepted().body(Map.of("id", taskId, "similar", similar));
   }
 
   /** The journals whose title has the same key as this one: id, title and tier; none when the title has no key. */
