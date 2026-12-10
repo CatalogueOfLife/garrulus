@@ -9,6 +9,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
@@ -128,10 +131,12 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
 
     var tasks = contentTasks();
     assertThat(tasks).hasSize(2);
-    assertThat(tasks.stream().filter(t -> t.get("run_after") == null || ((java.sql.Timestamp) t.get("run_after")).toInstant()
-        .isBefore(Instant.now().plusSeconds(3600)))).hasSize(1);
-    assertThat(tasks.stream().filter(t -> t.get("run_after") != null && ((java.sql.Timestamp) t.get("run_after")).toInstant()
-        .isAfter(Instant.now().plusSeconds(3600)))).hasSize(1);
+    // the first re-resolve is due now; the one over the cap waits for the first later UTC day with room, at 00:10
+    // (TeiRecheck): a fixed time of day, whatever the hour the test runs at
+    Instant tomorrow = LocalDate.now(ZoneOffset.UTC).plusDays(1).atTime(LocalTime.of(0, 10)).toInstant(ZoneOffset.UTC);
+    var runAfters = tasks.stream().map(t -> ((java.sql.Timestamp) t.get("run_after")).toInstant()).toList();
+    assertThat(runAfters).filteredOn(at -> at.equals(tomorrow)).hasSize(1);
+    assertThat(runAfters).filteredOn(at -> !at.isAfter(Instant.now())).hasSize(1); // the other is due now
   }
 
   @Test
