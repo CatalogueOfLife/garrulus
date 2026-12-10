@@ -106,6 +106,7 @@ export function AboutPage() {
 
       <h2>Links</h2>
       <ul>
+        <li><Link to="/attributions">Attributions</Link>: the services Garrulus takes its data from</li>
         <li><a href="/api/openapi.yaml">API description</a></li>
         <li><a href="https://www.catalogueoflife.org">catalogueoflife.org</a></li>
         <li><a href="https://github.com/CatalogueOfLife/garrulus">Source code</a></li>

@@ -36,5 +36,6 @@ describe('Footer', () => {
   it('linksToTheContactSection', () => {
     render(<MemoryRouter><Footer /></MemoryRouter>);
     expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/about#contact');
+    expect(screen.getByRole('link', { name: 'Attributions' })).toHaveAttribute('href', '/attributions');
   });
 });

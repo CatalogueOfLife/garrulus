@@ -3,12 +3,15 @@ import type { Provenance } from '../api';
 import { formatDate } from '../ui/MetaLine';
 import classes from '../ui/work.module.css';
 
+/** J-STAGE's terms ask for this credit, linked to J-STAGE, wherever its information is shown. */
+export const JSTAGE_HOME = 'https://www.jstage.jst.go.jp/browse/-char/en';
+
 const ROLE: Record<string, string> = { metadata: 'metadata', abstract: 'abstract', fulltext: 'full text' };
 
 /**
  * A small "Sources" label that opens the harvest layers which found the work, with when they first saw it, the link
  * to their record (only where there is one) and what each gave, then the abstract and full text that came from
- * elsewhere. A legacy work without layers shows nothing.
+ * elsewhere. A legacy work without layers shows nothing. A work J-STAGE gave carries "Powered by J-STAGE" beside it.
  */
 export function WorkSources({ provenance }: { provenance?: Provenance | null }) {
   if (!provenance?.layers?.length) return null;
@@ -37,6 +40,9 @@ export function WorkSources({ provenance }: { provenance?: Provenance | null }) 
           {fulltext ? <p className={classes.sourcesNote}>Full text from {fulltext}</p> : null}
         </Popover.Dropdown>
       </Popover>
+      {layers.some((l) => l.layer === 'JSTAGE')
+        ? <a className={classes.poweredBy} href={JSTAGE_HOME}>Powered by J-STAGE</a>
+        : null}
     </div>
   );
 }

@@ -122,4 +122,16 @@ describe('WorkSources', () => {
     expect(document.documentElement.getAttribute('data-gr-design')).toBe('newspaper');
     expect(within(pop).getByText('Crossref')).toBeInTheDocument();
   });
+
+  it('creditsJstageWhereItGaveTheWork', async () => {
+    mount({ ...prov, layers: [...prov.layers, { layer: 'JSTAGE', label: 'J-STAGE', firstSeen: '2026-12-01T06:00:00Z', url: null, roles: ['abstract'] }] });
+    const credit = await screen.findByRole('link', { name: 'Powered by J-STAGE' });
+    expect(credit).toHaveAttribute('href', 'https://www.jstage.jst.go.jp/browse/-char/en');
+  });
+
+  it('noJstageCreditForOtherWorks', async () => {
+    mount(prov);
+    await screen.findByRole('button', { name: 'Sources' });
+    expect(screen.queryByRole('link', { name: 'Powered by J-STAGE' })).not.toBeInTheDocument();
+  });
 });

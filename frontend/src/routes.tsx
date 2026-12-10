@@ -14,6 +14,7 @@ import { FollowingPage } from './pages/FollowingPage';
 import { HitsPage } from './pages/HitsPage';
 import { JournalsPage } from './pages/JournalsPage';
 import { AboutPage } from './pages/AboutPage';
+import { AttributionsPage } from './pages/AttributionsPage';
 import { DesignPage } from './pages/DesignPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { AdminJournalsPage } from './pages/admin/AdminJournalsPage';
@@ -40,6 +41,7 @@ export function AppRoutes() {
       <Route path="/following" element={<FollowingPage />} />
       <Route path="/journals" element={<JournalsPage />} />
       <Route path="/about" element={<AboutPage />} />
+      <Route path="/attributions" element={<AttributionsPage />} />
       <Route path="/hits" element={<HitsPage />} />
       <Route path="/design" element={<DesignPage />} />
       <Route path="/admin" element={<AdminLayout />}>
