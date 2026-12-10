@@ -36,6 +36,7 @@ import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
+import org.catalogueoflife.garrulus.indexer.http.TdmRep;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
@@ -125,6 +126,7 @@ public class PdfRoute implements ContentRoute {
   private final PdfProperties props;
   private final PdfStore store;
   private final PoliteHttp http;
+  private final TdmRep tdmRep;
   private final PdfLinkMapper links;
   private final WorkPdfMapper pdfs;
   private final CrawlHostMapper hosts;
@@ -140,19 +142,22 @@ public class PdfRoute implements ContentRoute {
   private volatile boolean grobidBroken;
 
   @Autowired
-  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, PdfLinkMapper links, WorkPdfMapper pdfs,
-      CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices, ContentMapper contents,
-      LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei, ObjectProvider<PdfCandidateFallback> fallback) {
-    this(props, store, http, links, pdfs, hosts, usage, notices, contents, policy, clock, tei.knownWords(),
+  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
+      WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
+      ContentMapper contents, LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei,
+      ObjectProvider<PdfCandidateFallback> fallback) {
+    this(props, store, http, tdmRep, links, pdfs, hosts, usage, notices, contents, policy, clock, tei.knownWords(),
         fallback.getIfAvailable());
   }
 
-  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, PdfLinkMapper links, WorkPdfMapper pdfs,
-      CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices, ContentMapper contents,
-      LicencePolicy policy, Clock clock, Predicate<String> isKnownWord, @Nullable PdfCandidateFallback fallback) {
+  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
+      WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
+      ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord,
+      @Nullable PdfCandidateFallback fallback) {
     this.props = props;
     this.store = store;
     this.http = http;
+    this.tdmRep = tdmRep;
     this.links = links;
     this.pdfs = pdfs;
     this.hosts = hosts;
@@ -313,7 +318,14 @@ public class PdfRoute implements ContentRoute {
     }
     String key = CrawlPolicy.hostKey(uri);
     if (key == null) return Attempt.skipped(FAILED);
-    String blocked = blocked(uri);
+    String blocked;
+    try {
+      blocked = blocked(uri);
+    } catch (HttpProblem e) {
+      // the host's TDMRep file is unavailable: the candidate's host counts as down, nothing else is asked
+      if (e.retryable()) return Attempt.asked(DOWN);
+      throw e;
+    }
     if (blocked != null) return Attempt.skipped(blocked);
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
@@ -350,7 +362,7 @@ public class PdfRoute implements ContentRoute {
     String finKey = CrawlPolicy.hostKey(fin);
     if (finKey == null) finKey = key;
     // a reservation first seen on this answer (PoliteHttp read its headers): the bytes are dropped, nothing stored
-    if (http.tdmReserved(uri) || http.tdmReserved(fin)) return Attempt.asked(TDM_RESERVED);
+    if (http.tdmReservedHost(uri) || http.tdmReservedHost(fin)) return Attempt.asked(TDM_RESERVED);
 
     int status = resp.statusCode();
     byte[] body = resp.body() == null ? new byte[0] : resp.body();
@@ -367,7 +379,8 @@ public class PdfRoute implements ContentRoute {
     String licence = c.licence() != null ? c.licence() : w.license();
     boolean open = policy.isOpen(licence);
     String sha = store.put(body, open);
-    pdfs.insert(new WorkPdf(c.workId(), sha, c.url(), body.length, open ? "OPEN" : "CLOSED", licence, null));
+    String served = fin.toString().equals(c.url()) ? null : fin.toString();
+    pdfs.insert(new WorkPdf(c.workId(), sha, c.url(), body.length, open ? "OPEN" : "CLOSED", licence, null, served));
     // stored: a GROBID outage below leaves it for the next run, which converts the stored copy
     links.setOutcome(c.workId(), c.url(), OK);
     Converted conv = convert(w, sha, open, () -> body, licence, c.url());
@@ -381,13 +394,14 @@ public class PdfRoute implements ContentRoute {
   }
 
   /**
-   * Why a URL's host is not asked for PDFs: {@code TDM_RESERVED} (a recorded TDM reservation) or {@code HOST_SKIPPED}
-   * (skipped after refusals); null when it may be asked.
+   * Why a URL is not asked for a PDF: {@code TDM_RESERVED} (a TDM reservation recorded for its host, whatever the
+   * scheme or port, or its origin's TDMRep file reserving it) or {@code HOST_SKIPPED} (skipped after refusals); null
+   * when it may be asked. An unavailable TDMRep file is a retryable {@link HttpProblem}.
    */
   private @Nullable String blocked(URI u) {
     String key = CrawlPolicy.hostKey(u);
     if (key == null) return null;
-    if (http.tdmReserved(u)) return TDM_RESERVED;
+    if (http.tdmReservedHost(u) || tdmRep.reserved(u)) return TDM_RESERVED;
     Instant skip = hosts.pdfSkipUntil(key);
     return skip != null && skip.isAfter(clock.instant()) ? HOST_SKIPPED : null;
   }

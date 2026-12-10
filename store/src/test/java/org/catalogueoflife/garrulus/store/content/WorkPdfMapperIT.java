@@ -104,18 +104,30 @@ class WorkPdfMapperIT extends AbstractPostgresIT {
   }
 
   @Test
-  void closedOnHostsMatchesTheCrawlerKey() {
+  void closedOnHostsMatchesTheHostWhateverTheSchemeOrPort() {
     long w = work(null);
     pdfs.insert(pdf(w, "sha-h1", "https://Res.Example/files/a.pdf?x=1", "CLOSED", null, 1));
     pdfs.insert(pdf(w, "sha-h2", "https://res.example:443/b.pdf", "CLOSED", null, 1));
     pdfs.insert(pdf(w, "sha-h3", "http://res.example:8080/c.pdf", "CLOSED", null, 1));
     pdfs.insert(pdf(w, "sha-h4", "https://res.example/d.pdf", "OPEN", "cc-by", 1));
     pdfs.insert(pdf(w, "sha-h5", "https://other.example/e.pdf", "CLOSED", null, 1));
-    assertThat(pdfs.closedOnHosts(List.of("https://res.example"))).extracting(WorkPdf::sha256)
-        .containsExactlyInAnyOrder("sha-h1", "sha-h2");
-    assertThat(pdfs.closedOnHosts(List.of("http://res.example:8080", "https://other.example")))
-        .extracting(WorkPdf::sha256).containsExactlyInAnyOrder("sha-h3", "sha-h5");
+    assertThat(pdfs.closedOnHosts(List.of("res.example"))).extracting(WorkPdf::sha256)
+        .containsExactlyInAnyOrder("sha-h1", "sha-h2", "sha-h3");
+    assertThat(pdfs.closedOnHosts(List.of("Other.Example"))).extracting(WorkPdf::sha256).containsExactly("sha-h5");
     assertThat(pdfs.closedOnHosts(List.of())).isEmpty();
+  }
+
+  @Test
+  void closedOnHostsMatchesTheHostThatServedThePdf() {
+    long w = work(null);
+    pdfs.insert(new WorkPdf(w, "sha-f1", "https://doi-like.example/a.pdf", 1, "CLOSED", null, null,
+        "http://served.example/files/a.pdf"));
+    pdfs.insert(pdf(w, "sha-f2", "https://doi-like.example/b.pdf", "CLOSED", null, 1));
+    assertThat(pdfs.forWork(w)).filteredOn(p -> p.sha256().equals("sha-f1")).singleElement()
+        .extracting(WorkPdf::finalUrl).isEqualTo("http://served.example/files/a.pdf");
+    assertThat(pdfs.closedOnHosts(List.of("served.example"))).extracting(WorkPdf::sha256).containsExactly("sha-f1");
+    assertThat(pdfs.closedOnHosts(List.of("doi-like.example"))).extracting(WorkPdf::sha256)
+        .containsExactlyInAnyOrder("sha-f1", "sha-f2");
   }
 
   @Test
@@ -156,14 +168,12 @@ class WorkPdfMapperIT extends AbstractPostgresIT {
     pdfs.insert(pdf(w, "sha-u2", "http://tok@creds.example:80/b.pdf", "CLOSED", null, 1));
     pdfs.insert(pdf(w, "sha-u3", "https://tok@creds.example:8443/c.pdf", "CLOSED", null, 1));
     pdfs.insert(pdf(w, "sha-u4", "https://other.example/d.pdf?next=https://creds.example/", "CLOSED", null, 1));
-    assertThat(pdfs.closedOnHosts(List.of("https://creds.example", "http://creds.example")))
-        .extracting(WorkPdf::sha256).containsExactlyInAnyOrder("sha-u1", "sha-u2");
-    assertThat(pdfs.closedOnHosts(List.of("https://creds.example:8443"))).extracting(WorkPdf::sha256)
-        .containsExactly("sha-u3");
-    List<WorkPdf> page = pdfs.closedOnHostsPage(List.of("https://creds.example", "http://creds.example"), w, "", 1);
+    assertThat(pdfs.closedOnHosts(List.of("creds.example")))
+        .extracting(WorkPdf::sha256).containsExactlyInAnyOrder("sha-u1", "sha-u2", "sha-u3");
+    List<WorkPdf> page = pdfs.closedOnHostsPage(List.of("creds.example"), w, "", 1);
     assertThat(page).extracting(WorkPdf::sha256).containsExactly("sha-u1");
-    assertThat(pdfs.closedOnHostsPage(List.of("https://creds.example", "http://creds.example"), w, "sha-u1", 5))
-        .extracting(WorkPdf::sha256).containsExactly("sha-u2");
+    assertThat(pdfs.closedOnHostsPage(List.of("creds.example"), w, "sha-u1", 5))
+        .extracting(WorkPdf::sha256).containsExactly("sha-u2", "sha-u3");
   }
 
   @Test

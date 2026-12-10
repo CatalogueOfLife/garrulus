@@ -21,8 +21,10 @@ import org.springframework.stereotype.Component;
  *       the open store) has its file and TEI files moved into the other tree and its {@code store} set. Several works
  *       may share one file (rows of one sha256): while another row in the source store still needs the file it is
  *       <em>copied</em>, and the source drops its copy only with the last row that leaves it.</li>
- *   <li>Closed PDFs on a host that has meanwhile reserved text and data mining ({@code crawl_host.tdm_reserved_at}) are
- *       deleted with their TEI files and their rows; a file other CLOSED rows still hold stays.</li>
+ *   <li>Closed PDFs on a host that has meanwhile reserved text and data mining ({@code crawl_host.tdm_reserved_at}, a
+ *       header, a meta tag or a TDMRep file reserving every path) are deleted with their TEI files and their rows; the
+ *       host of the URL asked and of the URL that served the PDF both count, whatever the scheme or port. A file other
+ *       CLOSED rows still hold stays.</li>
  * </ol>
  * A missing file is never an error: the row stays as it is (the {@code pdf-closed} folder may have been deleted by hand,
  * an emergency) and the run counts it, one INFO line per run. Idempotent; paged by {@code (work id, sha256)}, so a row
@@ -86,7 +88,9 @@ public class PdfStoreSyncHandler implements TaskHandler {
     }
 
     int deleted = 0;
-    List<String> reserved = hosts.tdmReservedHosts();
+    // by host name: a reservation holds for every scheme and port of the host
+    List<String> reserved = hosts.tdmReservedHosts().stream().map(PdfStoreSyncHandler::hostName)
+        .filter(java.util.Objects::nonNull).distinct().toList();
     if (!reserved.isEmpty()) {
       afterWork = 0;
       afterSha = "";
@@ -108,6 +112,14 @@ public class PdfStoreSyncHandler implements TaskHandler {
       }
     }
     return new Result(moved, copied, deleted, missing);
+  }
+
+  private static @org.jspecify.annotations.Nullable String hostName(String key) {
+    try {
+      return org.catalogueoflife.garrulus.indexer.http.CrawlPolicy.hostName(java.net.URI.create(key));
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   private enum Outcome { MOVED, COPIED, MISSING }

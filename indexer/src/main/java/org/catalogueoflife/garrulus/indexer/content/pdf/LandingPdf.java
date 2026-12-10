@@ -13,6 +13,7 @@ import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TdmRep;
 import org.catalogueoflife.garrulus.indexer.layer.ArticlePages;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
 import org.catalogueoflife.garrulus.indexer.link.LinkHttp;
@@ -35,8 +36,9 @@ import org.springframework.stereotype.Component;
  * {@link PdfRoute}, which also keeps the TDM and opt-out rules for the PDF itself).
  *
  * <p>Everything goes through {@link PoliteHttp} under the crawling policy (robots.txt, delays, {@code search=no}); the DOI
- * resolver is not a trusted service, so it is crawled like any site. A landing site with a TDM reservation (recorded, or
- * first seen on this page) is not asked for a PDF: no candidate. Each work is asked once in 180 days ({@code text_lookup}
+ * resolver is not a trusted service, so it is crawled like any site. A landing site with a TDM reservation (recorded for
+ * its host whatever the scheme, first seen on this page, or its {@link TdmRep TDMRep file} reserving the page) is not
+ * asked for a PDF: no candidate. Each work is asked once in 180 days ({@code text_lookup}
  * {@code PDF_LANDING}), whether a link was found or not (a refusal by robots.txt or {@code search=no}, a missing page and
  * a page without a link are answers); an outage (5xx, no answer, robots.txt unreadable) is not recorded and propagates, so
  * the route counts as down. At most {@code daily-cap} pages a UTC day ({@code api_usage} {@code PDF_LANDING}), reserved
@@ -52,6 +54,7 @@ public class LandingPdf implements PdfCandidateFallback {
   private static final Logger LOG = LoggerFactory.getLogger(LandingPdf.class);
 
   private final PoliteHttp http;
+  private final TdmRep tdmRep;
   private final PdfLinks pdfLinks;
   private final PdfLinkMapper links;
   private final TextLookupMapper lookups;
@@ -62,12 +65,13 @@ public class LandingPdf implements PdfCandidateFallback {
   private final int dailyCap;
 
   @Autowired
-  public LandingPdf(PoliteHttp http, PdfLinks pdfLinks, PdfLinkMapper links, TextLookupMapper lookups,
+  public LandingPdf(PoliteHttp http, TdmRep tdmRep, PdfLinks pdfLinks, PdfLinkMapper links, TextLookupMapper lookups,
       ApiUsageMapper usage, Clock clock,
       @Value("${garrulus.content.pdf.landing.enabled:true}") boolean enabled,
       @Value("${garrulus.content.pdf.landing.doi-base-url:https://doi.org/}") String doiBase,
       @Value("${garrulus.content.pdf.landing.daily-cap:2000}") int dailyCap) {
     this.http = http;
+    this.tdmRep = tdmRep;
     this.pdfLinks = pdfLinks;
     this.links = links;
     this.lookups = lookups;
@@ -107,8 +111,9 @@ public class LandingPdf implements PdfCandidateFallback {
     URI start = URI.create(doiBase + "/" + doiPath(w.doi()));
     ArticlePages.Landed page;
     try {
-      // a recorded TDM reservation is not read at all: no PDF could be fetched there
-      page = ArticlePages.readLanded(http, start, http::tdmReserved);
+      // a host with a recorded TDM reservation (any scheme), or a page its TDMRep file reserves, is not read at all: no
+      // PDF could be fetched there; an unavailable TDMRep file is an outage
+      page = ArticlePages.readLanded(http, start, u -> http.tdmReservedHost(u) || tdmRep.reserved(u));
     } catch (HostRefused e) {
       LOG.debug("Landing page of work {} is on a TDM-reserved host: {}", w.id(), e.getMessage());
       return null;
@@ -125,7 +130,7 @@ public class LandingPdf implements PdfCandidateFallback {
     }
     PageMeta meta = page.meta();
     // a reservation first seen on this very page (meta tag or header)
-    if (meta.tdmReserved() || http.tdmReserved(page.uri()) || http.tdmReserved(start)) {
+    if (meta.tdmReserved() || http.tdmReservedHost(page.uri()) || http.tdmReservedHost(start)) {
       LOG.debug("Landing page of work {} reserves text and data mining", w.id());
       return null;
     }

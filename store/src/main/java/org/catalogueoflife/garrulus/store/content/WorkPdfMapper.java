@@ -40,8 +40,8 @@ public interface WorkPdfMapper {
   int setStore(@Param("workId") long workId, @Param("sha256") String sha256, @Param("store") String store);
 
   /**
-   * CLOSED rows whose URL is on one of the hosts. A key is the crawler's ({@code crawl_host.host_key}, {@code
-   * CrawlPolicy.hostKey}): lower-case scheme and host, the port only when it is not the scheme's default, no user info.
+   * CLOSED rows whose URL, or the URL that served the PDF ({@code final_url}), is on one of the hosts: host names
+   * (case-blind), whatever the scheme, port or user info of the URL. A TDM reservation holds for the whole host.
    */
   default List<WorkPdf> closedOnHosts(List<String> hosts) {
     return closedOnHostsPage(hosts, 0, "", Integer.MAX_VALUE);

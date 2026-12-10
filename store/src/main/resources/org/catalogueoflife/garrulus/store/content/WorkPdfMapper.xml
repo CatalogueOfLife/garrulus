@@ -11,6 +11,7 @@
       <arg column="store" javaType="string"/>
       <arg column="licence" javaType="string"/>
       <arg column="fetched_at" javaType="java.time.Instant"/>
+      <arg column="final_url" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -22,11 +23,14 @@
     </constructor>
   </resultMap>
 
-  <sql id="cols">p.work_id, p.sha256, p.url, p.bytes, p.store, p.licence, p.fetched_at</sql>
+  <sql id="cols">p.work_id, p.sha256, p.url, p.bytes, p.store, p.licence, p.fetched_at, p.final_url</sql>
+
+  <!-- the lower-case host name of a URL column: no scheme, user info or port -->
+  <sql id="host">lower(substring(${col} from '^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?(\[[^]/?#]*\]|[^:/?#]*)'))</sql>
 
   <insert id="insert" flushCache="true">
-    INSERT INTO work_pdf (work_id, sha256, url, bytes, store, licence)
-    VALUES (#{p.workId}, #{p.sha256}, #{p.url}, #{p.bytes}, #{p.store}, #{p.licence})
+    INSERT INTO work_pdf (work_id, sha256, url, bytes, store, licence, final_url)
+    VALUES (#{p.workId}, #{p.sha256}, #{p.url}, #{p.bytes}, #{p.store}, #{p.licence}, #{p.finalUrl})
     ON CONFLICT (work_id, sha256) DO NOTHING
   </insert>
 
@@ -64,11 +68,10 @@
     <if test="hosts != null and !hosts.isEmpty()">
       SELECT <include refid="cols"/> FROM work_pdf p
       WHERE p.store = 'CLOSED' AND (p.work_id, p.sha256) &gt; (#{afterWorkId}, #{afterSha256})
-        AND lower(regexp_replace(
-              regexp_replace(substring(p.url from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*'),
-                '^([A-Za-z][A-Za-z0-9+.-]*://)[^@]*@', '\1'),
-              '^(https://[^:]+):443$|^(http://[^:]+):80$', '\1\2')) IN
-        <foreach collection="hosts" item="h" open="(" separator="," close=")">lower(#{h})</foreach>
+        AND (<include refid="host"><property name="col" value="p.url"/></include> IN
+          <foreach collection="hosts" item="h" open="(" separator="," close=")">lower(#{h})</foreach>
+          OR <include refid="host"><property name="col" value="p.final_url"/></include> IN
+          <foreach collection="hosts" item="h" open="(" separator="," close=")">lower(#{h})</foreach>)
       ORDER BY p.work_id, p.sha256 LIMIT #{limit}
     </if>
   </select>

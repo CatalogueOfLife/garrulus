@@ -249,6 +249,16 @@ public class PoliteHttp {
     return crawl.tdmReserved(uri);
   }
 
+  /** As {@link #tdmReserved(URI)} for any origin of the URL's host, whatever the scheme or port. */
+  public boolean tdmReservedHost(URI uri) {
+    return crawl.tdmReservedHost(uri);
+  }
+
+  /** Records a TDM reservation of the URL's origin (a TDMRep file that reserves the whole site). */
+  public void markTdmReserved(URI uri) {
+    crawl.markTdmReserved(uri);
+  }
+
   /**
    * robots.txt: one GET (spaced, host-checked, redirects followed) without retries and without the crawl check itself;
    * a hop the caller {@code refused} is not sent ({@link HostRefused}, which the request that asked for robots.txt

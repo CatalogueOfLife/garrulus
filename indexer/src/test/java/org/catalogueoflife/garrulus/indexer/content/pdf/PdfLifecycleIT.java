@@ -191,6 +191,32 @@ class PdfLifecycleIT extends AbstractPostgresIT {
   }
 
   @Test
+  void reservationOverHttpsDeletesAPdfFetchedOverHttp() {
+    crawlHosts.markTdmReserved("https://res-scheme.example", Instant.now());
+    long w = work(null);
+    String sha = stored(w, "rs1", false, "http://res-scheme.example:8080/a.pdf", null);
+
+    assertThat(sync.run().deleted()).isEqualTo(1);
+
+    assertThat(pdfs.forWork(w)).isEmpty();
+    assertThat(file("pdf-closed", sha, ".pdf")).doesNotExist();
+  }
+
+  @Test
+  void reservationOfTheHostThatServedThePdfDeletesIt() {
+    crawlHosts.markTdmReserved("https://served.example", Instant.now());
+    long w = work(null);
+    byte[] bytes = PdfStoreTest.pdf("served");
+    String sha = store.put(bytes, false);
+    pdfs.insert(new WorkPdf(w, sha, "https://asked.example/a.pdf", bytes.length, "CLOSED", null, null,
+        "https://served.example/files/a.pdf"));
+
+    assertThat(sync.run().deleted()).isEqualTo(1);
+
+    assertThat(file("pdf-closed", sha, ".pdf")).doesNotExist();
+  }
+
+  @Test
   void sharedFileKeptWhileAnotherRowHoldsIt() {
     // one file, two works in the open tree; the second work's licence is not open
     long a = work("cc-by");

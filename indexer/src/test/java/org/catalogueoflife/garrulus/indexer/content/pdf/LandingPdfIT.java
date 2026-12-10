@@ -35,6 +35,7 @@ import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TdmRep;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
@@ -42,6 +43,7 @@ import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
 import org.catalogueoflife.garrulus.store.content.WorkPdfLink;
 import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.crawl.TdmRepMapper;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
 import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
@@ -71,6 +73,7 @@ class LandingPdfIT extends AbstractPostgresIT {
   @Autowired PdfLinkMapper links;
   @Autowired TextLookupMapper lookups;
   @Autowired CrawlHostMapper crawlHosts;
+  @Autowired TdmRepMapper tdmRows;
   @Autowired ApiUsageMapper usage;
   @Autowired AdminNoticeMapper notices;
   @Autowired ContentMapper contents;
@@ -103,13 +106,14 @@ class LandingPdfIT extends AbstractPostgresIT {
   }
 
   private LandingPdf landing(WireMockRuntimeInfo w, boolean enabled, int cap) {
-    return new LandingPdf(http, new PdfLinks(links), links, lookups, usage, Clock.systemUTC(), enabled,
-        w.getHttpBaseUrl() + "/doi/", cap);
+    return new LandingPdf(http, new TdmRep(http, tdmRows, Clock.systemUTC()), new PdfLinks(links), links, lookups,
+        usage, Clock.systemUTC(), enabled, w.getHttpBaseUrl() + "/doi/", cap);
   }
 
   private PdfRoute route(WireMockRuntimeInfo w, LandingPdf landing) {
     return new PdfRoute(new PdfProperties(true, w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, 5, ""), store, http,
-        links, pdfs, crawlHosts, usage, notices, contents, policy, Clock.systemUTC(), word -> false, landing);
+        new TdmRep(http, tdmRows, Clock.systemUTC()), links, pdfs, crawlHosts, usage, notices, contents, policy,
+        Clock.systemUTC(), word -> false, landing);
   }
 
   private static String site(WireMockRuntimeInfo w) {
@@ -247,6 +251,46 @@ class LandingPdfIT extends AbstractPostgresIT {
     verify(0, getRequestedFor(urlEqualTo("/article/abc")));
     assertThat(links.forWork(id)).isEmpty();
     assertThat(tried(id)).isTrue();
+  }
+
+  @Test
+  void reservationOverHttpsHoldsForAnHttpLandingHost(WireMockRuntimeInfo w) {
+    crawlHosts.markTdmReserved("https://localhost", Instant.now());
+    landingPage(w, DOI, pdfMeta(other(w) + "/files/abc.pdf"));
+    long id = work(DOI, "LIVE");
+
+    assertThat(landing(w).find(w(id))).isEmpty();
+
+    verify(0, getRequestedFor(urlEqualTo("/article/abc")));
+    assertThat(links.forWork(id)).isEmpty();
+  }
+
+  @Test
+  void landingHostWhoseTdmRepFileReservesThePageIsNotRead(WireMockRuntimeInfo w) {
+    stubFor(get(urlEqualTo("/.well-known/tdmrep.json")).willReturn(ok("[{\"location\":\"/article/\","
+        + "\"tdm-reservation\":1}]").withHeader("Content-Type", "application/json")));
+    landingPage(w, DOI, pdfMeta(other(w) + "/files/abc.pdf"));
+    long id = work(DOI, "LIVE");
+
+    assertThat(landing(w).find(w(id))).isEmpty();
+
+    verify(1, getRequestedFor(urlEqualTo("/doi/" + DOI)));
+    verify(0, getRequestedFor(urlEqualTo("/article/abc")));
+    assertThat(links.forWork(id)).isEmpty();
+    assertThat(tried(id)).isTrue();
+  }
+
+  @Test
+  void tdmRepFileDownIsAnOutageOfTheLandingPage(WireMockRuntimeInfo w) {
+    stubFor(get(urlEqualTo("/.well-known/tdmrep.json")).willReturn(aResponse().withStatus(500)));
+    landingPage(w, DOI, pdfMeta(other(w) + "/files/abc.pdf"));
+    long id = work(DOI, "LIVE");
+
+    HttpProblem e = assertThrows(HttpProblem.class, () -> landing(w).find(w(id)));
+
+    assertThat(e.retryable()).isTrue();
+    verify(0, getRequestedFor(urlEqualTo("/doi/" + DOI)));
+    assertThat(tried(id)).isFalse();
   }
 
   @Test

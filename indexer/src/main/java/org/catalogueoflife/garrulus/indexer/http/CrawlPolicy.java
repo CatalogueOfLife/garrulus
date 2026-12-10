@@ -83,6 +83,10 @@ public class CrawlPolicy {
   private final boolean off;
   private final Map<String, Slot> slots = new ConcurrentHashMap<>();
   private final Set<String> cappedLogged = ConcurrentHashMap.newKeySet();
+  /** Host names (lower case) with a TDM reservation recorded for any of their origins. */
+  private final Set<String> reservedHostNames = ConcurrentHashMap.newKeySet();
+  /** Host names already looked up in {@code crawl_host} for {@link #tdmReservedHost(URI)}. */
+  private final Set<String> checkedHostNames = ConcurrentHashMap.newKeySet();
 
   /**
    * @param minDelay the least spacing of a journal site's requests ({@code garrulus.crawl.min-delay})
@@ -252,6 +256,55 @@ public class CrawlPolicy {
     return tdmReservedKey("https://" + lower) || tdmReservedKey("http://" + lower);
   }
 
+  /**
+   * True when any origin of the URL's host reserved text and data mining, whatever the scheme or port (a reservation
+   * read over https holds for http too): the PDF route and its landing fallback ask by host. A host not seen before is
+   * looked up in {@code crawl_host} once (the reserved hosts are read again then).
+   */
+  public boolean tdmReservedHost(URI uri) {
+    if (off) return false;
+    String h = hostName(uri);
+    if (h == null) return false;
+    if (reservedHostNames.contains(h)) return true;
+    if (checkedHostNames.add(h)) loadReservedHostNames();
+    if (reservedHostNames.contains(h)) return true;
+    String key = hostKey(uri);
+    return key != null && tdmReservedKey(key);
+  }
+
+  /** Records a TDM reservation for the URL's origin (a TDMRep file that reserves the whole site). */
+  public void markTdmReserved(URI uri) {
+    if (off) return;
+    String key = hostKey(uri);
+    if (key != null) markTdm(key, slots.computeIfAbsent(key, k -> new Slot()));
+  }
+
+  private void loadReservedHostNames() {
+    if (hosts == null) return;
+    try {
+      for (String key : hosts.tdmReservedHosts()) {
+        String h = hostName(key);
+        if (h != null) reservedHostNames.add(h);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn("Could not read the TDM-reserved hosts: {}", e.toString());
+    }
+  }
+
+  /** The lower-case host name of a URL or origin key, null without one. */
+  public static @Nullable String hostName(URI uri) {
+    String h = uri.getHost();
+    return h == null ? null : h.toLowerCase(Locale.ROOT);
+  }
+
+  private static @Nullable String hostName(String key) {
+    try {
+      return hostName(URI.create(key));
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
   private boolean tdmReservedKey(String key) {
     Slot slot = slots.computeIfAbsent(key, k -> new Slot());
     if (slot.tdmReserved != null) return true;
@@ -259,6 +312,10 @@ public class CrawlPolicy {
       CrawlHost row = row(key);
       if (row != null && row.tdmReservedAt() != null && slot.tdmReserved == null) slot.tdmReserved = row.tdmReservedAt();
       slot.tdmLoaded = true;
+    }
+    if (slot.tdmReserved != null) {
+      String h = hostName(key);
+      if (h != null) reservedHostNames.add(h);
     }
     return slot.tdmReserved != null;
   }
@@ -268,6 +325,8 @@ public class CrawlPolicy {
     Instant now = clock.instant();
     slot.tdmReserved = now;
     slot.tdmLoaded = true;
+    String h = hostName(key);
+    if (h != null) reservedHostNames.add(h);
     LOG.info("{} reserves text and data mining (tdm-reservation)", key);
     if (hosts == null) return;
     try {

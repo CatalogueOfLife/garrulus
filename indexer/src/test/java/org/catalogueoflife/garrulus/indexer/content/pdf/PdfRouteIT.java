@@ -46,6 +46,7 @@ import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TdmRep;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
@@ -56,6 +57,7 @@ import org.catalogueoflife.garrulus.store.content.WorkPdf;
 import org.catalogueoflife.garrulus.store.content.WorkPdfLink;
 import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.crawl.TdmRepMapper;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
 import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
@@ -84,6 +86,7 @@ class PdfRouteIT extends AbstractPostgresIT {
   @Autowired WorkPdfMapper pdfs;
   @Autowired PdfLinkMapper links;
   @Autowired CrawlHostMapper crawlHosts;
+  @Autowired TdmRepMapper tdmRows;
   @Autowired ApiUsageMapper usage;
   @Autowired AdminNoticeMapper notices;
   @Autowired ContentMapper contents;
@@ -125,8 +128,8 @@ class PdfRouteIT extends AbstractPostgresIT {
   }
 
   private PdfRoute route(PdfProperties p) {
-    return new PdfRoute(p, store, http, links, pdfs, crawlHosts, usage, notices, contents, policy, Clock.systemUTC(),
-        word -> false, null);
+    return new PdfRoute(p, store, http, new TdmRep(http, tdmRows, Clock.systemUTC()), links, pdfs, crawlHosts, usage,
+        notices, contents, policy, Clock.systemUTC(), word -> false, null);
   }
 
   static byte[] pdf(String variant) {
@@ -783,8 +786,9 @@ class PdfRouteIT extends AbstractPostgresIT {
         return List.of();
       }
     };
-    PdfRoute r = new PdfRoute(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, "1000"), store, http, links,
-        pdfs, crawlHosts, usage, notices, contents, policy, Clock.systemUTC(), word -> false, landing);
+    PdfRoute r = new PdfRoute(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, "1000"), store, http,
+        new TdmRep(http, tdmRows, Clock.systemUTC()), links, pdfs, crawlHosts, usage, notices, contents, policy,
+        Clock.systemUTC(), word -> false, landing);
 
     assertThat(r.applies(w(id), null)).isTrue();
     assertThrows(ServiceOutageException.class, () -> r.fetch(w(id), null));
@@ -839,5 +843,131 @@ class PdfRouteIT extends AbstractPostgresIT {
     verify(0, anyRequestedFor(anyUrl()));
     assertThat(pdfs.forWork(id)).hasSize(1); // the row stays
     assertThat(files("pdf-closed")).isZero();
+  }
+
+  // ---- TDM reservations: per host, and the TDMRep file
+
+  private static final String TDMREP = "/.well-known/tdmrep.json";
+
+  private static void tdmrep(String json) {
+    stubFor(get(urlEqualTo(TDMREP)).willReturn(ok(json).withHeader("Content-Type", "application/json")));
+  }
+
+  @Test
+  void reservationOverHttpsHoldsForAnHttpCandidate(WireMockRuntimeInfo w) {
+    crawlHosts.markTdmReserved("https://127.0.0.1", Instant.now());
+    long id = work("cc-by");
+    candidate(id, site(w) + "/pdf/x.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    verify(0, anyRequestedFor(anyUrl())); // not the TDMRep file, robots.txt, the PDF or GROBID
+    assertThat(outcome(id, site(w) + "/pdf/x.pdf")).isEqualTo("TDM_RESERVED");
+  }
+
+  @Test
+  void tdmRepFileReservesTheMatchingPathsOnly(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    tdmrep("[{\"location\":\"/closed/*\",\"tdm-reservation\":1,\"tdm-policy\":\"https://p.example/policy\"},"
+        + "{\"location\":\"/*\",\"tdm-reservation\":0}]");
+    pdfAt("/closed/a.pdf", pdf("tdmrep-closed"));
+    pdfAt("/open/b.pdf", pdf("tdmrep-open"));
+    long id = work(null);
+    candidate(id, site(w) + "/closed/a.pdf", "OPENALEX", "cc-by", false);
+    candidate(id, site(w) + "/open/b.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    verify(0, getRequestedFor(urlEqualTo("/closed/a.pdf")));
+    verify(1, getRequestedFor(urlEqualTo("/open/b.pdf")));
+    verify(1, getRequestedFor(urlEqualTo(TDMREP)));
+    assertThat(outcome(id, site(w) + "/closed/a.pdf")).isEqualTo("TDM_RESERVED");
+    assertThat(crawlHosts.get(site(w)).tdmReservedAt()).isNull(); // a reservation of some paths is no host's
+    // kept a day, also across a restart (a new reader finds the stored reading)
+    long other = work(null);
+    candidate(other, site(w) + "/closed/c.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(other), null)).isEmpty();
+    verify(1, getRequestedFor(urlEqualTo(TDMREP)));
+    assertThat(outcome(other, site(w) + "/closed/c.pdf")).isEqualTo("TDM_RESERVED");
+  }
+
+  @Test
+  void tdmRepFileReservingEverythingMarksTheHost(WireMockRuntimeInfo w) {
+    tdmrep("[{\"location\":\"/*\",\"tdm-reservation\":1}]");
+    pdfAt("/pdf/all.pdf", pdf("tdmrep-all"));
+    long id = work("cc-by");
+    candidate(id, site(w) + "/pdf/all.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    verify(0, getRequestedFor(urlEqualTo("/pdf/all.pdf")));
+    assertThat(outcome(id, site(w) + "/pdf/all.pdf")).isEqualTo("TDM_RESERVED");
+    assertThat(crawlHosts.get(site(w)).tdmReservedAt()).isNotNull(); // the sweep deletes its closed PDFs
+    assertThat(http.tdmReservedHost(java.net.URI.create("https://127.0.0.1/any.pdf"))).isTrue();
+  }
+
+  @Test
+  void tdmRepFileDownIsAnOutageOfTheCandidate(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo(TDMREP)).willReturn(aResponse().withStatus(503)));
+    pdfAt("/pdf/d.pdf", pdf("tdmrep-down"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/d.pdf", "OPENALEX", null, false);
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class, () -> route(props(w)).fetch(w(id), null));
+
+    assertThat(e.service()).isEqualTo("PDF hosts");
+    verify(0, getRequestedFor(urlEqualTo("/pdf/d.pdf")));
+    assertThat(outcome(id, site(w) + "/pdf/d.pdf")).isEqualTo("DOWN");
+    assertThat(refusals(site(w))).isZero();
+  }
+
+  @Test
+  void missingOrBrokenTdmRepFileReservesNothing(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo(TDMREP)).willReturn(aResponse().withStatus(404)));
+    pdfAt("/pdf/n.pdf", pdf("tdmrep-none"));
+    long a = work(null);
+    candidate(a, site(w) + "/pdf/n.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(a), null)).isPresent();
+
+    tdmrep("{not json");
+    long b = work(null);
+    candidate(b, other(w) + "/pdf/n.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(b), null)).isPresent();
+
+    verify(2, getRequestedFor(urlEqualTo("/pdf/n.pdf")));
+  }
+
+  @Test
+  void redirectIntoAHostWhoseTdmRepFileReservesIsNotFollowed(WireMockRuntimeInfo w) {
+    stubFor(get(urlEqualTo("/go/t.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/reserved/t.pdf")));
+    stubFor(get(urlEqualTo(TDMREP)).willReturn(ok("[{\"location\":\"/reserved/\",\"tdm-reservation\":1}]")));
+    pdfAt("/reserved/t.pdf", pdf("tdmrep-redirect"));
+    long id = work(null);
+    candidate(id, site(w) + "/go/t.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    verify(0, getRequestedFor(urlEqualTo("/reserved/t.pdf")));
+    assertThat(outcome(id, site(w) + "/go/t.pdf")).isEqualTo("TDM_RESERVED");
+    assertThat(pdfUsage()).isZero();
+  }
+
+  @Test
+  void theUrlThatServedThePdfIsKept(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/go/s.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/files/s.pdf")));
+    pdfAt("/files/s.pdf", pdf("served"));
+    long id = work(null);
+    candidate(id, site(w) + "/go/s.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    WorkPdf row = pdfs.forWork(id).get(0);
+    assertThat(row.url()).isEqualTo(site(w) + "/go/s.pdf");
+    assertThat(row.finalUrl()).isEqualTo(other(w) + "/files/s.pdf");
   }
 }
