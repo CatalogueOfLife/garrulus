@@ -307,6 +307,88 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     assertThat(onboardTasks()).isEqualTo(1); // S902 only
   }
 
+  /** K = S900 (SEED-tiered CANDIDATE, a trickle of its own) with S901 (the live online source) as its alias. */
+  private long seedTieredKeptJournal() {
+    long kept = keptJournalWithAlias();
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE', tier_set_by = 'SEED' WHERE id = ?", kept);
+    return kept;
+  }
+
+  private static void stubSplitJournal(boolean keptFirst, boolean keptSeen) {
+    String[] taxonomy = keptSeen ? (keptFirst ? new String[] {"S900", "2", "S901", "50"}
+        : new String[] {"S901", "50", "S900", "2"}) : new String[] {"S901", "50"};
+    String[] broad = keptSeen ? (keptFirst ? new String[] {"S900", "12", "S901", "60"}
+        : new String[] {"S901", "60", "S900", "12"}) : new String[] {"S901", "60"};
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("primary_topic.id:T14399"))
+        .willReturn(okJson(SourceSeederTest.group("t", taxonomy))));
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("primary_topic.subfield.id:1105"))
+        .willReturn(okJson(SourceSeederTest.group("b", broad))));
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("primary_location.source.id:S"))
+        .willReturn(okJson(SourceSeederTest.group("n", keptSeen ? new String[] {"S900", "60", "S901", "100"}
+            : new String[] {"S901", "100"}))));
+    stubFor(get(urlPathEqualTo("/sources/S900"))
+        .willReturn(okJson(SourceSeederTest.source("S900", "Kept Journal", ""))));
+  }
+
+  private void assertKeptJournalIsCore(long kept) {
+    Source s = sources.get(kept);
+    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tierSetBy()).isEqualTo("SEED");
+    assertThat(s.openalexId()).isEqualTo("S900");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1); // the alias is no row
+    // the signals stay separate: the journal's own counts, and the alias's under its own key
+    assertThat(jdbc.queryForObject("SELECT detail->>'taxonomyWorks' FROM source_signal WHERE source_id = ? "
+        + "AND signal_key = 'S901'", String.class, kept)).isEqualTo("50");
+    assertThat(jdbc.queryForList("SELECT signal_key FROM source_signal WHERE source_id = ? ORDER BY signal_key",
+        String.class, kept)).containsExactly("", "S901");
+    verify(0, getRequestedFor(urlPathEqualTo("/sources/S901")));
+  }
+
+  @Test
+  void seedingTiersAJournalFromItsOwnAndItsAliasesCounts(WireMockRuntimeInfo w) throws Exception {
+    long kept = seedTieredKeptJournal();
+    stubSplitJournal(true, true); // own counts alone: CANDIDATE; with the alias: CORE
+
+    seed.handle(task("SEED_SOURCES", "{}"));
+
+    assertKeptJournalIsCore(kept);
+    assertThat(jdbc.queryForObject("SELECT detail->>'taxonomyWorks' FROM source_signal WHERE source_id = ? "
+        + "AND signal_key = ''", String.class, kept)).isEqualTo("2"); // not the sum
+  }
+
+  @Test
+  void aliasTierDoesNotDependOnTheOrderInTheOpenAlexPages(WireMockRuntimeInfo w) throws Exception {
+    long kept = seedTieredKeptJournal();
+    stubSplitJournal(false, true); // the alias is listed before the kept journal
+
+    seed.handle(task("SEED_SOURCES", "{}"));
+
+    assertKeptJournalIsCore(kept);
+  }
+
+  @Test
+  void aKeptJournalTheRunDidNotSeeIsTieredFromItsAliases(WireMockRuntimeInfo w) throws Exception {
+    long kept = seedTieredKeptJournal();
+    jdbc.update("UPDATE source SET tier = 'BROAD' WHERE id = ?", kept);
+    stubSplitJournal(true, false); // S900 has no articles in the window at all: S901's counts decide
+
+    seed.handle(task("SEED_SOURCES", "{}"));
+
+    assertThat(sources.get(kept).tier()).isEqualTo("CORE");
+    assertThat(sources.get(kept).tierSetBy()).isEqualTo("SEED");
+  }
+
+  @Test
+  void anAdminTierOfAJournalWithAliasesIsLeftAlone(WireMockRuntimeInfo w) throws Exception {
+    long kept = keptJournalWithAlias(); // BROAD, tier_set_by ADMIN
+    stubSplitJournal(true, true);
+
+    seed.handle(task("SEED_SOURCES", "{}"));
+
+    assertThat(sources.get(kept).tier()).isEqualTo("BROAD");
+    assertThat(sources.get(kept).tierSetBy()).isEqualTo("ADMIN");
+  }
+
   @Test
   void addSourceOfAnAliasPromotesTheKeptJournal(WireMockRuntimeInfo w) throws Exception {
     long kept = keptJournalWithAlias();

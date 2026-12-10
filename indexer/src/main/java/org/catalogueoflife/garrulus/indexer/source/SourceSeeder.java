@@ -106,6 +106,21 @@ public class SourceSeeder {
 
     Set<String> ids = new LinkedHashSet<>(taxonomy.keySet());
     ids.addAll(broad.keySet());
+
+    // A journal with aliases (OpenAlex sources merged into it) is tiered from the sum of its own id's and its aliases'
+    // counts of this run (an id the run did not see counts 0), so the usual split of one journal over an old print
+    // source and a live online source does not demote it. The sums are made before any tiering, so the order of the ids
+    // in the OpenAlex pages does not matter. The signals stay separate (an alias writes its own, under its own key).
+    Map<String, Source> holders = new LinkedHashMap<>();
+    Set<String> keptIds = new LinkedHashSet<>();
+    for (String id : new ArrayList<>(ids)) {
+      Source held = sources.findByOpenalexId(id);
+      if (held == null) continue;
+      holders.put(id, held);
+      if (!id.equals(held.openalexId()) && held.openalexId() != null) keptIds.add(held.openalexId());
+    }
+    ids.addAll(keptIds); // a kept journal the run did not see itself is tiered from its aliases' counts
+
     Map<String, Long> totals = new LinkedHashMap<>();
     List<String> all = new ArrayList<>(ids);
     for (int i = 0; i < all.size(); i += TOTALS_BATCH) {
@@ -113,16 +128,30 @@ public class SourceSeeder {
       totals.putAll(counts(client.groupBy(window + ",primary_location.source.id:" + String.join("|", batch),
           "primary_location.source.id")));
     }
+    Map<String, Long> effTaxonomy = new LinkedHashMap<>(taxonomy);
+    Map<String, Long> effBroad = new LinkedHashMap<>(broad);
+    Map<String, Long> effTotals = new LinkedHashMap<>(totals);
+    for (Map.Entry<String, Source> e : holders.entrySet()) {
+      String alias = e.getKey();
+      String kept = e.getValue().openalexId();
+      if (kept == null || alias.equals(kept)) continue;
+      effTaxonomy.merge(kept, taxonomy.getOrDefault(alias, 0L), Long::sum);
+      effBroad.merge(kept, broad.getOrDefault(alias, 0L), Long::sum);
+      effTotals.merge(kept, totals.getOrDefault(alias, 0L), Long::sum);
+    }
 
     int core = 0, bro = 0, cand = 0, skipped = 0;
     for (String id : all) {
-      String tier = tier(taxonomy.getOrDefault(id, 0L), broad.getOrDefault(id, 0L), totals.getOrDefault(id, 0L));
+      Source held = holders.get(id);
+      boolean isAlias = held != null && !id.equals(held.openalexId());
+      String tier = isAlias
+          ? tier(taxonomy.getOrDefault(id, 0L), broad.getOrDefault(id, 0L), totals.getOrDefault(id, 0L))
+          : tier(effTaxonomy.getOrDefault(id, 0L), effBroad.getOrDefault(id, 0L), effTotals.getOrDefault(id, 0L));
       if (tier == null) {
         skipped++;
         continue;
       }
-      Source held = sources.findByOpenalexId(id);
-      if (held != null && !id.equals(held.openalexId())) {
+      if (isAlias) {
         // an alias: the OpenAlex source of a journal merged into the kept one adds its signal to the kept journal and
         // writes nothing else (its metadata, tier and ISSNs never overwrite the kept journal's)
         aliasSignal(held.id(), id, taxonomy, broad, totals);
@@ -134,8 +163,8 @@ public class SourceSeeder {
         skipped++;
         continue;
       }
-      long total = totals.get(id);
-      int perYear = (int) (total / YEARS);
+      long total = totals.getOrDefault(id, 0L);
+      int perYear = (int) (effTotals.getOrDefault(id, 0L) / YEARS);
       String seedTier = tier;
       SeedUpsert.Seeded seeded = upsert.upsert(id, keep -> build(node, id, seedTier, "SEED_TOPIC", "SEED", perYear, keep),
           (sid, before) -> {
