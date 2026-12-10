@@ -18,13 +18,14 @@ public enum Layer {
   ZENODO(4, 4),
   /**
    * Journal RSS/Atom feeds: metadata and abstracts as the publisher's feed gives them. It ranks last, equal with
-   * {@link #HTML}, below every other layer for bibliographic and access fields; its JATS abstract is replaced by any other JATS source and is shown or
-   * read only when the work has no other abstract (see {@code WorkUpsert.usableJats}).
+   * {@link #HTML}, below every other layer for bibliographic and access fields; its JATS abstract is replaced by any
+   * other JATS source and is shown or read only when the work has no other abstract (see
+   * {@code WorkUpsert.usableJats}).
    */
   FEED(5, 5),
   /**
-   * Per-journal site adapters (HTML pages of journals that have no feed, OAI or DOI deposit worth harvesting). Fills gaps
-   * like FEED and ranks last with it, equal; its JATS abstract ({@code HTML}) ranks as any other source.
+   * Per-journal site adapters (HTML pages of journals that have no feed, OAI or DOI deposit worth harvesting). Fills
+   * gaps like FEED and ranks last with it, equal; its JATS abstract ({@code HTML}) ranks as any other source.
    */
   HTML(5, 5);
 

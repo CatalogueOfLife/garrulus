@@ -377,13 +377,15 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     form of the id (`[a-z0-9-]`, 2 to 40 characters) and `base`, the indexer fails an unknown id ("unknown adapter: x").
     The five adapters (id, site, revisit, newest issues read again, cadence the quiet check expects): `kr-coleoptera`
     (Koleopterologische Rundschau, kr.coleoptera.at: `/volumes` then a volume page, one `article` per paper, heading split by
-    regex, PDF, abstract when the site has it; 7 days, 1, 12 months), `taiwania` (taiwania.ntu.edu.tw: the inline JSON of
+    regex, PDF, abstract when the site has it; 7 days, 2, 12 months), `taiwania` (taiwania.ntu.edu.tw: the inline JSON of
     `/allissues`, an issue page for the article ids and per article the RIS export, which carries the Airiti DOI and the
-    abstract with italics; 1 day, 1, 4 months), `amm-biol` (Acta Musei Moraviae, ammbiol.com: the archive's tiles, a `li` per
-    paper with PDF and full abstract, bilingual titles verbatim; 14 days, 1, 12 months), `bishop-op` (Bishop Museum Occasional
+    abstract with italics, asked only for articles the route does not hold (`SiteContext.known`, the DOI is the PDF's file
+    name); 1 day, 2, 4 months), `amm-biol` (Acta Musei Moraviae, ammbiol.com: the archive's tiles, a `li` per
+    paper with PDF and full abstract, bilingual titles verbatim; 14 days, 2, 12 months), `bishop-op` (Bishop Museum Occasional
     Papers, hbs.bishopmuseum.org: one cumulative page that is listing and only issue, oldest first, entries are text segments
     read by regex, found again by their PDF; 7 days, 1, 12 months) and `bje` (Belgian Journal of Entomology, srbe-kbve.be:
-    the year pages linked from the home page's menu, `h3` sibling pairs, PDF only; 7 days, 1, 6 months). An entry without
+    the year pages linked from the home page's menu, `h3` sibling pairs, PDF only; 7 days, 2, 6 months). Two newest issues
+    are read again so that a paper added late to the issue before the newest is still found. An entry without
     DOI, article URL and PDF URL is not stored (`HtmlEntries.toHarvested` is null: it could not be found again); titles are
     cleaned by `TitleText.clean` (italics dropped, as for every layer), abstracts keep `<i>` through `FeedAbstracts.toJats`;
     no licence is set (closed), so the PDFs, `PdfCandidate` origin `HTML`, go to `pdf-closed` through the PDF route (the
@@ -392,7 +394,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     - Switches and properties: `GARRULUS_LAYERS_HTML_ENABLED` (`garrulus.layers.html.enabled`, true; false also turns the
       handler off), `GARRULUS_LAYERS_HTML_CRON` (`garrulus.layers.html-cron`, `0 0 7 * * *` UTC, behind the harvest
       switch: one LIVE `HARVEST_HTML` job per ACTIVE route of a harvestable journal, `HARVEST_HTML=2` in the type limits; the
-      `from` of the generic job is ignored), `GARRULUS_HTML_PAGES_PER_RUN` (`garrulus.html.pages-per-run`, 50 requests for
+      job's `from` matters only while the route holds none of the listed issues, below), `GARRULUS_HTML_PAGES_PER_RUN` (`garrulus.html.pages-per-run`, 50 requests for
       issue pages and their follow-ups per job page; the listing, read again by each page, is not counted; a job goes on
       with a continuation at the next issue, its position JSON `{"next","failed","fresh","held"}`).
     - The visit (one job, `HtmlLayer.page`): a LIVE job does nothing before the UTC day `revisit` after the last visit (no
@@ -404,12 +406,17 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       the route holds that it does not hold (an issue below it that it does not hold is history, the backfill's; holding
       none, the onboarding window); `ONBOARDING` the issues dated on or after the job's `from` (120 days; a partial date
       reaches to its last day) and always the newest; `BACKFILL` every issue not read before from `garrulus.first-year`
-      on (undated ones too). The rollout, `ROUTE_BACKFILL` and `RouteLifecycle` treat the route like every other layer's.
+      on (undated ones too). The rollout, `ROUTE_BACKFILL` and `RouteLifecycle` treat the route like every other layer's:
+      the onboarding pass queues `ROUTE_BACKFILL` only for a journal without an OpenAlex id, so for a journal with one an
+      admin queues `ROUTE_BACKFILL {"sourceId":n}` once the route is ACTIVE (else the site's history is never read).
     - State (V22): `html_route` (listing count, last visit, last new issue, failed visits) and `html_issue` (issue key,
       label, url, first seen, last read, entry key to content hash, candidate keys the adapter could not parse), both
       cascading from `source_route`. Only entries whose key is new or whose hash changed become works (an unchanged entry
       writes nothing; the same key twice in an issue is one entry); the issue row is written after the works.
-    - Expectations (`Expectations`, `ExpectationCheck`), held to every issue read: minimum entries, no entry without a
+    - Expectations (`Expectations`, `ExpectationCheck`), held to every issue read: minimum entries (not asked of the newest
+      issue of a listing of several, which may still be filling up, e.g. a new KR volume with its first paper; the issue
+      before it, read again, is held to it; the only issue of a listing, Bishop's, keeps it; stored entries an adapter
+      skipped as known count toward it), no entry without a
       title, author and link fill (0 = the site has none, not checked), parse rate over the new candidates (from 5 of them;
       with fewer, one new parsed entry is enough; an entry with no key counts as unparsed), an entry-key pattern (Taiwania's
       DOI), and across visits the listing count never decreasing (`ExpectationCheck.listing`; a failed listing check keeps
@@ -420,21 +427,27 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       the admin notice `HTML_ADAPTER_BROKEN` (key `html-broken:<route>:<day>`); a visit without failure resets the count
       and stores the validators. A BACKFILL job only sets `last_error` (old issues may be laid out differently): it
       never counts toward BROKEN nor touches `html_route` or the validators. A crawling-policy refusal (robots.txt,
-      `search=no`) makes the route BROKEN as for any layer, `ROBOTS_UNAVAILABLE` defers; a 4xx on a page fails it like any
-      error (BROKEN at once for an issue page, Ruling 11 of the build). `HTML_ADAPTER_QUIET` (key `html-quiet:<route>:<yyyy-mm>`,
+      `search=no`) makes the route BROKEN as for any layer, `ROBOTS_UNAVAILABLE` defers, a 5xx, 429 or no answer is an
+      outage that defers the job; a 4xx on the listing fails the job like any error (attempts, then BROKEN). A 4xx inside
+      one issue (its page, a page it needs such as Taiwania's RIS) or a link there that is no URL fails only that issue,
+      like an unmet expectation (`HtmlLayer.issueFailure`): the visit goes on with the other issues and counts as failed,
+      and a BACKFILL notes it in `last_error` and reads the rest. A TDM reservation is only recorded (only the PDF route
+      stops). `HTML_ADAPTER_QUIET` (key `html-quiet:<route>:<yyyy-mm>`,
       at most one a month): no new issue for 1.5 times the adapter's cadence. The visit counts as fresh (sets
       `last_new_issue`) when a new issue appeared **or** an issue stored an entry key new to it (the cumulative pages of
       Bishop, BJE, AMM and KR's current volume grow in place), so only a site that publishes nothing looks quiet. The
       notices are mailed like the other admin notices.
     - `VERIFY_ROUTE` of an HTML route (`HtmlLayer.verify`, a dry visit: nothing stored, no validators): the adapter exists,
-      the listing is not empty and the newest issue yields at least one entry that passes the expectations; refusals as
-      for a feed. A passing verification **resets `html_route`** (listing count null, failed visits 0; last visit and last
+      the listing is not empty and the newest issue yields at least one entry that passes the expectations (when it has
+      fewer than the minimum and is not the only issue, the issue after it is read and held to all of them; a 4xx inside
+      the issue is the reason); refusals as for a feed. A passing verification **resets `html_route`** (listing count null, failed visits 0; last visit and last
       new issue stay): a site whose listing legitimately shrank must be revivable. The admin ACTIVE override does not reset it.
     - Coverage monitor and layer health count the layer like the other route layers (no zero-yield FAILING without a DONE run).
     - Adding an adapter: a `@Component` implementing `SiteAdapter` in `layer/html/sites` (id, `defaultBase`, `revisit`,
       `reread`, `expect`, `issues`, `entries`) built on the kit (`layer/html/kit`: `Groups`, `Fields`, `Dates`, `Markup`,
-      `Pages`, `Ris`, `InlineJson`, `PartialDate`; an adapter never builds an HTTP client, it reads through the
-      `SiteContext`), synthetic fixtures under `indexer/src/test/resources` (the real site's element structure, invented
+      `Pages`, `Ris`, `InlineJson`, `PartialDate`, `Links`: every link URL comes from `Links`, never a raw `absUrl` or
+      `URI.create`, which refuse a space or a bracket; an adapter never builds an HTTP client, it reads through the
+      `SiteContext`, whose `known(entryKey)` says what the route stored of the issue being read), synthetic fixtures under `indexer/src/test/resources` (the real site's element structure, invented
       titles, authors and abstracts; never a real page, all these sites are rights reserved), a unit test with `FakeSiteContext`
       and a test of its expectations; no route, no seed. Never fetched and no adapter: Australasian Journal of Herpetology,
       Folia Conchyliologica, Zoological Systematics (they refuse automated clients), Entomotaxonomia (TDM), Studies and

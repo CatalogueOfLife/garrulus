@@ -59,7 +59,7 @@ class BishopOpAdapterTest {
     assertThat(issues.get(0).key()).isEqualTo("all");
     assertThat(issues.get(0).url()).isEqualTo(URI.create("https://bishop.example.test/PUBS-ONLINE/bmop.html"));
     assertThat(ctx.fetched()).containsExactly(issues.get(0).url());
-    // Ruling 12: the single page is the listing, so its ETag can answer 304
+    // the single page is the listing, so its ETag can answer 304
     assertThat(ctx.listed()).containsExactly(issues.get(0).url());
   }
 

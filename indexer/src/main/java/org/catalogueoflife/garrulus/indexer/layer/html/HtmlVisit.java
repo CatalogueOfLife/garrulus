@@ -151,7 +151,7 @@ final class HtmlVisit implements SiteContext {
     kept.clear();
   }
 
-  /** The stored keys the adapter was told are known during the current issue's read: it may not have read them again. */
+  /** The stored keys the adapter was told are known during the current issue's read; it may have skipped them. */
   Set<String> kept() {
     return Set.copyOf(kept);
   }

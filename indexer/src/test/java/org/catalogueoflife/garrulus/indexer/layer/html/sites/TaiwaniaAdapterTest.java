@@ -61,7 +61,7 @@ class TaiwaniaAdapterTest {
     assertThat(newest.label()).isEqualTo("Vol. 71 No. 4");
     // the list grows, so it is read as a page (never a 304)
     assertThat(ctx.fetched()).containsExactly(URI.create("https://taiwania.example.test/allissues"));
-    assertThat(ctx.listed()).isEmpty(); // Ruling 12
+    assertThat(ctx.listed()).isEmpty(); // a growing listing is never read conditionally
   }
 
   @Test

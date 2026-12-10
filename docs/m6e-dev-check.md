@@ -11,7 +11,8 @@ authors and abstracts) and the selectors are as tested on 2026-12-09 (`docs/rese
 None beyond the build. A journal per adapter cannot be added against a local copy: there is no local copy of these
 sites and the fixtures are synthetic, so locally only the tests run: `mvn -B verify` (the unit tests of the toolkit and of
 each adapter, and `HtmlLayerIT`, which covers a visit end to end against WireMock: works, sightings, PDF candidates, state, a 304,
-a failure twice in a row, a continuation) and `cd frontend && npm test && npm run build` (the admin forms accept layer
+a failure twice in a row, a continuation, a growing newest issue, a 404 inside one issue (an issue page, a Taiwania RIS), a
+link with a space, the issue before the newest read again and Taiwania's RIS asked only of new articles) and `cd frontend && npm test && npm run build` (the admin forms accept layer
 `HTML`).
 
 ## garrulus.app checklist
@@ -40,15 +41,24 @@ data/run/psql.sh -c "select issue_key, label, first_seen, last_read, (select cou
    3. Add the route on the journal's page, layer `HTML`, config `{"adapter":"kr-coleoptera"}` (resp. `taiwania`, `amm-biol`,
       `bishop-op`, `bje`; no `base`). Adding it queues `VERIFY_ROUTE`: **the first fetch of the site** (robots.txt, the listing
       and the newest issue). Or by call: `adm -X POST localhost:18080/api/admin/sources/<sid>/routes -d '{"layer":"HTML","config":{"adapter":"kr-coleoptera"}}'`.
-   4. Watch `VERIFY_ROUTE`: the route becomes VERIFIED (ACTIVE when the journal has an OpenAlex id and is not onboarded, or is
-      already onboarded), with `last_error` empty, and `html_route` is reset. A BROKEN route names its reason: "unknown
-      adapter" (a typo), "listing: no issues listed" (the site changed or the page was not the expected one), "issue ...: n
-      entries (expected at least m)", "authors on x% of n entries (expected y%)", "robots.txt disallows ..." or
-      "search=no". Do not work around a refusal; report it.
-   5. Wait for the nightly rollout (or queue the onboarding by hand as in `docs/m6d-dev-check.md` step 3, with `HARVEST_HTML`):
-      the onboarding pass reads the newest issue and the issues dated within 120 days, the route goes ACTIVE and the
-      journal is onboarded; the route backfill (`ROUTE_BACKFILL`) then reads every older issue from `garrulus.first-year`
-      on. Look at `html_issue` and the counts:
+   4. Watch `VERIFY_ROUTE`: a new route becomes VERIFIED, or ACTIVE at once when the journal has an OpenAlex id and is not
+      onboarded yet (the general route rule, `VerifyRouteHandler.passed`; a route onboarded before is ACTIVE too). A journal
+      that is already onboarded gets VERIFIED: unlike a feed, an HTML route has no "journal onboarded" rule. `last_error`
+      is empty and `html_route` is reset. The verification reads the newest issue; when that one has fewer entries than the
+      adapter's minimum (a new volume with its first papers), it also reads the issue listed after it and holds that one to
+      every expectation. A BROKEN route names its reason: "unknown adapter" (a typo), "listing: no issues listed" (the site
+      changed or the page was not the expected one), "issue ...: n entries (expected at least m)", "issue ...: HTTP 404
+      from ...", "authors on x% of n entries (expected y%)", "robots.txt disallows ..." or "search=no". Do not work around a
+      refusal; report it.
+   5. A VERIFIED route: wait for the nightly rollout (or queue the onboarding by hand as in `docs/m6d-dev-check.md` step 3,
+      with `HARVEST_HTML`): the onboarding pass reads the newest issue and the issues dated within 120 days and the route
+      goes ACTIVE. For a journal without an OpenAlex id the pass also onboards the journal and queues the route backfill
+      (`ROUTE_BACKFILL`), which reads every older issue from `garrulus.first-year` on. A route that went ACTIVE at once has
+      no onboarding pass: its first read is the HTML cron's LIVE visit (`0 0 7 * * *` UTC, behind the harvest switch),
+      which reads the issues dated within the last 120 days, the two newest and, from then on, only new issues and the
+      two newest again. **For a journal with an OpenAlex id** (either way) nothing queues the route backfill, as for every
+      route layer: with Markus's go-ahead queue `task '{"type":"ROUTE_BACKFILL","payload":{"sourceId":<sid>},"priority":"BACKFILL","dedupKey":"route-backfill:manual:<sid>"}'` once the route is ACTIVE, so that
+      the site's older works OpenAlex lacks are read. Look at `html_issue` and the counts:
 
       ```
       data/run/psql.sh -c "select state, text_level, count(*) from work where source_id = <sid> group by 1,2"
@@ -91,9 +101,11 @@ data/run/psql.sh -c "select issue_key, label, first_seen, last_read, (select cou
    cadence (KR, AMM, Bishop 12 months, Taiwania 4, BJE 6): the journal may have paused or moved, or the adapter misses its new
    issues. A new article in a known issue (a growing page) counts as fresh, so neither notice should come in the first
    week. The coverage monitor's `layer_health` for `HTML` follows after a day; no zero-yield FAILING without a DONE run that day.
-6. **Taiwania's daily re-read** asks the RIS of the newest issue's articles every day (about 25 to 30 requests a visit): check the
-   host's row in the Status page's HTTP section for answer times and 429s, and lengthen the revisit in code if the site
-   objects.
+6. **Taiwania's daily re-read** reads the two newest issue pages every day and asks RIS only of articles the route does not
+   hold yet (a handful a day at most; about 25 to 30 for each issue read the first time): check the host's row in the
+   Status page's HTTP section for answer times and 429s, and lengthen the revisit in code if the site objects. A RIS that
+   answers 404 fails its issue (`last_error` "issue 71/4: HTTP 404 from ..."), the other issue is stored; two such visits
+   in a row make the route BROKEN with `HTML_ADAPTER_BROKEN`.
 
 ## Open
 

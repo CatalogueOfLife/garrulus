@@ -26,18 +26,21 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The live harvests of the OAI, Magtech, Zenodo, DataCite, J-STAGE, HTML, Europe PMC and BLR layers (nightly) and of the feed layer (every 3 hours), UTC. Each cron runs only while
- * {@code garrulus.harvest.enabled} and the layer's {@code garrulus.layers.<layer>.enabled} (default true) are
- * both true; the flags are read when a job fires. A route layer enqueues one {@code LIVE} job per {@code ACTIVE} route
- * of a harvestable source, unless that route still has a live LIVE job (a long run is not started again on top of
- * itself). The key {@code harvest:<layer>:r<routeId>:LIVE:<from>:start} carries the start day, so a second fire of the
- * same day adds nothing.
+ * The live harvests of the OAI, Magtech, Zenodo, DataCite, J-STAGE, HTML, Europe PMC and BLR layers (nightly) and of
+ * the feed layer (every 3 hours), UTC. Each cron runs only while {@code garrulus.harvest.enabled} and the layer's
+ * {@code garrulus.layers.<layer>.enabled} (default true) are both true; the flags are read when a job fires. A route
+ * layer enqueues one {@code LIVE} job per {@code ACTIVE} route of a harvestable source, unless that route still has a
+ * live LIVE job (a long run is not started again on top of itself). The key
+ * {@code harvest:<layer>:r<routeId>:LIVE:<from>:start} carries the start day, so a second fire of the same day adds
+ * nothing.
  *
  * <p>The window starts three days before the route's last good run (120 days back for a route that never ran) for OAI,
- * Magtech, Zenodo, DataCite, J-STAGE, feeds and HTML sites (the last two ignore it), and {@value #EUROPEPMC_DAYS} days back for Europe PMC. BLR has no route: one job from the end of its
- * last DONE run (two days back without one). The monthly Europe PMC probe is behind the master switch and the
- * Europe PMC switch. The daily coverage check ({@code garrulus.layers.coverage-cron}) is analysis and not behind the
- * harvest switch.
+ * Magtech, Zenodo, DataCite, J-STAGE, feeds and HTML sites, and {@value #EUROPEPMC_DAYS} days back for Europe PMC. A
+ * feed ignores it; an HTML site uses it only while its route holds none of the listed issues (it then reads the issues
+ * dated within it and the newest), else it reads the new issues and the newest ones again. BLR has no route: one job
+ * from the end of its last DONE run (two days back without one). The monthly Europe PMC probe is behind the master
+ * switch and the Europe PMC switch. The daily coverage check ({@code garrulus.layers.coverage-cron}) is analysis and
+ * not behind the harvest switch.
  */
 @Component
 public class LayerScheduler {

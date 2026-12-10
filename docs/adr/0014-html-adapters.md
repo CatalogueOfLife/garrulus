@@ -8,7 +8,7 @@ M6e (design: `docs/superpowers/specs/2026-12-10-m6e-html-adapters-design.md`; re
 `docs/research/2026-12-09-html-adapter-sites.md`, 20 journals tested on 2026-12-09). Some journals that matter for new
 names publish only on their own web pages: no Crossref, OpenAlex, feed, OAI-PMH or DOI deposit worth harvesting.
 Markus expects 10 to 15 such journals over time, added in code whenever the need is seen. This ADR records what was
-built and the rulings made on the way, which override the spec and the plan where they differ. Configuration is in
+built and the decisions made on the way, which override the spec and the plan where they differ. Configuration is in
 CLAUDE.md ("HTML layer") and is not repeated here. The dev check is `docs/m6e-dev-check.md`.
 
 Binding constraints, from ADR-0013 and unchanged: free only, every request through `PoliteHttp` under the crawling policy
@@ -43,7 +43,7 @@ is never a browser's, a refusal is never worked around, expand-only migration (*
   teasers, so they replace a feed's abstract and are replaced only by Crossref's. No migration for it. Both rows are in
   `docs/merge-ranks.md` (`MergeRanksDocTest`). Provenance label "Journal website".
 - Entries become works of layer `HTML` with identifiers DOI and `URL` (the article URL). **An entry without DOI, article URL
-  and PDF URL is not stored** (Ruling 7): the composite key (volume, first page, first author) is only the framework's
+  and PDF URL is not stored**: the composite key (volume, first page, first author) is only the framework's
   state key; a work stored under nothing but it would be inserted again on every visit. A PDF URL is the work's `URL`
   identifier only when there is neither DOI nor article URL. Bishop's entries are found again by their PDF. A citation-only
   site (Xenophora) would need a synthetic identifier designed then.
@@ -60,40 +60,63 @@ is never a browser's, a refusal is never worked around, expand-only migration (*
 - **State (V22)**: `html_route` (listing count, last visit, last new issue, failed visits) and `html_issue` (issue key, entry
   key to content hash, candidate keys the adapter could not parse), cascading from `source_route`. An entry whose hash is
   unchanged writes nothing.
-- **A visit is one job.** LIVE does nothing (no request) before the UTC day `revisit` after the last visit (Ruling:
-  by day, so a daily cron does not slip every revisit one tick). It reads the newest `reread` issues and the issues
+- **A visit is one job.** LIVE does nothing (no request) before the UTC day `revisit` after the last visit (by day, so
+  a daily cron does not slip every revisit one tick). It reads the newest `reread` issues and the issues
   listed above the topmost one the route holds that it does not hold; an issue below it that it does not hold is history,
   which only BACKFILL reads (the first review of the visit logic found that a LIVE visit treating every unknown listed
   issue as new reads the whole archive on the first visit after onboarding and corrupts `last_new_issue`). ONBOARDING
   reads the newest issue and those dated within the last 120 days; BACKFILL every unread issue from
   `garrulus.first-year`, undated ones too. The page budget (`garrulus.html.pages-per-run`) counts requests for issue
-  pages and what they follow, not the listing re-read by each page (Ruling 9: else a small budget would never read an
-  issue); the job continues at the next issue (the position is JSON, Ruling 8: a last page needs the earlier pages'
-  failure and freshness).
+  pages and what they follow, not the listing re-read by each page (else a small budget would never read an issue); the
+  job continues at the next issue (the position is JSON: a last page needs the earlier pages' failure and freshness).
+- **The two newest issues are read again** (`reread` 2) by KR, Taiwania, Acta Musei Moraviae and BJE: once a new issue
+  is listed, the one before it is no longer the newest, and a paper the site adds to it late (Taiwania's issues overlap
+  by months, KR posts papers through the year) would otherwise never be read; BACKFILL skips it as known. Bishop's one
+  page is read whole anyway. Taiwania pays a RIS request per article, so `SiteContext.known(entryKey)` tells an adapter
+  which entries the route stored of the issue being read: Taiwania asks RIS only of articles it does not hold (their DOI
+  is the PDF's file name), and the framework keeps the stored entries an adapter skipped. Cost: an edit of a known
+  Taiwania article on the site is not seen.
 - **Change detection**: the listing is read conditionally only where the site has a usable validator: Bishop (a static
   file with a strong ETag) reads it with `ctx.listing`, a 304 ends the visit. The other four read it as a page, because
-  their issues grow while the listing stays equal (Ruling 12) and their servers give no usable validators. Every page is
-  cached for the visit, so a cumulative page that is listing and pseudo-issue at once costs one request (Ruling 2).
+  their issues grow while the listing stays equal and their servers give no usable validators. Every page is cached
+  for the visit, so a cumulative page that is listing and pseudo-issue at once costs one request.
 - **Expectations** (`Expectations`, per adapter): minimum entries, titles on every entry, author and link fill, a parse
   rate over new candidates, an entry-key pattern, the listing count never decreasing, and a cadence for the quiet notice.
-  A failed check on a page that answered 200 stores nothing of that issue. Parse rate is 0.9, Taiwania's 0.95; Acta Musei
-  Moraviae was first set to 1.0 and one stray title-less `li` in an issue of five or more would have broken the route
-  (Ruling 13).
+  A failed check stores nothing of that issue. Parse rate is 0.9, Taiwania's 0.95; Acta Musei Moraviae was first set to
+  1.0 and one stray title-less `li` in an issue of five or more would have broken the route.
+- **The newest issue of several is not held to the minimum of entries**: KR's volume, Taiwania's and Acta Musei
+  Moraviae's issue fill up through the year, and a new issue that shows its first paper or two would otherwise fail the
+  visit, break the route on the next one and could not be verified back until it filled up. Every other expectation
+  still applies to it, and the issue before it (read again, above) is held to all of them, so a redesign is still
+  noticed in the same visit. The only issue of a listing (Bishop's cumulative page) keeps the minimum. Cost: a broken
+  newest issue with very few entries is caught one issue later.
 - **Breakage**: the first failed visit sets the route's `last_error` and clears the listing validators (the next visit
   must not be answered 304); the second failed visit in a row makes the route BROKEN and writes the admin notice
-  `HTML_ADAPTER_BROKEN`. A failed listing check keeps the old listing count, so the next visit is held to it as well
-  (Ruling 10). A **passing `VERIFY_ROUTE` resets `html_route`** (listing count, failed visits), otherwise a site that
-  truly dropped issues would fail forever; the admin's ACTIVE override does not. A **BACKFILL never breaks the route**: it
-  only sets `last_error`, because old issues may be laid out differently (Ruling 11). HTTP-level changes (403/406, a
-  challenge page, TLS failure, robots.txt or a TDM reservation appearing) follow the existing rules: a refusal of the
-  crawling policy makes the route BROKEN with the reason, an unreadable robots.txt defers as an outage.
+  `HTML_ADAPTER_BROKEN`. A failed listing check keeps the old listing count, so the next visit is held to it as well.
+  A **passing `VERIFY_ROUTE` resets `html_route`** (listing count, failed visits), otherwise a site that truly
+  dropped issues would fail forever; the admin's ACTIVE override does not. A **BACKFILL never breaks the route**: it
+  only sets `last_error`, because old issues may be laid out differently.
+- **A failure inside one issue fails that issue, not the job**: a 4xx answer to an issue page or to a page the issue
+  needs (Taiwania's RIS export), or a link there that is no URL, counts like an unmet expectation. The visit goes on with
+  the other issues and stores them, the route gets a failed visit (BROKEN with `HTML_ADAPTER_BROKEN` on the second in a
+  row), and a BACKFILL notes it in `last_error` and reads the rest of the history. Before, the job was retried in full
+  (each retry re-reading the listing, the issue and every RIS) and the route went BROKEN without a notice, and a backfill
+  stopped at the first dead link. Link URLs come from the kit's `Links` (spaces and brackets percent-encoded; an entry
+  whose link is still unusable is unparsed). A 4xx on the listing still fails the job as any error (the site moved), and
+  a 5xx, a 429 or no answer is an outage that defers it.
+- HTTP-level changes follow the existing rules: a refusal of the crawling policy (robots.txt, `search=no`) makes the route
+  BROKEN with the reason, an unreadable robots.txt defers as an outage. A TDM reservation (header, meta or TDMRep) is only
+  recorded, as for every layer: metadata and abstracts are still harvested, only the PDF route does not ask that host.
+  403/406, a challenge page or a TLS failure is a 4xx inside an issue (above), a failed listing, or an outage.
 - **Quiet check** (`HTML_ADAPTER_QUIET`, one notice a month per route): no new issue within 1.5 times the adapter's cadence.
-  Ruling 14: a visit that stores at least one entry key **new to its issue counts as fresh**, like a new issue. The
+  A visit that stores at least one entry key **new to its issue counts as fresh**, like a new issue. The
   cumulative pages (Bishop's one page, BJE's year page, Acta Musei Moraviae's and Koleopterologische Rundschau's current
   issue) grow in place, so counting only new issue keys would have sent Bishop a notice every month after 18 months and BJE
   one every autumn. Cost: a site that churns its keys never looks quiet.
-- **`VERIFY_ROUTE`**: `HtmlLayer.verify` is a dry visit (Ruling 1): the adapter exists, the listing reads and is not
-  empty, the newest issue yields entries that pass the expectations. Nothing is stored. No `FeedCheck`-style belonging check
+- **`VERIFY_ROUTE`**: `HtmlLayer.verify` is a dry visit: the adapter exists, the listing reads and is not empty, the
+  newest issue yields entries that pass the expectations; when it has fewer entries than the minimum (or none) and is
+  not the only issue, the issue listed after it is read and held to all of them. A 4xx inside the issue read is the
+  reason. Nothing is stored. No `FeedCheck`-style belonging check
   is needed: the adapter is written for that journal.
 
 ### The five adapters
@@ -116,11 +139,17 @@ Sites). The next adapters (Die Orchidee, Avonia, Palaeontos) are decided per nee
 
 - A journal's route goes PENDING, `VERIFY_ROUTE`, VERIFIED or ACTIVE, and through the nightly rollout's onboarding pass like
   every route layer; the journal's tier (CORE or BROAD) is set by Markus as for any journal.
+- The site's history is read by `ROUTE_BACKFILL`, which the onboarding pass queues only for a journal without an
+  OpenAlex id, as for every route layer (`RouteLifecycle`); no special case for HTML. For a journal with an OpenAlex id
+  (whose site may still hold works OpenAlex lacks) an admin queues `ROUTE_BACKFILL {"sourceId":n}` by hand after the
+  onboarding.
 - Test fixtures in this public repository are synthetic: the real sites' element structure with invented titles, authors
   and abstracts. A live read of each site is a dev-check step with Markus's go-ahead; the adapters' selectors are as
   tested on 2026-12-09 and nothing was fetched while building.
 - Known limits (from the reviews): a base without a trailing slash loses its last path segment on a relative resolve
-  (adapters resolve absolute paths); one RIS 4xx/5xx fails its issue page (Taiwania's daily re-read asks about 25 to 30
-  RIS files); Bishop papers without a "published online" date are skipped silently; a PDF href with an unencoded space
-  drops its entry; `Markup`'s italics keep inner whitespace; a held key leaving the listing mid-visit falls back to the
-  window rule; an entry only found by its composite key counts as parsed in the expectations but is not stored.
+  (adapters resolve absolute paths); a RIS 4xx fails its issue and a RIS 5xx defers the whole job; Bishop papers without
+  a "published online" date are skipped silently; `Markup`'s italics keep inner whitespace; a held key leaving the
+  listing mid-visit falls back to the window rule; an entry only found by its composite key counts as parsed in the
+  expectations but is not stored; a failed onboarding pass still onboards the journal and queues its route backfill,
+  which then fails issue by issue; Taiwania sorts a supplement ("Suppl.") below the numbered issues of its volume, so a
+  new supplement listed below the topmost held issue is history to LIVE and waits for a backfill.

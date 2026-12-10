@@ -273,8 +273,9 @@ public class HtmlLayer implements HarvestLayer {
    * yields entries that meet the adapter's expectations (none of them known). The newest issue of several may still be
    * filling up: when it has fewer entries than the adapter's minimum (or none), the issue listed after it is read as
    * well and held to all expectations. Nothing is stored: no works, no {@code html_route} or {@code html_issue} row, no
-   * validators. Returns null when the route passes, else the reason. What the fetches throw (a refusal of the crawling
-   * policy, an outage, a 4xx) is the caller's to judge.
+   * validators. Returns null when the route passes, else the reason; a 4xx inside an issue read is the reason too
+   * ({@link #issueFailure}). What else the fetches throw (a refusal of the crawling policy, an outage, a 4xx on the
+   * listing) is the caller's to judge.
    */
   public @Nullable String verify(SourceRoute route) throws IOException {
     JsonNode cfg = FinderJson.mapper().readTree(route.config());

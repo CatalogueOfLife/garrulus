@@ -59,7 +59,7 @@ class BjeAdapterTest {
     assertThat(issues.get(0).date().year()).isEqualTo(2026);
     assertThat(issues.get(0).label()).isEqualTo("2026");
     assertThat(ctx.fetched()).containsExactly(URI.create("https://bje.example.test/"));
-    assertThat(ctx.listed()).isEmpty(); // Ruling 12: the menu grows, so it is read as a page, never a 304
+    assertThat(ctx.listed()).isEmpty(); // the menu grows, so it is read as a page, never a 304
 
     // the first year kept moves the cut
     assertThat(adapter.issues(site(2025))).extracting(IssueRef::key).containsExactly("2026", "2025");
