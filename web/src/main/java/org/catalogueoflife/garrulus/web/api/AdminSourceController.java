@@ -3,12 +3,13 @@ package org.catalogueoflife.garrulus.web.api;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.registry.IssnLinkMapper;
@@ -22,6 +23,7 @@ import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.source.SourceTitle;
 import org.catalogueoflife.garrulus.store.source.SourceWorkCount;
+import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.web.api.AdminSourceViews.SourceAdminDetail;
@@ -209,6 +211,21 @@ public class AdminSourceController {
     if (from.openalexId() != null && target.openalexId() != null && !from.openalexId().equals(target.openalexId())) {
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "different OpenAlex ids"));
     }
+    // a queued or running merge of this journal is never silently retargeted (the dedup key would return its id)
+    Task queued = queue.live("merge-source:" + id);
+    if (queued != null) {
+      long queuedInto = JSON.readTree(queued.payload()).path("into").asLong();
+      if (queuedInto == into) return ResponseEntity.accepted().body(Map.of("id", queued.id()));
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "a merge of this journal is already queued",
+          "into", queuedInto, "taskId", queued.id()));
+    }
+    // nor a merge into a journal that is itself about to be merged away (A into B and B into C would race)
+    Task targetQueued = queue.live("merge-source:" + into);
+    if (targetQueued != null) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error",
+          "the target journal is already queued to be merged away", "into",
+          JSON.readTree(targetQueued.payload()).path("into").asLong(), "taskId", targetQueued.id()));
+    }
     return ResponseEntity.accepted().body(Map.of("id", queue.enqueue("MERGE_SOURCE",
         "{\"from\":" + id + ",\"into\":" + into + "}", TaskPriority.LIVE, "merge-source:" + id)));
   }
@@ -233,7 +250,7 @@ public class AdminSourceController {
     for (SourceTitle t : sources.listTitles()) {
       String key = JournalTitleKey.of(t.title());
       if (key == null || (wanted != null && !key.equals(wanted))) continue;
-      byKey.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(t);
+      byKey.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
     }
     int min = wanted == null ? 2 : 1;
     List<Map.Entry<String, List<SourceTitle>>> kept = byKey.entrySet().stream().filter(e -> e.getValue().size() >= min)

@@ -40,6 +40,12 @@ public class TaskQueue {
     throw new IllegalStateException("Could not enqueue task " + type + " with dedup key " + dedupKey);
   }
 
+  /** The QUEUED or RUNNING task holding the dedup key, or null. */
+  public @Nullable Task live(String dedupKey) {
+    Long id = mapper.findLiveIdByDedupKey(dedupKey);
+    return id == null ? null : mapper.get(id);
+  }
+
   public List<Task> claim(Set<String> types, String workerId, int limit) {
     if (types.isEmpty() || limit <= 0) {
       return List.of();

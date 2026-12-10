@@ -200,8 +200,13 @@ public class SubscriptionController {
         } catch (NumberFormatException e) {
           throw unknownTarget();
         }
-        boolean exists = type.equals("SOURCE") ? sources.get(id) != null : index.nameString(id) != null;
-        if (!exists) {
+        if (type.equals("SOURCE")) {
+          // a journal merged into another is followed as the survivor
+          Source s = sources.getOrSurvivor(id);
+          if (s == null) throw unknownTarget();
+          return Long.toString(s.id());
+        }
+        if (index.nameString(id) == null) {
           throw unknownTarget();
         }
         return Long.toString(id);

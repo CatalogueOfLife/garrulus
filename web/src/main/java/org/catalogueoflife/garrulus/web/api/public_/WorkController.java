@@ -146,7 +146,8 @@ public class WorkController {
     }
     WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
         .subfield(discipline(subfield, discipline)).journalType(journalType).tier(tier).oa(oa)
-        .country(blankToNull(country)).source(source == null ? null : sources.survivorOrSelf(source)).yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs)
+        .country(blankToNull(country)).source(source == null ? null : sources.survivorOrSelf(source))
+        .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs)
         .actType(blankToNull(actType)).mainSubjectOnly(mainSubjectOnly).q(blankToNull(q))
         .identifier(identifiers.parseWorkFilter(identifier)).mentionedIn(MentionedInParam.parse(mentionedIn))
         .languages(LanguageParam.parse(language)).build();

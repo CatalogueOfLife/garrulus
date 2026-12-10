@@ -253,4 +253,15 @@ class SubscriptionControllerIT extends AbstractAuthIT {
     assertThat(b.json("PATCH", "/api/me/subscriptions/" + id, "{\"mentionedIn\":\"TITLE\"}", true).statusCode()).isEqualTo(400);
     assertThat(create(b, "{\"type\":\"TAXON\",\"target\":\"MS2\",\"label\":\"a\"}").statusCode()).isEqualTo(201);
   }
+
+  @Test
+  void followingAMergedJournalFollowsTheSurvivor() throws Exception {
+    Browser b = newUser();
+    long survivor = source();
+    jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (910000601, ?)", survivor);
+    HttpResponse<String> r = create(b, "{\"type\":\"SOURCE\",\"target\":\"910000601\",\"label\":\"Merged\"}");
+    assertThat(r.statusCode()).isEqualTo(201);
+    assertThat(body(r).path("target").asString()).isEqualTo(Long.toString(survivor));
+    assertThat(create(b, "{\"type\":\"SOURCE\",\"target\":\"910000699\",\"label\":\"x\"}").statusCode()).isEqualTo(400);
+  }
 }

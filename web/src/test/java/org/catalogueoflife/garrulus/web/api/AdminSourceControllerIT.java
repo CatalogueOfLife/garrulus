@@ -1107,4 +1107,46 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         "test-token").body()).size()).isZero();
     assertThat(call("GET", "/api/admin/sources/duplicates?title=123", null, "test-token").statusCode()).isEqualTo(400);
   }
+
+  @Test
+  void queuedMergeIsNotRetargeted() throws Exception {
+    long a = titled("Retarget A", null, "{}");
+    long b = titled("Retarget B", null, "{}");
+    long c = titled("Retarget C", null, "{}");
+    HttpResponse<String> first = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token");
+    assertThat(first.statusCode()).isEqualTo(202);
+    long taskId = JSON.readTree(first.body()).path("id").asLong();
+    // the same request again: the same task
+    HttpResponse<String> again = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token");
+    assertThat(again.statusCode()).isEqualTo(202);
+    assertThat(JSON.readTree(again.body()).path("id").asLong()).isEqualTo(taskId);
+    // another target: refused, naming the queued one
+    HttpResponse<String> other = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + c + "}", "test-token");
+    assertThat(other.statusCode()).isEqualTo(409);
+    JsonNode j = JSON.readTree(other.body());
+    assertThat(j.path("error").asString()).isEqualTo("a merge of this journal is already queued");
+    assertThat(j.path("into").asLong()).isEqualTo(b);
+    assertThat(j.path("taskId").asLong()).isEqualTo(taskId);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void mergeIntoAJournalQueuedToBeMergedAwayIs409() throws Exception {
+    long a = titled("Chain A", null, "{}");
+    long b = titled("Chain B", null, "{}");
+    long c = titled("Chain C", null, "{}");
+    HttpResponse<String> bc = call("POST", "/api/admin/sources/" + b + "/merge", "{\"into\":" + c + "}", "test-token");
+    assertThat(bc.statusCode()).isEqualTo(202);
+    long taskId = JSON.readTree(bc.body()).path("id").asLong();
+    HttpResponse<String> ab = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token");
+    assertThat(ab.statusCode()).isEqualTo(409);
+    JsonNode j = JSON.readTree(ab.body());
+    assertThat(j.path("into").asLong()).isEqualTo(c);
+    assertThat(j.path("taskId").asLong()).isEqualTo(taskId);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isEqualTo(1);
+    // a finished merge no longer holds the key
+    jdbc.update("UPDATE task SET state = 'DONE'");
+    assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token").statusCode())
+        .isEqualTo(202);
+  }
 }
