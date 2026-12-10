@@ -103,7 +103,10 @@ export function mergeWarnings(from: MergeSide, into: MergeSide, intoActive: bool
   }
   if (FOLLOWED.includes(from.tier)) {
     const why = !FOLLOWED.includes(into.tier) ? into.tier : into.publicationStatus === 'CEASED' ? 'CEASED' : intoActive === false ? 'inactive' : null;
-    if (why) out.push(`The kept journal is ${why}: it will not be harvested or shown publicly. Promote it first.`);
+    if (why) {
+      const fix = FOLLOWED.includes(into.tier) ? 'Activate it or change its status first.' : 'Promote it first.';
+      out.push(`The kept journal is ${why}: it will not be harvested or shown publicly. ${fix}`);
+    }
   }
   return out;
 }

@@ -213,7 +213,7 @@ describe('AdminJournalsPage', () => {
     expect(within(group).getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
     expect(within(group).getByText('90')).toBeInTheDocument();
     // the one with an OpenAlex id stays by default, the other is merged into it
-    await user.click(within(group).getByRole('button', { name: 'Merge Zootaxa into Zootaxa.' }));
+    await user.click(within(group).getByRole('button', { name: 'Merge Zootaxa (3) into Zootaxa. (8)' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Zootaxa.');
     expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('1175-5326');
@@ -229,7 +229,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
-    await user.click(await screen.findByRole('button', { name: 'Merge Rev into Rev' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge Rev (9) into Rev (2)' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('2');
     expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('9');
@@ -303,8 +303,8 @@ describe('AdminJournalsPage', () => {
     );
     renderApp(<AdminJournalsPage />, '/admin/journals');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Possible duplicates' }));
-    expect(await screen.findByRole('button', { name: 'Merge Zoo B into Zoo A' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Merge Zoo C into Zoo A' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Merge Zoo B (2) into Zoo A (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merge Zoo C (3) into Zoo A (1)' })).toBeInTheDocument();
   });
   it('theWorksCountIsCountingThenUnknownWhenItCannotBeRead', async () => {
     let release: () => void = () => {};
@@ -319,7 +319,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
-    await user.click(await screen.findByRole('button', { name: 'Merge Zoo B into Zoo A' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge Zoo B (2) into Zoo A (1)' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('Works: counting…');
     release();
@@ -339,7 +339,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
-    await user.click(await screen.findByRole('button', { name: 'Merge Zoo B into Zoo A' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge Zoo B (2) into Zoo A (1)' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('Routes: 3'));
     expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Routes: 1');

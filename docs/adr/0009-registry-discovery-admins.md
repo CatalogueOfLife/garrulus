@@ -297,16 +297,16 @@ migration V18 (`source_redirect`).
   when it gained an ISSN (which also folds a third copy), `ONBOARD_SOURCE` when it is active, not CEASED, followed and still
   not onboarded. They are enqueued inside the merge transaction, so a crash after the commit cannot lose them. A lost deadlock defers the task one minute without an attempt, everything rolled back.
 - **Redirects.** `source_redirect (from_id, to_id)`: the public journal API, its feed, the link preview (canonical and
-  `og:url` of the survivor), the works filter `source` and SOURCE follows resolve a removed id to its survivor (a survivor
-  that is not public answers 404 there, as it does itself); chains
+  `og:url` of the survivor), the works filter `source` and SOURCE follows resolve a removed id to its survivor (a non-public survivor answers 404 on the public journal API, the
+  source feed and the preview; the works filter and follows resolve to it without that check); chains
   (A into B, B into C) collapse because a merge repoints the redirects that pointed at the removed journal. The SPA replaces
   the address. The admin detail of a removed id is 404 `{"mergedInto"}`.
 - **Tasks that name a removed journal end DONE** with an INFO (onboarding, route backfill, identification, sampling,
   link lookups, feed discovery, Europe PMC probe, route verification (a WARN: its route was dropped), every layer
   `HARVEST_*` job; `HARVEST_OPENALEX` and `HARVEST_CROSSREF` name no journal). A route job of a merged journal runs for
   its route, which keeps its id; a layer job that ends early closes its run.
-- **The merge dialog warns, never blocks:** when the removed journal has an OpenAlex id or ISSNs the kept one lacks (usually
-  keep the journal with identifiers), and when the removed journal is followed but the kept one is not followed, inactive
+- **The merge dialog warns, never blocks:** when the removed journal has an OpenAlex id the kept one lacks, or ISSNs while the kept one
+  has none at all (usually keep the journal with identifiers; print/online pairs do not warn), and when the removed journal is followed but the kept one is not followed, inactive
   or CEASED (it would not be harvested or shown). It also shows each journal's works and routes.
 - **Finding duplicates.** `GET /api/admin/sources/duplicates` groups journals by `JournalTitleKey` (Java over all titles,
   an admin page); the Journals page lists them ("Possible duplicates") and the ISSN-less add form warns, never refuses.

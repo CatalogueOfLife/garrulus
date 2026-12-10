@@ -456,12 +456,13 @@ describe('AdminJournalPage merge', () => {
 
   it('warnsWhenTheKeptJournalIsInactiveOrCeased', async () => {
     const inactive = await openDialog(keptLike({ active: false }), removedWith({ tier: 'BROAD' }));
-    expect(await within(inactive.dialog).findByText(/The kept journal is inactive/)).toBeInTheDocument();
+    expect(await within(inactive.dialog).findByText(/The kept journal is inactive.*Activate it or change its status first\./)).toBeInTheDocument();
+    expect(within(inactive.dialog).queryByText(/Promote it first/)).toBeNull();
   });
 
   it('warnsWhenTheKeptJournalIsCeased', async () => {
     const { dialog } = await openDialog(keptLike({ publicationStatus: 'CEASED' }), removedWith({ tier: 'CORE' }));
-    expect(await within(dialog).findByText(/The kept journal is CEASED/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/The kept journal is CEASED.*Activate it or change its status first\./)).toBeInTheDocument();
   });
 
   it('showsNoWarningInTheNormalCase', async () => {

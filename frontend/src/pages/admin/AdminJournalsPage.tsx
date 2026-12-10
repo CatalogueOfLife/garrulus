@@ -193,7 +193,7 @@ function DuplicateGroupView({ g, onMerge }: { g: DuplicateGroup; onMerge: (from:
               <td>{x.tier}</td><td>{x.publicationStatus}</td>
               <td>{x.issns.join(', ')}</td><td>{x.openalexId ?? ''}</td><td className={classes.num}>{x.works}</td>
               <td>{x.id !== keptSource.id && (
-                <Button size="xs" variant="outline" aria-label={`Merge ${x.title} into ${keptSource.title}`} onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
+                <Button size="xs" variant="outline" aria-label={`Merge ${x.title} (${x.id}) into ${keptSource.title} (${keptSource.id})`} onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
               )}</td>
             </tr>
           ))}</tbody>
