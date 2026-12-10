@@ -273,8 +273,7 @@ class HtmlLayerIT extends AbstractPostgresIT {
   }
 
   /** Runs a job to its end; returns the number of pages (tasks) it took. */
-  private int run(HarvestHtmlHandler h, LayerMode mode) throws Exception {
-    LocalDate from = LocalDate.of(2026, 11, 1);
+  private int run(HarvestHtmlHandler h, LayerMode mode, LocalDate from) throws Exception {
     queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(sourceId), from, null,
         mode), TaskPriority.LIVE, "html-test-" + System.nanoTime());
     int pages = 0;
@@ -287,8 +286,14 @@ class HtmlLayerIT extends AbstractPostgresIT {
     return pages;
   }
 
+  /** Onboarding and backfill from 2026-11-01. */
+  private int run(HarvestHtmlHandler h, LayerMode mode) throws Exception {
+    return run(h, mode, LocalDate.of(2026, 11, 1));
+  }
+
+  /** A LIVE job whose window (used while the route holds no issue) reaches every dated fixture issue. */
   private int run(HarvestHtmlHandler h) throws Exception {
-    return run(h, LayerMode.LIVE);
+    return run(h, LayerMode.LIVE, LocalDate.of(2025, 1, 1));
   }
 
   private int count(String sql, Object... args) {
@@ -474,6 +479,60 @@ class HtmlLayerIT extends AbstractPostgresIT {
         .isEqualTo("Garrulus: HTML adapter test-site of \"Examplea Taxonomica\" is broken");
     assertThat((String) rows.getFirst().get("body")).contains("route " + routeId).contains("0 entries")
         .contains("check the site, adjust the adapter, then verify the route again");
+  }
+
+  @Test
+  void liveAfterOnboardingReadsOnlyNewerIssues(WireMockRuntimeInfo w) throws Exception {
+    jdbc.update("UPDATE source SET openalex_id = 'S4242' WHERE id = ?", sourceId); // no route backfill
+    route(w, "VERIFIED", "");
+    serve("/issues.html", listing(issue("b", "2026-11-10"), issue("a", "2026-10-01")));
+    for (String k : List.of("c", "b", "a")) serve("/issue/" + k + ".html", issuePage(entry(k, "10.5555/ex." + k, null)));
+    HarvestHtmlHandler h = handler();
+    run(h, LayerMode.ONBOARDING); // from 2026-11-01: reads b only
+    assertThat(requests("/issue/a.html")).isZero();
+    Instant onboarded = state.route(routeId).lastNewIssue();
+    assertThat(onboarded).isEqualTo(START);
+
+    clock.plus(Duration.ofDays(8));
+    run(h); // nothing new above b: a (older, never held) is history, not new
+    assertThat(requests("/issue/a.html")).isZero();
+    assertThat(requests("/issue/b.html")).isEqualTo(2); // the newest, read again
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(onboarded);
+
+    serve("/issues.html", listing(issue("c", "2026-12-15"), issue("b", "2026-11-10"), issue("a", "2026-10-01")));
+    clock.plus(Duration.ofDays(8));
+    run(h);
+    assertThat(requests("/issue/c.html")).isEqualTo(1);
+    assertThat(requests("/issue/a.html")).isZero();
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(clock.instant());
+  }
+
+  @Test
+  void liveWithNoStateReadsWindowOnly(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", ""); // made ACTIVE without an onboarding pass
+    serve("/issues.html", listing(issue("current", null), issue("b", "2026-11-10"), issue("a", "2026-10-01"),
+        issue("old", "2001")));
+    for (String k : List.of("current", "b", "a", "old")) {
+      serve("/issue/" + k + ".html", issuePage(entry(k, "10.5555/ex." + k, null)));
+    }
+    run(handler(), LayerMode.LIVE, LocalDate.of(2026, 11, 1));
+
+    assertThat(requests("/issue/current.html")).isEqualTo(1);
+    assertThat(requests("/issue/b.html")).isEqualTo(1);
+    assertThat(requests("/issue/a.html")).isZero();
+    assertThat(requests("/issue/old.html")).isZero();
+    assertThat(state.issues(routeId)).extracting(HtmlIssue::issueKey).containsExactlyInAnyOrder("current", "b");
+  }
+
+  @Test
+  void dueOnTheDayEvenIfLastVisitWasLaterInTheDay() {
+    Duration day = Duration.ofDays(1);
+    Instant now = Instant.parse("2026-12-10T07:00:00Z");
+    assertThat(HtmlLayer.due(Instant.parse("2026-12-09T07:20:00Z"), day, now)).isTrue();
+    assertThat(HtmlLayer.due(Instant.parse("2026-12-10T06:00:00Z"), day, now)).isFalse(); // same day
+    assertThat(HtmlLayer.due(Instant.parse("2026-12-03T07:20:00Z"), Duration.ofDays(7), now)).isTrue();
+    assertThat(HtmlLayer.due(Instant.parse("2026-12-04T00:00:00Z"), Duration.ofDays(7), now)).isFalse();
+    assertThat(HtmlLayer.due(null, day, now)).isTrue();
   }
 
   @Test

@@ -48,12 +48,13 @@ import tools.jackson.databind.JsonNode;
  * listing and then issue pages until {@code garrulus.html.pages-per-run} requests were sent for issues (the listing,
  * read again by every page, does not count), and continues at the next issue.
  *
- * <p>Which issues a visit reads: {@code LIVE} the issues not read before plus the newest {@link SiteAdapter#reread()};
+ * <p>Which issues a visit reads: {@code LIVE} the newest {@link SiteAdapter#reread()} and the issues listed above the
+ * topmost one the route holds that it does not hold (holding none: the {@code ONBOARDING} rule);
  * {@code ONBOARDING} those dated on or after the job's {@code from} (a partial date reaches to its last day) and always
  * the newest; {@code BACKFILL} every issue not read before from {@code garrulus.first-year} on (undated ones too). A
- * {@code LIVE} job does nothing (no request) until {@link SiteAdapter#revisit()} after the last visit, and its listing
- * is read conditionally with the route's validators: a 304 ends the visit at once, the route marked ok and its failure
- * count unchanged.
+ * {@code LIVE} job does nothing (no request) before the UTC day {@link SiteAdapter#revisit()} after the last visit,
+ * and its listing is read conditionally with the route's validators: a 304 ends the visit at once, the route marked ok
+ * and its failure count unchanged.
  *
  * <p>Every issue read is held to the adapter's {@link Expectations} ({@link ExpectationCheck}). An issue that fails stores
  * nothing (no work, no {@code html_issue}) and makes the visit failed; the other issues go on. An issue that passes
@@ -109,15 +110,18 @@ public class HtmlLayer implements HarvestLayer {
 
   /**
    * Where a job goes on: the key of the next issue to read, and what the visit's earlier pages found: the first failure
-   * and whether a new issue came. The position of the continuation is this as JSON.
+   * and whether a new issue came. {@code held} is the topmost listed issue the route held when the visit began (null:
+   * none), the bound of a LIVE visit's new issues, kept fixed while the visit's own pages store issues. The position of
+   * the continuation is this as JSON.
    */
-  record Cursor(String next, @Nullable String failed, boolean fresh) {
+  record Cursor(String next, @Nullable String failed, boolean fresh, @Nullable String held) {
 
     String json() {
       Map<String, Object> m = WorksPager.map();
       m.put("next", next);
       m.put("failed", failed);
       m.put("fresh", fresh);
+      m.put("held", held);
       return WorksPager.json(m);
     }
 
@@ -126,7 +130,8 @@ public class HtmlLayer implements HarvestLayer {
       JsonNode n = FinderJson.mapper().readTree(position);
       String next = WorksPager.text(n, "next");
       if (next == null) throw new IllegalArgumentException("An HTML position needs the next issue: " + position);
-      return new Cursor(next, WorksPager.text(n, "failed"), n.path("fresh").asBoolean(false));
+      return new Cursor(next, WorksPager.text(n, "failed"), n.path("fresh").asBoolean(false),
+          WorksPager.text(n, "held"));
     }
   }
 
@@ -146,8 +151,7 @@ public class HtmlLayer implements HarvestLayer {
     Instant now = clock.instant();
     boolean live = job.mode() == LayerMode.LIVE;
 
-    if (live && cursor == null && before != null && before.lastVisit() != null
-        && before.lastVisit().plus(adapter.revisit()).isAfter(now)) {
+    if (live && cursor == null && before != null && !due(before.lastVisit(), adapter.revisit(), now)) {
       // not due: nothing is fetched, and what the last visit found stays on the route (the lifecycle clears it)
       String keep = before.failedVisits() > 0 ? route.lastError() : null;
       return new LayerPage(List.of(), null, 0, 0, keep == null ? () -> { } : () -> routes.setError(routeId, keep));
@@ -178,8 +182,9 @@ public class HtmlLayer implements HarvestLayer {
 
     Map<String, HtmlIssue> known = new HashMap<>();
     for (HtmlIssue i : state.issues(routeId)) known.put(i.issueKey(), i);
+    String held = cursor != null ? cursor.held() : topmostHeld(listing, known.keySet());
     List<IssueRef> toRead = toRead(listing, known.keySet(), job.mode(), job.from(), adapter.reread(), firstYear,
-        cursor == null ? null : cursor.next(), routeId);
+        held, cursor == null ? null : cursor.next(), routeId);
 
     int listingFetches = visit.fetches();
     List<HarvestedWork> works = new ArrayList<>();
@@ -224,7 +229,7 @@ public class HtmlLayer implements HarvestLayer {
 
     Runnable afterStore = () -> writes.forEach(state::upsertIssue);
     if (next != null) {
-      return new LayerPage(works, new Cursor(next, failed, fresh).json(), visit.fetches(), skipped, () -> { },
+      return new LayerPage(works, new Cursor(next, failed, fresh, held).json(), visit.fetches(), skipped, () -> { },
           afterStore);
     }
     String reason = failed;
@@ -278,9 +283,38 @@ public class HtmlLayer implements HarvestLayer {
     return List.copyOf(byKey.values());
   }
 
-  /** The issues the visit reads, in listing order, from {@code startAt} (a continuation's next issue) on. */
+  /**
+   * True when a LIVE visit is due: on the UTC day of the last visit plus the revisit interval or later. The day, not the
+   * instant, so that a visit that ran a little after the daily cron does not push the next one a whole tick later.
+   */
+  static boolean due(@Nullable Instant lastVisit, Duration revisit, Instant now) {
+    if (lastVisit == null) return true;
+    LocalDate dueDay = LocalDate.ofInstant(lastVisit.plus(revisit), ZoneOffset.UTC);
+    return !LocalDate.ofInstant(now, ZoneOffset.UTC).isBefore(dueDay);
+  }
+
+  /** The key of the first (newest) listed issue the route holds, null when it holds none of them. */
+  static @Nullable String topmostHeld(List<IssueRef> listing, Set<String> known) {
+    for (IssueRef r : listing) {
+      if (known.contains(r.key())) return r.key();
+    }
+    return null;
+  }
+
+  /**
+   * The issues the visit reads, in listing order, from {@code startAt} (a continuation's next issue) on. A LIVE visit
+   * reads the newest {@code reread} issues and the new ones: those listed above {@code held}, the topmost issue the
+   * route held when the visit began, that it does not hold (an issue below it that it does not hold is history, the
+   * backfill's); holding none, the onboarding window (dated on or after {@code from}, and always the newest).
+   */
   static List<IssueRef> toRead(List<IssueRef> listing, Set<String> known, LayerMode mode, LocalDate from, int reread,
-      int firstYear, @Nullable String startAt, long routeId) {
+      int firstYear, @Nullable String held, @Nullable String startAt, long routeId) {
+    int bound = -1;
+    if (held != null) {
+      for (int i = 0; i < listing.size() && bound < 0; i++) {
+        if (listing.get(i).key().equals(held)) bound = i;
+      }
+    }
     int start = 0;
     if (startAt != null) {
       start = -1;
@@ -298,13 +332,18 @@ public class HtmlLayer implements HarvestLayer {
     for (int i = start; i < listing.size(); i++) {
       IssueRef r = listing.get(i);
       boolean read = switch (mode) {
-        case LIVE -> i < reread || !known.contains(r.key());
-        case ONBOARDING -> i == 0 || (r.date() != null && !lastDay(r.date()).isBefore(from));
+        case LIVE -> i < reread || (bound >= 0 ? i < bound && !known.contains(r.key()) : inWindow(r, i, from));
+        case ONBOARDING -> inWindow(r, i, from);
         case BACKFILL -> !known.contains(r.key()) && (r.date() == null || r.date().year() >= firstYear);
       };
       if (read) out.add(r);
     }
     return out;
+  }
+
+  /** The onboarding window: the newest issue, and those dated on or after {@code from}. */
+  private static boolean inWindow(IssueRef r, int index, LocalDate from) {
+    return index == 0 || (r.date() != null && !lastDay(r.date()).isBefore(from));
   }
 
   /** The last day a partial date can mean. */
