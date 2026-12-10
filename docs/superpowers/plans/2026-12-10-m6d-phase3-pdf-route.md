@@ -44,8 +44,8 @@ the OpenAlex/Crossref paths carry `PdfCandidate`s to the place that upserts the 
    host skipped from then on. Test `reservationOnTheResponseDiscardsThePdf` in Task 4.
 3. The same PDF reached by two works (a supplement, a whole issue): one file per tree (deduplicated by sha256), two
    `work_pdf` rows. Test `samePdfTwoWorksOneFile` in Task 4.
-4. A work whose licence turns open after its PDF was stored closed: the sweep moves the file to `pdf-open/` and the
-   row's store; the reverse too. Test `licenceChangeMovesTheFile` in Task 6.
+4. A work whose licence turns open after its PDF was stored closed: the sweep moves the file and its TEI to
+   `pdf-open/` and the row's store; the reverse too. Test `licenceChangeMovesTheFile` in Task 6.
 5. GROBID answers 500/204 for an unreadable PDF: the PDF stays stored, the candidate's outcome is `UNREADABLE`, the
    next candidate is tried; GROBID down (connection refused/503) defers the task 30 minutes without an attempt. Tests
    `unreadablePdfKeptAndNextTried`, `grobidDownDefers` in Task 4.
@@ -166,10 +166,17 @@ V20:
 - Produces:
   - `PdfStore(Path blobsDir)`: `String put(byte[] pdf, boolean open)` (sha256; writes `pdf-open|pdf-closed/<sha[0:2]>/<sha>.pdf`,
     not gzipped, temp file + atomic move, no-op when present), `Optional<byte[]> get(String sha, boolean open)`,
-    `boolean move(String sha, boolean toOpen)` (false when the file is missing), `boolean deleteClosed(String sha)`. A missing file is never an error: the `pdf-closed` folder may have been deleted by hand on the NFS (emergency removal, Markus 2026-12-10; Garrulus has no task for it).
+    `boolean move(String sha, boolean toOpen)` (moves the PDF and its TEI files; false when the PDF is missing),
+    `boolean deleteClosed(String sha)` (the PDF and its TEI files), `void putTei(String sha, boolean open, String grobidVersion, byte[] tei)`
+    (`<sha>.<grobidVersion>.tei.xml.gz` next to the PDF, gzipped), `Optional<byte[]> getTei(String sha, boolean open, String grobidVersion)`. A missing file is never an error: the `pdf-closed` folder may have been deleted by hand on the NFS (emergency removal, Markus 2026-12-10; Garrulus has no task for it).
+  - `GrobidPdfClient.version() -> String` (`GET /api/version`, read once and cached; GROBID down → the usual retryable
+    `HttpProblem`).
   - `PdfRoute implements ContentRoute`, `@Order(5)`, `route() = "PDF"`, `applies(w, s)`: enabled, GROBID URL set,
     and (`hasCandidates(w.id())` or the landing fallback applies — Task 5).
-  - `fetch(w, s)`: candidates of `forWork`, skipping those with an outcome tried within 30 days, ranked: open licence
+  - `fetch(w, s)`, stored copies first: a work with a `work_pdf` row whose file exists never downloads again; with
+    `getTei` of the current GROBID version present it skips GROBID and only runs `TeiConverter`; else GROBID on the
+    stored PDF, then `putTei`. Only a work without a usable stored PDF goes to the candidates. `applies` is also true for
+    a work with a stored PDF (reprocess, `reprocess:true` included). Then the candidates of `forWork`, skipping those with an outcome tried within 30 days, ranked: open licence
     first, then `repository`, then the rest, `LANDING` last; per candidate: host skipped while `pdfSkipUntil` is in
     the future or `tdmReserved`; daily cap `PDF` (`api_usage`, `BudgetExhaustedException` at 00:05 UTC); `get(uri,
     {Accept: application/pdf,*/*}, maxBytes)`; a body that is not `application/pdf` and does not start `%PDF-` →
@@ -190,7 +197,10 @@ V20:
   `reservedHostIsNeverAsked` (WireMock: zero requests), `robotsDisallowSkipsTheCandidate`, `rankingTriesOpenThenRepositoryFirst`,
   `refusalsSkipTheHostAfterFive`, `unreadablePdfKeptAndNextTried`, `grobidDownDefers`, `dailyCapDefersToTomorrow`,
   `tooLargeIsSkipped`, `allHostsDownDefers`, `storeFullDefersAndWritesOneNotice`, `samePdfTwoWorksOneFile`,
-  `offWithoutGrobidUrl`.
+  `offWithoutGrobidUrl`, `storedPdfIsNotDownloadedAgain` (WireMock: zero requests to the PDF host),
+  `storedTeiSkipsGrobid` (WireMock GROBID: zero `processFulltextDocument` calls), `newGrobidVersionRunsGrobidOnTheStoredPdf`
+  (TEI of an older version present → one GROBID call, new TEI file written, old kept),
+  `missingStoredPdfFallsBackToCandidates`.
 - [ ] **Step 2:** `$TMPDIR/m.sh -pl indexer -am verify -Dtest=PdfStoreTest -Dit.test=PdfRouteIT -Dsurefire.failIfNoSpecifiedTests=false` → FAIL.
 - [ ] **Step 3:** implement; `InstitutionalRoute` and its tests still green after the move.
 - [ ] **Step 4:** same plus `-Dit.test='PdfRouteIT,InstitutionalRouteIT,ResolveContentHandlerIT'` → PASS.
@@ -219,7 +229,7 @@ V20:
 ### Task 6: Store lifecycle and catching up
 
 **Files:**
-- Create: `indexer/.../content/pdf/PdfStoreSyncHandler.java` (`PDF_STORE_SYNC`), `PdfPendingHandler.java` (`PDF_PENDING`), `PdfScheduler.java`
+- Create: `indexer/.../content/pdf/PdfStoreSyncHandler.java` (`PDF_STORE_SYNC`), `PdfPendingHandler.java` (`PDF_PENDING`), `PdfRegrobidHandler.java` (`PDF_REGROBID`), `PdfScheduler.java`
 - Test: `PdfLifecycleIT.java`
 
 Behaviour:
@@ -229,14 +239,19 @@ Behaviour:
 - Removing all closed PDFs is not a Garrulus task: the `pdf-closed` folder is deleted by hand on the NFS (emergency only).
   Afterwards the rows stay (the works keep their names and are not fetched again); a sync that finds a file missing
   leaves its row unchanged and logs one INFO line per run with the count.
+- `PDF_REGROBID {"afterId":0,"batch":200}` (admin only, never scheduled): for stored PDFs (`work_pdf` by work id) whose
+  TEI of the current GROBID version is missing, runs GROBID, `putTei`, and enqueues `FIND_NAMES {"workId","force":true}`
+  at REPROCESS when the converted document differs; continues per batch at REPROCESS; GROBID down defers 30 minutes
+  without an attempt; a missing PDF is skipped.
 - `PDF_PENDING {"afterId":0,"limit":1000}` (admin): `RESOLVE_CONTENT {"workId":n}` at REPROCESS for works from
   `workIdsWithUntriedCandidates` (key `resolve:pdf:<id>`), continues per batch while full.
 
 - [ ] **Step 1: Failing tests** — `licenceChangeMovesTheFile` (both directions), `reservedHostsClosedPdfsAreDeleted`
   (an open PDF on that host stays), `sharedFileKeptWhileAnotherRowHoldsIt`, `missingClosedFileIsSkipped` (folder deleted, the sync runs without error, rows unchanged),
-  `pendingEnqueuesResolveForUntriedCandidates`.
+  `pendingEnqueuesResolveForUntriedCandidates`, `regrobidWritesNewTeiAndReindexesChangedDocuments`,
+  `regrobidSkipsWorksWithCurrentTei`, `licenceChangeMovesTheTeiWithThePdf`.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** commit `feat(indexer): PDF store sync and catch-up task`.
+- [ ] **Step 5:** commit `feat(indexer): PDF store sync, catch-up and GROBID re-run tasks`.
 
 ### Task 7: Admin status and docs
 

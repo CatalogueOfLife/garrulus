@@ -341,6 +341,12 @@ All three are route layers (config per journal), use the existing modes, and pla
     no task for it (Markus, 2026-12-10). The rows stay, a missing file is never an error, and the works keep their TEI
     and names as derived data and are not fetched again. A site's later TDM reservation also
     removes that site's closed PDFs (the crawling policy records it; a weekly sweep purges them).
+  - **GROBID's TEI is kept too** (Markus, 2026-12-10), so reprocessing never waits on GROBID or the network: next to
+    each PDF, `<sha256>.<grobid version>.tei.xml.gz` in the same tree (a closed PDF's TEI is closed, derived from it on
+    the same legal basis, and goes with the folder). A work with a stored PDF never downloads it again; with the TEI of
+    the current GROBID version it skips GROBID and only converts the TEI. A new GROBID version re-runs nothing by
+    itself: the admin task `PDF_REGROBID` re-converts stored PDFs on purpose (e.g. when a version reads PDFs clearly
+    better).
 - **Growth limit** (Markus, 2026-12-09: GBIF's NFS has room, 2 TB confirmed and up to about 5 TB is fine):
   `garrulus.content.pdf.max-store-bytes` defaults to off (no cap); when set and the PDF trees reach it, the PDF step
   defers instead of fetching (one admin notice `PDF_STORE_FULL`). The admin Status page shows the size and count of both
