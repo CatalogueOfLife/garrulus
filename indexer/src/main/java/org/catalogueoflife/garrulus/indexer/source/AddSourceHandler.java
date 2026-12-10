@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.source;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -8,6 +9,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.registry.Candidate;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
+import org.catalogueoflife.garrulus.indexer.registry.Deadlock;
 import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
 import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
 import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
@@ -63,10 +65,12 @@ public class AddSourceHandler implements TaskHandler {
   private final SourceRouteMapper routes;
   private final SourceSignalMapper signals;
   private final IdentityLocks locks;
+  private final Clock clock;
 
   public AddSourceHandler(OpenAlexClient client, SourceMapper sources, SourceSeeder seeder,
       DisciplineService disciplines, SeedUpsert upsert, CandidateRegistry registry, TransactionTemplate tx,
-      SourceRouteMapper routes, SourceSignalMapper signals, IdentityLocks locks) {
+      SourceRouteMapper routes, SourceSignalMapper signals, IdentityLocks locks, Clock clock) {
+    this.clock = clock;
     this.locks = locks;
     this.routes = routes;
     this.signals = signals;
@@ -131,13 +135,18 @@ public class AddSourceHandler implements TaskHandler {
    */
   private void promoteKept(long keptId, String alias, String tier) {
     LOG.info("ADD_SOURCE: {} is an alias of source {}, the tier {} applies to that journal", alias, keptId, tier);
-    tx.executeWithoutResult(status -> {
-      Source kept = sources.get(keptId);
-      if (kept == null) throw new IllegalStateException("Source " + keptId + " vanished; ADD_SOURCE of " + alias
-          + " is tried again");
-      locks.lockJournal(kept, alias);
-      sources.setTier(keptId, tier, true, "ADMIN");
-    });
+    try {
+      tx.executeWithoutResult(status -> {
+        Source kept = sources.get(keptId);
+        if (kept == null) throw new IllegalStateException("Source " + keptId + " vanished; ADD_SOURCE of " + alias
+            + " is tried again");
+        locks.lockJournal(kept, alias);
+        sources.setTier(keptId, tier, true, "ADMIN");
+      });
+    } catch (RuntimeException e) {
+      if (Deadlock.is(e)) throw Deadlock.defer(e, clock); // lost a deadlock: deferred shortly, no attempt used
+      throw e;
+    }
     if (!"CANDIDATE".equals(tier)) seeder.enqueueOnboarding(keptId);
     if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(keptId);
   }

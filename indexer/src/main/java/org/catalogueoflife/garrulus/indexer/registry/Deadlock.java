@@ -10,9 +10,9 @@ import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
  * writers can still deadlock. Postgres then aborts one of them (SQLState 40P01); that task is deferred shortly, without
  * using an attempt, and runs again.
  */
-final class Deadlock {
+public final class Deadlock {
 
-  static final Duration RETRY_DELAY = Duration.ofMinutes(1);
+  public static final Duration RETRY_DELAY = Duration.ofMinutes(1);
   private static final String DEADLOCK_DETECTED = "40P01";
 
   private Deadlock() {}
@@ -21,7 +21,7 @@ final class Deadlock {
    * True when the exception or one of its causes is an SQL exception with SQLState 40P01 (deadlock detected). Other
    * pessimistic locking failures (a lock timeout) are not deferred: a persistent one must use attempts and end DEAD.
    */
-  static boolean is(Throwable e) {
+  public static boolean is(Throwable e) {
     for (Throwable t = e; t != null; t = t.getCause()) {
       if (t instanceof SQLException s && DEADLOCK_DETECTED.equals(s.getSQLState())) return true;
       if (t.getCause() == t) break;
@@ -30,7 +30,7 @@ final class Deadlock {
   }
 
   /** The deferral of a task that lost a deadlock. */
-  static ServiceOutageException defer(Throwable e, Clock clock) {
+  public static ServiceOutageException defer(Throwable e, Clock clock) {
     return new ServiceOutageException("database (deadlock)", clock.instant().plus(RETRY_DELAY), e);
   }
 }

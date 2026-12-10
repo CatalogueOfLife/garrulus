@@ -80,4 +80,24 @@ class RegistryDeadlockTest {
         TaskPriority.BACKFILL)).isInstanceOfSatisfying(ServiceOutageException.class,
         e -> assertThat(e.retryAt()).isEqualTo(NOW.plus(Deadlock.RETRY_DELAY)));
   }
+
+  @Test
+  void addSourceOfAnAliasDeadlockDefersWithoutAttempt() {
+    SourceMapper sources = mock(SourceMapper.class);
+    Source kept = new Source(7L, "S1", null, List.of("1175-5326"), "T", null, null, null, null, "BROAD", "MANUAL",
+        null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "ADMIN");
+    when(sources.findByOpenalexId("S2")).thenReturn(kept); // S2 is an alias of the kept journal S1
+    when(sources.get(7L)).thenReturn(kept);
+    TransactionTemplate tx = mock(TransactionTemplate.class);
+    doThrow(new PessimisticLockingFailureException("deadlock detected", new SQLException("deadlock", "40P01")))
+        .when(tx).executeWithoutResult(any());
+    org.catalogueoflife.garrulus.indexer.source.AddSourceHandler h =
+        new org.catalogueoflife.garrulus.indexer.source.AddSourceHandler(null, sources, null, null, null, null, tx,
+            null, null, mock(IdentityLocks.class), CLOCK);
+    Task task = new Task(1, "ADD_SOURCE", "{\"openalexId\":\"S2\",\"tier\":\"CORE\"}", TaskPriority.LIVE,
+        TaskState.RUNNING, 1, null, null, null, null, null, null);
+
+    assertThatThrownBy(() -> h.handle(task)).isInstanceOfSatisfying(ServiceOutageException.class,
+        e -> assertThat(e.retryAt()).isEqualTo(NOW.plus(Deadlock.RETRY_DELAY)));
+  }
 }
