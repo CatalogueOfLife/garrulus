@@ -149,6 +149,18 @@ class PdfLifecycleIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aPdfFetchedUnderAClosedLicenceStaysClosedWhenTheWorkOpens() {
+    long w = work("cc-by");
+    String sha = stored(w, "fetched-nc", false, "https://lc.example/nc.pdf", "cc-by-nc");
+
+    PdfStoreSyncHandler.Result r = sync.run();
+
+    assertThat(r.moved() + r.copied()).isZero();
+    assertThat(storeOf(w, sha)).isEqualTo("CLOSED");
+    assertThat(file("pdf-open", sha, ".pdf")).doesNotExist();
+  }
+
+  @Test
   void licenceChangeMovesTheTeiWithThePdf() {
     long w = work("cc0");
     String sha = stored(w, "tei1", false, "https://lc.example/t.pdf", null);

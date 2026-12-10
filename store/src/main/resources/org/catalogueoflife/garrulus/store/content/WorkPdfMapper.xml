@@ -49,15 +49,19 @@
     <choose>
       <when test="openLicences.isEmpty()">p.store = 'OPEN'</when>
       <otherwise>
-        (p.store = 'OPEN' AND (w.license IS NULL OR w.license NOT IN
-          <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>))
-        OR (p.store = 'CLOSED' AND w.license IN
-          <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>)
+        <!-- open only when both the licence it was fetched under and the work's current licence are open -->
+        (p.store = 'OPEN' AND NOT <include refid="bothOpen"/>)
+        OR (p.store = 'CLOSED' AND <include refid="bothOpen"/>)
       </otherwise>
     </choose>
     )
     ORDER BY p.work_id, p.sha256 LIMIT #{limit}
   </select>
+
+  <sql id="bothOpen">COALESCE(COALESCE(p.licence, w.license) IN
+    <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>
+    AND w.license IN <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>,
+    false)</sql>
 
   <update id="setStore" flushCache="true">
     UPDATE work_pdf SET store = #{store} WHERE work_id = #{workId} AND sha256 = #{sha256}

@@ -79,6 +79,10 @@
     ORDER BY 2, w.id LIMIT #{limit}
   </select>
 
+  <delete id="delete" flushCache="true">
+    DELETE FROM work_pdf_link WHERE work_id = #{workId} AND url = #{url}
+  </delete>
+
   <update id="moveAll" flushCache="true">
     UPDATE work_pdf_link l SET work_id = #{to} WHERE l.work_id = #{from}
       AND NOT EXISTS (SELECT 1 FROM work_pdf_link t WHERE t.work_id = #{to} AND t.url = l.url)

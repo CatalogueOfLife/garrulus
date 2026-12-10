@@ -90,7 +90,8 @@ import org.springframework.stereotype.Component;
  *   <li>GROBID is asked for its version (cached an hour) before any download or landing-page read: GROBID down is
  *       {@link ServiceOutageException} ("GROBID", 30 minutes) and nothing is fetched;</li>
  *   <li>the download, headers and body, must end within {@code download-timeout} ({@code DOWN} otherwise);</li>
- *   <li>else the PDF is stored (open tree for an open licence, else closed), a {@code work_pdf} row written (with the
+ *   <li>else the PDF is stored (the open tree only when both the candidate's licence, else the work's, and the work's
+ *       own are open; else closed), a {@code work_pdf} row written (with the
  *       URL that served it), the candidate {@code STORED}; GROBID reads it and its TEI is stored ({@code OK}): an
  *       unreadable PDF ({@code UNREADABLE}, GROBID 500/204 or not done within {@code grobid-timeout}, marked for that
  *       version) or a TEI without body text ({@code NO_TEXT}) keeps the PDF and goes on to the next candidate; GROBID
@@ -236,7 +237,7 @@ public class PdfRoute implements ContentRoute {
       }
       storedUrls.add(p.url());
       Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null),
-          p.licence() != null ? p.licence() : w.license(), p.url());
+          governing(p.licence() != null ? p.licence() : w.license(), w.license()), p.url());
       if (c.content() != null) {
         // a candidate left STORED (GROBID was down after its download) is converted now
         links.forWork(id).stream().filter(l -> l.url().equals(p.url()) && STORED.equals(l.outcome()))
@@ -278,6 +279,18 @@ public class PdfRoute implements ContentRoute {
       throw new ServiceOutageException("PDF hosts", clock.instant().plus(OUTAGE_DELAY));
     }
     return Optional.empty();
+  }
+
+  /**
+   * The licence the full text is given under: the fetch licence when it and the work's are both open; else the work's
+   * when it has one that is not open; else the fetch licence when that is not open; else none (an open fetch licence
+   * of a work without one: closed).
+   */
+  private @Nullable String governing(@Nullable String fetch, @Nullable String work) {
+    boolean fetchOpen = policy.isOpen(fetch);
+    if (fetchOpen && policy.isOpen(work)) return fetch;
+    if (work != null && !policy.isOpen(work)) return work;
+    return fetchOpen ? null : fetch;
   }
 
   private static boolean open(WorkPdf p) {
@@ -409,14 +422,15 @@ public class PdfRoute implements ContentRoute {
     }
     hosts.pdfAccepted(finKey);
 
+    // open only when both the licence it is fetched under and the work's are open
     String licence = c.licence() != null ? c.licence() : w.license();
-    boolean open = policy.isOpen(licence);
+    boolean open = policy.isOpen(licence) && policy.isOpen(w.license());
     String sha = store.put(body, open);
     String served = fin.toString().equals(c.url()) ? null : fin.toString();
     pdfs.insert(new WorkPdf(c.workId(), sha, c.url(), body.length, open ? "OPEN" : "CLOSED", licence, null, served));
     // stored, not yet converted: a GROBID outage below leaves it STORED, and a later run converts the stored copy
     links.setOutcome(c.workId(), c.url(), STORED);
-    Converted conv = convert(w, sha, open, () -> body, licence, c.url());
+    Converted conv = convert(w, sha, open, () -> body, governing(licence, w.license()), c.url());
     return new Attempt(conv.outcome(), true, conv.content());
   }
 

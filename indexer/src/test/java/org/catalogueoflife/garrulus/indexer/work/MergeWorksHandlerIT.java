@@ -18,6 +18,7 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
 
   @Autowired MergeWorksHandler handler;
   @Autowired JdbcTemplate jdbc;
+  @Autowired org.catalogueoflife.garrulus.indexer.content.pdf.PdfStore pdfStore;
   long user;
 
   @BeforeEach
@@ -80,18 +81,42 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
     jdbc.update(link, b, "https://h.example/same.pdf");
     jdbc.update(link, b, "https://h.example/only-b.pdf");
     String pdf = "INSERT INTO work_pdf (work_id, sha256, url, bytes, store) VALUES (?, ?, ?, 10, 'CLOSED')";
-    jdbc.update(pdf, a, "a".repeat(64), "https://h.example/same.pdf");
-    jdbc.update(pdf, b, "a".repeat(64), "https://h.example/same.pdf");
-    jdbc.update(pdf, b, "b".repeat(64), "https://h.example/only-b.pdf");
+    String same = pdfStore.put("%PDF-1.4 merge same".getBytes(java.nio.charset.StandardCharsets.US_ASCII), false);
+    String onlyB = pdfStore.put("%PDF-1.4 merge only b".getBytes(java.nio.charset.StandardCharsets.US_ASCII), false);
+    jdbc.update(pdf, a, same, "https://h.example/same.pdf");
+    jdbc.update(pdf, b, same, "https://h.example/same.pdf");
+    jdbc.update(pdf, b, onlyB, "https://h.example/only-b.pdf");
 
     handler.handle(task(a, b));
 
     assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE work_id = ? ORDER BY url", String.class, a))
         .containsExactly("https://h.example/only-b.pdf", "https://h.example/same.pdf");
-    assertThat(jdbc.queryForList("SELECT sha256 FROM work_pdf WHERE work_id = ? ORDER BY sha256", String.class, a))
-        .containsExactly("a".repeat(64), "b".repeat(64));
+    assertThat(jdbc.queryForList("SELECT sha256 FROM work_pdf WHERE work_id = ?", String.class, a))
+        .containsExactlyInAnyOrder(same, onlyB);
     assertThat(count("SELECT count(*) FROM work_pdf_link")).isEqualTo(2);
     assertThat(count("SELECT count(*) FROM work_pdf")).isEqualTo(2);
+  }
+
+  @Test
+  void aClosedPdfOfTheYoungerWhoseFileIsGoneIsNotMoved() throws Exception {
+    long a = work(null, null, "Older", null);
+    long b = work(null, null, "Younger", null);
+    String link = "INSERT INTO work_pdf_link (work_id, url, origin) VALUES (?, ?, 'OAI')";
+    jdbc.update(link, b, "https://h.example/gone.pdf");
+    jdbc.update(link, b, "https://h.example/kept.pdf");
+    String pdf = "INSERT INTO work_pdf (work_id, sha256, url, bytes, store) VALUES (?, ?, ?, 10, ?)";
+    // removed by hand: moved over it would keep the survivor from ever fetching a PDF again
+    jdbc.update(pdf, b, "c".repeat(64), "https://h.example/gone.pdf", "CLOSED");
+    // an open one may be fetched again: it moves
+    jdbc.update(pdf, b, "d".repeat(64), "https://h.example/open-gone.pdf", "OPEN");
+
+    handler.handle(task(a, b));
+
+    assertThat(jdbc.queryForList("SELECT sha256 FROM work_pdf WHERE work_id = ?", String.class, a))
+        .containsExactly("d".repeat(64));
+    assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE work_id = ?", String.class, a))
+        .containsExactly("https://h.example/kept.pdf");
+    assertThat(count("SELECT count(*) FROM work_pdf")).isEqualTo(1);
   }
 
   @Test

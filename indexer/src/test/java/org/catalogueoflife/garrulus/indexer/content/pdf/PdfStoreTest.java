@@ -163,4 +163,19 @@ class PdfStoreTest {
     assertThat(store.copy(sha, false)).isTrue();
     assertThat(store.copy(BlobStore.sha256(pdf("none")), false)).isFalse();
   }
+
+  @Test
+  void copyKeepsTheModificationTime(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    PdfStore store = new PdfStore(dir);
+    String sha = store.put(pdf("mtime"), false);
+    java.nio.file.Path closed = dir.resolve(PdfStore.CLOSED_TREE).resolve(sha.substring(0, 2)).resolve(sha + ".pdf");
+    java.nio.file.attribute.FileTime old = java.nio.file.attribute.FileTime.from(java.time.Instant.parse(
+        "2026-01-02T03:04:05Z"));
+    java.nio.file.Files.setLastModifiedTime(closed, old);
+
+    org.assertj.core.api.Assertions.assertThat(store.copy(sha, true)).isTrue();
+
+    java.nio.file.Path open = dir.resolve(PdfStore.OPEN_TREE).resolve(sha.substring(0, 2)).resolve(sha + ".pdf");
+    org.assertj.core.api.Assertions.assertThat(java.nio.file.Files.getLastModifiedTime(open)).isEqualTo(old);
+  }
 }

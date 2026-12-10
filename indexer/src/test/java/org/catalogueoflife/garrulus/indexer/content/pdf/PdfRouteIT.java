@@ -265,6 +265,42 @@ class PdfRouteIT extends AbstractPostgresIT {
   }
 
   @Test
+  void anOpenCandidateOfAWorkWhoseLicenceIsNotOpenIsStoredClosed(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    pdfAt("/pdf/nc.pdf", pdf("open-candidate-closed-work"));
+    pdfAt("/pdf/none.pdf", pdf("open-candidate-no-licence"));
+    long nc = work("cc-by-nc");
+    long none = work(null);
+    candidate(nc, site(w) + "/pdf/nc.pdf", "CROSSREF", "cc-by", false);
+    candidate(none, site(w) + "/pdf/none.pdf", "CROSSREF", "cc-by", false);
+
+    FetchedContent a = route(props(w)).fetch(w(nc), null).orElseThrow();
+    FetchedContent b = route(props(w)).fetch(w(none), null).orElseThrow();
+
+    // open only when both the licence it was fetched under and the work's are open
+    assertThat(pdfs.forWork(nc).get(0).store()).isEqualTo("CLOSED");
+    assertThat(pdfs.forWork(nc).get(0).licence()).isEqualTo("cc-by");
+    assertThat(a.license()).isEqualTo("cc-by-nc");
+    assertThat(pdfs.forWork(none).get(0).store()).isEqualTo("CLOSED");
+    assertThat(b.license()).isNull();
+    assertThat(files("pdf-open")).isZero();
+  }
+
+  @Test
+  void aStoredCopyServesTheWorksClosedLicence(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    long id = work("cc-by");
+    byte[] body = pdf("stored-open");
+    String sha = store.put(body, true);
+    pdfs.insert(new WorkPdf(id, sha, "https://s.example/a.pdf", body.length, "OPEN", "cc-by", null));
+    jdbc.update("UPDATE work SET license = 'cc-by-nd' WHERE id = ?", id); // before the sweep moved it
+
+    FetchedContent f = route(props(w)).fetch(w(id), null).orElseThrow();
+
+    assertThat(f.license()).isEqualTo("cc-by-nd");
+  }
+
+  @Test
   void htmlAnswerIsNoPdf(WireMockRuntimeInfo w) throws IOException {
     grobid("0.8.2");
     stubFor(get(urlEqualTo("/login/a.pdf")).willReturn(ok("<html><body>Sign in</body></html>")

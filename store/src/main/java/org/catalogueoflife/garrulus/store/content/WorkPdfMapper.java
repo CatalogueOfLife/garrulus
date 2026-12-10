@@ -23,8 +23,10 @@ public interface WorkPdfMapper {
   long countSha(@Param("sha256") String sha256, @Param("store") String store);
 
   /**
-   * Rows whose store disagrees with the work's current licence: OPEN where the licence is not in {@code openLicences}
-   * (a work without licence is closed), CLOSED where it is. At most {@code limit}.
+   * Rows whose store disagrees with the licences: a PDF belongs in the open tree only when both the licence it was
+   * fetched under ({@code work_pdf.licence}, else the work's) and the work's current licence are in
+   * {@code openLicences} (a work without licence is closed). OPEN rows where that fails, CLOSED rows where it holds. At
+   * most {@code limit}.
    */
   default List<WorkPdf> mismatchedStores(Set<String> openLicences, int limit) {
     return mismatchedStores(openLicences, 0, "", limit);

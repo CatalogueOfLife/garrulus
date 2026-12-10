@@ -5,7 +5,9 @@ import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.account.HitMapper;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
+import org.catalogueoflife.garrulus.indexer.content.pdf.PdfStore;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
+import org.catalogueoflife.garrulus.store.content.WorkPdf;
 import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageService;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
@@ -28,7 +30,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * {@code MERGE_WORKS}, payload {@code {"survivor":min,"other":max}}: two rows turned out to be the same article. In one
  * transaction (both rows locked, older first) the younger is merged into the older with {@link WorkMerger} (the
- * younger's meta layer is its layer, BLR when unknown), its identifiers, sightings, content rows, PDF links, stored PDFs and hits move over
+ * younger's meta layer is its layer, BLR when unknown), its identifiers, sightings, content rows, PDF links, stored PDFs (not a
+ * closed one whose file is gone, nor its link) and hits move over
  * (a route, layer or (subscription, kind) the survivor has already is dropped, so nobody is notified twice) and the
  * younger is deleted, its mentions with it. When content moved or the survivor's abstract changed (and it is past
  * DISCOVERED), its text level and document may differ: RESOLVE_CONTENT, free routes only, at REPROCESS (key
@@ -48,6 +51,7 @@ public class MergeWorksHandler implements TaskHandler {
   private final ContentMapper contents;
   private final PdfLinkMapper pdfLinks;
   private final WorkPdfMapper pdfs;
+  private final PdfStore pdfStore;
   private final HitMapper hits;
   private final TaskQueue queue;
   private final TransactionTemplate tx;
@@ -57,7 +61,7 @@ public class MergeWorksHandler implements TaskHandler {
 
   public MergeWorksHandler(WorkMapper works, WorkIdentifierMapper identifiers, WorkSightingMapper sightings,
       ContentMapper contents, HitMapper hits, TaskQueue queue, TransactionTemplate tx, LanguageEvidenceMapper evidence,
-      WorkTextMapper texts, LanguageService languages, PdfLinkMapper pdfLinks, WorkPdfMapper pdfs) {
+      WorkTextMapper texts, LanguageService languages, PdfLinkMapper pdfLinks, WorkPdfMapper pdfs, PdfStore pdfStore) {
     this.evidence = evidence;
     this.texts = texts;
     this.languages = languages;
@@ -67,6 +71,7 @@ public class MergeWorksHandler implements TaskHandler {
     this.contents = contents;
     this.pdfLinks = pdfLinks;
     this.pdfs = pdfs;
+    this.pdfStore = pdfStore;
     this.hits = hits;
     this.queue = queue;
     this.tx = tx;
@@ -105,6 +110,14 @@ public class MergeWorksHandler implements TaskHandler {
     int ids = identifiers.moveAll(otherId, survivorId);
     int sights = sightings.moveAll(otherId, survivorId);
     int moved = contents.moveContents(otherId, survivorId);
+    // a closed PDF of the younger whose file was removed by hand is not moved, nor its candidate: on the survivor it
+    // would stop every later PDF fetch (a closed PDF that is gone is never fetched again)
+    for (WorkPdf gone : pdfs.forWork(otherId)) {
+      if ("CLOSED".equals(gone.store()) && !pdfStore.exists(gone.sha256(), false)) {
+        pdfs.delete(otherId, gone.sha256());
+        pdfLinks.delete(otherId, gone.url());
+      }
+    }
     int movedLinks = pdfLinks.moveAll(otherId, survivorId); // a URL or sha256 the survivor has is dropped
     int movedPdfs = pdfs.moveAll(otherId, survivorId);
     int movedHits = hits.moveHits(otherId, survivorId);

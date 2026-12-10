@@ -42,6 +42,9 @@ public interface PdfLinkMapper {
 
   boolean hasCandidates(@Param("workId") long workId);
 
+  /** Deletes one candidate of a work. Returns the rows deleted. */
+  int delete(@Param("workId") long workId, @Param("url") String url);
+
   /**
    * A work {@code PDF_PENDING} may queue: {@code due} when it has a candidate never tried or one {@code DOWN} or
    * {@code CAPPED} last tried before the retry time; else it only has a stored PDF (whose TEI the caller checks on

@@ -186,7 +186,8 @@ public class PdfStore {
         Files.createDirectories(to.getParent());
         Path tmp = Files.createTempFile(to.getParent(), ".tmp-", ".part");
         try {
-          Files.copy(f, tmp, StandardCopyOption.REPLACE_EXISTING);
+          // the modification time goes with it: the open tree's purge and the backups read it
+          Files.copy(f, tmp, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
           moveAtomically(tmp, to);
         } finally {
           Files.deleteIfExists(tmp);
