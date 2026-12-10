@@ -888,7 +888,6 @@ class FeedLayerIT extends AbstractPostgresIT {
   @Test
   void publisherFeedRunMarksTheRouteOkOnly(WireMockRuntimeInfo w) throws Exception {
     publisherJournals();
-    long fresh = journal("Fresh Journal", "2049-3630", "CORE", false);
     publisherRoute(w, "VERIFIED");
     serveFeed(new String(fixture("publisher-rss2.xml")));
     runPublisher(handler(), LayerMode.LIVE);
@@ -897,10 +896,9 @@ class FeedLayerIT extends AbstractPostgresIT {
     SourceRoute r = routes.get(routeId);
     assertThat(r.lastOk()).isNotNull();
     assertThat(r.backfilledAt()).isNull();
+    assertThat(r.status()).isEqualTo("VERIFIED"); // neither run, the onboarding one included, activates a publisher feed
     assertThat(count("SELECT count(*) FROM task WHERE type IN ('ONBOARD_SOURCE','ROUTE_BACKFILL','PROBE_EUROPEPMC',"
         + "'HARVEST_CROSSREF_HISTORY')")).isZero();
-    assertThat(jdbc.queryForObject("SELECT onboarded_at FROM source WHERE id = ?", java.sql.Timestamp.class, fresh))
-        .isNull();
     assertThat(runs.recent(2)).allMatch(run -> "DONE".equals(run.state()));
   }
 
