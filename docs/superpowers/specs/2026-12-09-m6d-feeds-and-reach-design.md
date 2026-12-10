@@ -297,12 +297,31 @@ All three are route layers (config per journal), use the existing modes, and pla
 
 ### PDF content route
 
-- **Where the PDF link comes from:** a feed item's enclosure or PDF link (Pensoft's item links PDF and JATS XML; the
-  JATS goes to the existing Pensoft route first), `citation_pdf_url` read by the page enrichment, a Zenodo record's
-  files (`application/pdf`), a DataCite record's `contentUrl`, a J-STAGE article's PDF link. The layer stores it on
-  the work (`work.pdf_url`, new column; `best_oa_url` keeps its meaning).
+- **Where the PDF link comes from** (amended by Markus, 2026-12-10: "fetch PDFs through any route, not just a few
+  selected"): every layer and content route that sees a PDF link records it as a **candidate** in `work_pdf_link`
+  (work, URL normalised by `WebUrls`, `origin`, `first_seen`, `last_try`, `outcome`; one row per work and URL):
+  - OpenAlex: `pdf_url` of every location (not only `best_oa_location`), with the location's licence;
+  - Crossref: `link[]` entries with `content-type` `application/pdf` (any `intended-application`);
+  - OAI: `dc:identifier` / `dc:relation` values that are PDFs, and OJS galley links (`…/article/download/…`);
+  - Europe PMC: `fullTextUrlList` entries with `documentStyle` `pdf`;
+  - feeds (enclosure, `<a href>` to a PDF), page meta (`citation_pdf_url`, read by feed, Magtech and J-STAGE page
+    reads), Zenodo record files (`application/pdf`), DataCite `contentUrl`, J-STAGE article PDF links.
+  `best_oa_url` keeps its meaning. A layer adds candidates through one writer (`PdfLinks.add`), never fetches them.
+- **Landing-page fallback** (Markus, 2026-12-10: yes): a work with a DOI and no candidate gets its DOI resolved
+  (`https://doi.org/<doi>`, redirects followed under the crawling policy) and its landing page read (`ArticlePages`) for
+  `citation_pdf_url`; a link found becomes a candidate (origin `LANDING`). Each work at most once in 180 days
+  (`text_lookup` `PDF_LANDING`). Its own switch `garrulus.content.pdf.landing.enabled` and daily cap
+  `garrulus.content.pdf.landing.daily-cap`. It skips a landing host with a recorded TDM reservation or `search=no`
+  (no PDF could be fetched there). **Live works only at first**: works of origin `BACKFILL` get the candidates their
+  sources named, not the fallback; whether the fallback works through the backfill, site by site, is decided after a
+  month of live numbers (found rate per host).
+- **Order of trying:** candidates with an open licence first, then repository copies (PMC, Europe PMC, Zenodo,
+  institutional repositories: hosts that are not the DOI's landing host), then the publisher's site; the step stops at
+  the first body that is a PDF. A 403, a bot challenge or an HTML answer is "no PDF" for that candidate (recorded in
+  `outcome`), not an error. A host that refused `garrulus.content.pdf.host-refusals` (5) PDF requests in a row is skipped
+  for 30 days (`crawl_host`).
 - **When:** a new step `PDF` in `RESOLVE_CONTENT`, after every structured route (JATS, TEI, Europe PMC, OAI JATS,
-  Pensoft) and before the institutional route, only for a work with a `pdf_url` and no full text. Free routes only;
+  Pensoft) and before the institutional route, only for a work with a PDF candidate (or a DOI for the landing-page fallback) and no full text. Free routes only;
   it obeys the crawling policy (robots.txt, delays, `search=no`). **A PDF is never fetched from a site with a TDM
   reservation** (`tdm-reservation: 1`, or a robots.txt / `Content-Signal` opt-out): the EU text-and-data-mining
   exception Garrulus relies on (DSM Directive Art. 4) does not apply where the rightholder has reserved TDM in a
@@ -364,8 +383,8 @@ All three are route layers (config per journal), use the existing modes, and pla
 1. **Policy and identity:** crawling policy (robots.txt, delays, opt-outs, conditional GET), `URL` scheme,
    `source.homepage`, ISSN-less journals (admin), `addIssns`/`homepage` PATCH. Then the ISSN corrections go in.
 2. **`FEED` layer** with admin-added routes, verification, polling, page enrichment; the feeds of the research.
-3. **PDF content route** (GROBID on the VM, PDF store, the PDF links of feeds, pages, Zenodo, DataCite, J-STAGE as
-   their layers arrive).
+3. **PDF content route** (GROBID on the VM, PDF store, PDF candidates from every layer and route, the landing-page
+   fallback for live works; amended 2026-12-10).
 4. **Feed discovery** (templates, autodiscovery, choice), registration hints, the first sweep over the followed
    journals; the hours-gained measure.
 5. **`ZENODO`, `DATACITE`, `JSTAGE`** and the research's routes; OAI `sourceFilter`.
