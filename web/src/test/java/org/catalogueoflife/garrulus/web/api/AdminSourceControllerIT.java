@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
 import org.catalogueoflife.garrulus.web.AbstractPostgresIT;
 import org.junit.jupiter.api.BeforeEach;
@@ -422,7 +423,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         {"feeds.ex.org/j1.rss", String.valueOf(j1)}, {"Journal Two", String.valueOf(j2)}}) {
       JsonNode items = JSON.readTree(call("GET", "/api/admin/sources?sort=id&q=" + java.net.URLEncoder.encode(c[0],
           java.nio.charset.StandardCharsets.UTF_8), null, "test-token").body()).path("items");
-      java.util.List<String> ids = new java.util.ArrayList<>();
+      List<String> ids = new ArrayList<>();
       items.forEach(i -> ids.add(i.path("id").asString()));
       assertThat(String.join(",", ids)).as(c[0]).isEqualTo(c[1]);
     }
@@ -1039,7 +1040,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     for (JsonNode g : groups) {
       for (JsonNode s : g.path("sources")) {
         if (s.path("id").asLong() == member) {
-          List<Long> ids = new java.util.ArrayList<>();
+          List<Long> ids = new ArrayList<>();
           g.path("sources").forEach(x -> ids.add(x.path("id").asLong()));
           return ids;
         }
@@ -1132,6 +1133,10 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(call("POST", "/api/admin/sources/duplicates/dismiss", "{}", "test-token").statusCode()).isEqualTo(400);
     assertThat(call("POST", "/api/admin/sources/duplicates/dismiss", "{\"ids\":null}", "test-token").statusCode())
         .isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/duplicates/dismiss", "{\"ids\":[" + a + ",null]}", "test-token")
+        .statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/duplicates/undismiss", "{\"ids\":[" + a + "," + b + ",null]}",
+        "test-token").statusCode()).isEqualTo(400);
     assertThat(dismiss("dismiss").statusCode()).isEqualTo(400);
     assertThat(dismiss("dismiss", a).statusCode()).isEqualTo(400);
     assertThat(dismiss("dismiss", a, a).statusCode()).isEqualTo(400);
@@ -1143,7 +1148,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(dismiss("dismiss", many).statusCode()).isEqualTo(400);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isZero();
     // exactly 20 existing journals are fine
-    List<Long> twenty = new java.util.ArrayList<>();
+    List<Long> twenty = new ArrayList<>();
     for (int i = 0; i < 20; i++) twenty.add(titled("Twenty Journal " + (char) ('a' + i), null, "{}"));
     assertThat(dismiss("dismiss", twenty.toArray(new Long[0])).statusCode()).isEqualTo(204);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isEqualTo(190);

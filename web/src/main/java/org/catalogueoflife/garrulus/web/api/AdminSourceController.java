@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -260,7 +261,7 @@ public class AdminSourceController {
     List<Map.Entry<String, List<SourceTitle>>> kept = byKey.entrySet().stream().filter(e -> e.getValue().size() >= min)
         .sorted(Map.Entry.comparingByKey()).toList();
     if (wanted == null) {
-      Set<SourceDistinctMapper.DistinctPair> marked = new java.util.HashSet<>(distinct.among(kept.stream()
+      Set<SourceDistinctMapper.DistinctPair> marked = new HashSet<>(distinct.among(kept.stream()
           .flatMap(e -> e.getValue().stream()).map(SourceTitle::id).toList()));
       kept = kept.stream().filter(e -> allMarked(e.getValue(), marked) == dismissed).toList();
     }
