@@ -300,4 +300,39 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", kept)).isEqualTo(2);
     assertThat(sources.get(kept).onboardedAt()).isNotNull();
   }
+
+  @Test
+  void onboardingFreezesItsIdsInTheContinuation() {
+    long kept = openalexJournal("S2", false);
+    aliases.add("S1", kept);
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("cursor", equalTo("*"))
+        .willReturn(okJson(works("W1", "S1").replace("\"next_cursor\":null", "\"next_cursor\":\"c2\""))));
+
+    onboard(kept);
+
+    var next = jdbc.queryForMap("SELECT payload::text AS payload FROM task WHERE type = 'ONBOARD_SOURCE'");
+    assertThat(FinderJson.mapper().readTree((String) next.get("payload")).path("ids").toString())
+        .isEqualTo("[\"S2\",\"S1\"]");
+  }
+
+  @Test
+  void aContinuationReadsItsFrozenIdsEvenWhenAnAliasCameMeanwhile() {
+    long kept = openalexJournal("S2", false);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works("W2", "S2"))));
+    aliases.add("S1", kept); // a merge landed after the first page (which read S2 alone)
+
+    handler.handle(new Task(0, OnboardSourceHandler.TYPE, "{\"sourceId\":" + kept + ",\"ids\":[\"S2\"],"
+        + "\"from\":\"" + today().minusDays(120) + "\",\"cursor\":\"c2\",\"page\":2}", TaskPriority.REPROCESS,
+        TaskState.RUNNING, 1, null, null, null, null, null, null));
+
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S2,")));
+    verify(0, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("S1")));
+    // the last page marks the journal onboarded, so the alias that came meanwhile gets a pass of its own
+    assertThat(sources.get(kept).onboardedAt()).isNotNull();
+    var queued = jdbc.queryForMap("SELECT payload::text AS payload, dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'");
+    assertThat((String) queued.get("dedup_key")).isEqualTo("onboard-alias:S1");
+    assertThat((String) queued.get("payload")).contains("\"alias\": \"S1\"");
+  }
 }

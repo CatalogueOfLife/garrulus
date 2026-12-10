@@ -33,12 +33,13 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@code ONBOARD_SOURCE}, payload {@code {"sourceId":n}} (plus {@code from}, {@code cursor} and {@code page} in
- * continuations): imports the last 120 days of one source with origin ONBOARDING, its RESOLVE_CONTENT tasks at BACKFILL
+ * {@code ONBOARD_SOURCE}, payload {@code {"sourceId":n}} (plus {@code ids} (the frozen id list), {@code from}, {@code cursor} and
+ * {@code page} in continuations): imports the last 120 days of one source with origin ONBOARDING, its RESOLVE_CONTENT tasks at BACKFILL
  * priority. Paging works as in {@link org.catalogueoflife.garrulus.indexer.harvest.OpenAlexHarvestHandler}. After the
  * last page the source is marked onboarded, from when LIVE and SWEEP harvest it, and {@code PROBE_EUROPEPMC} asks
  * Europe PMC about it. The filter reads the journal's OpenAlex id and its aliases ({@code <id>|<alias>|...}, the ids of
- * journals merged into it), all mapped to the journal. An outage ({@link HarvestOutage})
+ * journals merged into it), all mapped to the journal; the list is frozen in the continuations (an alias that comes
+ * meanwhile gets an alias pass at the last page). An outage ({@link HarvestOutage})
  * enqueues the same page again in 30 minutes. The page continuations run at REPROCESS priority, or at the priority of the task if that ranks higher (LIVE).
  *
  * <p>With {@code "alias":"S…"} (queued by a journal merge that made that OpenAlex id an alias of a followed, onboarded
@@ -119,14 +120,19 @@ public class OnboardSourceHandler implements TaskHandler {
     String cursor = WorksPager.text(p, "cursor");
     int page = p.path("page").asInt(1);
 
-    // the journal's id and its aliases (an alias pass: the alias alone), every one mapped to the journal
+    // the journal's id and its aliases (an alias pass: the alias alone), every one mapped to the journal. A normal
+    // pass freezes the list in its first page's continuations: a merge landing mid-pagination must not change the
+    // filter under a cursor (the new alias is read by a pass of its own, see the last page)
     List<String> ids = new ArrayList<>();
     if (alias != null) {
       ids.add(alias);
+    } else if (p.path("ids").isArray() && !p.path("ids").isEmpty()) {
+      p.path("ids").forEach(i -> ids.add(i.asString()));
     } else {
       ids.add(source.openalexId());
       for (String a : aliases.forSource(sourceId)) if (!ids.contains(a)) ids.add(a);
     }
+    List<String> frozenIds = alias == null ? List.copyOf(ids) : null;
     Map<String, Long> idMap = new LinkedHashMap<>();
     for (String id : ids) idMap.put(id, sourceId);
     String filter = "primary_location.source.id:" + String.join("|", ids) + ",from_publication_date:" + from
@@ -137,14 +143,14 @@ public class OnboardSourceHandler implements TaskHandler {
     } catch (BudgetExhaustedException e) {
       Instant retryAt = e.retryAt();
       LOG.info("OpenAlex budget spent; onboarding of source {} resumes at {}", sourceId, retryAt);
-      queue.enqueue(TYPE, payload(sourceId, alias, from, cursor, page), task.priority(),
+      queue.enqueue(TYPE, payload(sourceId, alias, frozenIds, from, cursor, page), task.priority(),
           key(sourceId, alias, WorksPager.pos(cursor, page)) + ":d" + retryAt.getEpochSecond(), retryAt);
       return;
     } catch (RuntimeException e) {
       if (HarvestOutage.retryable(e) == null) throw e;
       Instant retryAt = outage.retryAt();
       LOG.warn("Onboarding of source {}: {}; the page is retried at {}", sourceId, e.getMessage(), retryAt);
-      queue.enqueue(TYPE, payload(sourceId, alias, from, cursor, page), task.priority(),
+      queue.enqueue(TYPE, payload(sourceId, alias, frozenIds, from, cursor, page), task.priority(),
           HarvestOutage.key(key(sourceId, alias, WorksPager.pos(cursor, page)), retryAt), retryAt);
       return;
     }
@@ -154,13 +160,24 @@ public class OnboardSourceHandler implements TaskHandler {
     }
     if (!out.last()) {
       // REPROCESS (above the BACKFILL works the pages create) unless the task already ranks higher
-      queue.enqueue(TYPE, payload(sourceId, alias, from, out.nextCursor(), out.nextPage()), continuationPriority(task),
-          key(sourceId, alias, WorksPager.pos(out.nextCursor(), out.nextPage())));
+      queue.enqueue(TYPE, payload(sourceId, alias, frozenIds, from, out.nextCursor(), out.nextPage()),
+          continuationPriority(task), key(sourceId, alias, WorksPager.pos(out.nextCursor(), out.nextPage())));
       return;
     }
     if (alias != null) {
       LOG.info("Onboarding of alias {} of source {} done", alias, sourceId);
       return; // the journal itself is unchanged: it was onboarded before the alias came
+    }
+    if (frozenIds != null) {
+      // an alias a merge added while the pages were read was not in the filter, and the merge's own ONBOARD_SOURCE
+      // finds the journal onboarded: read it now, as the merge would have for an onboarded journal
+      for (String a : aliases.forSource(sourceId)) {
+        if (!frozenIds.contains(a)) {
+          LOG.info("Onboarding of source {}: alias {} came during the pass, read on its own", sourceId, a);
+          queue.enqueue(TYPE, payload(sourceId, a, null, today.minusDays(DAYS), null, 1), TaskPriority.BACKFILL,
+              "onboard-alias:" + a);
+        }
+      }
     }
     Instant now = clock.instant();
     sources.setLastHarvested(sourceId, now);
@@ -195,11 +212,12 @@ public class OnboardSourceHandler implements TaskHandler {
     return alias == null ? "onboard:" + sourceId + ":" + pos : "onboard-alias:" + alias + ":" + pos;
   }
 
-  private static String payload(long sourceId, @Nullable String alias, LocalDate from, @Nullable String cursor,
-      int page) {
+  private static String payload(long sourceId, @Nullable String alias, @Nullable List<String> ids, LocalDate from,
+      @Nullable String cursor, int page) {
     Map<String, Object> m = WorksPager.map();
     m.put("sourceId", sourceId);
     if (alias != null) m.put("alias", alias);
+    if (ids != null) m.put("ids", ids);
     m.put("from", from.toString());
     m.put("cursor", cursor);
     m.put("page", page);
