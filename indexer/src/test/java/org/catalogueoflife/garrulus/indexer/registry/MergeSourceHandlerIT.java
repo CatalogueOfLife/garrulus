@@ -1,0 +1,376 @@
+package org.catalogueoflife.garrulus.indexer.registry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.sql.SQLException;
+import java.time.Clock;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.store.registry.SourceSignal;
+import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
+import org.catalogueoflife.garrulus.store.route.SourceRoute;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.task.TaskState;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class MergeSourceHandlerIT extends AbstractPostgresIT {
+
+  @Autowired MergeSourceHandler handler;
+  @Autowired SourceMapper sources;
+  @Autowired SourceSignalMapper signals;
+  @Autowired SourceRouteMapper routes;
+  @Autowired SourceFold fold;
+  @Autowired IdentityLocks locks;
+  @Autowired TaskQueue queue;
+  @Autowired TransactionTemplate tx;
+  @Autowired Clock clock;
+  @Autowired JdbcTemplate jdbc;
+
+  @BeforeEach
+  void clean() {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM subscription");
+    jdbc.update("DELETE FROM source_registration");
+    jdbc.update("DELETE FROM app_user WHERE email LIKE '%@merge.test'");
+    jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM source_signal");
+    jdbc.update("DELETE FROM source_classification_raw");
+    jdbc.update("DELETE FROM source_sample");
+    jdbc.update("DELETE FROM issn_link");
+    jdbc.update("DELETE FROM source_redirect");
+    jdbc.update("UPDATE source SET continued_by = NULL");
+    jdbc.update("DELETE FROM source");
+  }
+
+  // --- fixtures ---------------------------------------------------------------------------------------------------
+
+  private long source(String title, String tier, String openalexId, String... issns) {
+    return jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin, active) "
+        + "VALUES (?, ?::text[], ?, ?, 'SEED_TOPIC', true) RETURNING id", Long.class, openalexId,
+        "{" + String.join(",", issns) + "}", title, tier);
+  }
+
+  private long work(long sourceId, String doi) {
+    return jdbc.queryForObject("INSERT INTO work (doi, title, origin, source_id) VALUES (?, 'A paper', 'LIVE', ?) "
+        + "RETURNING id", Long.class, doi, sourceId);
+  }
+
+  private long user(String name) {
+    return jdbc.queryForObject("INSERT INTO app_user (email) VALUES (? || '@merge.test') RETURNING id", Long.class,
+        name);
+  }
+
+  private void follow(long user, long source) {
+    jdbc.update("INSERT INTO subscription (user_id, type, target) VALUES (?, 'SOURCE', ?)", user,
+        String.valueOf(source));
+  }
+
+  private List<String> follows(long user) {
+    return jdbc.queryForList("SELECT target FROM subscription WHERE user_id = ? AND type = 'SOURCE' ORDER BY target",
+        String.class, user);
+  }
+
+  private static Task task(long from, long into) {
+    return new Task(0, MergeSourceHandler.TYPE, "{\"from\":" + from + ",\"into\":" + into + "}",
+        TaskPriority.LIVE, TaskState.RUNNING, 1, null, null, null, null, null, null);
+  }
+
+  private long tasks(String type) {
+    return jdbc.queryForObject("SELECT count(*) FROM task WHERE type = ?", Long.class, type);
+  }
+
+  private long worksOf(long sourceId) {
+    return jdbc.queryForObject("SELECT count(*) FROM work WHERE source_id = ?", Long.class, sourceId);
+  }
+
+  // --- the merge --------------------------------------------------------------------------------------------------
+
+  @Test
+  void mergeMovesWorksRoutesFollowsAndRedirects() {
+    long from = source("Old name", "CORE", null, "1111-1119");
+    long into = source("New name", "CORE", null, "2222-2227");
+    work(from, "10.1/a");
+    work(from, "10.1/b");
+    work(into, "10.1/c");
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'OAI', '{\"base\":\"https://x.test/oai\"}'::jsonb, 'VERIFIED', 'ADMIN')", from);
+    signals.upsert(from, "DOAJ", "", "{}");
+    jdbc.update("INSERT INTO source_sample (source_id, articles, with_abstract) VALUES (?, 5, 4)", from);
+    long user = user("reg");
+    long reg = jdbc.queryForObject("INSERT INTO source_registration (user_id, kind, input, state, source_id) VALUES "
+        + "(?, 'ISSN', '1111-1119', 'IDENTIFIED', ?) RETURNING id", Long.class, user, from);
+    follow(user, from);
+    long third = source("Third", "CORE", null, "3333-3335");
+    jdbc.update("UPDATE source SET continued_by = ? WHERE id = ?", from, third);
+
+    handler.handle(task(from, into));
+
+    assertThat(sources.get(from)).isNull();
+    assertThat(worksOf(into)).isEqualTo(3);
+    assertThat(routes.forSource(into)).extracting(SourceRoute::layer).containsExactly("OAI");
+    assertThat(signals.forSource(into)).extracting(SourceSignal::origin).containsExactly("DOAJ");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_sample WHERE source_id = ?", Long.class, into))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT source_id FROM source_registration WHERE id = ?", Long.class, reg))
+        .isEqualTo(into);
+    assertThat(follows(user)).containsExactly(String.valueOf(into));
+    assertThat(sources.get(third).continuedBy()).isEqualTo(into);
+    assertThat(sources.redirectOf(from)).isEqualTo(into);
+    assertThat(sources.get(into).issns()).containsExactlyInAnyOrder("1111-1119", "2222-2227");
+  }
+
+  @Test
+  void followerOfBothKeepsOneFollow() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long both = user("both");
+    long onlyFrom = user("onlyfrom");
+    follow(both, from);
+    follow(both, into);
+    follow(onlyFrom, from);
+
+    handler.handle(task(from, into));
+
+    assertThat(follows(both)).containsExactly(String.valueOf(into));
+    assertThat(follows(onlyFrom)).containsExactly(String.valueOf(into));
+  }
+
+  @Test
+  void survivorKeepsTitleTierAndStatus() {
+    long from = source("From title", "CORE", null, "1111-1119");
+    long into = source("Into title", "BROAD", null, "2222-2227");
+    jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', "
+        + "discipline_set_by = 'ADMIN', tier_set_by = 'ADMIN' WHERE id = ?", into);
+
+    handler.handle(task(from, into));
+
+    Source s = sources.get(into);
+    assertThat(s.title()).isEqualTo("Into title");
+    assertThat(s.tier()).isEqualTo("BROAD");
+    assertThat(s.publicationStatus()).isEqualTo("CEASED");
+    assertThat(s.disciplineSetBy()).isEqualTo("ADMIN");
+    assertThat(s.tierSetBy()).isEqualTo("ADMIN");
+  }
+
+  @Test
+  void identityFillsOnlyGaps() {
+    long from = source("From title", "CORE", "S100", "1111-1119");
+    jdbc.update("UPDATE source SET publisher = 'From publisher', country = 'NZ', host = 'from-host' WHERE id = ?",
+        from);
+    long into = source("Into title", "CORE", null, "2222-2227");
+    jdbc.update("UPDATE source SET publisher = 'Into publisher' WHERE id = ?", into);
+
+    handler.handle(task(from, into));
+
+    Source s = sources.get(into);
+    assertThat(s.title()).isEqualTo("Into title");
+    assertThat(s.publisher()).isEqualTo("Into publisher"); // the survivor's own value stays
+    assertThat(s.country()).isEqualTo("NZ"); // gaps are filled
+    assertThat(s.host()).isEqualTo("from-host");
+    assertThat(s.openalexId()).isEqualTo("S100"); // the unique id moves after the removed row is gone
+  }
+
+  @Test
+  void aPlaceholderTitleOfTheSurvivorIsReplaced() {
+    long from = source("A real title", "CORE", null, "1175-5326");
+    long into = source("1175-5334", "CORE", null, "1175-5334");
+
+    handler.handle(task(from, into));
+
+    assertThat(sources.get(into).title()).isEqualTo("A real title");
+  }
+
+  @Test
+  void adminRemovedIssnNotBroughtBack() {
+    long from = source("From", "CORE", null, "1111-1119", "4444-4443");
+    long into = source("Into", "CORE", null, "2222-2227");
+    jdbc.update("UPDATE source SET issns_removed_by_admin = '{4444-4443}' WHERE id = ?", into);
+
+    handler.handle(task(from, into));
+
+    assertThat(sources.get(into).issns()).containsExactlyInAnyOrder("1111-1119", "2222-2227");
+  }
+
+  @Test
+  void differentOpenalexIdsRefused() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    long into = source("Into", "CORE", "S2", "2222-2227");
+    work(from, "10.1/a");
+
+    handler.handle(task(from, into));
+
+    assertThat(sources.get(from)).isNotNull();
+    assertThat(worksOf(from)).isEqualTo(1);
+    assertThat(sources.redirectOf(from)).isNull();
+    assertThat(sources.get(into).issns()).containsExactly("2222-2227");
+  }
+
+  @Test
+  void alreadyMergedIsDone() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    handler.handle(task(from, into));
+
+    handler.handle(task(from, into)); // from is gone: DONE, nothing changes
+    handler.handle(task(into, into)); // the same journal
+    handler.handle(task(into, 987654321L)); // the survivor is gone
+
+    assertThat(sources.get(into)).isNotNull();
+    assertThat(sources.redirectOf(from)).isEqualTo(into);
+  }
+
+  @Test
+  void chainedMergesRedirectToTheLastSurvivor() {
+    long a = source("A", "CORE", null, "1111-1119");
+    long b = source("B", "CORE", null, "2222-2227");
+    long c = source("C", "CORE", null, "3333-3335");
+
+    handler.handle(task(a, b));
+    handler.handle(task(b, c));
+
+    assertThat(sources.redirectOf(a)).isEqualTo(c);
+    assertThat(sources.redirectOf(b)).isEqualTo(c);
+  }
+
+  @Test
+  void pendingRoutesVerifiedForFollowedSurvivor() {
+    long from = source("From", "CORE", null, "1111-1119");
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'OAI', '{\"base\":\"https://x.test/oai\"}'::jsonb, 'PENDING', 'ADMIN')", from);
+    long into = source("Into", "CORE", null, "2222-2227");
+    long candidate = source("Candidate", "CANDIDATE", null, "3333-3335");
+
+    handler.handle(task(from, into));
+    assertThat(tasks("VERIFY_ROUTE")).isEqualTo(1);
+
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'OAI', '{\"base\":\"https://y.test/oai\"}'::jsonb, 'PENDING', 'ADMIN')", into);
+    jdbc.update("DELETE FROM task");
+    handler.handle(task(into, candidate)); // the survivor is only a candidate: its routes wait for the promotion
+    assertThat(tasks("VERIFY_ROUTE")).isZero();
+  }
+
+  @Test
+  void gainedIssnQueuesIdentify() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+
+    handler.handle(task(from, into));
+
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'IDENTIFY_SOURCE'", String.class))
+        .containsExactly("identify:s" + into);
+  }
+
+  @Test
+  void noGainedIssnNoIdentify() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "1111-1119", "2222-2227");
+    jdbc.update("UPDATE source SET issns = '{2222-2227}' WHERE id = ?", from); // nothing the survivor lacks
+
+    handler.handle(task(from, into));
+
+    assertThat(sources.get(from)).isNull();
+    assertThat(tasks("IDENTIFY_SOURCE")).isZero();
+  }
+
+  @Test
+  void aLostDeadlockDefersWithoutAttempt() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    IdentityLocks failing = Mockito.mock(IdentityLocks.class);
+    Mockito.when(failing.lock(Mockito.anyList(), Mockito.any()))
+        .thenThrow(new RuntimeException(new SQLException("deadlock detected", "40P01")));
+    MergeSourceHandler h = new MergeSourceHandler(sources, fold, failing, routes, queue, tx, clock);
+
+    assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(ServiceOutageException.class);
+    assertThat(sources.get(from)).isNotNull();
+
+    Mockito.reset(failing);
+    Mockito.when(failing.lock(Mockito.anyList(), Mockito.any())).thenThrow(new IllegalStateException("other"));
+    assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(IllegalStateException.class);
+  }
+
+  // --- concurrency ------------------------------------------------------------------------------------------------
+
+  private ExecutorService pool;
+
+  @AfterEach
+  void stopPool() {
+    if (pool != null) pool.shutdownNow();
+  }
+
+  /**
+   * The merge takes the identity locks of both journals before it touches anything, so a fold that needs one of the
+   * survivor's keys waits until the merge commits, and then folds into the merged journal. The merge runs in a
+   * transaction of the test that stays open (latch) after {@link MergeSourceHandler#mergeLocked}; the fold of a
+   * candidate that shares the survivor's ISSN runs in another thread and is seen waiting on an advisory lock.
+   */
+  @Test
+  void concurrentFoldWaitsForTheMerge() throws Exception {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    work(from, "10.1/a");
+    long candidate = source("Candidate", "CANDIDATE", null, "2222-2227"); // shares the survivor's ISSN
+    pool = Executors.newFixedThreadPool(2);
+    CountDownLatch merged = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+
+    CompletableFuture<Void> merge = CompletableFuture.runAsync(() -> tx.executeWithoutResult(st -> {
+      handler.mergeLocked(from, into);
+      merged.countDown();
+      await(release);
+    }), pool);
+    assertThat(merged.await(30, TimeUnit.SECONDS)).isTrue();
+
+    CompletableFuture<Long> folding = CompletableFuture.supplyAsync(
+        () -> tx.execute(st -> fold.foldDuplicates(candidate)), pool);
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+    while (jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+        Long.class) == 0) {
+      assertThat(System.nanoTime()).as("the fold waits for the merge's advisory lock").isLessThan(deadline);
+      assertThat(folding.isDone()).as("the fold must not pass the merge's locks: " + (folding.isCompletedExceptionally()
+          ? folding.handle((v, e) -> e).join() : "")).isFalse();
+      Thread.sleep(20);
+    }
+    assertThat(folding.isDone()).isFalse();
+
+    release.countDown();
+    merge.get(30, TimeUnit.SECONDS);
+    Long survivor = folding.get(30, TimeUnit.SECONDS);
+
+    // the fold saw the merged journal: the candidate folded into it, nothing is half done
+    assertThat(survivor).isEqualTo(into);
+    assertThat(sources.get(candidate)).isNull();
+    assertThat(sources.get(from)).isNull();
+    assertThat(worksOf(into)).isEqualTo(1);
+    assertThat(sources.redirectOf(from)).isEqualTo(into);
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("latch timeout");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+}

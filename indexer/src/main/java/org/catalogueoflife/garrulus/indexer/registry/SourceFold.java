@@ -96,22 +96,49 @@ public class SourceFold {
       loser = older;
       survivor = younger;
     }
+    int moved = moveAll(loser, survivor);
+    if (sources.deleteFoldable(loser.id()) != 1) {
+      // promoted or curated by an admin after the fold read it (or gone): the caller's transaction must roll back
+      throw new IllegalStateException("Source " + loser.id() + " is no longer a foldable candidate; fold into "
+          + survivor.id() + " abandoned");
+    }
+    fillIdentity(loser, survivor); // after the delete: the OpenAlex id is unique
+    if (VerifyRouteHandler.followed(survivor)) {
+      // the candidate's routes now belong to a followed journal: verify them as a promotion would
+      VerifyRouteHandler.enqueuePending(routes, queue, survivor.id(), TaskPriority.BACKFILL);
+    }
+    LOG.info("Folded source {} ({}) into source {} ({}) by {}: {} rows moved",
+        loser.id(), loser.title(), survivor.id(), survivor.title(), why, moved);
+    return survivor.id();
+  }
+
+  /**
+   * The moves a fold and a journal merge share, inside the caller's transaction (which holds the identity locks of
+   * both): signals, lookup identifiers, journal languages (a union), the loser's admin ISSN lists and homepage,
+   * routes, raw classifications, samples, registrations, layer coverage, sightings, follows, {@code continued_by}
+   * references and the redirects that lead to the loser. The loser is not deleted and the survivor's identity not yet
+   * filled: the caller deletes the loser, then calls {@link #fillIdentity} (the OpenAlex id is unique, so it can only
+   * move once the loser is gone). Returns the number of moved rows.
+   */
+  int moveAll(Source loser, Source survivor) {
     int movedSignals = signals.moveAll(loser.id(), survivor.id());
     int movedIds = identifiers.moveAll(loser.id(), survivor.id()); // lookup identifiers; the delete would cascade them
     unionLanguages(loser.id(), survivor.id());
-    int moved = sources.foldInto(loser.id(), survivor.id());
+    sources.carryAdminData(loser.id(), survivor.id());
+    return movedSignals + movedIds + sources.moveToHolder(loser.id(), survivor.id());
+  }
+
+  /**
+   * The survivor's identity gains what the removed journal had and it lacks (ISSNs filtered by the admin lists, ISSN-L,
+   * publisher, country, OpenAlex id, host); it keeps its own title unless that is still a placeholder (an ISSN) and the
+   * loser's is not. Call after the loser is deleted.
+   */
+  void fillIdentity(Source loser, Source survivor) {
     boolean placeholder = JournalCompletion.placeholderTitle(survivor) && !JournalCompletion.placeholderTitle(loser);
     sources.updateIdentity(survivor.id(), survivor.issnL() == null ? loser.issnL() : null, loser.issns(),
         placeholder ? loser.title() : null, survivor.publisher() == null ? loser.publisher() : null,
         survivor.country() == null ? loser.country() : null,
         survivor.openalexId() == null ? loser.openalexId() : null, survivor.host() == null ? loser.host() : null);
-    if (VerifyRouteHandler.followed(survivor)) {
-      // the candidate's routes now belong to a followed journal: verify them as a promotion would
-      VerifyRouteHandler.enqueuePending(routes, queue, survivor.id(), TaskPriority.BACKFILL);
-    }
-    LOG.info("Folded source {} ({}) into source {} ({}) by {}: {} signals, {} identifiers and {} other rows moved",
-        loser.id(), loser.title(), survivor.id(), survivor.title(), why, movedSignals, movedIds, moved);
-    return survivor.id();
   }
 
   /** The survivor's journal languages gain those of the loser it absorbs. */

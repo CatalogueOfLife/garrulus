@@ -241,7 +241,11 @@ public interface SourceMapper {
    */
   int carryAdminData(@Param("from") long from, @Param("to") long to);
 
-  /** The moves of {@link #foldInto} in one statement; returns the number of moved rows. */
+  /**
+   * The moves of {@link #foldInto} in one statement; returns the number of moved rows. The redirects of journals merged
+   * into {@code from} ({@code source_redirect.to_id}) follow to {@code to}, so a later fold or merge of {@code from} keeps
+   * them.
+   */
   int moveToHolder(@Param("from") long from, @Param("to") long to);
 
   /**

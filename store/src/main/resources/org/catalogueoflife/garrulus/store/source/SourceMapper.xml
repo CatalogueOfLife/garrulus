@@ -295,9 +295,11 @@
                     AND t.target = CAST(#{to} AS text))
       RETURNING 1),
     cb AS (UPDATE source SET continued_by = CASE WHEN id = #{to} THEN NULL ELSE #{to} END
-      WHERE continued_by = #{from} RETURNING 1)
+      WHERE continued_by = #{from} RETURNING 1),
+    rd AS (UPDATE source_redirect SET to_id = #{to} WHERE to_id = #{from} RETURNING 1)
     SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM c) + (SELECT count(*) FROM sm) + (SELECT count(*) FROM rg)
       + (SELECT count(*) FROM cv) + (SELECT count(*) FROM ws) + (SELECT count(*) FROM sb) + (SELECT count(*) FROM cb)
+      + (SELECT count(*) FROM rd)
   </select>
 
   <delete id="deleteFoldable" flushCache="true">
