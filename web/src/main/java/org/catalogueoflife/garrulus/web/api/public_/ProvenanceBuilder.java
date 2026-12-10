@@ -46,7 +46,7 @@ final class ProvenanceBuilder {
   /** The content routes ({@code content.route}); ABSTRACT is no full text. */
   private static final Map<String, String> ROUTE_LABELS = Map.of(
       "PENSOFT", "Pensoft", "EUROPEPMC", "Europe PMC", "PMC", "PMC", "OPENALEX_TEI", "OpenAlex (TEI)",
-      "GROBID_LOCAL", "GROBID", "OAI_JATS", "OAI JATS", "INSTITUTIONAL", "Institutional");
+      "GROBID_LOCAL", "GROBID", "OAI_JATS", "OAI JATS", "INSTITUTIONAL", "Institutional", "PDF", "PDF (GROBID)");
   /** The content routes that are also harvest layers. */
   private static final Map<String, String> ROUTE_LAYER = Map.of("EUROPEPMC", "EUROPEPMC", "OAI_JATS", "OAI");
 

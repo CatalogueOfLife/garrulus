@@ -290,6 +290,22 @@ garrulus:
         base-url: https://cir.nii.ac.jp
         # free application id; blank = off. Only abstracts whose abstractLicenseFlag is allow are taken
         app-id: ${CINII_APPID:}
+    pdf:
+      # route PDF (after the structured routes, before the institutional one): the article PDF from the candidates the
+      # layers recorded (work_pdf_link), under the crawling policy and never from a host with a TDM reservation, read by
+      # the local GROBID. Off without a GROBID URL (one WARN at start). PDFs and GROBID's TEI are kept in
+      # <blobs dir>/pdf-open (open licence) and pdf-closed (indexer only); a stored copy is never downloaded again.
+      enabled: ${GARRULUS_CONTENT_PDF_ENABLED:true}
+      grobid-url: ${GARRULUS_GROBID_URL:}
+      # the largest PDF fetched (bytes)
+      max-bytes: 104857600
+      # PDF downloads a UTC day (api_usage PDF); stored copies do not count
+      daily-cap: ${GARRULUS_CONTENT_PDF_DAILY_CAP:5000}
+      # a host that refused this many PDF requests in a row (401, 403, 429, an HTML page) is skipped for 30 days
+      host-refusals: 5
+      # both PDF trees together (bytes or a size such as 5TB); when reached the route defers and writes one admin
+      # notice PDF_STORE_FULL a day. Blank = no cap
+      max-store-bytes: ${GARRULUS_CONTENT_PDF_MAX_STORE_BYTES:}
     institutional:
       # University of Copenhagen subscriber TDM APIs (route INSTITUTIONAL, after every open route). OFF by default, and
       # it may be switched on ONLY after the KU library has confirmed in writing which licences permit text and data

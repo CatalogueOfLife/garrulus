@@ -121,6 +121,7 @@ class ProvenanceBuilderTest {
     assertThat(ProvenanceBuilder.build(List.of(), null, null, "OAI_JATS", List.of()).fulltext()).isEqualTo("OAI JATS");
     assertThat(ProvenanceBuilder.build(List.of(), null, null, "INSTITUTIONAL", List.of()).fulltext())
         .isEqualTo("Institutional");
+    assertThat(ProvenanceBuilder.build(List.of(), null, null, "PDF", List.of()).fulltext()).isEqualTo("PDF (GROBID)");
   }
 
   @Test

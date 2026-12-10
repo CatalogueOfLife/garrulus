@@ -24,6 +24,7 @@ import org.catalogueoflife.garrulus.indexer.content.ContentRoute;
 import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
 import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.content.route.AbstractRoute;
+import org.catalogueoflife.garrulus.indexer.content.pdf.GrobidPdfClient;
 import org.catalogueoflife.garrulus.indexer.content.route.OpenAlexTeiRoute;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;

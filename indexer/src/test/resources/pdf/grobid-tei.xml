@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small GROBID-style TEI written by hand for Garrulus tests; CC0 (public domain dedication). -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt>
+        <title level="a" type="main">Aus bus sp. nov., a new species</title>
+      </titleStmt>
+    </fileDesc>
+    <profileDesc>
+      <abstract>
+        <div><p>Aus bus sp. nov. is described from a single locality.</p></div>
+      </abstract>
+    </profileDesc>
+  </teiHeader>
+  <text xml:lang="en">
+    <body>
+      <div>
+        <head>Taxonomy</head>
+        <p>Aus bus sp. nov. differs from Aus cus in the shape of the pronotum.</p>
+      </div>
+    </body>
+  </text>
+</TEI>

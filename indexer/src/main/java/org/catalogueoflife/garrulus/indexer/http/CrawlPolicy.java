@@ -277,8 +277,11 @@ public class CrawlPolicy {
     }
   }
 
-  /** The origin of a URL: {@code scheme://host} with the port only when it is not the scheme's default. */
-  static @Nullable String hostKey(URI uri) {
+  /**
+   * The origin of a URL: {@code scheme://host} with the port only when it is not the scheme's default; the key of
+   * {@code crawl_host}, also for the PDF route's refusal counts. Null for a URL without http(s) scheme or host.
+   */
+  public static @Nullable String hostKey(URI uri) {
     String scheme = uri.getScheme();
     String host = uri.getHost();
     if (scheme == null || host == null) return null;

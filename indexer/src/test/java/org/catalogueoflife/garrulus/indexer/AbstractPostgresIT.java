@@ -40,6 +40,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "garrulus.links.wikidata.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.links.ipni.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.links.biodiversitypmc.base-url=" + AbstractPostgresIT.UNROUTABLE,
+    "garrulus.content.pdf.grobid-url=",
     "garrulus.content.institutional.elsevier.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.content.institutional.wiley.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.pensoft.base-url=" + AbstractPostgresIT.UNROUTABLE + "/{slug}"})

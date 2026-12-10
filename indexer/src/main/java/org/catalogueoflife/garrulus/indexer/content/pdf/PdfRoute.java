@@ -1,0 +1,424 @@
+package org.catalogueoflife.garrulus.indexer.content.pdf;
+
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import org.catalogueoflife.garrulus.finder.api.BlockType;
+import org.catalogueoflife.garrulus.finder.api.Document;
+import org.catalogueoflife.garrulus.finder.doc.TeiConverter;
+import org.catalogueoflife.garrulus.indexer.content.ContentRoute;
+import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
+import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
+import org.catalogueoflife.garrulus.indexer.content.route.AbstractRoute;
+import org.catalogueoflife.garrulus.indexer.content.route.OpenAlexTeiRoute;
+import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.store.content.ContentMapper;
+import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
+import org.catalogueoflife.garrulus.store.content.WorkPdf;
+import org.catalogueoflife.garrulus.store.content.WorkPdfLink;
+import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
+import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
+import org.catalogueoflife.garrulus.store.work.Work;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+/**
+ * Route {@code PDF}: the article PDF, read by the local GROBID. After every structured route (JATS, TEI, Europe PMC,
+ * OAI JATS, Pensoft and the paid OpenAlex TEI, {@code @Order(5)}) and before the institutional route. Free only; off
+ * without a GROBID URL ({@code garrulus.content.pdf.grobid-url}) or with {@code garrulus.content.pdf.enabled=false}.
+ *
+ * <p><b>Stored copies first.</b> A work with a {@code work_pdf} row whose file is in the {@link PdfStore} never
+ * downloads it again: with the TEI of the current GROBID version next to it only the TEI is converted, else GROBID reads
+ * the stored PDF and its TEI is stored. A file that is gone (the closed tree deleted by hand) is no error; the work then
+ * goes to its candidates. GROBID is never re-run by itself for a new version of a TEI that exists (that is
+ * {@code PDF_REGROBID}).
+ *
+ * <p><b>Candidates</b> ({@code work_pdf_link}), skipping those tried within 30 days (an outcome {@code DOWN} is tried
+ * again), ranked: an open licence (the candidate's, else the work's) first, then repository copies, then the rest, the
+ * landing-page fallback's ({@code LANDING}) last. Per candidate, with its outcome recorded:
+ * <ul>
+ *   <li>a host skipped after {@code host-refusals} refusals in a row ({@code HOST_SKIPPED}) or with a TDM reservation
+ *       ({@code TDM_RESERVED}) is not asked at all;</li>
+ *   <li>the daily cap ({@code api_usage} {@code PDF}, downloads only) spent: {@link BudgetExhaustedException} to 00:05
+ *       UTC;</li>
+ *   <li>one {@link PoliteHttp#get(URI, Map, long)} under the crawling policy: robots.txt ({@code ROBOTS}) and
+ *       {@code search=no} ({@code SEARCH_OPT_OUT}) refuse it; a body over {@code max-bytes} is {@code TOO_LARGE};</li>
+ *   <li>a TDM reservation seen on the answer (header, start or final URL): the bytes are dropped
+ *       ({@code TDM_RESERVED});</li>
+ *   <li>anything but a 2xx {@code application/pdf} or a body starting {@code %PDF-} is {@code NOT_PDF}; a 401, 403, 429
+ *       or a 2xx HTML page (login, bot challenge) also counts as a refusal of the host (a 404 does not);</li>
+ *   <li>a host that is down (5xx, no answer, robots.txt unreadable) is {@code DOWN} and counts no refusal; when every
+ *       candidate asked was down the route throws {@link ServiceOutageException} ("PDF hosts", 30 minutes);</li>
+ *   <li>else the PDF is stored (open tree for an open licence, else closed), a {@code work_pdf} row written, GROBID
+ *       reads it and its TEI is stored: an unreadable PDF ({@code UNREADABLE}, GROBID 500/204) or a TEI without body
+ *       text ({@code NO_TEXT}) keeps the PDF and goes on to the next candidate; GROBID down is
+ *       {@link ServiceOutageException} ("GROBID", 30 minutes), the PDF kept for the next run.</li>
+ * </ul>
+ * With {@code max-store-bytes} set and reached the route asks nothing and defers ({@code "PDF store full"}, one day;
+ * one admin notice {@code PDF_STORE_FULL} a day).
+ *
+ * <p>The answer is {@code FetchedContent("PDF", "TEI", tei, …)}: {@code RESOLVE_CONTENT} keeps the TEI and the document
+ * as blobs for an open licence and spools the document otherwise. The PDF itself lives only in the PDF trees.
+ */
+@Component
+@Order(5)
+public class PdfRoute implements ContentRoute {
+
+  public static final String ROUTE = "PDF";
+  /** The {@code api_usage} service of the daily cap. */
+  public static final String USAGE = "PDF";
+  public static final String OK = "OK";
+  public static final String NOT_PDF = "NOT_PDF";
+  public static final String TDM_RESERVED = "TDM_RESERVED";
+  public static final String DOWN = "DOWN";
+  public static final String HOST_SKIPPED = "HOST_SKIPPED";
+  public static final String TOO_LARGE = "TOO_LARGE";
+  public static final String FAILED = "FAILED";
+  public static final String UNREADABLE = "UNREADABLE";
+  public static final String NO_TEXT = "NO_TEXT";
+  /** The origin of a candidate the landing-page fallback found: tried last. */
+  public static final String LANDING = "LANDING";
+  static final Duration TRIED_WITHIN = Duration.ofDays(30);
+  static final Duration HOST_SKIP = Duration.ofDays(30);
+  static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
+  static final Duration STORE_FULL_DELAY = Duration.ofDays(1);
+  static final Map<String, String> ACCEPT = Map.of("Accept", "application/pdf,*/*");
+  private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
+  private static final Logger LOG = LoggerFactory.getLogger(PdfRoute.class);
+
+  private final PdfProperties props;
+  private final PdfStore store;
+  private final PoliteHttp http;
+  private final PdfLinkMapper links;
+  private final WorkPdfMapper pdfs;
+  private final CrawlHostMapper hosts;
+  private final ApiUsageMapper usage;
+  private final AdminNoticeMapper notices;
+  private final ContentMapper contents;
+  private final LicencePolicy policy;
+  private final Clock clock;
+  private final Predicate<String> isKnownWord;
+  private final @Nullable PdfCandidateFallback fallback;
+  private final @Nullable GrobidPdfClient grobid;
+
+  @Autowired
+  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, PdfLinkMapper links, WorkPdfMapper pdfs,
+      CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices, ContentMapper contents,
+      LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei, ObjectProvider<PdfCandidateFallback> fallback) {
+    this(props, store, http, links, pdfs, hosts, usage, notices, contents, policy, clock, tei.knownWords(),
+        fallback.getIfAvailable());
+  }
+
+  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, PdfLinkMapper links, WorkPdfMapper pdfs,
+      CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices, ContentMapper contents,
+      LicencePolicy policy, Clock clock, Predicate<String> isKnownWord, @Nullable PdfCandidateFallback fallback) {
+    this.props = props;
+    this.store = store;
+    this.http = http;
+    this.links = links;
+    this.pdfs = pdfs;
+    this.hosts = hosts;
+    this.usage = usage;
+    this.notices = notices;
+    this.contents = contents;
+    this.policy = policy;
+    this.clock = clock;
+    this.isKnownWord = isKnownWord;
+    this.fallback = fallback;
+    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl()) : null;
+    if (!props.enabled()) {
+      LOG.info("PDF route switched off (garrulus.content.pdf.enabled)");
+    } else if (grobid == null) {
+      LOG.warn("PDF route off: no GROBID configured (GARRULUS_GROBID_URL); works keep their abstract level");
+    } else {
+      LOG.info("PDF route on, GROBID at {}", props.grobidUrl());
+    }
+  }
+
+  @Override
+  public String route() {
+    return ROUTE;
+  }
+
+  @Override
+  public boolean applies(Work w, @Nullable Source s) {
+    return applies(w, s, false);
+  }
+
+  /**
+   * A work with a stored PDF, a candidate or one the fallback may find; unless it is a re-fetch for reprocessing, not
+   * a work that has a full text from another route.
+   */
+  @Override
+  public boolean applies(Work w, @Nullable Source s, boolean reprocess) {
+    if (grobid == null || w.id() == null) return false;
+    long id = w.id();
+    if (!reprocess && contents.listByWork(id).stream()
+        .anyMatch(c -> !AbstractRoute.ROUTE.equals(c.route()) && !ROUTE.equals(c.route()))) {
+      return false;
+    }
+    if (pdfs.forWork(id).stream().anyMatch(p -> store.exists(p.sha256(), open(p)))) return true;
+    return links.hasCandidates(id) || fallback != null && fallback.applies(w);
+  }
+
+  @Override
+  public Optional<FetchedContent> fetch(Work w, @Nullable Source s) {
+    if (grobid == null || w.id() == null) return Optional.empty();
+    long id = w.id();
+
+    // stored copies first: never downloaded again
+    Set<String> storedUrls = new HashSet<>();
+    for (WorkPdf p : pdfs.forWork(id)) {
+      boolean open = open(p);
+      if (!store.exists(p.sha256(), open)) continue; // removed by hand: the candidates may have it again
+      storedUrls.add(p.url());
+      Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null),
+          p.licence() != null ? p.licence() : w.license(), p.url());
+      if (c.content() != null) return Optional.of(c.content());
+    }
+
+    // then the candidates
+    List<WorkPdfLink> due = due(links.forWork(id), storedUrls);
+    if (due.isEmpty() && fallback != null && fallback.applies(w)) due = due(fallback.find(w), storedUrls);
+    if (due.isEmpty()) return Optional.empty();
+    checkStoreSize();
+    int asked = 0;
+    int down = 0;
+    for (WorkPdfLink c : rank(due, w)) {
+      Attempt a = attempt(w, c);
+      if (a.asked()) asked++;
+      if (DOWN.equals(a.outcome())) down++;
+      if (a.content() != null) return Optional.of(a.content());
+    }
+    if (asked > 0 && down == asked) {
+      throw new ServiceOutageException("PDF hosts", clock.instant().plus(OUTAGE_DELAY));
+    }
+    return Optional.empty();
+  }
+
+  private static boolean open(WorkPdf p) {
+    return "OPEN".equals(p.store());
+  }
+
+  /** The candidates not tried within 30 days (a {@code DOWN} one is tried again) and not stored already. */
+  private List<WorkPdfLink> due(List<WorkPdfLink> all, Set<String> storedUrls) {
+    Instant since = clock.instant().minus(TRIED_WITHIN);
+    return all.stream().filter(c -> !storedUrls.contains(c.url()))
+        .filter(c -> c.outcome() == null || DOWN.equals(c.outcome()) || c.lastTry() == null
+            || c.lastTry().isBefore(since))
+        .toList();
+  }
+
+  /** Open licence first, then repository copies, then the rest, the landing-page fallback's last; stable. */
+  List<WorkPdfLink> rank(List<WorkPdfLink> due, Work w) {
+    List<WorkPdfLink> out = new ArrayList<>(due);
+    out.sort(Comparator.comparingInt(c -> {
+      if (LANDING.equals(c.origin())) return 3;
+      if (policy.isOpen(c.licence() != null ? c.licence() : w.license())) return 0;
+      return c.repository() ? 1 : 2;
+    }));
+    return out;
+  }
+
+  private void checkStoreSize() {
+    Long max = props.maxStoreBytes();
+    if (max == null) return;
+    long total = pdfs.sizes().stream().mapToLong(WorkPdfMapper.StoreSize::bytes).sum();
+    if (total < max) return;
+    LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+    if (notices.insert("PDF_STORE_FULL", "pdf-store-full:" + today, "The PDF store is full",
+        "The PDF trees hold " + total + " bytes, at or above garrulus.content.pdf.max-store-bytes (" + max
+            + "). The PDF route fetches nothing until the cap is raised or PDFs are removed.") > 0) {
+      LOG.warn("PDF store full: {} bytes, cap {}; the PDF route defers", total, max);
+    }
+    throw new ServiceOutageException("PDF store full", clock.instant().plus(STORE_FULL_DELAY));
+  }
+
+  /** What one candidate gave: its outcome, whether a request went out, and the full text when it had one. */
+  private record Attempt(String outcome, boolean asked, @Nullable FetchedContent content) {
+    static Attempt skipped(String outcome) {
+      return new Attempt(outcome, false, null);
+    }
+
+    static Attempt asked(String outcome) {
+      return new Attempt(outcome, true, null);
+    }
+  }
+
+  private Attempt attempt(Work w, WorkPdfLink c) {
+    Attempt a = request(w, c);
+    if (a.outcome() != null) links.setOutcome(c.workId(), c.url(), a.outcome());
+    return a;
+  }
+
+  private Attempt request(Work w, WorkPdfLink c) {
+    URI uri;
+    try {
+      uri = new URI(c.url());
+    } catch (URISyntaxException e) {
+      return Attempt.skipped(FAILED);
+    }
+    String key = CrawlPolicy.hostKey(uri);
+    if (key == null) return Attempt.skipped(FAILED);
+    Instant skip = hosts.pdfSkipUntil(key);
+    if (skip != null && skip.isAfter(clock.instant())) return Attempt.skipped(HOST_SKIPPED);
+    if (http.tdmReserved(uri)) return Attempt.skipped(TDM_RESERVED);
+
+    LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+    reserve(today);
+    HttpResponse<byte[]> resp;
+    try {
+      resp = http.get(uri, ACCEPT, props.maxBytes());
+    } catch (CrawlRefused e) {
+      // refused before the request (robots.txt) or its answer not taken (a search=no header): no download
+      usage.reserve(USAGE, today, -1);
+      return e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? Attempt.asked(DOWN)
+          : Attempt.skipped(e.reason().name());
+    } catch (ResponseTooLarge e) {
+      return Attempt.asked(TOO_LARGE);
+    } catch (HttpProblem e) {
+      if (e.status() == 429) {
+        refused(key);
+        return Attempt.asked(NOT_PDF);
+      }
+      if (e.retryable()) return Attempt.asked(DOWN);
+      LOG.info("PDF candidate of work {} failed: {}", c.workId(), e.getMessage());
+      return Attempt.asked(FAILED);
+    }
+
+    URI fin = resp.uri() != null ? resp.uri() : uri;
+    String finKey = CrawlPolicy.hostKey(fin);
+    if (finKey == null) finKey = key;
+    // a reservation first seen on this answer (PoliteHttp read its headers): the bytes are dropped, nothing stored
+    if (http.tdmReserved(uri) || http.tdmReserved(fin)) return Attempt.asked(TDM_RESERVED);
+
+    int status = resp.statusCode();
+    byte[] body = resp.body() == null ? new byte[0] : resp.body();
+    String type = resp.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
+    boolean ok = status >= 200 && status < 300;
+    boolean pdf = ok && body.length > 0 && (type.startsWith("application/pdf") || startsWithPdf(body));
+    if (!pdf) {
+      // a refusal: 401, 403, 429, or a page served instead of the PDF (a login page, a bot challenge); a 404 is none
+      if (status == 401 || status == 403 || status == 429 || ok && html(type, body)) refused(finKey);
+      return Attempt.asked(NOT_PDF);
+    }
+    hosts.pdfAccepted(finKey);
+
+    String licence = c.licence() != null ? c.licence() : w.license();
+    boolean open = policy.isOpen(licence);
+    String sha = store.put(body, open);
+    pdfs.insert(new WorkPdf(c.workId(), sha, c.url(), body.length, open ? "OPEN" : "CLOSED", licence, null));
+    // stored: a GROBID outage below leaves it for the next run, which converts the stored copy
+    links.setOutcome(c.workId(), c.url(), OK);
+    Converted conv = convert(w, sha, open, () -> body, licence, c.url());
+    return new Attempt(conv.content() != null ? null : conv.outcome(), true, conv.content());
+  }
+
+  private void reserve(LocalDate today) {
+    if (usage.reserve(USAGE, today, 1) <= props.dailyCap()) return;
+    usage.reserve(USAGE, today, -1);
+    throw new BudgetExhaustedException(USAGE, today.plusDays(1).atTime(LocalTime.of(0, 5)).toInstant(ZoneOffset.UTC));
+  }
+
+  private void refused(String hostKey) {
+    hosts.pdfRefused(hostKey, props.hostRefusals(), clock.instant().plus(HOST_SKIP));
+  }
+
+  /** The TEI of a stored PDF: the one of this GROBID version when kept, else GROBID's answer (then kept). */
+  private record Converted(@Nullable FetchedContent content, String outcome) {
+  }
+
+  private Converted convert(Work w, String sha, boolean open, Supplier<byte[]> pdf, @Nullable String licence,
+      String url) {
+    String version;
+    try {
+      version = grobid.version();
+    } catch (HttpProblem e) {
+      if (!e.retryable()) throw e;
+      // GROBID down: a TEI kept of any version still serves, so reprocessing never waits on GROBID
+      Optional<byte[]> any = store.newestTei(sha, open);
+      if (any.isEmpty()) throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
+      return converted(w, sha, any.get(), licence, url);
+    }
+    Optional<byte[]> kept = store.getTei(sha, open, version);
+    byte[] tei;
+    if (kept.isPresent()) {
+      tei = kept.get();
+    } else {
+      byte[] bytes = pdf.get();
+      if (bytes == null) return new Converted(null, UNREADABLE); // removed meanwhile
+      try {
+        tei = grobid.processFulltext(bytes);
+      } catch (HttpProblem e) {
+        if (e.retryable()) throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
+        LOG.info("GROBID cannot read the PDF {} of work {}: {}", sha, w.id(), e.getMessage());
+        return new Converted(null, UNREADABLE);
+      }
+      store.putTei(sha, open, version, tei);
+    }
+    return converted(w, sha, tei, licence, url);
+  }
+
+  private Converted converted(Work w, String sha, byte[] tei, @Nullable String licence, String url) {
+    Document doc;
+    try {
+      doc = new TeiConverter().convert(new ByteArrayInputStream(tei), "work:" + w.id(), isKnownWord);
+    } catch (RuntimeException e) {
+      LOG.info("Unusable TEI of the PDF {} of work {}: {}", sha, w.id(), e.getMessage());
+      return new Converted(null, UNREADABLE);
+    }
+    if (doc.blocks().stream().noneMatch(b -> b.type() == BlockType.PARAGRAPH)) {
+      return new Converted(null, NO_TEXT);
+    }
+    String source = PoliteHttp.redact(URI.create(url)).toString();
+    return new Converted(new FetchedContent(ROUTE, "TEI", tei, doc, licence, source, true), OK);
+  }
+
+  static boolean startsWithPdf(byte[] b) {
+    if (b.length < PDF_MAGIC.length) return false;
+    for (int i = 0; i < PDF_MAGIC.length; i++) {
+      if (b[i] != PDF_MAGIC[i]) return false;
+    }
+    return true;
+  }
+
+  /** An HTML page (a login page, a bot challenge), by its type or its first bytes. */
+  static boolean html(String type, byte[] body) {
+    if (type.startsWith("text/html") || type.startsWith("application/xhtml")) return true;
+    String head = new String(body, 0, Math.min(body.length, 512), StandardCharsets.ISO_8859_1).stripLeading()
+        .toLowerCase(Locale.ROOT);
+    return head.startsWith("<!doctype html") || head.startsWith("<html");
+  }
+}

@@ -260,7 +260,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -316,6 +316,15 @@ public class PoliteHttp {
     return get(uri, headers, null);
   }
 
+  /**
+   * As {@link #get(URI, Map)} with this response's own size cap in place of {@code garrulus.http.max-response-bytes}
+   * (the PDF route's {@code garrulus.content.pdf.max-bytes}): a body above it is read no further and fails as a
+   * {@link ResponseTooLarge}. Same host checks, crawling policy and retries.
+   */
+  public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, long maxBytes) {
+    return get(uri, headers, null, NONE_REFUSED, maxBytes);
+  }
+
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel) {
     return get(uri, headers, channel, NONE_REFUSED);
@@ -327,6 +336,11 @@ public class PoliteHttp {
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused) {
+    return get(uri, headers, channel, refused, maxResponseBytes);
+  }
+
+  private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
+      Predicate<URI> refused, long maxBytes) {
     URI safe = redact(uri);
     // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
     AtomicBoolean tooLarge = new AtomicBoolean();
@@ -336,7 +350,7 @@ public class PoliteHttp {
     while (true) {
       Duration wait;
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused);
+        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes);
         int s = resp.statusCode();
         if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
         if (s == 429 || s == 503) {
@@ -354,9 +368,7 @@ public class PoliteHttp {
           return resp;
         }
       } catch (IOException e) {
-        if (tooLarge.get()) {
-          throw new HttpProblem(safe, 0, false, "response larger than " + maxResponseBytes + " bytes: " + safe, e);
-        }
+        if (tooLarge.get()) throw new ResponseTooLarge(safe, maxBytes, e);
         if (unknownHost(e)) {
           // one more lookup after a short pause (a resolver hiccup); a name that still does not resolve is an unknown
           // host, and a route that names it is BROKEN
@@ -400,11 +412,9 @@ public class PoliteHttp {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
     try {
-      return follow(uri, headers, null, tooLarge, false, refused);
+      return follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes);
     } catch (IOException e) {
-      if (tooLarge.get()) {
-        throw new HttpProblem(safe, 0, false, "response larger than " + maxResponseBytes + " bytes: " + safe, e);
-      }
+      if (tooLarge.get()) throw new ResponseTooLarge(safe, maxResponseBytes, e);
       throw new HttpProblem(safe, 0, true, (unknownHost(e) ? "Unknown host: " : "I/O failure: ") + safe, e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -418,7 +428,8 @@ public class PoliteHttp {
    * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused) throws IOException, InterruptedException {
+      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes)
+      throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
@@ -453,7 +464,7 @@ public class PoliteHttp {
             && info.headers().firstValue("Location").isPresent()
             ? HttpResponse.BodySubscribers.replacing(new byte[0])
             : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
-            : new LimitedSubscriber(maxResponseBytes, tooLarge));
+            : new LimitedSubscriber(maxBytes, tooLarge));
       } catch (IOException e) {
         stats.answered(key, 0, System.nanoTime() - sent);
         throw e;

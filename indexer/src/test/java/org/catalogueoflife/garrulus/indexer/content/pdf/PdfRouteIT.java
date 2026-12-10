@@ -1,0 +1,646 @@
+package org.catalogueoflife.garrulus.indexer.content.pdf;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.ok;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.catalogueoflife.garrulus.finder.api.BlockType;
+import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
+import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
+import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.store.blob.BlobStore;
+import org.catalogueoflife.garrulus.store.content.ContentMapper;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
+import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
+import org.catalogueoflife.garrulus.store.content.WorkPdf;
+import org.catalogueoflife.garrulus.store.content.WorkPdfLink;
+import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
+import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
+import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
+import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
+import org.catalogueoflife.garrulus.store.work.Work;
+import org.catalogueoflife.garrulus.store.work.WorkMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * The PDF route against WireMock: 127.0.0.1 and localhost play two public journal sites (the crawling policy applies,
+ * nothing is trusted) and {@code /grobid} plays the local GROBID. Never a real site.
+ */
+@WireMockTest
+class PdfRouteIT extends AbstractPostgresIT {
+
+  private static final PublicHost SITES = new PublicHost(PublicHost.DNS, Set.of("127.0.0.1", "localhost"));
+  private static final String PROCESS = "/grobid/api/processFulltextDocument";
+  private static final String VERSION = "/grobid/api/version";
+
+  @TempDir Path blobs;
+
+  @Autowired WorkMapper works;
+  @Autowired WorkPdfMapper pdfs;
+  @Autowired PdfLinkMapper links;
+  @Autowired CrawlHostMapper crawlHosts;
+  @Autowired ApiUsageMapper usage;
+  @Autowired AdminNoticeMapper notices;
+  @Autowired ContentMapper contents;
+  @Autowired LicencePolicy policy;
+  @Autowired PdfRoute contextRoute;
+  @Autowired JdbcTemplate jdbc;
+
+  private PdfStore store;
+  private PoliteHttp http;
+
+  @BeforeEach
+  void clean() {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("DELETE FROM work_pdf");
+    jdbc.update("DELETE FROM work_pdf_link");
+    jdbc.update("DELETE FROM content");
+    jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM crawl_host");
+    jdbc.update("DELETE FROM api_usage WHERE service = 'PDF'");
+    jdbc.update("DELETE FROM admin_notice WHERE kind = 'PDF_STORE_FULL'");
+    store = new PdfStore(blobs);
+    http = newHttp();
+  }
+
+  // ---- set up
+
+  private PoliteHttp newHttp() {
+    CrawlPolicy crawl = new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of());
+    return new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), Clock.systemUTC(), d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, SITES, TrustedAuthorities.NONE, crawl);
+  }
+
+  private static PdfProperties props(WireMockRuntimeInfo w) {
+    return props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, "");
+  }
+
+  private static PdfProperties props(String grobid, long maxBytes, int cap, String maxStore) {
+    return new PdfProperties(true, grobid, maxBytes, cap, 5, maxStore);
+  }
+
+  private PdfRoute route(PdfProperties p) {
+    return new PdfRoute(p, store, http, links, pdfs, crawlHosts, usage, notices, contents, policy, Clock.systemUTC(),
+        word -> false, null);
+  }
+
+  static byte[] pdf(String variant) {
+    return PdfStoreTest.pdf(variant);
+  }
+
+  static String tei() {
+    try (InputStream in = PdfRouteIT.class.getResourceAsStream("/pdf/grobid-tei.xml")) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static void grobid(String version) {
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(ok("{\"version\":\"" + version + "\",\"revision\":\"x\"}")
+        .withHeader("Content-Type", "application/json")));
+    stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withHeader("Content-Type", "application/xml")
+        .withBody(tei())));
+  }
+
+  private static void pdfAt(String path, byte[] body) {
+    stubFor(get(urlEqualTo(path)).willReturn(aResponse().withHeader("Content-Type", "application/pdf").withBody(body)));
+  }
+
+  private static String site(WireMockRuntimeInfo w) {
+    return "http://127.0.0.1:" + w.getHttpPort();
+  }
+
+  private static String other(WireMockRuntimeInfo w) {
+    return "http://localhost:" + w.getHttpPort();
+  }
+
+  private long work(String licence) {
+    return jdbc.queryForObject("INSERT INTO work (doi, title, license, origin) VALUES (NULL, 'A title', ?, 'LIVE') "
+        + "RETURNING id", Long.class, licence);
+  }
+
+  private void candidate(long workId, String url, String origin, String licence, boolean repository) {
+    links.add(workId, new PdfCandidate(url, origin, licence, repository));
+    // first_seen orders the candidates of a work: keep the insertion order visible
+    jdbc.update("UPDATE work_pdf_link SET first_seen = clock_timestamp() WHERE work_id = ? AND url = ?", workId, url);
+  }
+
+  private Work w(long id) {
+    return works.get(id);
+  }
+
+  private String outcome(long workId, String url) {
+    return links.forWork(workId).stream().filter(l -> l.url().equals(url)).findFirst().map(WorkPdfLink::outcome)
+        .orElse(null);
+  }
+
+  private long files(String tree) throws IOException {
+    Path t = blobs.resolve(tree);
+    if (!Files.isDirectory(t)) return 0;
+    try (Stream<Path> s = Files.walk(t)) {
+      return s.filter(f -> Files.isRegularFile(f) && f.toString().endsWith(".pdf")).count();
+    }
+  }
+
+  private int pdfUsage() {
+    Map<String, Object> row = usage.get("PDF", LocalDate.now(ZoneOffset.UTC));
+    return row == null ? 0 : ((Number) row.get("calls")).intValue();
+  }
+
+  private int refusals(String hostKey) {
+    List<Integer> n = jdbc.queryForList("SELECT pdf_refusals FROM crawl_host WHERE host_key = ?", Integer.class,
+        hostKey);
+    return n.isEmpty() ? 0 : n.get(0);
+  }
+
+  private static List<String> requestedPaths() {
+    return getAllServeEvents().stream().sorted(Comparator.comparing(e -> e.getRequest().getLoggedDate()))
+        .map(e -> e.getRequest().getUrl()).filter(u -> u.endsWith(".pdf")).toList();
+  }
+
+  // ---- tests
+
+  @Test
+  void fetchesStoresConvertsAndReturnsTei(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    byte[] body = pdf("a");
+    pdfAt("/pdf/a.pdf", body);
+    long id = work("cc-by");
+    String url = site(w) + "/pdf/a.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+    PdfRoute r = route(props(w));
+
+    assertThat(r.applies(w(id), null)).isTrue();
+    Optional<FetchedContent> got = r.fetch(w(id), null);
+
+    assertThat(got).isPresent();
+    FetchedContent f = got.get();
+    assertThat(f.route()).isEqualTo("PDF");
+    assertThat(f.kind()).isEqualTo("TEI");
+    assertThat(f.fulltext()).isTrue();
+    assertThat(f.license()).isEqualTo("cc-by");
+    assertThat(f.sourceUrl()).isEqualTo(url);
+    assertThat(new String(f.raw(), StandardCharsets.UTF_8)).isEqualTo(tei());
+    assertThat(f.document().blocks()).anyMatch(b -> b.type() == BlockType.PARAGRAPH && b.text().contains("Aus cus"));
+
+    String sha = BlobStore.sha256(body);
+    List<WorkPdf> rows = pdfs.forWork(id);
+    assertThat(rows).hasSize(1);
+    assertThat(rows.get(0).sha256()).isEqualTo(sha);
+    assertThat(rows.get(0).store()).isEqualTo("OPEN");
+    assertThat(rows.get(0).bytes()).isEqualTo(body.length);
+    assertThat(rows.get(0).licence()).isEqualTo("cc-by");
+    assertThat(rows.get(0).url()).isEqualTo(url);
+    assertThat(store.get(sha, true)).contains(body);
+    assertThat(blobs.resolve("pdf-open").resolve(sha.substring(0, 2)).resolve(sha + ".0.8.2.tei.xml.gz")).exists();
+    assertThat(outcome(id, url)).isEqualTo("OK");
+    assertThat(pdfUsage()).isEqualTo(1);
+    verify(1, getRequestedFor(urlEqualTo("/pdf/a.pdf")).withHeader("Accept",
+        com.github.tomakehurst.wiremock.client.WireMock.containing("application/pdf")));
+  }
+
+  @Test
+  void closedLicenceGoesToTheClosedTree(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    byte[] body = pdf("closed");
+    pdfAt("/pdf/c.pdf", body);
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/c.pdf", "CROSSREF", "cc-by-nc-nd", false);
+
+    FetchedContent f = route(props(w)).fetch(w(id), null).orElseThrow();
+
+    assertThat(f.license()).isEqualTo("cc-by-nc-nd");
+    assertThat(pdfs.forWork(id).get(0).store()).isEqualTo("CLOSED");
+    assertThat(files("pdf-closed")).isEqualTo(1);
+    assertThat(files("pdf-open")).isZero();
+  }
+
+  @Test
+  void htmlAnswerIsNoPdf(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/login/a.pdf")).willReturn(ok("<html><body>Sign in</body></html>")
+        .withHeader("Content-Type", "text/html; charset=utf-8")));
+    pdfAt("/pdf/b.pdf", pdf("b"));
+    long id = work(null);
+    candidate(id, site(w) + "/login/a.pdf", "OPENALEX", null, false);
+    candidate(id, other(w) + "/pdf/b.pdf", "OPENALEX", null, false);
+
+    Optional<FetchedContent> got = route(props(w)).fetch(w(id), null);
+
+    assertThat(got).isPresent();
+    assertThat(outcome(id, site(w) + "/login/a.pdf")).isEqualTo("NOT_PDF");
+    assertThat(outcome(id, other(w) + "/pdf/b.pdf")).isEqualTo("OK");
+    assertThat(refusals(site(w))).isEqualTo(1);
+    assertThat(pdfs.forWork(id)).hasSize(1);
+    assertThat(files("pdf-closed")).isEqualTo(1);
+  }
+
+  @Test
+  void octetStreamThatIsAPdfIsAccepted(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/records/1/files/a.pdf")).willReturn(aResponse()
+        .withHeader("Content-Type", "application/octet-stream").withBody(pdf("zenodo"))));
+    long id = work(null);
+    candidate(id, site(w) + "/records/1/files/a.pdf", "ZENODO", null, true);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+  }
+
+  @Test
+  void reservationOnTheResponseDiscardsThePdf(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/pdf/r.pdf")).willReturn(aResponse().withHeader("Content-Type", "application/pdf")
+        .withHeader("tdm-reservation", "1").withBody(pdf("reserved"))));
+    long id = work("cc-by");
+    candidate(id, site(w) + "/pdf/r.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w));
+
+    assertThat(r.fetch(w(id), null)).isEmpty();
+
+    assertThat(outcome(id, site(w) + "/pdf/r.pdf")).isEqualTo("TDM_RESERVED");
+    assertThat(pdfs.forWork(id)).isEmpty();
+    assertThat(files("pdf-open") + files("pdf-closed")).isZero();
+    verify(0, postRequestedFor(urlPathEqualTo(PROCESS)));
+    // the host is skipped from then on
+    long other = work("cc-by");
+    candidate(other, site(w) + "/pdf/r2.pdf", "OPENALEX", null, false);
+    assertThat(r.fetch(w(other), null)).isEmpty();
+    verify(0, getRequestedFor(urlEqualTo("/pdf/r2.pdf")));
+    assertThat(outcome(other, site(w) + "/pdf/r2.pdf")).isEqualTo("TDM_RESERVED");
+  }
+
+  @Test
+  void reservedHostIsNeverAsked(WireMockRuntimeInfo w) {
+    crawlHosts.markTdmReserved(site(w), Instant.now());
+    long id = work("cc-by");
+    candidate(id, site(w) + "/pdf/x.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    verify(0, anyRequestedFor(anyUrl())); // not even robots.txt or GROBID
+    assertThat(outcome(id, site(w) + "/pdf/x.pdf")).isEqualTo("TDM_RESERVED");
+    assertThat(pdfUsage()).isZero();
+  }
+
+  @Test
+  void robotsDisallowSkipsTheCandidate(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/robots.txt")).willReturn(ok("User-agent: *\nDisallow: /blocked/\n")
+        .withHeader("Content-Type", "text/plain")));
+    pdfAt("/blocked/a.pdf", pdf("blocked"));
+    pdfAt("/pdf/b.pdf", pdf("allowed"));
+    long id = work(null);
+    candidate(id, site(w) + "/blocked/a.pdf", "OPENALEX", null, false);
+    candidate(id, site(w) + "/pdf/b.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    verify(0, getRequestedFor(urlEqualTo("/blocked/a.pdf")));
+    assertThat(outcome(id, site(w) + "/blocked/a.pdf")).isEqualTo("ROBOTS");
+    assertThat(outcome(id, site(w) + "/pdf/b.pdf")).isEqualTo("OK");
+    assertThat(pdfUsage()).isEqualTo(1); // the refused one was not downloaded
+  }
+
+  @Test
+  void rankingTriesOpenThenRepositoryFirst(WireMockRuntimeInfo w) {
+    long id = work(null);
+    // stored in the worst order; nothing answers a PDF (WireMock: 404)
+    candidate(id, site(w) + "/landing.pdf", "LANDING", null, false);
+    candidate(id, site(w) + "/publisher.pdf", "CROSSREF", null, false);
+    candidate(id, site(w) + "/repository.pdf", "EUROPEPMC", null, true);
+    candidate(id, site(w) + "/open.pdf", "OPENALEX", "cc-by", false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    assertThat(requestedPaths()).containsExactly("/open.pdf", "/repository.pdf", "/publisher.pdf", "/landing.pdf");
+    assertThat(links.forWork(id)).allMatch(l -> "NOT_PDF".equals(l.outcome()));
+    assertThat(refusals(site(w))).isZero(); // a 404 is no refusal
+  }
+
+  @Test
+  void notFoundPageIsNoRefusal(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathMatching("/gone/.*")).willReturn(aResponse().withStatus(404)
+        .withHeader("Content-Type", "text/html").withBody("<html><body>Not found</body></html>")));
+    long id = work(null);
+    candidate(id, site(w) + "/gone/1.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    assertThat(outcome(id, site(w) + "/gone/1.pdf")).isEqualTo("NOT_PDF");
+    assertThat(refusals(site(w))).isZero();
+  }
+
+  @Test
+  void refusalsSkipTheHostAfterFive(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathMatching("/r/.*")).willReturn(aResponse().withStatus(403).withBody("Forbidden")));
+    long id = work(null);
+    for (int i = 1; i <= 6; i++) candidate(id, site(w) + "/r/" + i + ".pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isEmpty();
+
+    verify(5, getRequestedFor(urlPathMatching("/r/.*")));
+    assertThat(outcome(id, site(w) + "/r/1.pdf")).isEqualTo("NOT_PDF");
+    assertThat(outcome(id, site(w) + "/r/6.pdf")).isEqualTo("HOST_SKIPPED");
+    Instant skip = crawlHosts.pdfSkipUntil(site(w));
+    assertThat(skip).isAfter(Instant.now().plus(Duration.ofDays(29)));
+    // another work's candidate on that host is not asked either
+    long other = work(null);
+    candidate(other, site(w) + "/r/7.pdf", "OPENALEX", null, false);
+    route(props(w)).fetch(w(other), null);
+    verify(5, getRequestedFor(urlPathMatching("/r/.*")));
+  }
+
+  @Test
+  void unreadablePdfKeptAndNextTried(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(ok("0.8.2")));
+    stubFor(post(urlPathEqualTo(PROCESS)).inScenario("g").whenScenarioStateIs(Scenario.STARTED)
+        .willReturn(aResponse().withStatus(500)).willSetStateTo("second"));
+    stubFor(post(urlPathEqualTo(PROCESS)).inScenario("g").whenScenarioStateIs("second")
+        .willReturn(aResponse().withHeader("Content-Type", "application/xml").withBody(tei())));
+    byte[] first = pdf("unreadable");
+    pdfAt("/pdf/1.pdf", first);
+    pdfAt("/pdf/2.pdf", pdf("readable"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+    candidate(id, other(w) + "/pdf/2.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    assertThat(outcome(id, site(w) + "/pdf/1.pdf")).isEqualTo("UNREADABLE");
+    assertThat(outcome(id, other(w) + "/pdf/2.pdf")).isEqualTo("OK");
+    assertThat(pdfs.forWork(id)).hasSize(2);
+    assertThat(store.get(BlobStore.sha256(first), false)).isPresent(); // kept for a better GROBID
+  }
+
+  @Test
+  void grobidDownDefers(WireMockRuntimeInfo w) {
+    byte[] body = pdf("down");
+    pdfAt("/pdf/d.pdf", body);
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/d.pdf", "OPENALEX", null, false);
+    Instant before = Instant.now();
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class,
+        () -> route(props(AbstractPostgresIT.UNROUTABLE, 104_857_600L, 5000, "")).fetch(w(id), null));
+
+    assertThat(e.service()).isEqualTo("GROBID");
+    assertThat(e.retryAt()).isAfter(before.plus(Duration.ofMinutes(29)));
+    // the PDF is kept: the next run converts it without downloading it again
+    assertThat(pdfs.forWork(id)).hasSize(1);
+    grobid("0.8.2");
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+    verify(1, getRequestedFor(urlEqualTo("/pdf/d.pdf")));
+  }
+
+  @Test
+  void dailyCapDefersToTomorrow(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/1.pdf", pdf("one"));
+    pdfAt("/pdf/2.pdf", pdf("two"));
+    long a = work(null);
+    long b = work(null);
+    candidate(a, site(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+    candidate(b, site(w) + "/pdf/2.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 1, ""));
+
+    assertThat(r.fetch(w(a), null)).isPresent();
+    BudgetExhaustedException e = assertThrows(BudgetExhaustedException.class, () -> r.fetch(w(b), null));
+
+    LocalDate today = LocalDate.now(ZoneOffset.UTC);
+    assertThat(e.retryAt()).isEqualTo(today.plusDays(1).atTime(LocalTime.of(0, 5)).toInstant(ZoneOffset.UTC));
+    verify(0, getRequestedFor(urlEqualTo("/pdf/2.pdf")));
+    assertThat(pdfUsage()).isEqualTo(1);
+    assertThat(outcome(b, site(w) + "/pdf/2.pdf")).isNull();
+  }
+
+  @Test
+  void tooLargeIsSkipped(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    byte[] small = pdf("small");
+    byte[] big = new byte[small.length + 5000];
+    System.arraycopy(small, 0, big, 0, small.length);
+    pdfAt("/pdf/big.pdf", big);
+    pdfAt("/pdf/small.pdf", small);
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/big.pdf", "OPENALEX", null, false);
+    candidate(id, site(w) + "/pdf/small.pdf", "OPENALEX", null, false);
+
+    Optional<FetchedContent> got = route(props(w.getHttpBaseUrl() + "/grobid", small.length + 100, 5000, ""))
+        .fetch(w(id), null);
+
+    assertThat(got).isPresent();
+    assertThat(outcome(id, site(w) + "/pdf/big.pdf")).isEqualTo("TOO_LARGE");
+    assertThat(pdfs.forWork(id)).singleElement().extracting(WorkPdf::bytes).isEqualTo((long) small.length);
+  }
+
+  @Test
+  void allHostsDownDefers(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathMatching("/down/.*")).willReturn(aResponse().withStatus(502)));
+    long id = work(null);
+    candidate(id, site(w) + "/down/1.pdf", "OPENALEX", null, false);
+    candidate(id, other(w) + "/down/2.pdf", "OPENALEX", null, false);
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class,
+        () -> route(props(w)).fetch(w(id), null));
+
+    assertThat(e.service()).isEqualTo("PDF hosts");
+    assertThat(outcome(id, site(w) + "/down/1.pdf")).isEqualTo("DOWN");
+    assertThat(outcome(id, other(w) + "/down/2.pdf")).isEqualTo("DOWN");
+    assertThat(refusals(site(w))).isZero();
+    // a DOWN candidate is tried again on the next run (not left for 30 days)
+    assertThrows(ServiceOutageException.class, () -> route(props(w)).fetch(w(id), null));
+  }
+
+  @Test
+  void storeFullDefersAndWritesOneNotice(WireMockRuntimeInfo w) {
+    long old = work(null);
+    pdfs.insert(new WorkPdf(old, "ab".repeat(32), "http://example.org/x.pdf", 2000, "CLOSED", null, null));
+    pdfAt("/pdf/1.pdf", pdf("one"));
+    long a = work(null);
+    long b = work(null);
+    candidate(a, site(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+    candidate(b, site(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, "1000"));
+    Instant before = Instant.now();
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class, () -> r.fetch(w(a), null));
+    assertThrows(ServiceOutageException.class, () -> r.fetch(w(b), null));
+
+    assertThat(e.service()).isEqualTo("PDF store full");
+    assertThat(e.retryAt()).isAfter(before.plus(Duration.ofHours(23)));
+    verify(0, anyRequestedFor(anyUrl()));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM admin_notice WHERE kind = 'PDF_STORE_FULL'", Long.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void samePdfTwoWorksOneFile(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    byte[] body = pdf("issue");
+    pdfAt("/pdf/issue.pdf", body);
+    long a = work(null);
+    long b = work(null);
+    candidate(a, site(w) + "/pdf/issue.pdf", "OPENALEX", null, false);
+    candidate(b, site(w) + "/pdf/issue.pdf", "CROSSREF", null, false);
+    PdfRoute r = route(props(w));
+
+    assertThat(r.fetch(w(a), null)).isPresent();
+    assertThat(r.fetch(w(b), null)).isPresent();
+
+    assertThat(files("pdf-closed")).isEqualTo(1);
+    assertThat(pdfs.countSha(BlobStore.sha256(body), "CLOSED")).isEqualTo(2);
+    verify(1, postRequestedFor(urlPathEqualTo(PROCESS))); // the stored TEI serves the second work
+  }
+
+  @Test
+  void offWithoutGrobidUrl(WireMockRuntimeInfo w) {
+    pdfAt("/pdf/a.pdf", pdf("off"));
+    long id = work("cc-by");
+    candidate(id, site(w) + "/pdf/a.pdf", "OPENALEX", null, false);
+
+    PdfRoute noGrobid = route(props("", 104_857_600L, 5000, ""));
+    PdfRoute disabled = route(new PdfProperties(false, w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, 5, ""));
+
+    assertThat(noGrobid.applies(w(id), null)).isFalse();
+    assertThat(noGrobid.fetch(w(id), null)).isEmpty();
+    assertThat(disabled.applies(w(id), null)).isFalse();
+    assertThat(disabled.fetch(w(id), null)).isEmpty();
+    // the application's own bean: no GROBID URL in the test configuration
+    assertThat(contextRoute.applies(w(id), null)).isFalse();
+    verify(0, anyRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void storedPdfIsNotDownloadedAgain(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/s.pdf", pdf("stored"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/s.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+    // the candidate looks untried again, and the work has no other candidate: the stored copy still serves it
+    jdbc.update("UPDATE work_pdf_link SET outcome = NULL, last_try = NULL");
+    PdfRoute r = route(props(w));
+
+    assertThat(r.fetch(w(id), null)).isPresent();
+    jdbc.update("DELETE FROM work_pdf_link");
+    assertThat(r.applies(w(id), null, true)).isTrue(); // reprocess, a stored PDF only
+    assertThat(r.fetch(w(id), null)).isPresent();
+
+    verify(1, getRequestedFor(urlEqualTo("/pdf/s.pdf")));
+    assertThat(pdfUsage()).isEqualTo(1); // reuse is no download
+  }
+
+  @Test
+  void storedTeiSkipsGrobid(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/t.pdf", pdf("tei"));
+    long id = work("cc-by");
+    candidate(id, site(w) + "/pdf/t.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    FetchedContent again = route(props(w)).fetch(w(id), null).orElseThrow(); // a new route, same GROBID version
+
+    verify(1, postRequestedFor(urlPathEqualTo(PROCESS)));
+    assertThat(new String(again.raw(), StandardCharsets.UTF_8)).isEqualTo(tei());
+    assertThat(again.license()).isEqualTo("cc-by");
+  }
+
+  @Test
+  void storedTeiServesWhileGrobidIsDown(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/g.pdf", pdf("grobid-down"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/g.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    // a restart while GROBID is down: the kept TEI still serves the reprocessing
+    assertThat(route(props(AbstractPostgresIT.UNROUTABLE, 104_857_600L, 5000, "")).fetch(w(id), null)).isPresent();
+    verify(1, getRequestedFor(urlEqualTo("/pdf/g.pdf")));
+  }
+
+  @Test
+  void newGrobidVersionRunsGrobidOnTheStoredPdf(WireMockRuntimeInfo w) {
+    grobid("0.8.1");
+    byte[] body = pdf("version");
+    pdfAt("/pdf/v.pdf", body);
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/v.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+    grobid("0.8.2");
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent(); // a new route: the version is read again
+
+    verify(2, postRequestedFor(urlPathEqualTo(PROCESS)));
+    verify(1, getRequestedFor(urlEqualTo("/pdf/v.pdf")));
+    String sha = BlobStore.sha256(body);
+    assertThat(store.getTei(sha, false, "0.8.1")).isPresent();
+    assertThat(store.getTei(sha, false, "0.8.2")).isPresent();
+  }
+
+  @Test
+  void missingStoredPdfFallsBackToCandidates(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    byte[] body = pdf("missing");
+    pdfAt("/pdf/m.pdf", body);
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/m.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+    // the closed tree removed by hand
+    try (Stream<Path> s = Files.walk(blobs.resolve("pdf-closed"))) {
+      s.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+    }
+    jdbc.update("UPDATE work_pdf_link SET outcome = NULL, last_try = NULL");
+
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+
+    verify(2, getRequestedFor(urlEqualTo("/pdf/m.pdf")));
+    assertThat(store.get(BlobStore.sha256(body), false)).contains(body);
+    assertThat(pdfs.forWork(id)).hasSize(1);
+  }
+}

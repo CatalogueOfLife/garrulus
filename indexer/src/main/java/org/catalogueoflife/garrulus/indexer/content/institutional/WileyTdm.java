@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.doc.TeiConverter;
+import org.catalogueoflife.garrulus.indexer.content.pdf.GrobidPdfClient;
 
 /**
  * Wiley's text and data mining API: {@code GET https://api.wiley.com/onlinelibrary/tdm/v1/articles/{doi, URL-encoded}}

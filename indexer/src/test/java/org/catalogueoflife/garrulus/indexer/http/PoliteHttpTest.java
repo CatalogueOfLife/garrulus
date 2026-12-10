@@ -240,6 +240,19 @@ class PoliteHttpTest {
     assertEquals(900, h.get(uri(w, "/small"), Map.of()).body().length);
   }
 
+  /** The PDF route's own cap replaces the global one for its request, below or above it. */
+  @Test
+  void perRequestCapReplacesTheGlobalOne(WireMockRuntimeInfo w) {
+    stubFor(get("/big").willReturn(ok("x".repeat(5000))));
+    FakeTime t = new FakeTime();
+    PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), t, t::sleep, 1000);
+    assertEquals(5000, h.get(uri(w, "/big"), Map.of(), 10_000L).body().length);
+    ResponseTooLarge p = assertThrows(ResponseTooLarge.class, () -> h.get(uri(w, "/big"), Map.of(), 100L));
+    assertFalse(p.retryable());
+    assertTrue(p.getMessage().contains("response larger than 100 bytes"), p.getMessage());
+    assertThrows(ResponseTooLarge.class, () -> h.get(uri(w, "/big"), Map.of()));
+  }
+
   /** Zenodo allows 30 anonymous requests a minute; one every 2 seconds stays under it (BLR and the ZENODO layer). */
   @Test
   void zenodoIsSpacedUnderItsRateLimit() {

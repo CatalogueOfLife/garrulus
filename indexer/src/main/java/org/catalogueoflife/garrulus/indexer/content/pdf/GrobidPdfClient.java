@@ -1,4 +1,4 @@
-package org.catalogueoflife.garrulus.indexer.content.institutional;
+package org.catalogueoflife.garrulus.indexer.content.pdf;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -9,33 +9,84 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The local GROBID ({@code POST {base}/api/processFulltextDocument}, the PDF in the multipart field {@code input},
  * without consolidation, which would call Crossref), as the eval harness's {@code GrobidClient} calls it. It is a
  * local service, not an external one: its own JDK client, the configured URL only, no redirects, no token. An
  * unreachable or busy GROBID (I/O failure, 503) is a retryable {@link HttpProblem}, any other answer but 200 with a
- * body (a PDF GROBID cannot read gives 500 or 204) a non-retryable one.
+ * body (a PDF GROBID cannot read gives 500 or 204) a non-retryable one. Used by the PDF route and by the institutional
+ * route (Wiley's PDFs).
  */
-final class GrobidPdfClient {
+public final class GrobidPdfClient {
 
   /** Large PDFs with many tables take GROBID a while. */
   static final Duration TIMEOUT = Duration.ofMinutes(5);
+  private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(30);
+  /** {@code {"version":"0.8.2","revision":"…"}} of GROBID 0.7 and later. */
+  private static final Pattern JSON_VERSION = Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"");
 
+  private final URI base;
   private final URI endpoint;
   private final HttpClient http;
+  private volatile @Nullable String version;
 
-  GrobidPdfClient(String baseUrl) {
+  public GrobidPdfClient(String baseUrl) {
     String b = baseUrl.strip();
-    this.endpoint = URI.create((b.endsWith("/") ? b.substring(0, b.length() - 1) : b) + "/api/processFulltextDocument");
+    if (b.endsWith("/")) b = b.substring(0, b.length() - 1);
+    this.base = URI.create(b);
+    this.endpoint = URI.create(b + "/api/processFulltextDocument");
     this.http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
         .connectTimeout(Duration.ofSeconds(10)).build();
   }
 
+  /**
+   * GROBID's version ({@code GET {base}/api/version}: JSON with {@code version}, or plain text in older releases), read
+   * once and kept: the stored TEI files are named after it. GROBID down is a retryable {@link HttpProblem}, nothing is
+   * cached then.
+   */
+  public String version() {
+    String v = version;
+    if (v != null) return v;
+    URI uri = URI.create(base + "/api/version");
+    HttpRequest req = HttpRequest.newBuilder(uri).timeout(VERSION_TIMEOUT).header("User-Agent", PoliteHttp.userAgent())
+        .GET().build();
+    HttpResponse<String> resp;
+    try {
+      resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    } catch (IOException e) {
+      throw new HttpProblem(uri, 0, true, "GROBID at " + uri + " is not available: " + e, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HttpProblem(uri, 0, false, "Interrupted while calling GROBID", e);
+    }
+    int s = resp.statusCode();
+    @Nullable String parsed = s == 200 ? parseVersion(resp.body()) : null;
+    if (parsed == null) {
+      throw new HttpProblem(uri, s, s == 503, "GROBID at " + uri + " returned HTTP " + s + " without a version", null);
+    }
+    version = parsed;
+    return parsed;
+  }
+
+  /** The version of an {@code /api/version} answer, null for none. */
+  static @Nullable String parseVersion(@Nullable String body) {
+    if (body == null) return null;
+    String b = body.strip();
+    if (b.startsWith("{")) {
+      Matcher m = JSON_VERSION.matcher(b);
+      return m.find() && !m.group(1).isBlank() ? m.group(1).strip() : null;
+    }
+    return b.isEmpty() || b.length() > 64 || b.contains("<") ? null : b;
+  }
+
   /** The TEI XML of the PDF's full text. */
-  byte[] processFulltext(byte[] pdf) {
+  public byte[] processFulltext(byte[] pdf) {
     String boundary = "garrulus-" + UUID.randomUUID();
     HttpRequest req = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)
         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
