@@ -1,0 +1,14 @@
+TY  - JOUR
+TI  - Seed germination of a synthetic alpine herb
+AU  - Modell, Hsin-Yi
+AB  - Germination of <i>Gentiana exemplaris</i> seeds was tested at five temperatures.
+PY  - 2025
+DA  - 2025/08/06
+VL  - 70
+IS  - 4
+SP  - 591
+EP  - 598
+UR  - https://taiwania.ntu.edu.tw/abstract/2113
+DO  - 10.6165/tai.2025.70.591
+JO  - Taiwania
+ER  - 

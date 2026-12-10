@@ -1,0 +1,15 @@
+TY  - JOUR
+TI  - Two new species of <i>Fictiella</i> (Araneae: Salticidae) from the Invented Range
+AU  - Exemplar, Ming-Hua
+AU  - Sample, Li-Wei
+AB  - Two new species, <i>Fictiella exempli</i> sp. nov. and <i>F. modelli</i> sp. nov., are described from the Invented Range. Both are compared with <i>F. typica</i>.
+PY  - 2025
+DA  - 2025/08/06
+VL  - 70
+IS  - 4
+SP  - 585
+EP  - 590
+UR  - https://taiwania.ntu.edu.tw/abstract/2112
+DO  - 10.6165/tai.2025.70.585
+JO  - Taiwania
+ER  - 

@@ -32,6 +32,7 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.AmmBiolAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.KrColeopteraAdapter;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.TaiwaniaAdapter;
 import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
@@ -311,9 +312,10 @@ class HtmlLayerIT extends AbstractPostgresIT {
   @Test
   void contextStartsWithTheRealAdapters() {
     // the application's own adapters are found by id, and none of them clashes with the tests' "test-site"
-    assertThat(contextAdapters.ids()).contains("kr-coleoptera", "amm-biol").doesNotContain("test-site");
+    assertThat(contextAdapters.ids()).contains("kr-coleoptera", "amm-biol", "taiwania").doesNotContain("test-site");
     assertThat(contextAdapters.get("kr-coleoptera")).isInstanceOf(KrColeopteraAdapter.class);
     assertThat(contextAdapters.get("amm-biol")).isInstanceOf(AmmBiolAdapter.class);
+    assertThat(contextAdapters.get("taiwania")).isInstanceOf(TaiwaniaAdapter.class);
     assertThat(contextHandler.type()).isEqualTo("HARVEST_HTML");
   }
 

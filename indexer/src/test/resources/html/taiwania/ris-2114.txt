@@ -1,0 +1,12 @@
+TY  - JOUR
+TI  - A note without a DOI
+AU  - Modell, Wen-Chi
+PY  - 2025
+DA  - 2025/08/07
+VL  - 70
+IS  - 4
+SP  - 599
+EP  - 601
+UR  - https://taiwania.ntu.edu.tw/abstract/2114
+JO  - Taiwania
+ER  - 
