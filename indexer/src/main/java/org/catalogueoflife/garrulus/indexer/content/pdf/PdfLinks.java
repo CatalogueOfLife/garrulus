@@ -19,6 +19,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class PdfLinks {
 
+  /** A longer URL would overflow the btree key of {@code work_pdf_link} (work_id, url) and roll the whole upsert back. */
+  static final int MAX_URL_LENGTH = 2000;
+
   private final PdfLinkMapper mapper;
 
   public PdfLinks(PdfLinkMapper mapper) {
@@ -34,7 +37,7 @@ public class PdfLinks {
     Map<String, PdfCandidate> byUrl = new LinkedHashMap<>();
     for (PdfCandidate c : candidates) {
       String url = WebUrls.normalise(c.url());
-      if (url == null) continue;
+      if (url == null || url.length() > MAX_URL_LENGTH) continue;
       String scheme = url.substring(0, url.indexOf(':')).toLowerCase(Locale.ROOT);
       if (!scheme.equals("http") && !scheme.equals("https")) continue;
       byUrl.merge(url, new PdfCandidate(url, c.origin(), c.licence(), c.repository()),

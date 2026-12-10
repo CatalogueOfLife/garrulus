@@ -32,6 +32,23 @@ class PdfLinksTest {
         new PdfCandidate("https://pub.example/c.pdf", "CROSSREF", null, false));
   }
 
+  @SuppressWarnings("unchecked")
+  @Test
+  void urlsOverTheCapAreSkipped() {
+    PdfLinkMapper mapper = mock(PdfLinkMapper.class);
+    String ok = "https://pub.example/" + "a".repeat(PdfLinks.MAX_URL_LENGTH - 20);
+    String tooLong = "https://pub.example/" + "a".repeat(PdfLinks.MAX_URL_LENGTH);
+    new PdfLinks(mapper).add(5L, List.of(new PdfCandidate(tooLong, "OPENALEX", null, false),
+        new PdfCandidate(ok, "OPENALEX", null, false)));
+    ArgumentCaptor<List<PdfCandidate>> c = ArgumentCaptor.forClass(List.class);
+    verify(mapper).addAll(org.mockito.ArgumentMatchers.eq(5L), c.capture());
+    assertThat(c.getValue()).containsExactly(new PdfCandidate(ok, "OPENALEX", null, false));
+
+    PdfLinkMapper none = mock(PdfLinkMapper.class);
+    new PdfLinks(none).add(5L, List.of(new PdfCandidate(tooLong, "OPENALEX", null, false)));
+    verify(none, never()).addAll(anyLong(), anyList());
+  }
+
   @Test
   void emptyListWritesNothing() {
     PdfLinkMapper mapper = mock(PdfLinkMapper.class);

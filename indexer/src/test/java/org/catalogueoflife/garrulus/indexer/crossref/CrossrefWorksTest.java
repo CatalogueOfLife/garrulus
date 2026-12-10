@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
+import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -52,7 +54,7 @@ class CrossrefWorksTest {
 
   @Test
   void issnsListed() throws IOException {
-    assertEquals(java.util.List.of("1313-2970", "1313-2989"), CrossrefWorks.issns(item(0)));
+    assertEquals(List.of("1313-2970", "1313-2989"), CrossrefWorks.issns(item(0)));
   }
 
   private static LocalDate latest(String published) {
@@ -82,7 +84,7 @@ class CrossrefWorksTest {
   void originalTitle() {
     JsonNode n = FinderJson.mapper().readTree("{\"DOI\":\"10.1/x\",\"title\":[\"Two new genera of cockroaches\"],"
         + "\"original-title\":[\"中国西南地区蜚蠊科两新属\"]}");
-    assertEquals(java.util.List.of(new org.catalogueoflife.garrulus.indexer.layer.TextIn("TITLE", null, "ORIGINAL",
+    assertEquals(List.of(new org.catalogueoflife.garrulus.indexer.layer.TextIn("TITLE", null, "ORIGINAL",
         "中国西南地区蜚蠊科两新属", org.catalogueoflife.garrulus.store.work.Layer.CROSSREF)), CrossrefWorks.texts(n));
     assertEquals("Two new genera of cockroaches", CrossrefWorks.parse(n).title());
     // equal to the title or absent: nothing
@@ -134,10 +136,10 @@ class CrossrefWorksTest {
                  {"URL":"https://pub.example/u.pdf","content-type":"unspecified","intended-application":"similarity-checking"},
                  {"content-type":"application/pdf"}]}""");
     WorkRecord w = CrossrefWorks.parse(n);
-    assertEquals(java.util.List.of(
-        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/tm.pdf", "CROSSREF", "cc-by", false),
-        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/sc.pdf", "CROSSREF", "cc-by", false),
-        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/a.pdf", "CROSSREF", "cc-by", false)),
+    assertEquals(List.of(
+        new PdfCandidate("https://pub.example/tm.pdf", "CROSSREF", "cc-by", false),
+        new PdfCandidate("https://pub.example/sc.pdf", "CROSSREF", "cc-by", false),
+        new PdfCandidate("https://pub.example/a.pdf", "CROSSREF", "cc-by", false)),
         w.pdfCandidates());
   }
 
