@@ -17,7 +17,9 @@ import org.catalogueoflife.garrulus.indexer.layer.html.SiteContext;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Dates;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Fields;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Groups;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.Links;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Markup;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.store.ident.WebUrls;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -94,7 +96,7 @@ public class BishopOpAdapter implements SiteAdapter {
         if (link == null) continue;
         Matcher published = PUBLISHED.matcher(Markup.text(segment));
         if (!published.find() || Integer.parseInt(published.group(1)) < ctx.firstYear()) continue;
-        URI pdf = pdfUrl(ctx.base(), link.attr("href"));
+        URI pdf = Links.onBase(ctx.base().resolve(FOLDER), link.attr("href"));
         if (pdf == null) continue;
 
         Matcher m = SEGMENT.matcher(Markup.italics(segment));
@@ -103,9 +105,11 @@ public class BishopOpAdapter implements SiteAdapter {
           continue;
         }
         String volume = m.group("volume") != null ? m.group("volume") : pVolume;
+        // the year of the online date always: the title rule that finds a work again under a moved PDF needs it
+        PartialDate date = m.group("date") == null ? null : Dates.parse(m.group("date"));
+        if (date == null) date = new PartialDate(Integer.parseInt(published.group(1)), null, null);
         entries.add(new Entry(title(m.group("title")), Fields.authors(authors(m.group("authors"))), volume, null,
-            Fields.pages(m.group("pages")), m.group("date") == null ? null : Dates.parse(m.group("date")), null, null,
-            null, pdf, null));
+            Fields.pages(m.group("pages")), date, null, null, null, pdf, null));
       }
     }
     return new IssueEntries(entries, unparsed);
@@ -118,18 +122,6 @@ public class BishopOpAdapter implements SiteAdapter {
       if (m.find()) return m.group(1);
     }
     return null;
-  }
-
-  /** The PDF on the context's base, in the listing's folder. */
-  private static @Nullable URI pdfUrl(URI base, String href) {
-    try {
-      URI h = URI.create(href.strip());
-      String path = h.getRawPath();
-      if (path == null || path.isEmpty()) return null;
-      return base.resolve(path.startsWith("/") ? path : FOLDER + path);
-    } catch (IllegalArgumentException e) {
-      return null;
-    }
   }
 
   /** The title without the full stop that closes it before the dash. */

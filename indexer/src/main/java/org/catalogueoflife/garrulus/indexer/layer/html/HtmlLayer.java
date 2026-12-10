@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
+import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
@@ -69,7 +71,9 @@ import tools.jackson.databind.JsonNode;
  * failure is only the route's {@code last_error}, and it changes no {@code html_route} state.
  *
  * <p>Every request goes through {@link PoliteHttp} ({@link HtmlVisit}): a refusal of the crawling policy reaches the
- * handler, which marks the route BROKEN; a 4xx fails the page.
+ * handler, which marks the route BROKEN, and an outage defers the job. A 4xx answer inside one issue (its page, an
+ * article's RIS export) or a link there that is no URL fails that issue like an unmet expectation, and the visit goes
+ * on with the other issues ({@link #issueFailure}); a 4xx on the listing fails the job as any error does.
  */
 @Component
 public class HtmlLayer implements HarvestLayer {
@@ -199,7 +203,17 @@ public class HtmlLayer implements HarvestLayer {
         break;
       }
       readOne = true;
-      IssueEntries read = adapter.entries(visit, issue);
+      IssueEntries read;
+      try {
+        read = adapter.entries(visit, issue);
+      } catch (RuntimeException e) {
+        String broken = issueFailure(e);
+        if (broken == null) throw e;
+        LOG.warn("HTML route {} ({}), issue {}: {}; nothing of it is stored", routeId, adapter.id(), issue.key(),
+            broken);
+        if (failed == null) failed = "issue " + issue.key() + ": " + broken;
+        continue;
+      }
       HtmlIssue old = known.get(issue.key());
       Map<String, String> oldEntries = old == null ? Map.of() : old.entries();
       String problem = ExpectationCheck.check(adapter.expect(), read, oldEntries.keySet(),
@@ -265,17 +279,44 @@ public class HtmlLayer implements HarvestLayer {
     if (problem != null) return "listing: " + problem;
     IssueRef newest = listing.getFirst();
     boolean growing = growing(listing, newest);
-    IssueEntries read = adapter.entries(visit, newest);
+    IssueEntries read;
+    try {
+      read = adapter.entries(visit, newest);
+    } catch (RuntimeException e) {
+      String broken = issueFailure(e);
+      if (broken == null) throw e;
+      return "issue " + newest.key() + ": " + broken;
+    }
     problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of(), growing);
     if (problem != null) return "issue " + newest.key() + ": " + problem;
     int n = read.entries().size();
     if (n > 0 && n >= adapter.expect().minEntries()) return null;
     if (!growing) return "issue " + newest.key() + ": no entries";
     IssueRef next = listing.get(1);
-    read = adapter.entries(visit, next);
+    try {
+      read = adapter.entries(visit, next);
+    } catch (RuntimeException e) {
+      String broken = issueFailure(e);
+      if (broken == null) throw e;
+      return "issue " + next.key() + ": " + broken;
+    }
     problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of());
     if (problem == null && read.entries().isEmpty()) problem = "no entries";
     return problem == null ? null : "issue " + next.key() + ": " + problem;
+  }
+
+  /**
+   * Why one issue could not be read, when that is the issue's failure and not the visit's: a 4xx answer to its page or
+   * to a page it needs (an article's RIS export), or a link that is no URL. Null for everything else: a refusal of the
+   * crawling policy, an outage (a 5xx, a 429, no answer) or another error goes to the handler as before.
+   */
+  static @Nullable String issueFailure(RuntimeException e) {
+    if (e instanceof CrawlRefused) return null;
+    if (e instanceof HttpProblem p) {
+      return !p.retryable() && p.status() >= 400 && p.status() < 500 ? p.getMessage() : null;
+    }
+    if (e instanceof IllegalArgumentException) return "a link that is no URL: " + e.getMessage();
+    return null;
   }
 
   /**

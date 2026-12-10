@@ -898,4 +898,163 @@ class HtmlLayerIT extends AbstractPostgresIT {
     assertThat(layer.verify(routes.get(routeId))).isNull();
     assertThat(requests("/issue/1.html")).isEqualTo(2);
   }
+
+  // ---- a failure inside one issue ----
+
+  @Test
+  void issuePageNotFoundFailsThatIssueOnly(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-06-01")));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    stubFor(get(urlPathEqualTo("/issue/1.html")).willReturn(aResponse().withStatus(404)));
+    HarvestHtmlHandler h = handler(new TestSite(2, 1));
+    run(h); // no exception: the job ends normally
+
+    assertThat(requests("/issue/1.html")).isEqualTo(1); // not retried
+    assertThat(state.issue(routeId, "1")).isNull();
+    assertThat(state.issue(routeId, "2").entries()).containsOnlyKeys("10.5555/ex.21"); // the other issue is stored
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
+    assertThat(routes.get(routeId).lastError()).startsWith("issue 1: HTTP 404 from ").endsWith("/issue/1.html");
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(count("SELECT count(*) FROM admin_notice")).isZero();
+
+    clock.plus(Duration.ofDays(8));
+    run(h);
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(routeId).lastError()).startsWith("issue 1: HTTP 404 from ");
+    assertThat(jdbc.queryForList("SELECT kind FROM admin_notice", String.class)).containsExactly("HTML_ADAPTER_BROKEN");
+    assertThat(jdbc.queryForObject("SELECT body FROM admin_notice", String.class)).contains("HTTP 404");
+  }
+
+  @Test
+  void linkThatIsNoUrlFailsThatIssueOnly(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2", "2026-12-01"), issue("1", "2026-06-01")));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    // the test site's adapter takes links as they are (no kit helper): a space is no URL
+    serve("/issue/1.html", issuePage(entry("1 1", "10.5555/ex.11", ABSTRACT)));
+    run(handler(new TestSite(2, 1)));
+
+    assertThat(state.issue(routeId, "1")).isNull();
+    assertThat(state.issue(routeId, "2")).isNotNull();
+    assertThat(routes.get(routeId).lastError()).startsWith("issue 1: a link that is no URL: ");
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
+  }
+
+  @Test
+  void backfillNotesAndSkipsAnIssueNotFound(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("3", "2026-11-15"), issue("2", "2020"), issue("1", "2010")));
+    serve("/issue/3.html", issuePage(entry("3", "10.5555/ex.3", null)));
+    stubFor(get(urlPathEqualTo("/issue/2.html")).willReturn(aResponse().withStatus(404)));
+    serve("/issue/1.html", issuePage(entry("1", "10.5555/ex.1", null)));
+    state.upsertIssue(new HtmlIssue(routeId, "3", "Vol. 12, No. 3", "x", START, START,
+        Map.of("10.5555/ex.3", "h"), List.of()));
+    run(handler(), LayerMode.BACKFILL);
+
+    assertThat(requests("/issue/2.html")).isEqualTo(1);
+    assertThat(state.issue(routeId, "2")).isNull();
+    assertThat(state.issue(routeId, "1")).isNotNull(); // the history after it is read
+    assertThat(routes.get(routeId).lastError()).startsWith("issue 2: HTTP 404 from ");
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(routes.get(routeId).backfilledAt()).isNotNull();
+    assertThat(state.route(routeId)).isNull();
+  }
+
+  // ---- Taiwania: RIS per article ----
+
+  /** Taiwania's /allissues: the issues in its inline literal, "71/4" style keys. */
+  private static String taiwaniaIssues(String... keys) {
+    StringBuilder json = new StringBuilder();
+    for (String k : keys) {
+      String[] p = k.split("/");
+      if (!json.isEmpty()) json.append(',');
+      json.append("{\"year\":2026,\"vol\":").append(p[0]).append(",\"issue\":\"").append(p[1]).append("\"}");
+    }
+    return "<!DOCTYPE html><html><head><script>var issues={\"2026\":[" + json + "]};</script></head><body>"
+        + "<p>Current issue: <a href=\"/issue/" + keys[0] + "\">Current</a></p></body></html>";
+  }
+
+  /** An issue page with the download link of each article id. */
+  private static String taiwaniaIssue(int... ids) {
+    StringBuilder b = new StringBuilder("<!DOCTYPE html><html><body><div id=\"browse-art\">");
+    for (int id : ids) {
+      b.append("<p><a href=\"/abstract/").append(id).append("\">On <i>Fictiella</i> number ").append(id)
+          .append("</a></p><p><a href=\"/download/tai.2026.71.").append(id).append(".pdf/").append(id)
+          .append("/issue\">PDF</a></p>");
+    }
+    return b.append("</div></body></html>").toString();
+  }
+
+  private static String risPath(int id) {
+    return "/citation/ris/tai.2026.71." + id + ".pdf/" + id;
+  }
+
+  /** The RIS of an invented article, served as text/html as the site does. */
+  private static void serveRis(int id) {
+    serve(risPath(id), "TY  - JOUR\nTI  - On <i>Fictiella</i> species number " + id + " from the Invented Range\n"
+        + "AU  - Exemplar, Ming-Hua\nDA  - 2026/03/01\nVL  - 71\nSP  - " + id + "\nEP  - " + (id + 5)
+        + "\nDO  - 10.6165/tai.2026.71." + id + "\nER  - \n");
+  }
+
+  @Test
+  void taiwaniaRisNotFoundFailsThatIssueOnly(WireMockRuntimeInfo w) throws Exception {
+    route(w.getHttpBaseUrl() + "/", "ACTIVE", "taiwania", "");
+    serve("/allissues", taiwaniaIssues("71/4", "71/3"));
+    serve("/issue/71/4", taiwaniaIssue(1, 2));
+    serveRis(1);
+    stubFor(get(urlPathEqualTo(risPath(2))).willReturn(aResponse().withStatus(404)));
+    serve("/issue/71/3", taiwaniaIssue(3, 4, 5));
+    for (int id = 3; id <= 5; id++) serveRis(id);
+    HarvestHtmlHandler h = handler(new TaiwaniaAdapter());
+    run(h, LayerMode.LIVE, LocalDate.of(2026, 1, 1)); // no exception
+
+    assertThat(requests(risPath(2))).isEqualTo(1); // not retried
+    assertThat(state.issue(routeId, "71/4")).isNull();
+    assertThat(state.issue(routeId, "71/3").entries()).hasSize(3);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(state.route(routeId).failedVisits()).isEqualTo(1);
+    assertThat(routes.get(routeId).lastError()).startsWith("issue 71/4: HTTP 404 from ").endsWith(risPath(2));
+
+    clock.plus(Duration.ofDays(1));
+    run(h);
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(jdbc.queryForList("SELECT kind FROM admin_notice", String.class)).containsExactly("HTML_ADAPTER_BROKEN");
+  }
+
+  // ---- links the kit encodes ----
+
+  /** A KR volume page with one invented article per number. */
+  private static String krVolume(int volume, int... numbers) {
+    StringBuilder b = new StringBuilder("<!DOCTYPE html><html><body><h1>Volume " + volume + "</h1><ul>");
+    for (int n : numbers) {
+      b.append("<li><article><div class=\"font-bold\">B. SAMPLE: A new species of Fictus number ").append(n)
+          .append(", pp. ").append(n * 10).append("-").append(n * 10 + 9).append("</div><a class=\"btn\" href=\"")
+          .append("/rails/active_storage/blobs/redirect/eyJ").append(volume).append("x").append(n).append("/BD_")
+          .append(volume).append("_").append(n).append(".pdf?disposition=inline\">PDF</a></article></li>");
+    }
+    return b.append("</ul></body></html>").toString();
+  }
+
+  @Test
+  void hrefWithSpaceResolves(WireMockRuntimeInfo w) throws Exception {
+    route(w.getHttpBaseUrl() + "/", "ACTIVE", "kr-coleoptera", "");
+    serve("/volumes", new String(getClass().getClassLoader().getResourceAsStream("html/kr-coleoptera/volumes.html")
+        .readAllBytes(), StandardCharsets.UTF_8));
+    serve("/volumes/38", "<!DOCTYPE html><html><body><h1>Volume 96</h1><ul>"
+        + "<li><article><div class=\"font-bold\">A. EXEMPLAR: On a beetle from the Synthetic Highlands, pp. 1-19</div>"
+        + "<a class=\"btn\" href=\"/rails/active_storage/blobs/redirect/eyJ4In0/BD 96 01 [Exemplar].pdf?disposition=inline\">"
+        + "PDF</a></article></li></ul></body></html>");
+    serve("/volumes/37", krVolume(95, 1, 2));
+    run(handler(new KrColeopteraAdapter()), LayerMode.LIVE, LocalDate.of(2026, 1, 1));
+
+    String pdf = w.getHttpBaseUrl()
+        + "/rails/active_storage/blobs/redirect/eyJ4In0/BD%2096%2001%20%5BExemplar%5D.pdf?disposition=inline";
+    assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE origin = 'HTML'", String.class))
+        .containsExactly(pdf);
+    assertThat(state.issue(routeId, "38").entries()).hasSize(1);
+    assertThat(routes.get(routeId).lastError()).isNull();
+  }
 }

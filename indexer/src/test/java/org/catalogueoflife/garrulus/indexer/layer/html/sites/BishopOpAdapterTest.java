@@ -129,4 +129,17 @@ class BishopOpAdapterTest {
     // a failure the last visit already counted is not held against this one
     assertThat(ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.copyOf(read.unparsed()))).isNull();
   }
+
+  @Test
+  void bishopEntryKeepsTheYearOfAnOnlineDateItCannotRead() throws Exception {
+    FakeSiteContext ctx = new FakeSiteContext("https://bishop.example.test/")
+        .serve("/PUBS-ONLINE/bmop.html", "html/bishop-op/bmop-dates.html");
+    IssueEntries read = adapter.entries(ctx, adapter.issues(ctx).get(0));
+    assertThat(read.unparsed()).isEmpty();
+    // "Published Online" in capitals, and a date without its day: the entry keeps the year, which identifies it
+    // again (with its title and first author) when the site moves its PDFs
+    assertThat(read.entries()).extracting(e -> e.date().year()).containsExactly(2026, 2026);
+    // a space in the PDF's file name is encoded
+    assertThat(read.entries().get(0).pdfUrl()).isEqualTo(URI.create(PDFS + "op177%20p1-8.pdf"));
+  }
 }

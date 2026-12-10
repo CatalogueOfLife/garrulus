@@ -21,12 +21,12 @@ import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.SiteContext;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Fields;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Groups;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.Links;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Markup;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.store.ident.WebUrls;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -106,7 +106,7 @@ public class BjeAdapter implements SiteAdapter {
           break;
         }
       }
-      URI pdf = titleH3 == null ? null : pdfUrl(ctx.base(), titleH3.selectFirst(PDF).attr("href"));
+      URI pdf = titleH3 == null ? null : Links.onBase(ctx.base(), titleH3.selectFirst(PDF).attr("href"));
       String title = titleH3 == null ? "" : title(titleH3);
       if (pdf == null || title.isEmpty()) {
         unparsed.add("heading:" + Markup.text(group.get(0)));
@@ -120,7 +120,7 @@ public class BjeAdapter implements SiteAdapter {
     // a PDF heading no header owns: an article whose header the regex cannot read, or a second PDF under one header
     for (Element h3 : body.select("h3:has(" + PDF + ")")) {
       if (owned.contains(h3) || isHeader(h3)) continue;
-      URI pdf = pdfUrl(ctx.base(), h3.selectFirst(PDF).attr("href"));
+      URI pdf = Links.onBase(ctx.base(), h3.selectFirst(PDF).attr("href"));
       unparsed.add(pdf == null ? "heading:" + Markup.text(h3) : WebUrls.normalise(pdf.toString()));
     }
     return new IssueEntries(entries, unparsed);
@@ -141,17 +141,5 @@ public class BjeAdapter implements SiteAdapter {
 
   private static String clean(String s) {
     return PAGE_COUNT.matcher(s).replaceAll(" ").replaceAll("\\s+", " ").replaceAll("^[\\s\\u2013\\u2014-]+|[\\s\\u2013\\u2014-]+$", "");
-  }
-
-  /** The PDF on the context's base: the link's path and query, whatever host the page names. */
-  private static @Nullable URI pdfUrl(URI base, String href) {
-    try {
-      URI h = URI.create(href.strip());
-      String path = h.getRawPath();
-      if (path == null || path.isEmpty()) return null;
-      return base.resolve(h.getRawQuery() == null ? path : path + "?" + h.getRawQuery());
-    } catch (IllegalArgumentException e) {
-      return null;
-    }
   }
 }

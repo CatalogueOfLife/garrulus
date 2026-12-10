@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.SiteContext;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Dates;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Fields;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.Links;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Markup;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.store.ident.WebUrls;
@@ -72,20 +73,15 @@ public class AmmBiolAdapter implements SiteAdapter {
     Document doc = ctx.page(ctx.base().resolve("/contents-on-line/archive/"));
     Map<String, IssueRef> byKey = new LinkedHashMap<>();
     for (Element tile : doc.select("div.product-list div.product")) {
-      Element a = tile.selectFirst("div.title a[href]");
-      if (a == null) continue;
-      URI href;
-      try {
-        href = URI.create(a.absUrl("href"));
-      } catch (IllegalArgumentException e) {
-        continue;
-      }
+      URI href = Links.absolute(tile.selectFirst("div.title a[href]"), "href");
+      if (href == null) continue;
       String key = key(href);
-      if (key == null) continue;
+      URI url = Links.onBase(ctx.base(), href.toString());
+      if (key == null || url == null) continue;
       Element sub = tile.selectFirst("div.subtitle");
       String label = sub == null ? null : Markup.text(sub);
       if (label != null && label.isEmpty()) label = null;
-      byKey.putIfAbsent(key, new IssueRef(key, onBase(ctx.base(), href), label, Dates.parse(label)));
+      byKey.putIfAbsent(key, new IssueRef(key, url, label, Dates.parse(label)));
     }
     return new ArrayList<>(byKey.values());
   }
@@ -100,12 +96,6 @@ public class AmmBiolAdapter implements SiteAdapter {
       if (!parts[i].isBlank()) return parts[i];
     }
     return null;
-  }
-
-  /** The link's path and query on the context's base (the site's own host may differ in a test). */
-  private static URI onBase(URI base, URI href) {
-    String path = href.getRawPath() == null || href.getRawPath().isEmpty() ? "/" : href.getRawPath();
-    return base.resolve(href.getRawQuery() == null ? path : path + "?" + href.getRawQuery());
   }
 
   @Override
@@ -133,10 +123,9 @@ public class AmmBiolAdapter implements SiteAdapter {
       index++;
       Element titleEl = li.selectFirst("h3");
       String title = titleEl == null ? "" : Markup.text(titleEl);
-      Element pdfLink = li.selectFirst("div.files a[href$=.pdf]");
-      String pdf = pdfLink == null ? "" : pdfLink.absUrl("href");
+      URI pdf = Links.absolute(li.selectFirst("div.files a[href$=.pdf]"), "href");
       if (title.isEmpty()) {
-        String key = WebUrls.normalise(pdf);
+        String key = WebUrls.normalise(pdf == null ? null : pdf.toString());
         unparsed.add(key != null ? key : "li#" + index);
         continue;
       }
@@ -144,8 +133,7 @@ public class AmmBiolAdapter implements SiteAdapter {
       Element abs = li.selectFirst("div.full-text p.complete");
       String abstractHtml = abs == null ? "" : Markup.italics(abs);
       entries.add(new Entry(title, authorsEl == null ? List.of() : Fields.authors(Markup.text(authorsEl)), volume,
-          number, null, date, abstractHtml.isEmpty() ? null : abstractHtml, null, null,
-          pdf.isEmpty() ? null : URI.create(pdf), null));
+          number, null, date, abstractHtml.isEmpty() ? null : abstractHtml, null, null, pdf, null));
     }
     return new IssueEntries(entries, unparsed);
   }

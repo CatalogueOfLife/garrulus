@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.indexer.layer.html.SiteContext;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Dates;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Fields;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.InlineJson;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.Links;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Markup;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Ris;
@@ -112,8 +113,13 @@ public class TaiwaniaAdapter implements SiteAdapter {
     List<IssueRef> out = new ArrayList<>();
     byKey.values().stream()
         .sorted(Comparator.comparingInt(Issue::volume).thenComparingInt(Issue::numeric).reversed())
-        .forEach(i -> out.add(new IssueRef(i.key(), ctx.base().resolve("/issue/" + i.volume() + "/" + i.number()),
-            "Vol. " + i.volume() + " No. " + i.number(), i.year() == null ? null : new PartialDate(i.year(), null, null))));
+        .forEach(i -> {
+          URI url = Links.resolve(ctx.base(), "/issue/" + i.volume() + "/" + i.number());
+          if (url != null) {
+            out.add(new IssueRef(i.key(), url, "Vol. " + i.volume() + " No. " + i.number(),
+                i.year() == null ? null : new PartialDate(i.year(), null, null)));
+          }
+        });
     return out;
   }
 
@@ -131,10 +137,11 @@ public class TaiwaniaAdapter implements SiteAdapter {
     List<String> unparsed = new ArrayList<>();
     for (Map.Entry<String, String[]> article : articles.entrySet()) {
       String id = article.getKey();
-      URI articleUrl = ctx.base().resolve("/abstract/" + id);
-      URI pdfUrl = ctx.base().resolve(article.getValue()[0]);
-      String ris = ctx.text(ctx.base().resolve("/citation/ris/" + article.getValue()[1] + "/" + id));
-      Entry entry = fromRis(ris, articleUrl, pdfUrl);
+      URI articleUrl = Links.resolve(ctx.base(), "/abstract/" + id);
+      URI pdfUrl = Links.resolve(ctx.base(), article.getValue()[0]);
+      URI risUrl = Links.resolve(ctx.base(), "/citation/ris/" + article.getValue()[1] + "/" + id);
+      if (articleUrl == null) continue; // the id is digits: never
+      Entry entry = pdfUrl == null || risUrl == null ? null : fromRis(ctx.text(risUrl), articleUrl, pdfUrl);
       if (entry != null) {
         entries.add(entry);
       } else {

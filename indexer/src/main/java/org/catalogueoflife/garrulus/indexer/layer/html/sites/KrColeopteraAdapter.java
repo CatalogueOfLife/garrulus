@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.indexer.layer.html.IssueRef;
 import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.SiteContext;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Fields;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.Links;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Markup;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.store.ident.WebUrls;
@@ -116,8 +117,7 @@ public class KrColeopteraAdapter implements SiteAdapter {
       index++;
       Element headingEl = article.selectFirst("div.font-bold");
       String heading = headingEl == null ? "" : Markup.text(headingEl);
-      Element pdfLink = article.selectFirst(PDF);
-      String pdf = pdfLink == null ? null : pdfLink.absUrl("href");
+      URI pdf = Links.absolute(article.selectFirst(PDF), "href");
       if (FRONT_MATTER.matcher(heading).matches()) continue;
       Matcher m = HEADING.matcher(heading);
       if (!m.matches()) {
@@ -128,8 +128,7 @@ public class KrColeopteraAdapter implements SiteAdapter {
       String abstractHtml = abs == null ? "" : Markup.italics(abs);
       entries.add(new Entry(m.group("title").strip(), Fields.authors(m.group("authors")),
           volume == null ? null : volume.toString(), null, Fields.pages(m.group("pages")), date,
-          abstractHtml.isEmpty() ? null : abstractHtml, null, null, pdf == null || pdf.isEmpty() ? null : URI.create(pdf),
-          null));
+          abstractHtml.isEmpty() ? null : abstractHtml, null, null, pdf, null));
     }
     return new IssueEntries(entries, unparsed);
   }
@@ -143,8 +142,8 @@ public class KrColeopteraAdapter implements SiteAdapter {
   }
 
   /** The same key {@link Entry#key()} gives a parsed entry with this PDF, else the heading. */
-  private static String candidateKey(@Nullable String pdf, String heading, int index) {
-    String key = WebUrls.normalise(pdf);
+  private static String candidateKey(@Nullable URI pdf, String heading, int index) {
+    String key = WebUrls.normalise(pdf == null ? null : pdf.toString());
     if (key != null) return key;
     return heading.isEmpty() ? "article#" + index : "heading:" + heading;
   }
