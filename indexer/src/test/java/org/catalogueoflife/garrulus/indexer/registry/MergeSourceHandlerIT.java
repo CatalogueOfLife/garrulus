@@ -404,6 +404,38 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void anOnboardedRemovedJournalDoesNotOnboardAnUnonboardedKeptOne() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    onboarded(from);
+    jdbc.update("UPDATE source SET crossref_history_at = '2026-02-01 12:00+00', last_harvested = '2026-06-01 12:00+00' "
+        + "WHERE id = ?", from);
+    long into = source("Into", "CORE", "S2", "2222-2227");
+
+    handler.handle(task(from, into));
+
+    Source s = sources.get(into);
+    assertThat(s.onboardedAt()).isNull();
+    assertThat(s.lastHarvested().toString()).startsWith("2026-06-01"); // the rest of the state carries as before
+    assertThat(jdbc.queryForObject("SELECT crossref_history_at IS NOT NULL FROM source WHERE id = ?", Boolean.class,
+        into)).isTrue();
+    assertThat(aliasPasses()).isEmpty();
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard:" + into);
+  }
+
+  @Test
+  void anOnboardedRemovedJournalStillOnboardsTheKeptIdOfACandidateAtPromotion() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    onboarded(from);
+    long candidate = source("Candidate", "CANDIDATE", "S2", "2222-2227");
+
+    handler.handle(task(from, candidate));
+
+    assertThat(sources.get(candidate).onboardedAt()).isNull(); // a later promotion onboards it
+    assertThat(tasks("ONBOARD_SOURCE")).isZero();
+  }
+
+  @Test
   void mergeMovesDistinctMarks() {
     long from = source("From", "CORE", null, "1111-1119");
     long into = source("Into", "CORE", null, "2222-2227");

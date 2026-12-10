@@ -37,8 +37,9 @@ import tools.jackson.databind.JsonNode;
  * Journals that both have an OpenAlex id are merged too: the survivor keeps its id, the removed journal's id becomes
  * one of its aliases ({@code source_openalex_alias}; the removed journal's own aliases and its not-duplicate marks move
  * along, in {@link SourceFold#moveAll}), and when the survivor is followed (active, not CEASED, CORE or BROAD) and
- * onboarded, {@code ONBOARD_SOURCE {"sourceId":kept,"alias":id}} reads the alias's last 120 days (a survivor not yet
- * onboarded gets its normal onboarding, which reads its id and its aliases). The identity locks cover both journals'
+ * onboarded, {@code ONBOARD_SOURCE {"sourceId":kept,"alias":id}} reads the alias's last 120 days. A survivor that was
+ * not onboarded before the merge stays so even when the removed journal was (that onboarding read the removed id, not
+ * the kept one): it gets its normal onboarding, which reads its id and its aliases. The identity locks cover both journals'
  * ISSNs, OpenAlex ids and aliases, in the first and the second round.
  * A journal already gone, the same journal twice or a missing survivor end DONE with an INFO; a survivor that was
  * merged away itself (its id has a redirect) is replaced by its own survivor, and every refusal runs against that one.
@@ -143,6 +144,11 @@ public class MergeSourceHandler implements TaskHandler {
     String alias = loser.openalexId() != null && survivor.openalexId() != null ? loser.openalexId() : null;
     if (alias != null) aliases.add(alias, survivor.id());
     sources.carryHarvestState(loser.id(), survivor.id());
+    if (alias != null && survivor.onboardedAt() == null) {
+      // the removed id's onboarding says nothing about the kept id: the survivor stays not onboarded, so its normal
+      // onboarding (below, or at its promotion) reads <id>|<aliases>
+      sources.setOnboarded(survivor.id(), null);
+    }
     sources.addRedirect(loser.id(), survivor.id());
     if (sources.deleteMerged(loser.id()) != 1) {
       throw new IllegalStateException("Source " + loser.id() + " could not be deleted; merge into " + survivor.id()
@@ -165,7 +171,7 @@ public class MergeSourceHandler implements TaskHandler {
       queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + "}", TaskPriority.BACKFILL,
           "onboard:" + after.id());
     }
-    if (alias != null && followed(after) && after.onboardedAt() != null && Boolean.TRUE.equals(after.active())
+    if (alias != null && survivor.onboardedAt() != null && followed(after) && Boolean.TRUE.equals(after.active())
         && !"CEASED".equals(after.publicationStatus())) {
       // the alias's own works of the last 120 days (older years come with the snapshot backfill)
       queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + ",\"alias\":\"" + alias + "\"}",

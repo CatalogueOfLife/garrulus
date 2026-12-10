@@ -48,6 +48,7 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
 
   @Autowired OnboardSourceHandler handler;
   @Autowired SourceAliasMapper aliases;
+  @Autowired org.catalogueoflife.garrulus.indexer.registry.MergeSourceHandler merge;
   @Autowired LayerWriter writer;
   @Autowired TaskQueue queue;
   @Autowired HarvestRunMapper runs;
@@ -278,5 +279,25 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", kept)).isEqualTo(2);
     assertThat(sources.get(kept).onboardedAt()).isNotNull();
     assertThat(count("SELECT count(*) FROM task WHERE type = 'PROBE_EUROPEPMC'")).isEqualTo(1);
+  }
+
+  @Test
+  void aMergedUnonboardedJournalIsOnboardedForItsOwnIdAndTheRemovedOne(WireMockRuntimeInfo w) {
+    long from = openalexJournal("S1", true); // onboarded for S1 before the merge
+    long kept = openalexJournal("S2", false);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works("W1", "S1", "W2", "S2"))));
+    merge.handle(new Task(0, "MERGE_SOURCE", "{\"from\":" + from + ",\"into\":" + kept + "}", TaskPriority.LIVE,
+        TaskState.RUNNING, 1, null, null, null, null, null, null));
+    assertThat(sources.get(kept).onboardedAt()).isNull();
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'ONBOARD_SOURCE'")).isEqualTo(1);
+
+    List<Task> queued = queue.claim(Set.of(OnboardSourceHandler.TYPE), "test", 1);
+    assertThat(queued).hasSize(1);
+    handler.handle(queued.getFirst());
+
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S2|S1,")));
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", kept)).isEqualTo(2);
+    assertThat(sources.get(kept).onboardedAt()).isNotNull();
   }
 }
