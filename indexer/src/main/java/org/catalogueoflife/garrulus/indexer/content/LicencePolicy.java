@@ -39,6 +39,11 @@ public class LicencePolicy {
     this.open = Set.copyOf(open.stream().map(LicencePolicy::normalise).toList());
   }
 
+  /** The normalised codes counted open. */
+  public Set<String> openCodes() {
+    return open;
+  }
+
   public boolean isOpen(@Nullable String licence) {
     return licence != null && open.contains(normalise(licence));
   }

@@ -159,6 +159,37 @@ public class PdfStore {
     return true;
   }
 
+  /**
+   * Copies the PDF and its TEI files (and unreadable markers) into the other tree, keeping the source: for a file
+   * several works share whose rows disagree about the store. A file the target already holds is left as it is. False
+   * when the PDF is not in the source tree.
+   */
+  public boolean copy(String sha, boolean toOpen) {
+    Path from = pdfPath(sha, !toOpen);
+    if (!Files.isRegularFile(from)) return false;
+    List<Path> files = new ArrayList<>(derivedFiles(sha, !toOpen, DERIVED));
+    files.add(from); // the PDF last
+    for (Path f : files) {
+      Path to = pdfPath(sha, toOpen).resolveSibling(f.getFileName());
+      if (Files.isRegularFile(to)) continue;
+      try {
+        Files.createDirectories(to.getParent());
+        Path tmp = Files.createTempFile(to.getParent(), ".tmp-", ".part");
+        try {
+          Files.copy(f, tmp, StandardCopyOption.REPLACE_EXISTING);
+          moveAtomically(tmp, to);
+        } finally {
+          Files.deleteIfExists(tmp);
+        }
+      } catch (NoSuchFileException e) {
+        // removed meanwhile: nothing to copy
+      } catch (IOException e) {
+        throw new UncheckedIOException("Cannot copy " + f + " to " + to, e);
+      }
+    }
+    return true;
+  }
+
   /** Deletes a closed PDF, its TEI files and unreadable markers. False when the PDF was not there. */
   public boolean deleteClosed(String sha) {
     try {

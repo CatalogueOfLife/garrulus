@@ -41,6 +41,7 @@
   <select id="mismatchedStores" resultMap="pdf">
     SELECT <include refid="cols"/> FROM work_pdf p JOIN work w ON w.id = p.work_id
     WHERE
+    (p.work_id, p.sha256) &gt; (#{afterWorkId}, #{afterSha256}) AND (
     <choose>
       <when test="openLicences.isEmpty()">p.store = 'OPEN'</when>
       <otherwise>
@@ -50,6 +51,7 @@
           <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>)
       </otherwise>
     </choose>
+    )
     ORDER BY p.work_id, p.sha256 LIMIT #{limit}
   </select>
 
@@ -57,16 +59,26 @@
     UPDATE work_pdf SET store = #{store} WHERE work_id = #{workId} AND sha256 = #{sha256}
   </update>
 
-  <select id="closedOnHosts" resultMap="pdf">
+  <select id="closedOnHostsPage" resultMap="pdf">
     <if test="hosts == null or hosts.isEmpty()">SELECT <include refid="cols"/> FROM work_pdf p WHERE false</if>
     <if test="hosts != null and !hosts.isEmpty()">
       SELECT <include refid="cols"/> FROM work_pdf p
-      WHERE p.store = 'CLOSED'
-        AND lower(regexp_replace(substring(p.url from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*'),
+      WHERE p.store = 'CLOSED' AND (p.work_id, p.sha256) &gt; (#{afterWorkId}, #{afterSha256})
+        AND lower(regexp_replace(
+              regexp_replace(substring(p.url from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*'),
+                '^([A-Za-z][A-Za-z0-9+.-]*://)[^@]*@', '\1'),
               '^(https://[^:]+):443$|^(http://[^:]+):80$', '\1\2')) IN
         <foreach collection="hosts" item="h" open="(" separator="," close=")">lower(#{h})</foreach>
-      ORDER BY p.work_id, p.sha256
+      ORDER BY p.work_id, p.sha256 LIMIT #{limit}
     </if>
+  </select>
+
+  <select id="workIdsWithPdf" resultType="long">
+    SELECT DISTINCT work_id FROM work_pdf WHERE work_id &gt; #{afterId} ORDER BY work_id LIMIT #{limit}
+  </select>
+
+  <select id="workIdsBySha" resultType="long">
+    SELECT work_id FROM work_pdf WHERE sha256 = #{sha256} AND store = #{store} ORDER BY work_id
   </select>
 
   <update id="moveAll" flushCache="true">

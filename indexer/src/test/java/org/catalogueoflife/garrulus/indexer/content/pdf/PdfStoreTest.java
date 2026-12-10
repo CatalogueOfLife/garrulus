@@ -143,4 +143,24 @@ class PdfStoreTest {
     assertThat(store.put(pdf("gone"), false)).isEqualTo(sha);
     assertThat(store.exists(sha, false)).isTrue();
   }
+
+  @Test
+  void copyKeepsTheSourceAndTakesTheDerivedFiles() {
+    PdfStore store = new PdfStore(dir);
+    byte[] bytes = pdf("copy");
+    String sha = store.put(bytes, true);
+    store.putTei(sha, true, "0.8.2", "<TEI/>".getBytes(StandardCharsets.UTF_8));
+    store.markUnreadable(sha, true, "0.7.0");
+
+    assertThat(store.copy(sha, false)).isTrue();
+
+    assertThat(store.get(sha, true)).contains(bytes);
+    assertThat(store.get(sha, false)).contains(bytes);
+    assertThat(store.getTei(sha, true, "0.8.2")).isPresent();
+    assertThat(store.getTei(sha, false, "0.8.2")).isPresent();
+    assertThat(store.unreadable(sha, false, "0.7.0")).isTrue();
+    // a second copy changes nothing; a missing source is false
+    assertThat(store.copy(sha, false)).isTrue();
+    assertThat(store.copy(BlobStore.sha256(pdf("none")), false)).isFalse();
+  }
 }

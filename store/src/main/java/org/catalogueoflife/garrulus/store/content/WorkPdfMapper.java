@@ -26,12 +26,36 @@ public interface WorkPdfMapper {
    * Rows whose store disagrees with the work's current licence: OPEN where the licence is not in {@code openLicences}
    * (a work without licence is closed), CLOSED where it is. At most {@code limit}.
    */
-  List<WorkPdf> mismatchedStores(@Param("openLicences") Set<String> openLicences, @Param("limit") int limit);
+  default List<WorkPdf> mismatchedStores(Set<String> openLicences, int limit) {
+    return mismatchedStores(openLicences, 0, "", limit);
+  }
+
+  /**
+   * As {@link #mismatchedStores(Set, int)}, the rows after {@code (afterWorkId, afterSha256)} in work id and sha256
+   * order: a row that stays mismatched (its file is missing) does not hold the next page back.
+   */
+  List<WorkPdf> mismatchedStores(@Param("openLicences") Set<String> openLicences,
+      @Param("afterWorkId") long afterWorkId, @Param("afterSha256") String afterSha256, @Param("limit") int limit);
 
   int setStore(@Param("workId") long workId, @Param("sha256") String sha256, @Param("store") String store);
 
-  /** CLOSED rows whose URL is on one of the hosts (keys as the crawler writes them: {@code scheme://host[:port]}). */
-  List<WorkPdf> closedOnHosts(@Param("hosts") List<String> hosts);
+  /**
+   * CLOSED rows whose URL is on one of the hosts. A key is the crawler's ({@code crawl_host.host_key}, {@code
+   * CrawlPolicy.hostKey}): lower-case scheme and host, the port only when it is not the scheme's default, no user info.
+   */
+  default List<WorkPdf> closedOnHosts(List<String> hosts) {
+    return closedOnHostsPage(hosts, 0, "", Integer.MAX_VALUE);
+  }
+
+  /** {@link #closedOnHosts(List)} after {@code (afterWorkId, afterSha256)}, at most {@code limit}. */
+  List<WorkPdf> closedOnHostsPage(@Param("hosts") List<String> hosts, @Param("afterWorkId") long afterWorkId,
+      @Param("afterSha256") String afterSha256, @Param("limit") int limit);
+
+  /** Ids above {@code afterId}, in order, of works that have at least one stored PDF. */
+  List<Long> workIdsWithPdf(@Param("afterId") long afterId, @Param("limit") int limit);
+
+  /** The works whose row holds this sha256 in this store. */
+  List<Long> workIdsBySha(@Param("sha256") String sha256, @Param("store") String store);
 
   /**
    * Work merge: moves the rows of {@code from} to {@code to}, except those whose sha256 {@code to} has already (those

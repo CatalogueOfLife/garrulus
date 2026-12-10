@@ -129,4 +129,55 @@ class WorkPdfMapperIT extends AbstractPostgresIT {
     assertThat(pdfs.forWork(to)).extracting(WorkPdf::sha256).containsExactlyInAnyOrder("sha-mv1", "sha-mv2");
     assertThat(pdfs.forWork(from)).extracting(WorkPdf::sha256).containsExactly("sha-mv1");
   }
+
+  @Test
+  void mismatchedStoresPageByCursor() {
+    long a = work("cc-by-nc");
+    long b = work("cc-by-nc");
+    long c = work("cc-by-nc");
+    pdfs.insert(pdf(a, "sha-c1", "https://c.example/1.pdf", "OPEN", "cc-by", 1));
+    pdfs.insert(pdf(b, "sha-c2", "https://c.example/2.pdf", "OPEN", "cc-by", 1));
+    pdfs.insert(pdf(b, "sha-c3", "https://c.example/3.pdf", "OPEN", "cc-by", 1));
+    pdfs.insert(pdf(c, "sha-c4", "https://c.example/4.pdf", "OPEN", "cc-by", 1));
+    // rows that stay mismatched (their file is missing) must not hold the next page back
+    List<WorkPdf> p1 = pdfs.mismatchedStores(OPEN, a, "", 2);
+    assertThat(p1).extracting(WorkPdf::sha256).containsExactly("sha-c1", "sha-c2");
+    WorkPdf last = p1.get(1);
+    List<WorkPdf> p2 = pdfs.mismatchedStores(OPEN, last.workId(), last.sha256(), 2);
+    assertThat(p2).extracting(WorkPdf::sha256).containsExactly("sha-c3", "sha-c4");
+    WorkPdf last2 = p2.get(1);
+    assertThat(pdfs.mismatchedStores(OPEN, last2.workId(), last2.sha256(), 2)).isEmpty();
+  }
+
+  @Test
+  void closedOnHostsIgnoresUserInfoAndPages() {
+    long w = work(null);
+    pdfs.insert(pdf(w, "sha-u1", "https://user:secret@Creds.Example/a.pdf", "CLOSED", null, 1));
+    pdfs.insert(pdf(w, "sha-u2", "http://tok@creds.example:80/b.pdf", "CLOSED", null, 1));
+    pdfs.insert(pdf(w, "sha-u3", "https://tok@creds.example:8443/c.pdf", "CLOSED", null, 1));
+    pdfs.insert(pdf(w, "sha-u4", "https://other.example/d.pdf?next=https://creds.example/", "CLOSED", null, 1));
+    assertThat(pdfs.closedOnHosts(List.of("https://creds.example", "http://creds.example")))
+        .extracting(WorkPdf::sha256).containsExactlyInAnyOrder("sha-u1", "sha-u2");
+    assertThat(pdfs.closedOnHosts(List.of("https://creds.example:8443"))).extracting(WorkPdf::sha256)
+        .containsExactly("sha-u3");
+    List<WorkPdf> page = pdfs.closedOnHostsPage(List.of("https://creds.example", "http://creds.example"), w, "", 1);
+    assertThat(page).extracting(WorkPdf::sha256).containsExactly("sha-u1");
+    assertThat(pdfs.closedOnHostsPage(List.of("https://creds.example", "http://creds.example"), w, "sha-u1", 5))
+        .extracting(WorkPdf::sha256).containsExactly("sha-u2");
+  }
+
+  @Test
+  void workIdsWithPdfAndBySha() {
+    long a = work("cc-by");
+    long b = work("cc-by");
+    long c = work("cc-by");
+    pdfs.insert(pdf(a, "sha-w1", "https://w.example/1.pdf", "OPEN", "cc-by", 1));
+    pdfs.insert(pdf(a, "sha-w2", "https://w.example/2.pdf", "OPEN", "cc-by", 1));
+    pdfs.insert(pdf(c, "sha-w1", "https://w.example/1.pdf", "CLOSED", null, 1));
+    assertThat(pdfs.workIdsWithPdf(a - 1, 10)).contains(a, c).doesNotContain(b);
+    assertThat(pdfs.workIdsWithPdf(a - 1, 10).stream().filter(id -> id == a).count()).isEqualTo(1);
+    assertThat(pdfs.workIdsWithPdf(a, 1)).containsExactly(c);
+    assertThat(pdfs.workIdsBySha("sha-w1", "OPEN")).containsExactly(a);
+    assertThat(pdfs.workIdsBySha("sha-w1", "CLOSED")).containsExactly(c);
+  }
 }
