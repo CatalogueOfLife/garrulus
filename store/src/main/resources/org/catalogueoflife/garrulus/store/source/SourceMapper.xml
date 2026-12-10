@@ -307,6 +307,17 @@
       AND discipline_set_by IS DISTINCT FROM 'ADMIN'
   </delete>
 
+  <update id="carryHarvestState" flushCache="true">
+    UPDATE source t SET onboarded_at = COALESCE(t.onboarded_at, l.onboarded_at),
+      crossref_history_at = COALESCE(t.crossref_history_at, l.crossref_history_at),
+      last_harvested = GREATEST(t.last_harvested, l.last_harvested), modified = now()
+    FROM source l
+    WHERE t.id = #{to} AND l.id = #{from}
+      AND (t.onboarded_at, t.crossref_history_at, t.last_harvested) IS DISTINCT FROM
+        (COALESCE(t.onboarded_at, l.onboarded_at), COALESCE(t.crossref_history_at, l.crossref_history_at),
+         GREATEST(t.last_harvested, l.last_harvested))
+  </update>
+
   <update id="moveWorks" flushCache="true">
     UPDATE work SET source_id = #{to}, modified = now() WHERE source_id = #{from}
   </update>

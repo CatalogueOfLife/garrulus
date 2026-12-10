@@ -157,20 +157,48 @@ class SourceMapperIT extends AbstractPostgresIT {
         .doesNotContain("Seq Scan");
   }
 
+  /** The statements of a fold in the order SourceFold runs them (its moves, then the guarded delete). */
+  private int foldInto(long from, long to) {
+    sources.carryAdminData(from, to);
+    int moved = sources.moveToHolder(from, to);
+    if (sources.deleteFoldable(from) != 1) {
+      throw new IllegalStateException("Source " + from + " is no longer a foldable candidate; fold into " + to
+          + " abandoned");
+    }
+    return moved;
+  }
+
   @Test
   void foldDeletesOnlyAFoldableCandidate() {
-    long keep = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Keep', 'MANUAL') RETURNING id", Long.class);
     long promoted = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by) VALUES ('Promoted', "
         + "'DOAJ', 'CORE', 'ADMIN') RETURNING id", Long.class);
     long curated = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by) VALUES ('Curated', "
         + "'DOAJ', 'CANDIDATE', 'ADMIN') RETURNING id", Long.class);
-    // an admin promoted it after the fold read it as a candidate: the delete finds nothing and the fold fails
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.foldInto(promoted, keep))
-        .isInstanceOf(IllegalStateException.class).hasMessageContaining(String.valueOf(promoted));
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.foldInto(curated, keep))
-        .isInstanceOf(IllegalStateException.class);
+    // an admin promoted it after the fold read it as a candidate: the delete finds nothing (SourceFold then throws and
+    // the fold's transaction rolls back, see IdentifySourceHandlerIT)
+    assertThat(sources.deleteFoldable(promoted)).isZero();
+    assertThat(sources.deleteFoldable(curated)).isZero();
     assertThat(sources.get(promoted)).isNotNull();
     assertThat(sources.get(curated)).isNotNull();
+  }
+
+  @Test
+  void carryHarvestStateKeepsTheSurvivorsAndTakesTheLaters() {
+    long from = jdbc.queryForObject("INSERT INTO source (title, origin, onboarded_at, crossref_history_at, "
+        + "last_harvested) VALUES ('From', 'MANUAL', '2026-01-01 12:00+00', '2026-02-01 12:00+00', '2026-06-01 12:00+00') RETURNING id",
+        Long.class);
+    long into = jdbc.queryForObject("INSERT INTO source (title, origin, crossref_history_at, last_harvested) VALUES "
+        + "('Into', 'MANUAL', '2026-03-01 12:00+00', '2026-05-01 12:00+00') RETURNING id", Long.class);
+
+    assertThat(sources.carryHarvestState(from, into)).isEqualTo(1);
+
+    assertThat(jdbc.queryForObject("SELECT to_char(onboarded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM source WHERE id = ?", String.class, into))
+        .isEqualTo("2026-01-01"); // the survivor had none
+    assertThat(jdbc.queryForObject("SELECT to_char(crossref_history_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM source WHERE id = ?", String.class,
+        into)).isEqualTo("2026-03-01"); // its own stays
+    assertThat(jdbc.queryForObject("SELECT to_char(last_harvested AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM source WHERE id = ?", String.class, into))
+        .isEqualTo("2026-06-01"); // the later of the two
+    assertThat(sources.carryHarvestState(from, into)).isZero(); // nothing left to change
   }
 
   @Test
@@ -190,8 +218,8 @@ class SourceMapperIT extends AbstractPostgresIT {
         + "source_id, tier_at_identification) VALUES (?, 'ISSN', 'y', 'IDENTIFIED', 'NEW_CANDIDATE', ?, 'CANDIDATE') "
         + "RETURNING id", Long.class, user, b);
     try {
-      sources.foldInto(a, excluded);
-      sources.foldInto(b, core);
+      foldInto(a, excluded);
+      foldInto(b, core);
       // like a direct hit on the excluded journal: nobody declined anything, no mail; the followed one is accepted
       assertThat(jdbc.queryForObject("SELECT tier_at_identification FROM source_registration WHERE id = ?",
           String.class, toExcluded)).isEqualTo("EXCLUDED");
@@ -210,7 +238,7 @@ class SourceMapperIT extends AbstractPostgresIT {
     long old = jdbc.queryForObject("INSERT INTO source (title, origin, continued_by) VALUES ('Old', 'MANUAL', ?) "
         + "RETURNING id", Long.class, dup);
     jdbc.update("UPDATE source SET continued_by = ? WHERE id = ?", dup, keep); // keep continues dup, dup continues keep
-    sources.foldInto(dup, keep);
+    foldInto(dup, keep);
     assertThat(jdbc.queryForObject("SELECT continued_by FROM source WHERE id = ?", Long.class, keep)).isNull();
     assertThat(jdbc.queryForObject("SELECT continued_by FROM source WHERE id = ?", Long.class, old)).isEqualTo(keep);
   }
@@ -333,7 +361,7 @@ class SourceMapperIT extends AbstractPostgresIT {
     sources.removeIssns(keep, List.of("1000-0002"));
     sources.addIssns(keep, List.of("1000-0003"));
     sources.setHomepageByAdmin(dup, "https://admin.example/j");
-    sources.foldInto(dup, keep);
+    foldInto(dup, keep);
     Source s = sources.get(keep);
     assertThat(list("SELECT issns_added_by_admin FROM source WHERE id = ?", keep))
         .containsExactly("1000-0001", "1000-0003");
@@ -352,7 +380,7 @@ class SourceMapperIT extends AbstractPostgresIT {
     long dup = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Dup', 'MANUAL') RETURNING id", Long.class);
     // an admin took 1111-2222 off the candidate (wrongly given to it there): no verdict on the survivor's own ISSN
     jdbc.update("UPDATE source SET issns_removed_by_admin = '{1111-2222}' WHERE id = ?", dup);
-    sources.foldInto(dup, keep);
+    foldInto(dup, keep);
     Source s = sources.get(keep);
     assertThat(s.issns()).containsExactly("1111-2222");
     assertThat(s.issnL()).isEqualTo("1111-2222");
@@ -365,7 +393,7 @@ class SourceMapperIT extends AbstractPostgresIT {
     long a = sources.upsertSeed(source("S-ha", "A", "CORE"));
     long da = sources.insertCandidate(source("S-x", "DA", "CANDIDATE"));
     sources.setHomepageIfUnset(da, "https://seeded.example/j");
-    sources.foldInto(da, a);
+    foldInto(da, a);
     assertThat(sources.get(a).homepage()).isEqualTo("https://seeded.example/j");
     assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, a)).isNull();
     // ... but not one the survivor has, and not over an admin's
@@ -373,18 +401,18 @@ class SourceMapperIT extends AbstractPostgresIT {
     sources.setHomepageByAdmin(b, "https://mine.example/j");
     long db = sources.insertCandidate(source("S-y", "DB", "CANDIDATE"));
     sources.setHomepageIfUnset(db, "https://other.example/j");
-    sources.foldInto(db, b);
+    foldInto(db, b);
     assertThat(sources.get(b).homepage()).isEqualTo("https://mine.example/j");
     long c = sources.upsertSeed(withHomepage(source("S-hc", "C", "CORE"), "https://c-seeded.example/j"));
     long dc = sources.insertCandidate(source("S-z", "DC", "CANDIDATE"));
     sources.setHomepageIfUnset(dc, "https://other2.example/j");
-    sources.foldInto(dc, c);
+    foldInto(dc, c);
     assertThat(sources.get(c).homepage()).isEqualTo("https://c-seeded.example/j");
     // an admin's emptied homepage on the loser empties the survivor's seeded one: the admin decided
     long d = sources.upsertSeed(withHomepage(source("S-hd", "D", "CORE"), "https://d-seeded.example/j"));
     long dd = sources.insertCandidate(source("S-w", "DD", "CANDIDATE"));
     sources.setHomepageByAdmin(dd, null);
-    sources.foldInto(dd, d);
+    foldInto(dd, d);
     assertThat(sources.get(d).homepage()).isNull();
     assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, d)).isEqualTo("ADMIN");
   }

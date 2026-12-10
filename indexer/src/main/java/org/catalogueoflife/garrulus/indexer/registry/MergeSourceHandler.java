@@ -13,6 +13,7 @@ import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -23,11 +24,15 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code MERGE_SOURCE}, payload {@code {"from":n,"into":n}}: merges one journal into another (an admin's decision, also
- * for journals that are followed). In one transaction, in the lock order of every identity writer (identity keys of both
- * journals sorted, then the two rows by id): the works move ({@link SourceMapper#moveWorks}, never deduplicated), the
+ * for journals that are followed). In one transaction: the identity keys of both journals are locked sorted, then the
+ * two rows by id ({@code FOR UPDATE}), the rows are read again and the keys of that fresh read are locked once more (a
+ * second round after the row locks, as the fold's partner round is; it can cross another writer, which then loses a
+ * deadlock and is deferred, see below). Then the works move ({@link SourceMapper#moveWorks}, never deduplicated), the
  * rest as a fold moves it ({@link SourceFold#moveAll}), the redirect from the old id to the survivor is recorded, the
  * old journal is deleted and the survivor gains the identity it lacked ({@link SourceFold#fillIdentity}): it keeps its
- * title, tier, status, disciplines and curation. Journals with different OpenAlex ids are never merged (WARN, DONE).
+ * title, tier, status, disciplines and curation. It also takes over the harvest state ({@link
+ * SourceMapper#carryHarvestState}: onboarded, Crossref history, last harvest), and when it is followed (active, not
+ * CEASED, CORE or BROAD) and still not onboarded afterwards, {@code ONBOARD_SOURCE} is queued as a promotion does. Journals with different OpenAlex ids are never merged (WARN, DONE).
  * A journal already gone, the same journal twice or a missing survivor end DONE with an INFO. After the commit the
  * survivor's PENDING routes are verified when it is followed, and {@code IDENTIFY_SOURCE} runs when it gained an ISSN.
  * A lost database deadlock defers the task by a minute without using an attempt, as {@link IdentifySourceHandler}.
@@ -81,8 +86,14 @@ public class MergeSourceHandler implements TaskHandler {
       throw e;
     }
     if (merged == null) return;
-    if (VerifyRouteHandler.followed(merged.survivor())) {
+    if (followed(merged.survivor())) {
       VerifyRouteHandler.enqueuePending(routes, queue, merged.survivor().id(), task.priority());
+    }
+    Source s = merged.survivor();
+    if (followed(s) && s.onboardedAt() == null && Boolean.TRUE.equals(s.active())
+        && !"CEASED".equals(s.publicationStatus())) {
+      // same task and dedup key as a promotion and the seeder: queued at most once
+      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + s.id() + "}", TaskPriority.BACKFILL, "onboard:" + s.id());
     }
     if (merged.gainedIssn()) {
       long id = merged.survivor().id();
@@ -129,7 +140,8 @@ public class MergeSourceHandler implements TaskHandler {
     locks.lock(keys(loser, survivor), openalexKey(loser, survivor));
     Set<String> before = new HashSet<>(survivor.issns() == null ? List.of() : survivor.issns());
     int works = sources.moveWorks(loser.id(), survivor.id());
-    int moved = fold.moveAll(loser, survivor);
+    SourceFold.Moved moved = fold.moveAll(loser, survivor);
+    sources.carryHarvestState(loser.id(), survivor.id());
     sources.addRedirect(loser.id(), survivor.id());
     if (sources.deleteMerged(loser.id()) != 1) {
       throw new IllegalStateException("Source " + loser.id() + " could not be deleted; merge into " + survivor.id()
@@ -138,9 +150,14 @@ public class MergeSourceHandler implements TaskHandler {
     fold.fillIdentity(loser, survivor);
     Source after = sources.get(survivor.id());
     boolean gained = after.issns() != null && !before.containsAll(after.issns());
-    LOG.info("Merged source {} ({}) into source {} ({}): {} works and {} other rows moved{}", loser.id(),
-        loser.title(), survivor.id(), survivor.title(), works, moved, gained ? ", the survivor gained ISSNs" : "");
+    LOG.info("Merged source {} ({}) into source {} ({}): {} works, {} signals, {} identifiers and {} other rows moved{}",
+        loser.id(), loser.title(), survivor.id(), survivor.title(), works, moved.signals(), moved.identifiers(),
+        moved.other(), gained ? ", the survivor gained ISSNs" : "");
     return new Merged(after, gained);
+  }
+
+  private static boolean followed(Source s) {
+    return VerifyRouteHandler.followed(s);
   }
 
   private static List<String> keys(Source a, Source b) {

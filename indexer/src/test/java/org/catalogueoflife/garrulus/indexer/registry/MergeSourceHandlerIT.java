@@ -309,6 +309,95 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(IllegalStateException.class);
   }
 
+  @Test
+  void onboardedLoserMakesSurvivorOnboarded() {
+    long from = source("From", "CORE", "S154771817", "1111-1119");
+    jdbc.update("UPDATE source SET onboarded_at = '2026-01-01 12:00+00', crossref_history_at = '2026-02-01 12:00+00', "
+        + "last_harvested = '2026-06-01 12:00+00' WHERE id = ?", from);
+    long into = source("Into", "CORE", null, "2222-2227");
+    jdbc.update("UPDATE source SET last_harvested = '2026-05-01 12:00+00' WHERE id = ?", into);
+
+    handler.handle(task(from, into));
+
+    Source s = sources.get(into);
+    assertThat(s.openalexId()).isEqualTo("S154771817");
+    assertThat(s.onboardedAt()).isNotNull();
+    assertThat(s.onboardedAt().toString()).startsWith("2026-01-01");
+    assertThat(jdbc.queryForObject("SELECT to_char(crossref_history_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM source WHERE id = ?",
+        String.class, into)).isEqualTo("2026-02-01");
+    assertThat(s.lastHarvested().toString()).startsWith("2026-06-01");
+    assertThat(tasks("ONBOARD_SOURCE")).isZero(); // it is onboarded: nothing to queue
+  }
+
+  @Test
+  void followedUnonboardedSurvivorGetsOnboarding() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+
+    handler.handle(task(from, into));
+
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard:" + into);
+  }
+
+  @Test
+  void unfollowedOrCeasedSurvivorGetsNoOnboarding() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long candidate = source("Candidate", "CANDIDATE", null, "2222-2227");
+    handler.handle(task(from, candidate));
+    assertThat(tasks("ONBOARD_SOURCE")).isZero();
+
+    long other = source("Other", "CORE", null, "3333-3335");
+    long ceased = source("Ceased", "CORE", null, "4444-4443");
+    jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", ceased);
+    handler.handle(task(other, ceased));
+    assertThat(tasks("ONBOARD_SOURCE")).isZero();
+  }
+
+  /** A deadlock lost anywhere in the merge rolls it all back: works, rows, redirect; the task defers. */
+  private void assertNothingMerged(long from, long into, long workId) {
+    assertThat(sources.get(from)).isNotNull();
+    assertThat(sources.get(into)).isNotNull();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, workId)).isEqualTo(from);
+    assertThat(sources.redirectOf(from)).isNull();
+    assertThat(sources.get(into).issns()).containsExactly("2222-2227");
+    assertThat(tasks("IDENTIFY_SOURCE") + tasks("VERIFY_ROUTE") + tasks("ONBOARD_SOURCE")).isZero();
+  }
+
+  @Test
+  void aDeadlockAtTheSecondLockRoundRollsBackAndDefers() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long w = work(from, "10.1/a");
+    IdentityLocks spy = Mockito.spy(locks);
+    Mockito.doCallRealMethod().doThrow(new RuntimeException(new SQLException("deadlock detected", "40P01")))
+        .when(spy).lock(Mockito.anyList(), Mockito.any());
+    MergeSourceHandler h = new MergeSourceHandler(sources, fold, spy, routes, queue, tx, clock);
+
+    assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(ServiceOutageException.class);
+
+    assertNothingMerged(from, into, w);
+  }
+
+  @Test
+  void aDeadlockAfterTheWorksMovedRollsBackAndDefers() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long w = work(from, "10.1/a");
+    SourceFold spy = Mockito.spy(fold);
+    Mockito.doThrow(new RuntimeException(new SQLException("deadlock detected", "40P01"))).when(spy)
+        .moveAll(Mockito.any(), Mockito.any()); // after moveWorks
+    MergeSourceHandler failing = new MergeSourceHandler(sources, spy, locks, routes, queue, tx, clock);
+
+    assertThatThrownBy(() -> failing.handle(task(from, into))).isInstanceOf(ServiceOutageException.class);
+
+    assertNothingMerged(from, into, w);
+    MergeSourceHandler h = new MergeSourceHandler(sources, fold, locks, routes, queue, tx, clock);
+    h.handle(task(from, into)); // the deferred task runs again and merges
+    assertThat(sources.get(from)).isNull();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w)).isEqualTo(into);
+  }
+
   // --- concurrency ------------------------------------------------------------------------------------------------
 
   private ExecutorService pool;
