@@ -69,4 +69,16 @@ class IdentityMappersIT extends AbstractPostgresIT {
     assertThat(sightings.sight(w, "OPENALEX", null)).isEqualTo(1);
     assertThat(sightings.sight(w, "OPENALEX", null)).isZero();
   }
+
+  @Test
+  void sightingsOfAWorkOldestFirst() {
+    long w = work("10.16/forwork");
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'OPENALEX', '2026-03-02T10:00:00Z')", w);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'OAI', '2026-03-01T10:00:00Z')", w);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'CROSSREF', '2026-03-01T10:00:00Z')", w);
+    assertThat(sightings.forWork(w)).extracting(WorkSightingMapper.Sighting::layer)
+        .containsExactly("CROSSREF", "OAI", "OPENALEX");
+    assertThat(sightings.forWork(w).get(0).firstSeen()).isEqualTo(java.time.Instant.parse("2026-03-01T10:00:00Z"));
+    assertThat(sightings.forWork(w + 1000)).isEmpty();
+  }
 }

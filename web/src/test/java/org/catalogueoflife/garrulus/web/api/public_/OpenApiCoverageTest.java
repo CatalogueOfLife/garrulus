@@ -62,6 +62,18 @@ class OpenApiCoverageTest extends AbstractPostgresIT {
     assertThat(documented).noneMatch(p -> p.startsWith("/api/admin"));
   }
 
+  @SuppressWarnings("unchecked")
+  @Test
+  void workDetailDocumentsProvenance() throws Exception {
+    Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) yaml().get("components")).get("schemas");
+    Map<String, Object> detail = (Map<String, Object>) ((Map<String, Object>) schemas.get("WorkDetail")).get("properties");
+    assertThat(detail).containsKey("provenance");
+    Map<String, Object> prov = (Map<String, Object>) ((Map<String, Object>) schemas.get("Provenance")).get("properties");
+    assertThat(prov.keySet()).containsExactlyInAnyOrder("layers", "abstract", "fulltext");
+    Map<String, Object> line = (Map<String, Object>) ((Map<String, Object>) schemas.get("LayerLine")).get("properties");
+    assertThat(line.keySet()).containsExactlyInAnyOrder("layer", "label", "firstSeen", "url", "roles");
+  }
+
   @Test
   void openApiFileIsServed() throws Exception {
     HttpResponse<String> r = HttpClient.newHttpClient().send(

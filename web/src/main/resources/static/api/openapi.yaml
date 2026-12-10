@@ -861,9 +861,10 @@ components:
     WorkDetail:
       type: object
       description: text is null unless the work has a retained full-text document; snippets is empty when text is served.
-      required: [id, authors, retained, hasActs, codes, taxgroups, names, contexts, titleMentions, abstractMentions, abstractActs, snippets, identifiers, titles, abstracts]
+      required: [id, authors, retained, hasActs, codes, taxgroups, names, contexts, titleMentions, abstractMentions, abstractActs, snippets, identifiers, titles, abstracts, provenance]
       properties:
         identifiers: {type: array, description: "External identifiers in scheme order; url is null for a scheme without a page.", items: {$ref: "#/components/schemas/IdentifierLink"}}
+        provenance: {$ref: "#/components/schemas/Provenance"}
         id: {type: integer, format: int64}
         doi: {type: [string, "null"]}
         title: {type: [string, "null"]}
@@ -913,6 +914,25 @@ components:
             One bit of the body text per name that occurs there (never the title, abstract or references), in the order of
             names; empty when text is served.
           items: {$ref: "#/components/schemas/Snippet"}
+    Provenance:
+      type: object
+      description: >-
+        Where the work came from, read from what is stored: the harvest layers that saw it (empty for a work stored
+        before sightings were kept) and the label of an abstract or full text that no layer line carries.
+      required: [layers, abstract, fulltext]
+      properties:
+        layers: {type: array, description: "In the order first seen, ties by layer name.", items: {$ref: "#/components/schemas/LayerLine"}}
+        abstract: {type: [string, "null"], description: "The source of the abstract when no layer line holds the abstract role: a top-up (Springer Nature, SciELO, CiNii Research, Europe PMC) or a layer without a line. Null when a layer line carries it or the work has no abstract."}
+        fulltext: {type: [string, "null"], description: "The route of the full text (Pensoft, PMC, OpenAlex (TEI), GROBID, OAI JATS, Institutional (KU), or Europe PMC without a Europe PMC line); null when a layer line carries it or the work has no full text. A closed full text shows only this label."}
+    LayerLine:
+      type: object
+      required: [layer, label, firstSeen, url, roles]
+      properties:
+        layer: {type: string, enum: [CROSSREF, OPENALEX, EUROPEPMC, DATACITE, OAI, JSTAGE, MAGTECH, BLR, ZENODO, FEED]}
+        label: {type: string, description: "Crossref, OpenAlex, Europe PMC, DataCite, OAI-PMH repository, J-STAGE, Magtech site, BLR, Zenodo, Journal feed."}
+        firstSeen: {type: string, format: date-time, description: "When the layer first saw the work."}
+        url: {type: [string, "null"], description: "The layer's record: the DOI (Crossref, DataCite), the OpenAlex work, PMID else PMCID (Europe PMC), the Zenodo, J-STAGE, Magtech or OAI identifier, the Zenodo or Plazi record (BLR), the web page (feed); null when the work has no such identifier or the identifier has no page."}
+        roles: {type: array, description: "What the layer gave the work as it is stored.", items: {type: string, enum: [metadata, abstract, fulltext]}}
     TextVersion:
       type: object
       required: [lang, kind, text]

@@ -9,6 +9,13 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface WorkSightingMapper {
 
+  /** The first time a layer saw a work. */
+  record Sighting(String layer, java.time.Instant firstSeen) {
+  }
+
+  /** The sightings of a work, oldest first (ties by layer name). */
+  List<Sighting> forWork(@Param("workId") long workId);
+
   /** Records that the layer saw the work; the first sighting per work and layer wins. Returns 1 when new. */
   int sight(@Param("workId") long workId, @Param("layer") String layer, @Param("sourceId") @Nullable Long sourceId);
 

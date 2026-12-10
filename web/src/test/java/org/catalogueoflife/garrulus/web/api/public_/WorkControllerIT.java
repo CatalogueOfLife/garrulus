@@ -654,4 +654,39 @@ class WorkControllerIT extends AbstractPostgresIT {
     assertThat(r.at("/results/0/titleEn").asString()).isEqualTo("English title");
     assertThat(r.at("/results/0/titleEnKind").asString()).isEqualTo("MACHINE");
   }
+
+  @Test
+  void workDetailCarriesProvenance() throws Exception {
+    long w = work("10.1/prov", "Provenance");
+    jdbc.update("UPDATE work SET meta_layer = 'CROSSREF', abstract_source = 'SCIELO' WHERE id = ?", w);
+    ident(w, "DOI", "10.1/prov");
+    ident(w, "OPENALEX", "W77");
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'OPENALEX', '2026-03-02T10:00:00Z')", w);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'CROSSREF', '2026-03-01T10:00:00Z')", w);
+    jdbc.update("INSERT INTO content (work_id, route, kind, license, retained, source_url) "
+        + "VALUES (?, 'PMC', 'JATS', 'CC-BY-4.0', false, 'https://secret.example/closed.xml')", w);
+    var res = get("/api/works/" + w);
+    JsonNode p = JSON.readTree(res.body()).path("provenance");
+    assertThat(p.path("layers")).hasSize(2);
+    assertThat(p.at("/layers/0/layer").asString()).isEqualTo("CROSSREF");
+    assertThat(p.at("/layers/0/label").asString()).isEqualTo("Crossref");
+    assertThat(p.at("/layers/0/firstSeen").asString()).startsWith("2026-03-01T10:00:00");
+    assertThat(p.at("/layers/0/url").asString()).isEqualTo("https://doi.org/10.1/prov");
+    assertThat(p.at("/layers/0/roles").valueStream().map(JsonNode::asString).toList()).containsExactly("metadata");
+    assertThat(p.at("/layers/1/layer").asString()).isEqualTo("OPENALEX");
+    assertThat(p.at("/layers/1/url").asString()).isEqualTo("https://openalex.org/works/W77");
+    assertThat(p.at("/layers/1/roles")).isEmpty();
+    assertThat(p.path("abstract").asString()).isEqualTo("SciELO");
+    assertThat(p.path("fulltext").asString()).isEqualTo("PMC");
+    assertThat(res.body()).doesNotContain("secret.example");
+  }
+
+  @Test
+  void workWithoutSightingsHasNoLayers() throws Exception {
+    long w = work("10.1/legacy", "Legacy");
+    JsonNode p = JSON.readTree(get("/api/works/" + w).body()).path("provenance");
+    assertThat(p.path("layers")).isEmpty();
+    assertThat(p.path("layers").isArray()).isTrue();
+    assertThat(p.path("fulltext").isNull() || p.path("fulltext").isMissingNode()).isTrue();
+  }
 }

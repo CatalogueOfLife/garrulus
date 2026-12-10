@@ -18,6 +18,8 @@ import org.catalogueoflife.garrulus.store.discipline.Discipline;
 import org.catalogueoflife.garrulus.store.discipline.DisciplineMapper;
 import org.catalogueoflife.garrulus.store.index.ContextRow;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
+import org.catalogueoflife.garrulus.store.ident.IdentifierLink;
+import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper;
 import org.catalogueoflife.garrulus.store.index.MentionRow;
 import org.catalogueoflife.garrulus.store.lang.WorkTextMapper;
 import org.catalogueoflife.garrulus.store.search.FacetCount;
@@ -37,6 +39,7 @@ import org.catalogueoflife.garrulus.web.api.public_.dto.ContextDto;
 import org.catalogueoflife.garrulus.web.api.public_.dto.MentionSpan;
 import org.catalogueoflife.garrulus.web.api.public_.dto.NameDetail;
 import org.catalogueoflife.garrulus.web.api.public_.dto.NameRef;
+import org.catalogueoflife.garrulus.web.api.public_.dto.Provenance;
 import org.catalogueoflife.garrulus.web.api.public_.dto.SourceRef;
 import org.catalogueoflife.garrulus.web.api.public_.dto.TaxonRef;
 import org.catalogueoflife.garrulus.web.api.public_.dto.TextBlock;
@@ -85,10 +88,12 @@ public class WorkController {
   private final IdentifierViews identifiers;
   private final WorkTextMapper texts;
   private final FrontPageCounts front;
+  private final WorkSightingMapper sightings;
 
   public WorkController(SearchMapper search, WorkMapper works, SourceMapper sources, ContentMapper contents,
       IndexMapper index, BlobStore blobs, DisciplineMapper disciplines, IdentifierViews identifiers,
-      WorkTextMapper texts, FrontPageCounts front) {
+      WorkTextMapper texts, FrontPageCounts front, WorkSightingMapper sightings) {
+    this.sightings = sightings;
     this.front = front;
     this.texts = texts;
     this.identifiers = identifiers;
@@ -228,6 +233,7 @@ public class WorkController {
     List<TextBlock> text = retained ? text(id, full.get(), mentions) : null;
     var versions = texts.forWork(id);
     String abstractText = abstractOf(w);
+    List<IdentifierLink> workIds = identifiers.work(id, w.doi());
     List<MentionSpan> abstractMentions = TextSpans.locate(abstractText, WorkMentions.inBlocks(mentions, "ABSTRACT"));
 
     return new WorkDetail(w.id(), w.doi(), w.title(), w.year() == null ? null : (int) w.year(), w.publicationDate(),
@@ -237,9 +243,18 @@ public class WorkController {
         w.taxgroups() == null ? List.of() : w.taxgroups(), names, contexts, text,
         TextSpans.locate(w.title(), search.titleMentions(List.of(id))),
         abstractMentions, ActSpans.locate(abstractText, abstractMentions),
-        text == null ? WorkMentions.bodySnippets(names, mentions) : List.of(), identifiers.work(id, w.doi()),
+        text == null ? WorkMentions.bodySnippets(names, mentions) : List.of(), workIds,
         w.languageSource(), w.titleLang(), w.abstractLang(), TextVersions.of(versions, "TITLE"),
-        TextVersions.of(versions, "ABSTRACT"));
+        TextVersions.of(versions, "ABSTRACT"), provenance(w, full, workIds));
+  }
+
+  /** Sightings, metadata owner, the source of the abstract the page shows and (only for a full text work) its route. */
+  private Provenance provenance(Work w, Optional<Content> full, List<IdentifierLink> workIds) {
+    String jats = JatsAbstract.plain(WorkUpsert.usableJats(w));
+    String abstractSource = jats != null ? w.abstractJatsSource()
+        : w.abstractText() != null && !w.abstractText().isBlank() ? w.abstractSource() : null;
+    String route = "FULLTEXT".equals(w.textLevel()) && full.isPresent() ? full.get().route() : null;
+    return ProvenanceBuilder.build(sightings.forWork(w.id()), w.metaLayer(), abstractSource, route, workIds);
   }
 
   /**

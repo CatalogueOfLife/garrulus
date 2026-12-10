@@ -1,0 +1,171 @@
+package org.catalogueoflife.garrulus.web.api.public_;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.List;
+import org.catalogueoflife.garrulus.store.ident.IdentifierLink;
+import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper.Sighting;
+import org.catalogueoflife.garrulus.web.api.public_.dto.LayerLine;
+import org.catalogueoflife.garrulus.web.api.public_.dto.Provenance;
+import org.junit.jupiter.api.Test;
+
+class ProvenanceBuilderTest {
+
+  static final Instant T1 = Instant.parse("2026-03-01T10:00:00Z");
+  static final Instant T2 = Instant.parse("2026-03-02T10:00:00Z");
+  static final Instant T3 = Instant.parse("2026-03-03T10:00:00Z");
+
+  static IdentifierLink id(String scheme, String value, String url) {
+    return new IdentifierLink(scheme, scheme, value, url);
+  }
+
+  static LayerLine line(Provenance p, String layer) {
+    return p.layers().stream().filter(l -> l.layer().equals(layer)).findFirst().orElseThrow();
+  }
+
+  @Test
+  void oneLayerOneLine() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("OPENALEX", T1)), "OPENALEX", "OPENALEX_INVERTED", null,
+        List.of(id("OPENALEX", "W1", "https://openalex.org/W1")));
+    assertThat(p.layers()).hasSize(1);
+    LayerLine l = p.layers().get(0);
+    assertThat(l.layer()).isEqualTo("OPENALEX");
+    assertThat(l.label()).isEqualTo("OpenAlex");
+    assertThat(l.firstSeen()).isEqualTo(T1);
+    assertThat(l.url()).isEqualTo("https://openalex.org/W1");
+    assertThat(l.roles()).containsExactly("metadata", "abstract");
+    assertThat(p.abstractSource()).isNull();
+    assertThat(p.fulltext()).isNull();
+  }
+
+  @Test
+  void feedOnlyOneLine() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("FEED", T1)), "FEED", "FEED", null,
+        List.of(id("URL", "https://j.example/a", "https://j.example/a")));
+    assertThat(p.layers()).hasSize(1);
+    assertThat(p.layers().get(0).label()).isEqualTo("Journal feed");
+    assertThat(p.layers().get(0).url()).isEqualTo("https://j.example/a");
+    assertThat(p.layers().get(0).roles()).containsExactly("metadata", "abstract");
+  }
+
+  @Test
+  void rolesFromMetaAbstractAndContent() {
+    Provenance p = ProvenanceBuilder.build(
+        List.of(new Sighting("CROSSREF", T1), new Sighting("OPENALEX", T2), new Sighting("EUROPEPMC", T3)),
+        "CROSSREF", "CROSSREF", "EUROPEPMC",
+        List.of(id("DOI", "10.1/a", "https://doi.org/10.1/a"), id("OPENALEX", "W1", "https://openalex.org/W1"),
+            id("PMCID", "PMC9", "https://pmc.example/PMC9")));
+    assertThat(line(p, "CROSSREF").roles()).containsExactly("metadata", "abstract");
+    assertThat(line(p, "CROSSREF").url()).isEqualTo("https://doi.org/10.1/a");
+    assertThat(line(p, "OPENALEX").roles()).isEmpty();
+    assertThat(line(p, "EUROPEPMC").roles()).containsExactly("fulltext");
+    assertThat(line(p, "EUROPEPMC").label()).isEqualTo("Europe PMC");
+    assertThat(line(p, "EUROPEPMC").url()).isEqualTo("https://pmc.example/PMC9");
+    assertThat(p.abstractSource()).isNull();
+    assertThat(p.fulltext()).isNull();
+  }
+
+  @Test
+  void europePmcPrefersPmidToPmcid() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("EUROPEPMC", T1)), null, null, null,
+        List.of(id("PMCID", "PMC9", "https://pmc.example/PMC9"), id("PMID", "9", "https://pubmed.example/9")));
+    assertThat(p.layers().get(0).url()).isEqualTo("https://pubmed.example/9");
+  }
+
+  @Test
+  void blrLinksToZenodoElsePlazi() {
+    var both = ProvenanceBuilder.build(List.of(new Sighting("BLR", T1)), null, null, null,
+        List.of(id("PLAZI", "abc", "https://plazi.example/abc"), id("ZENODO", "5", "https://zenodo.org/records/5")));
+    assertThat(both.layers().get(0).url()).isEqualTo("https://zenodo.org/records/5");
+    var blr = ProvenanceBuilder.build(List.of(new Sighting("BLR", T1)), null, null, null,
+        List.of(id("PLAZI", "abc", "https://plazi.example/abc"), id("BLR", "5", "https://zenodo.org/records/5")));
+    assertThat(blr.layers().get(0).url()).isEqualTo("https://zenodo.org/records/5");
+    var plazi = ProvenanceBuilder.build(List.of(new Sighting("BLR", T1)), null, null, null,
+        List.of(id("PLAZI", "abc", "https://plazi.example/abc")));
+    assertThat(plazi.layers().get(0).url()).isEqualTo("https://plazi.example/abc");
+  }
+
+  @Test
+  void topUpAbstractIsTopLevel() {
+    List<Sighting> s = List.of(new Sighting("OPENALEX", T1));
+    assertThat(ProvenanceBuilder.build(s, "OPENALEX", "SCIELO", null, List.of()).abstractSource()).isEqualTo("SciELO");
+    assertThat(ProvenanceBuilder.build(s, "OPENALEX", "SPRINGER", null, List.of()).abstractSource())
+        .isEqualTo("Springer Nature");
+    assertThat(ProvenanceBuilder.build(s, "OPENALEX", "CINII", null, List.of()).abstractSource())
+        .isEqualTo("CiNii Research");
+    // Europe PMC's top-up: no EUROPEPMC sighting, so there is no layer line to carry it
+    Provenance p = ProvenanceBuilder.build(s, "OPENALEX", "EUROPEPMC", null, List.of());
+    assertThat(p.abstractSource()).isEqualTo("Europe PMC");
+    assertThat(p.layers()).hasSize(1);
+    assertThat(p.layers().get(0).roles()).containsExactly("metadata");
+  }
+
+  @Test
+  void abstractOfALayerWithoutALineIsNamedAtTopLevel() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("OPENALEX", T1)), "OPENALEX", "CROSSREF_JATS", null,
+        List.of());
+    assertThat(p.abstractSource()).isEqualTo("Crossref");
+  }
+
+  @Test
+  void contentRouteNotALayerIsTopLevel() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("OPENALEX", T1)), "OPENALEX", "OPENALEX_INVERTED", "PMC",
+        List.of());
+    assertThat(p.fulltext()).isEqualTo("PMC");
+    assertThat(p.layers().get(0).roles()).containsExactly("metadata", "abstract");
+    assertThat(ProvenanceBuilder.build(List.of(), null, null, "PENSOFT", List.of()).fulltext()).isEqualTo("Pensoft");
+    assertThat(ProvenanceBuilder.build(List.of(), null, null, "OPENALEX_TEI", List.of()).fulltext())
+        .isEqualTo("OpenAlex (TEI)");
+    assertThat(ProvenanceBuilder.build(List.of(), null, null, "GROBID_LOCAL", List.of()).fulltext()).isEqualTo("GROBID");
+    assertThat(ProvenanceBuilder.build(List.of(), null, null, "OAI_JATS", List.of()).fulltext()).isEqualTo("OAI JATS");
+    assertThat(ProvenanceBuilder.build(List.of(), null, null, "INSTITUTIONAL", List.of()).fulltext())
+        .isEqualTo("Institutional (KU)");
+  }
+
+  @Test
+  void europePmcFulltextWithoutASightingIsTopLevel() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("OPENALEX", T1)), null, null, "EUROPEPMC", List.of());
+    assertThat(p.fulltext()).isEqualTo("Europe PMC");
+  }
+
+  @Test
+  void layerWithoutIdentifierHasNoUrl() {
+    Provenance p = ProvenanceBuilder.build(
+        List.of(new Sighting("FEED", T1), new Sighting("OAI", T2), new Sighting("CROSSREF", T3)), null, null, null,
+        List.of(id("OAI", "oai:x:1", null)));
+    assertThat(line(p, "FEED").url()).isNull();
+    assertThat(line(p, "OAI").url()).isNull(); // the identifier exists but has no page
+    assertThat(line(p, "CROSSREF").url()).isNull();
+    assertThat(line(p, "OAI").label()).isEqualTo("OAI-PMH repository");
+  }
+
+  @Test
+  void noSightingsEmptyLayers() {
+    Provenance p = ProvenanceBuilder.build(List.of(), "CROSSREF", "CROSSREF", null, List.of());
+    assertThat(p.layers()).isEmpty();
+  }
+
+  @Test
+  void orderedByFirstSeen() {
+    Provenance p = ProvenanceBuilder.build(
+        List.of(new Sighting("OPENALEX", T3), new Sighting("OAI", T1), new Sighting("CROSSREF", T1),
+            new Sighting("DATACITE", T2)),
+        null, null, null, List.of());
+    assertThat(p.layers()).extracting(LayerLine::layer).containsExactly("CROSSREF", "OAI", "DATACITE", "OPENALEX");
+  }
+
+  @Test
+  void everyLayerHasItsLabel() {
+    for (var e : java.util.Map.of("CROSSREF", "Crossref", "OPENALEX", "OpenAlex", "EUROPEPMC", "Europe PMC",
+        "DATACITE", "DataCite", "OAI", "OAI-PMH repository", "JSTAGE", "J-STAGE", "MAGTECH", "Magtech site",
+        "BLR", "BLR", "ZENODO", "Zenodo", "FEED", "Journal feed").entrySet()) {
+      Provenance p = ProvenanceBuilder.build(List.of(new Sighting(e.getKey(), T1)), null, null, null, List.of());
+      assertThat(p.layers().get(0).label()).as(e.getKey()).isEqualTo(e.getValue());
+    }
+    // a layer added to the enum needs a label here and in the builder
+    assertThat(java.util.Arrays.stream(org.catalogueoflife.garrulus.store.work.Layer.values()).map(Enum::name))
+        .containsExactlyInAnyOrder("CROSSREF", "OPENALEX", "EUROPEPMC", "DATACITE", "OAI", "JSTAGE", "MAGTECH", "BLR",
+            "ZENODO", "FEED");
+  }
+}
