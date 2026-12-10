@@ -26,4 +26,12 @@ public class IdentityLocks {
   public @Nullable String lock(List<String> issns, @Nullable String openalexId) {
     return links.lockIdentity(issns, openalexId);
   }
+
+  /**
+   * As {@link #lock(List, String)} for several OpenAlex ids: a journal's own id and its aliases (the identity locks of a
+   * journal include its aliases), or the ids of two journals about to be merged.
+   */
+  public @Nullable String lock(List<String> issns, List<String> openalexIds) {
+    return links.lockIdentity(issns, openalexIds);
+  }
 }

@@ -13,6 +13,8 @@ import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
+import org.catalogueoflife.garrulus.store.source.SourceDistinctMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -38,6 +40,8 @@ public class SourceFold {
   private static final Logger LOG = LoggerFactory.getLogger(SourceFold.class);
 
   private final SourceMapper sources;
+  private final SourceAliasMapper aliases;
+  private final SourceDistinctMapper distinct;
   private final SourceSignalMapper signals;
   private final SourceRouteMapper routes;
   private final SourceIdentifierMapper identifiers;
@@ -45,7 +49,10 @@ public class SourceFold {
   private final TaskQueue queue;
 
   public SourceFold(SourceMapper sources, SourceSignalMapper signals, SourceRouteMapper routes,
-      SourceIdentifierMapper identifiers, IdentityLocks locks, TaskQueue queue) {
+      SourceIdentifierMapper identifiers, IdentityLocks locks, TaskQueue queue, SourceAliasMapper aliases,
+      SourceDistinctMapper distinct) {
+    this.aliases = aliases;
+    this.distinct = distinct;
     this.identifiers = identifiers;
     this.queue = queue;
     this.sources = sources;
@@ -108,18 +115,22 @@ public class SourceFold {
       // the candidate's routes now belong to a followed journal: verify them as a promotion would
       VerifyRouteHandler.enqueuePending(routes, queue, survivor.id(), TaskPriority.BACKFILL);
     }
-    LOG.info("Folded source {} ({}) into source {} ({}) by {}: {} signals, {} identifiers and {} other rows moved",
-        loser.id(), loser.title(), survivor.id(), survivor.title(), why, moved.signals(), moved.identifiers(),
-        moved.other());
+    LOG.info("Folded source {} ({}) into source {} ({}) by {}: {} signals, {} identifiers, {} aliases, {} "
+        + "not-duplicate marks and {} other rows moved", loser.id(), loser.title(), survivor.id(), survivor.title(),
+        why, moved.signals(), moved.identifiers(), moved.aliases(), moved.marks(), moved.other());
     return survivor.id();
   }
 
-  /** What {@link #moveAll} moved: signals, lookup identifiers, and the rows {@code moveToHolder} moved. */
-  record Moved(int signals, int identifiers, int other) {}
+  /**
+   * What {@link #moveAll} moved: signals, lookup identifiers, OpenAlex aliases, not-duplicate marks, and the rows
+   * {@code moveToHolder} moved.
+   */
+  record Moved(int signals, int identifiers, int aliases, int marks, int other) {}
 
   /**
    * The moves a fold and a journal merge share, inside the caller's transaction (which holds the identity locks of
-   * both): signals, lookup identifiers, journal languages (a union), the loser's admin ISSN lists and homepage,
+   * both): signals, lookup identifiers, OpenAlex aliases and not-duplicate marks (a pair of the two journals
+   * themselves vanishes), journal languages (a union), the loser's admin ISSN lists and homepage,
    * routes, raw classifications, samples, registrations, layer coverage, sightings, follows, {@code continued_by}
    * references and the redirects that lead to the loser (a private feed token of the loser's follow is kept on the
    * survivor's follow of a user who follows both). The loser is not deleted and the survivor's identity not yet
@@ -129,10 +140,12 @@ public class SourceFold {
   Moved moveAll(Source loser, Source survivor) {
     int movedSignals = signals.moveAll(loser.id(), survivor.id());
     int movedIds = identifiers.moveAll(loser.id(), survivor.id()); // lookup identifiers; the delete would cascade them
+    int movedAliases = aliases.moveAll(loser.id(), survivor.id());
+    int movedMarks = distinct.moveAll(loser.id(), survivor.id());
     unionLanguages(loser.id(), survivor.id());
     sources.carryAdminData(loser.id(), survivor.id());
     sources.keepFeedTokens(loser.id(), survivor.id()); // before moveToHolder drops the removed follow of a follower of both
-    return new Moved(movedSignals, movedIds, sources.moveToHolder(loser.id(), survivor.id()));
+    return new Moved(movedSignals, movedIds, movedAliases, movedMarks, sources.moveToHolder(loser.id(), survivor.id()));
   }
 
   /**

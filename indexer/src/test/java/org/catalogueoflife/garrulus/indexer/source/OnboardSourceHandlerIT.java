@@ -21,6 +21,7 @@ import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClien
 import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -28,15 +29,25 @@ import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.task.TaskState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.JsonNode;
 
-@WireMockTest
+@WireMockTest(httpPort = 18999)
 class OnboardSourceHandlerIT extends AbstractPostgresIT {
 
+  @DynamicPropertySource
+  static void props(DynamicPropertyRegistry r) {
+    r.add("garrulus.openalex.base-url", () -> "http://localhost:18999");
+    r.add("garrulus.openalex.api-key", () -> "k");
+    r.add("garrulus.http.min-interval.localhost", () -> "0s");
+  }
+
   @Autowired OnboardSourceHandler handler;
+  @Autowired SourceAliasMapper aliases;
   @Autowired LayerWriter writer;
   @Autowired TaskQueue queue;
   @Autowired HarvestRunMapper runs;
@@ -54,6 +65,7 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM harvest_run");
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM source_openalex_alias");
     jdbc.update("DELETE FROM source");
   }
 
@@ -182,5 +194,89 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
     onboard(gone); // no exception: the task ends DONE
     assertThat(count("SELECT count(*) FROM task")).isZero();
     assertThat(sources.get(survivor).onboardedAt()).isNull();
+  }
+
+  private long openalexJournal(String openalexId, boolean onboarded) {
+    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active, onboarded_at) VALUES "
+        + "(?, 'Journal ' || ?, 'CORE', 'MANUAL', true, " + (onboarded ? "'2026-01-01 12:00+00'" : "NULL")
+        + ") RETURNING id", Long.class, openalexId, openalexId);
+  }
+
+  private static String works(String... pairs) { // alternating work id, OpenAlex source id
+    StringBuilder sb = new StringBuilder("{\"meta\":{\"next_cursor\":null},\"results\":[");
+    for (int i = 0; i < pairs.length; i += 2) {
+      if (i > 0) sb.append(',');
+      sb.append("{\"id\":\"https://openalex.org/").append(pairs[i]).append("\",\"doi\":\"https://doi.org/10.1/")
+          .append(pairs[i].toLowerCase()).append("\",\"title\":\"Work ").append(pairs[i])
+          .append("\",\"publication_date\":\"2026-10-13\",\"primary_location\":{\"source\":{\"id\":"
+              + "\"https://openalex.org/").append(pairs[i + 1]).append("\"}}}");
+    }
+    return sb.append("]}").toString();
+  }
+
+  private void onboardAlias(long sourceId, String alias) {
+    handler.handle(new Task(0, OnboardSourceHandler.TYPE, "{\"sourceId\":" + sourceId + ",\"alias\":\"" + alias
+        + "\"}", TaskPriority.BACKFILL, TaskState.RUNNING, 1, null, null, null, null, null, null));
+  }
+
+  @Test
+  void aliasPassFiltersTheAliasAndLeavesOnboardingAlone() {
+    long kept = openalexJournal("S2", true);
+    aliases.add("S1", kept);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works("W1", "S1", "W2", "S1"))));
+
+    onboardAlias(kept, "S1");
+
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S1,"))
+        .withQueryParam("filter", containing("from_publication_date:" + today().minusDays(120)))
+        .withQueryParam("filter", containing("type:article|review")));
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ? AND origin = 'ONBOARDING'", kept)).isEqualTo(2);
+    assertThat(count("SELECT count(*) FROM source WHERE id = ? AND onboarded_at = '2026-01-01 12:00+00' "
+        + "AND last_harvested IS NULL", kept)).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'PROBE_EUROPEPMC'")).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'ONBOARD_SOURCE'")).isZero(); // single page: no continuation
+  }
+
+  @Test
+  void aliasPassContinuesWithItsAlias() {
+    long kept = openalexJournal("S2", true);
+    aliases.add("S1", kept);
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("cursor", equalTo("*"))
+        .willReturn(okJson(works("W1", "S1").replace("\"next_cursor\":null", "\"next_cursor\":\"c2\""))));
+
+    onboardAlias(kept, "S1");
+
+    var next = jdbc.queryForMap("SELECT payload::text AS payload, dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'");
+    assertThat((String) next.get("payload")).contains("\"alias\": \"S1\"").contains("\"cursor\": \"c2\"");
+    assertThat((String) next.get("dedup_key")).startsWith("onboard-alias:S1:");
+  }
+
+  @Test
+  void aliasNoLongerPointingAtTheSourceEndsDone() {
+    long kept = openalexJournal("S2", true);
+    long other = openalexJournal("S3", true);
+    aliases.add("S1", other);
+
+    onboardAlias(kept, "S1");
+    onboardAlias(kept, "S404"); // not an alias at all
+
+    verify(0, getRequestedFor(urlPathEqualTo("/works")));
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+  }
+
+  @Test
+  void onboardingOfANewJournalReadsItsAliases() {
+    long kept = openalexJournal("S2", false);
+    aliases.add("S1", kept);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works("W1", "S1", "W2", "S2"))));
+
+    onboard(kept);
+
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S2|S1,")));
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = ?", kept)).isEqualTo(2);
+    assertThat(sources.get(kept).onboardedAt()).isNotNull();
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'PROBE_EUROPEPMC'")).isEqualTo(1);
   }
 }

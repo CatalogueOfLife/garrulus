@@ -18,6 +18,8 @@ import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
+import org.catalogueoflife.garrulus.store.source.SourceDistinctMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -38,6 +40,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
   @Autowired SourceSignalMapper signals;
   @Autowired SourceRouteMapper routes;
   @Autowired SourceFold fold;
+  @Autowired SourceAliasMapper aliases;
+  @Autowired SourceDistinctMapper distinct;
   @Autowired IdentityLocks locks;
   @Autowired TaskQueue queue;
   @Autowired TransactionTemplate tx;
@@ -57,6 +61,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_sample");
     jdbc.update("DELETE FROM issn_link");
     jdbc.update("DELETE FROM source_redirect");
+    jdbc.update("DELETE FROM source_openalex_alias");
+    jdbc.update("DELETE FROM source_distinct");
     jdbc.update("UPDATE source SET continued_by = NULL");
     jdbc.update("DELETE FROM source");
   }
@@ -171,16 +177,17 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void aGoneTargetsSurvivorStillRunsEveryRefusal() {
+  void aGoneTargetsSurvivorGetsTheAliasAndStillRunsEveryRefusal() {
     long a = source("A", "CORE", "S1", "1111-1119");
     long b = source("B", "CORE", null, "2222-2227");
     long c = source("C", "CORE", "S2", "3333-3335");
     handler.handle(task(b, c));
 
-    handler.handle(task(a, b)); // resolves to C: different OpenAlex ids, refused
+    handler.handle(task(a, b)); // resolves to C: both have OpenAlex ids, S1 becomes an alias of C
 
-    assertThat(sources.get(a)).isNotNull();
-    assertThat(sources.redirectOf(a)).isNull();
+    assertThat(sources.get(a)).isNull();
+    assertThat(sources.redirectOf(a)).isEqualTo(c);
+    assertThat(aliases.forSource(c)).containsExactly("S1");
     handler.handle(task(c, b)); // the resolved target is the journal itself: nothing to do
     assertThat(sources.get(c)).isNotNull();
   }
@@ -195,7 +202,7 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     TaskQueue failing = Mockito.spy(queue);
     Mockito.doThrow(new IllegalStateException("queue down")).when(failing)
         .enqueue(Mockito.eq(CandidateRegistry.IDENTIFY_TYPE), Mockito.anyString(), Mockito.any(), Mockito.anyString());
-    MergeSourceHandler h = new MergeSourceHandler(sources, fold, locks, routes, failing, tx, clock);
+    MergeSourceHandler h = new MergeSourceHandler(sources, aliases, fold, locks, routes, failing, tx, clock);
 
     assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(IllegalStateException.class);
 
@@ -300,18 +307,137 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     assertThat(sources.get(into).issns()).containsExactlyInAnyOrder("1111-1119", "2222-2227");
   }
 
+  private void onboarded(long id) {
+    jdbc.update("UPDATE source SET onboarded_at = '2026-01-01 12:00+00' WHERE id = ?", id);
+  }
+
+  private List<String> aliasPasses() {
+    return jdbc.queryForList("SELECT payload::text FROM task WHERE type = 'ONBOARD_SOURCE' AND dedup_key LIKE "
+        + "'onboard-alias:%' ORDER BY id", String.class);
+  }
+
   @Test
-  void differentOpenalexIdsRefused() {
+  void mergesTwoOpenalexJournals() {
     long from = source("From", "CORE", "S1", "1111-1119");
     long into = source("Into", "CORE", "S2", "2222-2227");
-    work(from, "10.1/a");
+    onboarded(into);
+    long w = work(from, "10.1/a");
 
     handler.handle(task(from, into));
 
-    assertThat(sources.get(from)).isNotNull();
-    assertThat(worksOf(from)).isEqualTo(1);
-    assertThat(sources.redirectOf(from)).isNull();
-    assertThat(sources.get(into).issns()).containsExactly("2222-2227");
+    assertThat(sources.get(from)).isNull();
+    assertThat(sources.redirectOf(from)).isEqualTo(into);
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w)).isEqualTo(into);
+    assertThat(aliases.forSource(into)).containsExactly("S1");
+    assertThat(sources.get(into).openalexId()).isEqualTo("S2");
+    assertThat(sources.findByOpenalexId("S1").id()).isEqualTo(into);
+    assertThat(sources.get(into).issns()).containsExactlyInAnyOrder("1111-1119", "2222-2227");
+    assertThat(jdbc.queryForList("SELECT payload::text FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .hasSize(1).first().asString().contains("\"sourceId\": " + into).contains("\"alias\": \"S1\"");
+    assertThat(jdbc.queryForMap("SELECT dedup_key, priority FROM task WHERE type = 'ONBOARD_SOURCE'"))
+        .containsEntry("dedup_key", "onboard-alias:S1").containsEntry("priority", TaskPriority.BACKFILL.code());
+  }
+
+  @Test
+  void mergeCarriesTheRemovedJournalsAliases() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    long into = source("Into", "CORE", "S2", "2222-2227");
+    onboarded(into);
+    aliases.add("S9", from);
+
+    handler.handle(task(from, into));
+
+    assertThat(aliases.forSource(into)).containsExactly("S1", "S9");
+    assertThat(aliases.all()).hasSize(2);
+    assertThat(sources.findByOpenalexId("S9").id()).isEqualTo(into);
+  }
+
+  @Test
+  void removedIdMovesWhenKeptHasNone() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    onboarded(into);
+
+    handler.handle(task(from, into));
+
+    assertThat(sources.get(into).openalexId()).isEqualTo("S1");
+    assertThat(aliases.all()).isEmpty();
+    assertThat(aliasPasses()).isEmpty();
+  }
+
+  @Test
+  void noAliasPassForAnUnfollowedKeptJournal() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    long candidate = source("Candidate", "CANDIDATE", "S2", "2222-2227");
+    onboarded(candidate);
+    handler.handle(task(from, candidate));
+    assertThat(aliases.forSource(candidate)).containsExactly("S1");
+    assertThat(aliasPasses()).isEmpty();
+
+    long other = source("Other", "CORE", "S3", "3333-3335");
+    long ceased = source("Ceased", "CORE", "S4", "4444-4443");
+    onboarded(ceased);
+    jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", ceased);
+    handler.handle(task(other, ceased));
+    assertThat(aliases.forSource(ceased)).containsExactly("S3");
+
+    long third = source("Third", "CORE", "S5", "5555-5556");
+    long inactive = source("Inactive", "CORE", "S6", "6666-6668");
+    onboarded(inactive);
+    jdbc.update("UPDATE source SET active = false WHERE id = ?", inactive);
+    handler.handle(task(third, inactive));
+    assertThat(aliases.forSource(inactive)).containsExactly("S5");
+    assertThat(aliasPasses()).isEmpty();
+  }
+
+  @Test
+  void aKeptJournalNotYetOnboardedGetsItsNormalOnboardingNotAnAliasPass() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    long into = source("Into", "CORE", "S2", "2222-2227");
+
+    handler.handle(task(from, into));
+
+    assertThat(aliases.forSource(into)).containsExactly("S1");
+    assertThat(aliasPasses()).isEmpty();
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard:" + into);
+  }
+
+  @Test
+  void mergeMovesDistinctMarks() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long c = source("C", "CORE", null, "3333-3335");
+    long d = source("D", "CORE", null, "4444-4443");
+    distinct.mark(List.of(from, c));
+    distinct.mark(List.of(from, into)); // the pair of the two merged journals disappears
+    distinct.mark(List.of(into, d));
+
+    handler.handle(task(from, into));
+
+    assertThat(distinct.among(List.of(into, c, d))).extracting(p -> List.of(p.a(), p.b()))
+        .containsExactlyInAnyOrder(List.of(Math.min(into, c), Math.max(into, c)),
+            List.of(Math.min(into, d), Math.max(into, d)));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isEqualTo(2);
+  }
+
+  @Test
+  void theLocksCoverBothJournalsKeysAndAliasesInBothRounds() {
+    long from = source("From", "CORE", "S1", "1111-1119");
+    long into = source("Into", "CORE", "S2", "2222-2227");
+    aliases.add("S8", from);
+    aliases.add("S9", into);
+    IdentityLocks spy = Mockito.spy(locks);
+    MergeSourceHandler h = new MergeSourceHandler(sources, aliases, fold, spy, routes, queue, tx, clock);
+
+    h.handle(task(from, into));
+
+    @SuppressWarnings("unchecked")
+    org.mockito.ArgumentCaptor<List<String>> oa = org.mockito.ArgumentCaptor.forClass(List.class);
+    Mockito.verify(spy, Mockito.times(2)).lock(Mockito.anyList(), oa.capture());
+    for (List<String> ids : oa.getAllValues()) {
+      assertThat(ids).containsExactlyInAnyOrder("S1", "S2", "S8", "S9");
+    }
   }
 
   @Test
@@ -387,15 +513,15 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     long from = source("From", "CORE", null, "1111-1119");
     long into = source("Into", "CORE", null, "2222-2227");
     IdentityLocks failing = Mockito.mock(IdentityLocks.class);
-    Mockito.when(failing.lock(Mockito.anyList(), Mockito.any()))
+    Mockito.when(failing.lock(Mockito.anyList(), Mockito.anyList()))
         .thenThrow(new RuntimeException(new SQLException("deadlock detected", "40P01")));
-    MergeSourceHandler h = new MergeSourceHandler(sources, fold, failing, routes, queue, tx, clock);
+    MergeSourceHandler h = new MergeSourceHandler(sources, aliases, fold, failing, routes, queue, tx, clock);
 
     assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(ServiceOutageException.class);
     assertThat(sources.get(from)).isNotNull();
 
     Mockito.reset(failing);
-    Mockito.when(failing.lock(Mockito.anyList(), Mockito.any())).thenThrow(new IllegalStateException("other"));
+    Mockito.when(failing.lock(Mockito.anyList(), Mockito.anyList())).thenThrow(new IllegalStateException("other"));
     assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(IllegalStateException.class);
   }
 
@@ -461,8 +587,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     long w = work(from, "10.1/a");
     IdentityLocks spy = Mockito.spy(locks);
     Mockito.doCallRealMethod().doThrow(new RuntimeException(new SQLException("deadlock detected", "40P01")))
-        .when(spy).lock(Mockito.anyList(), Mockito.any());
-    MergeSourceHandler h = new MergeSourceHandler(sources, fold, spy, routes, queue, tx, clock);
+        .when(spy).lock(Mockito.anyList(), Mockito.anyList());
+    MergeSourceHandler h = new MergeSourceHandler(sources, aliases, fold, spy, routes, queue, tx, clock);
 
     assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(ServiceOutageException.class);
 
@@ -477,12 +603,12 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     SourceFold spy = Mockito.spy(fold);
     Mockito.doThrow(new RuntimeException(new SQLException("deadlock detected", "40P01"))).when(spy)
         .moveAll(Mockito.any(), Mockito.any()); // after moveWorks
-    MergeSourceHandler failing = new MergeSourceHandler(sources, spy, locks, routes, queue, tx, clock);
+    MergeSourceHandler failing = new MergeSourceHandler(sources, aliases, spy, locks, routes, queue, tx, clock);
 
     assertThatThrownBy(() -> failing.handle(task(from, into))).isInstanceOf(ServiceOutageException.class);
 
     assertNothingMerged(from, into, w);
-    MergeSourceHandler h = new MergeSourceHandler(sources, fold, locks, routes, queue, tx, clock);
+    MergeSourceHandler h = new MergeSourceHandler(sources, aliases, fold, locks, routes, queue, tx, clock);
     h.handle(task(from, into)); // the deferred task runs again and merges
     assertThat(sources.get(from)).isNull();
     assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w)).isEqualTo(into);

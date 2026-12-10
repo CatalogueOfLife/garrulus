@@ -2,7 +2,10 @@ package org.catalogueoflife.garrulus.indexer.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
+import org.catalogueoflife.garrulus.store.source.SourceDistinctMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +17,8 @@ class SourceFoldIT extends AbstractPostgresIT {
 
   @Autowired SourceFold fold;
   @Autowired SourceMapper sources;
+  @Autowired SourceAliasMapper aliases;
+  @Autowired SourceDistinctMapper distinct;
   @Autowired TransactionTemplate tx;
   @Autowired JdbcTemplate jdbc;
 
@@ -24,6 +29,8 @@ class SourceFoldIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source_signal");
     jdbc.update("DELETE FROM source_redirect");
+    jdbc.update("DELETE FROM source_openalex_alias");
+    jdbc.update("DELETE FROM source_distinct");
     jdbc.update("DELETE FROM issn_link");
     jdbc.update("UPDATE source SET continued_by = NULL");
     jdbc.update("DELETE FROM source");
@@ -61,5 +68,22 @@ class SourceFoldIT extends AbstractPostgresIT {
 
     assertThat(sources.get(candidate)).isNull();
     assertThat(sources.redirectOf(candidate)).isEqualTo(holder);
+  }
+
+  /** The folded candidate's aliases and not-duplicate marks belong to the survivor afterwards. */
+  @Test
+  void foldMovesAliasesAndDistinctMarks() {
+    long holder = source("Holder", "CORE", "1175-5326");
+    long candidate = source("Candidate", "CANDIDATE", "1175-5326");
+    long other = source("Other", "CORE", "1175-5334");
+    aliases.add("S7", candidate);
+    distinct.mark(List.of(candidate, other));
+
+    tx.execute(st -> fold.foldPair(sources.get(holder), sources.get(candidate), "test"));
+
+    assertThat(sources.get(candidate)).isNull();
+    assertThat(aliases.forSource(holder)).containsExactly("S7");
+    assertThat(sources.findByOpenalexId("S7").id()).isEqualTo(holder);
+    assertThat(distinct.among(List.of(holder, other))).hasSize(1);
   }
 }

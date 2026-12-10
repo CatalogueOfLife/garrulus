@@ -107,7 +107,7 @@ public class RegistrationIdentifier {
    * identity evidence either, so on an existing candidate it only adds the signal too.
    */
   private boolean signalOnly(long id, List<String> issns, String detail) {
-    locks.lock(issns, null);
+    locks.lock(issns, List.of());
     Map<Long, Source> hits = new TreeMap<>();
     identity.findAll(issns).forEach(s -> hits.put(s.id(), s));
     for (String issn : issns) sources.findByIssn(issn).forEach(s -> hits.put(s.id(), s));

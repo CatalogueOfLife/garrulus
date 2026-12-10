@@ -61,7 +61,7 @@ public class SeedUpsert {
         if (before == null && !issns.isEmpty()) {
           Source hit = identity.find(issns, null);
           if (hit != null && hit.openalexId() == null) {
-            locks.lock(JournalCompletion.lookupIssns(hit), null); // its own keys, before it is touched
+            locks.lock(JournalCompletion.lookupIssns(hit), List.of()); // its own keys, before it is touched
             Source fresh = sources.get(hit.id());
             if (fresh != null && fresh.openalexId() == null) {
               List<String> kept = fresh.issns() == null ? List.of() : fresh.issns();

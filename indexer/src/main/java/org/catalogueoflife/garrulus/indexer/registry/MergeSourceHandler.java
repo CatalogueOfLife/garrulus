@@ -4,18 +4,19 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.OpenalexAlias;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -32,7 +33,13 @@ import tools.jackson.databind.JsonNode;
  * old journal is deleted and the survivor gains the identity it lacked ({@link SourceFold#fillIdentity}): it keeps its
  * title, tier, status, disciplines and curation. It also takes over the harvest state ({@link
  * SourceMapper#carryHarvestState}: onboarded, Crossref history, last harvest), and when it is followed (active, not
- * CEASED, CORE or BROAD) and still not onboarded afterwards, {@code ONBOARD_SOURCE} is queued as a promotion does. Journals with different OpenAlex ids are never merged (WARN, DONE).
+ * CEASED, CORE or BROAD) and still not onboarded afterwards, {@code ONBOARD_SOURCE} is queued as a promotion does.
+ * Journals that both have an OpenAlex id are merged too: the survivor keeps its id, the removed journal's id becomes
+ * one of its aliases ({@code source_openalex_alias}; the removed journal's own aliases and its not-duplicate marks move
+ * along, in {@link SourceFold#moveAll}), and when the survivor is followed (active, not CEASED, CORE or BROAD) and
+ * onboarded, {@code ONBOARD_SOURCE {"sourceId":kept,"alias":id}} reads the alias's last 120 days (a survivor not yet
+ * onboarded gets its normal onboarding, which reads its id and its aliases). The identity locks cover both journals'
+ * ISSNs, OpenAlex ids and aliases, in the first and the second round.
  * A journal already gone, the same journal twice or a missing survivor end DONE with an INFO; a survivor that was
  * merged away itself (its id has a redirect) is replaced by its own survivor, and every refusal runs against that one.
  * In the same transaction the survivor's PENDING routes are verified when it is followed, and {@code IDENTIFY_SOURCE}
@@ -46,6 +53,7 @@ public class MergeSourceHandler implements TaskHandler {
   private static final Logger LOG = LoggerFactory.getLogger(MergeSourceHandler.class);
 
   private final SourceMapper sources;
+  private final SourceAliasMapper aliases;
   private final SourceFold fold;
   private final IdentityLocks locks;
   private final SourceRouteMapper routes;
@@ -53,9 +61,10 @@ public class MergeSourceHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final Clock clock;
 
-  public MergeSourceHandler(SourceMapper sources, SourceFold fold, IdentityLocks locks, SourceRouteMapper routes,
-      TaskQueue queue, TransactionTemplate tx, Clock clock) {
+  public MergeSourceHandler(SourceMapper sources, SourceAliasMapper aliases, SourceFold fold, IdentityLocks locks,
+      SourceRouteMapper routes, TaskQueue queue, TransactionTemplate tx, Clock clock) {
     this.sources = sources;
+    this.aliases = aliases;
     this.fold = fold;
     this.locks = locks;
     this.routes = routes;
@@ -114,7 +123,7 @@ public class MergeSourceHandler implements TaskHandler {
       LOG.info("MERGE_SOURCE: source {} is gone, source {} stays as it is", into, from);
       return;
     }
-    locks.lock(keys(a, b), openalexKey(a, b));
+    locks.lock(keys(a, b), openalexKeys(a, b));
     // the rows in id order, so two merges (or a merge and an ISSN edit) cannot wait for each other's second row
     Source first = sources.getForUpdate(Math.min(from, into));
     Source second = sources.getForUpdate(Math.max(from, into));
@@ -124,17 +133,15 @@ public class MergeSourceHandler implements TaskHandler {
       LOG.info("MERGE_SOURCE: source {} or {} is gone meanwhile, nothing to do", from, into);
       return;
     }
-    if (loser.openalexId() != null && survivor.openalexId() != null
-        && !Objects.equals(loser.openalexId(), survivor.openalexId())) {
-      LOG.warn("MERGE_SOURCE: source {} ({}) and source {} ({}) have different OpenAlex ids ({}, {}), not merged",
-          loser.id(), loser.title(), survivor.id(), survivor.title(), loser.openalexId(), survivor.openalexId());
-      return;
-    }
     // a writer between the first read and the row locks may have changed the keys: take those too
-    locks.lock(keys(loser, survivor), openalexKey(loser, survivor));
+    locks.lock(keys(loser, survivor), openalexKeys(loser, survivor));
     Set<String> before = new HashSet<>(survivor.issns() == null ? List.of() : survivor.issns());
     int works = sources.moveWorks(loser.id(), survivor.id());
     SourceFold.Moved moved = fold.moveAll(loser, survivor);
+    // both have an OpenAlex id: the removed one stays known as an alias of the kept journal (after moveAll, which
+    // repointed the removed journal's own aliases; before the delete, which would cascade them)
+    String alias = loser.openalexId() != null && survivor.openalexId() != null ? loser.openalexId() : null;
+    if (alias != null) aliases.add(alias, survivor.id());
     sources.carryHarvestState(loser.id(), survivor.id());
     sources.addRedirect(loser.id(), survivor.id());
     if (sources.deleteMerged(loser.id()) != 1) {
@@ -144,9 +151,11 @@ public class MergeSourceHandler implements TaskHandler {
     fold.fillIdentity(loser, survivor);
     Source after = sources.get(survivor.id());
     boolean gained = after.issns() != null && !before.containsAll(after.issns());
-    LOG.info("Merged source {} ({}) into source {} ({}): {} works, {} signals, {} identifiers and {} other rows moved{}",
-        loser.id(), loser.title(), survivor.id(), survivor.title(), works, moved.signals(), moved.identifiers(),
-        moved.other(), gained ? ", the survivor gained ISSNs" : "");
+    LOG.info("Merged source {} ({}) into source {} ({}): {} works, {} signals, {} identifiers, {} aliases, {} "
+        + "not-duplicate marks and {} other rows moved{}{}", loser.id(), loser.title(), survivor.id(),
+        survivor.title(), works, moved.signals(), moved.identifiers(), moved.aliases(), moved.marks(), moved.other(),
+        alias != null ? ", OpenAlex id " + alias + " is now an alias" : "",
+        gained ? ", the survivor gained ISSNs" : "");
     if (followed(after)) {
       VerifyRouteHandler.enqueuePending(routes, queue, after.id(), priority);
     }
@@ -155,6 +164,12 @@ public class MergeSourceHandler implements TaskHandler {
       // same task and dedup key as a promotion and the seeder: queued at most once
       queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + "}", TaskPriority.BACKFILL,
           "onboard:" + after.id());
+    }
+    if (alias != null && followed(after) && after.onboardedAt() != null && Boolean.TRUE.equals(after.active())
+        && !"CEASED".equals(after.publicationStatus())) {
+      // the alias's own works of the last 120 days (older years come with the snapshot backfill)
+      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + ",\"alias\":\"" + alias + "\"}",
+          TaskPriority.BACKFILL, "onboard-alias:" + alias);
     }
     if (gained) {
       queue.enqueue(CandidateRegistry.IDENTIFY_TYPE, "{\"sourceId\":" + after.id() + "}", priority,
@@ -172,8 +187,12 @@ public class MergeSourceHandler implements TaskHandler {
     return out;
   }
 
-  /** The two journals' OpenAlex ids are equal or one is missing (checked before the merge); one lock covers it. */
-  private static @Nullable String openalexKey(Source a, Source b) {
-    return a.openalexId() != null ? a.openalexId() : b.openalexId();
+  /** Both journals' own OpenAlex ids and all their aliases (sorted, without duplicates). */
+  private List<String> openalexKeys(Source a, Source b) {
+    Set<String> out = new TreeSet<>();
+    if (a.openalexId() != null) out.add(a.openalexId());
+    if (b.openalexId() != null) out.add(b.openalexId());
+    for (OpenalexAlias alias : aliases.forSources(List.of(a.id(), b.id()))) out.add(alias.openalexId());
+    return new ArrayList<>(out);
   }
 }
