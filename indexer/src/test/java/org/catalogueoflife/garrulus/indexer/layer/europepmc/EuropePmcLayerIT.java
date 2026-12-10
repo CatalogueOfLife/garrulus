@@ -197,4 +197,14 @@ class EuropePmcLayerIT extends AbstractPostgresIT {
     assertThat(probe(w, new MockEnvironment().withProperty("garrulus.layers.europepmc.enabled", "false"))
         .enabled()).isFalse();
   }
+
+  @Test
+  void probeEuropePmcEndsDoneForAMergedJournal(WireMockRuntimeInfo w) throws Exception {
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, sourceId);
+    var p = probe(w, new MockEnvironment());
+    p.handle(new Task(0, ProbeEuropePmcHandler.TYPE, "{\"sourceId\":" + gone + "}", TaskPriority.LIVE,
+        TaskState.RUNNING, 1, null, null, null, null, null, null));
+    verify(0, getRequestedFor(urlPathEqualTo("/rest/search")));
+    assertThat(routes.forSource(sourceId)).isEmpty();
+  }
 }

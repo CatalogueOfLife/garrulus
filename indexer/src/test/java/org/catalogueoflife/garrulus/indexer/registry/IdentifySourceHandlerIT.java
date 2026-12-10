@@ -752,4 +752,12 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
         "signals", jdbc.queryForList("SELECT origin, signal_key FROM source_signal WHERE source_id = ?", id),
         "tasks", jdbc.queryForList("SELECT type, dedup_key, state FROM task ORDER BY id"));
   }
+
+  @Test
+  void identifySourceEndsDoneForAMergedJournal(WireMockRuntimeInfo w) throws Exception {
+    long survivor = candidate("1111-1119");
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
+    handler(w).handle(task(gone)); // no exception: the task ends DONE
+    assertThat(sources.get(survivor).issns()).containsExactly("1111-1119");
+  }
 }

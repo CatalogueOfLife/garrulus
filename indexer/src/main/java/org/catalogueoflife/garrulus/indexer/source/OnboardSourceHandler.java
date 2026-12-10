@@ -77,6 +77,10 @@ public class OnboardSourceHandler implements TaskHandler {
     long sourceId = p.path("sourceId").asLong(0);
     Source source = sourceId == 0 ? null : sources.get(sourceId);
     if (source == null) {
+      if (sourceId != 0) { // merged into another journal or deleted since the task was queued
+        GoneSource.log(LOG, sources, TYPE, sourceId);
+        return;
+      }
       throw new IllegalArgumentException("ONBOARD_SOURCE needs the id of an existing source: " + task.payload());
     }
     if ("CEASED".equals(source.publicationStatus())) {

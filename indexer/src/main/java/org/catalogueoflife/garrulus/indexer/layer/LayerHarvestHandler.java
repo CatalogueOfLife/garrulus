@@ -16,6 +16,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.source.GoneSource;
 import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
@@ -98,6 +99,7 @@ public abstract class LayerHarvestHandler implements TaskHandler {
     for (JsonNode s : p.path("sourceIds")) sourceIds.add(s.asLong());
     String scope = WorksPager.text(p, "scope");
     if (scope == null) scope = scope(routeId, sourceIds);
+    if (goneJob(scope, routeId, sourceIds)) return;
     if (allCeased(routeId, sourceIds)) {
       // a ceased journal is never crawled again: the job ends without a run (a queued task of before the status change)
       LOG.info("{} job {} of {} ends: its journal has ceased", type(), scope, p.path("mode").asString(""));
@@ -149,6 +151,31 @@ public abstract class LayerHarvestHandler implements TaskHandler {
       if (t instanceof CrawlRefused c) return c.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? null : c;
     }
     return null;
+  }
+
+  /**
+   * A job queued before a merge may name a journal that no longer exists ({@code MERGE_SOURCE} deletes it): its id is
+   * taken out of {@code sourceIds}. The layers read their route by {@code routeId} (only the Crossref history reads
+   * {@code sourceIds}), and a route moves to the survivor with its id, so a route job goes on with the ids that are
+   * left. True when nothing is left to do: a job of journals only, all of them gone, or a route that is gone too (a
+   * duplicate route of the survivor is dropped by the merge). A job that named no journal at all is none of this.
+   */
+  private boolean goneJob(String scope, @Nullable Long routeId, List<Long> sourceIds) {
+    boolean named = !sourceIds.isEmpty();
+    for (Long id : new ArrayList<>(sourceIds)) {
+      if (sources.get(id) != null) continue;
+      GoneSource.log(LOG, sources, type() + " job " + scope, id);
+      sourceIds.remove(id);
+    }
+    if (routeId != null && routes.get(routeId) == null) {
+      LOG.info("{} job {} ends: route {} no longer exists", type(), scope, routeId);
+      return true;
+    }
+    if (named && sourceIds.isEmpty() && routeId == null) {
+      LOG.info("{} job {} ends: its journals no longer exist", type(), scope);
+      return true;
+    }
+    return false;
   }
 
   /**

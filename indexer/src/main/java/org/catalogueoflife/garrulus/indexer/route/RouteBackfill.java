@@ -9,6 +9,7 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.crossref.CrossrefHistoryLayer;
 import org.catalogueoflife.garrulus.indexer.layer.crossref.HarvestCrossrefHistoryHandler;
+import org.catalogueoflife.garrulus.indexer.source.GoneSource;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -75,6 +76,10 @@ public class RouteBackfill implements TaskHandler {
     JsonNode p = FinderJson.mapper().readTree(task.payload());
     long sourceId = p.path("sourceId").asLong(0);
     if (sourceId == 0) throw new IllegalArgumentException(TYPE + " needs a sourceId: " + task.payload());
+    if (sources.get(sourceId) == null) { // merged into another journal or deleted since the task was queued
+      GoneSource.log(LOG, sources, TYPE, sourceId);
+      return;
+    }
     enqueue(sourceId, p.path("force").asBoolean(false));
   }
 

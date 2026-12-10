@@ -932,4 +932,12 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     assertThat(routes.get(id).status()).isEqualTo("PENDING");
     verify(0, anyRequestedFor(anyUrl()));
   }
+
+  @Test
+  void verifyRouteEndsDoneForARouteTheMergeDropped(WireMockRuntimeInfo w) throws Exception {
+    long gone = route(onboarded, "OAI", oai(w, null));
+    jdbc.update("DELETE FROM source_route WHERE id = ?", gone); // a duplicate route of the survivor is not moved
+    handler(w).handle(task(gone)); // no exception: the task ends DONE, nothing is requested
+    assertThat(routes.forSource(onboarded)).isEmpty();
+  }
 }

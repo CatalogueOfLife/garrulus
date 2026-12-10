@@ -548,4 +548,13 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
     return jdbc.queryForList("SELECT dedup_key FROM task WHERE type = ? ORDER BY id",
         String.class, DiscoverFeedsHandler.TYPE);
   }
+
+  @Test
+  void discoverFeedsEndsDoneForAMergedJournal() {
+    long survivor = journal("Survivor", "CORE", "https://survivor.example.org/", true, "1111-1119");
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
+    discover(gone);
+    assertThat(discoveries.get(gone)).isNull();
+    assertThat(feedRoutes(survivor)).isEmpty();
+  }
 }

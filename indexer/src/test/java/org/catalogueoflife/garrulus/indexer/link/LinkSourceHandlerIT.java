@@ -100,4 +100,14 @@ class LinkSourceHandlerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForList("SELECT scheme FROM source_identifier WHERE source_id = ?", String.class, s))
         .containsExactly("WIKIDATA");
   }
+
+  @Test
+  void linkSourceEndsDoneForAMergedJournal() {
+    long survivor = source("ACTIVE", "3333-3330", null);
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
+    handler.handle(task("{\"sourceId\":" + gone + "}"));
+    handler.handle(task("{\"ids\":[" + gone + "]}"));
+    assertThat(sourceLookup.calls()).isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM link_attempt", Long.class)).isZero();
+  }
 }

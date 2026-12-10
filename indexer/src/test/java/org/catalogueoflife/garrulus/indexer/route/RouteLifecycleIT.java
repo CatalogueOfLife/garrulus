@@ -347,4 +347,14 @@ class RouteLifecycleIT extends AbstractPostgresIT {
         TaskState.RUNNING, 1, null, null, null, null, null, null));
     assertThat(count("SELECT count(*) FROM task WHERE type LIKE 'HARVEST%'")).isZero();
   }
+
+  @Test
+  void routeBackfillEndsDoneForAMergedJournal() throws Exception {
+    long survivor = source("S6", "CORE", true);
+    route(survivor, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
+    backfill.handle(new Task(0, RouteBackfill.TYPE, "{\"sourceId\":" + gone + "}", TaskPriority.LIVE,
+        TaskState.RUNNING, 1, null, null, null, null, null, null)); // no exception: the task ends DONE
+    assertThat(count("SELECT count(*) FROM task WHERE type LIKE 'HARVEST%'")).isZero();
+  }
 }

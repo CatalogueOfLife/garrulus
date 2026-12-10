@@ -377,4 +377,48 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(fake.positions).hasSize(2); // the job ran for the journal that has not ceased
     assertThat(fake.jobSourceIds).containsOnly(List.of(sourceId));
   }
+
+  @Test
+  void layerHarvestHandlerEndsDoneForAMergedJournal() throws Exception {
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, sourceId);
+    queue.enqueue(handler.type(), LayerHarvestHandler.firstPayload("s" + gone, null, List.of(gone), from(), null,
+        LayerMode.BACKFILL), TaskPriority.BACKFILL, "merged-only");
+    assertThat(drain()).isEqualTo(1);
+    assertThat(fake.positions).isEmpty();
+    assertThat(count("SELECT count(*) FROM harvest_run")).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE state = 'DEAD'")).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isZero();
+  }
+
+  @Test
+  void layerHarvestHandlerDropsAMergedJournalAndRunsTheRoute() throws Exception {
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, sourceId);
+    queue.enqueue(handler.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(gone), from(), null,
+        LayerMode.LIVE), TaskPriority.LIVE, "merged-route");
+    assertThat(drain()).isEqualTo(2); // the route's two pages
+    assertThat(fake.positions).hasSize(2);
+    assertThat(fake.jobSourceIds).containsOnly(List.of());
+    assertThat(count("SELECT count(*) FROM harvest_run WHERE state = 'DONE'")).isEqualTo(1);
+  }
+
+  @Test
+  void layerHarvestHandlerDropsAMergedJournalFromAJobOfSeveral() throws Exception {
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, sourceId);
+    queue.enqueue(handler.type(), LayerHarvestHandler.firstPayload("blr", null, List.of(gone, sourceId), from(), null,
+        LayerMode.LIVE), TaskPriority.LIVE, "merged-several");
+    assertThat(drain()).isEqualTo(2);
+    assertThat(fake.jobSourceIds).containsOnly(List.of(sourceId));
+  }
+
+  @Test
+  void layerHarvestHandlerEndsDoneForARouteTheMergeDropped() throws Exception {
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, sourceId);
+    jdbc.update("DELETE FROM source_route WHERE id = ?", routeId); // a duplicate route of the survivor is not moved
+    queue.enqueue(handler.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(gone), from(), null,
+        LayerMode.LIVE), TaskPriority.LIVE, "merged-route-gone");
+    assertThat(drain()).isEqualTo(1);
+    assertThat(fake.positions).isEmpty();
+    assertThat(count("SELECT count(*) FROM harvest_run")).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE state = 'DEAD'")).isZero();
+  }
 }

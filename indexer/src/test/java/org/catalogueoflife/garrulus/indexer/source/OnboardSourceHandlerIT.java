@@ -174,4 +174,13 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
     onboard(id);
     assertThat(count("SELECT count(*) FROM task")).isZero();
   }
+
+  @Test
+  void onboardSourceEndsDoneForAMergedJournal() {
+    long survivor = crossrefOnly("{1313-2989}");
+    long gone = MergedSourceFixture.mergedInto(jdbc, survivor);
+    onboard(gone); // no exception: the task ends DONE
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+    assertThat(sources.get(survivor).onboardedAt()).isNull();
+  }
 }

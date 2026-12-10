@@ -482,4 +482,12 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     }
     return sb.append("</ListRecords></OAI-PMH>").toString();
   }
+
+  @Test
+  void sampleSourceEndsDoneForAMergedJournal(WireMockRuntimeInfo w) throws Exception {
+    long survivor = candidate("S1", ISSN);
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
+    handler(w).handle(task(gone));
+    assertThat(count("source_sample")).isZero();
+  }
 }
