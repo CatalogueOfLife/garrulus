@@ -503,6 +503,30 @@ class PdfRouteIT extends AbstractPostgresIT {
   }
 
   @Test
+  void noPdfIsDownloadedOnceGrobidRefusedAConversion(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(ok("0.8.2")));
+    stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withStatus(503)));
+    pdfAt("/pdf/one.pdf", pdf("one"));
+    pdfAt("/pdf/two.pdf", pdf("two"));
+    long first = work(null);
+    candidate(first, site(w) + "/pdf/one.pdf", "OPENALEX", null, false);
+    long second = work(null);
+    candidate(second, site(w) + "/pdf/two.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w));
+
+    // GROBID answers its version (cached for an hour), then dies while converting the first PDF
+    assertThrows(ServiceOutageException.class, () -> r.fetch(w(first), null));
+    verify(1, getRequestedFor(urlEqualTo("/pdf/one.pdf")));
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(aResponse().withStatus(503)));
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class, () -> r.fetch(w(second), null));
+
+    assertThat(e.service()).isEqualTo("GROBID");
+    verify(0, getRequestedFor(urlEqualTo("/pdf/two.pdf"))); // the cached version is not believed any more
+    assertThat(outcome(second, site(w) + "/pdf/two.pdf")).isNull();
+  }
+
+  @Test
   void aPdfGrobidCannotFinishIsUnreadableNotAnOutage(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo(VERSION)).willReturn(ok("0.8.2")));
     stubFor(post(urlPathEqualTo(PROCESS)).willReturn(aResponse().withHeader("Content-Type", "application/xml")

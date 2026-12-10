@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -32,7 +33,8 @@ import tools.jackson.databind.JsonNode;
  * <p>Read once a day per origin (memory and {@code crawl_host}, V21) through {@link PoliteHttp} under the crawling policy
  * (robots.txt, delays, {@code search=no}), at most {@value #MAX_BYTES} bytes. A 404 or any other 4xx, a 3xx left over, a
  * body that is no rule array, one too large, robots.txt disallowing it or an unknown host: no reservation. A 5xx, 429, no
- * answer or robots.txt unreadable is an outage of the candidate ({@link HttpProblem}, retryable), remembered for an hour
+ * answer, a file not complete within {@code garrulus.http.tdmrep-timeout} (60 s, headers and body: a stalled body must
+ * not hold the origin's lock) or robots.txt unreadable is an outage of the candidate ({@link HttpProblem}, retryable), remembered for an hour
  * in memory. A file whose <em>first</em> rule reserves every path ({@code /}, {@code /*}, {@code *}) reserves the whole
  * origin: it is recorded as the host's TDM reservation ({@code crawl_host.tdm_reserved_at}), so every later check of
  * the host stops at once and the daily {@code PDF_STORE_SYNC} deletes its closed PDFs; a reservation of some paths only
@@ -44,6 +46,8 @@ public class TdmRep {
   public static final String PATH = "/.well-known/tdmrep.json";
   static final int MAX_BYTES = 64 * 1024;
   static final Duration TTL = Duration.ofDays(1);
+  /** The default of {@code garrulus.http.tdmrep-timeout}. */
+  static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(60);
   static final Duration OUTAGE_TTL = Duration.ofHours(1);
   private static final Map<String, String> ACCEPT = Map.of("Accept", "application/json");
   private static final Logger LOG = LoggerFactory.getLogger(TdmRep.class);
@@ -51,14 +55,22 @@ public class TdmRep {
   private final PoliteHttp http;
   private final @Nullable TdmRepMapper rows;
   private final Clock clock;
+  private final Duration timeout;
   private final Map<String, Entry> entries = new ConcurrentHashMap<>();
   private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
-  @Autowired
   public TdmRep(PoliteHttp http, TdmRepMapper rows, Clock clock) {
+    this(http, rows, clock, DEFAULT_TIMEOUT);
+  }
+
+  /** {@code timeout}: the whole read of the file, headers and body ({@code garrulus.http.tdmrep-timeout}). */
+  @Autowired
+  public TdmRep(PoliteHttp http, TdmRepMapper rows, Clock clock,
+      @Value("${garrulus.http.tdmrep-timeout:60s}") Duration timeout) {
     this.http = http;
     this.rows = rows;
     this.clock = clock;
+    this.timeout = timeout;
   }
 
   /** What is known of one origin: its rules (null = none), when read, or an outage until when. */
@@ -114,7 +126,7 @@ public class TdmRep {
     String body = null;
     try {
       // a redirect onto a host that reserved TDM is not followed: no file, no reservation of this origin
-      HttpResponse<byte[]> r = http.get(file, ACCEPT, http::tdmReservedHost, MAX_BYTES);
+      HttpResponse<byte[]> r = http.get(file, ACCEPT, http::tdmReservedHost, MAX_BYTES, timeout);
       status = r.statusCode();
       if (status >= 200 && status < 300 && r.body() != null) body = new String(r.body(), StandardCharsets.UTF_8);
     } catch (HttpProblem p) {

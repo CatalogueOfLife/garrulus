@@ -458,8 +458,8 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       `<record>/files/<key>?download=1`), `DATACITE` (`contentUrl`), `LANDING`; J-STAGE gives none. A snapshot-backfill
       work gets candidates only when the backfill inserts it. A work merge moves them (`MergeWorksHandler`).
     - Order of tries: open licence (the candidate's, else the work's) first, then repository copies, then the rest,
-      `LANDING` last. GROBID's version is asked first (cached an hour): GROBID down is an outage and nothing is
-      downloaded, not even a landing page. Not asked at all, outcome recorded: a host with a TDM reservation recorded for
+      `LANDING` last. GROBID's version is asked first (cached an hour, forgotten at once when a conversion is refused or
+      lost: connection refused, 503): GROBID down is an outage and nothing is downloaded, not even a landing page. Not asked at all, outcome recorded: a host with a TDM reservation recorded for
       any of its origins (per host name, whatever the scheme or port: `TDM_RESERVED`; also a redirect hop onto one is
       never sent, and a reservation first seen on the PDF answer discards the bytes), a URL the origin's TDMRep file
       reserves (`TdmRep`, `http/`: `/.well-known/tdmrep.json` read before the first PDF or landing request to an origin,
@@ -468,7 +468,8 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       query decides, `*` any characters, a final `$` the end, case-sensitive; `tdm-reservation` 1 reserves, another value
       than 0/1 is unset; a file whose first rule is `/`, `/*`, `*`, `/*$` or `*$` with 1 marks the host TDM-reserved, so
       the sweep deletes its closed PDFs; 404, other 4xx, an unparseable file, robots.txt or `search=no` refusing it, a
-      body over 64 KB, a refused redirect or an unknown host: no reservation; 5xx, 429, no answer or robots.txt
+      body over 64 KB, a refused redirect or an unknown host: no reservation; 5xx, 429, no answer, a file not complete
+      within 60 s (`garrulus.http.tdmrep-timeout`, headers and body) or robots.txt
       unreadable: that candidate is `DOWN`, remembered an hour in memory; configured and trusted service hosts are not
       asked) or with
       `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 401/403/429 or a 2xx

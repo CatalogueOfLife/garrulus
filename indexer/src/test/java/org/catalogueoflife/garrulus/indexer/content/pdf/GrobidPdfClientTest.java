@@ -65,6 +65,52 @@ class GrobidPdfClientTest {
   }
 
   @Test
+  void aRefusedConversionForgetsTheCachedVersionButATimeoutOnOnePdfDoesNot() {
+    com.github.tomakehurst.wiremock.WireMockServer server =
+        new com.github.tomakehurst.wiremock.WireMockServer(com.github.tomakehurst.wiremock.core.WireMockConfiguration
+            .options().dynamicPort());
+    server.start();
+    try {
+      server.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get("/api/version")
+          .willReturn(com.github.tomakehurst.wiremock.client.WireMock.ok("0.8.2")));
+      server.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post("/api/processFulltextDocument")
+          .willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(503)));
+      GrobidPdfClient c = new GrobidPdfClient("http://localhost:" + server.port());
+      assertThat(c.version()).isEqualTo("0.8.2");
+      assertThat(c.version()).isEqualTo("0.8.2"); // cached
+      server.verify(1, com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(
+          com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo("/api/version")));
+
+      // a busy GROBID: the next version() asks again
+      org.junit.jupiter.api.Assertions.assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class,
+          () -> c.processFulltext(new byte[] {1}));
+      assertThat(c.version()).isEqualTo("0.8.2");
+      server.verify(2, com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(
+          com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo("/api/version")));
+
+      // one PDF GROBID cannot finish says nothing of GROBID: the version stays cached
+      server.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post("/api/processFulltextDocument")
+          .willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(500)));
+      org.junit.jupiter.api.Assertions.assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class,
+          () -> c.processFulltext(new byte[] {1}));
+      assertThat(c.version()).isEqualTo("0.8.2");
+      server.verify(2, com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(
+          com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo("/api/version")));
+
+      // connection refused: also forgotten
+      GrobidPdfClient dead = new GrobidPdfClient("http://localhost:" + server.port());
+      assertThat(dead.version()).isEqualTo("0.8.2");
+      server.stop();
+      org.junit.jupiter.api.Assertions.assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class,
+          () -> dead.processFulltext(new byte[] {1}));
+      org.junit.jupiter.api.Assertions.assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class,
+          dead::version); // asked again, and nobody answers
+    } finally {
+      server.stop();
+    }
+  }
+
+  @Test
   void aTimeoutOnOnePdfIsNoOutageButAnInterruptAndADownGrobidAre() {
     com.github.tomakehurst.wiremock.WireMockServer server =
         new com.github.tomakehurst.wiremock.WireMockServer(com.github.tomakehurst.wiremock.core.WireMockConfiguration

@@ -519,8 +519,8 @@ The final review of phase 3 changed these decisions; schema `V21__pdf_route_fixe
   1 reserves, another value than 0 or 1 is unset. A file whose first rule reserves every path (`/`, `/*`, `*`, `/*$`,
   `*$`) marks the host reserved, so `PDF_STORE_SYNC` deletes its closed PDFs; a file reserving some paths only stops the
   matching URLs. A 404, another 4xx, an unparseable or too large file, robots.txt or `search=no` refusing it, a refused
-  redirect or an unknown host mean no reservation; 5xx, 429, no answer and an unreadable robots.txt make that candidate
-  `DOWN` (kept an hour in memory, never stored). Configured and trusted service hosts are not asked, as for the crawling
+  redirect or an unknown host mean no reservation; 5xx, 429, no answer, a file not complete within 60 s (`garrulus.http.tdmrep-timeout`) and an unreadable robots.txt make
+  that candidate `DOWN` (kept an hour in memory, never stored). Configured and trusted service hosts are not asked, as for the crawling
   policy.
 - **A reservation is the host's.** A TDM reservation recorded for any origin of a host name holds for every scheme and
   port of that host, on every redirect hop; the sweep matches host names against the URL asked and the URL that served the
@@ -531,7 +531,7 @@ The final review of phase 3 changed these decisions; schema `V21__pdf_route_fixe
   version (`UNREADABLE`) instead of deferring the task for ever; only a refused connection, other I/O failures, 503 and a
   failing `/api/version` are outages, and an interrupt is an outage that never marks a PDF. Cost: an I/O failure of
   GROBID on one PDF is still an outage, so a PDF that crashes GROBID's connection keeps deferring its task.
-- **GROBID first.** The route asks GROBID's version before any download or landing read, so GROBID down fetches nothing.
+- **GROBID first.** The route asks GROBID's version before any download or landing read, so GROBID down fetches nothing (the version is cached an hour, but a refused or lost conversion forgets it at once).
   A downloaded PDF is `STORED` until converted (`OK`); GROBID going down in between leaves it stored and a later run
   converts the stored copy.
 - **Two caps, no wait.** `daily-cap` (api_usage `PDF`) is for works not of origin `BACKFILL`, `backfill-daily-cap`

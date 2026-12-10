@@ -60,8 +60,8 @@ public final class GrobidPdfClient {
 
   /**
    * GROBID's version ({@code GET {base}/api/version}: JSON with {@code version}, or plain text in older releases), kept
-   * for an hour ({@link #VERSION_TTL}): the stored TEI files are named after it. GROBID down is a retryable
-   * {@link HttpProblem}, also when an older reading is kept (GROBID cannot convert anything then); so are a server error
+   * for an hour ({@link #VERSION_TTL}), or until a conversion is refused or lost: the stored TEI files are named after
+   * it. GROBID down is a retryable {@link HttpProblem}, also when an older reading is kept (GROBID cannot convert anything then); so are a server error
    * (5xx) and an interrupt, while a 4xx or an answer that is no version (a wrong URL) is a non-retryable one.
    */
   public String version() {
@@ -116,11 +116,13 @@ public final class GrobidPdfClient {
       resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
     } catch (HttpTimeoutException e) {
       if (e instanceof HttpConnectTimeoutException) {
+        forgetVersion();
         throw new HttpProblem(endpoint, 0, true, "GROBID at " + endpoint + " is not available: " + e, e);
       }
       // GROBID took the PDF and is still at it: this PDF, not GROBID, is the problem
       throw new HttpProblem(endpoint, 0, false, "GROBID did not finish the PDF within " + timeout, e);
     } catch (IOException e) {
+      forgetVersion();
       throw new HttpProblem(endpoint, 0, true, "GROBID at " + endpoint + " is not available: " + e, e);
     } catch (InterruptedException e) {
       // an interrupt (a shutdown) says nothing about the PDF: an outage for the caller, never an unreadable mark
@@ -129,7 +131,16 @@ public final class GrobidPdfClient {
     }
     int s = resp.statusCode();
     if (s == 200 && resp.body() != null && resp.body().length > 0) return resp.body();
+    if (s == 503) forgetVersion();
     throw new HttpProblem(endpoint, s, s == 503, "GROBID at " + endpoint + " returned HTTP " + s, null);
+  }
+
+  /**
+   * GROBID refused or lost a conversion (connection refused, 503): the version read an hour ago says nothing now, so the
+   * next {@link #version()} asks again and nothing is downloaded while GROBID is down. Not for a PDF it cannot finish.
+   */
+  private void forgetVersion() {
+    version = null;
   }
 
   /** True when the problem is GROBID not finishing a PDF within the timeout. */
