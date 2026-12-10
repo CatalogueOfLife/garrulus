@@ -101,9 +101,10 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
     onSuccess: (r) => {
       const search = by === 'openalex' ? openalexId.trim() : by === 'issn' ? issn.trim() : title.trim();
       setResult(r.similar && r.similar.length > 0
-        ? <Alert color="orange">Added. Journals with the same title: {similarLinks(r.similar)}. The journal is listed once the indexer has added it; the list now searches for {search}.</Alert>
+        ? <Alert color="orange">Queued. Journals with the same title: {similarLinks(r.similar)}. The journal is listed once the indexer has added it; the list now searches for {search}.</Alert>
         : <Alert>Queued. The journal is listed once the indexer has added it; the list now searches for {search}.</Alert>);
       setIssn(''); setTitle(''); setOpenalexId(''); setHomepage(''); setLayer(''); setConfig('{}'); setSimilar([]);
+      asked.current++; // a lookup still in flight must not bring its warning back after the reset
       client.invalidateQueries({ queryKey: ['admin', 'sources'] });
       onQueued(search);
     },

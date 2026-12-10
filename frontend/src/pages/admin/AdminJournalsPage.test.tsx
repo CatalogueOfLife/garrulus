@@ -363,6 +363,33 @@ describe('AdminJournalsPage', () => {
     await user.type(form.getByLabelText('Title', { selector: 'input' }), ' news');
     expect(form.queryByText(/Garrulus already has/)).toBeNull();
   });
+  it('aLookupInFlightWhenTheAddSucceedsShowsNoStaleWarning', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let lookedUp = false;
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', async () => {
+        lookedUp = true;
+        await gate;
+        return HttpResponse.json([{ titleKey: 'zootaxa', sources: [dup(3, 'Zootaxa', 5), dup(8, 'Zootaxa.', 90)] }]);
+      }),
+      http.post('/api/admin/sources', () => HttpResponse.json({ id: 4, similar: [] }, { status: 202 })),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.type(form.getByLabelText('ISSN'), '1175-5326');
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
+    await user.click(form.getByLabelText('ISSN')); // leaves the title: the lookup starts and waits
+    await waitFor(() => expect(lookedUp).toBe(true));
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    expect(await form.findByText(/Queued\. The journal is listed/)).toBeInTheDocument();
+    release();
+    await new Promise((r) => setTimeout(r, 100)); // the late answer is ignored
+    expect(form.queryByText(/Garrulus already has/)).toBeNull();
+  });
   it('addShowsSimilarJournals', async () => {
     let body: unknown;
     server.use(
@@ -380,7 +407,7 @@ describe('AdminJournalsPage', () => {
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
     await user.click(form.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(body).toEqual({ issn: '1175-5326', title: 'Zootaxa', tier: 'CORE' }));
-    expect(await form.findByText(/Added\. Journals with the same title/)).toBeInTheDocument();
+    expect(await form.findByText(/Queued\. Journals with the same title/)).toBeInTheDocument();
     expect(form.getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/admin/journals/3');
     expect(form.getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
   });
