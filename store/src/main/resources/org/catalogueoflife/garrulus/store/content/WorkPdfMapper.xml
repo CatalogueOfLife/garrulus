@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.content.WorkPdfMapper">
+
+  <resultMap id="pdf" type="org.catalogueoflife.garrulus.store.content.WorkPdf">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="sha256" javaType="string"/>
+      <arg column="url" javaType="string"/>
+      <arg column="bytes" javaType="_long"/>
+      <arg column="store" javaType="string"/>
+      <arg column="licence" javaType="string"/>
+      <arg column="fetched_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="size" type="org.catalogueoflife.garrulus.store.content.WorkPdfMapper$StoreSize">
+    <constructor>
+      <arg column="store" javaType="string"/>
+      <arg column="files" javaType="_long"/>
+      <arg column="bytes" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="cols">p.work_id, p.sha256, p.url, p.bytes, p.store, p.licence, p.fetched_at</sql>
+
+  <insert id="insert" flushCache="true">
+    INSERT INTO work_pdf (work_id, sha256, url, bytes, store, licence)
+    VALUES (#{p.workId}, #{p.sha256}, #{p.url}, #{p.bytes}, #{p.store}, #{p.licence})
+    ON CONFLICT (work_id, sha256) DO NOTHING
+  </insert>
+
+  <select id="forWork" resultMap="pdf">
+    SELECT <include refid="cols"/> FROM work_pdf p WHERE p.work_id = #{workId} ORDER BY p.fetched_at, p.sha256
+  </select>
+
+  <select id="countSha" resultType="long">
+    SELECT count(*) FROM work_pdf WHERE sha256 = #{sha256} AND store = #{store}
+  </select>
+
+  <select id="mismatchedStores" resultMap="pdf">
+    SELECT <include refid="cols"/> FROM work_pdf p JOIN work w ON w.id = p.work_id
+    WHERE
+    <choose>
+      <when test="openLicences.isEmpty()">p.store = 'OPEN'</when>
+      <otherwise>
+        (p.store = 'OPEN' AND (w.license IS NULL OR w.license NOT IN
+          <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>))
+        OR (p.store = 'CLOSED' AND w.license IN
+          <foreach collection="openLicences" item="l" open="(" separator="," close=")">#{l}</foreach>)
+      </otherwise>
+    </choose>
+    ORDER BY p.work_id, p.sha256 LIMIT #{limit}
+  </select>
+
+  <update id="setStore" flushCache="true">
+    UPDATE work_pdf SET store = #{store} WHERE work_id = #{workId} AND sha256 = #{sha256}
+  </update>
+
+  <select id="closedOnHosts" resultMap="pdf">
+    <if test="hosts == null or hosts.isEmpty()">SELECT <include refid="cols"/> FROM work_pdf p WHERE false</if>
+    <if test="hosts != null and !hosts.isEmpty()">
+      SELECT <include refid="cols"/> FROM work_pdf p
+      WHERE p.store = 'CLOSED'
+        AND lower(regexp_replace(substring(p.url from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*'),
+              '^(https://[^:]+):443$|^(http://[^:]+):80$', '\1\2')) IN
+        <foreach collection="hosts" item="h" open="(" separator="," close=")">lower(#{h})</foreach>
+      ORDER BY p.work_id, p.sha256
+    </if>
+  </select>
+
+  <update id="moveAll" flushCache="true">
+    UPDATE work_pdf p SET work_id = #{to} WHERE p.work_id = #{from}
+      AND NOT EXISTS (SELECT 1 FROM work_pdf t WHERE t.work_id = #{to} AND t.sha256 = p.sha256)
+  </update>
+
+  <delete id="delete" flushCache="true">
+    DELETE FROM work_pdf WHERE work_id = #{workId} AND sha256 = #{sha256}
+  </delete>
+
+  <select id="sizes" resultMap="size">
+    SELECT store, count(*) AS files, COALESCE(sum(bytes), 0) AS bytes FROM work_pdf GROUP BY store ORDER BY store
+  </select>
+
+  <select id="bytesSince" resultType="long">
+    SELECT COALESCE(sum(bytes), 0) FROM work_pdf WHERE fetched_at &gt;= #{since}
+  </select>
+</mapper>

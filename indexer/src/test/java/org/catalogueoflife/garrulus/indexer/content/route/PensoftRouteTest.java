@@ -152,6 +152,10 @@ class PensoftRouteTest {
       @Override public CrawlHost get(String hostKey) { return null; }
       @Override public int upsertRobots(String k, int s, String b, Instant f, String c, boolean r) { return 1; }
       @Override public int markTdmReserved(String k, Instant at) { return 1; }
+      @Override public int pdfRefused(String k, int max, Instant until) { return 1; }
+      @Override public int pdfAccepted(String k) { return 0; }
+      @Override public Instant pdfSkipUntil(String k) { return null; }
+      @Override public java.util.List<String> tdmReservedHosts() { return java.util.List.of(); }
     };
     PoliteHttp crawling = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(),
         Clock.systemUTC(), d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,

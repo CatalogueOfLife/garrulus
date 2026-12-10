@@ -26,6 +26,8 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM hit");
     jdbc.update("DELETE FROM subscription");
     jdbc.update("DELETE FROM app_user");
+    jdbc.update("DELETE FROM work_pdf");
+    jdbc.update("DELETE FROM work_pdf_link");
     jdbc.update("DELETE FROM work");
     user = jdbc.queryForObject("INSERT INTO app_user (email) VALUES ('m@example.org') RETURNING id", Long.class);
   }
@@ -67,6 +69,29 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
         .containsEntry("meta_layer", "OPENALEX");
     assertThat(count("SELECT count(*) FROM work_identifier WHERE work_id = ? AND scheme = 'PMID'", a)).isEqualTo(1);
     assertThat(count("SELECT count(*) FROM work_sighting WHERE work_id = ?", a)).isEqualTo(2);
+  }
+
+  @Test
+  void movesPdfLinksAndPdfsAndDropsWhatTheSurvivorHas() throws Exception {
+    long a = work(null, null, "Older", null);
+    long b = work(null, null, "Younger", null);
+    String link = "INSERT INTO work_pdf_link (work_id, url, origin) VALUES (?, ?, 'OAI')";
+    jdbc.update(link, a, "https://h.example/same.pdf");
+    jdbc.update(link, b, "https://h.example/same.pdf");
+    jdbc.update(link, b, "https://h.example/only-b.pdf");
+    String pdf = "INSERT INTO work_pdf (work_id, sha256, url, bytes, store) VALUES (?, ?, ?, 10, 'CLOSED')";
+    jdbc.update(pdf, a, "a".repeat(64), "https://h.example/same.pdf");
+    jdbc.update(pdf, b, "a".repeat(64), "https://h.example/same.pdf");
+    jdbc.update(pdf, b, "b".repeat(64), "https://h.example/only-b.pdf");
+
+    handler.handle(task(a, b));
+
+    assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE work_id = ? ORDER BY url", String.class, a))
+        .containsExactly("https://h.example/only-b.pdf", "https://h.example/same.pdf");
+    assertThat(jdbc.queryForList("SELECT sha256 FROM work_pdf WHERE work_id = ? ORDER BY sha256", String.class, a))
+        .containsExactly("a".repeat(64), "b".repeat(64));
+    assertThat(count("SELECT count(*) FROM work_pdf_link")).isEqualTo(2);
+    assertThat(count("SELECT count(*) FROM work_pdf")).isEqualTo(2);
   }
 
   @Test

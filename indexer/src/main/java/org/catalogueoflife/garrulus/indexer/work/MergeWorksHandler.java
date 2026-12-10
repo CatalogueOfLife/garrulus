@@ -5,6 +5,8 @@ import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.account.HitMapper;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
+import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
+import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageService;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.lang.LanguageEvidenceMapper;
@@ -26,7 +28,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * {@code MERGE_WORKS}, payload {@code {"survivor":min,"other":max}}: two rows turned out to be the same article. In one
  * transaction (both rows locked, older first) the younger is merged into the older with {@link WorkMerger} (the
- * younger's meta layer is its layer, BLR when unknown), its identifiers, sightings, content rows and hits move over
+ * younger's meta layer is its layer, BLR when unknown), its identifiers, sightings, content rows, PDF links, stored PDFs and hits move over
  * (a route, layer or (subscription, kind) the survivor has already is dropped, so nobody is notified twice) and the
  * younger is deleted, its mentions with it. When content moved or the survivor's abstract changed (and it is past
  * DISCOVERED), its text level and document may differ: RESOLVE_CONTENT, free routes only, at REPROCESS (key
@@ -44,6 +46,8 @@ public class MergeWorksHandler implements TaskHandler {
   private final WorkIdentifierMapper identifiers;
   private final WorkSightingMapper sightings;
   private final ContentMapper contents;
+  private final PdfLinkMapper pdfLinks;
+  private final WorkPdfMapper pdfs;
   private final HitMapper hits;
   private final TaskQueue queue;
   private final TransactionTemplate tx;
@@ -53,7 +57,7 @@ public class MergeWorksHandler implements TaskHandler {
 
   public MergeWorksHandler(WorkMapper works, WorkIdentifierMapper identifiers, WorkSightingMapper sightings,
       ContentMapper contents, HitMapper hits, TaskQueue queue, TransactionTemplate tx, LanguageEvidenceMapper evidence,
-      WorkTextMapper texts, LanguageService languages) {
+      WorkTextMapper texts, LanguageService languages, PdfLinkMapper pdfLinks, WorkPdfMapper pdfs) {
     this.evidence = evidence;
     this.texts = texts;
     this.languages = languages;
@@ -61,6 +65,8 @@ public class MergeWorksHandler implements TaskHandler {
     this.identifiers = identifiers;
     this.sightings = sightings;
     this.contents = contents;
+    this.pdfLinks = pdfLinks;
+    this.pdfs = pdfs;
     this.hits = hits;
     this.queue = queue;
     this.tx = tx;
@@ -99,6 +105,8 @@ public class MergeWorksHandler implements TaskHandler {
     int ids = identifiers.moveAll(otherId, survivorId);
     int sights = sightings.moveAll(otherId, survivorId);
     int moved = contents.moveContents(otherId, survivorId);
+    int movedLinks = pdfLinks.moveAll(otherId, survivorId); // a URL or sha256 the survivor has is dropped
+    int movedPdfs = pdfs.moveAll(otherId, survivorId);
     int movedHits = hits.moveHits(otherId, survivorId);
     evidence.moveAll(otherId, survivorId); // evidence and text versions the survivor lacks; the decision follows below
     texts.moveAll(otherId, survivorId);
@@ -119,7 +127,7 @@ public class MergeWorksHandler implements TaskHandler {
       WorksPager.enqueueReresolve(queue, survivorId, TaskPriority.REPROCESS, "merge-content:" + survivorId + ":" + otherId,
           task.runAfter());
     }
-    LOG.info("Merged work {} into {}: {} identifiers, {} sightings, {} content rows, {} hits moved", otherId,
-        survivorId, ids, sights, moved, movedHits);
+    LOG.info("Merged work {} into {}: {} identifiers, {} sightings, {} content rows, {} PDF links, {} PDFs, {} hits moved",
+        otherId, survivorId, ids, sights, moved, movedLinks, movedPdfs, movedHits);
   }
 }

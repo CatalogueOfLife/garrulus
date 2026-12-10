@@ -12,6 +12,8 @@
       <arg column="tdm_reserved_at" javaType="java.time.Instant"/>
       <arg column="search_refused" javaType="_boolean"/>
       <arg column="modified" javaType="java.time.Instant"/>
+      <arg column="pdf_refusals" javaType="_int"/>
+      <arg column="pdf_skip_until" javaType="java.time.Instant"/>
     </constructor>
   </resultMap>
 
@@ -31,4 +33,28 @@
     INSERT INTO crawl_host (host_key, tdm_reserved_at) VALUES (#{hostKey}, #{at})
     ON CONFLICT (host_key) DO UPDATE SET tdm_reserved_at = EXCLUDED.tdm_reserved_at, modified = now()
   </update>
+
+  <update id="pdfRefused" flushCache="true">
+    INSERT INTO crawl_host (host_key, pdf_refusals, pdf_skip_until)
+    VALUES (#{hostKey},
+      CASE WHEN #{max} &lt;= 1 THEN 0 ELSE 1 END,
+      CASE WHEN #{max} &lt;= 1 THEN CAST(#{skipUntil} AS timestamptz) END)
+    ON CONFLICT (host_key) DO UPDATE SET
+      pdf_refusals = CASE WHEN crawl_host.pdf_refusals + 1 &gt;= #{max} THEN 0 ELSE crawl_host.pdf_refusals + 1 END,
+      pdf_skip_until = CASE WHEN crawl_host.pdf_refusals + 1 &gt;= #{max} THEN CAST(#{skipUntil} AS timestamptz)
+        ELSE crawl_host.pdf_skip_until END,
+      modified = now()
+  </update>
+
+  <update id="pdfAccepted" flushCache="true">
+    UPDATE crawl_host SET pdf_refusals = 0, modified = now() WHERE host_key = #{hostKey} AND pdf_refusals &lt;&gt; 0
+  </update>
+
+  <select id="pdfSkipUntil" resultType="java.time.Instant">
+    SELECT pdf_skip_until FROM crawl_host WHERE host_key = #{hostKey}
+  </select>
+
+  <select id="tdmReservedHosts" resultType="string">
+    SELECT host_key FROM crawl_host WHERE tdm_reserved_at IS NOT NULL ORDER BY host_key
+  </select>
 </mapper>

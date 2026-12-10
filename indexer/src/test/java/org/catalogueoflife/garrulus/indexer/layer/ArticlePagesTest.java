@@ -211,6 +211,43 @@ class ArticlePagesTest {
               old.searchRefused(), at));
       return 1;
     }
+
+    @Override
+    public int pdfRefused(String hostKey, int max, Instant skipUntil) {
+      CrawlHost old = rows.get(hostKey);
+      int n = old == null ? 1 : old.pdfRefusals() + 1;
+      Instant skip = old == null ? null : old.pdfSkipUntil();
+      if (n >= max) {
+        n = 0;
+        skip = skipUntil;
+      }
+      Instant now = Instant.now();
+      rows.put(hostKey, old == null
+          ? new CrawlHost(hostKey, null, null, null, null, null, false, now, n, skip)
+          : new CrawlHost(hostKey, old.robotsStatus(), old.robotsBody(), old.robotsFetchedAt(), old.contentSignal(),
+              old.tdmReservedAt(), old.searchRefused(), now, n, skip));
+      return 1;
+    }
+
+    @Override
+    public int pdfAccepted(String hostKey) {
+      CrawlHost old = rows.get(hostKey);
+      if (old == null || old.pdfRefusals() == 0) return 0;
+      rows.put(hostKey, new CrawlHost(hostKey, old.robotsStatus(), old.robotsBody(), old.robotsFetchedAt(),
+          old.contentSignal(), old.tdmReservedAt(), old.searchRefused(), Instant.now(), 0, old.pdfSkipUntil()));
+      return 1;
+    }
+
+    @Override
+    public @Nullable Instant pdfSkipUntil(String hostKey) {
+      CrawlHost old = rows.get(hostKey);
+      return old == null ? null : old.pdfSkipUntil();
+    }
+
+    @Override
+    public java.util.List<String> tdmReservedHosts() {
+      return rows.values().stream().filter(h -> h.tdmReservedAt() != null).map(CrawlHost::hostKey).sorted().toList();
+    }
   }
 
   @Test

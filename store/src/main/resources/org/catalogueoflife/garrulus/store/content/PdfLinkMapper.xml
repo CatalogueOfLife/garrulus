@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.content.PdfLinkMapper">
+
+  <resultMap id="link" type="org.catalogueoflife.garrulus.store.content.WorkPdfLink">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="url" javaType="string"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="licence" javaType="string"/>
+      <arg column="repository" javaType="_boolean"/>
+      <arg column="last_try" javaType="java.time.Instant"/>
+      <arg column="outcome" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="add" flushCache="true">
+    INSERT INTO work_pdf_link (work_id, url, origin, licence, repository)
+    VALUES (#{workId}, #{c.url}, #{c.origin}, #{c.licence}, #{c.repository})
+    ON CONFLICT (work_id, url) DO UPDATE SET
+      licence = COALESCE(work_pdf_link.licence, EXCLUDED.licence),
+      repository = work_pdf_link.repository OR EXCLUDED.repository
+    WHERE (work_pdf_link.licence IS NULL AND EXCLUDED.licence IS NOT NULL)
+       OR (NOT work_pdf_link.repository AND EXCLUDED.repository)
+  </insert>
+
+  <select id="forWork" resultMap="link">
+    SELECT work_id, url, origin, licence, repository, last_try, outcome
+    FROM work_pdf_link WHERE work_id = #{workId} ORDER BY first_seen, url
+  </select>
+
+  <update id="setOutcome" flushCache="true">
+    UPDATE work_pdf_link SET last_try = now(), outcome = #{outcome} WHERE work_id = #{workId} AND url = #{url}
+  </update>
+
+  <select id="hasCandidates" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM work_pdf_link WHERE work_id = #{workId})
+  </select>
+
+  <select id="workIdsWithUntriedCandidates" resultType="long">
+    SELECT w.id FROM work w
+    WHERE w.id &gt; #{afterId} AND w.text_level IS DISTINCT FROM 'FULLTEXT'
+      AND EXISTS (SELECT 1 FROM work_pdf_link l WHERE l.work_id = w.id AND l.last_try IS NULL)
+    ORDER BY w.id LIMIT #{limit}
+  </select>
+
+  <update id="moveAll" flushCache="true">
+    UPDATE work_pdf_link l SET work_id = #{to} WHERE l.work_id = #{from}
+      AND NOT EXISTS (SELECT 1 FROM work_pdf_link t WHERE t.work_id = #{to} AND t.url = l.url)
+  </update>
+</mapper>

@@ -1,0 +1,134 @@
+package org.catalogueoflife.garrulus.store.content;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.catalogueoflife.garrulus.store.AbstractPostgresIT;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class PdfLinkMapperIT extends AbstractPostgresIT {
+
+  @Autowired PdfLinkMapper links;
+  @Autowired JdbcTemplate jdbc;
+
+  private long work(String textLevel, String licence, String bestOaUrl) {
+    return jdbc.queryForObject("INSERT INTO work (origin, title, text_level, license, best_oa_url)"
+        + " VALUES ('LIVE', 'pdf link test', ?, ?, ?) RETURNING id", Long.class, textLevel, licence, bestOaUrl);
+  }
+
+  @Test
+  void addAllKeepsOneRowPerUrlAndFillsLicence() {
+    long w = work("NO_TEXT", null, null);
+    assertThat(links.addAll(w, List.of(new PdfCandidate("https://a.example/x.pdf", "OAI", null, false),
+        new PdfCandidate("https://a.example/y.pdf", "FEED", "cc-by", false)))).isEqualTo(2);
+    // the same URL again from another origin: one row, the first origin stays, a missing licence is filled,
+    // repository is ORed
+    assertThat(links.addAll(w, List.of(new PdfCandidate("https://a.example/x.pdf", "ZENODO", "cc-by-nc", true),
+        new PdfCandidate("https://a.example/y.pdf", "OAI", "cc0", false)))).isEqualTo(1);
+    // nothing new: nothing changed
+    assertThat(links.addAll(w, List.of(new PdfCandidate("https://a.example/x.pdf", "OAI", null, false)))).isZero();
+    var rows = links.forWork(w);
+    assertThat(rows).hasSize(2);
+    WorkPdfLink x = rows.stream().filter(r -> r.url().endsWith("x.pdf")).findFirst().orElseThrow();
+    assertThat(x.origin()).isEqualTo("OAI");
+    assertThat(x.licence()).isEqualTo("cc-by-nc");
+    assertThat(x.repository()).isTrue();
+    assertThat(x.lastTry()).isNull();
+    assertThat(x.outcome()).isNull();
+    WorkPdfLink y = rows.stream().filter(r -> r.url().endsWith("y.pdf")).findFirst().orElseThrow();
+    assertThat(y.licence()).isEqualTo("cc-by"); // a licence already there is kept
+    assertThat(y.repository()).isFalse();
+    assertThat(links.hasCandidates(w)).isTrue();
+    assertThat(links.hasCandidates(w + 100000)).isFalse();
+  }
+
+  @Test
+  void outcomeSetsLastTry() {
+    long w = work("NO_TEXT", null, null);
+    links.addAll(w, List.of(new PdfCandidate("https://b.example/x.pdf", "OAI", null, false)));
+    assertThat(links.setOutcome(w, "https://b.example/x.pdf", "NOT_PDF")).isEqualTo(1);
+    WorkPdfLink l = links.forWork(w).get(0);
+    assertThat(l.outcome()).isEqualTo("NOT_PDF");
+    assertThat(l.lastTry()).isNotNull();
+    assertThat(links.setOutcome(w, "https://b.example/none.pdf", "NOT_PDF")).isZero();
+  }
+
+  @Test
+  void untriedCandidatesOfWorksWithoutFullText() {
+    long untried = work("ABSTRACT_ONLY", null, null);
+    long noLevel = work(null, null, null);
+    long full = work("FULLTEXT", null, null);
+    long tried = work("NO_TEXT", null, null);
+    long none = work("NO_TEXT", null, null);
+    for (long w : new long[] {untried, noLevel, full, tried})
+      links.addAll(w, List.of(new PdfCandidate("https://c.example/" + w + ".pdf", "OAI", null, false)));
+    links.setOutcome(tried, "https://c.example/" + tried + ".pdf", "GONE");
+    long before = Math.min(untried, noLevel) - 1;
+    List<Long> ids = links.workIdsWithUntriedCandidates(before, 100);
+    assertThat(ids).contains(untried, noLevel).doesNotContain(full, tried, none);
+    assertThat(ids).isSorted();
+    assertThat(links.workIdsWithUntriedCandidates(before, 1)).hasSize(1);
+    assertThat(links.workIdsWithUntriedCandidates(Math.max(untried, noLevel), 100)).doesNotContain(untried, noLevel);
+  }
+
+  @Test
+  void moveAllDropsUrlsTheSurvivorHas() {
+    long from = work("NO_TEXT", null, null);
+    long to = work("NO_TEXT", null, null);
+    links.addAll(from, List.of(new PdfCandidate("https://d.example/same.pdf", "OAI", null, false),
+        new PdfCandidate("https://d.example/only.pdf", "OAI", null, false)));
+    links.addAll(to, List.of(new PdfCandidate("https://d.example/same.pdf", "FEED", null, false)));
+    assertThat(links.moveAll(from, to)).isEqualTo(1);
+    assertThat(links.forWork(to)).extracting(WorkPdfLink::url)
+        .containsExactlyInAnyOrder("https://d.example/same.pdf", "https://d.example/only.pdf");
+    assertThat(links.forWork(from)).extracting(WorkPdfLink::url).containsExactly("https://d.example/same.pdf");
+  }
+
+  @Test
+  void seedMigrationTurnsPdfBestOaUrlIntoACandidate() throws Exception {
+    long upper = work("NO_TEXT", "cc-by", "https://s.example/files/article.PDF");
+    long query = work("NO_TEXT", null, "https://s.example/files/a.pdf?download=1#p2");
+    long download = work("NO_TEXT", "cc-by-nc", "https://s.example/article/download/pdf/12");
+    long pdfDir = work("NO_TEXT", null, "https://s.example/pdf/12/full");
+    long landing = work("NO_TEXT", "cc-by", "https://s.example/article/12");
+    long pdfInQuery = work("NO_TEXT", "cc-by", "https://s.example/article?file=x.pdf");
+    long noUrl = work("NO_TEXT", "cc-by", null);
+    String sql = new String(getClass().getResourceAsStream("/db/migration/V20__pdf_route.sql").readAllBytes(),
+        StandardCharsets.UTF_8);
+    // the seed is the last statement, after its marker; it can run again (the migration ran it before these rows existed)
+    String seed = sql.substring(sql.indexOf("INSERT INTO work_pdf_link"));
+    jdbc.execute(seed);
+    assertThat(links.forWork(upper)).singleElement().satisfies(l -> {
+      assertThat(l.url()).isEqualTo("https://s.example/files/article.PDF");
+      assertThat(l.origin()).isEqualTo("OPENALEX");
+      assertThat(l.licence()).isEqualTo("cc-by");
+      assertThat(l.repository()).isFalse();
+    });
+    assertThat(links.forWork(query)).hasSize(1);
+    assertThat(links.forWork(download)).singleElement().extracting(WorkPdfLink::licence).isEqualTo("cc-by-nc");
+    assertThat(links.forWork(pdfDir)).hasSize(1);
+    for (long w : new long[] {landing, pdfInQuery, noUrl}) assertThat(links.forWork(w)).isEmpty();
+    // a second run adds nothing
+    jdbc.execute(seed);
+    assertThat(links.forWork(upper)).hasSize(1);
+  }
+
+  @Test
+  void contentRouteAllowsPdf() {
+    long w = work("FULLTEXT", null, null);
+    jdbc.update("INSERT INTO content (work_id, route, kind, retained) VALUES (?, 'PDF', 'TEI', false)", w);
+    assertThatThrownBy(() -> jdbc.update(
+        "INSERT INTO content (work_id, route, kind, retained) VALUES (?, 'NOPE', 'TEI', false)", w))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    jdbc.update("INSERT INTO admin_notice (kind, dedup_key, subject, body) VALUES ('PDF_STORE_FULL', ?, 's', 'b')",
+        "pdf-full-" + w);
+    assertThatThrownBy(() -> jdbc.update(
+        "INSERT INTO admin_notice (kind, dedup_key, subject, body) VALUES ('NOPE', 'k" + w + "', 's', 'b')"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+}
