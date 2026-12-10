@@ -1,6 +1,7 @@
 import { Alert, Loader, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getSource, getTaxGroups, searchWorks } from '../api';
 import { CeasedBadge } from '../components/CeasedBadge';
 import { IdentifierLinks } from '../components/IdentifierLinks';
@@ -46,6 +47,13 @@ export function SourcePage() {
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
   const disciplines = useDisciplines();
   const s = source.data;
+  // a merged journal's address answers the survivor (with its own id): show that address instead
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const survivor = s && String(s.id) !== id ? s.id : null;
+  useEffect(() => {
+    if (survivor !== null) navigate(`/source/${survivor}${search}`, { replace: true });
+  }, [survivor, search, navigate]);
   usePageTitle(s?.title ?? `Journal ${id}`);
 
   if (source.isError) {

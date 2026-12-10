@@ -304,3 +304,110 @@ describe('AdminJournalPage', () => {
     expect(within(section).getByText(/Not run yet/)).toBeInTheDocument();
   });
 });
+
+describe('AdminJournalPage merge', () => {
+  const other = { id: 9, title: 'Revista X (older record)', tier: 'CORE', active: true, issns: ['8765-4321'], origin: 'MANUAL', openalexId: 'S99',
+    publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes: {}, registrations: 0 };
+  const dup = (id: number, title: string, works: number, over = {}) => ({ id, title, tier: 'CANDIDATE', publicationStatus: 'ACTIVE', issns: [], openalexId: null, homepage: null, works, ...over });
+  const useSearch = () => server.use(
+    http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [other] })),
+    http.get('/api/admin/sources/duplicates', ({ request }) => {
+      const t = new URL(request.url).searchParams.get('title') ?? '';
+      return HttpResponse.json(t.startsWith('Revista <b>X') ? [{ titleKey: 'revistax', sources: [dup(5, 'Revista <b>X</b>', 12, { issns: ['1234-5678'] }), dup(9, 'Revista X (older record)', 340, { tier: 'CORE', openalexId: 'S99', issns: ['8765-4321'] })] }] : []);
+    }),
+  );
+
+  it('mergesIntoAnotherJournal', async () => {
+    document.cookie = 'XSRF-TOKEN=tok123';
+    useDetail();
+    useSearch();
+    let body: unknown; let xsrf: string | null = null;
+    server.use(http.post('/api/admin/sources/5/merge', async ({ request }) => {
+      body = await request.json(); xsrf = request.headers.get('X-XSRF-TOKEN');
+      return HttpResponse.json({ id: 77 }, { status: 202 });
+    }));
+    page();
+    const user = userEvent.setup();
+    const section = (await screen.findByRole('heading', { name: 'Merge into another journal' })).closest('section') as HTMLElement;
+    const mergeButton = within(section).getByRole('button', { name: 'Merge…' });
+    expect(mergeButton).toBeDisabled();
+    await user.type(within(section).getByLabelText(/Journal to merge into/), 'Revista X');
+    await user.click(await within(section).findByRole('radio', { name: /Revista X \(older record\)/ }));
+    await user.click(mergeButton);
+    const dialog = await screen.findByRole('dialog');
+    // both journals side by side, with the facts that decide: tier, status, ISSNs, OpenAlex id and works
+    const removed = within(dialog).getByRole('group', { name: 'Removed' });
+    const kept = within(dialog).getByRole('group', { name: 'Kept' });
+    expect(removed).toHaveTextContent('Revista <b>X</b>');
+    expect(removed).toHaveTextContent('1234-5678');
+    expect(kept).toHaveTextContent('Revista X (older record)');
+    expect(kept).toHaveTextContent('8765-4321');
+    expect(kept).toHaveTextContent('S99');
+    expect(kept).toHaveTextContent('CORE');
+    await waitFor(() => expect(removed).toHaveTextContent('12'));
+    expect(kept).toHaveTextContent('340');
+    expect(within(dialog).getByText(/cannot be undone/)).toBeInTheDocument();
+    expect(body).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
+    await waitFor(() => expect(body).toEqual({ into: 9 }));
+    expect(xsrf).toBe('tok123');
+    expect(await within(dialog).findByText(/Merge queued/)).toBeInTheDocument();
+  });
+
+  it('theDialogCanSwapWhichJournalStays', async () => {
+    useDetail();
+    useSearch();
+    let url = '';
+    let body: unknown;
+    server.use(http.post('/api/admin/sources/:id/merge', async ({ request, params }) => { url = String(params.id); body = await request.json(); return HttpResponse.json({ id: 1 }, { status: 202 }); }));
+    page();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+    await user.click(await screen.findByRole('radio', { name: /older record/ }));
+    await user.click(screen.getByRole('button', { name: 'Merge…' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Keep .*Revista <b>X<\/b>.* instead/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
+    await waitFor(() => expect(body).toEqual({ into: 5 }));
+    expect(url).toBe('9');
+  });
+
+  it('saysWhyAMergeIsRefused', async () => {
+    useDetail();
+    useSearch();
+    server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json({ error: 'different OpenAlex ids' }, { status: 409 })));
+    page();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+    await user.click(await screen.findByRole('radio', { name: /older record/ }));
+    await user.click(screen.getByRole('button', { name: 'Merge…' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
+    expect(await within(dialog).findByText(/different OpenAlex ids/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Merge journals' })).toBeEnabled();
+  });
+
+  it('namesAndLinksTheJournalAQueuedMergeGoesInto', async () => {
+    useDetail();
+    useSearch();
+    server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json(
+      { error: 'a merge of this journal is already queued', into: 31, taskId: 8 }, { status: 409 })));
+    page();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+    await user.click(await screen.findByRole('radio', { name: /older record/ }));
+    await user.click(screen.getByRole('button', { name: 'Merge…' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
+    expect(await within(dialog).findByText(/already queued/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'journal 31' })).toHaveAttribute('href', '/admin/journals/31');
+  });
+
+  it('aMergedJournalSaysWhereItWent', async () => {
+    server.use(http.get('/api/admin/sources/5', () => HttpResponse.json({ mergedInto: 9 }, { status: 404 })));
+    page();
+    expect(await screen.findByText(/was merged into/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'journal 9' })).toHaveAttribute('href', '/admin/journals/9');
+  });
+});
+

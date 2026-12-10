@@ -182,4 +182,16 @@ describe('SourcePage', () => {
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/source/7.atom?mentionedIn=ABSTRACT');
     expect(screen.queryByText('Feeds and follows do not filter by language.')).toBeNull();
   });
+
+  it('mergedJournalAddressIsReplaced', async () => {
+    const survivor = () => HttpResponse.json({
+      id: 9, title: 'Survivor', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+    });
+    // the merged id answers the survivor; at the survivor's own address the same body comes back
+    server.use(taxGroupHandler, http.get('/api/sources/7', survivor), http.get('/api/sources/9', survivor));
+    renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7?mentionedIn=TITLE');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/source/9'));
+    expect(await screen.findByRole('heading', { name: 'Survivor' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/source/9?mentionedIn=TITLE'));
+  });
 });

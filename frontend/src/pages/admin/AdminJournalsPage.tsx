@@ -1,12 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, Textarea, TextInput } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ApiError, addAdminSource, listAdminSources, type AdminSource, type AdminSourceFilter } from '../../api';
+import {
+  ApiError, addAdminSource, findAdminDuplicates, listAdminDuplicates, listAdminSources,
+  type AdminSource, type AdminSourceFilter, type DuplicateGroup, type DuplicateSource,
+} from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { LookupBox } from './LookupBox';
+import { MergeDialog, sideOfDuplicate, type MergeSide } from './MergeDialog';
 import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage, type JournalPrefill } from './adminUi';
 
 const PAGE = 50;
@@ -74,6 +78,16 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
   const [config, setConfig] = useState(prefill?.by === 'site' && prefill.config ? JSON.stringify(prefill.config) : '{}');
   const [tier, setTier] = useState('CORE');
   const [result, setResult] = useState<ReactNode>(null);
+  const [similar, setSimilar] = useState<DuplicateSource[]>([]);
+  const asked = useRef(0);
+  /** On leaving the title of a journal without ISSN: the journals Garrulus already holds under that title. Never blocks the form. */
+  const lookSimilar = () => {
+    const text = title.trim();
+    const n = ++asked.current;
+    if (by !== 'site' || text === '') { setSimilar([]); return; }
+    findAdminDuplicates(text).then((g) => { if (n === asked.current) setSimilar(g.flatMap((x) => x.sources)); })
+      .catch(() => { if (n === asked.current) setSimilar([]); });
+  };
   const add = useMutation({
     mutationFn: (route: Record<string, unknown> | null) => addAdminSource(by === 'issn'
       ? { issn: issn.trim(), title: title.trim(), tier }
@@ -83,7 +97,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
     onSuccess: () => {
       const search = by === 'openalex' ? openalexId.trim() : by === 'issn' ? issn.trim() : title.trim();
       setResult(<Alert>Queued. The journal is listed once the indexer has added it; the list now searches for {search}.</Alert>);
-      setIssn(''); setTitle(''); setOpenalexId(''); setHomepage(''); setLayer(''); setConfig('{}');
+      setIssn(''); setTitle(''); setOpenalexId(''); setHomepage(''); setLayer(''); setConfig('{}'); setSimilar([]);
       client.invalidateQueries({ queryKey: ['admin', 'sources'] });
       onQueued(search);
     },
@@ -118,7 +132,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
           </>
         ) : by === 'site' ? (
           <>
-            <TextInput label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} w={300} />
+            <TextInput label="Title" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={lookSimilar} maxLength={500} w={300} />
             <TextInput label="Homepage" placeholder="https://…" value={homepage} onChange={(e) => setHomepage(e.target.value)} maxLength={2000} w={300} />
           </>
         ) : (
@@ -144,7 +158,70 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
             ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is CORE or BROAD, and its onboarding pass onboards the journal.'
             : 'The journal is read from OpenAlex, with its ISSNs and title.'}
       </p>
+      {by === 'site' && similar.length > 0 && (
+        <Alert color="orange">
+          Garrulus already has:{' '}
+          {similar.map((x, i) => (
+            <span key={x.id}>{i > 0 && ', '}<Link to={`/admin/journals/${x.id}`}>{x.title}</Link> ({x.tier.toLowerCase()}{x.issns.length ? `, ${x.issns.join(' ')}` : ''})</span>
+          ))}
+          . You can still add this one.
+        </Alert>
+      )}
       {result}
+    </section>
+  );
+}
+
+const hasOpenalex = (s: DuplicateSource) => (s.openalexId ? 1 : 0);
+/** Which journal of a group stays by default: the one with an OpenAlex id, else the one with more works, else the older id. */
+export const defaultKept = (g: DuplicateGroup): number =>
+  [...g.sources].sort((a, b) => hasOpenalex(b) - hasOpenalex(a) || b.works - a.works || a.id - b.id)[0].id;
+
+function DuplicateGroupView({ g, onMerge }: { g: DuplicateGroup; onMerge: (from: MergeSide, into: MergeSide) => void }) {
+  const [kept, setKept] = useState(defaultKept(g));
+  const keptSource = g.sources.find((x) => x.id === kept) ?? g.sources[0];
+  return (
+    <section className={classes.section} aria-label={g.titleKey}>
+      <h3>{g.titleKey}</h3>
+      <div className={classes.tableWrap}>
+        <table className={classes.table}>
+          <thead><tr><th>Keep</th><th>Journal</th><th>Tier</th><th>Status</th><th>ISSNs</th><th>OpenAlex id</th><th className={classes.num}>Works</th><th /></tr></thead>
+          <tbody>{g.sources.map((x) => (
+            <tr key={x.id}>
+              <td><input type="radio" name={`keep-${g.titleKey}`} aria-label={`Keep ${x.title} (id ${x.id})`} checked={kept === x.id} onChange={() => setKept(x.id)} /></td>
+              <td><Link to={`/admin/journals/${x.id}`}>{x.title}</Link></td>
+              <td>{x.tier}</td><td>{x.publicationStatus}</td>
+              <td>{x.issns.join(', ')}</td><td>{x.openalexId ?? ''}</td><td className={classes.num}>{x.works}</td>
+              <td>{x.id !== keptSource.id && (
+                <Button size="xs" variant="outline" onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
+              )}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Journals that share a title key (every tier and status): open on demand, a merge per journal into the one that stays. */
+function PossibleDuplicates() {
+  const [open, setOpen] = useState(false);
+  const [sides, setSides] = useState<{ from: MergeSide; into: MergeSide } | null>(null);
+  const q = useQuery({ queryKey: ['admin', 'duplicates'], queryFn: listAdminDuplicates, enabled: open });
+  return (
+    <section className={classes.section}>
+      <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Possible duplicates</Button>
+      {open && (
+        <QueryState query={q}>
+          {q.data && (q.data.length === 0
+            ? <p className={classes.muted}>No possible duplicates: no two journals share a title.</p>
+            : <>
+              <p className={classes.muted}>{q.data.length} groups of journals with the same title. Choose which one stays, then merge the others into it.</p>
+              {q.data.map((g) => <DuplicateGroupView key={g.titleKey} g={g} onMerge={(from, into) => setSides({ from, into })} />)}
+            </>)}
+        </QueryState>
+      )}
+      {sides && <MergeDialog from={sides.from} into={sides.into} onClose={() => setSides(null)} onSwap={() => setSides({ from: sides.into, into: sides.from })} />}
     </section>
   );
 }
@@ -169,6 +246,7 @@ export function AdminJournalsPage() {
       <h1 className={styles.pageTitle}>Journals</h1>
       <AddJournal prefill={prefill} onQueued={(search) => { setText(search); set('q', search); }} />
       <LookupBox />
+      <PossibleDuplicates />
       <div className={classes.filters}>
         <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}

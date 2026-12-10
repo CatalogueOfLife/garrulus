@@ -3,8 +3,8 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listSources, patchAdminSource, sampleAdminSource,
-  type AdminPatch, type AdminSample, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
+  ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminSources, listSources, patchAdminSource, sampleAdminSource,
+  type AdminPatch, type AdminSample, type AdminSource, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { useDisciplines } from '../../disciplines';
@@ -14,6 +14,7 @@ import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { CONFIG_EXAMPLE, OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
 import { flagsOf } from './AdminJournalsPage';
+import { MergeDialog, sideOfSource, type MergeSide } from './MergeDialog';
 import { RouteActions } from './RouteActions';
 import { countryName } from '../../countries';
 
@@ -292,6 +293,43 @@ function Title({ title, save, busy }: { title: string; save: (t: string) => void
   );
 }
 
+/** "Merge into another journal": a journal by id or a search, then the confirmation with both journals side by side. */
+function MergeSection({ d }: { d: AdminSourceDetail }) {
+  const s = d.source;
+  const [text, setText] = useState('');
+  const [target, setTarget] = useState<AdminSource | null>(null);
+  const [sides, setSides] = useState<{ from: MergeSide; into: MergeSide } | null>(null);
+  const t = text.trim();
+  const byId = /^\d+$/.test(t) ? Number(t) : null;
+  const found = useQuery({ queryKey: ['admin', 'merge-target', t], enabled: t.length >= 3 && byId === null,
+    queryFn: () => listAdminSources({ q: t, limit: 8 }) });
+  const withId = useQuery({ queryKey: ['admin', 'source', t], enabled: byId !== null, retry: false,
+    queryFn: () => getAdminSource(t) });
+  const options = (byId !== null ? (withId.data ? [withId.data.source] : []) : found.data?.items ?? []).filter((x) => x.id !== s.id);
+  const open = () => { if (target) setSides({ from: sideOfSource(s), into: sideOfSource(target) }); };
+  return (
+    <Section title="Merge into another journal">
+      <p className={classes.muted}>For a journal that Garrulus holds twice. This journal is removed and its works, routes and follows move to the one you choose.</p>
+      <TextInput label="Journal to merge into (id or title)" value={text} w={420}
+        onChange={(e) => { setText(e.target.value); setTarget(null); }} />
+      {options.map((o) => (
+        <label key={o.id} style={{ display: 'block' }}>
+          <input type="radio" name="merge-target" checked={target?.id === o.id} onChange={() => setTarget(o)} />{' '}
+          {o.title} <span className={classes.muted}>(id {o.id}, {o.tier}{o.issns.length ? `, ${o.issns.join(' ')}` : ''})</span>
+        </label>
+      ))}
+      {t.length >= 3 && byId === null && found.data && options.length === 0 && <p className={classes.muted}>No journal found.</p>}
+      <div className={classes.actions}>
+        <Button variant="outline" disabled={!target} onClick={open}>Merge…</Button>
+      </div>
+      {sides && (
+        <MergeDialog from={sides.from} into={sides.into} onClose={() => setSides(null)}
+          onSwap={() => setSides({ from: sides.into, into: sides.from })} />
+      )}
+    </Section>
+  );
+}
+
 export function AdminJournalPage() {
   const { id = '' } = useParams();
   const client = useQueryClient();
@@ -311,6 +349,16 @@ export function AdminJournalPage() {
   });
   const sampleM = useMutation({ mutationFn: () => sampleAdminSource(Number(id)), onSuccess: () => { setProblem(null); setNote('A new sample is queued.'); }, onError: (e) => setProblem(errMessage(e)) });
   usePageTitle(q.data?.source.title ? `Admin: ${q.data.source.title}` : 'Admin: journal');
+  const mergedInto = q.error instanceof ApiError && q.error.status === 404 ? (q.error.body as { mergedInto?: number } | undefined)?.mergedInto : undefined;
+  if (mergedInto !== undefined) {
+    return (
+      <div>
+        <p><Link to="/admin/journals">All journals</Link></p>
+        <h1 className={styles.pageTitle}>Merged journal</h1>
+        <p>This journal (id {id}) was merged into <Link to={`/admin/journals/${mergedInto}`}>{`journal ${mergedInto}`}</Link>.</p>
+      </div>
+    );
+  }
   if (q.isError && (q.error as { status?: number }).status === 404) return <NotFound title="No such journal">There is no journal with this id.</NotFound>;
   const d = q.data;
   const s = d?.source;
@@ -356,6 +404,7 @@ export function AdminJournalPage() {
           <FeedDiscoverySection d={d} />
           <DisciplinesSection key={d.disciplines.join()} d={d} patch={patch} />
           <StatusSection key={s.publicationStatus} d={d} patch={patch} busy={patchM.isPending} />
+          <MergeSection key={s.id} d={d} />
         </div>
       )}
     </QueryState>

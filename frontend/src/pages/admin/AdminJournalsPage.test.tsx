@@ -184,4 +184,104 @@ describe('AdminJournalsPage', () => {
     expect(await screen.findByRole('link', { name: 'Zoo Taxa' })).toHaveAttribute('href', '/admin/journals/7');
     expect(screen.getByText(/already in the registry/)).toBeInTheDocument();
   });
+
+  const dup = (id: number, title: string, works: number, over = {}) => ({ id, title, tier: 'CANDIDATE', publicationStatus: 'ACTIVE', issns: [] as string[], openalexId: null as string | null, homepage: null, works, ...over });
+  it('listsPossibleDuplicates', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([{ titleKey: 'zootaxa', sources: [
+        dup(3, 'Zootaxa', 5, { issns: ['1175-5326'] }), dup(8, 'Zootaxa.', 90, { tier: 'CORE', openalexId: 'S77' }),
+      ] }])),
+    );
+    let body: unknown; let url = '';
+    server.use(http.post('/api/admin/sources/:id/merge', async ({ request, params }) => { url = String(params.id); body = await request.json(); return HttpResponse.json({ id: 3 }, { status: 202 }); }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    const group = (await screen.findByRole('region', { name: 'zootaxa' }));
+    expect(within(group).getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/admin/journals/3');
+    expect(within(group).getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
+    expect(within(group).getByText('90')).toBeInTheDocument();
+    // the one with an OpenAlex id stays by default, the other is merged into it
+    await user.click(within(group).getByRole('button', { name: 'Merge…' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Zootaxa.');
+    expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('1175-5326');
+    await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
+    await waitFor(() => expect(body).toEqual({ into: 8 }));
+    expect(url).toBe('3');
+  });
+  it('keepsTheOlderIdWhenNothingElseDecides', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([{ titleKey: 'x', sources: [dup(9, 'Rev', 4), dup(2, 'Rev', 4)] }])),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('2');
+    expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('9');
+  });
+  it('saysWhenThereAreNoDuplicates', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([])),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    expect(await screen.findByText(/No possible duplicates/)).toBeInTheDocument();
+  });
+  it('addFormWarnsAboutSameTitle', async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('title') ?? '');
+        return HttpResponse.json([{ titleKey: 'zootaxa', sources: [dup(3, 'Zootaxa', 5), dup(8, 'Zootaxa.', 90)] }]);
+      }),
+    );
+    let posted = false;
+    server.use(http.post('/api/admin/sources', () => { posted = true; return HttpResponse.json({ id: 1 }, { status: 202 }); }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('No ISSN'));
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
+    await user.click(form.getByLabelText('Homepage'));
+    expect(await form.findByText(/Garrulus already has/)).toBeInTheDocument();
+    expect(asked).toEqual(['Zootaxa']);
+    expect(form.getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/admin/journals/3');
+    expect(form.getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
+    // never blocks: the journal can still be added
+    await user.type(form.getByLabelText('Homepage'), 'https://www.mapress.com/zt/');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(posted).toBe(true));
+  });
+  it('addFormShowsNoWarningForAnUnknownTitleOrAnUnusableOne', async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', ({ request }) => {
+        const t = new URL(request.url).searchParams.get('title') ?? '';
+        asked.push(t);
+        return t === '123' ? HttpResponse.json({ status: 400 }, { status: 400 }) : HttpResponse.json([]);
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('No ISSN'));
+    const title = form.getByLabelText('Title', { selector: 'input' });
+    await user.type(title, 'Brand new');
+    await user.click(form.getByLabelText('Homepage'));
+    await user.clear(title);
+    await user.type(title, '123');
+    await user.click(form.getByLabelText('Homepage'));
+    await waitFor(() => expect(asked).toEqual(['Brand new', '123']));
+    expect(screen.queryByText(/Garrulus already has/)).toBeNull();
+  });
 });

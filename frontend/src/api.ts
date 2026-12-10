@@ -686,7 +686,11 @@ export async function getAdmin<T>(url: string): Promise<T> {
   } catch {
     throw new ApiError(0, 'Network error');
   }
-  if (!res.ok) throw new ApiError(res.status, `Request failed (${res.status})`);
+  if (!res.ok) {
+    let body: unknown;
+    try { body = await res.json(); } catch { /* no JSON body */ }
+    throw new ApiError(res.status, `Request failed (${res.status})`, body);
+  }
   return (await res.json()) as T;
 }
 export function listAdminSources(f: AdminSourceFilter): Promise<{ total: number; items: AdminSource[] }> {
@@ -695,6 +699,23 @@ export function listAdminSources(f: AdminSourceFilter): Promise<{ total: number;
   return getAdmin(`/api/admin/sources?${p}`);
 }
 export const getAdminSource = (id: number | string) => getAdmin<AdminSourceDetail>(`/api/admin/sources/${encodeURIComponent(id)}`);
+/** One journal of a group of possible duplicates (same title key); `works` counts its works. */
+export interface DuplicateSource {
+  id: number; title: string; tier: string; publicationStatus: string; issns: string[];
+  openalexId?: string | null; homepage?: string | null; works: number;
+}
+export interface DuplicateGroup { titleKey: string; sources: DuplicateSource[] }
+/** The journals that share a title key, groups of two or more. */
+export const listAdminDuplicates = () => getAdmin<DuplicateGroup[]>('/api/admin/sources/duplicates');
+/** The journals Garrulus already has under that title (a group, also of one journal), `[]` for none; 400 when the text has no letter. */
+export const findAdminDuplicates = (title: string) =>
+  getAdmin<DuplicateGroup[]>(`/api/admin/sources/duplicates?title=${encodeURIComponent(title)}`);
+/**
+ * Queues the merge of journal `id` into `into` (202 `{id}` of the task). 400 for the same journal; 404 for an unknown
+ * one, or `{mergedInto}` for one that was merged already; 409 `{error}` for different OpenAlex ids, or `{error, into,
+ * taskId}` when a merge of `id` (or of `into`) is queued already.
+ */
+export const mergeAdminSource = (id: number, into: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/merge`, { into });
 export const patchAdminSource = (id: number, p: AdminPatch) => send<AdminSource>('PATCH', `/api/admin/sources/${id}`, p);
 export const sampleAdminSource = (id: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/sample`);
 /** Queues feed discovery for the journal now (202), whatever the automatic switch says. */
