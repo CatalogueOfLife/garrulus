@@ -2,17 +2,23 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Button, Group, Modal, SimpleGrid, Text } from '@mantine/core';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ApiError, findAdminDuplicates, mergeAdminSource, type AdminSource, type DuplicateSource } from '../../api';
+import {
+  ApiError, findAdminDuplicates, getAdminSource, mergeAdminSource, type AdminSource, type DuplicateSource,
+} from '../../api';
 import classes from './admin.module.css';
 import { errMessage } from './adminUi';
 
-/** What the confirmation shows of a journal; `works` may be unknown (the admin list does not count them). */
+/**
+ * What the confirmation shows of a journal; `works`, `routes` (by status) and `active` may be unknown: the duplicates
+ * list counts works but not routes, the admin list counts routes but not works. The dialog asks for what is missing.
+ */
 export interface MergeSide {
   id: number; title: string; tier: string; publicationStatus: string; issns: string[];
-  openalexId?: string | null; works?: number;
+  openalexId?: string | null; works?: number; routes?: Record<string, number>; active?: boolean;
 }
 export const sideOfSource = (s: AdminSource): MergeSide => ({
   id: s.id, title: s.title, tier: s.tier, publicationStatus: s.publicationStatus, issns: s.issns, openalexId: s.openalexId,
+  routes: s.routes, active: s.active,
 });
 export const sideOfDuplicate = (s: DuplicateSource): MergeSide => ({
   id: s.id, title: s.title, tier: s.tier, publicationStatus: s.publicationStatus, issns: s.issns, openalexId: s.openalexId, works: s.works,
@@ -41,28 +47,71 @@ export function mergeProblem(e: unknown, from: MergeSide, into: MergeSide): Reac
   return errMessage(e);
 }
 
+/** A count that is still being read, could not be read, or is known. */
+type Count = number | 'pending' | 'unknown';
+
 /**
  * The works counts when the list the journals came from did not count them: the same-title groups of `duplicates?title=`
- * hold both journals when their titles are alike, which is the usual case of a duplicate.
+ * hold both journals when their titles are alike, which is the usual case of a duplicate. A journal that group does not
+ * hold, or a failed read, is "unknown".
  */
-function useWorks(sides: MergeSide[]): Map<number, number> {
+function useWorks(sides: MergeSide[]): Map<number, Count> {
   const titles = [...new Set(sides.filter((x) => x.works === undefined).map((x) => x.title))];
   const found = useQueries({
     queries: titles.map((title) => ({
       queryKey: ['admin', 'duplicates', 'title', title], retry: false, queryFn: () => findAdminDuplicates(title),
     })),
   });
-  const known = new Map<number, number>();
-  for (const q of found) for (const g of q.data ?? []) for (const x of g.sources) known.set(x.id, x.works);
-  for (const x of sides) if (x.works !== undefined) known.set(x.id, x.works);
-  return known;
+  const counts = new Map<number, Count>();
+  for (const x of sides) {
+    if (x.works !== undefined) { counts.set(x.id, x.works); continue; }
+    const hit = found.flatMap((q) => q.data?.flatMap((g) => g.sources) ?? []).find((y) => y.id === x.id);
+    counts.set(x.id, hit ? hit.works : found.some((q) => q.isPending) ? 'pending' : 'unknown');
+  }
+  return counts;
 }
 
-function Card({ label, side, works }: { label: 'Removed' | 'Kept'; side: MergeSide; works?: number }) {
+/** The routes and the active flag of a journal the list did not carry them for: its admin detail. */
+function useFacts(sides: MergeSide[]): Map<number, { routes?: Record<string, number>; active?: boolean; failed: boolean; pending: boolean }> {
+  const missing = sides.filter((x) => x.routes === undefined || x.active === undefined);
+  const found = useQueries({
+    queries: missing.map((x) => ({
+      queryKey: ['admin', 'source', String(x.id)], retry: false, queryFn: () => getAdminSource(x.id),
+    })),
+  });
+  const facts = new Map<number, { routes?: Record<string, number>; active?: boolean; failed: boolean; pending: boolean }>();
+  for (const x of sides) {
+    const q = found[missing.indexOf(x)];
+    facts.set(x.id, {
+      routes: x.routes ?? q?.data?.source.routes, active: x.active ?? q?.data?.source.active,
+      failed: q?.isError ?? false, pending: q?.isPending ?? false,
+    });
+  }
+  return facts;
+}
+
+const FOLLOWED = ['CORE', 'BROAD'];
+const countText = (c: Count | undefined) => (c === undefined || c === 'pending' ? 'counting…' : c === 'unknown' ? 'unknown' : c);
+
+/** Warnings that never block: the removed journal looks like the better one to keep, or the kept one is not harvested. */
+export function mergeWarnings(from: MergeSide, into: MergeSide, intoActive: boolean | undefined): string[] {
+  const out: string[] = [];
+  const lacks = (from.openalexId && !into.openalexId) || from.issns.some((i) => !into.issns.includes(i));
+  if (lacks) {
+    out.push('The removed journal has identifiers the kept one lacks (OpenAlex id / ISSNs). Usually keep the journal with identifiers.');
+  }
+  if (FOLLOWED.includes(from.tier)) {
+    const why = !FOLLOWED.includes(into.tier) ? into.tier : into.publicationStatus === 'CEASED' ? 'CEASED' : intoActive === false ? 'inactive' : null;
+    if (why) out.push(`The kept journal is ${why}: it will not be harvested or shown publicly. Promote it first.`);
+  }
+  return out;
+}
+
+function Card({ label, side, works, routes }: { label: 'Removed' | 'Kept'; side: MergeSide; works?: Count; routes: ReactNode }) {
   const rows: [string, ReactNode][] = [
     ['Tier', side.tier], ['Status', side.publicationStatus],
     ['ISSNs', side.issns.length ? side.issns.join(', ') : 'none'],
-    ['OpenAlex id', side.openalexId ?? 'none'], ['Works', works ?? 'not counted'],
+    ['OpenAlex id', side.openalexId ?? 'none'], ['Works', countText(works)], ['Routes', routes],
   ];
   return (
     <div role="group" aria-label={label} className={classes.section} style={{ marginTop: 0 }}>
@@ -84,6 +133,13 @@ export function MergeDialog({ from, into, onSwap, onClose }: {
 }) {
   const client = useQueryClient();
   const works = useWorks([from, into]);
+  const facts = useFacts([from, into]);
+  const routesText = (x: MergeSide) => {
+    const f = facts.get(x.id);
+    if (f?.routes) return Object.values(f.routes).reduce((a, b) => a + b, 0);
+    return f?.failed ? 'unknown' : 'counting…';
+  };
+  const warnings = mergeWarnings(from, into, facts.get(into.id)?.active);
   const [problem, setProblem] = useState<ReactNode>(null);
   const merge = useMutation({
     mutationFn: () => mergeAdminSource(from.id, into.id),
@@ -93,9 +149,10 @@ export function MergeDialog({ from, into, onSwap, onClose }: {
   return (
     <Modal opened onClose={onClose} title="Merge two journals" size="lg">
       <SimpleGrid cols={2} spacing="md">
-        <Card label="Removed" side={from} works={works.get(from.id)} />
-        <Card label="Kept" side={into} works={works.get(into.id)} />
+        <Card label="Removed" side={from} works={works.get(from.id)} routes={routesText(from)} />
+        <Card label="Kept" side={into} works={works.get(into.id)} routes={routesText(into)} />
       </SimpleGrid>
+      {warnings.map((w) => <Alert key={w} color="orange" mt="sm">{w}</Alert>)}
       <Text mt="md">
         The removed journal's works, routes, follows and registrations move to the kept one, which keeps its own title,
         tier, status and disciplines. The removed journal's address then leads to the kept one.

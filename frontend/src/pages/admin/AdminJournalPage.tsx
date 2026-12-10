@@ -293,6 +293,14 @@ function Title({ title, save, busy }: { title: string; save: (t: string) => void
   );
 }
 
+/** A numeric search that finds no journal: unknown, or merged away (then the survivor is named). */
+function noSuchJournal(id: number, e: unknown): ReactNode {
+  const into = e instanceof ApiError ? (e.body as { mergedInto?: number } | undefined)?.mergedInto : undefined;
+  return into !== undefined
+    ? <>Journal {id} was merged into <Link to={`/admin/journals/${into}`}>{`journal ${into}`}</Link>.</>
+    : `No journal with id ${id}: it does not exist, or was merged away.`;
+}
+
 /** "Merge into another journal": a journal by id or a search, then the confirmation with both journals side by side. */
 function MergeSection({ d }: { d: AdminSourceDetail }) {
   const s = d.source;
@@ -312,12 +320,19 @@ function MergeSection({ d }: { d: AdminSourceDetail }) {
       <p className={classes.muted}>For a journal that Garrulus holds twice. This journal is removed and its works, routes and follows move to the one you choose.</p>
       <TextInput label="Journal to merge into (id or title)" value={text} w={420}
         onChange={(e) => { setText(e.target.value); setTarget(null); }} />
-      {options.map((o) => (
-        <label key={o.id} style={{ display: 'block' }}>
-          <input type="radio" name="merge-target" checked={target?.id === o.id} onChange={() => setTarget(o)} />{' '}
-          {o.title} <span className={classes.muted}>(id {o.id}, {o.tier}{o.issns.length ? `, ${o.issns.join(' ')}` : ''})</span>
-        </label>
-      ))}
+      {options.length > 0 && (
+        <fieldset style={{ border: 0, padding: 0, margin: '8px 0' }}>
+          <legend>Merge into</legend>
+          {options.map((o) => (
+            <label key={o.id} style={{ display: 'block' }}>
+              <input type="radio" name="merge-target" checked={target?.id === o.id} onChange={() => setTarget(o)} />{' '}
+              {o.title} <span className={classes.muted}>(id {o.id}, {o.tier}{o.issns.length ? `, ${o.issns.join(' ')}` : ''})</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {byId !== null && withId.isError && <p className={classes.muted}>{noSuchJournal(byId, withId.error)}</p>}
+      {byId === s.id && <p className={classes.muted}>That is this journal.</p>}
       {t.length >= 3 && byId === null && found.data && options.length === 0 && <p className={classes.muted}>No journal found.</p>}
       <div className={classes.actions}>
         <Button variant="outline" disabled={!target} onClick={open}>Merge…</Button>

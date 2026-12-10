@@ -409,5 +409,117 @@ describe('AdminJournalPage merge', () => {
     expect(await screen.findByText(/was merged into/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'journal 9' })).toHaveAttribute('href', '/admin/journals/9');
   });
+
+  /** Opens the dialog of source 5 (a CANDIDATE by default) merged into the found journal `target`, whose detail is served too. */
+  const openDialog = async (target = other, removed = detail()) => {
+    useDetail(removed);
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [target] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([])),
+    );
+    page();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+    await user.click(await screen.findByRole('radio', { name: new RegExp(target.title.replace(/[()]/g, '\\$&')) }));
+    await user.click(screen.getByRole('button', { name: 'Merge…' }));
+    return { user, dialog: await screen.findByRole('dialog') };
+  };
+  const removedWith = (over: Record<string, unknown>) => { const d = detail(); return { ...d, source: { ...d.source, ...over } }; };
+  const keptLike = (over: Record<string, unknown>) => ({ ...other, issns: ['1234-5678'], openalexId: 'S99', tier: 'CORE', ...over });
+
+  it('warnsWhenTheRemovedJournalHasIdentifiersTheKeptLacks', async () => {
+    const { dialog } = await openDialog(keptLike({ openalexId: null, issns: [] }), removedWith({ openalexId: 'S5' }));
+    expect(await within(dialog).findByText(/has identifiers the kept one lacks/)).toBeInTheDocument();
+    // the swap stays available, and the merge is not blocked
+    expect(within(dialog).getByRole('button', { name: /Keep .* instead/ })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Merge journals' })).toBeEnabled();
+  });
+
+  it('warnsWhenTheRemovedJournalIsFollowedAndTheKeptOneIsNot', async () => {
+    const { dialog } = await openDialog(keptLike({ tier: 'CANDIDATE' }), removedWith({ tier: 'CORE' }));
+    expect(await within(dialog).findByText(/The kept journal is CANDIDATE: it will not be harvested or shown publicly\. Promote it first\./)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/identifiers the kept one lacks/)).toBeNull();
+  });
+
+  it('warnsWhenTheKeptJournalIsInactiveOrCeased', async () => {
+    const inactive = await openDialog(keptLike({ active: false }), removedWith({ tier: 'BROAD' }));
+    expect(await within(inactive.dialog).findByText(/The kept journal is inactive/)).toBeInTheDocument();
+  });
+
+  it('warnsWhenTheKeptJournalIsCeased', async () => {
+    const { dialog } = await openDialog(keptLike({ publicationStatus: 'CEASED' }), removedWith({ tier: 'CORE' }));
+    expect(await within(dialog).findByText(/The kept journal is CEASED/)).toBeInTheDocument();
+  });
+
+  it('showsNoWarningInTheNormalCase', async () => {
+    const { dialog } = await openDialog(keptLike({}), removedWith({ tier: 'CORE' }));
+    expect(await within(dialog).findByRole('group', { name: 'Kept' })).toHaveTextContent('S99');
+    expect(within(dialog).queryByText(/identifiers the kept one lacks/)).toBeNull();
+    expect(within(dialog).queryByText(/The kept journal is/)).toBeNull();
+  });
+
+  it('showsTheRoutesOfBothJournals', async () => {
+    const { dialog } = await openDialog(keptLike({ routes: { ACTIVE: 2, PENDING: 1 } }), removedWith({ routes: { ACTIVE: 1 } }));
+    expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('Routes: 1');
+    expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Routes: 3');
+  });
+
+  it('putsTheMergeTargetsInALabelledGroup', async () => {
+    useDetail();
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [other] })));
+    page();
+    await userEvent.setup().type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+    const group = await screen.findByRole('group', { name: 'Merge into' });
+    expect(within(group).getByRole('radio', { name: /older record/ })).toBeInTheDocument();
+  });
+
+  it('saysWhenAnIdSearchFindsNothing', async () => {
+    useDetail();
+    server.use(
+      http.get('/api/admin/sources/404', () => HttpResponse.json({ error: 'not found' }, { status: 404 })),
+      http.get('/api/admin/sources/405', () => HttpResponse.json({ mergedInto: 9 }, { status: 404 })),
+    );
+    page();
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText(/Journal to merge into/);
+    await user.type(input, '404');
+    expect(await screen.findByText(/No journal with id 404/)).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, '405');
+    expect(await screen.findByText(/Journal 405 was merged into/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'journal 9' })).toHaveAttribute('href', '/admin/journals/9');
+  });
+
+  describe('refusals', () => {
+    const refuse = async (status: number, body: unknown) => {
+      useDetail();
+      useSearch();
+      server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json(body as object, { status })));
+      page();
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+      await user.click(await screen.findByRole('radio', { name: /older record/ }));
+      await user.click(screen.getByRole('button', { name: 'Merge…' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
+      return dialog;
+    };
+    it('400', async () => {
+      expect(await within(await refuse(400, { status: 400 })).findByText(/cannot be merged into itself/)).toBeInTheDocument();
+    });
+    it('plain404', async () => {
+      expect(await within(await refuse(404, { error: 'x' })).findByText(/does not exist any more/)).toBeInTheDocument();
+    });
+    it('404MergedInto', async () => {
+      const dialog = await refuse(404, { mergedInto: 31 });
+      expect(await within(dialog).findByText(/was merged into/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('link', { name: 'journal 31' })).toHaveAttribute('href', '/admin/journals/31');
+    });
+    it('409TargetQueuedToBeMergedAway', async () => {
+      const dialog = await refuse(409, { error: 'the target is queued to be merged', into: 44, taskId: 3 });
+      expect(await within(dialog).findByText(/is itself queued to be merged into/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('link', { name: 'journal 44' })).toHaveAttribute('href', '/admin/journals/44');
+    });
+  });
 });
 

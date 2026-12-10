@@ -203,7 +203,7 @@ describe('AdminJournalsPage', () => {
     expect(within(group).getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
     expect(within(group).getByText('90')).toBeInTheDocument();
     // the one with an OpenAlex id stays by default, the other is merged into it
-    await user.click(within(group).getByRole('button', { name: 'Merge…' }));
+    await user.click(within(group).getByRole('button', { name: 'Merge Zootaxa into Zootaxa.' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Zootaxa.');
     expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('1175-5326');
@@ -219,7 +219,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
-    await user.click(await screen.findByRole('button', { name: 'Merge…' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge Rev into Rev' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('2');
     expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('9');
@@ -283,5 +283,71 @@ describe('AdminJournalsPage', () => {
     await user.click(form.getByLabelText('Homepage'));
     await waitFor(() => expect(asked).toEqual(['Brand new', '123']));
     expect(screen.queryByText(/Garrulus already has/)).toBeNull();
+  });
+  it('everyMergeButtonOfAGroupHasItsOwnName', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([{ titleKey: 'x', sources: [
+        dup(1, 'Zoo A', 4, { openalexId: 'S1' }), dup(2, 'Zoo B', 3), dup(3, 'Zoo C', 2),
+      ] }])),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    expect(await screen.findByRole('button', { name: 'Merge Zoo B into Zoo A' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merge Zoo C into Zoo A' })).toBeInTheDocument();
+  });
+  it('theWorksCountIsCountingThenUnknownWhenItCannotBeRead', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', async ({ request }) => {
+        if (new URL(request.url).searchParams.get('title')) { await gate; return HttpResponse.json({ status: 400 }, { status: 400 }); }
+        return HttpResponse.json([{ titleKey: 'x', sources: [{ ...dup(1, 'Zoo A', 4), works: undefined }, { ...dup(2, 'Zoo B', 3), works: undefined }] }]);
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge Zoo B into Zoo A' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('Works: counting…');
+    release();
+    await waitFor(() => expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('Works: unknown'));
+    expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Works: unknown');
+  });
+  it('theDialogShowsTheRoutesOfEachJournalFromItsDetail', async () => {
+    const detail = (id: number, routes: Record<string, number>) => ({ source: { id, title: 'Zoo', tier: 'CORE', active: true, issns: [], origin: 'DOAJ',
+      publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes, registrations: 0 }, signals: [], samples: [], routes: [],
+      registrations: [], disciplines: [], disciplineSetBy: 'DERIVED' });
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([{ titleKey: 'x', sources: [dup(1, 'Zoo A', 4, { openalexId: 'S1' }), dup(2, 'Zoo B', 3)] }])),
+      http.get('/api/admin/sources/1', () => HttpResponse.json(detail(1, { ACTIVE: 1 }))),
+      http.get('/api/admin/sources/2', () => HttpResponse.json(detail(2, { ACTIVE: 2, BROKEN: 1 }))),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    await user.click(await screen.findByRole('button', { name: 'Merge Zoo B into Zoo A' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('group', { name: 'Removed' })).toHaveTextContent('Routes: 3'));
+    expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Routes: 1');
+  });
+  it('theAddFormClearsItsSimilarJournalsWarningWhenTheTitleChanges', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json([{ titleKey: 'zootaxa', sources: [dup(3, 'Zootaxa', 5), dup(8, 'Zootaxa.', 90)] }])),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.click(form.getByText('No ISSN'));
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
+    await user.click(form.getByLabelText('Homepage'));
+    expect(await form.findByText(/Garrulus already has/)).toBeInTheDocument();
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), ' news');
+    expect(form.queryByText(/Garrulus already has/)).toBeNull();
   });
 });

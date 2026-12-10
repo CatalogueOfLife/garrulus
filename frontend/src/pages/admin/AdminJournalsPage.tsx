@@ -132,7 +132,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
           </>
         ) : by === 'site' ? (
           <>
-            <TextInput label="Title" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={lookSimilar} maxLength={500} w={300} />
+            <TextInput label="Title" value={title} onChange={(e) => { setTitle(e.target.value); asked.current++; setSimilar([]); }} onBlur={lookSimilar} maxLength={500} w={300} />
             <TextInput label="Homepage" placeholder="https://…" value={homepage} onChange={(e) => setHomepage(e.target.value)} maxLength={2000} w={300} />
           </>
         ) : (
@@ -193,7 +193,7 @@ function DuplicateGroupView({ g, onMerge }: { g: DuplicateGroup; onMerge: (from:
               <td>{x.tier}</td><td>{x.publicationStatus}</td>
               <td>{x.issns.join(', ')}</td><td>{x.openalexId ?? ''}</td><td className={classes.num}>{x.works}</td>
               <td>{x.id !== keptSource.id && (
-                <Button size="xs" variant="outline" onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
+                <Button size="xs" variant="outline" aria-label={`Merge ${x.title} into ${keptSource.title}`} onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
               )}</td>
             </tr>
           ))}</tbody>
