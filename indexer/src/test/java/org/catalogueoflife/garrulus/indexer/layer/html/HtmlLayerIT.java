@@ -26,16 +26,20 @@ import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.AmmBiolAdapter;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.BishopOpAdapter;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.BjeAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.KrColeopteraAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.TaiwaniaAdapter;
 import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
+import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.html.HtmlIssue;
 import org.catalogueoflife.garrulus.store.html.HtmlRoute;
 import org.catalogueoflife.garrulus.store.html.HtmlStateMapper;
@@ -47,6 +51,8 @@ import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.work.Work;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
@@ -312,10 +318,12 @@ class HtmlLayerIT extends AbstractPostgresIT {
   @Test
   void contextStartsWithTheRealAdapters() {
     // the application's own adapters are found by id, and none of them clashes with the tests' "test-site"
-    assertThat(contextAdapters.ids()).contains("kr-coleoptera", "amm-biol", "taiwania").doesNotContain("test-site");
+    assertThat(contextAdapters.ids()).contains("kr-coleoptera", "amm-biol", "taiwania", "bishop-op", "bje").doesNotContain("test-site");
     assertThat(contextAdapters.get("kr-coleoptera")).isInstanceOf(KrColeopteraAdapter.class);
     assertThat(contextAdapters.get("amm-biol")).isInstanceOf(AmmBiolAdapter.class);
     assertThat(contextAdapters.get("taiwania")).isInstanceOf(TaiwaniaAdapter.class);
+    assertThat(contextAdapters.get("bishop-op")).isInstanceOf(BishopOpAdapter.class);
+    assertThat(contextAdapters.get("bje")).isInstanceOf(BjeAdapter.class);
     assertThat(contextHandler.type()).isEqualTo("HARVEST_HTML");
   }
 
@@ -724,5 +732,42 @@ class HtmlLayerIT extends AbstractPostgresIT {
 
     route(w.getHttpBaseUrl() + "/", "PENDING", "nope", ",\"x\":1");
     assertThat(layer.verify(routes.get(routeId))).isEqualTo("unknown adapter: nope");
+  }
+
+  @Test
+  void bjeEntryJoinsItsBlrWork(WireMockRuntimeInfo w) throws Exception {
+    // BLR delivered the article first, five months late as the research found, with its DOI and CC0; the BJE site's
+    // entry has no DOI, the same title (italics aside), year and first author, so it is the same work
+    Work blr = new Work(null, null, "10.5555/bje.165.1", sourceId,
+        "Revision of the genus Exemplaria in the imaginary valley (Coleoptera: Carabidae)",
+        LocalDate.of(2026, 5, 20), (short) 2026, "165", null, null, "[{\"name\":\"Aline Exemple\"}]", "article", null,
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+        null, null);
+    writer.store(new HarvestedWork(blr, Layer.BLR, List.of(IdScheme.id(IdScheme.DOI, "10.5555/bje.165.1"),
+        IdScheme.id(IdScheme.BLR, "99165001"))), LayerMode.LIVE, TaskPriority.LIVE);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(1);
+
+    route(w.getHttpBaseUrl() + "/", "ACTIVE", "bje", "");
+    serve("/", new String(getClass().getClassLoader().getResourceAsStream("html/bje/menu.html").readAllBytes(),
+        java.nio.charset.StandardCharsets.UTF_8));
+    String year = new String(getClass().getClassLoader().getResourceAsStream("html/bje/year-2026.html").readAllBytes(),
+        java.nio.charset.StandardCharsets.UTF_8);
+    serve("/cm/belgian-journal-entomology-2026", year);
+    HtmlLayer bje = new HtmlLayer(plain(), routes, sources, state, notices, new SiteAdapters(List.of(new BjeAdapter())),
+        clock, 50, 2000);
+    run(new HarvestHtmlHandler(writer, queue, runs, routes, sources, outage, clock, new MockEnvironment(), bje,
+        lifecycle), LayerMode.LIVE, LocalDate.of(2026, 1, 1)); // the window reaches the 2026 page only
+
+    // the entry of vol. 165 joined the BLR work; the other two articles are new
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work WHERE doi = '10.5555/bje.165.1'")).isEqualTo(1);
+    assertThat(jdbc.queryForList("SELECT s.layer FROM work_sighting s JOIN work w ON w.id = s.work_id "
+        + "WHERE w.doi = '10.5555/bje.165.1' ORDER BY s.layer", String.class)).containsExactly("BLR", "HTML");
+    assertThat(jdbc.queryForList("SELECT l.url FROM work_pdf_link l JOIN work w ON w.id = l.work_id "
+        + "WHERE w.doi = '10.5555/bje.165.1' AND l.origin = 'HTML'", String.class))
+        .hasSize(1).allMatch(u -> u.endsWith("/BJE%202026/BJE_165_Exemple.pdf"));
+    assertThat(jdbc.queryForList("SELECT i.scheme FROM work_identifier i JOIN work w ON w.id = i.work_id "
+        + "WHERE w.doi = '10.5555/bje.165.1' ORDER BY i.scheme", String.class)).containsExactly("BLR", "DOI", "URL");
+    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'HTML'")).isEqualTo(3);
   }
 }
