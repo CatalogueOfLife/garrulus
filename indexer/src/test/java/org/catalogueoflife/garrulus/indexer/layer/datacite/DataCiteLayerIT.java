@@ -59,6 +59,8 @@ class DataCiteLayerIT extends AbstractPostgresIT {
   @Autowired SourceMapper sources;
   @Autowired WorkMapper works;
   @Autowired WorkIdentifierMapper identifiers;
+  @Autowired org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer htmlLayer;
+  @Autowired org.catalogueoflife.garrulus.store.html.HtmlStateMapper htmlState;
   @Autowired HarvestOutage outage;
   @Autowired Clock clock;
   @Autowired JdbcTemplate jdbc;
@@ -307,7 +309,7 @@ class DataCiteLayerIT extends AbstractPostgresIT {
 
   private VerifyRouteHandler verifier(WireMockRuntimeInfo w) {
     return new VerifyRouteHandler(http(), routes, sources, oaiLayer, outage, queue, clock, new MockEnvironment(), works, identifiers,
-        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
+        htmlLayer, htmlState, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
         w.getHttpBaseUrl());
   }
 

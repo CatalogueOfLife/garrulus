@@ -192,11 +192,39 @@ class RouteConfigCheckTest {
   }
 
   @Test
+  void htmlConfigNeedsAdapter() {
+    assertThat(check("HTML", "{\"adapter\":\"zootaxa-web\"}")).isNull();
+    assertThat(check("HTML", "{\"adapter\":\" zootaxa-web \"}")).isNull();
+    assertThat(check("HTML", "{}")).isEqualTo("config needs adapter");
+    assertThat(check("HTML", "{\"adapter\":\"\"}")).isEqualTo("config needs adapter");
+    assertThat(check("HTML", "{\"adapter\":null}")).isEqualTo("config needs adapter");
+    assertThat(check("HTML", "{\"adapter\":\"Zootaxa\"}")).startsWith("adapter ");
+    assertThat(check("HTML", "{\"adapter\":\"a\"}")).startsWith("adapter ");
+    assertThat(check("HTML", "{\"adapter\":\"-ab\"}")).startsWith("adapter ");
+    assertThat(check("HTML", "{\"adapter\":\"a_b\"}")).startsWith("adapter ");
+    assertThat(check("HTML", "{\"adapter\":\"ab\"}")).isNull();
+    assertThat(check("HTML", "{\"adapter\":\"a" + "b".repeat(39) + "\"}")).isNull();
+    assertThat(check("HTML", "{\"adapter\":\"a" + "b".repeat(40) + "\"}")).startsWith("adapter ");
+    assertThat(check("HTML", "{\"adapter\":7}")).startsWith("adapter ");
+  }
+
+  @Test
+  void htmlBaseMustBePublic() {
+    assertThat(check("HTML", "{\"adapter\":\"zootaxa-web\",\"base\":\"https://www.mapress.com/zt/\"}")).isNull();
+    assertThat(check("HTML", "{\"adapter\":\"zootaxa-web\",\"base\":\"http://intranet.example.org/\"}"))
+        .startsWith("base ");
+    assertThat(check("HTML", "{\"adapter\":\"zootaxa-web\",\"base\":\"ftp://www.mapress.com/\"}"))
+        .startsWith("base ");
+    assertThat(check("HTML", "{\"adapter\":\"zootaxa-web\",\"base\":5}")).startsWith("base ");
+  }
+
+  @Test
   void routeProblemKnowsTheNewLayers() {
     RouteConfigCheck c = new RouteConfigCheck(FAKE);
     for (String layer : new String[] {"ZENODO", "DATACITE", "JSTAGE"}) {
       assertThat(c.routeProblem(layer, JSON.readTree("{}"))).startsWith("config needs");
     }
-    assertThat(c.routeProblem("NOPE", JSON.readTree("{}"))).contains("ZENODO", "DATACITE", "JSTAGE");
+    assertThat(c.routeProblem("HTML", JSON.readTree("{}"))).isEqualTo("config needs adapter");
+    assertThat(c.routeProblem("NOPE", JSON.readTree("{}"))).contains("ZENODO", "DATACITE", "JSTAGE", "HTML");
   }
 }

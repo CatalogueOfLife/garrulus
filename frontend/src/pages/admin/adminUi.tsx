@@ -39,7 +39,7 @@ export function SafeUrl({ value }: { value: unknown }) {
 }
 
 /** The layers an admin may add a route of, and what a route's config holds per layer (the example the config field shows). */
-export const ROUTE_LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC', 'FEED', 'ZENODO', 'DATACITE', 'JSTAGE'];
+export const ROUTE_LAYERS = ['OAI', 'MAGTECH', 'EUROPEPMC', 'FEED', 'ZENODO', 'DATACITE', 'JSTAGE', 'HTML'];
 export const CONFIG_EXAMPLE: Record<string, string> = {
   OAI: '{"base":"https://…/oai","set":"…","prefix":"oai_dc"}',
   MAGTECH: '{"site":"https://…","issn":"…"}',
@@ -48,6 +48,7 @@ export const CONFIG_EXAMPLE: Record<string, string> = {
   ZENODO: '{"community":"…"}',
   DATACITE: '{"prefix":"10.…"}',
   JSTAGE: '{"cdjournal":"…"}',
+  HTML: '{"adapter":"…"}',
 };
 
 /** The site's opt-out that stopped a route (a Content-Signal such as search=no), shown beside its status. */

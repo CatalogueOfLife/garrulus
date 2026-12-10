@@ -406,4 +406,15 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(call("POST", path, "{\"layer\":\"JSTAGE\",\"config\":{}}", "test-token").statusCode()).isEqualTo(400);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(2);
   }
+
+  @Test
+  void adminAddsAnHtmlRouteAndRefusesBadOnes() throws Exception {
+    String path = "/api/admin/sources/" + source + "/routes";
+    assertThat(call("POST", path, "{\"layer\":\"HTML\",\"config\":{\"adapter\":\"zootaxa-web\"}}", "test-token")
+        .statusCode()).isEqualTo(202);
+    assertThat(call("POST", path, "{\"layer\":\"HTML\",\"config\":{}}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", path, "{\"layer\":\"HTML\",\"config\":{\"adapter\":\"Bad Id\"}}", "test-token")
+        .statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route WHERE layer = 'HTML'", Long.class)).isEqualTo(1);
+  }
 }

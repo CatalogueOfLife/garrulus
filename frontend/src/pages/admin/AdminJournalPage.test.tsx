@@ -137,6 +137,23 @@ describe('AdminJournalPage', () => {
     // the recorded opt-out is shown on the route
     expect(screen.getByText('opted out: search=no')).toBeInTheDocument();
   });
+  it('offersHtmlLayer', async () => {
+    useDetail();
+    let body: unknown;
+    server.use(http.post('/api/admin/sources/5/routes', async ({ request }) => { body = await request.json(); return HttpResponse.json({ id: 9 }, { status: 202 }); }));
+    page();
+    const user = userEvent.setup();
+    const layer = await screen.findByLabelText('Layer');
+    expect(within(layer).getByRole('option', { name: 'HTML' })).toBeInTheDocument();
+    await user.selectOptions(layer, 'HTML');
+    expect(screen.getByText('e.g. {"adapter":"…"}')).toBeInTheDocument();
+    const cfg = screen.getByLabelText('Config (JSON)');
+    await user.clear(cfg);
+    await user.click(cfg);
+    await user.paste('{"adapter":"zootaxa-web"}');
+    await user.click(screen.getByRole('button', { name: 'Add route' }));
+    await waitFor(() => expect(body).toEqual({ layer: 'HTML', config: { adapter: 'zootaxa-web' } }));
+  });
   it('offersTheNewLayers', async () => {
     useDetail();
     page();

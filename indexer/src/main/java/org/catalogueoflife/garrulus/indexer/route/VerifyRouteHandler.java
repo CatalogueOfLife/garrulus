@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.route;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;
 import java.util.List;
@@ -21,6 +22,7 @@ import org.catalogueoflife.garrulus.indexer.layer.feed.FeedCheck;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedItem;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedLayer;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedPlacement;
+import org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageClient;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageLayer;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
@@ -30,6 +32,8 @@ import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
 import org.catalogueoflife.garrulus.indexer.layer.zenodo.ZenodoRecords;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.store.html.HtmlRoute;
+import org.catalogueoflife.garrulus.store.html.HtmlStateMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -74,6 +78,10 @@ import tools.jackson.databind.JsonNode;
  *       publisher feed of several journals ({@link FeedCheck#multiJournal}) fails whatever it says of this one.
  *       A refusal of robots.txt or a {@code search=no} opt-out marks the route BROKEN (the opt-out is also recorded on
  *       it); a robots.txt that cannot be read defers the task like an outage.</li>
+ *   <li>{@code HTML}: the route's site adapter exists, its listing shows issues and the newest issue yields entries
+ *       that meet the adapter's expectations ({@link HtmlLayer#verify}, a dry visit: nothing is stored). Refusals of
+ *       the crawling policy are judged as for a feed. A pass also resets the route's {@code html_route} state (listing
+ *       count and failed visits), so that an admin's verification revives a route whose listing legitimately shrank.</li>
  * </ul>
  *
  * A publisher feed ({@code "scope":"multi"}, a route without a journal) passes when at least one of its first 20 items
@@ -103,6 +111,8 @@ public class VerifyRouteHandler implements TaskHandler {
   private final ZenodoClient zenodo;
   private final DataCiteClient dataCite;
   private final JStageClient jstage;
+  private final HtmlLayer htmlLayer;
+  private final HtmlStateMapper htmlState;
   private final SourceRouteMapper routes;
   private final SourceMapper sources;
   private final OaiLayer oaiLayer;
@@ -113,6 +123,7 @@ public class VerifyRouteHandler implements TaskHandler {
 
   public VerifyRouteHandler(PoliteHttp http, SourceRouteMapper routes, SourceMapper sources, OaiLayer oaiLayer,
       HarvestOutage outage, TaskQueue queue, Clock clock, Environment env, WorkMapper works, WorkIdentifierMapper identifiers,
+      HtmlLayer htmlLayer, HtmlStateMapper htmlState,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcUrl,
       @Value("${garrulus.zenodo.base-url:https://zenodo.org}") String zenodoUrl,
       @Value("${garrulus.datacite.base-url:https://api.datacite.org}") String dataCiteUrl,
@@ -125,6 +136,8 @@ public class VerifyRouteHandler implements TaskHandler {
     this.zenodo = new ZenodoClient(http, zenodoUrl);
     this.dataCite = new DataCiteClient(http, dataCiteUrl);
     this.jstage = new JStageClient(http, jstageUrl);
+    this.htmlLayer = htmlLayer;
+    this.htmlState = htmlState;
     this.routes = routes;
     this.sources = sources;
     this.oaiLayer = oaiLayer;
@@ -235,9 +248,21 @@ public class VerifyRouteHandler implements TaskHandler {
     routes.resetLongRestarts(route.id());
     // the site was read without a refusal: an opt-out it once sent is withdrawn
     if (route.optOut() != null) routes.setOptOut(route.id(), null);
+    if ("HTML".equals(route.layer())) resetHtmlState(route.id());
     String status = passed(route);
     if (!status.equals(route.status()) || route.lastError() != null) routes.setStatus(route.id(), status, null);
     LOG.info("Route {} ({} of source {}) verified: {}", route.id(), route.layer(), route.sourceId(), status);
+  }
+
+  /**
+   * A passing verification of an HTML route revives it: the listing count the visits are held to is forgotten (the
+   * site's listing may have legitimately shrunk, which is what made the route fail) and the failure count starts again.
+   * The last visit and the last new issue stay.
+   */
+  private void resetHtmlState(long routeId) {
+    HtmlRoute state = htmlState.route(routeId);
+    if (state == null || (state.listingCount() == null && state.failedVisits() == 0)) return;
+    htmlState.upsertRoute(new HtmlRoute(routeId, null, state.lastVisit(), state.lastNewIssue(), 0));
   }
 
   private boolean layerOff(String layer) {
@@ -270,6 +295,7 @@ public class VerifyRouteHandler implements TaskHandler {
       case "ZENODO" -> zenodo(cfg);
       case "DATACITE" -> dataCite(cfg);
       case "JSTAGE" -> jstage(cfg);
+      case "HTML" -> html(route);
       case "EUROPEPMC" -> {
         List<String> issns = EuropePmcLayer.issns(route);
         if (issns.isEmpty()) yield "no issns in the route config";
@@ -357,6 +383,23 @@ public class VerifyRouteHandler implements TaskHandler {
       return "unknown J-STAGE journal code " + cdjournal; // J-STAGE answers an unknown code with 200 and ERR_001
     }
     return page.entries().isEmpty() ? "J-STAGE has no articles for the journal code " + cdjournal : null;
+  }
+
+  /**
+   * A dry visit of the site by its adapter ({@link HtmlLayer#verify}); nothing is stored. A refusal of the crawling
+   * policy is judged as for a feed: a disallow or {@code search=no} fails the route (the opt-out is recorded), an
+   * unreadable robots.txt defers the task.
+   */
+  private @Nullable String html(SourceRoute route) {
+    try {
+      return htmlLayer.verify(route);
+    } catch (CrawlRefused e) {
+      if (e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE) throw e; // retryable: the task is deferred
+      if (e.reason() == CrawlRefused.Reason.SEARCH_OPT_OUT) routes.setOptOut(route.id(), "search=no");
+      return e.getMessage();
+    } catch (IOException e) {
+      return e.getMessage() != null ? e.getMessage() : e.toString();
+    }
   }
 
   private @Nullable String feed(SourceRoute route, JsonNode cfg) {

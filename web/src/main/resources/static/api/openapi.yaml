@@ -1145,4 +1145,4 @@ components:
         routes:
           type: array
           items: {type: string}
-          description: "The harvest layers known for the journal (OAI, MAGTECH, EUROPEPMC, FEED, ZENODO, DATACITE, JSTAGE, ...)."
+          description: "The harvest layers known for the journal (OAI, MAGTECH, EUROPEPMC, FEED, ZENODO, DATACITE, JSTAGE, HTML, ...)."

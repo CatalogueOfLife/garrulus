@@ -189,6 +189,14 @@ class ProvenanceBuilderTest {
   }
 
   @Test
+  void htmlLayerLabelledJournalWebsite() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("HTML", T1)), null, null, null,
+        List.of(id("URL", "https://journal.example.org/article/1", "https://journal.example.org/article/1")));
+    assertThat(line(p, "HTML").label()).isEqualTo("Journal website");
+    assertThat(line(p, "HTML").url()).isEqualTo("https://journal.example.org/article/1");
+  }
+
+  @Test
   void registryLinesLinkTheRegistrysOwnRecord() {
     Provenance p = ProvenanceBuilder.build(
         List.of(new Sighting("CROSSREF", T1), new Sighting("DATACITE", T2)), null, null, null,

@@ -18,7 +18,8 @@ import tools.jackson.databind.JsonNode;
 final class RouteConfigCheck {
 
   /** The layers an admin may add a route of (the one list; the route and the journal controllers both check it). */
-  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC", "FEED", "ZENODO", "DATACITE", "JSTAGE");
+  static final Set<String> LAYERS = Set.of("OAI", "MAGTECH", "EUROPEPMC", "FEED", "ZENODO", "DATACITE", "JSTAGE",
+      "HTML");
 
   private final PublicHost hosts;
 
@@ -75,6 +76,7 @@ final class RouteConfigCheck {
       case "ZENODO": return zenodoProblem(config);
       case "DATACITE": return dataciteProblem(config);
       case "JSTAGE": return jstageProblem(config);
+      case "HTML": return htmlProblem(config);
       default: break;
     }
     String field = switch (layer) {
@@ -120,6 +122,8 @@ final class RouteConfigCheck {
   private static final Pattern HOST = Pattern.compile("[a-z0-9-]+(?:\\.[a-z0-9-]+)+");
   private static final Pattern CDJOURNAL = Pattern.compile("[a-z0-9]{1,64}");
   private static final int MAX_JOURNAL_TITLE = 200;
+  /** The ids of the indexer's site adapters, which web cannot know: only their form is checked here. */
+  private static final Pattern ADAPTER = Pattern.compile("[a-z0-9][a-z0-9-]{1,39}");
 
   /** The stripped text of a config value, or null when it is missing, null or blank; a non-text value is its own problem. */
   private static @Nullable String text(JsonNode config, String field) {
@@ -170,6 +174,23 @@ final class RouteConfigCheck {
       return "cdjournal must be a J-STAGE journal code (lower-case letters and digits)";
     }
     return null;
+  }
+
+  /**
+   * An HTML route names its site adapter (the indexer knows the ids; a wrong one fails the route's verification) and
+   * may name a {@code base}: the site's address, an http(s) URL of a public host like any other route URL.
+   */
+  private @Nullable String htmlProblem(JsonNode config) {
+    String adapter = text(config, "adapter");
+    if (adapter == null) return "config needs adapter";
+    if (!ADAPTER.matcher(adapter).matches()) {
+      return "adapter must be a site adapter id (lower-case letters, digits and -, 2 to 40 characters)";
+    }
+    JsonNode base = config.path("base");
+    if (base.isMissingNode() || base.isNull()) return null;
+    if (!base.isString() || base.asString().isBlank()) return "base must be a URL";
+    String problem = urlProblem(base.asString());
+    return problem == null ? null : "base " + problem;
   }
 
   /**

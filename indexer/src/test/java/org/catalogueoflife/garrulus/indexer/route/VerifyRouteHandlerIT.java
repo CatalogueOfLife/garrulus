@@ -6,13 +6,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.html.HtmlIssue;
+import org.catalogueoflife.garrulus.store.html.HtmlRoute;
+import org.catalogueoflife.garrulus.store.html.HtmlStateMapper;
+import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
@@ -21,6 +29,14 @@ import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
+import org.catalogueoflife.garrulus.indexer.layer.html.Entry;
+import org.catalogueoflife.garrulus.indexer.layer.html.Expectations;
+import org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer;
+import org.catalogueoflife.garrulus.indexer.layer.html.IssueEntries;
+import org.catalogueoflife.garrulus.indexer.layer.html.IssueRef;
+import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapter;
+import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapters;
+import org.catalogueoflife.garrulus.indexer.layer.html.SiteContext;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClientTest;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClientTest;
@@ -62,6 +78,8 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   @Autowired WorkMapper works;
   @Autowired WorkIdentifierMapper identifiers;
   @Autowired CrawlHostMapper crawlHosts;
+  @Autowired HtmlStateMapper htmlState;
+  @Autowired AdminNoticeMapper notices;
 
   long onboarded;
 
@@ -98,8 +116,9 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http, MockEnvironment layers) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
-        layers, works, identifiers, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
-        w.getHttpBaseUrl());
+        layers, works, identifiers, new HtmlLayer(http, routes, sources, htmlState, notices,
+            new SiteAdapters(List.of(new TestSite())), clock, 50, 2000), htmlState, w.getHttpBaseUrl(),
+        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
   }
 
   /** Production's policy: robots.txt and opt-outs obeyed; 127.0.0.1 plays a public journal site, nothing is trusted. */
@@ -939,5 +958,199 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route WHERE id = ?", gone); // a duplicate route of the survivor is not moved
     handler(w).handle(task(gone)); // no exception: the task ends DONE, nothing is requested
     assertThat(routes.forSource(onboarded)).isEmpty();
+  }
+
+  // ---- HTML routes: a synthetic site (issues.html, issue/<key>.html) read by a test-only adapter ----
+
+  /** Lists {@code a.issue} links and reads one {@code div.entry} per article; the application ships no adapter yet. */
+  static final class TestSite implements SiteAdapter {
+    @Override public String id() { return "test-site"; }
+    @Override public URI defaultBase() { return URI.create("https://example.invalid/"); }
+    @Override public Duration revisit() { return Duration.ofDays(7); }
+    @Override public int reread() { return 1; }
+    @Override public Expectations expect() { return new Expectations(1, 0.9, 0, 0.95, null, java.time.Period.ofMonths(2)); }
+
+    @Override
+    public List<IssueRef> issues(SiteContext ctx) throws IOException {
+      var doc = ctx.listing(ctx.base().resolve("issues.html"));
+      List<IssueRef> out = new ArrayList<>();
+      for (var a : doc.select("a.issue")) {
+        out.add(new IssueRef(a.attr("data-key"), URI.create(a.absUrl("href")), a.text(), null));
+      }
+      return out;
+    }
+
+    @Override
+    public IssueEntries entries(SiteContext ctx, IssueRef issue) throws IOException {
+      var doc = ctx.page(issue.url());
+      List<Entry> entries = new ArrayList<>();
+      for (var e : doc.select("div.entry")) {
+        entries.add(new Entry(e.selectFirst(".title").html(), List.of("Ann Example"), "12", issue.key(), null, null,
+            null, e.selectFirst(".doi").text(), null, null, null));
+      }
+      return new IssueEntries(entries, List.of());
+    }
+  }
+
+  private static void serveSite(String... issueKeys) {
+    StringBuilder listing = new StringBuilder("<html><body><ul>");
+    for (String k : issueKeys) {
+      listing.append("<li><a class=\"issue\" data-key=\"").append(k).append("\" href=\"/issue/").append(k)
+          .append(".html\">No. ").append(k).append("</a></li>");
+    }
+    stubFor(get(urlPathEqualTo("/issues.html")).willReturn(aResponse().withHeader("Content-Type", "text/html")
+        .withBody(listing + "</ul></body></html>")));
+  }
+
+  private static void serveIssue(String key, int entries) {
+    StringBuilder b = new StringBuilder("<html><body>");
+    for (int i = 1; i <= entries; i++) {
+      b.append("<div class=\"entry\"><h3 class=\"title\">On <i>Examplea</i> number ").append(i)
+          .append("</h3><span class=\"doi\">10.5555/ex.").append(key).append('.').append(i).append("</span></div>");
+    }
+    stubFor(get(urlPathEqualTo("/issue/" + key + ".html")).willReturn(aResponse()
+        .withHeader("Content-Type", "text/html").withBody(b + "</body></html>")));
+  }
+
+  private long htmlRoute(WireMockRuntimeInfo w, String adapter) {
+    return route(onboarded, "HTML", "{\"adapter\":\"" + adapter + "\",\"base\":\"" + w.getHttpBaseUrl() + "/\"}");
+  }
+
+  @Test
+  void htmlRoutePassesWithEntries(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2", "1");
+    serveIssue("2", 3);
+    long id = htmlRoute(w, "test-site");
+    handler(w).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.lastError()).isNull();
+    assertThat(r.status()).isEqualTo("VERIFIED"); // the default rule: the rollout's pass onboards the journal
+    assertThat(r.verifiedAt()).isNotNull();
+    // only the newest issue was read
+    verify(1, getRequestedFor(urlPathEqualTo("/issue/2.html")));
+    verify(0, getRequestedFor(urlPathEqualTo("/issue/1.html")));
+  }
+
+  @Test
+  void unknownAdapterFailsVerification(WireMockRuntimeInfo w) throws Exception {
+    long id = htmlRoute(w, "no-such-site");
+    handler(w).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).isEqualTo("unknown adapter: no-such-site");
+    verify(0, anyRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void emptyIssueFailsVerification(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2");
+    serveIssue("2", 0);
+    long id = htmlRoute(w, "test-site");
+    handler(w).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).startsWith("issue 2: ").contains("0 entries");
+  }
+
+  @Test
+  void emptyListingFailsVerification(WireMockRuntimeInfo w) throws Exception {
+    serveSite();
+    long id = htmlRoute(w, "test-site");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("listing: no issues listed");
+  }
+
+  @Test
+  void verificationStoresNothing(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2", "1");
+    serveIssue("2", 3);
+    long id = htmlRoute(w, "test-site");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work", Integer.class)).isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM html_issue", Integer.class)).isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM html_route", Integer.class)).isZero();
+    assertThat(routes.httpState(id)).satisfies(h -> assertThat(h.etag()).isNull());
+  }
+
+  @Test
+  void passingVerifyResetsHtmlRouteState(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2", "1");
+    serveIssue("2", 3);
+    long id = htmlRoute(w, "test-site");
+    Instant visit = Instant.parse("2026-12-01T08:00:00Z");
+    Instant newIssue = Instant.parse("2026-11-20T08:00:00Z");
+    // a listing that once held 40 issues, and a route BROKEN by two failed visits since
+    htmlState.upsertRoute(new HtmlRoute(id, 40, visit, newIssue, 2));
+    routes.setStatus(id, "BROKEN", "listing: 2 issues listed, was 40");
+    handler(w).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("VERIFIED");
+    assertThat(r.lastError()).isNull();
+    assertThat(htmlState.route(id)).isEqualTo(new HtmlRoute(id, null, visit, newIssue, 0));
+  }
+
+  @Test
+  void failingVerifyKeepsHtmlRouteState(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2");
+    serveIssue("2", 0);
+    long id = htmlRoute(w, "test-site");
+    Instant visit = Instant.parse("2026-12-01T08:00:00Z");
+    htmlState.upsertRoute(new HtmlRoute(id, 40, visit, null, 1));
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(htmlState.route(id)).isEqualTo(new HtmlRoute(id, 40, visit, null, 1));
+  }
+
+  @Test
+  void htmlRobotsDisallowMarksBroken(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2");
+    serveIssue("2", 3);
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nDisallow: /issues.html\n").withHeader("Content-Type", "text/plain")));
+    long id = route(onboarded, "HTML", "{\"adapter\":\"test-site\",\"base\":\"http://127.0.0.1:" + w.getHttpPort() + "/\"}");
+    handler(w, crawling()).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("BROKEN");
+    assertThat(r.lastError()).contains("robots.txt");
+    verify(0, getRequestedFor(urlPathEqualTo("/issues.html")));
+  }
+
+  @Test
+  void htmlSearchOptOutIsRecorded(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2");
+    serveIssue("2", 3);
+    stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nContent-Signal: search=no\nAllow: /\n")
+        .withHeader("Content-Type", "text/plain")));
+    long id = route(onboarded, "HTML", "{\"adapter\":\"test-site\",\"base\":\"http://127.0.0.1:" + w.getHttpPort() + "/\"}");
+    handler(w, crawling()).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).optOut()).isEqualTo("search=no");
+  }
+
+  @Test
+  void htmlRobotsUnavailableDefersTheTask(WireMockRuntimeInfo w) throws Exception {
+    serveSite("2");
+    stubFor(get("/robots.txt").willReturn(aResponse().withStatus(503)));
+    long id = route(onboarded, "HTML", "{\"adapter\":\"test-site\",\"base\":\"http://127.0.0.1:" + w.getHttpPort() + "/\"}");
+    assertThatThrownBy(() -> handler(w, crawling()).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+  }
+
+  @Test
+  void htmlServerErrorDefersTheTask(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/issues.html")).willReturn(aResponse().withStatus(503)));
+    long id = htmlRoute(w, "test-site");
+    assertThatThrownBy(() -> handler(w).handle(task(id))).isInstanceOf(ServiceOutageException.class);
+    assertThat(routes.get(id).status()).isEqualTo("PENDING");
+  }
+
+  @Test
+  void htmlNotFoundIsBrokenWithTheReason(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/issues.html")).willReturn(aResponse().withStatus(404)));
+    long id = htmlRoute(w, "test-site");
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).contains("404");
   }
 }

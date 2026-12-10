@@ -61,6 +61,8 @@ class ZenodoLayerIT extends AbstractPostgresIT {
   @Autowired SourceMapper sources;
   @Autowired WorkMapper works;
   @Autowired WorkIdentifierMapper identifiers;
+  @Autowired org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer htmlLayer;
+  @Autowired org.catalogueoflife.garrulus.store.html.HtmlStateMapper htmlState;
   @Autowired HarvestOutage outage;
   @Autowired Clock clock;
   @Autowired JdbcTemplate jdbc;
@@ -234,7 +236,7 @@ class ZenodoLayerIT extends AbstractPostgresIT {
 
     var http = http();
     var verifier = new VerifyRouteHandler(http, routes, sources, oaiLayer, outage, queue, clock, new MockEnvironment(), works, identifiers,
-        w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
+        htmlLayer, htmlState, w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl(),
         w.getHttpBaseUrl());
     verifier.handle(new Task(0, VerifyRouteHandler.TYPE, "{\"routeId\":" + routeId + "}", TaskPriority.LIVE,
         TaskState.RUNNING, 1, null, null, null, null, null, null));
