@@ -13,6 +13,8 @@ import java.util.TreeMap;
 import org.catalogueoflife.garrulus.store.backfill.BackfillMapper;
 import org.catalogueoflife.garrulus.store.backfill.BackfillSummary;
 import org.catalogueoflife.garrulus.store.content.InstitutionalFetchMapper;
+import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
+import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
 import org.catalogueoflife.garrulus.store.feed.FeedLead;
 import org.catalogueoflife.garrulus.store.feed.FeedLeadMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRun;
@@ -60,6 +62,8 @@ public class AdminStatusController {
   static final int MAX_LICENCES = 2000;
   /** {@code /api/admin/http} reads at most this many hours back (the indexer keeps 7 days). */
   static final int MAX_HTTP_HOURS = 168;
+  /** The hosts the PDF section lists. */
+  static final int PDF_HOSTS = 20;
 
   public record Status(
       Map<String, Map<String, Long>> tasks,
@@ -77,7 +81,17 @@ public class AdminStatusController {
       Map<String, Map<String, Long>> institutional,
       List<UnmappedLicence> unmappedLicences,
       Map<String, TaskFlow> taskFlow,
-      @Nullable FeedLead feedLead) {}
+      @Nullable FeedLead feedLead,
+      PdfStatus pdf) {}
+
+  /**
+   * The PDF route's store: per tree ({@code OPEN}, {@code CLOSED}) the files (distinct by sha256) and bytes, the bytes
+   * fetched in the last 30 days, today's (UTC) {@code PDF} and {@code PDF_LANDING} usage, and the {@value #PDF_HOSTS}
+   * hosts with most candidates tried in the last 30 days: tried, {@code OK} and refused (robots.txt, {@code search=no},
+   * a TDM reservation, a skipped host).
+   */
+  public record PdfStatus(List<WorkPdfMapper.StoreSize> stores, long bytesLast30Days, Map<String, Long> usageToday,
+      List<PdfLinkMapper.HostOutcome> hosts) {}
 
   /**
    * How a task type flows: QUEUED tasks due now by priority and those waiting for a later {@code run_after} (re-checks,
@@ -113,14 +127,18 @@ public class AdminStatusController {
   private final LicenceUnmappedMapper licences;
   private final HttpStatsMapper httpStats;
   private final FeedLeadMapper feedLead;
+  private final WorkPdfMapper pdfs;
+  private final PdfLinkMapper pdfLinks;
   private final Clock clock;
   private final AdminAccess access;
 
   public AdminStatusController(TaskMapper tasks, WorkMapper works, SourceMapper sources, ApiUsageMapper usage,
       HarvestRunMapper runs, IndexMapper index, BackfillMapper backfill, FinderRolloutMapper rollouts,
       LayerHealthMapper health, SourceRouteMapper routes, InstitutionalFetchMapper institutional,
-      LicenceUnmappedMapper licences, HttpStatsMapper httpStats, FeedLeadMapper feedLead, Clock clock,
-      AdminAccess access) {
+      LicenceUnmappedMapper licences, HttpStatsMapper httpStats, FeedLeadMapper feedLead,
+      WorkPdfMapper pdfs, PdfLinkMapper pdfLinks, Clock clock, AdminAccess access) {
+    this.pdfs = pdfs;
+    this.pdfLinks = pdfLinks;
     this.feedLead = feedLead;
     this.licences = licences;
     this.httpStats = httpStats;
@@ -165,7 +183,20 @@ public class AdminStatusController {
         backfill.recentSummaries(LISTED), rollouts.list(LISTED), health.latest(HEALTH_DAYS),
         nested(routes.countByLayerAndStatus(), "layer", "status"), c.total(), c.byCountry(),
         institutional(today), licences.list(null, false, LICENCES), taskFlow(),
-        feedLead.newest());
+        feedLead.newest(), pdf(usageRows));
+  }
+
+  private PdfStatus pdf(List<Map<String, Object>> usageToday) {
+    Instant since = clock.instant().minus(Duration.ofDays(30));
+    Map<String, Long> used = new LinkedHashMap<>();
+    used.put("PDF", 0L);
+    used.put("PDF_LANDING", 0L);
+    for (Map<String, Object> r : usageToday) {
+      if (used.containsKey(r.get("service"))) {
+        used.put((String) r.get("service"), ((Number) r.get("calls")).longValue());
+      }
+    }
+    return new PdfStatus(pdfs.sizes(), pdfs.bytesSince(since), used, pdfLinks.hostOutcomes(since, PDF_HOSTS));
   }
 
   /** {@link TaskFlow} per type that has QUEUED tasks or finished one in the last day, by type name. */

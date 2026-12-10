@@ -14,6 +14,15 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="hostOutcome" type="org.catalogueoflife.garrulus.store.content.PdfLinkMapper$HostOutcome">
+    <constructor>
+      <arg column="host" javaType="string"/>
+      <arg column="tried" javaType="_long"/>
+      <arg column="ok" javaType="_long"/>
+      <arg column="refused" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
   <insert id="add" flushCache="true">
     INSERT INTO work_pdf_link (work_id, url, origin, licence, repository)
     VALUES (#{workId}, #{c.url}, #{c.origin}, #{c.licence}, #{c.repository})
@@ -32,6 +41,16 @@
   <update id="setOutcome" flushCache="true">
     UPDATE work_pdf_link SET last_try = now(), outcome = #{outcome} WHERE work_id = #{workId} AND url = #{url}
   </update>
+
+  <select id="hostOutcomes" resultMap="hostOutcome">
+    SELECT host, count(*) AS tried, count(*) FILTER (WHERE outcome = 'OK') AS ok,
+           count(*) FILTER (WHERE outcome IN ('ROBOTS', 'SEARCH_OPT_OUT', 'TDM_RESERVED', 'HOST_SKIPPED')) AS refused
+    FROM (SELECT outcome, lower(regexp_replace(substring(url from '^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)'),
+                                               '^[^@]*@|:[0-9]*$', '', 'g')) AS host
+          FROM work_pdf_link WHERE last_try &gt;= #{since} AND outcome IS NOT NULL) t
+    WHERE host IS NOT NULL AND host &lt;&gt; ''
+    GROUP BY host ORDER BY tried DESC, host LIMIT #{limit}
+  </select>
 
   <select id="hasCandidates" resultType="boolean">
     SELECT EXISTS (SELECT 1 FROM work_pdf_link WHERE work_id = #{workId})

@@ -48,6 +48,28 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void hostOutcomesCountTriedOkAndRefused() {
+    long w = work("NO_TEXT", null, null);
+    String a = "https://Tok:pw@Host-Outcome-A.example:8443/";
+    String b = "https://host-outcome-b.example/";
+    links.addAll(w, List.of(new PdfCandidate(a + "1.pdf", "OAI", null, false), new PdfCandidate(a + "2.pdf", "OAI", null, false),
+        new PdfCandidate(a + "3.pdf", "OAI", null, false), new PdfCandidate(a + "4.pdf", "OAI", null, false),
+        new PdfCandidate(b + "1.pdf", "FEED", null, false), new PdfCandidate(b + "2.pdf", "FEED", null, false)));
+    links.setOutcome(w, a + "1.pdf", "OK");
+    links.setOutcome(w, a + "2.pdf", "ROBOTS");
+    links.setOutcome(w, a + "3.pdf", "NOT_PDF");
+    // a4 never tried; b1 old (outside the window); b2 tried now
+    links.setOutcome(w, b + "1.pdf", "OK");
+    jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '40 days' WHERE url = ?", b + "1.pdf");
+    links.setOutcome(w, b + "2.pdf", "HOST_SKIPPED");
+    var rows = links.hostOutcomes(java.time.Instant.now().minus(java.time.Duration.ofDays(30)), 1000).stream()
+        .filter(r -> r.host().startsWith("host-outcome-")).toList();
+    assertThat(rows).containsExactly(new PdfLinkMapper.HostOutcome("host-outcome-a.example", 3, 1, 1),
+        new PdfLinkMapper.HostOutcome("host-outcome-b.example", 1, 0, 1));
+    assertThat(links.hostOutcomes(java.time.Instant.now().minus(java.time.Duration.ofDays(30)), 1)).hasSize(1);
+  }
+
+  @Test
   void outcomeSetsLastTry() {
     long w = work("NO_TEXT", null, null);
     links.addAll(w, List.of(new PdfCandidate("https://b.example/x.pdf", "OAI", null, false)));

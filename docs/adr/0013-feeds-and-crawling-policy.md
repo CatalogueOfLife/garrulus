@@ -132,10 +132,10 @@ refusal is never worked around.
   the Task 4 review. In a fold the loser's removed list goes to the survivor without the ISSNs the survivor holds (its
   ISSNs and ISSN-L): the admin judged the loser, not the survivor (final review).
 
-### Decided for phase 3 (spec only, not built)
+### Decided for phase 3 (built 2026-12-10, see the last amendment)
 
 - PDFs are fetched and always stored, as the true source of everything (Markus), in two trees: `pdf-open` and `pdf-closed`
-  (never served, removable at once with `PURGE_CLOSED_PDFS`; kept under DSM Art. 4(2) for re-mining), and never from a
+  (never served, removable at once by deleting the folder by hand; kept under DSM Art. 4(2) for re-mining), and never from a
   site with a TDM reservation.
 - Storage: GBIF's NFS has room (2 TB confirmed, up to about 5 TB fine, 2026-12-09). `garrulus.content.pdf.max-store-bytes`
   defaults to off (no cap) and the store size is shown on the Status page; raise it with Markus as the store nears 5 TB.
@@ -444,3 +444,62 @@ the route that holds the URL.
 - A journal fed only by a publisher feed has no `FEED` route of its own, so the coverage check never counts it as a `FEED`
   miss candidate; its works count as `FEED` yield under their journal.
 - No ZOBODAT route is added by this phase; zobodat.at stays excluded.
+
+## Amendment (2026-12-10): phase 3, the PDF content route
+
+Built after the decisions above; schema `V20__pdf_route.sql` (deploy the indexer first, `web` validates it). Configuration,
+tasks and the Status section are in CLAUDE.md ("PDF route"). What the build settled:
+
+### Candidates come from every route, not from one field
+
+- Every layer writes the PDF links it sees into `work_pdf_link` in the same transaction as the work (OpenAlex locations,
+  Crossref `link[]`, OAI identifiers and relations, Europe PMC, feeds, a page's `citation_pdf_url`, Magtech, Zenodo files,
+  DataCite content URLs), each with its origin, licence and a repository flag; V20 seeded the old `best_oa_url` that is a
+  PDF. The route ranks them (open licence, repository copy, the rest, the landing fallback last) and records an outcome per
+  URL, so a failure is remembered for 30 days and the per-host outcomes show on the Status page.
+- The by-DOI Europe PMC probe adds none (its cached answer has no link list; the layer is the source), and a snapshot
+  backfill writes candidates only for the works it inserts. Both cost some PDFs, not correctness.
+
+### The route sits after every structured route
+
+- `PdfRoute` is `@Order(5)`: after OAI JATS, Pensoft, Europe PMC, PMC and the paid OpenAlex TEI, before the institutional
+  route. Cost of this order: some OpenAlex content spend on a work that also had a free PDF (capped by the existing budget).
+- An outage (GROBID down, every host down, store full) defers only a reprocess, as for the other non-last-resort routes; a
+  live work resolves at abstract level and returns through its stored PDF, the 7/30/90-day rechecks or `PDF_PENDING`.
+
+### The landing fallback is for live works with no candidate
+
+- A LIVE work (not `BACKFILL`) with a DOI and no candidate at all gets its DOI resolved and its landing page read for
+  `citation_pdf_url`, once in 180 days, capped per day. A work whose links all failed does not try it; the backfilled
+  millions never do. doi.org and the landing page are crawled like any site (robots.txt, the 5 s floor, TDM and
+  `search=no`), not exempted; its base URL is configurable so tests use WireMock. The measure that decides whether the
+  fallback should reach the backfill is its found rate per host after a month (dev check).
+
+### Two trees, TEI kept, GROBID only on purpose
+
+- `pdf-open` (open licence) and `pdf-closed` (never read by `web`) hold the PDF and, next to it, GROBID's TEI named for the
+  GROBID version; the licence of the work, not of the link, picks the tree for the file's life (`PDF_STORE_SYNC` follows
+  later licence changes and deletes closed PDFs of hosts that gained a TDM reservation).
+- A stored PDF is never downloaded again; its TEI is used before GROBID; GROBID reads a stored PDF only when it has no TEI,
+  and a new GROBID version re-runs nothing by itself. `PDF_REGROBID` is the only re-run, and goes through `RESOLVE_CONTENT`
+  (`reprocess`), which compares document hashes and enqueues `FIND_NAMES` only when the text changed. Cost: reprocessed
+  works keep the text of the older GROBID until it is run.
+- Removing all closed PDFs is deleting the `pdf-closed` folder by hand (no purge task: nothing to build, nothing to get
+  wrong). A missing closed file is never an error and never a reason to fetch again: the work keeps its TEI-derived names.
+  An open file that is gone is a repair and is fetched again.
+
+### The crawling policy for PDFs
+
+- PDF downloads and landing pages obey robots.txt, `search=no` and the 5 s floor; a TDM reservation (recorded, or first seen
+  on the PDF answer, where the bytes are discarded) means the host is never asked, nor a redirect hop onto it. Hosts that
+  refuse (401, 403, 429, an HTML page) `host-refusals` times in a row are skipped for 30 days.
+- **Configured service hosts** (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for PDFs, as they are for
+  everything (they are open repositories with their own APIs); their TDM header is therefore not read. A reservation first
+  seen on a middle redirect hop is not observed either (`PoliteHttp` returns only the last answer); known hops are blocked.
+- PDFs are large: `max-bytes` replaces the global response cap for that request, so check the indexer's `-Xmx` against
+  `RESOLVE_CONTENT=10` downloads of 100 MB before the GBIF deploy.
+
+### Admin
+
+- The Status page shows the files and bytes of both trees, the growth in 30 days, today's downloads and landing reads, and
+  per host the candidates tried, `OK` and refused over 30 days; `max-store-bytes` stays off until the store nears 5 TB.

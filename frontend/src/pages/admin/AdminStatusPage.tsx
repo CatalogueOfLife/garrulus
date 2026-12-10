@@ -3,7 +3,7 @@ import { Alert, Button } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type FeedLead, type HttpStatRow, type TaskFlow, type UnmappedLicence,
+  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type FeedLead, type HttpStatRow, type PdfStatus, type TaskFlow, type UnmappedLicence,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
@@ -204,6 +204,28 @@ export function feedLeadText(l: FeedLead | null | undefined): string {
   return `Feeds: first for ${l.works} works in 28 days, median ${Math.round(l.medianHours)} h ahead${p90}; ${l.onlyFeed} only in feeds`;
 }
 
+/** A byte count in binary units (1024), one decimal from KB up. */
+export function bytesText(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  let v = n / 1024;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+  return `${v.toFixed(1)} ${units[u]}`;
+}
+
+/** The PDF route's trees (files, size), this month's growth and today's downloads, and the hosts it asked most. */
+function PdfStore({ pdf }: { pdf: PdfStatus }) {
+  const used = pdf.usageToday ?? {};
+  return (
+    <>
+      <RowsTable title="PDF store" rows={pdf.stores.map((s) => ({ store: s.store, files: s.files, size: bytesText(s.bytes) }))} />
+      <p>PDF downloads today: {used.PDF ?? 0} (landing pages {used.PDF_LANDING ?? 0}); added in 30 days: {bytesText(pdf.bytesLast30Days)}</p>
+      <RowsTable title="PDF hosts, last 30 days" rows={pdf.hosts} />
+    </>
+  );
+}
+
 export function AdminStatusPage() {
   usePageTitle('Admin: status');
   const q = useQuery({ queryKey: ['admin', 'status'], queryFn: getAdminStatus, refetchInterval: 5 * 60_000 });
@@ -221,6 +243,7 @@ export function AdminStatusPage() {
               <h2>Feed lead</h2>
               <p>{feedLeadText(q.data.feedLead)}</p>
             </section>
+            {q.data.pdf && <PdfStore pdf={q.data.pdf} />}
             <NestedTable title="Works by state and text level" data={q.data.works} />
             <RowsTable title="Sources by tier" rows={[q.data.sources]} />
             <RowsTable title="API usage today" rows={q.data.apiUsage} />

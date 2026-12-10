@@ -33,6 +33,24 @@ describe('AdminStatusPage', () => {
     renderApp(<AdminStatusPage />, '/admin/status');
     expect(await screen.findByText('Feeds: no lead measured yet')).toBeInTheDocument();
   });
+  it('showsPdfStore', async () => {
+    const base = { tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [] };
+    server.use(http.get('/api/admin/status', () => HttpResponse.json({
+      ...base,
+      pdf: {
+        stores: [{ store: 'CLOSED', files: 2, bytes: 7500 }, { store: 'OPEN', files: 1, bytes: 1048576 }],
+        bytesLast30Days: 1500, usageToday: { PDF: 12, PDF_LANDING: 3 },
+        hosts: [{ host: 'pdf-host.example', tried: 40, ok: 31, refused: 6 }],
+      },
+    })));
+    renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByRole('heading', { name: 'PDF store' })).toBeInTheDocument();
+    expect(screen.getByText('CLOSED')).toBeInTheDocument();
+    expect(screen.getByText('1.0 MB')).toBeInTheDocument();
+    expect(screen.getByText('PDF downloads today: 12 (landing pages 3); added in 30 days: 1.5 KB')).toBeInTheDocument();
+    expect(screen.getByText('pdf-host.example')).toBeInTheDocument();
+    expect(screen.getByText('31')).toBeInTheDocument();
+  });
   it('listsUnmappedLicences', async () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
       tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [],

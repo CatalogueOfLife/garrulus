@@ -677,6 +677,15 @@ export interface AdminStatus {
   taskFlow?: Record<string, TaskFlow>;
   /** The newest feed lead row of the coverage check, null before the first one. */
   feedLead?: FeedLead | null;
+  /** The PDF route's store and what it asked of hosts (admin status). */
+  pdf?: PdfStatus | null;
+}
+/** Per tree files (distinct by sha256) and bytes; bytes fetched in 30 days; today's PDF and PDF_LANDING calls; hosts by candidates tried over 30 days. */
+export interface PdfStatus {
+  stores: { store: 'OPEN' | 'CLOSED'; files: number; bytes: number }[];
+  bytesLast30Days: number;
+  usageToday: Record<string, number>;
+  hosts: { host: string; tried: number; ok: number; refused: number }[];
 }
 /** How a task type flows; run times in seconds over the last hour, `oldestDue` the earliest run_after of a due task. */
 export interface TaskFlow {

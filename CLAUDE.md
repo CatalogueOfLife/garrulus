@@ -367,7 +367,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     tasks have run.
   - Crawling policy (M6d, `http/CrawlPolicy` in `PoliteHttp`, ADR-0013): every request to a host that is not a configured
     service or a `garrulus.http.trusted-hosts` entry and not OAI-PMH or the Pensoft channel (feeds, homepages, article pages,
-    Magtech sites, `JournalPage`; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
+    Magtech sites, `JournalPage`, PDF downloads and DOI landing pages; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
     `garrulus`), read once a day per scheme, host and port (memory and `crawl_host`). 2xx: its rules; 3xx left over and 4xx:
     all allowed; 5xx, 429 or no answer: `CrawlRefused` `ROBOTS_UNAVAILABLE`, asked again after 1 hour, treated as an outage
     (task deferred 30 minutes without an attempt, route unchanged, never BROKEN). A disallow is `ROBOTS` and a route meeting
@@ -425,6 +425,79 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     for journals with a `jats` OAI route; it asks nothing with `GARRULUS_LAYERS_OAI_ENABLED=false` or for a CEASED
     journal. A TEI newly reported by OpenAlex re-resolves a
     work (`RESOLVE_CONTENT {"tei":true}`, REPROCESS) at most `GARRULUS_CONTENT_TEI_RECHECK_PER_DAY` (200) a day.
+  - PDF route `PDF` (M6d phase 3, V20, ADR-0013 amendment; `content/pdf`): the article PDF, read by a local GROBID, in
+    `RESOLVE_CONTENT` after every structured route (OAI JATS 0, Pensoft 1, Europe PMC 2, PMC 3, the paid OpenAlex TEI 4;
+    `PdfRoute` is `@Order(5)`) and before the institutional route; free, no keys. Off without `GARRULUS_GROBID_URL`
+    (`garrulus.content.pdf.grobid-url`, blank, one WARN; run the lightweight CRF image bound to 127.0.0.1 as for gnfinder,
+    `docker compose --profile grobid up -d grobid` locally on 8070) or with `GARRULUS_CONTENT_PDF_ENABLED`
+    (`garrulus.content.pdf.enabled`, true). Properties: `garrulus.content.pdf.max-bytes` (104857600; a larger body is
+    read no further, `TOO_LARGE`; it replaces the global response cap for that request, mind the heap with
+    `RESOLVE_CONTENT=10` downloads of that size), `daily-cap` (`GARRULUS_CONTENT_PDF_DAILY_CAP`, 5000 downloads a UTC
+    day, `api_usage` `PDF`, stored copies do not count; spent: deferred to 00:05 UTC), `host-refusals` (5), `sync-cron`
+    (`0 10 6 * * *` UTC, `-` = off; `GARRULUS_CONTENT_PDF_SYNC_CRON` by relaxed binding), `max-store-bytes`
+    (`GARRULUS_CONTENT_PDF_MAX_STORE_BYTES`, blank = no cap; bytes or a size such as `5TB`: both trees together; reached,
+    the route asks nothing, defers a day and writes the admin notice `PDF_STORE_FULL`, one a day), and
+    `landing.{enabled,daily-cap,doi-base-url}` (below). `GrobidPdfClient` lives in `content/pdf` (moved from
+    `content/institutional`; the institutional route keeps its own `GARRULUS_INSTITUTIONAL_GROBID_URL`).
+    - Candidates (`work_pdf_link`: work, URL, origin, licence, repository flag, `last_try`, `outcome`) come from every
+      layer in the transaction of the work's write (`PdfLinks.add`: URL normalised by `WebUrls`, over 2000 characters
+      skipped): origins `OPENALEX` (every location's `pdf_url`; V20 also seeded the `best_oa_url` that is a PDF), `CROSSREF`
+      (`link[]` of type application/pdf), `OAI` (a `dc:identifier`/`dc:relation` that is a PDF or an OJS galley, still never a
+      `URL` identifier), `EUROPEPMC` (`fullTextUrlList` pdf; the by-DOI probe adds none), `FEED` (enclosures and links),
+      `PAGE` (a page's `citation_pdf_url`, whatever the licence), `MAGTECH`, `ZENODO` (`files.entries` of mime pdf, else
+      `<record>/files/<key>?download=1`), `DATACITE` (`contentUrl`), `LANDING`; J-STAGE gives none. A snapshot-backfill
+      work gets candidates only when the backfill inserts it. A work merge moves them (`MergeWorksHandler`).
+    - Order of tries: open licence (the candidate's, else the work's) first, then repository copies, then the rest,
+      `LANDING` last. Not asked at all, outcome recorded: a host with a TDM reservation (`TDM_RESERVED`; also a
+      redirect hop onto one is never sent, and a reservation first seen on the PDF answer discards the bytes) or with
+      `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 401/403/429 or a 2xx
+      HTML page, a 404 is none; skipped 30 days). `ROBOTS` and `SEARCH_OPT_OUT` come from the crawling policy. Other
+      outcomes: `OK`, `NOT_PDF` (not 2xx and `application/pdf` or a body starting `%PDF-`), `DOWN` (5xx, no answer,
+      `ROBOTS_UNAVAILABLE`: tried again, and when every candidate asked was down the route is an outage, 30 minutes),
+      `TOO_LARGE`, `FAILED`, `UNREADABLE` (GROBID 500/204), `NO_TEXT` (TEI without a paragraph). A candidate tried within 30
+      days is skipped. Configured service hosts (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for
+      PDFs too, so their TDM header is not read. As for the other non-last-resort routes an outage (GROBID down, all hosts
+      down, store full) defers only a reprocess; a live work resolves at abstract level and comes back through its
+      stored PDF, the rechecks or `PDF_PENDING`.
+    - Store (`PdfStore`, under `garrulus.blobs.dir`): `pdf-open/<sha[0:2]>/<sha256>.pdf` for an open licence
+      (`LicencePolicy.isOpen`), else `pdf-closed/` (the indexer only; `web` never serves, links or reads it); next to each PDF
+      GROBID's TEI `<sha256>.<grobid version>.tei.xml.gz` (and an `<sha>.<version>.unreadable` marker), so TEI of a closed
+      PDF is closed too. A stored PDF is never downloaded again, and its TEI is used before GROBID: the current
+      version's, else the newest kept of another version; GROBID reads a stored PDF only when it has no TEI at all (and
+      not again for a version that marked it unreadable), so one PDF shared by several works costs one call. **A new
+      GROBID version re-runs nothing**; only `PDF_REGROBID` does. The answer is `FetchedContent("PDF", "TEI", tei, ...)`:
+      `RESOLVE_CONTENT` keeps the TEI and document as blobs for an open licence and spools the document otherwise;
+      provenance label "PDF (GROBID)". Removing all closed PDFs is deleting the `pdf-closed` folder by hand: a missing file
+      is never an error, and a work whose CLOSED row's file is gone is never fetched again (no candidate, no landing
+      read, no GROBID; it keeps its names), while an OPEN row whose file is gone is repaired from the candidates.
+      GROBID `/api/version` answering 5xx or no answer is an outage; a 4xx or an answer that is no version switches the
+      route off until restart (one WARN).
+    - Landing fallback (`LandingPdf`, `garrulus.content.pdf.landing.enabled` `GARRULUS_CONTENT_PDF_LANDING_ENABLED` true,
+      `daily-cap` `GARRULUS_CONTENT_PDF_LANDING_DAILY_CAP` 2000 landing pages a UTC day, `api_usage` `PDF_LANDING`,
+      `doi-base-url` `https://doi.org/`, property only): only for a LIVE work (origin not `BACKFILL`) with a DOI and **no
+      candidate at all** (a work whose named links all failed never tries it), once in 180 days (`text_lookup`
+      `PDF_LANDING`, found or not). The DOI is resolved and the landing page read like any journal page (robots.txt, the
+      crawling policy, TDM and `search=no` honoured, a relative `citation_pdf_url` resolved against the host that answered);
+      a link found is stored as origin `LANDING` and tried last. doi.org is no trusted service: it is crawled like any
+      site with the 5 s `garrulus.crawl.min-delay`, so `GARRULUS_CRAWL_HOST_DELAYS=doi.org=1s` is an optional deploy
+      setting. Robots/opt-out/404/no link are recorded as asked; 5xx, I/O and `ROBOTS_UNAVAILABLE` are not (the route counts
+      as down).
+    - Tasks: `PDF_STORE_SYNC` (`{}`, daily by `PdfScheduler`, not behind the harvest switch, REPROCESS, key
+      `pdf-store-sync:<date>`; admin may enqueue it): moves a stored PDF and its TEI to the tree its work's current licence
+      says (`work_pdf.store`; a file several works share is copied until the last row has left) and deletes the CLOSED PDFs,
+      rows and TEI of hosts that now carry a TDM reservation; a missing file leaves the row (one INFO line counts moved,
+      copied, deleted, missing). `PDF_PENDING` (`{"afterId":0,"limit":1000}`, admin only, never scheduled): `RESOLVE_CONTENT
+      {"workId"}` at REPROCESS (key `resolve:pdf:<id>`) for works that are not `FULLTEXT` and have a candidate never
+      tried, continues per page; **the catch-up after the first deploy, with Markus's go-ahead**. `PDF_REGROBID`
+      (`{"afterId":0,"batch":200}`, admin only): for stored PDFs without TEI of the current GROBID version (and not marked
+      unreadable for it) runs GROBID, stores that TEI (the old one stays) and enqueues `RESOLVE_CONTENT
+      {"workId","reprocess":true}` at REPROCESS (key `resolve:regrobid:<workId>:<version>`) for every work holding that
+      file; GROBID down defers 30 minutes without an attempt; without a GROBID URL it is a WARN and a no-op.
+    - Status: `GET /api/admin/status` reports `pdf`: `stores` (per tree `OPEN`/`CLOSED`: `files` by distinct sha256 and
+      `bytes`), `bytesLast30Days`, `usageToday` (`PDF`, `PDF_LANDING` calls) and `hosts` (the 20 hosts with most
+      candidates tried in 30 days: `tried`, `ok`, `refused` = `ROBOTS`, `SEARCH_OPT_OUT`, `TDM_RESERVED`,
+      `HOST_SKIPPED`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
+      size is the number to watch against `max-store-bytes` (GBIF's NFS: about 5 TB is fine, Markus 2026-12-09).
   - Institutional route `INSTITUTIONAL` (M6c, University of Copenhagen subscriber TDM APIs): **off**,
     `GARRULUS_INSTITUTIONAL_ENABLED` (`garrulus.content.institutional.enabled`, false) plus the allow-list
     `GARRULUS_INSTITUTIONAL_PUBLISHERS` (`ELSEVIER`, `WILEY`; empty). **Switch it on only after the KU library has
@@ -702,7 +775,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
 ```
 
 - Task types: `SEED_SOURCES`, `ADD_SOURCE`, `MERGE_SOURCE` (see "Merging journals"), `ONBOARD_SOURCE`, `HARVEST_OPENALEX` (`window` LIVE or SWEEP),
-  `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT`. Only onboarded CORE/BROAD sources are harvested.
+  `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks: see "PDF route"). Only onboarded CORE/BROAD sources are harvested.
 - Index task types (M3): `FIND_NAMES` (`workId`) → `MATCH_NAMES` (`workId`) → the work is `INDEXED`; `XR_CHECK` (`{}`),
   `REBUILD_STATS`, `CATEGORISE_SOURCES`, `EVALUATE_HITS` (`workId`; enqueued after a work is `INDEXED` and by `RESCORE_SALIENCE` for works with a new main subject: writes `hit` rows for matching subscriptions once per subscription, work and kind; `NOTIFIED` is unused), `RESCORE_SALIENCE` (`{"afterId":0,"batch":500,"all":false}`: recomputes salience, main subject and the work's codes/taxgroups/has_acts from stored mentions and the current ubiquity, placements untouched, continues per batch at REPROCESS; targeted at works with a name whose ubiquity penalty moved by more than 0.05 since `name_ubiquity.scored_share`, `REBUILD_STATS` enqueues it when there is one; admin `{"all":true}` rescores everything, e.g. after changing salience properties), the one-off admin `CLEAN_TITLES` (`{"afterId":0,"batch":1000}`: runs `TitleText.clean`, which the harvest applies to every incoming title (entities decoded, markup stripped, whitespace collapsed), over the stored work titles in id order, continues per batch at REPROCESS, writes only changed titles; a named work whose document changes with its title gets `FIND_NAMES` at REPROCESS) and the admin-only `FIND_PENDING` (`{"limit":n}`, default 100), which enqueues
   `FIND_NAMES` for up to n `CONTENT_RESOLVED` works the finder never saw, highest work id first. The queue runs by

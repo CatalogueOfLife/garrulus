@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.store.content;
 
+import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -17,6 +18,20 @@ public interface PdfLinkMapper {
     for (PdfCandidate c : candidates) n += add(workId, c);
     return n;
   }
+
+  /**
+   * One host's candidates tried since a time: {@code tried} (a recorded outcome), {@code ok} (outcome {@code OK}) and
+   * {@code refused} (the host or the site said no: {@code ROBOTS}, {@code SEARCH_OPT_OUT}, {@code TDM_RESERVED},
+   * {@code HOST_SKIPPED}).
+   */
+  record HostOutcome(String host, long tried, long ok, long refused) {
+  }
+
+  /**
+   * The hosts (lower-case host name of the candidate URL, no user info or port) with the most candidates tried at or
+   * after {@code since}, at most {@code limit}, most tried first.
+   */
+  List<HostOutcome> hostOutcomes(@Param("since") Instant since, @Param("limit") int limit);
 
   int add(@Param("workId") long workId, @Param("c") PdfCandidate c);
 
