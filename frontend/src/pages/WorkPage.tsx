@@ -7,6 +7,7 @@ import { getWork, type NameDetail, type Snippet, type TextBlock, type TextVersio
 import { MainSubjectMark, MarkLegend, NameTree } from '../components/NameTree';
 import { HighlightedText } from '../components/HighlightedText';
 import { IdentifierLinks } from '../components/IdentifierLinks';
+import { WorkSources } from '../components/WorkSources';
 import { TranslateButton } from '../components/TranslateButton';
 import { isEnglish, languageName } from '../languages';
 import { Section } from '../components/Section';
@@ -112,6 +113,7 @@ export function WorkPage() {
         licence={w.licence} journal={!newspaper}
       />
       <IdentifierLinks identifiers={w.identifiers} />
+      <WorkSources provenance={w.provenance} />
 
       <div className={`${list.page} ${classes.body}`}>
         <div className={`${list.mainCol} ${classes.text}`}>

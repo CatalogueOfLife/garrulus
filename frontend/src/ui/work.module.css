@@ -256,3 +256,64 @@
   font-family: var(--gr-font-ui);
   font-stretch: var(--gr-ui-stretch);
 }
+
+/* "Sources": a quiet label under the identifiers that opens the harvest layers; the type follows the design's UI font */
+.sources {
+  margin: var(--gr-space-1) 0 0;
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+}
+
+.sourcesButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gr-grey);
+  font: inherit;
+  font-stretch: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.sourcesButton:focus-visible {
+  outline: 2px solid var(--gr-red);
+  outline-offset: 2px;
+}
+
+.sourcesDropdown {
+  max-width: min(32rem, 90vw);
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+}
+
+.sourcesList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sourcesList li + li {
+  margin-top: var(--gr-space-1);
+}
+
+.sourceLabel {
+  font-weight: var(--gr-strong-weight);
+}
+
+.sourcesDropdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.sourcesNote {
+  margin: var(--gr-space-2) 0 0;
+  color: var(--gr-grey);
+}

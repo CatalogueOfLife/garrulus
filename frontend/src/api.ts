@@ -143,10 +143,21 @@ export interface Context {
 export interface TextVersion { lang: string; kind: 'ORIGINAL' | 'PARALLEL' | 'MACHINE'; text: string; model?: string | null }
 /** An external identifier; url is null for a scheme without a page. */
 export interface IdentifierLink { scheme: string; label: string; value: string; url?: string | null }
+/** One harvest layer that saw a work: when, where its record is (null without a page) and what it gave. */
+export interface ProvenanceLayer {
+  layer: string;
+  label: string;
+  firstSeen: string;
+  url?: string | null;
+  roles: Array<'metadata' | 'abstract' | 'fulltext'>;
+}
+/** Where a work came from; abstract and fulltext name a source that is no layer (a top-up, a content route). */
+export interface Provenance { layers: ProvenanceLayer[]; abstract?: string | null; fulltext?: string | null }
 export interface LanguageYear { language: string; year: number; works: number }
 export interface WorkDetail {
   id: number;
   identifiers?: IdentifierLink[];
+  provenance?: Provenance | null;
   languageSource?: string | null;
   titleLang?: string | null;
   abstractLang?: string | null;
