@@ -337,8 +337,9 @@ All three are route layers (config per journal), use the existing modes, and pla
   - A `work_pdf` row per work: URL, sha256, bytes, `store` (`OPEN`/`CLOSED`), fetched, licence at fetch time. Written
     once, deduplicated by hash within a tree. A licence that becomes open later moves the file to `pdf-open` (the
     licence refresh that already exists triggers it); one that stops being open moves it to `pdf-closed`.
-  - **Removal** of all closed PDFs is one admin task `PURGE_CLOSED_PDFS {}`: deletes the `pdf-closed` tree and its
-    rows (their TEI and names stay, as derived data, unless asked otherwise). A site's later TDM reservation also
+  - **Removal** of all closed PDFs (emergency only) is deleting the `pdf-closed` folder on the NFS by hand; Garrulus has
+    no task for it (Markus, 2026-12-10). The rows stay, a missing file is never an error, and the works keep their TEI
+    and names as derived data and are not fetched again. A site's later TDM reservation also
     removes that site's closed PDFs (the crawling policy records it; a weekly sweep purges them).
 - **Growth limit** (Markus, 2026-12-09: GBIF's NFS has room, 2 TB confirmed and up to about 5 TB is fine):
   `garrulus.content.pdf.max-store-bytes` defaults to off (no cap); when set and the PDF trees reach it, the PDF step

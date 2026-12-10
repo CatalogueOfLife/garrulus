@@ -85,7 +85,7 @@ V20:
 - `WorkPdfMapper`: `int insert(WorkPdf p)` (ON CONFLICT DO NOTHING), `List<WorkPdf> forWork(long workId)`,
   `long countSha(String sha256, String store)`, `List<WorkPdf> mismatchedStores(Set<String> openLicences, int limit)`
   (rows whose store disagrees with the work's current licence), `int setStore(long workId, String sha256, String store)`,
-  `List<WorkPdf> closedOnHosts(List<String> hosts)`, `int moveAll(long from, long to)` (next to `moveContents`, as above), `int deleteClosed()`, `record StoreSize(String store, long files, long bytes)` and `List<StoreSize> sizes()`, `long bytesSince(Instant since)`.
+  `List<WorkPdf> closedOnHosts(List<String> hosts)`, `int moveAll(long from, long to)` (next to `moveContents`, as above), `int delete(long workId, String sha256)`, `record StoreSize(String store, long files, long bytes)` and `List<StoreSize> sizes()`, `long bytesSince(Instant since)`.
 - `record WorkPdf(long workId, String sha256, String url, long bytes, String store, @Nullable String licence, @Nullable Instant fetchedAt)`.
 - `CrawlHostMapper`: `int pdfRefused(String hostKey, int max, Instant skipUntil)` (increments; at `max` sets
   `pdf_skip_until` and resets the count), `int pdfAccepted(String hostKey)` (resets), `@Nullable Instant pdfSkipUntil(String hostKey)`,
@@ -166,7 +166,7 @@ V20:
 - Produces:
   - `PdfStore(Path blobsDir)`: `String put(byte[] pdf, boolean open)` (sha256; writes `pdf-open|pdf-closed/<sha[0:2]>/<sha>.pdf`,
     not gzipped, temp file + atomic move, no-op when present), `Optional<byte[]> get(String sha, boolean open)`,
-    `void move(String sha, boolean toOpen)`, `boolean deleteClosed(String sha)`, `void deleteClosedTree()`.
+    `boolean move(String sha, boolean toOpen)` (false when the file is missing), `boolean deleteClosed(String sha)`. A missing file is never an error: the `pdf-closed` folder may have been deleted by hand on the NFS (emergency removal, Markus 2026-12-10; Garrulus has no task for it).
   - `PdfRoute implements ContentRoute`, `@Order(5)`, `route() = "PDF"`, `applies(w, s)`: enabled, GROBID URL set,
     and (`hasCandidates(w.id())` or the landing fallback applies — Task 5).
   - `fetch(w, s)`: candidates of `forWork`, skipping those with an outcome tried within 30 days, ranked: open licence
@@ -219,23 +219,24 @@ V20:
 ### Task 6: Store lifecycle and catching up
 
 **Files:**
-- Create: `indexer/.../content/pdf/PdfStoreSyncHandler.java` (`PDF_STORE_SYNC`), `PurgeClosedPdfsHandler.java`
-  (`PURGE_CLOSED_PDFS`), `PdfPendingHandler.java` (`PDF_PENDING`), `PdfScheduler.java`
+- Create: `indexer/.../content/pdf/PdfStoreSyncHandler.java` (`PDF_STORE_SYNC`), `PdfPendingHandler.java` (`PDF_PENDING`), `PdfScheduler.java`
 - Test: `PdfLifecycleIT.java`
 
 Behaviour:
 - `PDF_STORE_SYNC {}` (daily, `garrulus.content.pdf.sync-cron` `0 10 6 * * *` UTC, not behind the harvest switch):
   `mismatchedStores` in batches of 1000 → `PdfStore.move` + `setStore`; then the closed PDFs on hosts in
   `tdmReservedHosts()` (`closedOnHosts`) → deleted (file when no other row holds it, and the row).
-- `PURGE_CLOSED_PDFS {}` (admin only): `deleteClosedTree()` and `deleteClosed()`; TEI-derived names stay.
+- Removing all closed PDFs is not a Garrulus task: the `pdf-closed` folder is deleted by hand on the NFS (emergency only).
+  Afterwards the rows stay (the works keep their names and are not fetched again); a sync that finds a file missing
+  leaves its row unchanged and logs one INFO line per run with the count.
 - `PDF_PENDING {"afterId":0,"limit":1000}` (admin): `RESOLVE_CONTENT {"workId":n}` at REPROCESS for works from
   `workIdsWithUntriedCandidates` (key `resolve:pdf:<id>`), continues per batch while full.
 
 - [ ] **Step 1: Failing tests** — `licenceChangeMovesTheFile` (both directions), `reservedHostsClosedPdfsAreDeleted`
-  (an open PDF on that host stays), `sharedFileKeptWhileAnotherRowHoldsIt`, `purgeDeletesTheClosedTreeAndRows`,
+  (an open PDF on that host stays), `sharedFileKeptWhileAnotherRowHoldsIt`, `missingClosedFileIsSkipped` (folder deleted, the sync runs without error, rows unchanged),
   `pendingEnqueuesResolveForUntriedCandidates`.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** commit `feat(indexer): PDF store sync, closed-PDF purge and catch-up task`.
+- [ ] **Step 5:** commit `feat(indexer): PDF store sync and catch-up task`.
 
 ### Task 7: Admin status and docs
 
