@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefWorks;
@@ -256,7 +257,9 @@ public class CrossrefHarvestHandler implements TaskHandler {
       // every other source replaces)
       String jats = known.abstractJats() == null || WorkUpsert.FEED_JATS.equals(known.abstractJatsSource())
           ? rec.abstractJats() : null;
-      pager.store(jatsOnly(doi, jats), Layer.CROSSREF, CrossrefWorks.identifiers(rec), TaskPriority.LIVE);
+      // its PDF links are candidates too, whoever created the work
+      pager.store(jatsOnly(doi, jats), Layer.CROSSREF, CrossrefWorks.identifiers(rec), TaskPriority.LIVE, null, null,
+          List.of(), null, null, rec.pdfCandidates());
       return false;
     }
     Optional<JsonNode> oa = Optional.empty();
@@ -288,7 +291,8 @@ public class CrossrefHarvestHandler implements TaskHandler {
           String origin = origin(full.publicationDate() != null ? full.publicationDate() : crossrefLatest);
           // the metadata is OpenAlex's, so the record enters under that layer
           return pager.store(full.toWork(oaSource != null ? oaSource : sourceId, origin), Layer.OPENALEX,
-              CrossrefWorks.identifiers(full), priority(origin), Layer.CROSSREF, null, texts);
+              CrossrefWorks.identifiers(full), priority(origin), Layer.CROSSREF, null, texts, null, null,
+              Stream.concat(rec.pdfCandidates().stream(), full.pdfCandidates().stream()).toList());
         }
       } catch (IllegalArgumentException | IllegalStateException e) {
         LOG.warn("Unreadable OpenAlex record for {}, using the Crossref metadata: {}", doi, e.toString());
@@ -296,7 +300,7 @@ public class CrossrefHarvestHandler implements TaskHandler {
     }
     String origin = origin(crossrefLatest);
     return pager.store(rec.toWork(sourceId, origin), Layer.CROSSREF, CrossrefWorks.identifiers(rec), priority(origin), null, null,
-        texts);
+        texts, null, null, rec.pdfCandidates());
   }
 
   /**

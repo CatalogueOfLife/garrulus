@@ -121,4 +121,30 @@ class CrossrefWorksTest {
     assertEquals("ogl", CrossrefWorks.license(FinderJson.mapper().readTree(
         "[{\"URL\":\"http://www.nationalarchives.gov.uk/doc/open-government-licence/version/2/\"}]")));
   }
+
+  @Test
+  void crossrefPdfLinksAreCandidates() {
+    JsonNode n = FinderJson.mapper().readTree("""
+        {"DOI":"10.1/X","title":["T"],"published":{"date-parts":[[2020]]},
+         "license":[{"URL":"http://creativecommons.org/licenses/by/4.0/"}],
+         "link":[{"URL":"https://pub.example/tm.pdf","content-type":"application/pdf","intended-application":"text-mining"},
+                 {"URL":"https://pub.example/sc.pdf","content-type":"application/pdf","intended-application":"similarity-checking"},
+                 {"URL":"https://pub.example/a.pdf","content-type":"application/pdf","intended-application":"syndication"},
+                 {"URL":"https://pub.example/tm.xml","content-type":"text/xml","intended-application":"text-mining"},
+                 {"URL":"https://pub.example/u.pdf","content-type":"unspecified","intended-application":"similarity-checking"},
+                 {"content-type":"application/pdf"}]}""");
+    WorkRecord w = CrossrefWorks.parse(n);
+    assertEquals(java.util.List.of(
+        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/tm.pdf", "CROSSREF", "cc-by", false),
+        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/sc.pdf", "CROSSREF", "cc-by", false),
+        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/a.pdf", "CROSSREF", "cc-by", false)),
+        w.pdfCandidates());
+  }
+
+  @Test
+  void itemWithoutLinksGivesNoCandidatesAndSelectAsksForLinks() {
+    assertTrue(CrossrefWorks.parse(FinderJson.mapper().readTree(
+        "{\"DOI\":\"10.1/X\",\"title\":[\"T\"],\"license\":[]}")).pdfCandidates().isEmpty());
+    assertTrue(CrossrefClient.SELECT.contains(",link"), CrossrefClient.SELECT);
+  }
 }

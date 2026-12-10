@@ -94,6 +94,23 @@ class BackfillFileIT extends AbstractBackfillIT {
   }
 
   @Test
+  void backfillWritesCandidates() throws Exception {
+    source("S1", "CORE");
+    serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article").replaceFirst("\\}$",
+        ",\"locations\":[{\"pdf_url\":\"https://pub.example/w1.pdf\",\"license\":\"cc-by\","
+            + "\"source\":{\"type\":\"journal\"}},{\"pdf_url\":null,\"landing_page_url\":\"https://pub.example/w1\"}]}"),
+        record("W2", "S1", 2021, "article"))));
+    Task t = fileTask();
+    files.handle(t);
+    queue.complete(t.id(), t.attempts());
+
+    long w1 = count("SELECT id FROM work WHERE openalex_id = 'W1'");
+    assertThat(jdbc.queryForList("SELECT url || ' ' || origin || ' ' || licence || ' ' || repository FROM work_pdf_link "
+        + "WHERE work_id = ?", String.class, w1)).containsExactly("https://pub.example/w1.pdf OPENALEX cc-by false");
+    assertThat(count("SELECT count(*) FROM work_pdf_link")).isEqualTo(1);
+  }
+
+  @Test
   void placeholderRecordsAreNotKept() throws Exception {
     source("S1", "CORE");
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article"),

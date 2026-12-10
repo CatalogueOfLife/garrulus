@@ -12,6 +12,7 @@ import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.TitleText;
@@ -51,7 +52,23 @@ public final class CrossrefWorks {
     }
     return new WorkRecord(null, doi, TitleText.clean(first(w, "title")), date, year, text(w, "volume"), text(w, "issue"),
         text(w, "page"), authors(w.path("author")), "journal-article".equals(text(w, "type")) ? "article" : text(w, "type"),
-        null, null, licenseNoted(w.path("license"), doi), null, null, text(w, "abstract"), null, null, null);
+        null, null, licenseNoted(w.path("license"), doi), null, null, text(w, "abstract"), null, null, null,
+        pdfCandidates(w.path("link"), license(w.path("license"))));
+  }
+
+  /**
+   * The item's {@code link}s of content type {@code application/pdf}, whatever their {@code intended-application}
+   * (text-mining, similarity-checking and syndication links alike), with the work's licence.
+   */
+  static List<PdfCandidate> pdfCandidates(JsonNode links, @Nullable String licence) {
+    List<PdfCandidate> out = new ArrayList<>();
+    for (JsonNode l : links) {
+      String url = text(l, "URL");
+      if (url != null && "application/pdf".equalsIgnoreCase(text(l, "content-type"))) {
+        out.add(new PdfCandidate(url, "CROSSREF", licence, false));
+      }
+    }
+    return out;
   }
 
   /**

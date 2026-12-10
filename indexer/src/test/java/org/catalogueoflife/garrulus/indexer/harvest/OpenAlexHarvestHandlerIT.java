@@ -487,6 +487,26 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void harvestWritesCandidates() throws Exception {
+    source("S803", true);
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("S803"))
+        .willReturn(okJson(works(null, "S803", "W222222").replace("\"publication_date\"",
+            "\"locations\":[{\"pdf_url\":\"https://pub.example/a.pdf\",\"license\":\"cc-by\",\"source\":{\"type\":\"journal\"}},{\"pdf_url\":\"https://repo.example/a.pdf?utm_source=x\",\"license\":null,\"source\":{\"type\":\"repository\"}},{\"pdf_url\":null,\"landing_page_url\":\"https://pub.example/a\"}],\"publication_date\""))));
+    queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\"}", TaskPriority.LIVE, null);
+    drain();
+    long id = jdbc.queryForObject("SELECT id FROM work WHERE openalex_id = 'W222222'", Long.class);
+    String sql = "SELECT url || ' ' || origin || ' ' || coalesce(licence, '-') || ' ' || repository "
+        + "FROM work_pdf_link WHERE work_id = ? ORDER BY url";
+    assertThat(jdbc.queryForList(sql, String.class, id)).containsExactly(
+        "https://pub.example/a.pdf OPENALEX cc-by false", "https://repo.example/a.pdf OPENALEX - true");
+
+    // the same window again: no second copy
+    queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\"}", TaskPriority.LIVE, null);
+    drain();
+    assertThat(jdbc.queryForList(sql, String.class, id)).hasSize(2);
+  }
+
+  @Test
   void recordHoldingTwoWorksIdentifiersQueuesMergeWorks() {
     var a = rec(null, "10.1234/m1");
     var b = rec("W222222", null);

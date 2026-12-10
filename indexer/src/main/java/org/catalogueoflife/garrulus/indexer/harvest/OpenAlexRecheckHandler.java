@@ -12,6 +12,8 @@ import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.indexer.source.OpenalexSourceIds;
+import org.catalogueoflife.garrulus.indexer.content.pdf.PdfLinks;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
@@ -52,10 +54,12 @@ public class OpenAlexRecheckHandler implements TaskHandler {
   private final WorksPager pager;
   private final TeiRecheck teiRecheck;
   private final SourceAliasMapper aliases;
+  private final PdfLinks pdfLinks;
 
   public OpenAlexRecheckHandler(OpenAlexClient openAlex, WorkMapper works, WorkUpsert upsert, SourceMapper sources,
       TaskQueue queue, TransactionTemplate tx, Clock clock, WorksPager pager, TeiRecheck teiRecheck,
-      SourceAliasMapper aliases) {
+      SourceAliasMapper aliases, PdfLinks pdfLinks) {
+    this.pdfLinks = pdfLinks;
     this.aliases = aliases;
     this.teiRecheck = teiRecheck;
     this.pager = pager;
@@ -93,6 +97,7 @@ public class OpenAlexRecheckHandler implements TaskHandler {
       Instant now = clock.instant();
       Work merge = null;
       List<Identifier> ids = List.of();
+      List<PdfCandidate> pdfs = List.of();
       if (oa.isPresent()) {
         try {
           WorkRecord rec = OpenAlexWorks.parse(oa.get()).with(null, w.doi());
@@ -103,6 +108,7 @@ public class OpenAlexRecheckHandler implements TaskHandler {
             Long sourceId = rec.sourceOpenalexId() == null ? null : bySourceOpenalexId.get(rec.sourceOpenalexId());
             merge = rec.toWork(sourceId, "LIVE");
             ids = rec.identifiers();
+            pdfs = rec.pdfCandidates();
           }
         } catch (RuntimeException e) {
           LOG.warn("Unreadable OpenAlex record for {}: {}", w.doi(), e.toString());
@@ -110,10 +116,12 @@ public class OpenAlexRecheckHandler implements TaskHandler {
       }
       Work in = merge;
       List<Identifier> inIds = ids;
+      List<PdfCandidate> inPdfs = pdfs;
       tx.executeWithoutResult(status -> {
         if (in != null) {
           WorkUpsert.UpsertResult r = upsert.upsert(in, Layer.OPENALEX, inIds);
           pager.recordLanguage(r.id(), in, Layer.OPENALEX, null, List.of());
+          pdfLinks.add(r.id(), inPdfs); // OpenAlex's locations may name PDFs the Crossref-only work had no link to
           WorksPager.enqueueAbstractResolve(queue, r, task.priority()); // OpenAlex may bring the first abstract
           teiRecheck.enqueue(r); // or the TEI that was not there when the work was resolved
           WorksPager.enqueueMerge(queue, r, task.priority());

@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.finder.doc.AbstractConverter;
+import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 public final class OpenAlexWorks {
 
   public static final String SELECT = "id,doi,title,publication_date,biblio,authorships,type,language,open_access,"
-      + "best_oa_location,primary_location,abstract_inverted_index,ids,has_content";
+      + "best_oa_location,primary_location,locations,abstract_inverted_index,ids,has_content";
 
   private static final String ID_PREFIX = "https://openalex.org/";
 
@@ -61,7 +63,24 @@ public final class OpenAlexWorks {
         null,
         pmcid(text(w.path("ids"), "pmcid")),
         w.path("has_content").path("grobid_xml").asBoolean(false),
-        shortId(text(w.path("primary_location").path("source"), "id")));
+        shortId(text(w.path("primary_location").path("source"), "id")),
+        pdfCandidates(w.path("locations")));
+  }
+
+  /**
+   * Every location's {@code pdf_url} as a candidate, with the location's licence (as {@link LicencePolicy#normalise}
+   * writes it) and whether a repository serves it. A location with no PDF link (a landing page only) gives none.
+   */
+  static List<PdfCandidate> pdfCandidates(JsonNode locations) {
+    List<PdfCandidate> out = new ArrayList<>();
+    for (JsonNode l : locations) {
+      String url = text(l, "pdf_url");
+      if (url == null) continue;
+      String licence = text(l, "license");
+      out.add(new PdfCandidate(url, "OPENALEX", licence == null ? null : LicencePolicy.normalise(licence),
+          "repository".equals(text(l.path("source"), "type"))));
+    }
+    return out;
   }
 
   private static @Nullable String bestOaUrl(JsonNode w) {

@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
+import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -94,5 +96,38 @@ class OpenAlexWorksTest {
     JsonNode n = FinderJson.mapper().readTree(
         "{\"id\":\"https://openalex.org/W1\",\"title\":\"Fruit set of plum (\\n <i>Prunus salicina</i>\\n ) in Mulsant &amp; Rey\"}");
     assertEquals("Fruit set of plum (Prunus salicina) in Mulsant & Rey", OpenAlexWorks.parse(n).title());
+  }
+
+  @Test
+  void everyLocationPdfIsACandidate() {
+    JsonNode n = FinderJson.mapper().readTree("""
+        {"id":"https://openalex.org/W1","doi":"https://doi.org/10.1/abc",
+         "locations":[
+           {"pdf_url":"https://pub.example/a.pdf","license":"cc-by","source":{"type":"journal"}},
+           {"pdf_url":"HTTPS://Repo.Example/files/a.pdf#page=2","license":"CC-BY-NC","source":{"type":"repository"}},
+           {"pdf_url":"https://pub.example/a.pdf","license":null,"source":{"type":"journal"}},
+           {"pdf_url":"ftp://repo.example/a.pdf","license":null,"source":{"type":"repository"}},
+           {"pdf_url":null,"landing_page_url":"https://pub.example/a","source":{"type":"journal"}}]}""");
+    WorkRecord w = OpenAlexWorks.parse(n);
+    assertEquals(List.of(
+        new PdfCandidate("https://pub.example/a.pdf", "OPENALEX", "cc-by", false),
+        new PdfCandidate("HTTPS://Repo.Example/files/a.pdf#page=2", "OPENALEX", "cc-by-nc", true),
+        new PdfCandidate("https://pub.example/a.pdf", "OPENALEX", null, false),
+        new PdfCandidate("ftp://repo.example/a.pdf", "OPENALEX", null, true)), w.pdfCandidates());
+  }
+
+  @Test
+  void landingPageOnlyLocationGivesNone() {
+    JsonNode n = FinderJson.mapper().readTree("""
+        {"id":"https://openalex.org/W1","locations":[{"pdf_url":null,"landing_page_url":"https://pub.example/a",
+         "license":"cc-by","source":{"type":"journal"}}]}""");
+    assertTrue(OpenAlexWorks.parse(n).pdfCandidates().isEmpty());
+    assertTrue(OpenAlexWorks.parse(FinderJson.mapper().readTree("{\"id\":\"https://openalex.org/W1\"}"))
+        .pdfCandidates().isEmpty());
+  }
+
+  @Test
+  void selectAsksForLocations() {
+    assertTrue(OpenAlexWorks.SELECT.contains(",locations"), OpenAlexWorks.SELECT);
   }
 }

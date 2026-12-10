@@ -18,6 +18,8 @@ import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.backfill.BackfillFile;
 import org.catalogueoflife.garrulus.store.backfill.BackfillMapper;
 import org.catalogueoflife.garrulus.store.backfill.BackfillRun;
+import org.catalogueoflife.garrulus.indexer.content.pdf.PdfLinks;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
@@ -72,9 +74,11 @@ public class BackfillFileHandler implements TaskHandler {
   private final HarvestOutage outage;
   private final WorksPager pager;
   private final SourceAliasMapper aliases;
+  private final PdfLinks pdfLinks;
 
   public BackfillFileHandler(SnapshotClient snapshot, BackfillMapper backfill, SourceMapper sources, WorkUpsert upsert,
-      TaskQueue queue, TransactionTemplate tx, HarvestOutage outage, WorksPager pager, SourceAliasMapper aliases) {
+      TaskQueue queue, TransactionTemplate tx, HarvestOutage outage, WorksPager pager, SourceAliasMapper aliases, PdfLinks pdfLinks) {
+    this.pdfLinks = pdfLinks;
     this.aliases = aliases;
     this.pager = pager;
     this.snapshot = snapshot;
@@ -135,7 +139,7 @@ public class BackfillFileHandler implements TaskHandler {
   }
 
   /** A kept work with its identifiers. */
-  private record Kept(Work work, List<Identifier> ids) {
+  private record Kept(Work work, List<Identifier> ids, List<PdfCandidate> pdfCandidates) {
   }
 
   /** The order in which {@link WorkUpsert} takes its title locks: source, year, title key, then DOI. */
@@ -196,7 +200,7 @@ public class BackfillFileHandler implements TaskHandler {
       }
       if (r.openalexId() == null && r.doi() == null) return null;
       if (TitleText.isPlaceholder(r.title())) return null; // not yet a record of the article
-      return new Kept(r.toWork(sourceId, "BACKFILL"), r.identifiers());
+      return new Kept(r.toWork(sourceId, "BACKFILL"), r.identifiers(), r.pdfCandidates());
     }
 
     /**
@@ -213,6 +217,7 @@ public class BackfillFileHandler implements TaskHandler {
           Optional<Long> id = upsert.insertIfNew(k.work(), Layer.OPENALEX, k.ids());
           if (id.isEmpty()) continue;
           pager.recordLanguage(id.get(), k.work(), Layer.OPENALEX, null, List.of());
+          pdfLinks.add(id.get(), k.pdfCandidates()); // an existing work is never changed, so it gets none
           queue.enqueue(WorksPager.RESOLVE_CONTENT, "{\"workId\":" + id.get() + "}", TaskPriority.BACKFILL,
               "content:" + id.get());
           c++;

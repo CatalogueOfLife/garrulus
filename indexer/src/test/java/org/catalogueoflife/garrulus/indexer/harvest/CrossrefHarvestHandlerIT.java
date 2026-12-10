@@ -382,6 +382,58 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT'")).isEqualTo(2);
   }
 
+  private static final String LINKS = "\"link\":[{\"URL\":\"https://pub.example/tm.pdf\","
+      + "\"content-type\":\"application/pdf\",\"content-version\":\"vor\",\"intended-application\":\"text-mining\"},"
+      + "{\"URL\":\"https://pub.example/tm.xml\",\"content-type\":\"text/xml\",\"intended-application\":\"text-mining\"}],";
+
+  /** The page with a PDF and an XML link on the first item. */
+  private static void stubCrossrefWithLinks() throws IOException {
+    stubFor(get(urlPathEqualTo("/works")).atPriority(5).willReturn(okJson(fixture("works-empty.json"))));
+    stubFor(get(urlPathEqualTo("/works")).atPriority(1).withQueryParam("cursor", equalTo("*"))
+        .willReturn(okJson(fixture("works-page.json").replace("\"type\":\"journal-article\",\"page\":\"503-515\"",
+            LINKS + "\"type\":\"journal-article\",\"page\":\"503-515\""))));
+  }
+
+  private List<String> candidates(String doi) {
+    return jdbc.queryForList("SELECT url || ' ' || origin || ' ' || coalesce(licence, '-') || ' ' || repository "
+        + "FROM work_pdf_link WHERE work_id = ? ORDER BY url", String.class, works.findByDoi(doi).id());
+  }
+
+  @Test
+  void harvestWritesCandidates() throws Exception {
+    source();
+    stubCrossrefWithLinks();
+    // OpenAlex has the first work, with a repository copy; the second is nowhere
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI1)).willReturn(okJson(openAlexWork("W77", DOI1).replaceFirst("\\}$",
+        ",\"locations\":[{\"pdf_url\":\"https://repo.example/a.pdf\",\"license\":\"cc-by-nc\","
+            + "\"source\":{\"type\":\"repository\"}}]}"))));
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI2)).willReturn(aResponse().withStatus(404)));
+
+    harvestYesterday();
+
+    // Crossref's link carries the work's licence; OpenAlex's the location's
+    assertThat(candidates(DOI1)).containsExactly("https://pub.example/tm.pdf CROSSREF cc-by false",
+        "https://repo.example/a.pdf OPENALEX cc-by-nc true");
+    assertThat(candidates(DOI2)).isEmpty();
+  }
+
+  @Test
+  void crossrefOnlyWorkAndKnownWorkGetCandidates() throws Exception {
+    long src = source();
+    stubCrossrefWithLinks();
+    stubFor(get(urlPathMatching("/works/doi:.*")).willReturn(aResponse().withStatus(404)));
+    // the second work is known already (it has no link), the first is new
+    jdbc.update("INSERT INTO work (openalex_id, doi, source_id, title, origin) VALUES ('W2', ?, ?, 'T2', 'LIVE')",
+        DOI2, src);
+    harvestYesterday();
+    assertThat(candidates(DOI1)).containsExactly("https://pub.example/tm.pdf CROSSREF cc-by false");
+
+    // the first work is known now: a later Crossref record still gives it its links
+    jdbc.update("DELETE FROM work_pdf_link");
+    harvestYesterday();
+    assertThat(candidates(DOI1)).containsExactly("https://pub.example/tm.pdf CROSSREF cc-by false");
+  }
+
   @Test
   void crossrefOnlyWorkLaterFoundInOpenAlexIsMerged() throws Exception {
     source();

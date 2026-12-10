@@ -17,6 +17,8 @@ import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
+import org.catalogueoflife.garrulus.indexer.content.pdf.PdfLinks;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
@@ -58,10 +60,12 @@ public class WorksPager {
   private final WorkMapper workMapper;
   private final ParallelTexts parallelTexts;
   private final TeiRecheck teiRecheck;
+  private final PdfLinks pdfLinks;
 
   public WorksPager(OpenAlexClient client, WorkUpsert upsert, TaskQueue queue, TransactionTemplate tx,
       WorkSightingMapper sightings, LanguageService languages, WorkTextMapper texts, WorkMapper workMapper,
-      ParallelTexts parallelTexts, TeiRecheck teiRecheck) {
+      ParallelTexts parallelTexts, TeiRecheck teiRecheck, PdfLinks pdfLinks) {
+    this.pdfLinks = pdfLinks;
     this.teiRecheck = teiRecheck;
     this.workMapper = workMapper;
     this.parallelTexts = parallelTexts;
@@ -93,7 +97,10 @@ public class WorksPager {
       }
       seen++;
       Long sourceId = rec.sourceOpenalexId() == null ? null : sourceIds.get(rec.sourceOpenalexId());
-      if (store(rec.toWork(sourceId, origin), Layer.OPENALEX, rec.identifiers(), contentPriority)) created++;
+      if (store(rec.toWork(sourceId, origin), Layer.OPENALEX, rec.identifiers(), contentPriority, null, null,
+          List.of(), null, null, rec.pdfCandidates())) {
+        created++;
+      }
     }
     return new Outcome(seen, created, p.last(), p.nextCursor(), p.nextPage(), p.capped());
   }
@@ -137,6 +144,17 @@ public class WorksPager {
   public boolean store(Work work, Layer layer, List<Identifier> ids, TaskPriority contentPriority,
       @Nullable Layer alsoSeenBy, @Nullable String declaredLanguage, List<TextIn> textVersions,
       @Nullable String titleLang, @Nullable String abstractLang) {
+    return store(work, layer, ids, contentPriority, alsoSeenBy, declaredLanguage, textVersions, titleLang, abstractLang,
+        PdfLinks.none());
+  }
+
+  /**
+   * As above; {@code pdfCandidates} (links the record gives to the article's PDF) are stored for the work in the same
+   * transaction, whether the work is new or known ({@link PdfLinks}).
+   */
+  public boolean store(Work work, Layer layer, List<Identifier> ids, TaskPriority contentPriority,
+      @Nullable Layer alsoSeenBy, @Nullable String declaredLanguage, List<TextIn> textVersions,
+      @Nullable String titleLang, @Nullable String abstractLang, List<PdfCandidate> pdfCandidates) {
     if (TitleText.isPlaceholder(work.title())) {
       // not yet a record of the article: neither stored nor merged into one ("Title Pending 26137")
       LOG.debug("Skipping {} record {} with the placeholder title \"{}\"", layer, work.doi(), work.title());
@@ -146,6 +164,7 @@ public class WorksPager {
       WorkUpsert.UpsertResult r = upsert.upsert(work, layer, ids);
       if (alsoSeenBy != null) sightings.sight(r.id(), alsoSeenBy.name(), work.sourceId());
       recordLanguage(r.id(), work, layer, declaredLanguage, textVersions, titleLang, abstractLang);
+      pdfLinks.add(r.id(), pdfCandidates);
       if (r.created()) {
         queue.enqueue(RESOLVE_CONTENT, "{\"workId\":" + r.id() + "}", contentPriority, "content:" + r.id());
       } else {
