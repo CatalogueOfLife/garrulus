@@ -46,11 +46,22 @@ class ExpectationCheckTest {
   @Test
   void growingIssueIsNotHeldToTheMinimum() {
     Expectations x = x(5, 0.9, 0.9, 0.95, null);
-    assertThat(ExpectationCheck.check(x, read(entries(1, true, true)), Set.of(), Set.of(), true)).isNull();
-    assertThat(ExpectationCheck.check(x, read(List.of()), Set.of(), Set.of(), true)).isNull();
+    assertThat(ExpectationCheck.check(x, read(entries(1, true, true)), Set.of(), Set.of(), 0, true)).isNull();
+    assertThat(ExpectationCheck.check(x, read(List.of()), Set.of(), Set.of(), 0, true)).isNull();
     // every other rule still applies
-    assertThat(ExpectationCheck.check(x, read(entries(2, false, true)), Set.of(), Set.of(), true))
+    assertThat(ExpectationCheck.check(x, read(entries(2, false, true)), Set.of(), Set.of(), 0, true))
         .isEqualTo("authors on 0% of 2 entries (expected 90%)");
+  }
+
+  @Test
+  void keptEntriesCountTowardTheMinimum() {
+    Expectations x = x(5, 0.9, 0.9, 0.95, null);
+    // two read again, three the adapter skipped as known
+    assertThat(ExpectationCheck.check(x, read(entries(2, true, true)), Set.of(), Set.of(), 3, false)).isNull();
+    assertThat(ExpectationCheck.check(x, read(entries(2, true, true)), Set.of(), Set.of(), 2, false))
+        .isEqualTo("4 entries (expected at least 5)");
+    // nothing read again: no fill to judge
+    assertThat(ExpectationCheck.check(x, read(List.of()), Set.of(), Set.of(), 5, false)).isNull();
   }
 
   @Test

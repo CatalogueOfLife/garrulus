@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,7 +62,8 @@ import tools.jackson.databind.JsonNode;
  * <p>Every issue read is held to the adapter's {@link Expectations} ({@link ExpectationCheck}), except that the newest
  * issue of several, which may still be filling up, is not held to the minimum of entries. An issue that fails stores
  * nothing (no work, no {@code html_issue}) and makes the visit failed; the other issues go on. An issue that passes
- * stores its entries once per key, and only the entries whose key is new or whose content hash changed become works;
+ * stores its entries once per key, and only the entries whose key is new or whose content hash changed become works
+ * (an adapter may skip an entry the route holds, {@link SiteContext#known}: it stays as stored);
  * its {@code html_issue} row (entry key to hash, the unparsed candidates) is written after the works. At the end of a
  * {@code LIVE} or {@code ONBOARDING} visit {@code html_route} records it: a failed visit puts its first reason into the
  * route's {@code last_error} and clears the listing's validators (the next visit reads the listing again); the second
@@ -203,6 +205,9 @@ public class HtmlLayer implements HarvestLayer {
         break;
       }
       readOne = true;
+      HtmlIssue old = known.get(issue.key());
+      Map<String, String> oldEntries = old == null ? Map.of() : old.entries();
+      visit.reading(oldEntries.keySet());
       IssueEntries read;
       try {
         read = adapter.entries(visit, issue);
@@ -214,10 +219,11 @@ public class HtmlLayer implements HarvestLayer {
         if (failed == null) failed = "issue " + issue.key() + ": " + broken;
         continue;
       }
-      HtmlIssue old = known.get(issue.key());
-      Map<String, String> oldEntries = old == null ? Map.of() : old.entries();
+      // stored entries the adapter skipped as known (it read nothing of them) stay as they are
+      Set<String> kept = new LinkedHashSet<>(visit.kept());
+      read.entries().forEach(e -> kept.remove(e.key()));
       String problem = ExpectationCheck.check(adapter.expect(), read, oldEntries.keySet(),
-          old == null ? Set.of() : Set.copyOf(old.unparsed()), growing(listing, issue));
+          old == null ? Set.of() : Set.copyOf(old.unparsed()), kept.size(), growing(listing, issue));
       if (problem != null) {
         LOG.warn("HTML route {} ({}), issue {}: {}; nothing of it is stored", routeId, adapter.id(), issue.key(),
             problem);
@@ -240,6 +246,7 @@ public class HtmlLayer implements HarvestLayer {
           if (!oldEntries.containsKey(key)) newEntry = true;
         }
       }
+      for (String k : kept) hashes.putIfAbsent(k, oldEntries.get(k));
       // a new issue, or a new article in a known one (a cumulative page, a year page), shows the site still publishes
       if (old == null || newEntry) fresh = true;
       writes.add(new HtmlIssue(routeId, issue.key(), issue.label(), issue.url().toString(),
@@ -287,7 +294,7 @@ public class HtmlLayer implements HarvestLayer {
       if (broken == null) throw e;
       return "issue " + newest.key() + ": " + broken;
     }
-    problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of(), growing);
+    problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of(), 0, growing);
     if (problem != null) return "issue " + newest.key() + ": " + problem;
     int n = read.entries().size();
     if (n > 0 && n >= adapter.expect().minEntries()) return null;

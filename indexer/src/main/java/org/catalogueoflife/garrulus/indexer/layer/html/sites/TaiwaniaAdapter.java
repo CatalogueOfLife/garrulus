@@ -24,6 +24,8 @@ import org.catalogueoflife.garrulus.indexer.layer.html.kit.Links;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Markup;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Ris;
+import org.catalogueoflife.garrulus.store.ident.IdScheme;
+import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WebUrls;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -37,7 +39,9 @@ import tools.jackson.databind.JsonNode;
  * from an inline literal {@code issues={"2026":[{"year":2026,"vol":71,"issue":"1",...}]}}, and its only static link is
  * the current issue. An issue page lists the articles as a flat run of paragraphs; the adapter takes only the article
  * ids and file names from the download links and reads the structured RIS export of each article (served as text/html
- * but plain RIS). The newest issue grows month by month, so the list is read as a page (never a 304).
+ * but plain RIS). The newest issue grows month by month, so the list is read as a page (never a 304). The two newest
+ * issues are read on every visit (their articles overlap by months), and an article the route holds is not asked for
+ * its RIS again ({@link SiteContext#known}), so a daily visit asks RIS only of new articles.
  */
 @Component
 public class TaiwaniaAdapter implements SiteAdapter {
@@ -46,6 +50,7 @@ public class TaiwaniaAdapter implements SiteAdapter {
   private static final Pattern ISSUE_LINK = Pattern.compile("/issue/(\\d+)/(\\d+)(?:[/?#].*)?$");
   /** An article's PDF link: file name and id. */
   private static final Pattern DOWNLOAD = Pattern.compile("(/download/(tai\\.[^/]+\\.pdf)/(\\d+)/issue)\\b");
+  private static final String DOI_PREFIX = "10.6165/";
 
   /** An issue before it is a reference: the volume and issue number order it, the year is optional. */
   private record Issue(int volume, String number, @Nullable Integer year) {
@@ -77,7 +82,7 @@ public class TaiwaniaAdapter implements SiteAdapter {
 
   @Override
   public int reread() {
-    return 1;
+    return 2;
   }
 
   @Override
@@ -136,6 +141,7 @@ public class TaiwaniaAdapter implements SiteAdapter {
     List<Entry> entries = new ArrayList<>();
     List<String> unparsed = new ArrayList<>();
     for (Map.Entry<String, String[]> article : articles.entrySet()) {
+      if (ctx.known(doiKey(article.getValue()[1]))) continue; // stored before: its RIS is not asked again
       String id = article.getKey();
       URI articleUrl = Links.resolve(ctx.base(), "/abstract/" + id);
       URI pdfUrl = Links.resolve(ctx.base(), article.getValue()[0]);
@@ -150,6 +156,16 @@ public class TaiwaniaAdapter implements SiteAdapter {
       }
     }
     return new IssueEntries(entries, unparsed);
+  }
+
+  /**
+   * The key the article's entry gets: its DOI, which is the PDF's file name ({@code tai.2025.70.585.pdf} is
+   * {@code 10.6165/tai.2025.70.585}, as the key pattern requires). An article whose RIS gives another DOI is only
+   * asked again.
+   */
+  private static String doiKey(String file) {
+    Identifier doi = IdScheme.id(IdScheme.DOI, DOI_PREFIX + file.substring(0, file.length() - ".pdf".length()));
+    return doi == null ? file : doi.value();
   }
 
   /** The entry of a RIS record, or null when it lacks the title, the authors or the DOI. */

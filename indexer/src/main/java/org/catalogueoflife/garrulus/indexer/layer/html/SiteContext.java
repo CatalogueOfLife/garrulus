@@ -29,4 +29,11 @@ public interface SiteContext {
 
   /** A plain answer: RIS and the like. */
   String text(URI url) throws IOException;
+
+  /**
+   * True when the route stored an entry with this key ({@link Entry#key()}) from the issue being read. An adapter that
+   * pays a request per article (a RIS export) may skip a known article instead of reading it again: its stored entry
+   * is kept as it is, so a later change to it on the site is not seen.
+   */
+  boolean known(String entryKey);
 }

@@ -15,23 +15,29 @@ public final class ExpectationCheck {
 
   private ExpectationCheck() {}
 
-  /** The check of an issue that is complete: {@link #check(Expectations, IssueEntries, Set, Set, boolean)}. */
+  /**
+   * The check of an issue that is complete and was read in full: {@link #check(Expectations, IssueEntries, Set, Set,
+   * int, boolean)}.
+   */
   public static @Nullable String check(Expectations x, IssueEntries read, Set<String> knownKeys,
       Set<String> knownUnparsed) {
-    return check(x, read, knownKeys, knownUnparsed, false);
+    return check(x, read, knownKeys, knownUnparsed, 0, false);
   }
 
   /**
    * @param knownKeys keys of entries stored on an earlier visit
    * @param knownUnparsed candidate keys that failed on an earlier visit (they are not held against this one)
+   * @param kept stored entries the adapter did not read again ({@link SiteContext#known}): they count toward the
+   *     minimum, the other rules hold the entries read
    * @param growing the issue is the newest of a listing of several: it may still be filling up (a volume that grows
    *     through its year), so it is not held to {@link Expectations#minEntries()}; every other rule applies
    */
   public static @Nullable String check(Expectations x, IssueEntries read, Set<String> knownKeys,
-      Set<String> knownUnparsed, boolean growing) {
+      Set<String> knownUnparsed, int kept, boolean growing) {
     var entries = read.entries();
+    int total = entries.size() + kept;
+    if (!growing && total < x.minEntries()) return total + " entries (expected at least " + x.minEntries() + ")";
     int n = entries.size();
-    if (!growing && n < x.minEntries()) return n + " entries (expected at least " + x.minEntries() + ")";
 
     long untitled = entries.stream().filter(e -> e.title() == null || e.title().isBlank()).count();
     if (untitled > 0) return "title missing on " + untitled + " of " + n + " entries";

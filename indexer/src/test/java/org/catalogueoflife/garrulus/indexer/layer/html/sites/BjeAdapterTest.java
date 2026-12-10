@@ -39,7 +39,7 @@ class BjeAdapterTest {
     assertThat(adapter.id()).isEqualTo("bje");
     assertThat(adapter.defaultBase()).isEqualTo(URI.create("https://www.srbe-kbve.be"));
     assertThat(adapter.revisit()).isEqualTo(Duration.ofDays(7));
-    assertThat(adapter.reread()).isEqualTo(1);
+    assertThat(adapter.reread()).isEqualTo(2); // a paper added late to the issue before the newest is found
     var x = adapter.expect();
     assertThat(x.minEntries()).isEqualTo(1);
     assertThat(x.authorsFill()).isEqualTo(1.0);

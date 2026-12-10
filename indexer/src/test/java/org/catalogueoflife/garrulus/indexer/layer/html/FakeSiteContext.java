@@ -8,8 +8,10 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Pages;
 import org.jsoup.nodes.Document;
@@ -20,6 +22,7 @@ import tools.jackson.databind.JsonNode;
  * {@link IOException} naming the URL, as a failed fetch would). URLs are compared percent-decoded, so a link written
  * with {@code [} and {@code ]} finds a page registered with {@code %5B} and {@code %5D}. {@code listing} behaves like
  * {@code page} (never a 304) but is recorded in {@link #listed()}. Every URL asked for is recorded in {@link #fetched()}.
+ * {@link #known} answers from the keys given to {@link #holding}, as if the route had stored them for the issue read.
  */
 public final class FakeSiteContext implements SiteContext {
 
@@ -29,6 +32,7 @@ public final class FakeSiteContext implements SiteContext {
   private final Map<String, String> resources = new HashMap<>();
   private final List<URI> fetched = new ArrayList<>();
   private final List<URI> listed = new ArrayList<>();
+  private final Set<String> held = new HashSet<>();
 
   public FakeSiteContext(String base, String configJson, int firstYear) {
     this.base = URI.create(base);
@@ -44,6 +48,12 @@ public final class FakeSiteContext implements SiteContext {
   public FakeSiteContext serve(String urlOrPath, String resource) {
     URI u = urlOrPath.startsWith("http") ? URI.create(urlOrPath) : base.resolve(urlOrPath);
     resources.put(canonical(u), resource);
+    return this;
+  }
+
+  /** Entry keys the route holds for the issue being read: {@link #known} answers true for them. */
+  public FakeSiteContext holding(String... entryKeys) {
+    held.addAll(List.of(entryKeys));
     return this;
   }
 
@@ -86,6 +96,11 @@ public final class FakeSiteContext implements SiteContext {
   @Override
   public Document page(URI url, Charset forced) throws IOException {
     return Pages.parse(bytes(url), "text/html; charset=utf-8", url, forced);
+  }
+
+  @Override
+  public boolean known(String entryKey) {
+    return held.contains(entryKey);
   }
 
   @Override

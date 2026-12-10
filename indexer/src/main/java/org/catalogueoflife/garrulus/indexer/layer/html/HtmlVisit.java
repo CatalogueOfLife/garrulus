@@ -8,7 +8,9 @@ import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
@@ -29,6 +31,9 @@ import tools.jackson.databind.JsonNode;
  * {@link ListingUnchanged}, a 200 records the answer's own validators ({@link #etag()}, {@link #lastModified()}) for
  * the layer to store once the visit has gone well. An answer that is not 2xx is a non-retryable {@link HttpProblem}
  * (5xx and 429 are retried by {@code PoliteHttp} itself and come as a retryable one).
+ *
+ * <p>{@link #known} answers from the entries the route stored of the issue being read ({@link #reading}); the layer
+ * keeps the stored entries the adapter skipped ({@link #kept()}).
  */
 final class HtmlVisit implements SiteContext {
 
@@ -126,6 +131,29 @@ final class HtmlVisit implements SiteContext {
     int start = cs == StandardCharsets.UTF_8 && b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB
         && (b[2] & 0xFF) == 0xBF ? 3 : 0;
     return new String(b, start, b.length - start, cs);
+  }
+
+  /** Keys {@link #known} answers true for: what the route stored of the issue being read. */
+  private Set<String> stored = Set.of();
+  /** The keys {@link #known} answered true for since the issue's read began. */
+  private final Set<String> kept = new LinkedHashSet<>();
+
+  @Override
+  public boolean known(String entryKey) {
+    if (!stored.contains(entryKey)) return false;
+    kept.add(entryKey);
+    return true;
+  }
+
+  /** Begins the read of an issue of which the route stored entries with these keys (none for a new issue). */
+  void reading(Set<String> storedKeys) {
+    stored = storedKeys;
+    kept.clear();
+  }
+
+  /** The stored keys the adapter was told are known during the current issue's read: it may not have read them again. */
+  Set<String> kept() {
+    return Set.copyOf(kept);
   }
 
   /** The requests this visit sent; answers served from the visit's cache are not counted. */

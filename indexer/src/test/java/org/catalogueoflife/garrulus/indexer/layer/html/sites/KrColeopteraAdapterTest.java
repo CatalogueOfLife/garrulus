@@ -34,7 +34,7 @@ class KrColeopteraAdapterTest {
     assertThat(adapter.id()).isEqualTo("kr-coleoptera");
     assertThat(adapter.defaultBase()).isEqualTo(URI.create("https://kr.coleoptera.at"));
     assertThat(adapter.revisit()).isEqualTo(Duration.ofDays(7));
-    assertThat(adapter.reread()).isEqualTo(1);
+    assertThat(adapter.reread()).isEqualTo(2); // a paper added late to the issue before the newest is found
     assertThat(adapter.expect().cadence()).isEqualTo(Period.ofMonths(12));
     assertThat(adapter.expect().minEntries()).isEqualTo(2);
   }

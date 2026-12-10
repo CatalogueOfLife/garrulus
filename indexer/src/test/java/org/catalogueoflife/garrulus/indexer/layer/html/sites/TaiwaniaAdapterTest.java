@@ -37,7 +37,7 @@ class TaiwaniaAdapterTest {
     assertThat(adapter.id()).isEqualTo("taiwania");
     assertThat(adapter.defaultBase()).isEqualTo(URI.create("https://taiwania.ntu.edu.tw"));
     assertThat(adapter.revisit()).isEqualTo(Duration.ofDays(1));
-    assertThat(adapter.reread()).isEqualTo(1);
+    assertThat(adapter.reread()).isEqualTo(2); // a paper added late to the issue before the newest is found
     var x = adapter.expect();
     assertThat(x.minEntries()).isEqualTo(3);
     assertThat(x.authorsFill()).isEqualTo(0.9);
@@ -116,6 +116,20 @@ class TaiwaniaAdapterTest {
   }
 
   @Test
+  void taiwaniaSkipsRisOfKnownArticles() throws Exception {
+    FakeSiteContext ctx = site("html/taiwania/allissues.html").holding("10.6165/tai.2025.70.585");
+    IssueRef ref = adapter.issues(ctx).get(0);
+    IssueEntries read = adapter.entries(ctx, ref);
+    // the article whose DOI (its PDF's file name) the route stored is not asked for its RIS again
+    assertThat(read.entries()).extracting(Entry::doi).containsExactly("10.6165/tai.2025.70.591");
+    assertThat(read.unparsed()).isEmpty();
+    assertThat(ctx.fetched()).containsExactly(
+        URI.create("https://taiwania.example.test/allissues"),
+        URI.create("https://taiwania.example.test/issue/71/4"),
+        URI.create("https://taiwania.example.test/citation/ris/tai.2025.70.591.pdf/2113"));
+  }
+
+  @Test
   void taiwaniaRisWithoutDoiIsUnparsed() throws Exception {
     FakeSiteContext ctx = new FakeSiteContext("https://taiwania.example.test/")
         .serve("/issue/71/4", "html/taiwania/issue-71-4-nodoi.html")
@@ -131,9 +145,9 @@ class TaiwaniaAdapterTest {
   @Test
   void taiwaniaGrowingIssueBelowTheMinimumPasses() throws Exception {
     // the newest issue gets its articles month by month: two of them pass while it is the newest listed
-    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of(), true)).isNull();
+    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of(), 0, true)).isNull();
     // once a newer issue is listed, two entries are fewer than the minimum of three, the only thing the check finds wrong
-    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of(), false))
+    assertThat(ExpectationCheck.check(adapter.expect(), issue714(), Set.of(), Set.of(), 0, false))
         .isEqualTo("2 entries (expected at least 3)");
   }
 }

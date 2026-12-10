@@ -62,7 +62,7 @@ public class BjeAdapter implements SiteAdapter {
 
   @Override
   public int reread() {
-    return 1;
+    return 2; // a paper added late to the issue before the newest is still found
   }
 
   @Override

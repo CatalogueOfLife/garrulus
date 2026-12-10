@@ -36,7 +36,7 @@ class AmmBiolAdapterTest {
     assertThat(adapter.id()).isEqualTo("amm-biol");
     assertThat(adapter.defaultBase()).isEqualTo(URI.create("https://www.ammbiol.com"));
     assertThat(adapter.revisit()).isEqualTo(Duration.ofDays(14));
-    assertThat(adapter.reread()).isEqualTo(1);
+    assertThat(adapter.reread()).isEqualTo(2); // a paper added late to the issue before the newest is found
     assertThat(adapter.expect().minEntries()).isEqualTo(3);
     assertThat(adapter.expect().parseRate()).isEqualTo(0.9);
     assertThat(adapter.expect().cadence()).isEqualTo(Period.ofMonths(12));
@@ -97,8 +97,7 @@ class AmmBiolAdapterTest {
 
   @Test
   void ammFixtureMeetsItsExpectationsExceptTheNamelessEntry() throws Exception {
-    // the nameless entry is a new unparsed candidate and the rate is 1.0, but with fewer than 5 candidates one
-    // parsed entry is enough
+    // the nameless entry is a new unparsed candidate, but with fewer than 5 candidates one parsed entry is enough
     assertThat(ExpectationCheck.check(adapter.expect(), issue375(), java.util.Set.of(), java.util.Set.of())).isNull();
   }
 

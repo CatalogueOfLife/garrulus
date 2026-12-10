@@ -786,13 +786,15 @@ class HtmlLayerIT extends AbstractPostgresIT {
     String year = new String(getClass().getClassLoader().getResourceAsStream("html/bje/year-2026.html").readAllBytes(),
         StandardCharsets.UTF_8);
     serve("/cm/belgian-journal-entomology-2026", year);
-    HtmlLayer bje = new HtmlLayer(plain(), routes, sources, state, notices, new SiteAdapters(List.of(new BjeAdapter())),
-        clock, 50, 2000);
-    run(new HarvestHtmlHandler(writer, queue, runs, routes, sources, outage, clock, new MockEnvironment(), bje,
-        lifecycle), LayerMode.LIVE, LocalDate.of(2026, 1, 1)); // the window reaches the 2026 page only
+    serve("/cm/belgian-journal-entomology-2025", new String(getClass().getClassLoader()
+        .getResourceAsStream("html/bje/year-2025.html").readAllBytes(), StandardCharsets.UTF_8));
+    // the two newest year pages are read (2024 is history); the 2025 page has one article
+    run(handler(new BjeAdapter()), LayerMode.LIVE, LocalDate.of(2026, 1, 1));
 
-    // the entry of vol. 165 joined the BLR work; the other two articles are new
-    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    // the entry of vol. 165 joined the BLR work; the other three articles are new
+    assertThat(requests("/cm/belgian-journal-entomology-2024")).isZero();
+    assertThat(routes.get(routeId).lastError()).isNull();
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(4);
     assertThat(count("SELECT count(*) FROM work WHERE doi = '10.5555/bje.165.1'")).isEqualTo(1);
     assertThat(jdbc.queryForList("SELECT s.layer FROM work_sighting s JOIN work w ON w.id = s.work_id "
         + "WHERE w.doi = '10.5555/bje.165.1' ORDER BY s.layer", String.class)).containsExactly("BLR", "HTML");
@@ -801,7 +803,7 @@ class HtmlLayerIT extends AbstractPostgresIT {
         .hasSize(1).allMatch(u -> u.endsWith("/BJE%202026/BJE_165_Exemple.pdf"));
     assertThat(jdbc.queryForList("SELECT i.scheme FROM work_identifier i JOIN work w ON w.id = i.work_id "
         + "WHERE w.doi = '10.5555/bje.165.1' ORDER BY i.scheme", String.class)).containsExactly("BLR", "DOI", "URL");
-    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'HTML'")).isEqualTo(3);
+    assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'HTML'")).isEqualTo(4);
   }
 
   @Test
@@ -1052,9 +1054,57 @@ class HtmlLayerIT extends AbstractPostgresIT {
 
     String pdf = w.getHttpBaseUrl()
         + "/rails/active_storage/blobs/redirect/eyJ4In0/BD%2096%2001%20%5BExemplar%5D.pdf?disposition=inline";
-    assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE origin = 'HTML'", String.class))
-        .containsExactly(pdf);
+    assertThat(jdbc.queryForList("SELECT url FROM work_pdf_link WHERE origin = 'HTML'", String.class)).contains(pdf);
     assertThat(state.issue(routeId, "38").entries()).hasSize(1);
     assertThat(routes.get(routeId).lastError()).isNull();
+  }
+
+  // ---- the issue before the newest is read again ----
+
+  @Test
+  void taiwaniaReadsRisOfNewArticlesOnly(WireMockRuntimeInfo w) throws Exception {
+    route(w.getHttpBaseUrl() + "/", "ACTIVE", "taiwania", "");
+    serve("/allissues", taiwaniaIssues("71/4", "71/3"));
+    serve("/issue/71/4", taiwaniaIssue(1, 2));
+    serve("/issue/71/3", taiwaniaIssue(3, 4, 5));
+    for (int id = 1; id <= 6; id++) serveRis(id);
+    HarvestHtmlHandler h = handler(new TaiwaniaAdapter());
+    run(h, LayerMode.LIVE, LocalDate.of(2026, 1, 1));
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(5);
+
+    // a day later the newest issue has a third article; both issues are read again, the RIS only of the new one
+    serve("/issue/71/4", taiwaniaIssue(1, 2, 6));
+    clock.plus(Duration.ofDays(1));
+    run(h);
+
+    assertThat(requests("/issue/71/4")).isEqualTo(2);
+    assertThat(requests("/issue/71/3")).isEqualTo(2);
+    for (int id = 1; id <= 6; id++) assertThat(requests(risPath(id))).as("RIS " + id).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(6);
+    // the articles not read again stay in the issue's state, so a later visit knows them too
+    assertThat(state.issue(routeId, "71/4").entries()).containsOnlyKeys("10.6165/tai.2026.71.1",
+        "10.6165/tai.2026.71.2", "10.6165/tai.2026.71.6");
+    assertThat(state.issue(routeId, "71/3").entries()).hasSize(3);
+    assertThat(state.route(routeId).failedVisits()).isZero();
+    assertThat(routes.get(routeId).lastError()).isNull();
+  }
+
+  @Test
+  void krRereadsThePreviousVolume(WireMockRuntimeInfo w) throws Exception {
+    route(w.getHttpBaseUrl() + "/", "ACTIVE", "kr-coleoptera", "");
+    serve("/volumes", new String(getClass().getClassLoader().getResourceAsStream("html/kr-coleoptera/volumes.html")
+        .readAllBytes(), StandardCharsets.UTF_8));
+    // the route holds volume 95 (id 37) with its first two papers; volume 96 (id 38) is new, and 95 got a third paper
+    state.upsertIssue(new HtmlIssue(routeId, "37", "Volume 95", "x", START, START, Map.of(), List.of()));
+    serve("/volumes/38", krVolume(96, 1, 2));
+    serve("/volumes/37", krVolume(95, 1, 2, 3));
+    run(handler(new KrColeopteraAdapter()));
+
+    assertThat(requests("/volumes/38")).isEqualTo(1);
+    assertThat(requests("/volumes/37")).isEqualTo(1);
+    assertThat(requests("/volumes/12")).isZero(); // history
+    assertThat(state.issue(routeId, "37").entries()).hasSize(3);
+    assertThat(jdbc.queryForList("SELECT title FROM work ORDER BY title", String.class))
+        .contains("A new species of Fictus number 3");
   }
 }
