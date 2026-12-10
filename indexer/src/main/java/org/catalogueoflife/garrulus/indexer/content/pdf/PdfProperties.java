@@ -1,6 +1,8 @@
 package org.catalogueoflife.garrulus.indexer.content.pdf;
 
+import java.time.Duration;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
@@ -18,14 +20,26 @@ public class PdfProperties {
   private final int dailyCap;
   private final int hostRefusals;
   private final @Nullable Long maxStoreBytes;
+  private final Duration downloadTimeout;
 
+  /** The default of {@code garrulus.content.pdf.download-timeout}. */
+  public static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(5);
+
+  /** The defaults for everything not given (tests). */
+  public PdfProperties(boolean enabled, String grobidUrl, long maxBytes, int dailyCap, int hostRefusals,
+      String maxStoreBytes) {
+    this(enabled, grobidUrl, maxBytes, dailyCap, hostRefusals, maxStoreBytes, DOWNLOAD_TIMEOUT);
+  }
+
+  @Autowired
   public PdfProperties(
       @Value("${garrulus.content.pdf.enabled:true}") boolean enabled,
       @Value("${garrulus.content.pdf.grobid-url:}") String grobidUrl,
       @Value("${garrulus.content.pdf.max-bytes:104857600}") long maxBytes,
       @Value("${garrulus.content.pdf.daily-cap:5000}") int dailyCap,
       @Value("${garrulus.content.pdf.host-refusals:5}") int hostRefusals,
-      @Value("${garrulus.content.pdf.max-store-bytes:}") String maxStoreBytes) {
+      @Value("${garrulus.content.pdf.max-store-bytes:}") String maxStoreBytes,
+      @Value("${garrulus.content.pdf.download-timeout:5m}") Duration downloadTimeout) {
     this.enabled = enabled;
     this.grobidUrl = grobidUrl == null || grobidUrl.isBlank() ? null : grobidUrl.strip();
     this.maxBytes = maxBytes;
@@ -33,6 +47,30 @@ public class PdfProperties {
     this.hostRefusals = hostRefusals;
     this.maxStoreBytes = maxStoreBytes == null || maxStoreBytes.isBlank() ? null
         : DataSize.parse(maxStoreBytes.strip()).toBytes();
+    this.downloadTimeout = downloadTimeout;
+  }
+
+  private PdfProperties(PdfProperties p, Duration downloadTimeout) {
+    this.enabled = p.enabled;
+    this.grobidUrl = p.grobidUrl;
+    this.maxBytes = p.maxBytes;
+    this.dailyCap = p.dailyCap;
+    this.hostRefusals = p.hostRefusals;
+    this.maxStoreBytes = p.maxStoreBytes;
+    this.downloadTimeout = downloadTimeout;
+  }
+
+  /** A copy with another download deadline (tests). */
+  public PdfProperties withDownloadTimeout(Duration d) {
+    return new PdfProperties(this, d);
+  }
+
+  /**
+   * The longest one PDF download may take, headers and body together ({@code garrulus.content.pdf.download-timeout},
+   * {@code 5m}): a slower or stalled host is cut off and the candidate is {@code DOWN}.
+   */
+  public Duration downloadTimeout() {
+    return downloadTimeout;
   }
 
   /** The switch; the route also needs {@link #grobidUrl()}. */

@@ -333,7 +333,8 @@ public class PdfRoute implements ContentRoute {
     HttpResponse<byte[]> resp;
     try {
       // every redirect hop is checked too: a reserved or skipped host is never sent a request
-      resp = http.get(uri, ACCEPT, hop -> blocked(hop) != null, props.maxBytes());
+      // and the whole download, body included, must end within download-timeout (a stalled host is DOWN)
+      resp = http.get(uri, ACCEPT, hop -> blocked(hop) != null, props.maxBytes(), props.downloadTimeout());
     } catch (CrawlRefused e) {
       // refused before the request (robots.txt) or its answer not taken (a search=no header): no download
       usage.reserve(USAGE, today, -1);

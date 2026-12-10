@@ -970,4 +970,27 @@ class PdfRouteIT extends AbstractPostgresIT {
     assertThat(row.url()).isEqualTo(site(w) + "/go/s.pdf");
     assertThat(row.finalUrl()).isEqualTo(other(w) + "/files/s.pdf");
   }
+
+  // ---- the download deadline
+
+  @Test
+  void aSlowBodyIsCutAtTheDownloadDeadline(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/slow/a.pdf")).willReturn(aResponse().withHeader("Content-Type", "application/pdf")
+        .withBody(pdf("slow")).withChunkedDribbleDelay(20, 20_000)));
+    pdfAt("/pdf/fast.pdf", pdf("fast"));
+    long id = work(null);
+    candidate(id, site(w) + "/slow/a.pdf", "OPENALEX", null, false);
+    candidate(id, other(w) + "/pdf/fast.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w).withDownloadTimeout(Duration.ofSeconds(1)));
+    long t0 = System.nanoTime();
+
+    assertThat(r.fetch(w(id), null)).isPresent();
+
+    assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(10));
+    verify(1, getRequestedFor(urlEqualTo("/slow/a.pdf"))); // not asked again within the run
+    assertThat(outcome(id, site(w) + "/slow/a.pdf")).isEqualTo("DOWN");
+    assertThat(refusals(site(w))).isZero();
+    assertThat(outcome(id, other(w) + "/pdf/fast.pdf")).isEqualTo("OK");
+  }
 }

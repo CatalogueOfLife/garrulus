@@ -17,9 +17,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
@@ -270,7 +274,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, 0);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -332,7 +336,7 @@ public class PoliteHttp {
    * {@link ResponseTooLarge}. Same host checks, crawling policy and retries.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, long maxBytes) {
-    return get(uri, headers, null, NONE_REFUSED, maxBytes);
+    return get(uri, headers, null, NONE_REFUSED, maxBytes, 0);
   }
 
   /**
@@ -340,7 +344,18 @@ public class PoliteHttp {
    * even its robots.txt: a {@link HostRefused} whose {@link HostRefused#uri()} is that hop.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes) {
-    return get(uri, headers, null, refused, maxBytes);
+    return get(uri, headers, null, refused, maxBytes, 0);
+  }
+
+  /**
+   * As {@link #get(URI, Map, Predicate, long)} within a total deadline: every hop, retry, wait and the whole body must
+   * be done within {@code deadline} (the request's own 60 s timeout ends when the headers arrive, so a body that drips
+   * or stalls would otherwise hold the thread for good). Past it the exchange is cancelled and a retryable
+   * {@link HttpProblem} thrown. For the PDF route's downloads.
+   */
+  public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes,
+      Duration deadline) {
+    return get(uri, headers, null, refused, maxBytes, System.nanoTime() + Math.max(1, deadline.toNanos()));
   }
 
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
@@ -354,11 +369,12 @@ public class PoliteHttp {
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused) {
-    return get(uri, headers, channel, refused, maxResponseBytes);
+    return get(uri, headers, channel, refused, maxResponseBytes, 0);
   }
 
+  /** {@code deadline}: a {@link System#nanoTime()} by which the answer must be complete, 0 for none. */
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
-      Predicate<URI> refused, long maxBytes) {
+      Predicate<URI> refused, long maxBytes, long deadline) {
     URI safe = redact(uri);
     // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
     AtomicBoolean tooLarge = new AtomicBoolean();
@@ -368,7 +384,7 @@ public class PoliteHttp {
     while (true) {
       Duration wait;
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes);
+        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline);
         int s = resp.statusCode();
         if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
         // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
@@ -407,8 +423,13 @@ public class PoliteHttp {
         Thread.currentThread().interrupt();
         throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
       }
+      if (deadline != 0 && System.nanoTime() + wait.toNanos() - deadline >= 0) throw pastDeadline(safe, null);
       sleep(safe, wait);
     }
+  }
+
+  private static HttpProblem pastDeadline(URI safe, @Nullable Throwable cause) {
+    return new HttpProblem(safe, 0, true, "No complete answer within the deadline: " + safe, cause);
   }
 
   /** Counts a retry of {@link #get} when the answer will be asked again (not on the last try, which throws). */
@@ -432,7 +453,7 @@ public class PoliteHttp {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
     try {
-      return follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes);
+      return follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0);
     } catch (IOException e) {
       if (tooLarge.get()) throw new ResponseTooLarge(safe, maxResponseBytes, e);
       throw new HttpProblem(safe, 0, true, (unknownHost(e) ? "Unknown host: " : "I/O failure: ") + safe, e);
@@ -448,7 +469,7 @@ public class PoliteHttp {
    * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes)
+      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, long deadline)
       throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
@@ -479,13 +500,14 @@ public class PoliteHttp {
       });
       long sent = System.nanoTime();
       HttpResponse<byte[]> resp;
+      HttpResponse.BodyHandler<byte[]> handler = info -> REDIRECTS.contains(info.statusCode())
+          && info.headers().firstValue("Location").isPresent()
+          ? HttpResponse.BodySubscribers.replacing(new byte[0])
+          : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
+          : new LimitedSubscriber(maxBytes, tooLarge);
       try {
-        resp = client.send(b.build(), info -> REDIRECTS.contains(info.statusCode())
-            && info.headers().firstValue("Location").isPresent()
-            ? HttpResponse.BodySubscribers.replacing(new byte[0])
-            : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
-            : new LimitedSubscriber(maxBytes, tooLarge));
-      } catch (IOException e) {
+        resp = deadline == 0 ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
+      } catch (IOException | HttpProblem e) {
         stats.answered(key, 0, System.nanoTime() - sent);
         throw e;
       }
@@ -499,6 +521,32 @@ public class PoliteHttp {
             null);
       }
       uri = next;
+    }
+  }
+
+  /**
+   * One exchange that must be complete, body included, by {@code deadline} ({@link System#nanoTime()}): past it the
+   * exchange is cancelled (the connection is closed) and a retryable {@link HttpProblem} thrown.
+   */
+  private HttpResponse<byte[]> sendBefore(HttpRequest req, HttpResponse.BodyHandler<byte[]> handler, long deadline,
+      URI uri) throws IOException, InterruptedException {
+    URI safe = redact(uri);
+    long left = deadline - System.nanoTime();
+    if (left <= 0) throw pastDeadline(safe, null);
+    CompletableFuture<HttpResponse<byte[]>> f = client.sendAsync(req, handler);
+    try {
+      return f.get(left, TimeUnit.NANOSECONDS);
+    } catch (TimeoutException e) {
+      f.cancel(true);
+      throw pastDeadline(safe, e);
+    } catch (InterruptedException e) {
+      f.cancel(true);
+      throw e;
+    } catch (ExecutionException e) {
+      Throwable c = e.getCause();
+      if (c instanceof IOException io) throw io;
+      if (c instanceof RuntimeException r) throw r;
+      throw new IOException(c);
     }
   }
 
