@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -165,7 +166,7 @@ public class OpenAlexHarvestHandler implements TaskHandler {
     List<Source> all = sources.listHarvestable(); // ordered by source id
     List<OpenalexAlias> aliasList = aliases.all();
     Map<String, Long> known = OpenalexSourceIds.map(all, aliasList); // every own id and alias of a harvestable journal
-    Map<Long, Integer> idCounts = new java.util.HashMap<>();
+    Map<Long, Integer> idCounts = new HashMap<>();
     for (Long id : known.values()) idCounts.merge(id, 1, Integer::sum);
     Map<String, Long> ids = new LinkedHashMap<>();
     if (!pos.ids.isEmpty()) {

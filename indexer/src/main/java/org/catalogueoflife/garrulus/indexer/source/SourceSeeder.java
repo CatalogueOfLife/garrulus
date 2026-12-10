@@ -106,6 +106,7 @@ public class SourceSeeder {
 
     Set<String> ids = new LinkedHashSet<>(taxonomy.keySet());
     ids.addAll(broad.keySet());
+    Set<String> seen = new LinkedHashSet<>(ids); // the ids this run's counts name
 
     // A journal with aliases (OpenAlex sources merged into it) is tiered from the sum of its own id's and its aliases'
     // counts of this run (an id the run did not see counts 0), so the usual split of one journal over an old print
@@ -181,9 +182,12 @@ public class SourceSeeder {
       long sourceId = seeded.sourceId();
       Source existing = seeded.before();
       disciplines.applyOpenAlex(sourceId, node);
-      signals.upsert(sourceId, "SEED_TOPIC", "", FinderJson.mapper().createObjectNode()
-          .put("taxonomyWorks", taxonomy.getOrDefault(id, 0L)).put("broadWorks", broad.getOrDefault(id, 0L))
-          .put("totalWorks", total).toString());
+      if (seen.contains(id)) {
+        // a kept journal the run did not see (only its aliases were) keeps its signal: zero counts would overwrite it
+        signals.upsert(sourceId, "SEED_TOPIC", "", FinderJson.mapper().createObjectNode()
+            .put("taxonomyWorks", taxonomy.getOrDefault(id, 0L)).put("broadWorks", broad.getOrDefault(id, 0L))
+            .put("totalWorks", total).toString());
+      }
       Source now = sources.get(sourceId);
       if (VerifyRouteHandler.followed(now)) {
         // a monthly re-seed of a followed journal verifies its pending routes; a journal that became followed (new, or

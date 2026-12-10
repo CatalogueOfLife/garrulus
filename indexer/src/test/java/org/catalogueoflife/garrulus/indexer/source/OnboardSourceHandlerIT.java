@@ -8,12 +8,14 @@ import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
 import org.catalogueoflife.garrulus.indexer.layer.crossref.CrossrefHistoryLayer;
 import org.catalogueoflife.garrulus.indexer.layer.crossref.HarvestCrossrefHistoryHandler;
@@ -29,6 +31,8 @@ import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.task.TaskState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
+import org.mockito.Mockito;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,18 +40,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.JsonNode;
 
-@WireMockTest(httpPort = 18999)
+@WireMockTest(httpPort = 18996)
 class OnboardSourceHandlerIT extends AbstractPostgresIT {
 
   @DynamicPropertySource
   static void props(DynamicPropertyRegistry r) {
-    r.add("garrulus.openalex.base-url", () -> "http://localhost:18999");
+    r.add("garrulus.openalex.base-url", () -> "http://localhost:18996");
     r.add("garrulus.openalex.api-key", () -> "k");
     r.add("garrulus.http.min-interval.localhost", () -> "0s");
   }
 
   @Autowired OnboardSourceHandler handler;
   @Autowired SourceAliasMapper aliases;
+  @Autowired WorksPager pager;
   @Autowired org.catalogueoflife.garrulus.indexer.registry.MergeSourceHandler merge;
   @Autowired LayerWriter writer;
   @Autowired TaskQueue queue;
@@ -334,5 +339,30 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
     var queued = jdbc.queryForMap("SELECT payload::text AS payload, dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'");
     assertThat((String) queued.get("dedup_key")).isEqualTo("onboard-alias:S1");
     assertThat((String) queued.get("payload")).contains("\"alias\": \"S1\"");
+  }
+
+  @Test
+  void theLastPageMarksTheJournalOnboardedBeforeItReadsTheAliases() {
+    long kept = openalexJournal("S2", false);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works("W2", "S2"))));
+    // a merge that commits an alias while the pages were read: the alias read of the last page sees it, and by then
+    // the journal is onboarded, so a merge that came later queues the alias pass itself (it reads the row after us)
+    SourceAliasMapper watching = Mockito.mock(SourceAliasMapper.class, AdditionalAnswers.delegatesTo(aliases));
+    List<Boolean> onboardedWhenRead = new ArrayList<>();
+    Mockito.doAnswer(inv -> {
+      onboardedWhenRead.add(sources.get(kept).onboardedAt() != null);
+      aliases.add("S1", kept);
+      return aliases.forSource(kept);
+    }).when(watching).forSource(kept);
+    OnboardSourceHandler h = new OnboardSourceHandler(pager, sources, routes, queue, clock, outage, watching);
+
+    h.handle(new Task(0, OnboardSourceHandler.TYPE, "{\"sourceId\":" + kept + ",\"ids\":[\"S2\"],\"from\":\""
+        + today().minusDays(120) + "\",\"cursor\":\"c2\",\"page\":2}", TaskPriority.REPROCESS, TaskState.RUNNING, 1,
+        null, null, null, null, null, null));
+
+    assertThat(onboardedWhenRead).isNotEmpty().containsOnly(true);
+    assertThat(sources.get(kept).onboardedAt()).isNotNull();
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard-alias:S1");
   }
 }

@@ -736,8 +736,22 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
         + "VALUES ('S5', '{}', 'Kept', 'BROAD', 'MANUAL') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", ZOOTAXA_OA, kept);
 
-    handler(w).handle(task(kept));
+    ch.qos.logback.classic.Logger log = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+        .getLogger(JournalCompletion.class);
+    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logged =
+        new ch.qos.logback.core.read.ListAppender<>();
+    logged.start();
+    log.addAppender(logged);
+    try {
+      handler(w).handle(task(kept));
+    } finally {
+      log.detachAppender(logged);
+    }
 
+    // the alias branch says so, and the "different OpenAlex id" skip (a WARN) is not the reason nothing was written
+    assertThat(logged.list).anyMatch(e -> e.getFormattedMessage().contains("an alias of this journal"));
+    assertThat(logged.list).noneMatch(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN
+        && e.getFormattedMessage().contains("OpenAlex answers"));
     Source s = sources.get(kept);
     assertThat(s.openalexId()).isEqualTo("S5");
     assertThat(s.issns()).isEmpty(); // nothing of the answer was written

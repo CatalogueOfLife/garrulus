@@ -3,6 +3,7 @@ package org.catalogueoflife.garrulus.indexer.harvest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.catalogueoflife.garrulus.indexer.content.TeiRecheck;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
@@ -77,7 +78,7 @@ public class OpenAlexRecheckHandler implements TaskHandler {
     List<Work> todo = works.listCrossrefOnly(LIMIT);
     if (todo.isEmpty()) return;
     // own OpenAlex ids and aliases (merged journals) of the harvestable journals
-    java.util.Map<String, Long> bySourceOpenalexId = OpenalexSourceIds.map(sources.listHarvestable(), aliases.all());
+    Map<String, Long> bySourceOpenalexId = OpenalexSourceIds.map(sources.listHarvestable(), aliases.all());
     int found = 0;
     for (Work w : todo) {
       if (w.doi() == null) continue;

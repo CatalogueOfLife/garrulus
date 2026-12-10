@@ -36,12 +36,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** The tasks are driven by hand (the dispatcher is off in ITs), one claimed task at a time. */
-@WireMockTest(httpPort = 18999)
+@WireMockTest(httpPort = 18995)
 class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
 
   @DynamicPropertySource
   static void props(DynamicPropertyRegistry r) {
-    r.add("garrulus.openalex.base-url", () -> "http://localhost:18999");
+    r.add("garrulus.openalex.base-url", () -> "http://localhost:18995");
     r.add("garrulus.openalex.api-key", () -> "k");
     r.add("garrulus.http.min-interval.localhost", () -> "0s");
   }

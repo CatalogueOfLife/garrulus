@@ -168,9 +168,13 @@ public class OnboardSourceHandler implements TaskHandler {
       LOG.info("Onboarding of alias {} of source {} done", alias, sourceId);
       return; // the journal itself is unchanged: it was onboarded before the alias came
     }
+    Instant now = clock.instant();
+    sources.setLastHarvested(sourceId, now);
+    sources.setOnboarded(sourceId, now);
     if (frozenIds != null) {
-      // an alias a merge added while the pages were read was not in the filter, and the merge's own ONBOARD_SOURCE
-      // finds the journal onboarded: read it now, as the merge would have for an onboarded journal
+      // an alias a merge added while the pages were read was not in the filter. The journal is marked onboarded first
+      // (above), so a merge that overlaps this read either finds it onboarded and queues the alias pass itself, or
+      // had committed its alias by now and is seen here; both use the key onboard-alias:<id>, so one pass runs
       for (String a : aliases.forSource(sourceId)) {
         if (!frozenIds.contains(a)) {
           LOG.info("Onboarding of source {}: alias {} came during the pass, read on its own", sourceId, a);
@@ -179,9 +183,6 @@ public class OnboardSourceHandler implements TaskHandler {
         }
       }
     }
-    Instant now = clock.instant();
-    sources.setLastHarvested(sourceId, now);
-    sources.setOnboarded(sourceId, now);
     ProbeEuropePmcHandler.enqueue(queue, sourceId); // a Europe PMC route for the journal, if Europe PMC has it
   }
 

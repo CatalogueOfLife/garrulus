@@ -57,6 +57,7 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM api_usage");
     jdbc.update("DELETE FROM harvest_run");
     jdbc.update("DELETE FROM work");
+    jdbc.update("DELETE FROM source_openalex_alias");
     jdbc.update("DELETE FROM source");
     resetAllRequests();
   }
@@ -300,6 +301,25 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(works.findByDoi(DOI2)).isNotNull();
     verify(0, getRequestedFor(urlPathEqualTo("/works/doi:" + DOI1)));
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+  }
+
+  @Test
+  void aWorkWhoseOpenAlexSourceIsAnAliasIsFiledUnderTheKeptJournal() throws Exception {
+    long src = source();
+    // a journal that kept S555 and took S777 (the id of a journal merged into it) as an alias
+    long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, "
+        + "onboarded_at) VALUES ('S555', '9999-0001', ARRAY['9999-0001'], 'Kept', 'CORE', 'MANUAL', now()) "
+        + "RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S777', ?)", kept);
+    stubCrossref();
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI1))
+        .willReturn(okJson(openAlexWork("W77", DOI1).replace("S199213172", "S777"))));
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI2)).willReturn(aResponse().withStatus(404)));
+
+    harvestYesterday();
+
+    assertThat(works.findByDoi(DOI1).sourceId()).isEqualTo(kept); // OpenAlex's source, through the alias
+    assertThat(works.findByDoi(DOI2).sourceId()).isEqualTo(src); // no OpenAlex record: by the ISSN as before
   }
 
   @Test

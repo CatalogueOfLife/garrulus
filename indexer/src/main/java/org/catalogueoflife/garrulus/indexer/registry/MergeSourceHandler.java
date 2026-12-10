@@ -4,13 +4,13 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
-import org.catalogueoflife.garrulus.store.source.OpenalexAlias;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
@@ -124,7 +124,7 @@ public class MergeSourceHandler implements TaskHandler {
       LOG.info("MERGE_SOURCE: source {} is gone, source {} stays as it is", into, from);
       return;
     }
-    locks.lock(keys(a, b), openalexKeys(a, b));
+    locks.lock(keys(a, b), locks.openalexKeys(a, b));
     // the rows in id order, so two merges (or a merge and an ISSN edit) cannot wait for each other's second row
     Source first = sources.getForUpdate(Math.min(from, into));
     Source second = sources.getForUpdate(Math.max(from, into));
@@ -135,7 +135,7 @@ public class MergeSourceHandler implements TaskHandler {
       return;
     }
     // a writer between the first read and the row locks may have changed the keys: take those too
-    locks.lock(keys(loser, survivor), openalexKeys(loser, survivor));
+    locks.lock(keys(loser, survivor), locks.openalexKeys(loser, survivor));
     Set<String> before = new HashSet<>(survivor.issns() == null ? List.of() : survivor.issns());
     int works = sources.moveWorks(loser.id(), survivor.id());
     SourceFold.Moved moved = fold.moveAll(loser, survivor);
@@ -165,17 +165,18 @@ public class MergeSourceHandler implements TaskHandler {
     if (followed(after)) {
       VerifyRouteHandler.enqueuePending(routes, queue, after.id(), priority);
     }
-    if (followed(after) && after.onboardedAt() == null && Boolean.TRUE.equals(after.active())
-        && !"CEASED".equals(after.publicationStatus())) {
+    boolean harvestable = harvestable(after);
+    if (harvestable && after.onboardedAt() == null) {
       // same task and dedup key as a promotion and the seeder: queued at most once
       queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + "}", TaskPriority.BACKFILL,
           "onboard:" + after.id());
     }
-    if (alias != null && survivor.onboardedAt() != null && followed(after) && Boolean.TRUE.equals(after.active())
-        && !"CEASED".equals(after.publicationStatus())) {
+    if (alias != null && survivor.onboardedAt() != null && harvestable) {
       // the alias's own works of the last 120 days (older years come with the snapshot backfill)
-      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + ",\"alias\":\"" + alias + "\"}",
-          TaskPriority.BACKFILL, "onboard-alias:" + alias);
+      Map<String, Object> payload = WorksPager.map();
+      payload.put("sourceId", after.id());
+      payload.put("alias", alias);
+      queue.enqueue("ONBOARD_SOURCE", WorksPager.json(payload), TaskPriority.BACKFILL, "onboard-alias:" + alias);
     }
     if (gained) {
       queue.enqueue(CandidateRegistry.IDENTIFY_TYPE, "{\"sourceId\":" + after.id() + "}", priority,
@@ -187,18 +188,14 @@ public class MergeSourceHandler implements TaskHandler {
     return VerifyRouteHandler.followed(s);
   }
 
+  /** Followed (CORE or BROAD), active and not ceased: a journal that is onboarded and harvested. */
+  private static boolean harvestable(Source s) {
+    return followed(s) && Boolean.TRUE.equals(s.active()) && !"CEASED".equals(s.publicationStatus());
+  }
+
   private static List<String> keys(Source a, Source b) {
     List<String> out = new ArrayList<>(JournalCompletion.lookupIssns(a));
     for (String i : JournalCompletion.lookupIssns(b)) if (!out.contains(i)) out.add(i);
     return out;
-  }
-
-  /** Both journals' own OpenAlex ids and all their aliases (sorted, without duplicates). */
-  private List<String> openalexKeys(Source a, Source b) {
-    Set<String> out = new TreeSet<>();
-    if (a.openalexId() != null) out.add(a.openalexId());
-    if (b.openalexId() != null) out.add(b.openalexId());
-    for (OpenalexAlias alias : aliases.forSources(List.of(a.id(), b.id()))) out.add(alias.openalexId());
-    return new ArrayList<>(out);
   }
 }

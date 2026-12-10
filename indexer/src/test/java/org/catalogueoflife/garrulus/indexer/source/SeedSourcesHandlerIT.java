@@ -5,16 +5,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.time.Clock;
 import java.util.List;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
+import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
+import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
+import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
+import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -33,6 +44,17 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   @Autowired SourceMapper sources;
   @Autowired org.catalogueoflife.garrulus.indexer.stats.DisciplineService disciplines;
   @Autowired JdbcTemplate jdbc;
+  @Autowired OpenAlexClient client;
+  @Autowired SourceRouteMapper routes;
+  @Autowired TaskQueue queue;
+  @Autowired SeedProperties seedProps;
+  @Autowired Clock clock;
+  @Autowired SeedUpsert upsert;
+  @Autowired SourceSignalMapper signals;
+  @Autowired SourceSeeder seeder;
+  @Autowired CandidateRegistry registry;
+  @Autowired TransactionTemplate tx;
+  @Autowired IdentityLocks locks;
 
   @BeforeEach
   void clean() {
@@ -376,6 +398,63 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
 
     assertThat(sources.get(kept).tier()).isEqualTo("CORE");
     assertThat(sources.get(kept).tierSetBy()).isEqualTo("SEED");
+    // the journal's own signal is not written with counts the run did not see (zeros): only the alias's signal is
+    assertThat(jdbc.queryForList("SELECT signal_key FROM source_signal WHERE source_id = ? ORDER BY signal_key",
+        String.class, kept)).containsExactly("S901");
+  }
+
+  @Test
+  void aKeptJournalTheRunDidNotSeeKeepsItsOwnSignal(WireMockRuntimeInfo w) throws Exception {
+    long kept = seedTieredKeptJournal();
+    jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, detail) VALUES (?, 'SEED_TOPIC', '', "
+        + "'{\"taxonomyWorks\":7,\"broadWorks\":9,\"totalWorks\":30}'::jsonb)", kept);
+    stubSplitJournal(true, false);
+
+    seed.handle(task("SEED_SOURCES", "{}"));
+
+    assertThat(jdbc.queryForObject("SELECT detail->>'taxonomyWorks' FROM source_signal WHERE source_id = ? "
+        + "AND signal_key = ''", String.class, kept)).isEqualTo("7"); // not overwritten with zeros
+  }
+
+  /** A mapper that reports no holder of {@code id} on its first lookup, as before a merge that commits just after. */
+  private SourceMapper blindOnce(String id) {
+    SourceMapper blind = Mockito.mock(SourceMapper.class, AdditionalAnswers.delegatesTo(sources));
+    Mockito.doReturn(null).doAnswer(inv -> sources.findByOpenalexId(id)).when(blind).findByOpenalexId(id);
+    return blind;
+  }
+
+  @Test
+  void anAliasWrittenBetweenTheCheckAndTheLockedWriteOnlyAddsItsSignal(WireMockRuntimeInfo w) throws Exception {
+    long kept = keptJournalWithAlias();
+    stubRegistry();
+    SourceSeeder racing = new SourceSeeder(client, blindOnce("S901"), routes, queue, seedProps, clock, disciplines,
+        upsert, signals, true);
+
+    racing.seed();
+
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE openalex_id = 'S901'", Long.class)).isZero();
+    assertThat(jdbc.queryForList("SELECT signal_key FROM source_signal WHERE source_id = ? ORDER BY signal_key",
+        String.class, kept)).containsExactly("S901");
+    assertThat(sources.get(kept).title()).isEqualTo("Kept Journal");
+  }
+
+  @Test
+  void anAliasAddedBetweenTheCheckAndTheLockedWriteIsPromotedAsTheKeptJournal(WireMockRuntimeInfo w) throws Exception {
+    long kept = keptJournalWithAlias();
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE', tier_set_by = 'SEED' WHERE id = ?", kept);
+    stubFor(get(urlPathEqualTo("/sources/S901")).willReturn(okJson(SourceSeederTest.source("S901", "Old", ""))));
+    AddSourceHandler racing = new AddSourceHandler(client, blindOnce("S901"), seeder, disciplines, upsert, registry,
+        tx, routes, signals, locks, clock);
+
+    racing.handle(task("ADD_SOURCE", "{\"openalexId\":\"S901\",\"tier\":\"CORE\"}"));
+
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
+    Source s = sources.get(kept);
+    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tierSetBy()).isEqualTo("ADMIN");
+    assertThat(s.title()).isEqualTo("Kept Journal");
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard:" + kept);
   }
 
   @Test
