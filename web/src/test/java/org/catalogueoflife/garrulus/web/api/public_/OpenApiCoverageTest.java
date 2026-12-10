@@ -72,6 +72,9 @@ class OpenApiCoverageTest extends AbstractPostgresIT {
     assertThat(prov.keySet()).containsExactlyInAnyOrder("layers", "abstract", "fulltext");
     Map<String, Object> line = (Map<String, Object>) ((Map<String, Object>) schemas.get("LayerLine")).get("properties");
     assertThat(line.keySet()).containsExactlyInAnyOrder("layer", "label", "firstSeen", "url", "roles");
+    assertThat((java.util.List<String>) ((Map<String, Object>) line.get("layer")).get("enum"))
+        .containsExactlyInAnyOrderElementsOf(java.util.Arrays.stream(org.catalogueoflife.garrulus.store.work.Layer.values())
+            .map(Enum::name).toList());
   }
 
   @Test

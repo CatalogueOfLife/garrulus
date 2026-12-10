@@ -93,6 +93,27 @@ describe('WorkSources', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('closesOnEscapeWhenNoLineHasALink', async () => {
+    mount({ layers: [{ ...prov.layers[1] }], abstract: null, fulltext: null });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Sources' }));
+    const pop = await screen.findByRole('dialog');
+    expect(within(pop).queryByRole('link')).toBeNull();
+    await waitFor(() => expect(pop).toHaveFocus());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('linkAndDateAreAccessible', async () => {
+    mount(prov);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Sources' }));
+    const pop = await screen.findByRole('dialog');
+    expect(within(pop).getByRole('link', { name: 'Crossref record' })).toHaveAttribute('href', 'https://doi.org/10.1/x');
+    const time = within(pop).getByText('20 Nov 2026');
+    expect(time.tagName).toBe('TIME');
+    expect(time).toHaveAttribute('datetime', '2026-11-20T03:12:00Z');
+  });
+
   it('rendersInNewspaperDesign', async () => {
     setDesign('newspaper');
     mount(prov);

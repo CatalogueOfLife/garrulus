@@ -56,7 +56,7 @@ class IdentityMappersIT extends AbstractPostgresIT {
     sightings.sight(to, "CROSSREF", null);
 
     assertThat(identifiers.moveAll(from, to)).isEqualTo(2);
-    assertThat(sightings.moveAll(from, to)).isEqualTo(1); // CROSSREF is already on the target
+    assertThat(sightings.moveAll(from, to)).isEqualTo(2); // CROSSREF is already on the target: merged, not added
     assertThat(identifiers.list(from)).isEmpty();
     assertThat(identifiers.list(to)).hasSize(3);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM work_sighting WHERE work_id = ?", Integer.class, to))
@@ -80,5 +80,21 @@ class IdentityMappersIT extends AbstractPostgresIT {
         .containsExactly("CROSSREF", "OAI", "OPENALEX");
     assertThat(sightings.forWork(w).get(0).firstSeen()).isEqualTo(java.time.Instant.parse("2026-03-01T10:00:00Z"));
     assertThat(sightings.forWork(w + 1000)).isEmpty();
+  }
+
+  @Test
+  void moveKeepsTheEarlierFirstSeenOfAKnownLayer() {
+    long from = work("10.16/mv-from");
+    long to = work("10.16/mv-to");
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'CROSSREF', '2026-03-01T10:00:00Z')", from);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'CROSSREF', '2026-03-05T10:00:00Z')", to);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'OAI', '2026-03-07T10:00:00Z')", to);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer, first_seen) VALUES (?, 'OAI', '2026-03-09T10:00:00Z')", from);
+    sightings.moveAll(from, to);
+    var moved = sightings.forWork(to);
+    assertThat(moved).extracting(WorkSightingMapper.Sighting::layer).containsExactly("CROSSREF", "OAI");
+    assertThat(moved.get(0).firstSeen()).isEqualTo(java.time.Instant.parse("2026-03-01T10:00:00Z")); // earlier one wins
+    assertThat(moved.get(1).firstSeen()).isEqualTo(java.time.Instant.parse("2026-03-07T10:00:00Z")); // target's was earlier
+    assertThat(sightings.forWork(from)).isEmpty();
   }
 }

@@ -16,10 +16,10 @@ import org.catalogueoflife.garrulus.store.content.Content;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.discipline.Discipline;
 import org.catalogueoflife.garrulus.store.discipline.DisciplineMapper;
-import org.catalogueoflife.garrulus.store.index.ContextRow;
-import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.ident.IdentifierLink;
 import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper;
+import org.catalogueoflife.garrulus.store.index.ContextRow;
+import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.MentionRow;
 import org.catalogueoflife.garrulus.store.lang.WorkTextMapper;
 import org.catalogueoflife.garrulus.store.search.FacetCount;
@@ -232,7 +232,8 @@ public class WorkController {
     List<ContextDto> contexts = index.contexts(id).stream().map(WorkController::context).toList();
     List<TextBlock> text = retained ? text(id, full.get(), mentions) : null;
     var versions = texts.forWork(id);
-    String abstractText = abstractOf(w);
+    Shown shown = shownAbstract(w);
+    String abstractText = shown.text();
     List<IdentifierLink> workIds = identifiers.work(id, w.doi());
     List<MentionSpan> abstractMentions = TextSpans.locate(abstractText, WorkMentions.inBlocks(mentions, "ABSTRACT"));
 
@@ -245,25 +246,32 @@ public class WorkController {
         abstractMentions, ActSpans.locate(abstractText, abstractMentions),
         text == null ? WorkMentions.bodySnippets(names, mentions) : List.of(), workIds,
         w.languageSource(), w.titleLang(), w.abstractLang(), TextVersions.of(versions, "TITLE"),
-        TextVersions.of(versions, "ABSTRACT"), provenance(w, full, workIds));
+        TextVersions.of(versions, "ABSTRACT"), provenance(w, shown, full, workIds));
   }
 
   /** Sightings, metadata owner, the source of the abstract the page shows and (only for a full text work) its route. */
-  private Provenance provenance(Work w, Optional<Content> full, List<IdentifierLink> workIds) {
-    String jats = JatsAbstract.plain(WorkUpsert.usableJats(w));
-    String abstractSource = jats != null ? w.abstractJatsSource()
-        : w.abstractText() != null && !w.abstractText().isBlank() ? w.abstractSource() : null;
+  private Provenance provenance(Work w, Shown shown, Optional<Content> full, List<IdentifierLink> workIds) {
     String route = "FULLTEXT".equals(w.textLevel()) && full.isPresent() ? full.get().route() : null;
-    return ProvenanceBuilder.build(sightings.forWork(w.id()), w.metaLayer(), abstractSource, route, workIds);
+    return ProvenanceBuilder.build(sightings.forWork(w.id()), w.metaLayer(), shown.source(), route, workIds);
   }
+
+  /** The abstract the page shows and the stored source it came from. */
+  private record Shown(@Nullable String text, @Nullable String source) {}
 
   /**
    * The Crossref JATS abstract as plain paragraphs, else the OpenAlex abstract: the finder reads them in that order too,
-   * so the abstract mentions are found in the text they came from, and JATS keeps the paragraphs.
+   * so the abstract mentions are found in the text they came from, and JATS keeps the paragraphs. The source is the
+   * stored one of whichever is shown ({@code abstract_jats_source} or {@code abstract_source}); none without an abstract.
    */
-  private static @Nullable String abstractOf(Work w) {
+  private static Shown shownAbstract(Work w) {
     String jats = JatsAbstract.plain(WorkUpsert.usableJats(w));
-    return jats != null ? jats : w.abstractText() != null && !w.abstractText().isBlank() ? w.abstractText() : null;
+    if (jats != null) {
+      return new Shown(jats, w.abstractJatsSource());
+    }
+    if (w.abstractText() != null && !w.abstractText().isBlank()) {
+      return new Shown(w.abstractText(), w.abstractSource());
+    }
+    return new Shown(null, null);
   }
 
   /** The blocks of the retained document with their mention spans, or null if the blob is gone or unreadable, or if it is not the document the names were found in (names_doc_sha). */

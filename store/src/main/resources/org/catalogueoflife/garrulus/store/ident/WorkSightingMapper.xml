@@ -22,7 +22,7 @@
     WITH moved AS (
       INSERT INTO work_sighting (work_id, layer, source_id, first_seen)
       SELECT #{toWork}, layer, source_id, first_seen FROM work_sighting WHERE work_id = #{fromWork}
-      ON CONFLICT DO NOTHING
+      ON CONFLICT (work_id, layer) DO UPDATE SET first_seen = LEAST(work_sighting.first_seen, EXCLUDED.first_seen)
       RETURNING 1
     ), dropped AS (
       DELETE FROM work_sighting WHERE work_id = #{fromWork}

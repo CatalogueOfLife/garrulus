@@ -689,4 +689,52 @@ class WorkControllerIT extends AbstractPostgresIT {
     assertThat(p.path("layers").isArray()).isTrue();
     assertThat(p.path("fulltext").isNull() || p.path("fulltext").isMissingNode()).isTrue();
   }
+
+  private JsonNode provenance(long w) throws Exception {
+    return JSON.readTree(get("/api/works/" + w).body()).path("provenance");
+  }
+
+  private List<String> roles(JsonNode p, String layer) {
+    for (JsonNode l : p.path("layers")) {
+      if (l.path("layer").asString().equals(layer)) {
+        return l.path("roles").valueStream().map(JsonNode::asString).toList();
+      }
+    }
+    throw new AssertionError("no line for " + layer);
+  }
+
+  @Test
+  void abstractRoleFollowsTheJatsAbstractTheDetailShows() throws Exception {
+    long w = work("10.1/jats", "Jats");
+    jdbc.update("UPDATE work SET abstract_jats = '<jats:p>From Crossref</jats:p>', abstract_jats_source = 'CROSSREF', "
+        + "abstract = 'From OpenAlex', abstract_source = 'OPENALEX_INVERTED' WHERE id = ?", w);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer) VALUES (?, 'CROSSREF'), (?, 'OPENALEX')", w, w);
+    JsonNode detail = JSON.readTree(get("/api/works/" + w).body());
+    assertThat(detail.path("abstract").asString()).isEqualTo("From Crossref");
+    assertThat(roles(detail.path("provenance"), "CROSSREF")).containsExactly("abstract");
+    assertThat(roles(detail.path("provenance"), "OPENALEX")).isEmpty();
+  }
+
+  @Test
+  void abstractRoleFollowsThePlainSourceWhenAFeedJatsIsHidden() throws Exception {
+    long w = work("10.1/feedjats", "Feed jats");
+    jdbc.update("UPDATE work SET abstract_jats = '<jats:p>Teaser</jats:p>', abstract_jats_source = 'FEED', "
+        + "abstract = 'From OpenAlex', abstract_source = 'OPENALEX_INVERTED' WHERE id = ?", w);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer) VALUES (?, 'FEED'), (?, 'OPENALEX')", w, w);
+    JsonNode detail = JSON.readTree(get("/api/works/" + w).body());
+    assertThat(detail.path("abstract").asString()).isEqualTo("From OpenAlex");
+    assertThat(roles(detail.path("provenance"), "OPENALEX")).containsExactly("abstract");
+    assertThat(roles(detail.path("provenance"), "FEED")).isEmpty();
+  }
+
+  @Test
+  void noAbstractNoAbstractRole() throws Exception {
+    long w = work("10.1/noabs", "No abstract");
+    jdbc.update("UPDATE work SET abstract = '  ', abstract_source = 'OPENALEX_INVERTED', abstract_jats = NULL, "
+        + "abstract_jats_source = NULL WHERE id = ?", w);
+    jdbc.update("INSERT INTO work_sighting (work_id, layer) VALUES (?, 'OPENALEX')", w);
+    JsonNode p = provenance(w);
+    assertThat(roles(p, "OPENALEX")).isEmpty();
+    assertThat(p.path("abstract").isNull()).isTrue();
+  }
 }

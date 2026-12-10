@@ -47,7 +47,7 @@ final class ProvenanceBuilder {
       "PENSOFT", "Pensoft", "EUROPEPMC", "Europe PMC", "PMC", "PMC", "OPENALEX_TEI", "OpenAlex (TEI)",
       "GROBID_LOCAL", "GROBID", "OAI_JATS", "OAI JATS", "INSTITUTIONAL", "Institutional (KU)");
   /** The content routes that are also harvest layers. */
-  private static final Map<String, String> ROUTE_LAYER = Map.of("EUROPEPMC", "EUROPEPMC");
+  private static final Map<String, String> ROUTE_LAYER = Map.of("EUROPEPMC", "EUROPEPMC", "OAI_JATS", "OAI");
 
   /** Identifier schemes of a layer's record, the first found wins. */
   private static final Map<String, List<String>> LINK_SCHEMES = Map.of(
@@ -92,6 +92,7 @@ final class ProvenanceBuilder {
     String fulltextTop = fulltextRoute == null || routeLayer != null ? null
         : ROUTE_LABELS.getOrDefault(fulltextRoute, fulltextRoute);
 
+    // a meta_layer without a sighting gets no metadata role: there is no line to hold it (intended)
     List<LayerLine> lines = new ArrayList<>();
     for (Sighting s : sightings.stream()
         .sorted(Comparator.comparing(Sighting::firstSeen).thenComparing(Sighting::layer)).toList()) {

@@ -130,6 +130,21 @@ class ProvenanceBuilderTest {
   }
 
   @Test
+  void oaiJatsFulltextGivesTheOaiLineTheRole() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("OAI", T1)), null, null, "OAI_JATS", List.of());
+    assertThat(p.layers().get(0).roles()).containsExactly("fulltext");
+    assertThat(p.fulltext()).isNull();
+    Provenance none = ProvenanceBuilder.build(List.of(new Sighting("OPENALEX", T1)), null, null, "OAI_JATS", List.of());
+    assertThat(none.fulltext()).isEqualTo("OAI JATS");
+  }
+
+  @Test
+  void metaLayerWithoutSightingGivesNoMetadataRole() {
+    Provenance p = ProvenanceBuilder.build(List.of(new Sighting("OPENALEX", T1)), "CROSSREF", null, null, List.of());
+    assertThat(p.layers().get(0).roles()).isEmpty();
+  }
+
+  @Test
   void layerWithoutIdentifierHasNoUrl() {
     Provenance p = ProvenanceBuilder.build(
         List.of(new Sighting("FEED", T1), new Sighting("OAI", T2), new Sighting("CROSSREF", T3)), null, null, null,

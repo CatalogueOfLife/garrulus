@@ -25,9 +25,9 @@ export function WorkSources({ provenance }: { provenance?: Provenance | null }) 
               <li key={l.layer}>
                 <span className={classes.sourceLabel}>{l.label}</span>
                 {' '}
-                <span>first seen {formatDate(l.firstSeen)}</span>
+                <span>first seen <time dateTime={l.firstSeen}>{formatDate(l.firstSeen)}</time></span>
                 {l.url && /^https?:\/\//i.test(l.url)
-                  ? <>{' '}<a href={l.url} target="_blank" rel="noopener noreferrer">record</a></>
+                  ? <>{' '}<a href={l.url} target="_blank" rel="noopener noreferrer" aria-label={`${l.label} record`}>record</a></>
                   : null}
                 {l.roles.length ? <>{' '}<span>({l.roles.map((r) => ROLE[r] ?? r).join(', ')})</span></> : null}
               </li>
