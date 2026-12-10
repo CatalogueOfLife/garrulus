@@ -421,4 +421,44 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM harvest_run")).isZero();
     assertThat(count("SELECT count(*) FROM task WHERE state = 'DEAD'")).isZero();
   }
+
+  /** A continuation page (its payload carries the run) of a job whose journal, route or status changed closes the run. */
+  private long continuation(@Nullable Long route, List<Long> ids) {
+    long runId = runs.start("OAI", from(), LocalDate.now(ZoneOffset.UTC));
+    LayerJob job = new LayerJob(Layer.OAI, route == null ? "s" + ids.getFirst() : "r" + route, route, ids, from(), null,
+        LayerMode.LIVE, runId);
+    queue.enqueue(handler.type(), LayerHarvestHandler.payload(job, "page-2"), TaskPriority.LIVE, "cont-" + runId);
+    return runId;
+  }
+
+  private String runState(long runId) {
+    return jdbc.queryForObject("SELECT state FROM harvest_run WHERE id = ?", String.class, runId);
+  }
+
+  @Test
+  void aContinuationOfAMergedJournalClosesItsRun() throws Exception {
+    long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, sourceId);
+    long run = continuation(null, List.of(gone));
+    assertThat(drain()).isEqualTo(1);
+    assertThat(fake.positions).isEmpty();
+    assertThat(runState(run)).isEqualTo("DONE");
+  }
+
+  @Test
+  void aContinuationOfARouteTheMergeDroppedClosesItsRun() throws Exception {
+    long run = continuation(routeId, List.of(sourceId));
+    jdbc.update("DELETE FROM source_route WHERE id = ?", routeId);
+    assertThat(drain()).isEqualTo(1);
+    assertThat(fake.positions).isEmpty();
+    assertThat(runState(run)).isEqualTo("DONE");
+  }
+
+  @Test
+  void aContinuationOfACeasedJournalClosesItsRun() throws Exception {
+    long run = continuation(routeId, List.of(sourceId));
+    jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", sourceId);
+    assertThat(drain()).isEqualTo(1);
+    assertThat(fake.positions).isEmpty();
+    assertThat(runState(run)).isEqualTo("DONE");
+  }
 }

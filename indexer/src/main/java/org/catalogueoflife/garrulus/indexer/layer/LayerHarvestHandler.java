@@ -44,7 +44,8 @@ import tools.jackson.databind.JsonNode;
  * the URL, or the site's {@code Content-Signal} says {@code search=no}, then recorded as the route's {@code opt_out})
  * marks the route BROKEN at once, its run FAILED, and the task ends DONE. Any other failure marks the run FAILED, is
  * written to the route's {@code last_error} and is thrown; the attempt that makes a LIVE or ONBOARDING task DEAD also marks the route
- * BROKEN. The last page marks the run DONE after {@link #lastPage}. The handler is off while
+ * BROKEN. The last page marks the run DONE after {@link #lastPage}; a continuation that finds its journal gone,
+ * its route dropped by a merge or its journal ceased ends the job there and marks the run DONE too. The handler is off while
  * {@code garrulus.layers.<layer>.enabled} is false; its tasks then wait in the queue.
  */
 public abstract class LayerHarvestHandler implements TaskHandler {
@@ -99,14 +100,19 @@ public abstract class LayerHarvestHandler implements TaskHandler {
     for (JsonNode s : p.path("sourceIds")) sourceIds.add(s.asLong());
     String scope = WorksPager.text(p, "scope");
     if (scope == null) scope = scope(routeId, sourceIds);
-    if (goneJob(scope, routeId, sourceIds)) return;
+    Long carriedRun = p.hasNonNull("runId") ? p.path("runId").asLong() : null;
+    if (goneJob(scope, routeId, sourceIds)) {
+      endRun(carriedRun);
+      return;
+    }
     if (allCeased(routeId, sourceIds)) {
       // a ceased journal is never crawled again: the job ends without a run (a queued task of before the status change)
       LOG.info("{} job {} of {} ends: its journal has ceased", type(), scope, p.path("mode").asString(""));
+      endRun(carriedRun);
       return;
     }
     String position = WorksPager.text(p, "position");
-    long runId = p.hasNonNull("runId") ? p.path("runId").asLong()
+    long runId = carriedRun != null ? carriedRun
         : runs.start(adapter(layer, mode), from, until != null ? until : LocalDate.now(clock.withZone(ZoneOffset.UTC)));
     LayerJob job = new LayerJob(layer, scope, routeId, sourceIds, from, until, mode, runId);
     try {
@@ -140,6 +146,11 @@ public abstract class LayerHarvestHandler implements TaskHandler {
       if (routeId != null) routeFailed(task, mode, routeId, e);
       throw e;
     }
+  }
+
+  /** A job that ends early (journal or route gone, journal ceased) closes the run its earlier pages started. */
+  private void endRun(@Nullable Long runId) {
+    if (runId != null) runs.setState(runId, "DONE", null);
   }
 
   /**
