@@ -41,6 +41,14 @@ fi
 # JSON string content of $1: backslashes and double quotes escaped.
 js() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
+# The reverse for lines read from the JSON answer: \" and \\ back to " and \ (a backslash pair is taken first, so a
+# title ending in a backslash stays right).
+json_unescape() {
+  local mark
+  mark="$(printf '\001')"
+  sed -e "s/\\\\\\\\/$mark/g" -e 's/\\"/"/g' -e "s/$mark/\\\\/g"
+}
+
 # call METHOD PATH [BODY]: prints the call (--dry-run) or sends it and prints the answer. A 409 is no failure (the
 # journal is known); any other error status stops the script after printing the body. Sets $status to the HTTP status
 # (200 in a dry run).
@@ -134,7 +142,7 @@ for entry in "${issn_journals[@]}"; do
     echo "known: $title ($issns)"
   elif ! $dry; then
     # the 202 lists the journals with the same title (any tier or status); nothing is refused, but an admin should look
-    similar="$(printf '%s' "$answer" | grep -o '"similar":\[.*\]' | grep -Eo '"title":"([^"\\]|\\.)*"' | sed -e 's/^"title":"//' -e 's/"$//' || true)"
+    similar="$(printf '%s' "$answer" | grep -o '"similar":\[.*\]' | grep -Eo '"title":"([^"\\]|\\.)*"' | sed -e 's/^"title":"//' -e 's/"$//' | json_unescape || true)"
     if [ -n "$similar" ]; then
       echo "similar titles already held (check for a duplicate): $(printf '%s' "$similar" | paste -sd ';' - | sed 's/;/; /g')"
     fi
