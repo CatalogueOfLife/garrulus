@@ -38,7 +38,7 @@ class AmmBiolAdapterTest {
     assertThat(adapter.revisit()).isEqualTo(Duration.ofDays(14));
     assertThat(adapter.reread()).isEqualTo(1);
     assertThat(adapter.expect().minEntries()).isEqualTo(3);
-    assertThat(adapter.expect().parseRate()).isEqualTo(1.0);
+    assertThat(adapter.expect().parseRate()).isEqualTo(0.9);
     assertThat(adapter.expect().cadence()).isEqualTo(Period.ofMonths(12));
   }
 
@@ -99,5 +99,27 @@ class AmmBiolAdapterTest {
     // the nameless entry is a new unparsed candidate and the rate is 1.0, but with fewer than 5 candidates one
     // parsed entry is enough
     assertThat(ExpectationCheck.check(adapter.expect(), issue375(), java.util.Set.of(), java.util.Set.of())).isNull();
+  }
+
+  private IssueEntries read(String resource) throws Exception {
+    URI url = URI.create("https://amm.example.test/detail/?tx_odcatalog_show[product]=900");
+    FakeSiteContext ctx = new FakeSiteContext("https://amm.example.test/").serve(url.toString(), resource);
+    return adapter.entries(ctx, new IssueRef("900", url, null, null));
+  }
+
+  @Test
+  void ammToleratesOneStrayItem() throws Exception {
+    // 9 parsed and 1 title-less li: 10 new candidates, rate 0.9, which the expectation allows
+    IssueEntries one = read("html/amm-biol/issue-stray-one.html");
+    assertThat(one.entries()).hasSize(9);
+    assertThat(one.unparsed()).hasSize(1); // still reported: a real partial-breakage signal
+    assertThat(ExpectationCheck.check(adapter.expect(), one, java.util.Set.of(), java.util.Set.of())).isNull();
+
+    // 8 parsed and 2 title-less: rate 0.8 is below 0.9, the route is held to it
+    IssueEntries two = read("html/amm-biol/issue-stray-two.html");
+    assertThat(two.entries()).hasSize(8);
+    assertThat(two.unparsed()).hasSize(2);
+    assertThat(ExpectationCheck.check(adapter.expect(), two, java.util.Set.of(), java.util.Set.of()))
+        .contains("parsed 8 of 10 new candidates");
   }
 }

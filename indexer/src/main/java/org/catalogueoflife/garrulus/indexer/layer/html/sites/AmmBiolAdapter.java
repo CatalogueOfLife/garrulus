@@ -62,8 +62,8 @@ public class AmmBiolAdapter implements SiteAdapter {
 
   @Override
   public Expectations expect() {
-    // no regex parses the entries, so the parse rate is trivially 1
-    return new Expectations(3, 0.9, 0.9, 1.0, null, Period.ofMonths(12));
+    // no regex parses the entries; the rate is 0.9 so that one stray title-less item among ten does not break the route
+    return new Expectations(3, 0.9, 0.9, 0.9, null, Period.ofMonths(12));
   }
 
   /** The tiles in the site's order, newest first. */
