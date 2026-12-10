@@ -205,7 +205,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void multiScopeRefused() throws Exception {
+  void unknownScopeRefused() throws Exception {
     HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",
         "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/zt/feed\",\"scope\":\"publisher\"}}",
         "test-token");
@@ -251,6 +251,45 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(call("POST", "/api/admin/routes", "{\"layer\":\"FEED\"}", "test-token").statusCode()).isEqualTo(400);
     assertThat(call("POST", "/api/admin/routes", PUB_BODY, "wrong").statusCode()).isEqualTo(401);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void paddedScopeAndUrlAreStoredStripped() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"  " + PUB + " \",\"scope\":\" multi \",\"pages\":false}}",
+        "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    long id = JSON.readTree(r.body()).path("id").asLong();
+    JsonNode config = JSON.readTree(jdbc.queryForObject("SELECT config::text FROM source_route WHERE id = ?",
+        String.class, id));
+    assertThat(config.path("url").asString()).isEqualTo(PUB);
+    assertThat(config.path("scope").asString()).isEqualTo("multi");
+    assertThat(config.path("pages").asBoolean(true)).isFalse(); // other keys as given
+    // a padded duplicate is the same URL: 409 naming the route, no second row
+    HttpResponse<String> again = call("POST", "/api/admin/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\" " + PUB + "  \",\"scope\":\"multi\"}}", "test-token");
+    assertThat(again.statusCode()).isEqualTo(409);
+    assertThat(JSON.readTree(again.body()).path("routeId").asLong()).isEqualTo(id);
+    // and a padded URL a journal feed holds
+    HttpResponse<String> held = call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\" " + PUB + " \"}}", "test-token");
+    assertThat(held.statusCode()).isEqualTo(409);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void paddedUrlOfAJournalFeedIsStoredStripped() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/admin/sources/" + source + "/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"  https://www.mapress.com/zt/feed \",\"scope\":\" journal \"}}",
+        "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    JsonNode config = JSON.readTree(jdbc.queryForObject("SELECT config::text FROM source_route", String.class));
+    assertThat(config.path("url").asString()).isEqualTo("https://www.mapress.com/zt/feed");
+    assertThat(config.path("scope").asString()).isEqualTo("journal");
+    // a padded duplicate of a journal feed is 409
+    assertThat(call("POST", "/api/admin/routes",
+        "{\"layer\":\"FEED\",\"config\":{\"url\":\"https://www.mapress.com/zt/feed \",\"scope\":\"multi\"}}",
+        "test-token").statusCode()).isEqualTo(409);
   }
 
   @Test

@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The harvest routes of a journal (admin token or admin session, {@link AdminAccess}; not mapped without either way
@@ -143,9 +144,10 @@ public class AdminRouteController {
     if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
     requireSource(id);
     // a URL a publisher feed reads is not also this journal's feed: its items would be stored twice
-    SourceRoute held = urlHeld(req.layer(), req.config());
+    JsonNode config = stripped(req.layer(), req.config());
+    SourceRoute held = urlHeld(req.layer(), config);
     if (held != null && held.sourceId() == null) return conflict(held);
-    Long routeId = routes.insertIfAbsent(new SourceRoute(0, id, req.layer(), req.config().toString(), "PENDING",
+    Long routeId = routes.insertIfAbsent(new SourceRoute(0, id, req.layer(), config.toString(), "PENDING",
         "ADMIN", null, null, null, null, null, null));
     if (routeId == null) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "the source has this route already");
@@ -166,13 +168,14 @@ public class AdminRouteController {
     access.check(given);
     String problem = configCheck.publisherFeedProblem(req.layer(), req.config());
     if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
-    SourceRoute held = urlHeld(req.layer(), req.config());
+    JsonNode config = stripped(req.layer(), req.config());
+    SourceRoute held = urlHeld(req.layer(), config);
     if (held != null) return conflict(held);
     long routeId;
     try {
-      routeId = routes.insertPublisherFeed(req.config().toString(), "ADMIN");
+      routeId = routes.insertPublisherFeed(config.toString(), "ADMIN");
     } catch (DuplicateKeyException e) { // a parallel request won: the unique index on the URL
-      SourceRoute won = urlHeld(req.layer(), req.config());
+      SourceRoute won = urlHeld(req.layer(), config);
       if (won == null) throw e;
       return conflict(won);
     }
@@ -241,6 +244,20 @@ public class AdminRouteController {
   /** The indexer's VerifyRouteHandler: same type, payload and dedup key (a queued check is not doubled). */
   private long queueVerify(long routeId) {
     return queue.enqueue("VERIFY_ROUTE", "{\"routeId\":" + routeId + "}", TaskPriority.LIVE, "verify-route:" + routeId);
+  }
+
+  /**
+   * The config as it is stored: a {@code FEED} config's {@code url} and {@code scope} stripped (the checks and the
+   * indexer read them stripped; the V17 CHECK and the URL lookups compare the stored text), other keys as given.
+   */
+  private static JsonNode stripped(String layer, JsonNode config) {
+    if (!"FEED".equals(layer) || !(config instanceof ObjectNode o)) return config;
+    ObjectNode copy = o.deepCopy();
+    for (String key : List.of("url", "scope")) {
+      JsonNode v = copy.get(key);
+      if (v != null && v.isString()) copy.put(key, v.asString().strip());
+    }
+    return copy;
   }
 
   /** The first {@code FEED} route that reads the config's URL (a journal's or a publisher's), or null. */
