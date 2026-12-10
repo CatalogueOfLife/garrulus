@@ -540,6 +540,13 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void findByOpenalexIdPrefersTheSourceItself() {
     long id = sources.upsertSeed(source("S-q-own", "Own id", "CORE"));
+    long other = sources.upsertSeed(source("S-q-other", "Other", "CORE"));
     assertThat(sources.findByOpenalexId("S-q-own").id()).isEqualTo(id);
+    // the same id also held as an alias of another journal (no constraint forbids it: writers check): the source wins
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S-q-own', ?)", other);
+    assertThat(sources.findByOpenalexId("S-q-own").id()).isEqualTo(id);
+    // and an id that only an alias holds finds the alias's journal
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S-q-gone', ?)", other);
+    assertThat(sources.findByOpenalexId("S-q-gone").id()).isEqualTo(other);
   }
 }

@@ -10,6 +10,8 @@ import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class RegistryMappersIT extends AbstractPostgresIT {
 
@@ -18,6 +20,7 @@ class RegistryMappersIT extends AbstractPostgresIT {
   @Autowired IssnLinkMapper issnLinks;
   @Autowired PkpBeaconMapper beacon;
   @Autowired JdbcTemplate jdbc;
+  @Autowired PlatformTransactionManager txManager;
 
   private long coreSource(String oa) {
     return sources.upsertSeed(new Source(null, oa, "1111-2222", List.of("1111-2222"), "T", "Pub", "host", true, true,
@@ -164,12 +167,10 @@ class RegistryMappersIT extends AbstractPostgresIT {
     assertThat(issnLinks.siblings("1000-0001")).containsExactly("1000-0001", "1000-0002");
   }
 
-  @Autowired org.springframework.transaction.PlatformTransactionManager txManager;
-
   @Test
   void lockIdentityTakesEveryOpenAlexIdAndKeepsTheOldSignature() {
     jdbc.update("INSERT INTO issn_link (issn, issn_l) VALUES ('1000-0011', '1000-0011')");
-    var tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
+    var tx = new TransactionTemplate(txManager);
     tx.executeWithoutResult(st -> {
       long before = advisoryLocks();
       assertThat(issnLinks.lockIdentity(List.of("1000-0011"), "S-lock-1")).isEqualTo("1000-0011");

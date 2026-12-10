@@ -66,11 +66,15 @@ class SourceDistinctMapperIT extends AbstractPostgresIT {
     distinct.mark(List.of(s[1], s[2]));
     distinct.moveAll(s[0], s[1]);
     assertThat(distinct.among(List.of(s[0], s[1], s[2]))).containsExactly(new DistinctPair(s[1], s[2]));
-    // moving a higher id into a lower one flips the order: (s1,s2) with s2 -> s1... use a fresh journal below s1
-    long w = journal("Norm W");
-    distinct.mark(List.of(s[2], w));
-    distinct.moveAll(w, s[1]);
-    assertThat(distinct.among(List.of(s[1], s[2], w))).containsExactly(new DistinctPair(s[1], s[2]));
+  }
+
+  @Test
+  void moveAllOfAHigherIdIntoALowerOneFlipsTheStoredOrder() {
+    long[] s = java.util.stream.LongStream.of(journal("Flip X"), journal("Flip Y"), journal("Flip Z")).sorted().toArray();
+    // (s1,s2): s2 moves into s0, which is lower than s1: the row would read (s1,s0) and is stored as (s0,s1)
+    distinct.mark(List.of(s[1], s[2]));
+    assertThat(distinct.moveAll(s[2], s[0])).isEqualTo(1);
+    assertThat(distinct.among(List.of(s[0], s[1], s[2]))).containsExactly(new DistinctPair(s[0], s[1]));
   }
 
   @Test
