@@ -264,3 +264,49 @@ OpenAlex id, and a registration by ISSN left the ISSN as the title.
 - **A notice before any admin exists** is `SUPPRESSED` and not mailed later; a crash after a send but before its
   outcome is written mails it again.
 - Many weights, terms and thresholds are start values (above) to tune after the first real month.
+
+## Amendment (2026-12-11): merging journals
+
+Garrulus could hold one journal twice (garrulus.app: 350, The Journal of Antibiotics with its ISSNs and OpenAlex id, and
+19749, the same title added by hand from a website). Neither the fold (a candidate without works or curation only) nor an
+admin ISSN edit (409: the other journal holds the ISSN) could join them. Design: `docs/superpowers/specs/2026-12-11-journal-merge-design.md`;
+migration V18 (`source_redirect`).
+
+- **A task, not a web transaction.** `POST /api/admin/sources/{id}/merge {"into"}` queues `MERGE_SOURCE {"from","into"}`
+  (LIVE, key `merge-source:<from>`); the indexer does the work, because the fold's moves, the identity locks and the
+  follow-ups live there and a second code path in `web` would drift. `web` refuses early (400, 404, 409 for different
+  OpenAlex ids, 409 for a merge of that journal already queued with another target or a target that is itself queued
+  to be merged away) but makes no outbound request; the handler checks again and ends DONE (WARN/INFO) on a refusal.
+- **What moves.** Under the fold's identity locks (both journals' ISSNs, ISSN-L, OpenAlex id) and the row locks in id order,
+  in one transaction: the works (`work.source_id`, only moved), then `SourceFold.moveAll` (signals, lookup identifiers,
+  languages, the admin ISSN lists and homepage, routes, raw rows, samples, registrations, coverage, sightings, follows
+  deduplicated per user, `continued_by`, redirects that pointed at the removed journal), the harvest state
+  (`onboarded_at`, `crossref_history_at` from the survivor, else the loser; `last_harvested` the later), the redirect,
+  the delete, and last the identity (`fillIdentity`, the fold's `updateIdentity`: only what the survivor lacks, so an ISSN
+  its admin removed does not come back). The identity comes after the delete because `openalex_id` is unique.
+  The fold shares these steps and now repoints redirects too.
+- **What the survivor keeps.** Title, tier, publication status, disciplines and curation. Merging into a CEASED or
+  EXCLUDED journal is the admin's decision and allowed.
+- **Different OpenAlex ids are refused.** The monthly seeding would bring the removed journal back from OpenAlex.
+- **Afterwards**, as after a fold: `VERIFY_ROUTE` for the survivor's PENDING routes when it is followed, `IDENTIFY_SOURCE`
+  when it gained an ISSN (which also folds a third copy), `ONBOARD_SOURCE` when it is followed and still not onboarded.
+  A lost deadlock defers the task one minute without an attempt, everything rolled back.
+- **Redirects.** `source_redirect (from_id, to_id)`: the public journal API, its feed, the link preview (canonical and
+  `og:url` of the survivor), the works filter `source` and SOURCE follows resolve a removed id to its survivor; chains
+  (A into B, B into C) collapse because a merge repoints the redirects that pointed at the removed journal. The SPA replaces
+  the address. The admin detail of a removed id is 404 `{"mergedInto"}`.
+- **Tasks that name a removed journal end DONE** with an INFO (onboarding, route backfill, identification, sampling,
+  link lookups, feed discovery, Europe PMC probe, route verification, every layer harvest job). A route job of a merged
+  journal runs for its route, which keeps its id.
+- **Finding duplicates.** `GET /api/admin/sources/duplicates` groups journals by `JournalTitleKey` (Java over all titles,
+  an admin page); the Journals page lists them ("Possible duplicates") and the ISSN-less add form warns, never refuses.
+
+Known limits:
+
+- **No work deduplication.** Articles that both journals held stay two works until an identifier joins them.
+- **Source statistics** of the survivor (categorisation, languages) are stale until the nightly `REBUILD_STATS`.
+- **No undo.** A merge cannot be reversed; the removed row, and its ids except the redirect, are gone.
+- **Merges queued in a chain.** A into B and then B into C are both accepted (the reverse request, A into B while B into C
+  is queued, is a 409). If B into C runs first, A into B ends DONE because its target is gone; the admin merges A again.
+- **A continuation page** of a harvest job that meets the merge leaves its `harvest_run` RUNNING (as the ceased path does).
+- **Crossref history** of ISSNs gained by the merge is not read unless `ROUTE_BACKFILL {"force":true}`.
