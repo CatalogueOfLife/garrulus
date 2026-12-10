@@ -70,6 +70,25 @@ class LayerWriterIT extends AbstractPostgresIT {
   }
 
   @Test
+  void layerWriterStoresCandidates() {
+    HarvestedWork hw = harvested("10.5555/pdf1", today().minusDays(3));
+    HarvestedWork with = new HarvestedWork(hw.work(), hw.layer(), hw.ids(), null, List.of(), null, null, List.of(
+        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example/a.pdf#top", "OAI", "cc-by",
+            false)));
+    assertThat(writer.store(with, LayerMode.LIVE, TaskPriority.LIVE)).isEqualTo(LayerWriter.Stored.CREATED);
+    long id = count("SELECT id FROM work WHERE doi = '10.5555/pdf1'");
+    assertThat(jdbc.queryForList("SELECT url || ' ' || origin || ' ' || licence FROM work_pdf_link WHERE work_id = ?",
+        String.class, id)).containsExactly("https://pub.example/a.pdf OAI cc-by");
+
+    // a known work gets a further link; the record without candidates changes nothing
+    HarvestedWork more = new HarvestedWork(hw.work(), hw.layer(), hw.ids(), null, List.of(), null, null, List.of(
+        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://repo.example/b.pdf", "ZENODO", null, true)));
+    assertThat(writer.store(more, LayerMode.LIVE, TaskPriority.LIVE)).isEqualTo(LayerWriter.Stored.MERGED);
+    assertThat(writer.store(hw, LayerMode.LIVE, TaskPriority.LIVE)).isEqualTo(LayerWriter.Stored.MERGED);
+    assertThat(count("SELECT count(*) FROM work_pdf_link WHERE work_id = ?", id)).isEqualTo(2);
+  }
+
+  @Test
   void createsThenMergesAndQueuesContentOnce() {
     HarvestedWork hw = harvested("10.5555/w1", today().minusDays(3));
     assertThat(writer.store(hw, LayerMode.LIVE, TaskPriority.LIVE)).isEqualTo(LayerWriter.Stored.CREATED);

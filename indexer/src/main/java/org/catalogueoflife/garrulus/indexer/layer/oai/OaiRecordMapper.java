@@ -17,6 +17,7 @@ import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
@@ -82,8 +83,10 @@ public final class OaiRecordMapper {
         p.pages, p.authors, "article", LanguageCodes.normalise(p.language), null, p.license, null, jats ? null : p.abstractText,
         !jats && p.abstractText != null ? "OAI" : null, null, null, null, null, null, null, null, null, p.abstractJats,
         null, null, null, null, jats ? "OAI" : null, null);
+    List<PdfCandidate> pdfs = new ArrayList<>();
+    for (String u : p.pdfs) pdfs.add(new PdfCandidate(u, "OAI", p.license, false));
     return Optional.of(new HarvestedWork(w, Layer.OAI, ids, p.language, p.texts, LanguageCodes.normalise(p.titleLang),
-        LanguageCodes.normalise(p.abstractLang)));
+        LanguageCodes.normalise(p.abstractLang), pdfs));
   }
 
   private static final class Parsed {
@@ -92,6 +95,8 @@ public final class OaiRecordMapper {
     String doi;
     /** The article pages among the dc:identifier values: http(s), no DOI resolver, no PDF or download link. */
     final List<String> urls = new ArrayList<>();
+    /** The PDF and OJS galley links among the dc:identifier and dc:relation values, in record order, without repeats. */
+    final List<String> pdfs = new ArrayList<>();
     LocalDate date;
     Integer year;
     String volume;
@@ -148,7 +153,13 @@ public final class OaiRecordMapper {
         if (p.doi == null) p.doi = d;
       } else if (isWebPage(text)) {
         p.urls.add(text);
+      } else if (isPdfLink(text) && !p.pdfs.contains(text)) {
+        p.pdfs.add(text);
       }
+    }
+    for (Element rel : elements(dc, DC, "relation")) {
+      String text = rel.getTextContent().strip();
+      if (isPdfLink(text) && !p.pdfs.contains(text)) p.pdfs.add(text);
     }
     String date = firstText(dc, DC, "date");
     if (date != null) date(date, p);
@@ -244,6 +255,18 @@ public final class OaiRecordMapper {
   private static boolean isWebPage(String v) {
     String lower = v.toLowerCase(Locale.ROOT);
     return (lower.startsWith("http://") || lower.startsWith("https://")) && !isDownloadLink(v) && !isListingPage(v);
+  }
+
+  /**
+   * An http(s) link to the PDF of an article: the path ends with {@code .pdf}, or it is an OJS galley download
+   * ({@code …/article/download/<article>/<galley>}) or a {@code /download/pdf} link. Other download links (a
+   * repository's text or data file) are not.
+   */
+  static boolean isPdfLink(String v) {
+    String lower = v.toLowerCase(Locale.ROOT);
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false;
+    String path = pathOf(v).toLowerCase(Locale.ROOT);
+    return path.endsWith(".pdf") || path.contains("/article/download/") || path.contains("/download/pdf");
   }
 
   /** An OJS listing page (an issue, the archive, the current issue) is the page of many articles, not of one. */

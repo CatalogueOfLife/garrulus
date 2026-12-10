@@ -15,6 +15,8 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechAbstracts;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
@@ -108,7 +110,25 @@ public class EuropePmcLayer implements HarvestLayer {
         text(ji, "issue"), text(r, "pageInfo"), authors(r), "article", LanguageCodes.normalise(text(r, "language")), null, null, null,
         null, null, null, null, null, null, null, null, null, null, abs, pmcid == null ? null : pmcid.value(), null,
         null, null, abs == null ? null : "EUROPEPMC", null);
-    return new HarvestedWork(w, Layer.EUROPEPMC, ids, text(r, "language"), List.of());
+    return new HarvestedWork(w, Layer.EUROPEPMC, ids, text(r, "language"), List.of(), null, null, pdfCandidates(r));
+  }
+
+  /**
+   * The record's {@code fullTextUrlList.fullTextUrl} entries of {@code documentStyle} {@code pdf} (the search asks
+   * {@code resultType=core}, which carries the list), as repository candidates; the licence is the record's own
+   * {@code license} ("cc by") when it is a code.
+   */
+  public static List<PdfCandidate> pdfCandidates(JsonNode r) {
+    List<PdfCandidate> out = new ArrayList<>();
+    String licence = text(r, "license") == null ? null : LicencePolicy.normalise(text(r, "license"));
+    if (!LicencePolicy.isCode(licence)) licence = null;
+    for (JsonNode u : r.path("fullTextUrlList").path("fullTextUrl")) {
+      String url = text(u, "url");
+      if (url != null && "pdf".equalsIgnoreCase(u.path("documentStyle").asString(""))) {
+        out.add(new PdfCandidate(url, "EUROPEPMC", licence, true));
+      }
+    }
+    return out;
   }
 
   private static String authors(JsonNode r) {

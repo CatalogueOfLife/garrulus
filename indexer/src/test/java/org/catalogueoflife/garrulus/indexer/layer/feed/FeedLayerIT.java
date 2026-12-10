@@ -334,6 +334,25 @@ class FeedLayerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void feedPdfLinkAndPagePdfAreCandidatesWhateverTheLicence(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    String link = w.getHttpBaseUrl() + "/article/20";
+    stubFor(get(urlPathEqualTo("/article/20")).willReturn(ok(page("10.9999/jie.2024.020", null, null,
+        "/article/download/20/9"))));
+    serveFeed("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>T</title><item>"
+        + "<title>A closed beetle paper from the imaginary valley</title><link>" + link + "</link>"
+        + "<enclosure url=\"" + w.getHttpBaseUrl() + "/files/20.pdf\" type=\"application/pdf\"/>"
+        + "</item></channel></rss>");
+    run(handler());
+
+    // no open licence: best_oa_url stays empty, the links are candidates all the same
+    assertThat(jdbc.queryForObject("SELECT best_oa_url FROM work", String.class)).isNull();
+    assertThat(jdbc.queryForList("SELECT url || ' ' || origin || ' ' || coalesce(licence, '-') || ' ' || repository "
+        + "FROM work_pdf_link ORDER BY url", String.class)).containsExactly(
+        w.getHttpBaseUrl() + "/article/download/20/9 PAGE - false", w.getHttpBaseUrl() + "/files/20.pdf FEED - false");
+  }
+
+  @Test
   void pageOffForTheRouteReadsNothing(WireMockRuntimeInfo w) throws Exception {
     route(w, "ACTIVE", ",\"pages\":false");
     String link = w.getHttpBaseUrl() + "/article/19";

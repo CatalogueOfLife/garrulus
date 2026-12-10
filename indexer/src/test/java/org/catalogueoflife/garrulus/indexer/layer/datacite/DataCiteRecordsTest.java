@@ -10,6 +10,7 @@ import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,28 @@ class DataCiteRecordsTest {
     ObjectNode r = (ObjectNode) record("dc-bullshf.json", 0).deepCopy();
     r.path("attributes").withArray("rightsList").addObject().put("rightsIdentifier", "cc0-1.0");
     assertThat(DataCiteRecords.toHarvested(r, 7L, TYPES, null).work().license()).isEqualTo("cc0");
+  }
+
+  @Test
+  void dataCiteContentUrlIsACandidate() throws IOException {
+    ObjectNode r = (ObjectNode) record("dc-bullshf.json", 0).deepCopy();
+    ObjectNode a = (ObjectNode) r.path("attributes");
+    a.put("contentUrl", "https://files.example.org/bullshf/189-15.pdf?download=1");
+    a.putArray("rightsList").addObject().put("rightsUri", "https://creativecommons.org/licenses/by/4.0/legalcode");
+    assertThat(DataCiteRecords.toHarvested(r, 7L, TYPES, null).pdfCandidates()).containsExactly(
+        new PdfCandidate("https://files.example.org/bullshf/189-15.pdf?download=1", "DATACITE", "cc-by", true));
+
+    // a list of content URLs; one with another name is a PDF when the record's formats say so
+    a.putArray("contentUrl").add("https://files.example.org/x/download/77");
+    a.putArray("formats").add("application/pdf");
+    assertThat(DataCiteRecords.toHarvested(r, 7L, TYPES, null).pdfCandidates()).extracting(PdfCandidate::url)
+        .containsExactly("https://files.example.org/x/download/77");
+
+    // no PDF hint at all: no candidate
+    a.putArray("formats").add("application/zip");
+    a.put("contentUrl", "https://files.example.org/x/data.zip");
+    assertThat(DataCiteRecords.toHarvested(r, 7L, TYPES, null).pdfCandidates()).isEmpty();
+    assertThat(DataCiteRecords.toHarvested(record("dc-bullshf.json", 0), 7L, TYPES, null).pdfCandidates()).isEmpty();
   }
 
   @Test

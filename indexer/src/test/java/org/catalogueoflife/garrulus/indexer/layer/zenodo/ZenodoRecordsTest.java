@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.junit.jupiter.api.Test;
@@ -151,6 +152,28 @@ class ZenodoRecordsTest {
     ((ObjectNode) r.path("metadata")).put("description", "<p>The cranefly was intercepted on imported rosemary "
         + "and identified from adult males; the specimens are deposited in the museum (DOI: 10.5281/zenodo.99999).</p>");
     assertThat(ZenodoRecords.toHarvested(r, 7L).work().abstractJats()).contains("intercepted on imported rosemary");
+  }
+
+  @Test
+  void zenodoPdfFileIsACandidate() throws IOException {
+    ObjectNode r = (ObjectNode) record("rdm-z2-zoonova.json", 0).deepCopy();
+    ObjectNode entries = r.putObject("files").putObject("entries");
+    entries.putObject("paper.pdf").put("key", "paper.pdf").put("mimetype", "application/pdf").putObject("links")
+        .put("content", "https://zenodo.org/api/records/23604359/files/paper.pdf/content");
+    entries.putObject("supp.zip").put("key", "supp.zip").put("mimetype", "application/zip");
+    // no content link: built from the record's page; the mime type is missing, the name says PDF
+    entries.putObject("Second Paper.PDF").put("key", "Second Paper.PDF");
+
+    HarvestedWork hw = ZenodoRecords.toHarvested(r, 7L);
+    assertThat(hw.pdfCandidates()).containsExactly(
+        new PdfCandidate("https://zenodo.org/api/records/23604359/files/paper.pdf/content", "ZENODO", "cc-by", true),
+        new PdfCandidate("https://zenodo.org/records/23604359/files/Second%20Paper.PDF?download=1", "ZENODO", "cc-by",
+            true));
+  }
+
+  @Test
+  void zenodoRecordWithoutFilesHasNoCandidates() throws IOException {
+    assertThat(ZenodoRecords.toHarvested(record("rdm-z2-zoonova.json", 0), 7L).pdfCandidates()).isEmpty();
   }
 
   private static JsonNode withJournal(String title) throws IOException {

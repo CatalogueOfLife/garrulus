@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefWorks;
+import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestLayer;
@@ -131,7 +132,9 @@ public class BlrLayer implements HarvestLayer {
       List<Identifier> ids = new ArrayList<>();
       ids.add(new Identifier(IdScheme.DOI.code(), doi));
       if (blr != null) ids.add(blr);
-      out.add(new HarvestedWork(CrossrefWorks.parse(item.get()).toWork(source.id(), null), Layer.BLR, ids));
+      WorkRecord rec = CrossrefWorks.parse(item.get());
+      out.add(new HarvestedWork(rec.toWork(source.id(), null), Layer.BLR, ids, null, List.of(), null, null,
+          rec.pdfCandidates()));
     }
     return new LayerPage(out, next(job, page, pageNo, top), calls, skipped);
   }

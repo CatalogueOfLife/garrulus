@@ -17,6 +17,7 @@ import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedAbstracts;
 import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
@@ -154,7 +155,40 @@ public final class DataCiteRecords {
         text(container, "issue"), pages, authors(a.path("creators")), "article", language, null, license, null,
         null, null, null, null, null, null, null, null, null, null, abs, null, null, null, null,
         abs == null ? null : "DATACITE", null);
-    return new HarvestedWork(w, Layer.DATACITE, List.of(doi), declared, texts, titleLang, absLang);
+    return new HarvestedWork(w, Layer.DATACITE, List.of(doi), declared, texts, titleLang, absLang,
+        pdfCandidates(a, license));
+  }
+
+  /**
+   * The record's {@code contentUrl} values (a string or a list) that are PDFs as repository candidates: a path ending
+   * {@code .pdf}, or any content URL of a record whose {@code formats} say {@code application/pdf} or whose resource
+   * type names a PDF.
+   */
+  static List<PdfCandidate> pdfCandidates(JsonNode attributes, @Nullable String licence) {
+    List<String> urls = new ArrayList<>();
+    JsonNode cu = attributes.path("contentUrl");
+    if (cu.isArray()) {
+      for (JsonNode u : cu) {
+        String s = u.asString("").strip();
+        if (!s.isEmpty()) urls.add(s);
+      }
+    } else if (!cu.isMissingNode() && !cu.isNull() && !cu.asString("").isBlank()) {
+      urls.add(cu.asString("").strip());
+    }
+    boolean typed = false;
+    for (JsonNode f : attributes.path("formats")) {
+      if (f.asString("").toLowerCase(Locale.ROOT).contains("pdf")) typed = true;
+    }
+    List<PdfCandidate> out = new ArrayList<>();
+    for (String u : urls) {
+      String path = u;
+      int cut = path.indexOf('#');
+      if (cut >= 0) path = path.substring(0, cut);
+      cut = path.indexOf('?');
+      if (cut >= 0) path = path.substring(0, cut);
+      if (typed || path.toLowerCase(Locale.ROOT).endsWith(".pdf")) out.add(new PdfCandidate(u, "DATACITE", licence, true));
+    }
+    return out;
   }
 
   /** The Abstract descriptions, those in the record's language first, then those in the title's, then the rest. */

@@ -33,7 +33,12 @@ public class MagtechClient {
    * article is written in; {@code originalTitle} is that tag's title text.
    */
   public record ArticleMeta(@Nullable String doi, @Nullable LocalDate date, @Nullable String language,
-      @Nullable String titleLanguage, @Nullable String originalTitle) {
+      @Nullable String titleLanguage, @Nullable String originalTitle, @Nullable String pdfUrl) {
+
+    public ArticleMeta(@Nullable String doi, @Nullable LocalDate date, @Nullable String language,
+        @Nullable String titleLanguage, @Nullable String originalTitle) {
+      this(doi, date, language, titleLanguage, originalTitle, null);
+    }
 
     public ArticleMeta(@Nullable String doi, @Nullable LocalDate date, @Nullable String language,
         @Nullable String titleLanguage) {
@@ -86,7 +91,8 @@ public class MagtechClient {
   /** The DOI, publication date and language of an article page, read from its meta tags by {@link ArticlePages}. */
   public ArticleMeta articleMeta(URI page) {
     PageMeta meta = ArticlePages.read(http, page);
-    return new ArticleMeta(meta.doi(), meta.date(), meta.language(), meta.titleLanguage(), meta.originalTitle());
+    return new ArticleMeta(meta.doi(), meta.date(), meta.language(), meta.titleLanguage(), meta.originalTitle(),
+        meta.pdfUrl());
   }
 
   static @Nullable LocalDate date(@Nullable String s) {

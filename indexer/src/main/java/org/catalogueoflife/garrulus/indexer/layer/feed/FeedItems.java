@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.content.LicencePolicy;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.Layer;
@@ -89,7 +90,9 @@ public final class FeedItems {
         blankToNull(item.volume()), blankToNull(item.issue()), pages(item), authors(item.authors()),
         erratum(title, item.categories()) ? "erratum" : "article", null, null, licence(item.rights()), null, null, null,
         null, null, null, null, null, null, null, null, abs, null, null, null, null, abs == null ? null : "FEED", null);
-    return new HarvestedWork(w, Layer.FEED, ids);
+    List<PdfCandidate> pdfs = new ArrayList<>();
+    for (java.net.URI u : item.pdfLinks()) pdfs.add(new PdfCandidate(u.toString(), "FEED", w.license(), false));
+    return new HarvestedWork(w, Layer.FEED, ids, null, List.of(), null, null, pdfs);
   }
 
   // ---- title ----

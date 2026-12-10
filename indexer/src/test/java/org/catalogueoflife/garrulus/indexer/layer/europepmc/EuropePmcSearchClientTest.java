@@ -72,6 +72,16 @@ public class EuropePmcSearchClientTest {
   }
 
   @Test
+  void europePmcPdfUrlIsARepositoryCandidate() throws IOException {
+    var r = tools.jackson.databind.json.JsonMapper.builder().build().readTree(fixture("search-core-issn.json"))
+        .path("resultList").path("result");
+    HarvestedWork hw = EuropePmcLayer.toHarvested(r.get(1), 7);
+    // only the pdf style: the DOI and html links are no PDFs
+    assertThat(hw.pdfCandidates()).containsExactly(new org.catalogueoflife.garrulus.store.content.PdfCandidate(
+        "https://europepmc.org/articles/PMC10751788?pdf=render", "EUROPEPMC", "cc-by", true));
+  }
+
+  @Test
   void mapsAbstractAndIdentifiers() throws IOException {
     var r = tools.jackson.databind.json.JsonMapper.builder().build().readTree(fixture("search-core-issn.json"))
         .path("resultList").path("result");

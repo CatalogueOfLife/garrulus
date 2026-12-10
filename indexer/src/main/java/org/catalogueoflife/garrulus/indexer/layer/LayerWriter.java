@@ -51,7 +51,7 @@ public class LayerWriter {
     String origin = origin(w, mode);
     TaskPriority priority = "BACKFILL".equals(origin) ? TaskPriority.BACKFILL : contentPriority;
     return pager.store(withOrigin(w, origin), hw.layer(), hw.ids(), priority, null, hw.declaredLanguage(), hw.texts(),
-        hw.titleLang(), hw.abstractLang())
+        hw.titleLang(), hw.abstractLang(), hw.pdfCandidates())
         ? Stored.CREATED : Stored.MERGED;
   }
 

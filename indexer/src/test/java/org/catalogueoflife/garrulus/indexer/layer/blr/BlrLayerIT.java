@@ -131,6 +131,20 @@ class BlrLayerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void crossrefLinkOfTheBlrWorkIsACandidate(WireMockRuntimeInfo w) throws Exception {
+    source("2118-9773", "European Journal of Taxonomy");
+    stubZenodo(fixture("biosyslit-page.json"));
+    stubFor(get(urlPathEqualTo("/works/" + EJT)).willReturn(aResponse().withBody(fixture("crossref/work-single.json")
+        .replaceFirst("\"message\": \\{", "\"message\": {\"link\":[{\"URL\":\"https://pub.example/ejt.pdf\","
+            + "\"content-type\":\"application/pdf\",\"intended-application\":\"text-mining\"}],"))));
+    stubFor(get(urlPathEqualTo("/works/" + SCI)).willReturn(aResponse().withStatus(404)));
+    run(w);
+
+    assertThat(jdbc.queryForList("SELECT url || ' ' || origin FROM work_pdf_link", String.class))
+        .containsExactly("https://pub.example/ejt.pdf CROSSREF");
+  }
+
+  @Test
   void unknownJournalRecordedAsUnmatched(WireMockRuntimeInfo w) throws Exception {
     source("0000-1111", "Another journal");
     stubZenodo(fixture("biosyslit-page.json"));

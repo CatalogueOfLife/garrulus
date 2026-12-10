@@ -52,6 +52,18 @@ class FeedItemsTest {
   }
 
   @Test
+  void feedEnclosureAndPageMetaAreCandidates() {
+    HarvestedWork hw = mapXml("<title>An invented beetle from nowhere</title><link>https://pub.example.org/a/1/</link>"
+        + "<enclosure url=\"https://pub.example.org/files/a.pdf\" type=\"application/pdf\"/>"
+        + "<dc:rights>https://creativecommons.org/licenses/by/4.0/</dc:rights>");
+    assertThat(hw.pdfCandidates()).containsExactly(
+        new org.catalogueoflife.garrulus.store.content.PdfCandidate("https://pub.example.org/files/a.pdf", "FEED",
+            "cc-by", false));
+    assertThat(mapXml("<title>An invented beetle from nowhere</title><link>https://pub.example.org/a/1/</link>")
+        .pdfCandidates()).isEmpty();
+  }
+
+  @Test
   void mdpiRightsGiveCcBy() throws IOException {
     HarvestedWork hw = map("mdpi-rss1.xml", 0);
     Work w = hw.work();

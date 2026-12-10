@@ -27,6 +27,7 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.indexer.layer.NotAFeedException;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
 import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
@@ -460,7 +461,11 @@ public class FeedLayer implements HarvestLayer {
             : item.abstractHtml(), item.pdfLinks());
     HarvestedWork out = FeedItems.toHarvested(enriched, sourceId, today);
     if (out == null) return null;
-    if (meta.pdfUrl() != null && licences.isOpen(out.work().license())) out = withWork(out, meta.pdfUrl(), true);
+    if (meta.pdfUrl() != null) {
+      // the page's PDF is a candidate whatever the licence; only an open one is also the work's best_oa_url
+      out = out.withPdfCandidates(List.of(new PdfCandidate(meta.pdfUrl(), "PAGE", out.work().license(), false)));
+      if (licences.isOpen(out.work().license())) out = withWork(out, meta.pdfUrl(), true);
+    }
     return out;
   }
 
@@ -479,7 +484,7 @@ public class FeedLayer implements HarvestLayer {
         w.metaLayer(), w.abstractJatsSource(), w.accessLayer(), w.languageSource(), w.titleLang(), w.abstractLang(),
         w.titleEn(), w.titleEnKind());
     return new HarvestedWork(copy, hw.layer(), hw.ids(), hw.declaredLanguage(), hw.texts(), hw.titleLang(),
-        hw.abstractLang());
+        hw.abstractLang(), hw.pdfCandidates());
   }
 
   private static @Nullable String text(JsonNode n, String field) {

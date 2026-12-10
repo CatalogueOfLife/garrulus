@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.Work;
@@ -133,6 +134,43 @@ class OaiRecordMapperTest {
     assertThat(hw.ids()).containsExactly(new Identifier("DOI", "10.5555/first.one"),
         new Identifier("OAI", "oai:journal.example.org:12"),
         new Identifier("URL", "https://journal.example.org/index.php/j/article/view/12"));
+  }
+
+  private static HarvestedWork dc(String body) throws Exception {
+    String xml = "<oai_dc:dc xmlns:oai_dc=\"http://www.openarchives.org/OAI/2.0/oai_dc/\" "
+        + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>T</dc:title>" + body + "</oai_dc:dc>";
+    OaiRecord r = new OaiRecord("oai:journal.example.org:12", false, null, List.of(),
+        OaiPmhClient.parse(xml.getBytes(StandardCharsets.UTF_8)).getDocumentElement(), "oai_dc");
+    return OaiRecordMapper.toHarvested(r, 1L).orElseThrow();
+  }
+
+  @Test
+  void ojsGalleyIsACandidateNotAUrlIdentifier() throws Exception {
+    HarvestedWork hw = dc("<dc:identifier>https://journal.example.org/index.php/j/article/view/12</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/article/download/12/34</dc:identifier>"
+        + "<dc:identifier>https://journal.example.org/index.php/j/article/view/12/34.PDF</dc:identifier>"
+        + "<dc:identifier>https://repo.example.org/bitstream/handle/1/2/file.txt</dc:identifier>"
+        + "<dc:rights>https://creativecommons.org/licenses/by/4.0/</dc:rights>");
+    assertThat(hw.ids()).extracting(Identifier::scheme).containsExactly("OAI", "URL");
+    assertThat(hw.pdfCandidates()).containsExactly(
+        new PdfCandidate("https://journal.example.org/index.php/j/article/download/12/34", "OAI", "cc-by", false),
+        new PdfCandidate("https://journal.example.org/index.php/j/article/view/12/34.PDF", "OAI", "cc-by", false));
+  }
+
+  @Test
+  void oaiRelationPdfIsACandidate() throws Exception {
+    HarvestedWork hw = dc("<dc:identifier>https://journal.example.org/a/12</dc:identifier>"
+        + "<dc:relation>https://repo.example.org/bitstream/handle/1/2/paper.pdf</dc:relation>"
+        + "<dc:relation>https://repo.example.org/other/record</dc:relation>"
+        + "<dc:relation>https://repo.example.org/bitstream/handle/1/2/paper.pdf</dc:relation>");
+    assertThat(hw.ids()).extracting(Identifier::scheme).containsExactly("OAI", "URL");
+    assertThat(hw.pdfCandidates()).containsExactly(
+        new PdfCandidate("https://repo.example.org/bitstream/handle/1/2/paper.pdf", "OAI", null, false));
+  }
+
+  @Test
+  void jatsRecordHasNoCandidates() throws Exception {
+    assertThat(map("jott-listrecords-jats.xml", "jats", 0).pdfCandidates()).isEmpty();
   }
 
   @Test

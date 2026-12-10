@@ -91,6 +91,18 @@ class CrossrefHistoryLayerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void crossrefLinksAreCandidates(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/works")).willReturn(aResponse().withBody("{\"status\":\"ok\",\"message\":{\"items\":["
+        + "{\"DOI\":\"10.9999/h.1\",\"type\":\"journal-article\",\"title\":[\"T h1\"],\"ISSN\":[\"1313-2989\"],"
+        + "\"link\":[{\"URL\":\"https://pub.example/h1.pdf\",\"content-type\":\"application/pdf\"}],"
+        + "\"published\":{\"date-parts\":[[2000,3,1]]}}]}}")));
+    LayerPage page = layer(w).page(job(sourceId, UNTIL), null);
+    assertThat(page.works()).hasSize(1);
+    assertThat(page.works().getFirst().pdfCandidates()).extracting(c -> c.url() + " " + c.origin())
+        .containsExactly("https://pub.example/h1.pdf CROSSREF");
+  }
+
+  @Test
   void yearRollsOverAndAFullPageContinues(WireMockRuntimeInfo w) {
     stub("from-pub-date:2000-01-01,until-pub-date:2000-12-31", 0, 2);
     stub("from-pub-date:2000-01-01,until-pub-date:2000-12-31", 2, 1);

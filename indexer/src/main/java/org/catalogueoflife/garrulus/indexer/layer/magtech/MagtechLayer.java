@@ -14,6 +14,7 @@ import org.catalogueoflife.garrulus.indexer.layer.HarvestedWork;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
@@ -144,7 +145,9 @@ public class MagtechLayer implements HarvestLayer {
     // detection skips them; the page's non-English citation_title is the source's original, stored ORIGINAL
     List<TextIn> texts = meta.originalTitle() == null || meta.titleLanguage() == null ? List.of()
         : List.of(new TextIn("TITLE", meta.titleLanguage(), "ORIGINAL", meta.originalTitle()));
-    return new HarvestedWork(w, Layer.MAGTECH, ids, meta.titleLanguage(), texts, "en", abs == null ? null : "en");
+    List<PdfCandidate> pdfs = meta.pdfUrl() == null ? List.of()
+        : List.of(new PdfCandidate(meta.pdfUrl(), "MAGTECH", null, false));
+    return new HarvestedWork(w, Layer.MAGTECH, ids, meta.titleLanguage(), texts, "en", abs == null ? null : "en", pdfs);
   }
 
   /** The feed's comma separated author names as the JSON the work stores: {@code [{"name":…},…]}. */

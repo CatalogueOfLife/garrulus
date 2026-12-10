@@ -1,5 +1,7 @@
 package org.catalogueoflife.garrulus.indexer.layer.zenodo;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -17,6 +19,7 @@ import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedAbstracts;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedCheck;
 import org.catalogueoflife.garrulus.indexer.licence.LicenceMisses;
+import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
@@ -90,7 +93,32 @@ public final class ZenodoRecords {
         text(journal, "volume"), text(journal, "issue"), text(journal, "pages"), authors(m.path("creators")),
         "article", LanguageCodes.normalise(declared), null, license, null, null, null, null, null, null, null, null,
         null, null, null, abs, null, null, null, null, abs == null ? null : "ZENODO", null);
-    return new HarvestedWork(w, Layer.ZENODO, ids, declared, List.<TextIn>of());
+    return new HarvestedWork(w, Layer.ZENODO, ids, declared, List.<TextIn>of(), null, null,
+        pdfCandidates(record, license));
+  }
+
+  /**
+   * The record's PDF files ({@code files.entries}: mime type {@code application/pdf} or a name ending {@code .pdf}) as
+   * repository candidates with the record's licence: the file's {@code links.content}, else the download address built
+   * from the record's page ({@code links.self_html}). The search answer may carry no {@code files}: then none.
+   */
+  static List<PdfCandidate> pdfCandidates(JsonNode record, @Nullable String licence) {
+    List<PdfCandidate> out = new ArrayList<>();
+    JsonNode files = record.path("files").path("entries");
+    for (JsonNode f : files) {
+      String key = text(f, "key");
+      String mime = text(f, "mimetype");
+      boolean pdf = "application/pdf".equalsIgnoreCase(mime)
+          || mime == null && key != null && key.toLowerCase(Locale.ROOT).endsWith(".pdf");
+      if (!pdf) continue;
+      String url = text(f.path("links"), "content");
+      String page = text(record.path("links"), "self_html");
+      if (url == null && key != null && page != null) {
+        url = page + "/files/" + URLEncoder.encode(key, StandardCharsets.UTF_8).replace("+", "%20") + "?download=1";
+      }
+      if (url != null) out.add(new PdfCandidate(url, "ZENODO", licence, true));
+    }
+    return out;
   }
 
   /**

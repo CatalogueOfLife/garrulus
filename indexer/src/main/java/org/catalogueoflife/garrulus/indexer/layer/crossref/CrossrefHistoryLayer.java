@@ -137,7 +137,7 @@ public class CrossrefHistoryLayer implements HarvestLayer {
       try {
         WorkRecord rec = CrossrefWorks.parse(item);
         works.add(new HarvestedWork(rec.toWork(sourceId, null), Layer.CROSSREF, CrossrefWorks.identifiers(rec), null,
-            CrossrefWorks.texts(item)));
+            CrossrefWorks.texts(item), null, null, rec.pdfCandidates()));
       } catch (RuntimeException e) {
         LOG.warn("Skipping an unreadable Crossref item {}: {}", item.path("DOI").asString(""), e.toString());
         skipped++;
