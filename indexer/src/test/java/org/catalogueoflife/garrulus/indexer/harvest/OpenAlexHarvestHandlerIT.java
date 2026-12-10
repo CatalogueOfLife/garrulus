@@ -409,6 +409,66 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
   }
 
+  private void alias(String openalexId, long sourceId) {
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", openalexId, sourceId);
+  }
+
+  @Test
+  void batchCountsIdsNotJournals() throws Exception {
+    for (int i = 1; i <= 49; i++) source(String.format("S9%03d", i), true);
+    long last = source("S9050", true);
+    alias("S7001", last);
+    alias("S7002", last);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works(null, "S9001", "W1S9001"))));
+
+    queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\"}", TaskPriority.LIVE, null);
+    assertThat(step()).isTrue(); // 49 journals: the 50th brings its two aliases, 52 ids, and waits for the next batch
+    String first = ((String) queued("HARVEST_OPENALEX").get("payload")).replace(" ", "");
+    assertThat(first).contains("\"batch\":1").doesNotContain("S9050");
+    assertThat(step()).isTrue();
+    assertThat(step()).isFalse();
+
+    verify(2, getRequestedFor(urlPathEqualTo("/works")));
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S9001|S9002|"))
+        .withQueryParam("filter", containing("S9049,")).withQueryParam("filter", notContaining("S9050")));
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S9050|S7001|S7002,")));
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
+    assertThat(count("SELECT count(*) FROM source WHERE last_harvested IS NOT NULL")).isEqualTo(50);
+  }
+
+  @Test
+  void resumedBatchMapsAnAliasToItsJournal() throws Exception {
+    long kept = source("S820", true);
+    alias("S821", kept); // a journal merged into the kept one while the batch ran: its id is in the stored batch
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works(null, "S821", "W1S821"))));
+    queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\",\"batch\":0,\"cursor\":\"c2\",\"ids\":[\"S821\"]}",
+        TaskPriority.LIVE, null);
+
+    assertThat(drain()).isEqualTo(1);
+
+    // the stored id set is unchanged (the alias maps to a journal): the cursor is kept, and the work is the kept one's
+    verify(1, getRequestedFor(urlPathEqualTo("/works")).withQueryParam("cursor", equalTo("c2"))
+        .withQueryParam("filter", containing("primary_location.source.id:S821,")));
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = " + kept)).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM source WHERE id = " + kept + " AND last_harvested IS NOT NULL")).isEqualTo(1);
+  }
+
+  @Test
+  void liveHarvestFilesAnAliasWorkUnderTheKeptJournal() throws Exception {
+    long kept = source("S830", true);
+    alias("S831", kept);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works(null, "S831", "W1S831"))));
+    queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\"}", TaskPriority.LIVE, null);
+
+    assertThat(drain()).isEqualTo(1);
+
+    verify(1, getRequestedFor(urlPathEqualTo("/works"))
+        .withQueryParam("filter", containing("primary_location.source.id:S830|S831,")));
+    assertThat(count("SELECT count(*) FROM work WHERE source_id = " + kept)).isEqualTo(1);
+  }
+
   @Test
   void openalexHarvestWritesIdentifiersAndSighting() throws Exception {
     long src = source("S802", true);

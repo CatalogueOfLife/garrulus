@@ -8,6 +8,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.registry.Candidate;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
+import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
 import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
 import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
@@ -29,7 +30,8 @@ import tools.jackson.databind.JsonNode;
  * {@code ADD_SOURCE}, payload {@code {"openalexId":"S…","tier":"CORE|BROAD|CANDIDATE"}}: an admin adds a journal. The row
  * gets origin MANUAL and the admin's tier ({@code tier_set_by} ADMIN, so seeding never changes it again); CORE and
  * BROAD sources are queued for onboarding. Written through {@link SeedUpsert}: a candidate the registry already holds
- * for the journal is adopted, and any other duplicate folds into it.
+ * for the journal is adopted, and any other duplicate folds into it. An OpenAlex id that is an alias of a journal (a
+ * journal merged into it) gives the admin's tier to that journal; the removed source is not read.
  *
  * <p>A journal OpenAlex does not have comes as {@code {"issn":"…","title":"…","tier":"…"}}: offered to the
  * {@link CandidateRegistry} (origin and signal MANUAL, key {@code admin}), which finds the journal holding the ISSN or
@@ -60,10 +62,12 @@ public class AddSourceHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final SourceRouteMapper routes;
   private final SourceSignalMapper signals;
+  private final IdentityLocks locks;
 
   public AddSourceHandler(OpenAlexClient client, SourceMapper sources, SourceSeeder seeder,
       DisciplineService disciplines, SeedUpsert upsert, CandidateRegistry registry, TransactionTemplate tx,
-      SourceRouteMapper routes, SourceSignalMapper signals) {
+      SourceRouteMapper routes, SourceSignalMapper signals, IdentityLocks locks) {
+    this.locks = locks;
     this.routes = routes;
     this.signals = signals;
     this.upsert = upsert;
@@ -97,16 +101,45 @@ public class AddSourceHandler implements TaskHandler {
       throw new IllegalArgumentException("ADD_SOURCE needs openalexId and a tier of CORE, BROAD or CANDIDATE: "
           + task.payload());
     }
+    Source viaAlias = sources.findByOpenalexId(id);
+    if (viaAlias != null && !id.equals(viaAlias.openalexId())) { // an alias of a journal: the kept journal is meant
+      promoteKept(viaAlias.id(), id, tier);
+      return;
+    }
     JsonNode node = client.source(id).orElseThrow(() -> new IllegalArgumentException("Unknown OpenAlex source " + id));
     // upsertSeed leaves the tier of an existing row alone; an admin's choice always wins, written before the fold so a
     // candidate the registry already held as a duplicate folds into the admin's journal
-    long sourceId = upsert.upsert(id, keep -> SourceSeeder.build(node, id, tier, "MANUAL", "ADMIN", null, keep),
-        (sid, before) -> sources.setTier(sid, tier, true, "ADMIN")).sourceId();
+    SeedUpsert.Seeded seeded = upsert.upsert(id,
+        keep -> SourceSeeder.build(node, id, tier, "MANUAL", "ADMIN", null, keep),
+        (sid, before) -> sources.setTier(sid, tier, true, "ADMIN"));
+    if (seeded.viaAlias()) { // merged into a journal since the check above
+      promoteKept(seeded.sourceId(), id, tier);
+      return;
+    }
+    long sourceId = seeded.sourceId();
     disciplines.applyOpenAlex(sourceId, node);
     if (!"CANDIDATE".equals(tier)) {
       seeder.enqueueOnboarding(sourceId);
     }
     if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(sourceId);
+  }
+
+  /**
+   * The OpenAlex id is an alias of the journal {@code keptId}: it is that journal the admin means, so the admin's tier
+   * goes to it as for a known journal (the removed source is not read and writes nothing), then its onboarding and
+   * pending routes as after any promotion.
+   */
+  private void promoteKept(long keptId, String alias, String tier) {
+    LOG.info("ADD_SOURCE: {} is an alias of source {}, the tier {} applies to that journal", alias, keptId, tier);
+    tx.executeWithoutResult(status -> {
+      Source kept = sources.get(keptId);
+      if (kept == null) throw new IllegalStateException("Source " + keptId + " vanished; ADD_SOURCE of " + alias
+          + " is tried again");
+      locks.lockJournal(kept, alias);
+      sources.setTier(keptId, tier, true, "ADMIN");
+    });
+    if (!"CANDIDATE".equals(tier)) seeder.enqueueOnboarding(keptId);
+    if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(keptId);
   }
 
   private void addByIssn(JsonNode payload, String tier, Task task) {

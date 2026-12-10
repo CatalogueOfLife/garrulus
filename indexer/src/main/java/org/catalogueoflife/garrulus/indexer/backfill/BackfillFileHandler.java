@@ -12,13 +12,14 @@ import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
+import org.catalogueoflife.garrulus.indexer.source.OpenalexSourceIds;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.backfill.BackfillFile;
 import org.catalogueoflife.garrulus.store.backfill.BackfillMapper;
 import org.catalogueoflife.garrulus.store.backfill.BackfillRun;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
-import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -70,9 +71,11 @@ public class BackfillFileHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final HarvestOutage outage;
   private final WorksPager pager;
+  private final SourceAliasMapper aliases;
 
   public BackfillFileHandler(SnapshotClient snapshot, BackfillMapper backfill, SourceMapper sources, WorkUpsert upsert,
-      TaskQueue queue, TransactionTemplate tx, HarvestOutage outage, WorksPager pager) {
+      TaskQueue queue, TransactionTemplate tx, HarvestOutage outage, WorksPager pager, SourceAliasMapper aliases) {
+    this.aliases = aliases;
     this.pager = pager;
     this.snapshot = snapshot;
     this.backfill = backfill;
@@ -105,10 +108,8 @@ public class BackfillFileHandler implements TaskHandler {
       return;
     }
 
-    Map<String, Long> sourceIds = new HashMap<>();
-    for (Source s : sources.listBackfillable()) {
-      if (s.openalexId() != null) sourceIds.put(s.openalexId(), s.id());
-    }
+    // the journals' own OpenAlex ids and their aliases: a work of a merged journal's source is filed under the kept one
+    Map<String, Long> sourceIds = OpenalexSourceIds.map(sources.listBackfillable(), aliases.all());
     Pass pass = new Pass(runId, idx, run.fromYear(), run.toYear(), sourceIds);
     try {
       snapshot.stream(file.url(), pass::accept);

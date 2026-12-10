@@ -10,6 +10,8 @@ import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.indexer.source.OpenalexSourceIds;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -48,9 +50,12 @@ public class OpenAlexRecheckHandler implements TaskHandler {
   private final Clock clock;
   private final WorksPager pager;
   private final TeiRecheck teiRecheck;
+  private final SourceAliasMapper aliases;
 
   public OpenAlexRecheckHandler(OpenAlexClient openAlex, WorkMapper works, WorkUpsert upsert, SourceMapper sources,
-      TaskQueue queue, TransactionTemplate tx, Clock clock, WorksPager pager, TeiRecheck teiRecheck) {
+      TaskQueue queue, TransactionTemplate tx, Clock clock, WorksPager pager, TeiRecheck teiRecheck,
+      SourceAliasMapper aliases) {
+    this.aliases = aliases;
     this.teiRecheck = teiRecheck;
     this.pager = pager;
     this.openAlex = openAlex;
@@ -71,10 +76,8 @@ public class OpenAlexRecheckHandler implements TaskHandler {
   public void handle(Task task) {
     List<Work> todo = works.listCrossrefOnly(LIMIT);
     if (todo.isEmpty()) return;
-    java.util.Map<String, Long> bySourceOpenalexId = new java.util.HashMap<>();
-    sources.listHarvestable().forEach(s -> {
-      if (s.openalexId() != null) bySourceOpenalexId.put(s.openalexId(), s.id());
-    });
+    // own OpenAlex ids and aliases (merged journals) of the harvestable journals
+    java.util.Map<String, Long> bySourceOpenalexId = OpenalexSourceIds.map(sources.listHarvestable(), aliases.all());
     int found = 0;
     for (Work w : todo) {
       if (w.doi() == null) continue;

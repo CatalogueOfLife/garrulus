@@ -82,6 +82,22 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
     return jdbc.queryForList("SELECT payload::text AS payload, dedup_key, priority, run_after FROM task WHERE type = 'RESOLVE_CONTENT'");
   }
 
+  /** OpenAlex files the work under a source that is an alias of the journal (merged into it): the kept journal's. */
+  @Test
+  void aWorkOfAnAliasSourceIsFiledUnderTheKeptJournal() {
+    long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at) "
+        + "VALUES ('S555', 'Kept', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S199213172', ?)", kept);
+    long id = jdbc.queryForObject("INSERT INTO work (doi, title, abstract, origin, state, text_level, first_seen_at) "
+        + "VALUES (?, 'Aus bus', 'An abstract.', 'LIVE', 'CONTENT_RESOLVED', 'ABSTRACT_ONLY', now() - interval '3 days') "
+        + "RETURNING id", Long.class, DOI);
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI)).willReturn(okJson(openAlex(false))));
+
+    run();
+
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, id)).isEqualTo(kept);
+  }
+
   /** A work resolved before OpenAlex had TEI is resolved again with all routes (the TEI one is the paid one). */
   @Test
   void teiOnResolvedWorkReresolves() {

@@ -19,10 +19,12 @@ import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
+import org.catalogueoflife.garrulus.indexer.source.OpenalexSourceIds;
 import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -74,12 +76,14 @@ public class CrossrefHarvestHandler implements TaskHandler {
   private final HarvestRunMapper runs;
   private final Clock clock;
   private final HarvestOutage outage;
+  private final SourceAliasMapper aliases;
   /** Items published before this year are skipped ({@code garrulus.first-year}). */
   private final int firstYear;
 
   public CrossrefHarvestHandler(CrossrefClient crossref, OpenAlexClient openAlex, WorksPager pager,
       SourceMapper sources, WorkMapper works, TaskQueue queue, HarvestRunMapper runs, Clock clock,
-      HarvestOutage outage, @Value("${garrulus.first-year:2000}") int firstYear) {
+      HarvestOutage outage, @Value("${garrulus.first-year:2000}") int firstYear, SourceAliasMapper aliases) {
+    this.aliases = aliases;
     this.firstYear = firstYear;
     this.crossref = crossref;
     this.openAlex = openAlex;
@@ -145,9 +149,8 @@ public class CrossrefHarvestHandler implements TaskHandler {
     List<Source> all = sources.listHarvestable();
     Set<String> issnSet = new TreeSet<>(); // sorted: a batch is the 40 ISSNs after the last of the one before
     Map<String, Long> bySource = new HashMap<>();
-    Map<String, Long> byOpenalexId = new HashMap<>();
+    Map<String, Long> byOpenalexId = OpenalexSourceIds.map(all, aliases.all()); // own ids and aliases
     for (Source s : all) {
-      if (s.openalexId() != null) byOpenalexId.put(s.openalexId(), s.id());
       List<String> own = new ArrayList<>();
       if (s.issnL() != null) own.add(s.issnL());
       if (s.issns() != null) own.addAll(s.issns());

@@ -34,7 +34,8 @@ import tools.jackson.databind.JsonNode;
  * Builds the journal registry from OpenAlex: counts the articles of the last three years per journal in the taxonomy
  * topics and in the broad subfields, and sets the tier from the counts and their share of all the journal's articles.
  * Tiers set by an admin are never touched. Each journal is written through {@link SeedUpsert} (locked find, adoption of
- * an ISSN-only candidate, upsert, fold of duplicates).
+ * an ISSN-only candidate, upsert, fold of duplicates). An OpenAlex source that is an alias of a journal (merged into
+ * it) only adds its {@code SEED_TOPIC} signal, under its own key, to the kept journal.
  */
 public class SourceSeeder {
 
@@ -116,7 +117,19 @@ public class SourceSeeder {
     int core = 0, bro = 0, cand = 0, skipped = 0;
     for (String id : all) {
       String tier = tier(taxonomy.getOrDefault(id, 0L), broad.getOrDefault(id, 0L), totals.getOrDefault(id, 0L));
-      JsonNode node = tier == null ? null : client.source(id).orElse(null);
+      if (tier == null) {
+        skipped++;
+        continue;
+      }
+      Source held = sources.findByOpenalexId(id);
+      if (held != null && !id.equals(held.openalexId())) {
+        // an alias: the OpenAlex source of a journal merged into the kept one adds its signal to the kept journal and
+        // writes nothing else (its metadata, tier and ISSNs never overwrite the kept journal's)
+        aliasSignal(held.id(), id, taxonomy, broad, totals);
+        skipped++;
+        continue;
+      }
+      JsonNode node = client.source(id).orElse(null);
       if (node == null) {
         skipped++;
         continue;
@@ -131,6 +144,11 @@ public class SourceSeeder {
               sources.setTier(sid, seedTier, Boolean.TRUE.equals(before.active()), "SEED");
             }
           });
+      if (seeded.viaAlias()) { // merged into a journal between the check above and the locked write
+        aliasSignal(seeded.sourceId(), id, taxonomy, broad, totals);
+        skipped++;
+        continue;
+      }
       long sourceId = seeded.sourceId();
       Source existing = seeded.before();
       disciplines.applyOpenAlex(sourceId, node);
@@ -157,6 +175,14 @@ public class SourceSeeder {
     LOG.info("Seeded sources: {} core, {} broad, {} candidate, {} skipped{}; {} awaiting onboarding", core, bro, cand,
         skipped, truncated ? " (truncated)" : "", queued);
     return new SeedReport(core, bro, cand, skipped, truncated);
+  }
+
+  /** The seeding signal of an alias, under the alias id as signal key: the journal's own signal keeps its counts. */
+  private void aliasSignal(long keptId, String alias, Map<String, Long> taxonomy, Map<String, Long> broad,
+      Map<String, Long> totals) {
+    signals.upsert(keptId, "SEED_TOPIC", alias, FinderJson.mapper().createObjectNode()
+        .put("taxonomyWorks", taxonomy.getOrDefault(alias, 0L)).put("broadWorks", broad.getOrDefault(alias, 0L))
+        .put("totalWorks", totals.getOrDefault(alias, 0L)).toString());
   }
 
   /** One ONBOARD_SOURCE task per active CORE/BROAD source not yet onboarded; the dedup key keeps it to one. */

@@ -79,6 +79,21 @@ class BackfillFileIT extends AbstractBackfillIT {
   }
 
   @Test
+  void backfillFilesAnAliasWorkUnderItsJournal() throws Exception {
+    long kept = source("S1", "CORE");
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S2', ?)", kept);
+    serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article"), record("W2", "S2", 2021, "article"),
+        record("W3", "S3", 2021, "article"))));
+    Task t = fileTask();
+    files.handle(t);
+    queue.complete(t.id(), t.attempts());
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2); // S3 is nobody's journal
+    assertThat(count("SELECT count(*) FROM work WHERE openalex_id = 'W2' AND source_id = " + kept)).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM work WHERE openalex_id = 'W1' AND source_id = " + kept)).isEqualTo(1);
+  }
+
+  @Test
   void placeholderRecordsAreNotKept() throws Exception {
     source("S1", "CORE");
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article"),

@@ -170,6 +170,13 @@ public class JournalCompletion {
     if (hit.isEmpty()) return s.id();
     String oa = OpenAlexClassifications.bareId(hit.get().path("id").asString(""));
     if (oa.isEmpty()) return s.id();
+    Source named = sources.findByOpenalexId(oa);
+    if (named != null && named.id().equals(s.id()) && !oa.equals(named.openalexId())) {
+      // an alias of this very journal (a journal merged into it): its own, nothing to write and nothing to fold
+      LOG.info("Source {}: OpenAlex answers {}, an alias of this journal; the OpenAlex step changes nothing", s.id(),
+          oa);
+      return s.id();
+    }
     if (s.openalexId() != null && !s.openalexId().equals(oa)) {
       LOG.warn("Source {}: OpenAlex answers {} for its id {}; the OpenAlex step is skipped", s.id(), oa,
           s.openalexId());
@@ -179,18 +186,20 @@ public class JournalCompletion {
     List<String> issns = new ArrayList<>();
     row.issns().forEach(i -> addIssn(issns, i));
     Long result = tx.execute(status -> {
-      locks.lock(union(s, issns), oa);
+      locks.lockJournal(union(s, issns), s, oa); // the journal's own id and aliases with the answer's id
       Source fresh = sources.get(s.id());
       if (fresh == null) return s.id();
       long target = fresh.id();
       boolean held = false;
       Source holder = sources.findByOpenalexId(oa);
       if (holder != null && !holder.id().equals(fresh.id())) {
-        locks.lock(lookupIssns(holder), holder.openalexId()); // the holder's own keys, before it is touched
+        locks.lockJournal(lookupIssns(holder), holder, null); // the holder's keys and aliases, before it is touched
         // re-read under its locks (the id's lock is held, so it is still the holder): a concurrent writer may have
         // changed its ISSNs, and foldPair must move what it holds now
         holder = sources.findByOpenalexId(oa);
       }
+      // the id names the holder through an alias: whoever survives the fold has it as an alias, never as its own id
+      boolean viaAlias = holder != null && !oa.equals(holder.openalexId());
       if (holder != null && !holder.id().equals(fresh.id())) {
         Long survivor = fold.foldPair(fresh, holder, "OpenAlex id " + oa);
         if (survivor == null) held = true; // the id stays with its holder (unique column)
@@ -202,7 +211,7 @@ public class JournalCompletion {
       sources.updateIdentity(target, held || t.issnL() != null ? null : Issn.normalise(row.issnL()),
           held ? List.of() : issns,
           placeholderTitle(t) && !oa.equals(row.title()) ? row.title() : null,
-          t.publisher() == null ? row.publisher() : null, row.country(), held ? null : oa, row.host());
+          t.publisher() == null ? row.publisher() : null, row.country(), held || viaAlias ? null : oa, row.host());
       // with DOAJ asked, DOAJ alone answers for DOAJ membership (else the flag would flip on every run)
       sources.setOpenAccess(target, row.isOa(), doajEnabled ? null : row.inDoaj());
       sources.setHomepageIfUnset(target, row.homepage()); // never over an admin's, also not an emptied one
@@ -256,7 +265,7 @@ public class JournalCompletion {
   private long writeIdentity(Source s, List<String> issns, @Nullable String issnL, @Nullable String title,
       @Nullable String publisher, @Nullable String country) {
     Long result = tx.execute(status -> {
-      locks.lock(union(s, issns), s.openalexId());
+      locks.lockJournal(union(s, issns), s, null);
       sources.updateIdentity(s.id(), issnL, issns, title, publisher, country, null, null);
       return fold.foldDuplicates(s.id());
     });

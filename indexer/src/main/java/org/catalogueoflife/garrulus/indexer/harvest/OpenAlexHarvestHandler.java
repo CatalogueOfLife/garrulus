@@ -10,10 +10,13 @@ import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
+import org.catalogueoflife.garrulus.indexer.source.OpenalexSourceIds;
 import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
+import org.catalogueoflife.garrulus.store.source.OpenalexAlias;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -27,11 +30,14 @@ import tools.jackson.databind.JsonNode;
 /**
  * {@code HARVEST_OPENALEX}, payload {@code {"window":"LIVE"|"SWEEP","from":"YYYY-MM-DD","batch":i,"cursor":…,"page":n,
  * "ids":[OpenAlex source id…],"runId":n}} (all but the window are optional on the first task). Works through the
- * onboarded CORE/BROAD sources in batches of 50 ({@code ids} fix the batch on its first page and {@code end}
- * is the id of its last source; the next batch is the first 50 sources with a greater id ({@code after}), so a source
+ * onboarded CORE/BROAD sources in batches of 50 OpenAlex ids, a journal's own id and its aliases
+ * ({@link OpenalexSourceIds}; a journal is never split between batches, so a batch holds fewer than 50 journals when
+ * some have aliases). {@code ids} fix the batch on its first page and {@code end}
+ * is the id of its last source; the next batch is the first sources with a greater id ({@code after}), so a source
  * added or removed meanwhile neither skips nor repeats one; a payload of M2 has none of them and slices the list by
- * batch number), one page of works per task. After each page the task enqueues its own continuation with the next
- * position and completes, so a crash re-runs at most one page. A spent budget enqueues the continuation for later and
+ * batch number), one page of works per task. A resumed batch maps each stored id to a journal through its own ids and
+ * aliases, so a journal merged into another meanwhile is read as the kept one. After each page the task enqueues its
+ * own continuation with the next position and completes, so a crash re-runs at most one page. A spent budget enqueues the continuation for later and
  * completes; nothing is thrown. So does an outage ({@link HarvestOutage}): the same page again in 30 minutes, the run
  * DEFERRED meanwhile. Any other failure marks the run FAILED and is thrown for the dispatcher to retry.
  */
@@ -52,9 +58,11 @@ public class OpenAlexHarvestHandler implements TaskHandler {
   private final HarvestRunMapper runs;
   private final Clock clock;
   private final HarvestOutage outage;
+  private final SourceAliasMapper aliases;
 
   public OpenAlexHarvestHandler(WorksPager pager, SourceMapper sources, TaskQueue queue, HarvestRunMapper runs,
-      Clock clock, HarvestOutage outage) {
+      Clock clock, HarvestOutage outage, SourceAliasMapper aliases) {
+    this.aliases = aliases;
     this.pager = pager;
     this.sources = sources;
     this.queue = queue;
@@ -130,31 +138,42 @@ public class OpenAlexHarvestHandler implements TaskHandler {
     return ids;
   }
 
-  private static List<Source> slice(List<Source> all, Pos pos) {
-    if (pos.after != null) {
-      List<Source> l = new ArrayList<>();
-      for (Source s : all) {
-        if (s.id() > pos.after) l.add(s);
-        if (l.size() == BATCH_SIZE) break;
-      }
-      return l;
+  /**
+   * The journals of the next batch: from the first one after {@code pos.after} (or the {@code pos.batch * 50}th, for the
+   * first batch and a payload of M2) until the batch holds {@value #BATCH_SIZE} OpenAlex ids (own and aliases). A
+   * journal is never split: one that would pass the limit starts the next batch (a journal with more ids than the limit
+   * is a batch of its own). Journals without any id cost nothing.
+   */
+  private static List<Source> slice(List<Source> all, Pos pos, Map<Long, Integer> idCounts) {
+    int i = 0;
+    if (pos.after == null) i = Math.min(all.size(), pos.batch * BATCH_SIZE);
+    List<Source> l = new ArrayList<>();
+    int ids = 0;
+    for (; i < all.size(); i++) {
+      Source s = all.get(i);
+      if (pos.after != null && s.id() <= pos.after) continue;
+      int n = idCounts.getOrDefault(s.id(), 0);
+      if (ids > 0 && ids + n > BATCH_SIZE) break;
+      l.add(s);
+      ids += n;
+      if (ids >= BATCH_SIZE) break;
     }
-    int i = Math.min(all.size(), pos.batch * BATCH_SIZE); // the first batch, or a payload of M2
-    return all.subList(i, Math.min(all.size(), i + BATCH_SIZE));
+    return l;
   }
 
   private void harvest(Task task, String window, LocalDate from, Pos pos, long runId) {
     List<Source> all = sources.listHarvestable(); // ordered by source id
+    List<OpenalexAlias> aliasList = aliases.all();
+    Map<String, Long> known = OpenalexSourceIds.map(all, aliasList); // every own id and alias of a harvestable journal
+    Map<Long, Integer> idCounts = new java.util.HashMap<>();
+    for (Long id : known.values()) idCounts.merge(id, 1, Integer::sum);
     Map<String, Long> ids = new LinkedHashMap<>();
     if (!pos.ids.isEmpty()) {
-      // the batch the run began with, whatever was added to the registry since; a source that is gone is dropped
+      // the batch the run began with, whatever was added to the registry since; a source that is gone is dropped, and
+      // an id that became an alias of another journal is read as that journal
       for (String id : pos.ids) {
-        for (Source s : all) {
-          if (id.equals(s.openalexId())) {
-            ids.put(id, s.id());
-            break;
-          }
-        }
+        Long source = known.get(id);
+        if (source != null) ids.put(id, source);
       }
       if (!ids.isEmpty() && ids.size() != pos.ids.size()) {
         // a cursor belongs to the filter it was made with: a batch trimmed of a ceased journal starts again
@@ -173,11 +192,11 @@ public class OpenAlexHarvestHandler implements TaskHandler {
     }
     // a batch without a usable OpenAlex id has nothing to ask for
     while (ids.isEmpty()) {
-      List<Source> slice = slice(all, pos);
+      List<Source> slice = slice(all, pos, idCounts);
       if (slice.isEmpty()) break;
       pos.end = slice.getLast().id();
       for (Source s : slice) {
-        if (s.openalexId() != null) ids.put(s.openalexId(), s.id());
+        for (String id : OpenalexSourceIds.ids(s, aliasList)) ids.put(id, s.id());
       }
       if (!ids.isEmpty()) break;
       pos.after = pos.end;

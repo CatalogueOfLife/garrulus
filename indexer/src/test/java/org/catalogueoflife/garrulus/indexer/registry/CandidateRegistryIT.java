@@ -60,6 +60,22 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   }
 
   @Test
+  void anOfferOfAnAliasIdIsTheKeptJournal() {
+    long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin) VALUES ('S4001', 'Kept', "
+        + "'BROAD', 'MANUAL') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S4002', ?)", kept);
+
+    CandidateRegistry.Offer o = registry.offer(new Candidate("PLAZI", "x", List.of(), "Kept again", null, null, "S4002",
+        "{}", List.of(), null, false), TaskPriority.BACKFILL);
+
+    assertThat(o.created()).isFalse();
+    assertThat(o.sourceId()).isEqualTo(kept); // no second journal for the removed id
+    assertThat(signals.forSource(kept)).hasSize(1);
+    assertThat(sources.get(kept).openalexId()).isEqualTo("S4001");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE openalex_id = 'S4002'", Long.class)).isZero();
+  }
+
+  @Test
   void newCandidateGetsSignalRouteAndIdentify() {
     jdbc.update("INSERT INTO issn_link VALUES (?, ?), (?, ?)", PRINT, PRINT, ONLINE, PRINT);
     CandidateRegistry.Offer o = registry.offer(cand("DOAJ", "doaj", List.of(ONLINE), "Zootaxa-like"),

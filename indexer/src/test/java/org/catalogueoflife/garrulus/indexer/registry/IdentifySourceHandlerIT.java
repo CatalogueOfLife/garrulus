@@ -727,6 +727,51 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void identificationTreatsOwnAliasAsOwn(WireMockRuntimeInfo w) throws Exception {
+    stubNothingKnown();
+    // OpenAlex answers the removed id for the kept journal's own id (it redirects a merged source)
+    stubFor(get(urlPathEqualTo("/openalex/sources/S5"))
+        .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
+    long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin) "
+        + "VALUES ('S5', '{}', 'Kept', 'BROAD', 'MANUAL') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", ZOOTAXA_OA, kept);
+
+    handler(w).handle(task(kept));
+
+    Source s = sources.get(kept);
+    assertThat(s.openalexId()).isEqualTo("S5");
+    assertThat(s.issns()).isEmpty(); // nothing of the answer was written
+    assertThat(s.title()).isEqualTo("Kept");
+    assertThat(s.country()).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
+    assertThat(jdbc.queryForList("SELECT openalex_id FROM source_openalex_alias", String.class))
+        .containsExactly(ZOOTAXA_OA);
+  }
+
+  @Test
+  void anAnswerHeldAsAnAliasNeverBecomesAnOwnId(WireMockRuntimeInfo w) throws Exception {
+    stubNothingKnown();
+    stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_P))
+        .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
+    long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin) "
+        + "VALUES ('S5', '{}', 'Kept', 'BROAD', 'MANUAL') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", ZOOTAXA_OA, kept);
+    long cand = candidate(ZOOTAXA_P); // found by its ISSN: OpenAlex names the alias of the kept journal
+
+    handler(w).handle(task(cand));
+
+    // the candidate is the kept journal's duplicate: it folds into it, and the id stays an alias
+    assertThat(sources.get(cand)).isNull();
+    Source s = sources.get(kept);
+    assertThat(s.openalexId()).isEqualTo("S5");
+    assertThat(s.issns()).contains(ZOOTAXA_P);
+    assertThat(jdbc.queryForList("SELECT openalex_id FROM source_openalex_alias WHERE source_id = ?", String.class,
+        kept)).containsExactly(ZOOTAXA_OA);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE openalex_id = ?", Long.class, ZOOTAXA_OA))
+        .isZero();
+  }
+
+  @Test
   void doajOutageDefersAndKeepsDoajData(WireMockRuntimeInfo w) throws Exception {
     stubNothingKnown();
     stubFor(get(urlPathMatching("/doaj/search/journals/.*")).willReturn(aResponse().withStatus(502)));

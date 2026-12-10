@@ -17,13 +17,22 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transaction under the {@link IdentityLocks} of its ISSNs and OpenAlex id that finds the source by the OpenAlex id,
  * else adopts an ISSN-only source found through its ISSNs (sets the OpenAlex id, keeps that source's own ISSNs),
  * upserts the row ({@code upsertSeed}), runs the caller's tier write and then folds every duplicate that shares a key
- * ({@link SourceFold#foldDuplicates}). A deadlock defers the calling task shortly ({@link Deadlock}).
+ * ({@link SourceFold#foldDuplicates}). An OpenAlex id that is an alias of a journal ({@code MERGE_SOURCE}) writes
+ * nothing ({@link Seeded#viaAlias}). A deadlock defers the calling task shortly ({@link Deadlock}).
  */
 @Component
 public class SeedUpsert {
 
-  /** The source that holds the journal afterwards, and the row it was found as before the write (null when new). */
-  public record Seeded(long sourceId, @Nullable Source before) {}
+  /**
+   * The source that holds the journal afterwards, and the row it was found as before the write (null when new).
+   * {@code viaAlias}: the OpenAlex id is an alias of that journal (a journal merged into it): nothing was written, no
+   * upsert, no adoption, no fold, and the caller's write did not run.
+   */
+  public record Seeded(long sourceId, @Nullable Source before, boolean viaAlias) {
+    public Seeded(long sourceId, @Nullable Source before) {
+      this(sourceId, before, false);
+    }
+  }
 
   private final SourceMapper sources;
   private final SourceIdentity identity;
@@ -57,11 +66,15 @@ public class SeedUpsert {
       Seeded seeded = tx.execute(status -> {
         locks.lock(issns, openalexId);
         Source before = sources.findByOpenalexId(openalexId);
+        if (before != null && !openalexId.equals(before.openalexId())) {
+          // an alias: the id names a journal merged into this one, which is not written again (its row would come back)
+          return new Seeded(before.id(), before, true);
+        }
         Source row = plain;
         if (before == null && !issns.isEmpty()) {
           Source hit = identity.find(issns, null);
           if (hit != null && hit.openalexId() == null) {
-            locks.lock(JournalCompletion.lookupIssns(hit), List.of()); // its own keys, before it is touched
+            locks.lockJournal(JournalCompletion.lookupIssns(hit), hit, null); // its own keys, before it is touched
             Source fresh = sources.get(hit.id());
             if (fresh != null && fresh.openalexId() == null) {
               List<String> kept = fresh.issns() == null ? List.of() : fresh.issns();

@@ -185,7 +185,7 @@ public class SourceFold {
       long cur = current;
       partners.keySet().removeIf(p -> refused.contains(pair(cur, p)));
       if (partners.isEmpty()) return current;
-      for (Source p : partners.values()) locks.lock(JournalCompletion.lookupIssns(p), p.openalexId());
+      for (Source p : partners.values()) locks.lockJournal(JournalCompletion.lookupIssns(p), p, null); // with its aliases
       Long next = null;
       for (Long partnerId : partners.keySet()) {
         Source partner = sources.get(partnerId);

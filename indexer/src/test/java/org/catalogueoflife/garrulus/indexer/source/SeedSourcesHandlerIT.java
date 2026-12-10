@@ -274,6 +274,57 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     assertThat(verifyTasks()).containsExactly("verify-route:" + route2);
   }
 
+  /** A followed journal that kept S900 and took S901 (a merged journal's OpenAlex id) as an alias. */
+  private long keptJournalWithAlias() {
+    long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, tier_set_by, origin, onboarded_at) "
+        + "VALUES ('S900', '2222-2222', '{2222-2222}', 'Kept Journal', 'BROAD', 'ADMIN', 'MANUAL', now()) RETURNING id",
+        Long.class);
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S901', ?)", kept);
+    return kept;
+  }
+
+  @Test
+  void seedingAnAliasOnlyAddsItsSignal(WireMockRuntimeInfo w) throws Exception {
+    long kept = keptJournalWithAlias();
+    stubRegistry(); // S901 would be a CORE journal, S902 a BROAD one
+
+    seed.handle(task("SEED_SOURCES", "{}"));
+
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(2); // kept + S902
+    assertThat(sources.findByOpenalexId("S901").id()).isEqualTo(kept);
+    Source s = sources.get(kept);
+    assertThat(s.title()).isEqualTo("Kept Journal");
+    assertThat(s.tier()).isEqualTo("BROAD");
+    assertThat(s.tierSetBy()).isEqualTo("ADMIN");
+    assertThat(s.openalexId()).isEqualTo("S900");
+    assertThat(s.issns()).containsExactly("2222-2222");
+    assertThat(jdbc.queryForList("SELECT origin || ':' || signal_key FROM source_signal WHERE source_id = ?",
+        String.class, kept)).containsExactly("SEED_TOPIC:S901");
+    assertThat(jdbc.queryForObject("SELECT detail->>'taxonomyWorks' FROM source_signal WHERE source_id = ?",
+        String.class, kept)).isEqualTo("50");
+    verify(0, getRequestedFor(urlPathEqualTo("/sources/S901"))); // the removed source is not even read
+    assertThat(sources.findByOpenalexId("S902").tier()).isEqualTo("BROAD"); // the others are seeded as ever
+    assertThat(onboardTasks()).isEqualTo(1); // S902 only
+  }
+
+  @Test
+  void addSourceOfAnAliasPromotesTheKeptJournal(WireMockRuntimeInfo w) throws Exception {
+    long kept = keptJournalWithAlias();
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE', tier_set_by = 'SEED' WHERE id = ?", kept);
+
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S901\",\"tier\":\"CORE\"}"));
+
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
+    Source s = sources.get(kept);
+    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tierSetBy()).isEqualTo("ADMIN");
+    assertThat(s.title()).isEqualTo("Kept Journal");
+    assertThat(s.openalexId()).isEqualTo("S900");
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard:" + kept);
+    verify(0, getRequestedFor(urlPathEqualTo("/sources/S901")));
+  }
+
   private static String withTopics() {
     return SourceSeederTest.source("S905", "Topical", ",\"topics\":["
         + "{\"id\":\"https://openalex.org/T1\",\"display_name\":\"One\",\"count\":70,"

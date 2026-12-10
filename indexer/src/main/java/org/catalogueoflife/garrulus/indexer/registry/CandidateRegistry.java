@@ -97,7 +97,7 @@ public class CandidateRegistry {
       long survivor = s.id();
       Source holder = c.openalexId() == null ? null : sources.findByOpenalexId(c.openalexId());
       if (holder != null && !holder.id().equals(s.id())) { // the offer's OpenAlex id names another source
-        locks.lock(JournalCompletion.lookupIssns(holder), holder.openalexId());
+        locks.lockJournal(JournalCompletion.lookupIssns(holder), holder, null); // its keys and aliases, before it is touched
         holder = sources.findByOpenalexId(c.openalexId()); // as it is now that its keys are locked
         if (holder != null && !holder.id().equals(s.id())) {
           Long folded = fold.foldPair(sources.get(s.id()), holder, "OpenAlex id " + c.openalexId());
