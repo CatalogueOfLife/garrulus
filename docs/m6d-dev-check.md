@@ -458,15 +458,18 @@ with Markus's go-ahead.
    citation form ("Zootaxa 5612 (1): 1–20") places on its journal and two journals with one title key are ambiguous; the
    same unknown item on every poll counts once; a source-less route breaks no loop (rollout, backfill, coverage, folds, the
    admin list); a URL held as a journal's feed cannot be added as a publisher feed and the reverse (409).
-   `OpenAlexRecheckHandlerIT.teiRechecksAreCappedPerDay` is known to fail between 23:05 and 00:05 UTC (it compares the next
-   day's 00:05 run time with now + 1 h); it is not part of phase 6.
 2. **Migration:** `data/run/psql.sh -c "select version, success from flyway_schema_history order by installed_rank desc limit 2"`
    shows V17 `t`; `\d source_route` shows `source_id` without NOT NULL and the CHECK `source_route_publisher_feed`;
    `insert into source_route (layer, config) values ('OAI', '{}')` fails the CHECK (roll it back).
-3. **Admin pages, offline:** on the Routes tab "Add a publisher feed" with a URL of a local page is refused (a public host
-   is needed), with a public URL it is stored PENDING and listed as "publisher feed" with no journal link; the same URL again
-   is refused naming route n; adding the URL of an existing journal feed route as a publisher feed is refused naming the
-   journal, and the reverse from a journal's page too. Pause, Activate and Verify again work on the publisher row.
+3. **Admin pages, offline (indexer stopped):** storing a publisher route queues `VERIFY_ROUTE` at once, behind no switch, and
+   a running indexer would fetch the publisher's site. So stop the local indexer first (only `web` runs). On the Routes tab
+   "Add a publisher feed" with a URL of a local page is refused (a public host is needed), with a public URL it is stored
+   PENDING and listed as "publisher feed" with no journal link; the same URL again is refused naming route n; adding the
+   URL of an existing journal feed route as a publisher feed is refused naming the journal, and the reverse from a
+   journal's page too. Pause and Activate work on the publisher row (do not press "Verify again" here: it queues another
+   `VERIFY_ROUTE`). Before the indexer is started again, delete what the page queued: on the admin Tasks page
+   (type `VERIFY_ROUTE`, state QUEUED) or with `data/run/psql.sh -c "DELETE FROM task WHERE type='VERIFY_ROUTE' AND
+   state='QUEUED'"`; then remove the test routes (Pause them, or delete the rows of `source_route` with `source_id IS NULL`).
 4. **Harvest and placement:** no local site can serve a feed (the indexer refuses loopback hosts, as for lookups), so the
    WireMock tests carry it: `FeedLayerIT` (fixture `feed/publisher-rss2.xml`: two followed journals, one candidate, one
    unknown, one item naming no journal), `FeedPlacementIT`, `VerifyRouteHandlerIT`, `LayerSchedulerTest`, `RouteLifecycleIT`,
@@ -474,7 +477,8 @@ with Markus's go-ahead.
    what `layer_unmatched_title` holds (the unknown journal's items, once each after a second run).
 5. **A live feed (Markus's go-ahead only):** a site lookup of a publisher's all-journals feed shows "publisher feed" and
    "Add as publisher feed"; adding it stores the route, `VERIFY_ROUTE` makes it ACTIVE when one of the first 20 items
-   belongs to a followed journal (else BROKEN "no item belongs to a followed journal", read the reason).
+   belongs to a followed journal (else BROKEN "no item belongs to a followed journal", read the reason). "Verify again"
+   on the publisher row (needs the indexer running) is part of this step, not of step 3.
 6. **Discovery:** `DISCOVER_SOURCES {"origin":"FEED"}` at `BACKFILL` (dedup key `discover:FEED:manual`) offers the unknown
    journals with at least two items; `select origin, count(*) from source_signal where origin = 'FEED' group by 1` and the
    Journals page (candidates, origin `FEED`) show them. A journal that is already a candidate or followed gets the signal
