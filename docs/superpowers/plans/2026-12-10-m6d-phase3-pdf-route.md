@@ -57,7 +57,7 @@ the OpenAlex/Crossref paths carry `PdfCandidate`s to the place that upserts the 
 **Files:**
 - Create: `store/src/main/resources/db/migration/V20__pdf_route.sql`
 - Create: `store/src/main/java/org/catalogueoflife/garrulus/store/content/PdfCandidate.java`, `PdfLinkMapper.java` (+`.xml`), `WorkPdf.java`, `WorkPdfMapper.java` (+`.xml`)
-- Modify: `store/.../crawl/CrawlHost.java`, `CrawlHostMapper.java/.xml`
+- Modify: `store/.../crawl/CrawlHost.java`, `CrawlHostMapper.java/.xml`, `indexer/.../work/MergeWorksHandler.java` (both `moveAll` next to `contents.moveContents`; test in `MergeWorksHandlerIT`)
 - Test: `store/src/test/.../content/PdfLinkMapperIT.java`, `WorkPdfMapperIT.java`, `crawl/CrawlHostMapperIT.java`
 
 V20:
