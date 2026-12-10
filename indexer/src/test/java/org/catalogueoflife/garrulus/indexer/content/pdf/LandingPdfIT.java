@@ -392,6 +392,19 @@ class LandingPdfIT extends AbstractPostgresIT {
   }
 
   @Test
+  void landingCapSpentEndsTheRouteWithoutAnError(WireMockRuntimeInfo w) {
+    grobid();
+    stubFor(get(urlEqualTo("/doi/10.1234/def")).willReturn(aResponse().withStatus(404)));
+    long b = work("10.1234/def", "LIVE");
+    usage.reserve(LandingPdf.SERVICE, LocalDate.now(ZoneOffset.UTC), 1);
+
+    assertThat(route(w, landing(w, true, 1)).fetch(w(b), null)).isEmpty();
+
+    assertThat(tried(b)).isFalse();
+    verify(0, getRequestedFor(urlEqualTo("/doi/10.1234/def")));
+  }
+
+  @Test
   void switchOff(WireMockRuntimeInfo w) {
     long id = work(DOI, "LIVE");
     LandingPdf l = landing(w, false, 2000);

@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -76,8 +75,10 @@ import org.springframework.stereotype.Component;
  *   <li>a host skipped after {@code host-refusals} refusals in a row ({@code HOST_SKIPPED}) or with a TDM reservation
  *       ({@code TDM_RESERVED}) is not asked at all, neither as the candidate's host nor as a redirect target (that hop
  *       is not sent);</li>
- *   <li>the daily cap ({@code api_usage} {@code PDF}, downloads only) spent: {@link BudgetExhaustedException} to 00:05
- *       UTC;</li>
+ *   <li>the day's cap spent ({@code daily-cap}, {@code api_usage} {@code PDF}; for works of origin {@code BACKFILL}
+ *       {@code backfill-daily-cap}, {@code PDF_BACKFILL}; downloads only): the candidate is {@code CAPPED}, nothing is
+ *       asked and the task goes on ({@code PDF_PENDING} asks it again a day later); a spent landing-page cap ends the
+ *       route without full text;</li>
  *   <li>one {@link PoliteHttp#get(URI, Map, long)} under the crawling policy: robots.txt ({@code ROBOTS}) and
  *       {@code search=no} ({@code SEARCH_OPT_OUT}) refuse it; a body over {@code max-bytes} is {@code TOO_LARGE};</li>
  *   <li>a TDM reservation seen on the answer (header, start or final URL): the bytes are dropped
@@ -107,8 +108,12 @@ import org.springframework.stereotype.Component;
 public class PdfRoute implements ContentRoute {
 
   public static final String ROUTE = "PDF";
-  /** The {@code api_usage} service of the daily cap. */
+  /** The {@code api_usage} service of the daily cap of works not of origin {@code BACKFILL}. */
   public static final String USAGE = "PDF";
+  /** The {@code api_usage} service of the daily cap of works of origin {@code BACKFILL}. */
+  public static final String BACKFILL_USAGE = "PDF_BACKFILL";
+  /** Not asked: the day's cap was spent. Asked again by {@code PDF_PENDING} a day later. */
+  public static final String CAPPED = "CAPPED";
   public static final String OK = "OK";
   /** Downloaded and stored, not converted yet (GROBID went down meanwhile): the stored copy is converted later. */
   public static final String STORED = "STORED";
@@ -252,7 +257,13 @@ public class PdfRoute implements ContentRoute {
     checkStoreSize(); // a full store asks nothing, not even the fallback's landing page
     if (useFallback) {
       grobidUp(); // no landing page read while GROBID could not read its PDF
-      due = due(fallback.find(w), storedUrls);
+      try {
+        due = due(fallback.find(w), storedUrls);
+      } catch (BudgetExhaustedException e) {
+        // the landing pages' cap is spent: no wait of the whole task, the RESOLVE_CONTENT rechecks come back to it
+        LOG.debug("Work {}: landing-page cap spent", id);
+        return Optional.empty();
+      }
     }
     if (due.isEmpty()) return Optional.empty();
     int asked = 0;
@@ -273,12 +284,12 @@ public class PdfRoute implements ContentRoute {
     return "OPEN".equals(p.store());
   }
 
-  /** The candidates not tried within 30 days (a {@code DOWN} one is tried again) and not stored already. */
+  /** The candidates not tried within 30 days (a {@code DOWN} or {@code CAPPED} one is tried again), not stored already. */
   private List<WorkPdfLink> due(List<WorkPdfLink> all, Set<String> storedUrls) {
     Instant since = clock.instant().minus(TRIED_WITHIN);
     return all.stream().filter(c -> !storedUrls.contains(c.url()))
-        .filter(c -> c.outcome() == null || DOWN.equals(c.outcome()) || c.lastTry() == null
-            || c.lastTry().isBefore(since))
+        .filter(c -> c.outcome() == null || DOWN.equals(c.outcome()) || CAPPED.equals(c.outcome())
+            || c.lastTry() == null || c.lastTry().isBefore(since))
         .toList();
   }
 
@@ -345,7 +356,12 @@ public class PdfRoute implements ContentRoute {
     grobidUp(); // nothing is downloaded while GROBID is down: an outage of the route, the candidate stays as it was
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-    reserve(today);
+    String usageKey = "BACKFILL".equals(w.origin()) ? BACKFILL_USAGE : USAGE;
+    int cap = "BACKFILL".equals(w.origin()) ? props.backfillDailyCap() : props.dailyCap();
+    if (usage.reserve(usageKey, today, 1) > cap) {
+      usage.reserve(usageKey, today, -1);
+      return Attempt.skipped(CAPPED);
+    }
     HttpResponse<byte[]> resp;
     try {
       // every redirect hop is checked too: a reserved or skipped host is never sent a request
@@ -353,12 +369,12 @@ public class PdfRoute implements ContentRoute {
       resp = http.get(uri, ACCEPT, hop -> blocked(hop) != null, props.maxBytes(), props.downloadTimeout());
     } catch (CrawlRefused e) {
       // refused before the request (robots.txt) or its answer not taken (a search=no header): no download
-      usage.reserve(USAGE, today, -1);
+      usage.reserve(usageKey, today, -1);
       return e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? Attempt.asked(DOWN)
           : Attempt.skipped(e.reason().name());
     } catch (HostRefused e) {
       // a redirect into a reserved or skipped host: that hop was not sent
-      usage.reserve(USAGE, today, -1);
+      usage.reserve(usageKey, today, -1);
       String why = blocked(e.uri());
       return Attempt.skipped(why != null ? why : HOST_SKIPPED);
     } catch (ResponseTooLarge e) {
@@ -402,12 +418,6 @@ public class PdfRoute implements ContentRoute {
     links.setOutcome(c.workId(), c.url(), STORED);
     Converted conv = convert(w, sha, open, () -> body, licence, c.url());
     return new Attempt(conv.outcome(), true, conv.content());
-  }
-
-  private void reserve(LocalDate today) {
-    if (usage.reserve(USAGE, today, 1) <= props.dailyCap()) return;
-    usage.reserve(USAGE, today, -1);
-    throw new BudgetExhaustedException(USAGE, today.plusDays(1).atTime(LocalTime.of(0, 5)).toInstant(ZoneOffset.UTC));
   }
 
   /**

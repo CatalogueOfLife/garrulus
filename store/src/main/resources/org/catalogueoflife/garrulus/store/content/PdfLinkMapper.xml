@@ -56,11 +56,27 @@
     SELECT EXISTS (SELECT 1 FROM work_pdf_link WHERE work_id = #{workId})
   </select>
 
-  <select id="workIdsWithUntriedCandidates" resultType="long">
-    SELECT w.id FROM work w
-    WHERE w.id &gt; #{afterId} AND w.text_level IS DISTINCT FROM 'FULLTEXT'
-      AND EXISTS (SELECT 1 FROM work_pdf_link l WHERE l.work_id = w.id AND l.last_try IS NULL)
-    ORDER BY w.id LIMIT #{limit}
+  <resultMap id="pendingWork" type="org.catalogueoflife.garrulus.store.content.PdfLinkMapper$PendingWork">
+    <constructor>
+      <arg column="id" javaType="_long"/>
+      <arg column="backfill" javaType="_boolean"/>
+      <arg column="due" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="dueLink">
+    (l.last_try IS NULL OR (l.outcome IN ('DOWN', 'CAPPED') AND l.last_try &lt; #{retryBefore}))
+  </sql>
+
+  <select id="pendingWorks" resultMap="pendingWork">
+    SELECT w.id, COALESCE(w.origin = 'BACKFILL', false) AS backfill,
+           EXISTS (SELECT 1 FROM work_pdf_link l WHERE l.work_id = w.id AND <include refid="dueLink"/>) AS due
+    FROM work w
+    WHERE w.id IN (SELECT l.work_id FROM work_pdf_link l WHERE <include refid="dueLink"/>
+                   UNION SELECT p.work_id FROM work_pdf p)
+      AND w.text_level IS DISTINCT FROM 'FULLTEXT'
+      AND (COALESCE(w.origin = 'BACKFILL', false), w.id) &gt; (#{afterBackfill}, #{afterId})
+    ORDER BY 2, w.id LIMIT #{limit}
   </select>
 
   <update id="moveAll" flushCache="true">

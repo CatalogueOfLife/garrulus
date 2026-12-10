@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.catalogueoflife.garrulus.store.AbstractPostgresIT;
 import org.junit.jupiter.api.Test;
@@ -81,21 +83,42 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
   }
 
   @Test
-  void untriedCandidatesOfWorksWithoutFullText() {
+  void pendingWorksAreUntriedRetryDueOrStoredBackfillLast() {
+    jdbc.update("DELETE FROM work_pdf");
+    jdbc.update("DELETE FROM work_pdf_link");
     long untried = work("ABSTRACT_ONLY", null, null);
     long noLevel = work(null, null, null);
     long full = work("FULLTEXT", null, null);
     long tried = work("NO_TEXT", null, null);
-    long none = work("NO_TEXT", null, null);
-    for (long w : new long[] {untried, noLevel, full, tried})
+    long downOld = work("NO_TEXT", null, null);
+    long cappedOld = work("NO_TEXT", null, null);
+    long downNew = work("NO_TEXT", null, null);
+    long stored = work("NO_TEXT", null, null);
+    long backfill = jdbc.queryForObject("INSERT INTO work (origin, title, text_level) VALUES ('BACKFILL', 'b', "
+        + "'NO_TEXT') RETURNING id", Long.class);
+    for (long w : new long[] {untried, noLevel, full, tried, downOld, cappedOld, downNew, backfill})
       links.addAll(w, List.of(new PdfCandidate("https://c.example/" + w + ".pdf", "OAI", null, false)));
     links.setOutcome(tried, "https://c.example/" + tried + ".pdf", "GONE");
-    long before = Math.min(untried, noLevel) - 1;
-    List<Long> ids = links.workIdsWithUntriedCandidates(before, 100);
-    assertThat(ids).contains(untried, noLevel).doesNotContain(full, tried, none);
-    assertThat(ids).isSorted();
-    assertThat(links.workIdsWithUntriedCandidates(before, 1)).hasSize(1);
-    assertThat(links.workIdsWithUntriedCandidates(Math.max(untried, noLevel), 100)).doesNotContain(untried, noLevel);
+    for (long w : new long[] {downOld, cappedOld, downNew})
+      links.setOutcome(w, "https://c.example/" + w + ".pdf", w == cappedOld ? "CAPPED" : "DOWN");
+    jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '2 days' WHERE work_id IN (?, ?)", downOld,
+        cappedOld);
+    jdbc.update("INSERT INTO work_pdf (work_id, sha256, url, bytes, store) VALUES (?, 'abc', 'https://s.example/x.pdf',"
+        + " 10, 'CLOSED')", stored);
+    Instant retryBefore = Instant.now().minus(Duration.ofDays(1));
+
+    List<PdfLinkMapper.PendingWork> all = links.pendingWorks(false, 0, retryBefore, 100);
+
+    assertThat(all).extracting(PdfLinkMapper.PendingWork::id)
+        .containsExactly(untried, noLevel, downOld, cappedOld, stored, backfill);
+    assertThat(all).extracting(PdfLinkMapper.PendingWork::due).containsExactly(true, true, true, true, false, true);
+    assertThat(all.get(5).backfill()).isTrue();
+    // a page and the next one after its last row
+    List<PdfLinkMapper.PendingWork> first = links.pendingWorks(false, 0, retryBefore, 5);
+    assertThat(first).hasSize(5);
+    assertThat(links.pendingWorks(false, stored, retryBefore, 5)).extracting(PdfLinkMapper.PendingWork::id)
+        .containsExactly(backfill);
+    assertThat(links.pendingWorks(true, backfill, retryBefore, 5)).isEmpty();
   }
 
   @Test

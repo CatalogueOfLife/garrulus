@@ -486,7 +486,7 @@ class PdfRouteIT extends AbstractPostgresIT {
   }
 
   @Test
-  void dailyCapDefersToTomorrow(WireMockRuntimeInfo w) {
+  void dailyCapRecordsCappedAndGoesOn(WireMockRuntimeInfo w) {
     grobid("0.8.2");
     pdfAt("/pdf/1.pdf", pdf("one"));
     pdfAt("/pdf/2.pdf", pdf("two"));
@@ -497,13 +497,43 @@ class PdfRouteIT extends AbstractPostgresIT {
     PdfRoute r = route(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 1, ""));
 
     assertThat(r.fetch(w(a), null)).isPresent();
-    BudgetExhaustedException e = assertThrows(BudgetExhaustedException.class, () -> r.fetch(w(b), null));
+    // a spent cap is no budget wait of the whole task: the candidate is CAPPED (PDF_PENDING asks it again)
+    assertThat(r.fetch(w(b), null)).isEmpty();
 
-    LocalDate today = LocalDate.now(ZoneOffset.UTC);
-    assertThat(e.retryAt()).isEqualTo(today.plusDays(1).atTime(LocalTime.of(0, 5)).toInstant(ZoneOffset.UTC));
     verify(0, getRequestedFor(urlEqualTo("/pdf/2.pdf")));
     assertThat(pdfUsage()).isEqualTo(1);
-    assertThat(outcome(b, site(w) + "/pdf/2.pdf")).isNull();
+    assertThat(outcome(b, site(w) + "/pdf/2.pdf")).isEqualTo("CAPPED");
+    assertThat(r.fetch(w(b), null)).isEmpty(); // still capped, still not asked
+    verify(0, getRequestedFor(urlEqualTo("/pdf/2.pdf")));
+  }
+
+  @Test
+  void backfillWorksHaveACapOfTheirOwn(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/l.pdf", pdf("live"));
+    pdfAt("/pdf/b1.pdf", pdf("backfill-1"));
+    pdfAt("/pdf/b2.pdf", pdf("backfill-2"));
+    long live = work(null);
+    long b1 = backfillWork();
+    long b2 = backfillWork();
+    candidate(live, site(w) + "/pdf/l.pdf", "OPENALEX", null, false);
+    candidate(b1, site(w) + "/pdf/b1.pdf", "OPENALEX", null, false);
+    candidate(b2, site(w) + "/pdf/b2.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 1, "").withBackfillDailyCap(1));
+
+    assertThat(r.fetch(w(b1), null)).isPresent();
+    assertThat(r.fetch(w(b2), null)).isEmpty(); // the backfill cap is spent
+    assertThat(r.fetch(w(live), null)).isPresent(); // the live cap is not
+
+    assertThat(outcome(b2, site(w) + "/pdf/b2.pdf")).isEqualTo("CAPPED");
+    assertThat(pdfUsage()).isEqualTo(1);
+    Map<String, Object> row = usage.get(PdfRoute.BACKFILL_USAGE, LocalDate.now(ZoneOffset.UTC));
+    assertThat(((Number) row.get("calls")).intValue()).isEqualTo(1);
+  }
+
+  private long backfillWork() {
+    return jdbc.queryForObject("INSERT INTO work (title, origin) VALUES ('A backfill title', 'BACKFILL') RETURNING id",
+        Long.class);
   }
 
   @Test

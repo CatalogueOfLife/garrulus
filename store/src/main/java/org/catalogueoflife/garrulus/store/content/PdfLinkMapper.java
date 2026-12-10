@@ -42,8 +42,20 @@ public interface PdfLinkMapper {
 
   boolean hasCandidates(@Param("workId") long workId);
 
-  /** Ids above {@code afterId}, in order, of works without full text that have a candidate never tried. */
-  List<Long> workIdsWithUntriedCandidates(@Param("afterId") long afterId, @Param("limit") int limit);
+  /**
+   * A work {@code PDF_PENDING} may queue: {@code due} when it has a candidate never tried or one {@code DOWN} or
+   * {@code CAPPED} last tried before the retry time; else it only has a stored PDF (whose TEI the caller checks on
+   * disk). {@code backfill}: a work of origin {@code BACKFILL}.
+   */
+  record PendingWork(long id, boolean backfill, boolean due) {
+  }
+
+  /**
+   * Works without full text that have a due candidate (see {@link PendingWork}) or a stored PDF, after the position
+   * ({@code afterBackfill}, {@code afterId}) in the order: works not of origin {@code BACKFILL} first, then by id.
+   */
+  List<PendingWork> pendingWorks(@Param("afterBackfill") boolean afterBackfill, @Param("afterId") long afterId,
+      @Param("retryBefore") Instant retryBefore, @Param("limit") int limit);
 
   /**
    * Work merge: moves the links of {@code from} to {@code to}, except those whose URL {@code to} has already (those

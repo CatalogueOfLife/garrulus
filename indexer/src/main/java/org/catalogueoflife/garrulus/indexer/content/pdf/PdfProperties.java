@@ -22,6 +22,7 @@ public class PdfProperties {
   private final @Nullable Long maxStoreBytes;
   private final Duration downloadTimeout;
   private final Duration grobidTimeout;
+  private final int backfillDailyCap;
 
   /** The default of {@code garrulus.content.pdf.download-timeout}. */
   public static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(5);
@@ -31,7 +32,8 @@ public class PdfProperties {
   /** The defaults for everything not given (tests). */
   public PdfProperties(boolean enabled, String grobidUrl, long maxBytes, int dailyCap, int hostRefusals,
       String maxStoreBytes) {
-    this(enabled, grobidUrl, maxBytes, dailyCap, hostRefusals, maxStoreBytes, DOWNLOAD_TIMEOUT, GROBID_TIMEOUT);
+    this(enabled, grobidUrl, maxBytes, dailyCap, hostRefusals, maxStoreBytes, DOWNLOAD_TIMEOUT, GROBID_TIMEOUT,
+        dailyCap);
   }
 
   @Autowired
@@ -43,7 +45,8 @@ public class PdfProperties {
       @Value("${garrulus.content.pdf.host-refusals:5}") int hostRefusals,
       @Value("${garrulus.content.pdf.max-store-bytes:}") String maxStoreBytes,
       @Value("${garrulus.content.pdf.download-timeout:5m}") Duration downloadTimeout,
-      @Value("${garrulus.content.pdf.grobid-timeout:5m}") Duration grobidTimeout) {
+      @Value("${garrulus.content.pdf.grobid-timeout:5m}") Duration grobidTimeout,
+      @Value("${garrulus.content.pdf.backfill-daily-cap:5000}") int backfillDailyCap) {
     this.enabled = enabled;
     this.grobidUrl = grobidUrl == null || grobidUrl.isBlank() ? null : grobidUrl.strip();
     this.maxBytes = maxBytes;
@@ -53,9 +56,10 @@ public class PdfProperties {
         : DataSize.parse(maxStoreBytes.strip()).toBytes();
     this.downloadTimeout = downloadTimeout;
     this.grobidTimeout = grobidTimeout;
+    this.backfillDailyCap = backfillDailyCap;
   }
 
-  private PdfProperties(PdfProperties p, Duration downloadTimeout, Duration grobidTimeout) {
+  private PdfProperties(PdfProperties p, Duration downloadTimeout, Duration grobidTimeout, int backfillDailyCap) {
     this.enabled = p.enabled;
     this.grobidUrl = p.grobidUrl;
     this.maxBytes = p.maxBytes;
@@ -64,16 +68,31 @@ public class PdfProperties {
     this.maxStoreBytes = p.maxStoreBytes;
     this.downloadTimeout = downloadTimeout;
     this.grobidTimeout = grobidTimeout;
+    this.backfillDailyCap = backfillDailyCap;
   }
 
   /** A copy with another download deadline (tests). */
   public PdfProperties withDownloadTimeout(Duration d) {
-    return new PdfProperties(this, d, grobidTimeout);
+    return new PdfProperties(this, d, grobidTimeout, backfillDailyCap);
   }
 
   /** A copy with another GROBID timeout (tests). */
   public PdfProperties withGrobidTimeout(Duration d) {
-    return new PdfProperties(this, downloadTimeout, d);
+    return new PdfProperties(this, downloadTimeout, d, backfillDailyCap);
+  }
+
+  /** A copy with another cap for backfill works (tests). */
+  public PdfProperties withBackfillDailyCap(int cap) {
+    return new PdfProperties(this, downloadTimeout, grobidTimeout, cap);
+  }
+
+  /**
+   * PDF downloads a UTC day for works of origin {@code BACKFILL} ({@code garrulus.content.pdf.backfill-daily-cap},
+   * 5000, {@code api_usage} {@code PDF_BACKFILL}), apart from {@link #dailyCap()} for all other works, so a backfill
+   * never spends the live works' downloads.
+   */
+  public int backfillDailyCap() {
+    return backfillDailyCap;
   }
 
   /**

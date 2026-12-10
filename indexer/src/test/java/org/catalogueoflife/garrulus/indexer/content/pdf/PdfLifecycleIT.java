@@ -297,45 +297,94 @@ class PdfLifecycleIT extends AbstractPostgresIT {
 
   // ---- PDF_PENDING
 
-  @Test
-  void pendingEnqueuesResolveForUntriedCandidates() throws Exception {
-    long untried1 = work("cc-by");
-    long untried2 = work(null);
-    long tried = work(null);
-    long none = work(null);
-    links.add(untried1, new PdfCandidate("https://p.example/1.pdf", "OPENALEX", null, false));
-    links.add(untried2, new PdfCandidate("https://p.example/2.pdf", "OAI", null, true));
-    links.add(tried, new PdfCandidate("https://p.example/3.pdf", "OAI", null, true));
-    links.setOutcome(tried, "https://p.example/3.pdf", "NOT_PDF");
-    PdfPendingHandler h = new PdfPendingHandler(links, queue);
-
-    h.handle(task(PdfPendingHandler.TYPE, "{\"afterId\":" + (untried1 - 1) + ",\"limit\":1000}"));
-
-    List<Map<String, Object>> resolve = tasks("RESOLVE_CONTENT");
-    assertThat(resolve).extracting(m -> m.get("dedup_key"))
-        .containsExactly("resolve:pdf:" + untried1, "resolve:pdf:" + untried2);
-    assertThat(resolve).extracting(m -> ((Number) m.get("priority")).intValue())
-        .containsOnly(TaskPriority.REPROCESS.code());
-    assertThat(resolve.get(0).get("payload").toString()).contains("\"workId\"").contains("" + untried1);
-    assertThat(tasks(PdfPendingHandler.TYPE)).isEmpty(); // not a full batch: no continuation
-    assertThat(none).isPositive();
+  private PdfPendingHandler pending(WireMockRuntimeInfo w) {
+    return new PdfPendingHandler(links, pdfs, store, new PdfProperties(true, w.getHttpBaseUrl() + "/grobid",
+        104_857_600L, 5000, 5, ""), queue, Clock.systemUTC(), 2000);
   }
 
   @Test
-  void pendingContinuesPerBatch() throws Exception {
+  void pendingQueuesUntriedRetryDueAndUnconvertedWorksLiveFirst(WireMockRuntimeInfo w) throws Exception {
+    grobid("0.9.0");
+    long backfill = jdbc.queryForObject("INSERT INTO work (title, origin) VALUES ('B', 'BACKFILL') RETURNING id",
+        Long.class);
+    long untried = work("cc-by");
+    long downOld = work(null);
+    long downNew = work(null);
+    long tried = work(null);
+    long unconverted = work(null);
+    long converted = work(null);
+    long unreadable = work(null);
+    long full = work(null);
+    links.add(backfill, new PdfCandidate("https://p.example/b.pdf", "OPENALEX", null, false));
+    links.add(untried, new PdfCandidate("https://p.example/1.pdf", "OPENALEX", null, false));
+    links.add(downOld, new PdfCandidate("https://p.example/d.pdf", "OAI", null, true));
+    links.setOutcome(downOld, "https://p.example/d.pdf", "DOWN");
+    jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '2 days' WHERE work_id = ?", downOld);
+    links.add(downNew, new PdfCandidate("https://p.example/n.pdf", "OAI", null, true));
+    links.setOutcome(downNew, "https://p.example/n.pdf", "CAPPED");
+    links.add(tried, new PdfCandidate("https://p.example/3.pdf", "OAI", null, true));
+    links.setOutcome(tried, "https://p.example/3.pdf", "NOT_PDF");
+    stored(unconverted, "pending-u", false, "https://p.example/u.pdf", null);
+    String c = stored(converted, "pending-c", false, "https://p.example/c.pdf", null);
+    store.putTei(c, false, "0.8.0", "<TEI/>".getBytes(StandardCharsets.UTF_8));
+    String u = stored(unreadable, "pending-x", true, "https://p.example/x.pdf", "cc-by");
+    store.markUnreadable(u, true, "0.9.0");
+    links.add(full, new PdfCandidate("https://p.example/f.pdf", "OAI", null, true));
+    jdbc.update("UPDATE work SET text_level = 'FULLTEXT' WHERE id = ?", full);
+
+    pending(w).handle(task(PdfPendingHandler.TYPE, "{}"));
+
+    List<Map<String, Object>> resolve = tasks("RESOLVE_CONTENT");
+    assertThat(resolve).extracting(m -> m.get("dedup_key")).containsExactly("resolve:pdf:" + untried,
+        "resolve:pdf:" + downOld, "resolve:pdf:" + unconverted, "resolve:pdf:" + backfill);
+    assertThat(resolve).extracting(m -> ((Number) m.get("priority")).intValue())
+        .containsOnly(TaskPriority.REPROCESS.code());
+    assertThat(resolve.get(0).get("payload").toString()).contains("\"workId\"").contains("" + untried)
+        .contains("\"freeOnly\"");
+    assertThat(tasks(PdfPendingHandler.TYPE)).isEmpty(); // no continuation: the next run starts again
+  }
+
+  @Test
+  void pendingQueuesAtMostItsLimit(WireMockRuntimeInfo w) throws Exception {
+    grobid("0.9.0");
     long a = work(null);
     long b = work(null);
-    links.add(a, new PdfCandidate("https://p.example/a.pdf", "OAI", null, true));
+    String sa = stored(a, "limit-a", false, "https://p.example/a.pdf", null);
+    store.putTei(sa, false, "0.9.0", "<TEI/>".getBytes(StandardCharsets.UTF_8)); // converted: skipped
     links.add(b, new PdfCandidate("https://p.example/b.pdf", "OAI", null, true));
-    PdfPendingHandler h = new PdfPendingHandler(links, queue);
+    long c = work(null);
+    links.add(c, new PdfCandidate("https://p.example/c.pdf", "OAI", null, true));
 
-    h.handle(task(PdfPendingHandler.TYPE, "{\"afterId\":" + (a - 1) + ",\"limit\":1}"));
+    pending(w).handle(task(PdfPendingHandler.TYPE, "{\"limit\":1}"));
 
-    assertThat(tasks("RESOLVE_CONTENT")).hasSize(1);
-    List<Map<String, Object>> next = tasks(PdfPendingHandler.TYPE);
-    assertThat(next).hasSize(1);
-    assertThat(next.get(0).get("payload").toString()).contains("\"afterId\"").contains("" + a).contains("\"limit\"");
-    assertThat(((Number) next.get(0).get("priority")).intValue()).isEqualTo(TaskPriority.REPROCESS.code());
+    assertThat(tasks("RESOLVE_CONTENT")).extracting(m -> m.get("dedup_key")).containsExactly("resolve:pdf:" + b);
+    assertThat(tasks(PdfPendingHandler.TYPE)).isEmpty();
+  }
+
+  @Test
+  void pendingDefersWhileGrobidIsDown(WireMockRuntimeInfo w) {
+    long a = work(null);
+    links.add(a, new PdfCandidate("https://p.example/a.pdf", "OAI", null, true));
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(aResponse().withStatus(503)));
+
+    assertThrows(ServiceOutageException.class, () -> pending(w).handle(task(PdfPendingHandler.TYPE, "{}")));
+
+    assertThat(tasks("RESOLVE_CONTENT")).isEmpty();
+  }
+
+  @Test
+  void pendingIsScheduledDailyBehindTheHarvestSwitch() {
+    org.springframework.mock.env.MockEnvironment env = new org.springframework.mock.env.MockEnvironment();
+    PdfScheduler s = new PdfScheduler(queue, Clock.systemUTC(), env, 2000);
+    s.pending();
+    assertThat(tasks(PdfPendingHandler.TYPE)).isEmpty();
+    env.setProperty("garrulus.harvest.enabled", "true");
+    s.pending();
+    s.pending();
+    List<Map<String, Object>> t = tasks(PdfPendingHandler.TYPE);
+    assertThat(t).hasSize(1);
+    assertThat(t.get(0).get("dedup_key").toString()).startsWith("pdf-pending:");
+    assertThat(t.get(0).get("payload").toString()).contains("\"limit\": 2000");
   }
 
   // ---- PDF_REGROBID
@@ -453,7 +502,8 @@ class PdfLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void schedulerEnqueuesTheDailySyncOnce() {
-    PdfScheduler scheduler = new PdfScheduler(queue, Clock.systemUTC());
+    PdfScheduler scheduler = new PdfScheduler(queue, Clock.systemUTC(),
+        new org.springframework.mock.env.MockEnvironment(), 2000);
     scheduler.enqueue();
     scheduler.enqueue();
     List<Map<String, Object>> t = tasks(PdfStoreSyncHandler.TYPE);
