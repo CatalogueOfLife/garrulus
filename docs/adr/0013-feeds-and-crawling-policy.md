@@ -465,7 +465,9 @@ tasks and the Status section are in CLAUDE.md ("PDF route"). What the build sett
 - `PdfRoute` is `@Order(5)`: after OAI JATS, Pensoft, Europe PMC, PMC and the paid OpenAlex TEI, before the institutional
   route. Cost of this order: some OpenAlex content spend on a work that also had a free PDF (capped by the existing budget).
 - An outage (GROBID down, every host down, store full) defers only a reprocess, as for the other non-last-resort routes; a
-  live work resolves at abstract level and returns through its stored PDF, the 7/30/90-day rechecks or `PDF_PENDING`.
+  live work resolves at abstract level and returns through the daily `PDF_PENDING` (its stored, unconverted PDF or its
+  `DOWN` candidates, a day later) or the 7/30/90-day rechecks (review fixes below; before them `PDF_PENDING` was manual
+  and only saw untried candidates).
 
 ### The landing fallback is for live works with no candidate
 
@@ -478,8 +480,9 @@ tasks and the Status section are in CLAUDE.md ("PDF route"). What the build sett
 ### Two trees, TEI kept, GROBID only on purpose
 
 - `pdf-open` (open licence) and `pdf-closed` (never read by `web`) hold the PDF and, next to it, GROBID's TEI named for the
-  GROBID version; the licence of the work, not of the link, picks the tree for the file's life (`PDF_STORE_SYNC` follows
-  later licence changes and deletes closed PDFs of hosts that gained a TDM reservation).
+  GROBID version; the open tree only when the link's licence (else the work's) and the work's are both open, for the
+  file's life (`PDF_STORE_SYNC` follows later licence changes and deletes closed PDFs of hosts that gained a TDM
+  reservation; review fixes below).
 - A stored PDF is never downloaded again; its TEI is used before GROBID; GROBID reads a stored PDF only when it has no TEI,
   and a new GROBID version re-runs nothing by itself. `PDF_REGROBID` is the only re-run, and goes through `RESOLVE_CONTENT`
   (`reprocess`), which compares document hashes and enqueues `FIND_NAMES` only when the text changed. Cost: reprocessed
@@ -490,8 +493,9 @@ tasks and the Status section are in CLAUDE.md ("PDF route"). What the build sett
 
 ### The crawling policy for PDFs
 
-- PDF downloads and landing pages obey robots.txt, `search=no` and the 5 s floor; a TDM reservation (recorded, or first seen
-  on the PDF answer, where the bytes are discarded) means the host is never asked, nor a redirect hop onto it. Hosts that
+- PDF downloads and landing pages obey robots.txt, `search=no` and the 5 s floor; a TDM reservation (recorded for the host
+  in any scheme, read from the origin's TDMRep file, or first seen on the PDF answer, where the bytes are discarded) means
+  the host (or the reserved URL) is never asked, nor a redirect hop onto it. Hosts that
   refuse (401, 403, 429, an HTML page) `host-refusals` times in a row are skipped for 30 days.
 - **Configured service hosts** (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for PDFs, as they are for
   everything (they are open repositories with their own APIs); their TDM header is therefore not read. A reservation first
@@ -503,3 +507,45 @@ tasks and the Status section are in CLAUDE.md ("PDF route"). What the build sett
 
 - The Status page shows the files and bytes of both trees, the growth in 30 days, today's downloads and landing reads, and
   per host the candidates tried, `OK` and refused over 30 days; `max-store-bytes` stays off until the store nears 5 TB.
+
+### Review fixes (2026-12-10, V21)
+
+The final review of phase 3 changed these decisions; schema `V21__pdf_route_fixes.sql`.
+
+- **TDMRep file.** Before the first PDF or landing request to an origin the route reads `/.well-known/tdmrep.json`
+  (`TdmRep`): once a day per origin, in memory and in `crawl_host` (`tdmrep_status`, `tdmrep_body`, `tdmrep_fetched_at`),
+  through `PoliteHttp` under the crawling policy, at most 64 KB. W3C TDMRep semantics: the first rule whose `location`
+  matches the decoded path and query decides (`*` any characters, a final `$` the end, case-sensitive), `tdm-reservation`
+  1 reserves, another value than 0 or 1 is unset. A file whose first rule reserves every path (`/`, `/*`, `*`, `/*$`,
+  `*$`) marks the host reserved, so `PDF_STORE_SYNC` deletes its closed PDFs; a file reserving some paths only stops the
+  matching URLs. A 404, another 4xx, an unparseable or too large file, robots.txt or `search=no` refusing it, a refused
+  redirect or an unknown host mean no reservation; 5xx, 429, no answer and an unreadable robots.txt make that candidate
+  `DOWN` (kept an hour in memory, never stored). Configured and trusted service hosts are not asked, as for the crawling
+  policy.
+- **A reservation is the host's.** A TDM reservation recorded for any origin of a host name holds for every scheme and
+  port of that host, on every redirect hop; the sweep matches host names against the URL asked and the URL that served the
+  PDF (`work_pdf.final_url`, new in V21).
+- **Deadlines.** A download must be complete, headers and body, within `download-timeout` (5m): the JDK client's request
+  timeout ends with the headers, so a dripping body held a worker for good. Past it the exchange is cancelled and the
+  candidate is `DOWN`, no refusal. GROBID not done with a PDF within `grobid-timeout` (5m) marks that PDF unreadable for the
+  version (`UNREADABLE`) instead of deferring the task for ever; only a refused connection, other I/O failures, 503 and a
+  failing `/api/version` are outages, and an interrupt is an outage that never marks a PDF. Cost: an I/O failure of
+  GROBID on one PDF is still an outage, so a PDF that crashes GROBID's connection keeps deferring its task.
+- **GROBID first.** The route asks GROBID's version before any download or landing read, so GROBID down fetches nothing.
+  A downloaded PDF is `STORED` until converted (`OK`); GROBID going down in between leaves it stored and a later run
+  converts the stored copy.
+- **Two caps, no wait.** `daily-cap` (api_usage `PDF`) is for works not of origin `BACKFILL`, `backfill-daily-cap`
+  (`PDF_BACKFILL`, 5000) for backfill works, so a backfill never spends the live downloads. A spent cap marks the
+  candidate `CAPPED` and the task goes on without the PDF (it no longer waits until 00:05 UTC); a spent landing cap ends
+  the route for that work. `PDF_PENDING` is now daily (`pending-cron`, 06:40 UTC, behind the harvest switch, at most
+  `pending-per-run` = 2000 works, `freeOnly`): untried candidates, `DOWN` or `CAPPED` ones tried more than a day ago,
+  and stored PDFs GROBID never converted (no TEI, no unreadable mark for the current version; a disk check), live works
+  first; no continuation.
+- **Both licences.** The open tree holds a PDF only when the licence it was fetched under and the work's are both open (a
+  CC BY link of a work whose licence is NC or unknown stays closed); the full text is given under the fetch licence only
+  then, else under the work's (or none). The sync applies the same rule.
+- **Smaller ones.** A copy between the trees keeps the modification time; a work merge deletes the younger's CLOSED row
+  whose file was removed by hand (and its candidate) instead of moving it onto the survivor, where it would stop every
+  PDF fetch; the Status page counts a shared file's bytes once and splits the hosts' outcomes into tried (a request or
+  robots.txt read), ok, refused (robots.txt, `search=no`) and skipped (TDM reservations, skipped hosts), and shows today's
+  `PDF_BACKFILL` downloads.

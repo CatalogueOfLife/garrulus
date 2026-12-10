@@ -292,15 +292,26 @@ garrulus:
         app-id: ${CINII_APPID:}
     pdf:
       # route PDF (after the structured routes, before the institutional one): the article PDF from the candidates the
-      # layers recorded (work_pdf_link), under the crawling policy and never from a host with a TDM reservation, read by
-      # the local GROBID. Off without a GROBID URL (one WARN at start). PDFs and GROBID's TEI are kept in
-      # <blobs dir>/pdf-open (open licence) and pdf-closed (indexer only); a stored copy is never downloaded again.
+      # layers recorded (work_pdf_link), under the crawling policy and never from a host with a TDM reservation (any
+      # scheme) or a URL its /.well-known/tdmrep.json reserves, read by the local GROBID (asked before any download).
+      # Off without a GROBID URL (one WARN at start). PDFs and GROBID's TEI are kept in <blobs dir>/pdf-open (the fetch
+      # licence and the work's both open) and pdf-closed (indexer only); a stored copy is never downloaded again.
       enabled: ${GARRULUS_CONTENT_PDF_ENABLED:true}
       grobid-url: ${GARRULUS_GROBID_URL:}
       # the largest PDF fetched (bytes)
       max-bytes: 104857600
-      # PDF downloads a UTC day (api_usage PDF); stored copies do not count
+      # one download, headers and body together, is cut off past this (the candidate is DOWN)
+      download-timeout: ${GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT:5m}
+      # GROBID not done with one PDF by then: that PDF is unreadable for this GROBID version (not an outage)
+      grobid-timeout: ${GARRULUS_CONTENT_PDF_GROBID_TIMEOUT:5m}
+      # PDF downloads a UTC day for works not of origin BACKFILL (api_usage PDF), and for BACKFILL works (api_usage
+      # PDF_BACKFILL); stored copies do not count. Spent: the candidate is CAPPED, PDF_PENDING asks it a day later
       daily-cap: ${GARRULUS_CONTENT_PDF_DAILY_CAP:5000}
+      backfill-daily-cap: ${GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP:5000}
+      # daily PDF_PENDING (UTC, behind garrulus.harvest.enabled; - = off): untried, DOWN/CAPPED a day ago and
+      # unconverted works, at most pending-per-run, live works first
+      pending-cron: ${GARRULUS_CONTENT_PDF_PENDING_CRON:0 40 6 * * *}
+      pending-per-run: ${GARRULUS_CONTENT_PDF_PENDING_PER_RUN:2000}
       # a host that refused this many PDF requests in a row (401, 403, 429, an HTML page) is skipped for 30 days
       host-refusals: 5
       # both PDF trees together (bytes or a size such as 5TB); when reached the route defers and writes one admin
@@ -314,7 +325,7 @@ garrulus:
         # landing pages read a UTC day (api_usage PDF_LANDING)
         daily-cap: ${GARRULUS_CONTENT_PDF_LANDING_DAILY_CAP:2000}
         # the DOI resolver; doi.org is no trusted service, it is crawled like any site (raise its pace with
-        # garrulus.crawl.host-delays, doi.org=1s). Tests point it at a mock server.
+        # garrulus.crawl.host-delays, doi.org=1s, recommended). Tests point it at a mock server.
         doi-base-url: https://doi.org/
     institutional:
       # University of Copenhagen subscriber TDM APIs (route INSTITUTIONAL, after every open route). OFF by default, and

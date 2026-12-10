@@ -519,9 +519,10 @@ zobodat.at stays excluded until agreed; its feeds are not a publisher feed of th
 
 ## Phase 3: the PDF content route
 
-Built 2026-12-10 (V20; ADR-0013, last amendment; CLAUDE.md "PDF route"). The deploy changes nothing visible by itself: the
-route is off without `GARRULUS_GROBID_URL`, and V20 only seeds candidates from the old `best_oa_url` PDFs. **Deploy the
-indexer first (it migrates V20), then `web`.** A `web` started first refuses to start against V19. Nothing contacts
+Built 2026-12-10 (V20, review fixes V21; ADR-0013, last amendment and its "Review fixes"; CLAUDE.md "PDF route"). The
+deploy changes nothing visible by itself: the route is off without `GARRULUS_GROBID_URL`, and V20 only seeds candidates
+from the old `best_oa_url` PDFs. **Deploy the indexer first (it migrates V20 and V21), then `web`.** A `web` started first
+refuses to start against V19. Nothing contacts
 zobodat.at (excluded host).
 
 ### Local run (pending)
@@ -529,21 +530,28 @@ zobodat.at (excluded host).
 Ports 18080/18081, harvest switch off, as above. Fetching a real PDF needs a public host, so steps 3 and 5 are done with
 Markus's go-ahead; the WireMock tests carry the rest.
 
-1. **Build and test:** `mvn -B verify -Dfailsafe.runOrder=alphabetical`, then `cd frontend && npm test && npm run build`,
-   all green. The review points are tests: a TDM-reserved host and a redirect onto one are never asked; a closed PDF removed
-   by hand is never fetched again; a stored PDF and its TEI are used before any download or GROBID call; a new GROBID version
-   re-runs nothing; one PDF shared by two works is one GROBID call; the landing fallback only for a live work with no candidate.
+1. **Build and test:** `mvn -B clean verify` (the ITs share one Postgres and run in any order: every PDF IT deletes
+   `work_pdf_link` and `work_pdf` before `work`, so no run order is needed), then `cd frontend && npm test && npm run
+   build`, all green. The review points are tests: a TDM-reserved host and a redirect onto one are never asked, whatever
+   the scheme or port, and a TDMRep file reserves its matching paths (the whole site for `/*`); a closed PDF removed by
+   hand is never fetched again (and a merge does not carry its row over); a stored PDF and its TEI are used before any
+   download or GROBID call; GROBID down downloads nothing; a dripping body is cut at `download-timeout` and a PDF GROBID
+   does not finish is `UNREADABLE`; a spent cap is `CAPPED` (backfill works have their own cap); a new GROBID version
+   re-runs nothing; one PDF shared by two works is one GROBID call; the open tree needs both licences open; the landing
+   fallback only for a live work with no candidate.
 2. **Migration:** `data/run/psql.sh -c "select version, success from flyway_schema_history order by installed_rank desc limit 2"`
-   shows V20 `t`; `\d work_pdf_link`, `\d work_pdf`, and `select count(*), origin from work_pdf_link group by 2` shows the
-   `OPENALEX` seed (works whose `best_oa_url` is a PDF).
+   shows V20 and V21 `t`; `\d work_pdf_link`, `\d work_pdf` (with `final_url`), `\d crawl_host` (with `tdmrep_*`), and
+   `select count(*), origin from work_pdf_link group by 2` shows the `OPENALEX` seed (works whose `best_oa_url` is a PDF).
 3. **GROBID and one work:** `docker compose --profile grobid up -d grobid`, `GARRULUS_GROBID_URL=http://localhost:8070` in
    `.env` (the indexer logs one WARN at start without it). Pick a work with a candidate and no full text:
    `select w.id, l.url, l.origin from work w join work_pdf_link l on l.work_id = w.id where w.text_level <> 'FULLTEXT' limit 20`,
    then `RESOLVE_CONTENT {"workId":n,"reprocess":true}` at `REPROCESS` (key `resolve:pdf:manual`). Check
    `select url, outcome, last_try from work_pdf_link where work_id = n`, `select sha256, bytes, store from work_pdf where work_id = n`
    and the trees: `find $GARRULUS_BLOBS_DIR/pdf-open $GARRULUS_BLOBS_DIR/pdf-closed -type f` shows `<sha>.pdf` and
-   `<sha>.<grobid version>.tei.xml.gz` in the tree the licence says. Run the task again: no download (WireMock or the log shows
-   none), no second GROBID call.
+   `<sha>.<grobid version>.tei.xml.gz` in the tree the licences say (open only when the candidate's and the work's are both
+   open). Run the task again: no download (WireMock or the log shows none), no second GROBID call. The PDF's host was asked
+   for its TDMRep file once: `select host_key, tdmrep_status, tdmrep_fetched_at from crawl_host where tdmrep_fetched_at is not
+   null`. Stop GROBID and resolve another such work: nothing is downloaded, the task waits 30 minutes.
 4. **The sync:** change the work's licence (`update work set license = 'cc-by' where id = n` or back), then `PDF_STORE_SYNC {}` at
    `REPROCESS` (key `pdf-store-sync:manual`): the PDF and its TEI are in the other tree and `work_pdf.store` follows; one INFO
    line counts moved, copied, deleted, missing. Delete the `pdf-closed` folder by hand and run it again: no error, the rows stay.
@@ -555,9 +563,15 @@ Markus's go-ahead; the WireMock tests carry the rest.
    `LANDING`. The same work again within 180 days asks nothing.
 7. **Status:** the Status page shows "PDF store" (OPEN/CLOSED files and sizes), the downloads of the day and the hosts table;
    `curl -H "X-Admin-Token: $ADMIN_TOKEN" localhost:18080/api/admin/status | jq .pdf` the same.
-8. **`PDF_REGROBID` and `PDF_PENDING`** only on a handful of works: `PDF_PENDING {"afterId":0,"limit":5}` enqueues
-   `RESOLVE_CONTENT` for five works with untried candidates (`dedupKey` `pdf-pending:manual`); `PDF_REGROBID {"afterId":0,
-   "batch":5}` after a GROBID version change writes a TEI of the new version next to the old one and re-resolves the works.
+8. **`PDF_REGROBID` and `PDF_PENDING`** only on a handful of works: `PDF_PENDING {"limit":5}` enqueues `RESOLVE_CONTENT
+   {"workId","freeOnly":true}` for five works with untried candidates, `DOWN`/`CAPPED` ones a day old or stored PDFs never
+   converted, live works first (`dedupKey` `pdf-pending:manual`; no continuation); `PDF_REGROBID {"afterId":0,"batch":5}`
+   after a GROBID version change writes a TEI of the new version next to the old one and re-resolves the works.
+9. **Candidates of the layers (M-6):** sample what the layers recorded, per origin, before trusting them:
+   `select origin, url, licence, repository, outcome from work_pdf_link where origin in ('OAI','FEED','ZENODO') order by random()
+   limit 30` (and per origin `select origin, outcome, count(*) from work_pdf_link group by 1, 2`). OAI should be PDFs or OJS
+   galleys (never landing pages), FEED enclosures and links that end in a PDF, ZENODO `files/<key>?download=1`; a pattern of
+   `NOT_PDF` for one origin is a parser to fix, not a host to blame.
 
 ### garrulus.app checklist (phase 3)
 
@@ -568,16 +582,22 @@ On the GBIF VM. **Each step needs Markus's go-ahead; nothing here has been done.
    localhost:8070/api/version` answers.
 2. **Indexer configuration:** `GARRULUS_GROBID_URL=http://127.0.0.1:8070`; `GARRULUS_BLOBS_DIR` on the NFS (up to about 5 TB
    fine, 2 TB confirmed); check the indexer's `-Xmx` against 100 MB downloads at `RESOLVE_CONTENT=10` (a PDF body is held in
-   memory); optional `GARRULUS_CRAWL_HOST_DELAYS=doi.org=1s` (the landing fallback resolves DOIs at doi.org and the default
-   5 s floor would make that 3 hours for the 2000 a day); the caps `GARRULUS_CONTENT_PDF_DAILY_CAP` (5000) and
-   `GARRULUS_CONTENT_PDF_LANDING_DAILY_CAP` (2000) stay at their defaults for the first week; `max-store-bytes` stays blank.
-3. **Check the deploy:** V20 applied; the indexer log has no GROBID WARN; the Status page has the empty "PDF store" section.
+   memory; a download is cut after `GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT`, 5m); recommended
+   `GARRULUS_CRAWL_HOST_DELAYS=doi.org=1s` (the landing fallback resolves DOIs at doi.org and the default 5 s floor would make
+   that 3 hours for the 2000 a day); the caps `GARRULUS_CONTENT_PDF_DAILY_CAP` (5000, live works),
+   `GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP` (5000, backfill works) and `GARRULUS_CONTENT_PDF_LANDING_DAILY_CAP` (2000) stay
+   at their defaults for the first week; `max-store-bytes` stays blank. The daily `PDF_PENDING` (06:40 UTC, 2000 works) runs
+   only with the harvest switch on: set `GARRULUS_CONTENT_PDF_PENDING_CRON=-` until step 5 if the switch is on.
+3. **Check the deploy:** V20 and V21 applied; the indexer log has no GROBID WARN; the Status page has the empty "PDF store" section.
 4. **First works:** the live works resolve through the route by themselves as their abstracts arrive. After a day the Status
-   page's PDF section shows files, bytes and hosts; read the hosts table (tried, OK, refused): a host with many refusals is
-   skipped for 30 days by the route itself, a host with `TDM_RESERVED` is never asked again.
-5. **The catch-up:** `PDF_PENDING {"afterId":0,"limit":1000}` at `REPROCESS`, key `pdf-pending:manual`, enqueues the works
-   whose candidates were never tried (it continues by itself per page). Start it only when step 4 looks sane, and watch the
-   Status page, GROBID's CPU and the NFS growth.
+   page's PDF section shows files, bytes and hosts; read the hosts table (tried, OK, refused, skipped): a host with many
+   refusals is skipped for 30 days by the route itself, a host with `TDM_RESERVED` (its own reservation or its TDMRep file)
+   is never asked again. `select host_key, tdmrep_status from crawl_host where tdmrep_body is not null` lists the hosts that
+   publish a TDMRep file.
+5. **The catch-up:** `PDF_PENDING {"limit":2000}` at `REPROCESS`, key `pdf-pending:manual`, enqueues up to 2000 works
+   whose candidates were never tried (or are due again); no continuation, so repeat it, or remove the
+   `GARRULUS_CONTENT_PDF_PENDING_CRON=-` of step 2 and let the daily run take over. Start it only when step 4 looks sane,
+   and watch the Status page, GROBID's CPU and the NFS growth.
 6. **A week:** watch the per-host outcomes, `select outcome, count(*) from work_pdf_link group by 1`, the share of OPEN versus
    CLOSED, the growth per 30 days against the 5 TB, and `select count(*) from work where text_level = 'FULLTEXT'` for the
    gain. Raise the daily caps only afterwards. Never delete from `work_pdf` by hand: to remove the closed PDFs delete the
