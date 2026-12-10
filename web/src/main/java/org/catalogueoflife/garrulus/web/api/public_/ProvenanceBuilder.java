@@ -25,20 +25,22 @@ final class ProvenanceBuilder {
   static final String FULLTEXT = "fulltext";
 
   /** The harvest layers ({@code Layer}) by name. */
-  private static final Map<String, String> LAYER_LABELS = Map.of(
-      "CROSSREF", "Crossref", "OPENALEX", "OpenAlex", "EUROPEPMC", "Europe PMC", "DATACITE", "DataCite",
-      "OAI", "OAI-PMH repository", "JSTAGE", "J-STAGE", "MAGTECH", "Magtech site", "BLR", "BLR", "ZENODO", "Zenodo",
-      "FEED", "Journal feed");
+  private static final Map<String, String> LAYER_LABELS = Map.ofEntries(
+      Map.entry("CROSSREF", "Crossref"), Map.entry("OPENALEX", "OpenAlex"), Map.entry("EUROPEPMC", "Europe PMC"),
+      Map.entry("DATACITE", "DataCite"), Map.entry("OAI", "OAI-PMH repository"), Map.entry("JSTAGE", "J-STAGE"),
+      Map.entry("MAGTECH", "Magtech site"), Map.entry("BLR", "BLR"), Map.entry("ZENODO", "Zenodo"),
+      Map.entry("FEED", "Journal feed"), Map.entry("HTML", "Journal website"));
 
   /**
    * The layer an {@code abstract_source} or {@code abstract_jats_source} value stands for, or the label of a
    * top-up (never a layer line). EUROPEPMC is both a layer and a top-up; it is the layer when the work has a
    * Europe PMC sighting. PUBLISHER and INSTITUTIONAL are allowed by the schema but no code writes them any more.
    */
-  private static final Map<String, String> ABSTRACT_LAYER = Map.of(
-      "CROSSREF", "CROSSREF", "CROSSREF_JATS", "CROSSREF", "OPENALEX_INVERTED", "OPENALEX", "OAI", "OAI",
-      "MAGTECH", "MAGTECH", "JSTAGE", "JSTAGE", "ZENODO", "ZENODO", "DATACITE", "DATACITE", "FEED", "FEED",
-      "EUROPEPMC", "EUROPEPMC");
+  private static final Map<String, String> ABSTRACT_LAYER = Map.ofEntries(
+      Map.entry("CROSSREF", "CROSSREF"), Map.entry("CROSSREF_JATS", "CROSSREF"),
+      Map.entry("OPENALEX_INVERTED", "OPENALEX"), Map.entry("OAI", "OAI"), Map.entry("MAGTECH", "MAGTECH"),
+      Map.entry("JSTAGE", "JSTAGE"), Map.entry("ZENODO", "ZENODO"), Map.entry("DATACITE", "DATACITE"),
+      Map.entry("FEED", "FEED"), Map.entry("HTML", "HTML"), Map.entry("EUROPEPMC", "EUROPEPMC"));
   private static final Map<String, String> ABSTRACT_OTHER = Map.of(
       "SPRINGER", "Springer Nature", "SCIELO", "SciELO", "CINII", "CiNii Research", "PUBLISHER", "Publisher",
       "INSTITUTIONAL", "Institutional");
@@ -55,7 +57,7 @@ final class ProvenanceBuilder {
       "OPENALEX", List.of("OPENALEX"),
       "EUROPEPMC", List.of("PMID", "PMCID"), "ZENODO", List.of("ZENODO"), "JSTAGE", List.of("JSTAGE"),
       "MAGTECH", List.of("MAGTECH"), "OAI", List.of("OAI"), "BLR", List.of("ZENODO", "BLR", "PLAZI"),
-      "FEED", List.of("URL"));
+      "FEED", List.of("URL"), "HTML", List.of("URL"));
 
   private ProvenanceBuilder() {
   }

@@ -173,16 +173,19 @@ class ProvenanceBuilderTest {
 
   @Test
   void everyLayerHasItsLabel() {
-    for (var e : java.util.Map.of("CROSSREF", "Crossref", "OPENALEX", "OpenAlex", "EUROPEPMC", "Europe PMC",
-        "DATACITE", "DataCite", "OAI", "OAI-PMH repository", "JSTAGE", "J-STAGE", "MAGTECH", "Magtech site",
-        "BLR", "BLR", "ZENODO", "Zenodo", "FEED", "Journal feed").entrySet()) {
+    for (var e : java.util.Map.ofEntries(java.util.Map.entry("CROSSREF", "Crossref"),
+        java.util.Map.entry("OPENALEX", "OpenAlex"), java.util.Map.entry("EUROPEPMC", "Europe PMC"),
+        java.util.Map.entry("DATACITE", "DataCite"), java.util.Map.entry("OAI", "OAI-PMH repository"),
+        java.util.Map.entry("JSTAGE", "J-STAGE"), java.util.Map.entry("MAGTECH", "Magtech site"),
+        java.util.Map.entry("BLR", "BLR"), java.util.Map.entry("ZENODO", "Zenodo"),
+        java.util.Map.entry("FEED", "Journal feed"), java.util.Map.entry("HTML", "Journal website")).entrySet()) {
       Provenance p = ProvenanceBuilder.build(List.of(new Sighting(e.getKey(), T1)), null, null, null, List.of());
       assertThat(p.layers().get(0).label()).as(e.getKey()).isEqualTo(e.getValue());
     }
     // a layer added to the enum needs a label here and in the builder
     assertThat(java.util.Arrays.stream(org.catalogueoflife.garrulus.store.work.Layer.values()).map(Enum::name))
         .containsExactlyInAnyOrder("CROSSREF", "OPENALEX", "EUROPEPMC", "DATACITE", "OAI", "JSTAGE", "MAGTECH", "BLR",
-            "ZENODO", "FEED");
+            "ZENODO", "FEED", "HTML");
   }
 
   @Test

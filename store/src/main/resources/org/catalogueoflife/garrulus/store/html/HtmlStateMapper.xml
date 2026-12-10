@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.html.HtmlStateMapper">
+
+  <resultMap id="routeResult" type="org.catalogueoflife.garrulus.store.html.HtmlRoute">
+    <constructor>
+      <idArg column="route_id" javaType="_long"/>
+      <arg column="listing_count" javaType="java.lang.Integer"/>
+      <arg column="last_visit" javaType="java.time.Instant"/>
+      <arg column="last_new_issue" javaType="java.time.Instant"/>
+      <arg column="failed_visits" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="issueResult" type="org.catalogueoflife.garrulus.store.html.HtmlIssue">
+    <constructor>
+      <idArg column="route_id" javaType="_long"/>
+      <idArg column="issue_key" javaType="string"/>
+      <arg column="label" javaType="string"/>
+      <arg column="url" javaType="string"/>
+      <arg column="first_seen" javaType="java.time.Instant"/>
+      <arg column="last_read" javaType="java.time.Instant"/>
+      <arg column="entry_pairs" javaType="map" typeHandler="org.catalogueoflife.garrulus.store.type.StringPairsTypeHandler"/>
+      <arg column="unparsed" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="issueColumns">
+    route_id, issue_key, label, url, first_seen, last_read, unparsed,
+    COALESCE((SELECT array_agg(ARRAY[e.key, e.value] ORDER BY e.key) FROM jsonb_each_text(entries) e), '{}') AS entry_pairs
+  </sql>
+
+  <select id="route" resultMap="routeResult">
+    SELECT route_id, listing_count, last_visit, last_new_issue, failed_visits
+    FROM html_route WHERE route_id = #{routeId}
+  </select>
+
+  <update id="upsertRoute" flushCache="true">
+    INSERT INTO html_route (route_id, listing_count, last_visit, last_new_issue, failed_visits)
+    VALUES (#{r.routeId}, #{r.listingCount}, #{r.lastVisit}, #{r.lastNewIssue}, #{r.failedVisits})
+    ON CONFLICT (route_id) DO UPDATE SET listing_count = EXCLUDED.listing_count, last_visit = EXCLUDED.last_visit,
+      last_new_issue = EXCLUDED.last_new_issue, failed_visits = EXCLUDED.failed_visits
+  </update>
+
+  <select id="issues" resultMap="issueResult">
+    SELECT <include refid="issueColumns"/> FROM html_issue WHERE route_id = #{routeId} ORDER BY issue_key
+  </select>
+
+  <select id="issue" resultMap="issueResult">
+    SELECT <include refid="issueColumns"/> FROM html_issue WHERE route_id = #{routeId} AND issue_key = #{issueKey}
+  </select>
+
+  <update id="upsertIssue" flushCache="true">
+    INSERT INTO html_issue (route_id, issue_key, label, url, first_seen, last_read, entries, unparsed)
+    VALUES (#{i.routeId}, #{i.issueKey}, #{i.label}, #{i.url}, #{i.firstSeen}, #{i.lastRead},
+      jsonb_object(#{i.entries, typeHandler=org.catalogueoflife.garrulus.store.type.StringPairsTypeHandler}),
+      #{i.unparsed, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})
+    ON CONFLICT (route_id, issue_key) DO UPDATE SET label = EXCLUDED.label, url = EXCLUDED.url,
+      last_read = EXCLUDED.last_read, entries = EXCLUDED.entries, unparsed = EXCLUDED.unparsed
+  </update>
+</mapper>

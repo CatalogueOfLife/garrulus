@@ -19,12 +19,20 @@ class LayerTest {
   @Test
   void feedLayerRanksLastAndHasItsOwnSwitch() {
     for (Layer l : Layer.values()) {
-      if (l == Layer.FEED) continue;
+      if (l == Layer.FEED || l == Layer.HTML) continue;
       assertThat(Layer.FEED.biblioRank()).isGreaterThan(l.biblioRank());
       assertThat(Layer.FEED.accessRank()).isGreaterThan(l.accessRank());
     }
     assertThat(Layer.FEED.enabledProperty()).isEqualTo("garrulus.layers.feed.enabled");
     assertThat(Layer.FEED.adapter()).isEqualTo("FEED");
+  }
+
+  @Test
+  void htmlLayerRanksWithFeedAndHasItsOwnSwitch() {
+    assertThat(Layer.HTML.biblioRank()).isEqualTo(Layer.FEED.biblioRank());
+    assertThat(Layer.HTML.accessRank()).isEqualTo(Layer.FEED.accessRank());
+    assertThat(Layer.HTML.enabledProperty()).isEqualTo("garrulus.layers.html.enabled");
+    assertThat(Layer.HTML.adapter()).isEqualTo("HTML");
   }
 
   @Test
