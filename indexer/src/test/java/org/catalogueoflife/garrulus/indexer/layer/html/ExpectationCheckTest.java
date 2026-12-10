@@ -67,7 +67,12 @@ class ExpectationCheckTest {
 
   @Test
   void zeroFillNotChecked() {
-    assertThat(ExpectationCheck.check(x(5, 0, 0, 0.95, null), read(entries(10, false, false)), Set.of(), Set.of())).isNull();
+    // the entries are known only by their DOI: no authors and no links, which the adapter says it does not have
+    List<Entry> e = new ArrayList<>();
+    for (int i = 0; i < 10; i++) {
+      e.add(new Entry("Title " + i, List.of(), null, null, null, null, null, "10.1234/x" + i, null, null, null));
+    }
+    assertThat(ExpectationCheck.check(x(5, 0, 0, 0.95, null), read(e), Set.of(), Set.of())).isNull();
   }
 
   @Test
@@ -92,6 +97,17 @@ class ExpectationCheckTest {
         .isNotNull();
     // and nothing new at all passes
     assertThat(ExpectationCheck.check(x(5, 0.9, 0.9, 0.95, null), read(e), keys, Set.of())).isNull();
+  }
+
+  @Test
+  void keylessEntriesCountAsFailedCandidates() {
+    List<Entry> e = entries(3, true, true);
+    for (int i = 0; i < 6; i++) {
+      e.add(new Entry("No key " + i, List.of("Jane Doe"), null, null, null, null, null, null, null, null, null));
+    }
+    // 3 new parsed of 9 new candidates
+    assertThat(ExpectationCheck.check(x(5, 0.9, 0, 0.95, null), read(e), Set.of(), Set.of()))
+        .isEqualTo("parsed 3 of 9 new candidates (expected 95%)");
   }
 
   @Test

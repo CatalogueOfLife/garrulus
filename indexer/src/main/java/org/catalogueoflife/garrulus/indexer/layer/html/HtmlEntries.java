@@ -25,10 +25,14 @@ public final class HtmlEntries {
 
   private HtmlEntries() {}
 
-  /** @return the work, or null for an entry without a title or without a key */
+  /**
+   * @return the work, or null for an entry without a title or without an identifier to find the work again by (no DOI,
+   *     no article URL and no PDF URL): the composite {@code v<volume>p<page>a<author>} key of {@link Entry#key()} is
+   *     the framework's state key only, a work stored under it alone would be inserted again on every visit
+   */
   public static @Nullable HarvestedWork toHarvested(Entry e, long sourceId) {
     String title = TitleText.clean(e.title());
-    if (title == null || title.isBlank() || e.key() == null) return null;
+    if (title == null || title.isBlank()) return null;
 
     List<Identifier> ids = new ArrayList<>();
     Identifier doi = IdScheme.id(IdScheme.DOI, e.doi());
@@ -39,6 +43,8 @@ public final class HtmlEntries {
       Identifier pdf = IdScheme.id(IdScheme.URL, e.pdfUrl() == null ? null : e.pdfUrl().toString());
       if (pdf != null) ids.add(pdf);
     }
+
+    if (ids.isEmpty()) return null;
 
     Short year = e.date() == null ? null : (short) e.date().year();
     String abs = FeedAbstracts.toJats(e.abstractHtml(), title);

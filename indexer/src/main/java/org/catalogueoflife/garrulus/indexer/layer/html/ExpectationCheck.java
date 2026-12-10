@@ -37,8 +37,10 @@ public final class ExpectationCheck {
       if (n > 0 && (double) with / n < x.linkFill()) return fill("links", with, n, x.linkFill());
     }
 
-    long newParsed = entries.stream().filter(e -> e.key() == null || !knownKeys.contains(e.key())).count();
-    long newUnparsed = read.unparsed().stream().filter(k -> !knownUnparsed.contains(k)).count();
+    // an entry without a key can never become a work: it counts as a new candidate that failed
+    long keyless = entries.stream().filter(e -> e.key() == null).count();
+    long newParsed = entries.stream().filter(e -> e.key() != null && !knownKeys.contains(e.key())).count();
+    long newUnparsed = keyless + read.unparsed().stream().filter(k -> !knownUnparsed.contains(k)).count();
     long candidates = newParsed + newUnparsed;
     if (candidates >= RATE_FROM) {
       if ((double) newParsed / candidates < x.parseRate()) {

@@ -63,6 +63,14 @@ class HtmlEntriesTest {
   }
 
   @Test
+  void compositeKeyOnlyEntryIsNotStored() {
+    Entry e = entry("A title", List.of("Doe, J."), "3", "10-12", null, null, null, null, null);
+    assertThat(e.key()).isEqualTo("v3p10aDoe, J.");
+    // no DOI, article URL or PDF URL: nothing to find the work again by, so it would be inserted anew on every visit
+    assertThat(HtmlEntries.toHarvested(e, SOURCE)).isNull();
+  }
+
+  @Test
   void titleIsCleanedLikeEveryLayersTitle() {
     HarvestedWork h = HtmlEntries.toHarvested(thin("A new <i>Carabus</i>  from &amp; beyond"), SOURCE);
     assertThat(h.work().title()).isEqualTo("A new Carabus from & beyond");
