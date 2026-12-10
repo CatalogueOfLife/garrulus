@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
  * A {@link SiteContext} for adapter tests: serves classpath resources by URL and answers nothing else (an
  * {@link IOException} naming the URL, as a failed fetch would). URLs are compared percent-decoded, so a link written
  * with {@code [} and {@code ]} finds a page registered with {@code %5B} and {@code %5D}. {@code listing} behaves like
- * {@code page} (never a 304). Every URL asked for is recorded in {@link #fetched()}.
+ * {@code page} (never a 304) but is recorded in {@link #listed()}. Every URL asked for is recorded in {@link #fetched()}.
  */
 public final class FakeSiteContext implements SiteContext {
 
@@ -28,6 +28,7 @@ public final class FakeSiteContext implements SiteContext {
   private final int firstYear;
   private final Map<String, String> resources = new HashMap<>();
   private final List<URI> fetched = new ArrayList<>();
+  private final List<URI> listed = new ArrayList<>();
 
   public FakeSiteContext(String base, String configJson, int firstYear) {
     this.base = URI.create(base);
@@ -51,6 +52,11 @@ public final class FakeSiteContext implements SiteContext {
     return List.copyOf(fetched);
   }
 
+  /** The URLs asked for through {@link #listing}, in order; the others went through {@code page}. */
+  public List<URI> listed() {
+    return List.copyOf(listed);
+  }
+
   @Override
   public JsonNode config() {
     return config;
@@ -68,6 +74,7 @@ public final class FakeSiteContext implements SiteContext {
 
   @Override
   public Document listing(URI url) throws IOException {
+    listed.add(url);
     return page(url);
   }
 

@@ -51,6 +51,7 @@ class KrColeopteraAdapterTest {
     assertThat(issues.get(0).label()).isEqualTo("Volume 96");
     // the listing grows with the year, so it is read as a page (never a 304)
     assertThat(ctx.fetched()).containsExactly(URI.create("https://kr.example.test/volumes"));
+    assertThat(ctx.listed()).isEmpty(); // Ruling 12
   }
 
   @Test

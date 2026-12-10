@@ -55,6 +55,7 @@ class AmmBiolAdapterTest {
     assertThat(issues.get(0).url().toString()).startsWith("https://amm.example.test/detail/?tx_odcatalog_show");
     assertThat(issues.get(3).url()).isEqualTo(URI.create("https://amm.example.test/acta-musei-moraviae-109-1-2024/"));
     assertThat(ctx.fetched()).containsExactly(URI.create("https://amm.example.test/contents-on-line/archive/"));
+    assertThat(ctx.listed()).isEmpty(); // Ruling 12
   }
 
   @Test

@@ -8,6 +8,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -749,9 +750,9 @@ class HtmlLayerIT extends AbstractPostgresIT {
 
     route(w.getHttpBaseUrl() + "/", "ACTIVE", "bje", "");
     serve("/", new String(getClass().getClassLoader().getResourceAsStream("html/bje/menu.html").readAllBytes(),
-        java.nio.charset.StandardCharsets.UTF_8));
+        StandardCharsets.UTF_8));
     String year = new String(getClass().getClassLoader().getResourceAsStream("html/bje/year-2026.html").readAllBytes(),
-        java.nio.charset.StandardCharsets.UTF_8);
+        StandardCharsets.UTF_8);
     serve("/cm/belgian-journal-entomology-2026", year);
     HtmlLayer bje = new HtmlLayer(plain(), routes, sources, state, notices, new SiteAdapters(List.of(new BjeAdapter())),
         clock, 50, 2000);
@@ -769,5 +770,44 @@ class HtmlLayerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForList("SELECT i.scheme FROM work_identifier i JOIN work w ON w.id = i.work_id "
         + "WHERE w.doi = '10.5555/bje.165.1' ORDER BY i.scheme", String.class)).containsExactly("BLR", "DOI", "URL");
     assertThat(count("SELECT count(*) FROM work_sighting WHERE layer = 'HTML'")).isEqualTo(3);
+  }
+
+  @Test
+  void newEntryInKnownIssueCountsAsFresh(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("1", "2026-11-15")));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT)));
+    HarvestHtmlHandler h = handler();
+    run(h);
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(START);
+
+    // the same issue gains an article: the site still publishes (a cumulative page, a year page)
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT), entry("12", "10.5555/ex.12", ABSTRACT)));
+    clock.plus(Duration.ofDays(8));
+    run(h);
+
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(2);
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(clock.instant());
+  }
+
+  @Test
+  void rereadWithoutNewEntriesIsNotFresh(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("1", "2026-11-15")));
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT), entry("12", "10.5555/ex.12", null)));
+    HarvestHtmlHandler h = handler();
+    run(h);
+
+    // an abstract added to a known entry is a change, not a new article
+    serve("/issue/1.html", issuePage(entry("11", "10.5555/ex.11", ABSTRACT), entry("12", "10.5555/ex.12", ABSTRACT)));
+    clock.plus(Duration.ofDays(8));
+    run(h);
+    assertThat(runs.recent(1).getFirst().worksSeen()).isEqualTo(1);
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(START);
+
+    clock.plus(Duration.ofDays(8));
+    run(h); // the same entries again
+    assertThat(state.route(routeId).lastNewIssue()).isEqualTo(START);
+    assertThat(state.route(routeId).lastVisit()).isEqualTo(clock.instant());
   }
 }

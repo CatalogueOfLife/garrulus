@@ -210,6 +210,7 @@ public class HtmlLayer implements HarvestLayer {
         continue;
       }
       Map<String, String> hashes = new LinkedHashMap<>();
+      boolean newEntry = false;
       for (Entry e : read.entries()) {
         String key = e.key();
         if (key == null || hashes.containsKey(key)) continue; // the same article twice is one article
@@ -217,10 +218,15 @@ public class HtmlLayer implements HarvestLayer {
         hashes.put(key, hash);
         if (hash.equals(oldEntries.get(key))) continue; // stored before and unchanged
         HarvestedWork hw = HtmlEntries.toHarvested(e, sourceId);
-        if (hw == null) skipped++;
-        else works.add(hw);
+        if (hw == null) {
+          skipped++;
+        } else {
+          works.add(hw);
+          if (!oldEntries.containsKey(key)) newEntry = true;
+        }
       }
-      if (old == null) fresh = true;
+      // a new issue, or a new article in a known one (a cumulative page, a year page), shows the site still publishes
+      if (old == null || newEntry) fresh = true;
       writes.add(new HtmlIssue(routeId, issue.key(), issue.label(), issue.url().toString(),
           old == null ? now : old.firstSeen(), now, hashes, read.unparsed()));
     }
