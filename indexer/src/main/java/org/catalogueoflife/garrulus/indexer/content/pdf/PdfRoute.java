@@ -61,8 +61,10 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>Stored copies first.</b> A work with a {@code work_pdf} row whose file is in the {@link PdfStore} never
  * downloads it again: with the TEI of the current GROBID version next to it only the TEI is converted, else GROBID reads
- * the stored PDF and its TEI is stored. A file that is gone (the closed tree deleted by hand) is no error; the work then
- * goes to its candidates. GROBID is never re-run by itself for a new version of a TEI that exists (that is
+ * the stored PDF and its TEI is stored. A file that is gone is no error: the work goes to its candidates only when the
+ * PDF was open (a repair); a closed PDF that is gone (the {@code pdf-closed} tree
+ * deleted, an emergency removal) is never fetched again, from no candidate and not through the fallback: the work keeps
+ * its TEI and names as derived data. GROBID is never re-run by itself for a new version of a TEI that exists (that is
  * {@code PDF_REGROBID}).
  *
  * <p><b>Candidates</b> ({@code work_pdf_link}), skipping those tried within 30 days (an outcome {@code DOWN} is tried
@@ -189,7 +191,10 @@ public class PdfRoute implements ContentRoute {
         .anyMatch(c -> !AbstractRoute.ROUTE.equals(c.route()) && !ROUTE.equals(c.route()))) {
       return false;
     }
-    if (pdfs.forWork(id).stream().anyMatch(p -> store.exists(p.sha256(), open(p)))) return true;
+    List<WorkPdf> stored = pdfs.forWork(id);
+    if (stored.stream().anyMatch(p -> store.exists(p.sha256(), open(p)))) return true;
+    // a closed PDF removed by hand is never fetched again: the work keeps its TEI and names
+    if (stored.stream().anyMatch(p -> !open(p))) return false;
     return links.hasCandidates(id) || fallback != null && fallback.applies(w);
   }
 
@@ -200,13 +205,23 @@ public class PdfRoute implements ContentRoute {
 
     // stored copies first: never downloaded again
     Set<String> storedUrls = new HashSet<>();
+    boolean closedGone = false;
     for (WorkPdf p : pdfs.forWork(id)) {
       boolean open = open(p);
-      if (!store.exists(p.sha256(), open)) continue; // removed by hand: the candidates may have it again
+      if (!store.exists(p.sha256(), open)) {
+        // removed by hand: an open one may be fetched again (repair), a closed one never
+        if (!open) closedGone = true;
+        continue;
+      }
       storedUrls.add(p.url());
       Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null),
           p.licence() != null ? p.licence() : w.license(), p.url());
       if (c.content() != null) return Optional.of(c.content());
+    }
+
+    if (closedGone) {
+      LOG.debug("Work {}: its closed PDF was removed, it is not fetched again", id);
+      return Optional.empty();
     }
 
     // then the candidates

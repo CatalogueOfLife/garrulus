@@ -628,19 +628,46 @@ class PdfRouteIT extends AbstractPostgresIT {
     grobid("0.8.2");
     byte[] body = pdf("missing");
     pdfAt("/pdf/m.pdf", body);
-    long id = work(null);
+    long id = work("cc-by");
     candidate(id, site(w) + "/pdf/m.pdf", "OPENALEX", null, false);
     assertThat(route(props(w)).fetch(w(id), null)).isPresent();
-    // the closed tree removed by hand
-    try (Stream<Path> s = Files.walk(blobs.resolve("pdf-closed"))) {
+    // the open tree lost the file: a repair fetches it again
+    try (Stream<Path> s = Files.walk(blobs.resolve("pdf-open"))) {
       s.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
     }
     jdbc.update("UPDATE work_pdf_link SET outcome = NULL, last_try = NULL");
 
+    assertThat(route(props(w)).applies(w(id), null)).isTrue();
     assertThat(route(props(w)).fetch(w(id), null)).isPresent();
 
     verify(2, getRequestedFor(urlEqualTo("/pdf/m.pdf")));
-    assertThat(store.get(BlobStore.sha256(body), false)).contains(body);
+    assertThat(store.get(BlobStore.sha256(body), true)).contains(body);
     assertThat(pdfs.forWork(id)).hasSize(1);
+  }
+
+  @Test
+  void deletedClosedPdfIsNeverFetchedAgain(WireMockRuntimeInfo w) throws IOException {
+    grobid("0.8.2");
+    pdfAt("/pdf/c.pdf", pdf("closed-gone"));
+    pdfAt("/pdf/other.pdf", pdf("closed-other"));
+    long id = work(null);
+    candidate(id, site(w) + "/pdf/c.pdf", "OPENALEX", null, false);
+    assertThat(route(props(w)).fetch(w(id), null)).isPresent();
+    // the emergency removal: the closed tree deleted by hand; candidates look untried, a new one appears
+    try (Stream<Path> s = Files.walk(blobs.resolve("pdf-closed"))) {
+      s.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+    }
+    jdbc.update("UPDATE work_pdf_link SET outcome = NULL, last_try = NULL");
+    candidate(id, other(w) + "/pdf/other.pdf", "CROSSREF", null, true);
+    com.github.tomakehurst.wiremock.client.WireMock.resetAllRequests();
+    PdfRoute r = route(props(w));
+
+    assertThat(r.applies(w(id), null)).isFalse();
+    assertThat(r.applies(w(id), null, true)).isFalse();
+    assertThat(r.fetch(w(id), null)).isEmpty();
+
+    verify(0, anyRequestedFor(anyUrl()));
+    assertThat(pdfs.forWork(id)).hasSize(1); // the row stays
+    assertThat(files("pdf-closed")).isZero();
   }
 }
