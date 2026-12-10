@@ -407,9 +407,15 @@ After the deploy of the indexer and `web` (no migration). **Each step needs Mark
    the server has) and restart the indexer. Without it J-STAGE jobs, each of which may wait minutes on the article
    pages' crawl delay, can hold every worker. Check: `GET /api/admin/status`, `taskFlow` shows `HARVEST_JSTAGE`, never
    more than 2 RUNNING.
-2. **J-STAGE's WebAPI terms.** The research could not open them (the WebAPI page answered 404). Read "J-STAGE WebAPI" under
-   Terms and Policy on jstage.jst.go.jp: use, attribution ("Provided by J-STAGE" is expected), commercial use, rate.
-   Until Markus has confirmed them, switch the layer off in the server env
+2. **J-STAGE's WebAPI terms** (read 2026-12-10; the English terms page answers 404, the Japanese terms are at
+   https://www.jstage.jst.go.jp/static/pages/WebAPI/-char/ja, revised 2024-06-11, the English summary at
+   https://www.jstage.jst.go.jp/static/pages/JstageServices/TAB3/-char/en). Non-commercial use needs no application
+   (Art. 2.1; Garrulus is non-commercial, Markus). Required: "Powered by J-STAGE" linked to J-STAGE where its information
+   is shown (Art. 9), the rights holders' credits kept (Art. 3.4), users told the terms exist (Art. 3.1). No rate is
+   given; excessive load and mass downloading are barred (Art. 4.9, 4.10). **Art. 3.5 bars storing information obtained
+   through the API in machine-readable form on a server for 24 hours or more, and Art. 3.6 asks for the latest
+   information always**: the layer stores works, so it conflicts. Until Markus decides how (ask JST, store only
+   identifiers, or drop the layer), keep the layer off in the server env
    (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`); with it on, a JSTAGE route that is ACTIVE is read. With the switch off `VERIFY_ROUTE` sends nothing either: the J-STAGE routes stay PENDING; after switching
    the layer on, press "Verify again" on the Routes tab.
 3. **The script, dry first.** `GARRULUS_URL=https://garrulus.app scripts/m6d-research-journals.sh --dry-run`, read it; then

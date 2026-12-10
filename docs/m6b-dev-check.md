@@ -127,7 +127,7 @@ Run after the M6b deployment on the always-on installation, in this order. Deplo
 - `GARRULUS_ADMIN_ORCIDS`, `ADMIN_TOKEN`, `spring.mail.host`, `GARRULUS_PUBLIC_URL` (the public https URL) and
   `GARRULUS_COOKIE_SECURE=true` are set; `garrulus.http.trusted-hosts` lists `host:port` of local services only
   (CLB match bundle, if any), nothing else.
-- `GARRULUS_DISCOVERY_ISSNL_ENABLED` stays **false** until Markus confirms the ISSN IC URL may be used; then run
+- `GARRULUS_DISCOVERY_ISSNL_ENABLED`: Markus confirmed the ISSN IC URL may be used (2026-12-10) and set it true; run
   `REFRESH_ISSNL` once by hand:
   `curl -X POST .../api/admin/tasks ... -d '{"type":"REFRESH_ISSNL","payload":{},"priority":"BACKFILL","dedupKey":"issnl:manual"}'`
   and check `select count(*) from issn_link` (about 2 million rows).

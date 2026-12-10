@@ -359,8 +359,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       not move ends the job normally (WARN).
     - `JSTAGE` route `{"cdjournal":"venus"}`; ERR_001 (HTTP 200) means no hits: an unknown code fails verification and
       breaks the route, an empty year is probed over all years and ends the job DONE. The abstract and date come from the
-      article page; the Japanese title is ORIGINAL only when the page declares `ja`. Its WebAPI terms are still to be
-      checked by Markus before production use (`docs/m6d-dev-check.md`).
+      article page; the Japanese title is ORIGINAL only when the page declares `ja`. Its WebAPI terms (read 2026-12-10,
+      `docs/m6d-dev-check.md`): non-commercial use needs no application; "Powered by J-STAGE" linked to J-STAGE is
+      required; information from the API may not be stored on a server for 24 hours or more (Art. 3.5), which the layer
+      does, so it stays off on garrulus.app (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`) until that is resolved.
   - Seed and one-off for the research's routes (2026-12-09): the end of `routes-seed.tsv` (`SeedRoutesFileTest` holds every
     row to the indexer's route rules); `scripts/m6d-research-journals.sh [--dry-run]` (`GARRULUS_URL` and `ADMIN_TOKEN`
     from the environment only; `--dry-run` prints the calls and needs neither) adds the journals Garrulus lacks (ISSN
@@ -694,9 +696,9 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   `https://www.issn.org/wp-content/uploads/2014/03/issnltables.zip`, 27 MB, `…_READ_TIMEOUT` 5m) into `issn_link` in one
   transaction (COPY into a temp table, then upsert); a zip without the `ISSN_ISSN-L_table` entry is a WARN and keeps the
   table. **Off by default** (`garrulus.discovery.issnl.enabled`, env `GARRULUS_DISCOVERY_ISSNL_ENABLED`, false):
-  the scheduler enqueues nothing and a task that runs anyway ends DONE without a call. Open question for Markus: the zip
-  URL is the file the ISSN IC's "on demand" form serves and is undocumented; switch on only after he confirms it may be
-  used. Without the table the `CandidateRegistry` still works and matches by plain ISSN, then OpenAlex id.
+  the scheduler enqueues nothing and a task that runs anyway ends DONE without a call. The zip URL is the
+  file the ISSN IC's "on demand" form serves (undocumented); Markus confirmed its use on 2026-12-10, and garrulus.app sets
+  `GARRULUS_DISCOVERY_ISSNL_ENABLED=true` (monthly with discovery; once by hand with `REFRESH_ISSNL {}` after the switch). Without the table the `CandidateRegistry` still works and matches by plain ISSN, then OpenAlex id.
 - `indexer` `DISCOVER_SOURCES` (`{"origin":"DOAJ"|"PKP_BEACON"|"PLAZI"|"COL_REFERENCES"|"BLR"|"FEED",…position}`, M6b Tasks 7 and 8; continuation key
   `discover:<origin>:<sha12 of the payload>` at the task's priority; offers to the `CandidateRegistry` go in at
   `BACKFILL`): nothing is harvested, a discovered journal is a `CANDIDATE` until an admin promotes it. Each origin's switch
