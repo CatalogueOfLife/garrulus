@@ -2,6 +2,7 @@ package org.catalogueoflife.garrulus.indexer.source;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -37,6 +38,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.JsonNode;
 
@@ -53,6 +55,7 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
   @Autowired OnboardSourceHandler handler;
   @Autowired SourceAliasMapper aliases;
   @Autowired WorksPager pager;
+  @Autowired TransactionTemplate tx;
   @Autowired org.catalogueoflife.garrulus.indexer.registry.MergeSourceHandler merge;
   @Autowired LayerWriter writer;
   @Autowired TaskQueue queue;
@@ -354,13 +357,35 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
       aliases.add("S1", kept);
       return aliases.forSource(kept);
     }).when(watching).forSource(kept);
-    OnboardSourceHandler h = new OnboardSourceHandler(pager, sources, routes, queue, clock, outage, watching);
+    OnboardSourceHandler h = new OnboardSourceHandler(pager, sources, routes, queue, clock, outage, watching, tx);
 
     h.handle(new Task(0, OnboardSourceHandler.TYPE, "{\"sourceId\":" + kept + ",\"ids\":[\"S2\"],\"from\":\""
         + today().minusDays(120) + "\",\"cursor\":\"c2\",\"page\":2}", TaskPriority.REPROCESS, TaskState.RUNNING, 1,
         null, null, null, null, null, null));
 
     assertThat(onboardedWhenRead).isNotEmpty().containsOnly(true);
+    assertThat(sources.get(kept).onboardedAt()).isNotNull();
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
+        .containsExactly("onboard-alias:S1");
+  }
+
+  @Test
+  void aFailureAfterTheMarkRollsTheMarkBackSoTheRetryChecksTheAliasesAgain() {
+    long kept = openalexJournal("S2", false);
+    stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(works("W2", "S2"))));
+    SourceAliasMapper failing = Mockito.mock(SourceAliasMapper.class, AdditionalAnswers.delegatesTo(aliases));
+    Mockito.doThrow(new IllegalStateException("alias read failed")).doAnswer(inv -> aliases.forSource(kept))
+        .when(failing).forSource(kept);
+    OnboardSourceHandler h = new OnboardSourceHandler(pager, sources, routes, queue, clock, outage, failing, tx);
+    Task last = new Task(0, OnboardSourceHandler.TYPE, "{\"sourceId\":" + kept + ",\"ids\":[\"S2\"],\"from\":\""
+        + today().minusDays(120) + "\",\"cursor\":\"c2\",\"page\":2}", TaskPriority.REPROCESS, TaskState.RUNNING, 1,
+        null, null, null, null, null, null);
+
+    assertThatThrownBy(() -> h.handle(last)).hasMessageContaining("alias read failed");
+    assertThat(sources.get(kept).onboardedAt()).isNull(); // not marked: the retry runs the last page again
+
+    aliases.add("S1", kept); // a merge that landed meanwhile
+    h.handle(last);
     assertThat(sources.get(kept).onboardedAt()).isNotNull();
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
         .containsExactly("onboard-alias:S1");

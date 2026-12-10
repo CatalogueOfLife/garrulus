@@ -4,6 +4,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.math.BigDecimal;
@@ -39,6 +43,7 @@ import org.catalogueoflife.garrulus.store.task.TaskState;
 import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -736,10 +741,8 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
         + "VALUES ('S5', '{}', 'Kept', 'BROAD', 'MANUAL') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", ZOOTAXA_OA, kept);
 
-    ch.qos.logback.classic.Logger log = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
-        .getLogger(JournalCompletion.class);
-    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logged =
-        new ch.qos.logback.core.read.ListAppender<>();
+    Logger log = (Logger) LoggerFactory.getLogger(JournalCompletion.class);
+    ListAppender<ILoggingEvent> logged = new ListAppender<>();
     logged.start();
     log.addAppender(logged);
     try {
@@ -750,7 +753,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
 
     // the alias branch says so, and the "different OpenAlex id" skip (a WARN) is not the reason nothing was written
     assertThat(logged.list).anyMatch(e -> e.getFormattedMessage().contains("an alias of this journal"));
-    assertThat(logged.list).noneMatch(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN
+    assertThat(logged.list).noneMatch(e -> e.getLevel() == Level.WARN
         && e.getFormattedMessage().contains("OpenAlex answers"));
     Source s = sources.get(kept);
     assertThat(s.openalexId()).isEqualTo("S5");

@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -67,9 +68,11 @@ public class OnboardSourceHandler implements TaskHandler {
   private final HarvestOutage outage;
   private final SourceRouteMapper routes;
   private final SourceAliasMapper aliases;
+  private final TransactionTemplate tx;
 
   public OnboardSourceHandler(WorksPager pager, SourceMapper sources, SourceRouteMapper routes, TaskQueue queue,
-      Clock clock, HarvestOutage outage, SourceAliasMapper aliases) {
+      Clock clock, HarvestOutage outage, SourceAliasMapper aliases, TransactionTemplate tx) {
+    this.tx = tx;
     this.aliases = aliases;
     this.routes = routes;
     this.pager = pager;
@@ -168,21 +171,27 @@ public class OnboardSourceHandler implements TaskHandler {
       LOG.info("Onboarding of alias {} of source {} done", alias, sourceId);
       return; // the journal itself is unchanged: it was onboarded before the alias came
     }
-    Instant now = clock.instant();
-    sources.setLastHarvested(sourceId, now);
-    sources.setOnboarded(sourceId, now);
-    if (frozenIds != null) {
-      // an alias a merge added while the pages were read was not in the filter. The journal is marked onboarded first
-      // (above), so a merge that overlaps this read either finds it onboarded and queues the alias pass itself, or
-      // had committed its alias by now and is seen here; both use the key onboard-alias:<id>, so one pass runs
-      for (String a : aliases.forSource(sourceId)) {
-        if (!frozenIds.contains(a)) {
-          LOG.info("Onboarding of source {}: alias {} came during the pass, read on its own", sourceId, a);
-          queue.enqueue(TYPE, payload(sourceId, a, null, today.minusDays(DAYS), null, 1), TaskPriority.BACKFILL,
-              "onboard-alias:" + a);
+    // one transaction (the queue writes the same database): the mark, the alias read and the alias passes stand or fall
+    // together, so a failure in between rolls the mark back and the retry repeats the check; the mark's row lock keeps
+    // a merge that overlaps the last page on one side or the other of it
+    List<String> frozen = frozenIds;
+    tx.executeWithoutResult(status -> {
+      Instant now = clock.instant();
+      sources.setLastHarvested(sourceId, now);
+      sources.setOnboarded(sourceId, now);
+      if (frozen != null) {
+        // an alias a merge added while the pages were read was not in the filter. The journal is marked onboarded first
+        // (above), so a merge that overlaps this read either finds it onboarded and queues the alias pass itself, or
+        // had committed its alias by now and is seen here; both use the key onboard-alias:<id>, so one pass runs
+        for (String a : aliases.forSource(sourceId)) {
+          if (!frozen.contains(a)) {
+            LOG.info("Onboarding of source {}: alias {} came during the pass, read on its own", sourceId, a);
+            queue.enqueue(TYPE, payload(sourceId, a, null, today.minusDays(DAYS), null, 1), TaskPriority.BACKFILL,
+                "onboard-alias:" + a);
+          }
         }
       }
-    }
+    });
     ProbeEuropePmcHandler.enqueue(queue, sourceId); // a Europe PMC route for the journal, if Europe PMC has it
   }
 
