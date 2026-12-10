@@ -20,11 +20,12 @@ public interface PdfLinkMapper {
   }
 
   /**
-   * One host's candidates tried since a time: {@code tried} (a recorded outcome), {@code ok} (outcome {@code OK}) and
-   * {@code refused} (the host or the site said no: {@code ROBOTS}, {@code SEARCH_OPT_OUT}, {@code TDM_RESERVED},
-   * {@code HOST_SKIPPED}).
+   * One host's candidates since a time: {@code tried} (a recorded outcome other than {@code HOST_SKIPPED},
+   * {@code TDM_RESERVED} and {@code CAPPED}: the host was asked or its robots.txt read), {@code ok} (outcome
+   * {@code OK}), {@code refused} (the site said no: {@code ROBOTS}, {@code SEARCH_OPT_OUT}) and {@code skipped} (not
+   * asked: {@code TDM_RESERVED}, {@code HOST_SKIPPED}).
    */
-  record HostOutcome(String host, long tried, long ok, long refused) {
+  record HostOutcome(String host, long tried, long ok, long refused, long skipped) {
   }
 
   /**

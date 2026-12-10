@@ -273,10 +273,11 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
         + "(?, 'cc', 'https://h1.example/c.pdf', 7000, 'CLOSED', now() - interval '40 days')", w, w, w);
     jdbc.update("INSERT INTO work_pdf_link (work_id, url, origin, last_try, outcome) VALUES "
         + "(?, 'https://h1.example/a.pdf', 'OAI', now(), 'OK'), (?, 'https://h1.example/x.pdf', 'OAI', now(), 'NOT_PDF'), "
-        + "(?, 'https://h2.example/y.pdf', 'FEED', now(), 'ROBOTS'), (?, 'https://h2.example/z.pdf', 'FEED', NULL, NULL)",
-        w, w, w, w);
+        + "(?, 'https://h2.example/y.pdf', 'FEED', now(), 'ROBOTS'), (?, 'https://h2.example/z.pdf', 'FEED', NULL, NULL),"
+        + "(?, 'https://h2.example/r.pdf', 'FEED', now(), 'TDM_RESERVED')", w, w, w, w, w);
     jdbc.update("INSERT INTO api_usage (service, day, calls, usd) VALUES "
-        + "('PDF', (now() AT TIME ZONE 'UTC')::date, 12, 0), ('PDF_LANDING', (now() AT TIME ZONE 'UTC')::date, 3, 0)");
+        + "('PDF', (now() AT TIME ZONE 'UTC')::date, 12, 0), ('PDF_LANDING', (now() AT TIME ZONE 'UTC')::date, 3, 0),"
+        + "('PDF_BACKFILL', (now() AT TIME ZONE 'UTC')::date, 40, 0)");
 
     JsonNode s = new ObjectMapper().readTree(get("test-token").body());
 
@@ -289,6 +290,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/pdf/bytesLast30Days").asLong()).isEqualTo(1500);
     assertThat(s.at("/pdf/usageToday/PDF").asLong()).isEqualTo(12);
     assertThat(s.at("/pdf/usageToday/PDF_LANDING").asLong()).isEqualTo(3);
+    assertThat(s.at("/pdf/usageToday/PDF_BACKFILL").asLong()).isEqualTo(40);
     assertThat(s.at("/pdf/hosts").size()).isEqualTo(2);
     assertThat(s.at("/pdf/hosts/0/host").asString()).isEqualTo("h1.example");
     assertThat(s.at("/pdf/hosts/0/tried").asLong()).isEqualTo(2);
@@ -297,6 +299,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/pdf/hosts/1/host").asString()).isEqualTo("h2.example");
     assertThat(s.at("/pdf/hosts/1/tried").asLong()).isEqualTo(1);
     assertThat(s.at("/pdf/hosts/1/refused").asLong()).isEqualTo(1);
+    assertThat(s.at("/pdf/hosts/1/skipped").asLong()).isEqualTo(1);
     jdbc.update("DELETE FROM work_pdf_link");
     jdbc.update("DELETE FROM work_pdf");
   }

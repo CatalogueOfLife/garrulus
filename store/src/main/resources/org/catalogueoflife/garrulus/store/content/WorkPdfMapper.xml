@@ -103,6 +103,8 @@
   </select>
 
   <select id="bytesSince" resultType="long">
-    SELECT COALESCE(sum(bytes), 0) FROM work_pdf WHERE fetched_at &gt;= #{since}
+    <!-- a file several works share was fetched once -->
+    SELECT COALESCE(sum(bytes), 0) FROM (SELECT DISTINCT store, sha256, bytes FROM work_pdf
+                                         WHERE fetched_at &gt;= #{since}) f
   </select>
 </mapper>

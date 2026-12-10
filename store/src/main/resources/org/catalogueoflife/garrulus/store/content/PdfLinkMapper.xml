@@ -20,6 +20,7 @@
       <arg column="tried" javaType="_long"/>
       <arg column="ok" javaType="_long"/>
       <arg column="refused" javaType="_long"/>
+      <arg column="skipped" javaType="_long"/>
     </constructor>
   </resultMap>
 
@@ -43,8 +44,10 @@
   </update>
 
   <select id="hostOutcomes" resultMap="hostOutcome">
-    SELECT host, count(*) AS tried, count(*) FILTER (WHERE outcome = 'OK') AS ok,
-           count(*) FILTER (WHERE outcome IN ('ROBOTS', 'SEARCH_OPT_OUT', 'TDM_RESERVED', 'HOST_SKIPPED')) AS refused
+    SELECT host, count(*) FILTER (WHERE outcome NOT IN ('HOST_SKIPPED', 'TDM_RESERVED', 'CAPPED')) AS tried,
+           count(*) FILTER (WHERE outcome = 'OK') AS ok,
+           count(*) FILTER (WHERE outcome IN ('ROBOTS', 'SEARCH_OPT_OUT')) AS refused,
+           count(*) FILTER (WHERE outcome IN ('TDM_RESERVED', 'HOST_SKIPPED')) AS skipped
     FROM (SELECT outcome, lower(regexp_replace(substring(url from '^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)'),
                                                '^[^@]*@|:[0-9]*$', '', 'g')) AS host
           FROM work_pdf_link WHERE last_try &gt;= #{since} AND outcome IS NOT NULL) t

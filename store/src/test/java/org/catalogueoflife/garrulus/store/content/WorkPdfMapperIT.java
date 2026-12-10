@@ -100,6 +100,7 @@ class WorkPdfMapperIT extends AbstractPostgresIT {
     var shared = pdfs.sizes().stream().filter(s -> s.store().equals("OPEN")).findFirst().orElseThrow();
     assertThat(shared.files()).isEqualTo(openFiles + 2);
     assertThat(shared.bytes()).isEqualTo(openBytes + 1500);
+    assertThat(pdfs.bytesSince(before)).isEqualTo(since + 1570); // the shared file was fetched once
     assertThat(pdfs.bytesSince(Instant.now().plus(1, ChronoUnit.HOURS))).isZero();
   }
 

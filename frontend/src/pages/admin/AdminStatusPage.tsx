@@ -214,13 +214,16 @@ export function bytesText(n: number): string {
   return `${v.toFixed(1)} ${units[u]}`;
 }
 
-/** The PDF route's trees (files, size), this month's growth and today's downloads, and the hosts it asked most. */
+/**
+ * The PDF route's trees (files, size), this month's growth, today's downloads (live and backfill caps apart), and the
+ * hosts it asked most: tried, ok, refused (robots.txt, search=no) and skipped (TDM reservations, skipped hosts).
+ */
 function PdfStore({ pdf }: { pdf: PdfStatus }) {
   const used = pdf.usageToday ?? {};
   return (
     <>
       <RowsTable title="PDF store" rows={pdf.stores.map((s) => ({ store: s.store, files: s.files, size: bytesText(s.bytes) }))} />
-      <p>PDF downloads today: {used.PDF ?? 0} (landing pages {used.PDF_LANDING ?? 0}); added in 30 days: {bytesText(pdf.bytesLast30Days)}</p>
+      <p>PDF downloads today: {used.PDF ?? 0}, backfill {used.PDF_BACKFILL ?? 0} (landing pages {used.PDF_LANDING ?? 0}); added in 30 days: {bytesText(pdf.bytesLast30Days)}</p>
       <RowsTable title="PDF hosts, last 30 days" rows={pdf.hosts} />
     </>
   );

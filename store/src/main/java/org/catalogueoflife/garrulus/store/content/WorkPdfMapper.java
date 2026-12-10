@@ -69,6 +69,6 @@ public interface WorkPdfMapper {
 
   List<StoreSize> sizes();
 
-  /** Bytes fetched at or after {@code since}, both stores. */
+  /** Bytes fetched at or after {@code since}, both stores; a file several works share counts once. */
   long bytesSince(@Param("since") Instant since);
 }
