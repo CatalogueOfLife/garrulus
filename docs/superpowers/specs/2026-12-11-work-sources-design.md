@@ -1,5 +1,7 @@
 # Where a work came from ("Sources") — design (short)
 
+Status: built 2026-12-11.
+
 Approved by Markus 2026-12-11 ("both yes"), from the sketch in the conversation.
 
 **Why.** Garrulus merges one article from several harvest layers; a reader (and an admin checking a record) should
