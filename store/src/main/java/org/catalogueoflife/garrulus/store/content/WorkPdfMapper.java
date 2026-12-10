@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface WorkPdfMapper {
 
-  /** Rows per store: number of files and their bytes. */
+  /** Per store, the files (distinct sha256: a PDF several works share is one file) and their bytes. */
   record StoreSize(String store, long files, long bytes) {
   }
 

@@ -40,6 +40,7 @@ public class PdfStore {
   public static final String CLOSED_TREE = "pdf-closed";
   private static final Pattern SHA = Pattern.compile("[0-9a-f]{64}");
   private static final String TEI_SUFFIX = ".tei.xml.gz";
+  private static final String UNREADABLE_SUFFIX = ".unreadable";
 
   private final Path root;
 
@@ -92,11 +93,28 @@ public class PdfStore {
     }
   }
 
-  /** The most recently written TEI of the PDF, whatever GROBID version made it; empty when there is none. */
+  /**
+   * Notes that GROBID {@code grobidVersion} could not read the PDF (an empty marker next to it), so the same version is
+   * not asked again; it moves and is deleted with the PDF.
+   */
+  public void markUnreadable(String sha, boolean open, String grobidVersion) {
+    write(pdfPath(sha, open).resolveSibling(sha + "." + safeVersion(grobidVersion) + UNREADABLE_SUFFIX), new byte[0]);
+  }
+
+  /** True when GROBID {@code grobidVersion} could not read the PDF ({@link #markUnreadable}). */
+  public boolean unreadable(String sha, boolean open, String grobidVersion) {
+    return Files.isRegularFile(
+        pdfPath(sha, open).resolveSibling(sha + "." + safeVersion(grobidVersion) + UNREADABLE_SUFFIX));
+  }
+
+  /**
+   * The most recently written TEI of the PDF (by file time), whatever GROBID version made it; empty when there is
+   * none.
+   */
   public Optional<byte[]> newestTei(String sha, boolean open) {
     Path newest = null;
     long newestTime = Long.MIN_VALUE;
-    for (Path t : teiFiles(sha, open)) {
+    for (Path t : derivedFiles(sha, open, "*" + TEI_SUFFIX)) {
       try {
         long m = Files.getLastModifiedTime(t).toMillis();
         if (newest == null || m > newestTime) {
@@ -114,14 +132,14 @@ public class PdfStore {
   }
 
   /**
-   * Moves the PDF and its TEI files into the other tree (a licence that became open, or stopped being open). False when
+   * Moves the PDF and its TEI files (and unreadable markers) into the other tree (a licence that became open, or stopped being open). False when
    * the PDF is not in the source tree. A file the target already holds (the same bytes) is kept there and the source's
    * copy dropped.
    */
   public boolean move(String sha, boolean toOpen) {
     Path from = pdfPath(sha, !toOpen);
     if (!Files.isRegularFile(from)) return false;
-    List<Path> files = new ArrayList<>(teiFiles(sha, !toOpen));
+    List<Path> files = new ArrayList<>(derivedFiles(sha, !toOpen, DERIVED));
     files.add(from); // the PDF last: a move cut short leaves the PDF where its rows say it is
     for (Path f : files) {
       Path to = pdfPath(sha, toOpen).resolveSibling(f.getFileName());
@@ -141,10 +159,10 @@ public class PdfStore {
     return true;
   }
 
-  /** Deletes a closed PDF and its TEI files. False when the PDF was not there. */
+  /** Deletes a closed PDF, its TEI files and unreadable markers. False when the PDF was not there. */
   public boolean deleteClosed(String sha) {
     try {
-      for (Path t : teiFiles(sha, false)) Files.deleteIfExists(t);
+      for (Path t : derivedFiles(sha, false, DERIVED)) Files.deleteIfExists(t);
       return Files.deleteIfExists(pdfPath(sha, false));
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot delete the closed PDF " + sha, e);
@@ -177,11 +195,15 @@ public class PdfStore {
     return sha;
   }
 
-  private List<Path> teiFiles(String sha, boolean open) {
+  /** The files made from a PDF: its TEI files and unreadable markers. */
+  private static final String DERIVED = "*{" + TEI_SUFFIX + "," + UNREADABLE_SUFFIX + "}";
+
+  /** The files {@code <sha>.<glob>} next to the PDF. */
+  private List<Path> derivedFiles(String sha, boolean open, String glob) {
     Path dir = pdfPath(sha, open).getParent();
     List<Path> out = new ArrayList<>();
     if (!Files.isDirectory(dir)) return out;
-    try (DirectoryStream<Path> s = Files.newDirectoryStream(dir, sha + ".*" + TEI_SUFFIX)) {
+    try (DirectoryStream<Path> s = Files.newDirectoryStream(dir, sha + "." + glob)) {
       s.forEach(out::add);
     } catch (NoSuchFileException e) {
       return out;

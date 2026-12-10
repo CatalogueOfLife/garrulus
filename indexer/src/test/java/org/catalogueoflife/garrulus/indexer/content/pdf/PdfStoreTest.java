@@ -92,15 +92,18 @@ class PdfStoreTest {
     String sha = store.put(p, false);
     store.putTei(sha, false, "0.8.1", "<a/>".getBytes(StandardCharsets.UTF_8));
     store.putTei(sha, false, "0.8.2", "<b/>".getBytes(StandardCharsets.UTF_8));
+    store.markUnreadable(sha, false, "0.7.0");
 
     assertThat(store.move(sha, true)).isTrue();
+    assertThat(store.unreadable(sha, true, "0.7.0")).isTrue(); // the marker goes with the PDF
+    assertThat(store.unreadable(sha, false, "0.7.0")).isFalse();
 
     assertThat(store.get(sha, true)).contains(p);
     assertThat(store.get(sha, false)).isEmpty();
     assertThat(store.getTei(sha, true, "0.8.1")).contains("<a/>".getBytes(StandardCharsets.UTF_8));
     assertThat(store.getTei(sha, true, "0.8.2")).contains("<b/>".getBytes(StandardCharsets.UTF_8));
     assertThat(files("pdf-closed")).isZero();
-    assertThat(files("pdf-open")).isEqualTo(3);
+    assertThat(files("pdf-open")).isEqualTo(4);
 
     // and back; a missing PDF moves nothing
     assertThat(store.move(sha, false)).isTrue();
@@ -113,6 +116,7 @@ class PdfStoreTest {
     PdfStore store = new PdfStore(dir);
     String sha = store.put(pdf("delete"), false);
     store.putTei(sha, false, "0.8.2", "<a/>".getBytes(StandardCharsets.UTF_8));
+    store.markUnreadable(sha, false, "0.8.1");
 
     assertThat(store.deleteClosed(sha)).isTrue();
 

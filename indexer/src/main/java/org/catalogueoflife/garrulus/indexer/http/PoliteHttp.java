@@ -325,6 +325,14 @@ public class PoliteHttp {
     return get(uri, headers, null, NONE_REFUSED, maxBytes);
   }
 
+  /**
+   * As {@link #get(URI, Map, long)}; a hop (the start or a redirect target) that {@code refused} names is not sent, not
+   * even its robots.txt: a {@link HostRefused} whose {@link HostRefused#uri()} is that hop.
+   */
+  public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes) {
+    return get(uri, headers, null, refused, maxBytes);
+  }
+
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel) {
     return get(uri, headers, channel, NONE_REFUSED);
@@ -353,15 +361,17 @@ public class PoliteHttp {
         HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes);
         int s = resp.statusCode();
         if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
+        // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
+        URI at = resp.uri() == null ? safe : redact(resp.uri());
         if (s == 429 || s == 503) {
           if (throttled >= THROTTLE_RETRIES) {
-            throw new HttpProblem(safe, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe, null);
+            throw new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe, null);
           }
           throttled++;
           wait = retryAfter(resp);
         } else if (s >= 500) {
           if (failed >= ERROR_BACKOFF.length) {
-            throw new HttpProblem(safe, s, true, "HTTP " + s + " after " + failed + " retries: " + safe, null);
+            throw new HttpProblem(at, s, true, "HTTP " + s + " after " + failed + " retries: " + safe, null);
           }
           wait = ERROR_BACKOFF[failed++];
         } else {

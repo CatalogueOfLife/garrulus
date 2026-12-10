@@ -28,6 +28,8 @@ public final class GrobidPdfClient {
   /** Large PDFs with many tables take GROBID a while. */
   static final Duration TIMEOUT = Duration.ofMinutes(5);
   private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(30);
+  /** A GROBID upgraded while the indexer runs is noticed within this time. */
+  static final Duration VERSION_TTL = Duration.ofHours(1);
   /** {@code {"version":"0.8.2","revision":"…"}} of GROBID 0.7 and later. */
   private static final Pattern JSON_VERSION = Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"");
 
@@ -35,6 +37,7 @@ public final class GrobidPdfClient {
   private final URI endpoint;
   private final HttpClient http;
   private volatile @Nullable String version;
+  private volatile long versionReadAt;
 
   public GrobidPdfClient(String baseUrl) {
     String b = baseUrl.strip();
@@ -46,13 +49,13 @@ public final class GrobidPdfClient {
   }
 
   /**
-   * GROBID's version ({@code GET {base}/api/version}: JSON with {@code version}, or plain text in older releases), read
-   * once and kept: the stored TEI files are named after it. GROBID down is a retryable {@link HttpProblem}, nothing is
-   * cached then.
+   * GROBID's version ({@code GET {base}/api/version}: JSON with {@code version}, or plain text in older releases), kept
+   * for an hour ({@link #VERSION_TTL}): the stored TEI files are named after it. GROBID down is a retryable
+   * {@link HttpProblem}, also when an older reading is kept (GROBID cannot convert anything then).
    */
   public String version() {
     String v = version;
-    if (v != null) return v;
+    if (v != null && System.nanoTime() - versionReadAt < VERSION_TTL.toNanos()) return v;
     URI uri = URI.create(base + "/api/version");
     HttpRequest req = HttpRequest.newBuilder(uri).timeout(VERSION_TIMEOUT).header("User-Agent", PoliteHttp.userAgent())
         .GET().build();
@@ -70,6 +73,7 @@ public final class GrobidPdfClient {
     if (parsed == null) {
       throw new HttpProblem(uri, s, s == 503, "GROBID at " + uri + " returned HTTP " + s + " without a version", null);
     }
+    versionReadAt = System.nanoTime();
     version = parsed;
     return parsed;
   }

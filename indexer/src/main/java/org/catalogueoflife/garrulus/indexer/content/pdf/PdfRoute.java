@@ -32,6 +32,7 @@ import org.catalogueoflife.garrulus.indexer.content.route.OpenAlexTeiRoute;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
@@ -60,19 +61,20 @@ import org.springframework.stereotype.Component;
  * without a GROBID URL ({@code garrulus.content.pdf.grobid-url}) or with {@code garrulus.content.pdf.enabled=false}.
  *
  * <p><b>Stored copies first.</b> A work with a {@code work_pdf} row whose file is in the {@link PdfStore} never
- * downloads it again: with the TEI of the current GROBID version next to it only the TEI is converted, else GROBID reads
- * the stored PDF and its TEI is stored. A file that is gone is no error: the work goes to its candidates only when the
- * PDF was open (a repair); a closed PDF that is gone (the {@code pdf-closed} tree
- * deleted, an emergency removal) is never fetched again, from no candidate and not through the fallback: the work keeps
- * its TEI and names as derived data. GROBID is never re-run by itself for a new version of a TEI that exists (that is
- * {@code PDF_REGROBID}).
+ * downloads it again. Its TEI is the one of the current GROBID version when kept, else the newest kept of an older
+ * version: a new GROBID version re-runs nothing by itself (that is {@code PDF_REGROBID}). GROBID reads a stored PDF only
+ * when it has no TEI at all (GROBID was down when it was fetched), and not again once that GROBID version could not read
+ * it (an {@code .unreadable} marker). A file that is gone is no error: the work goes to its candidates only when the PDF
+ * was open (a repair); a closed PDF that is gone (the {@code pdf-closed} tree deleted, an emergency removal) is never
+ * fetched again, from no candidate and not through the fallback: the work keeps its TEI and names as derived data.
  *
  * <p><b>Candidates</b> ({@code work_pdf_link}), skipping those tried within 30 days (an outcome {@code DOWN} is tried
  * again), ranked: an open licence (the candidate's, else the work's) first, then repository copies, then the rest, the
  * landing-page fallback's ({@code LANDING}) last. Per candidate, with its outcome recorded:
  * <ul>
  *   <li>a host skipped after {@code host-refusals} refusals in a row ({@code HOST_SKIPPED}) or with a TDM reservation
- *       ({@code TDM_RESERVED}) is not asked at all;</li>
+ *       ({@code TDM_RESERVED}) is not asked at all, neither as the candidate's host nor as a redirect target (that hop
+ *       is not sent);</li>
  *   <li>the daily cap ({@code api_usage} {@code PDF}, downloads only) spent: {@link BudgetExhaustedException} to 00:05
  *       UTC;</li>
  *   <li>one {@link PoliteHttp#get(URI, Map, long)} under the crawling policy: robots.txt ({@code ROBOTS}) and
@@ -134,6 +136,8 @@ public class PdfRoute implements ContentRoute {
   private final Predicate<String> isKnownWord;
   private final @Nullable PdfCandidateFallback fallback;
   private final @Nullable GrobidPdfClient grobid;
+  /** GROBID's version request failed for good: the route is off until restart. */
+  private volatile boolean grobidBroken;
 
   @Autowired
   public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, PdfLinkMapper links, WorkPdfMapper pdfs,
@@ -185,7 +189,7 @@ public class PdfRoute implements ContentRoute {
    */
   @Override
   public boolean applies(Work w, @Nullable Source s, boolean reprocess) {
-    if (grobid == null || w.id() == null) return false;
+    if (grobid == null || grobidBroken || w.id() == null) return false;
     long id = w.id();
     if (!reprocess && contents.listByWork(id).stream()
         .anyMatch(c -> !AbstractRoute.ROUTE.equals(c.route()) && !ROUTE.equals(c.route()))) {
@@ -200,7 +204,7 @@ public class PdfRoute implements ContentRoute {
 
   @Override
   public Optional<FetchedContent> fetch(Work w, @Nullable Source s) {
-    if (grobid == null || w.id() == null) return Optional.empty();
+    if (grobid == null || grobidBroken || w.id() == null) return Optional.empty();
     long id = w.id();
 
     // stored copies first: never downloaded again
@@ -226,9 +230,11 @@ public class PdfRoute implements ContentRoute {
 
     // then the candidates
     List<WorkPdfLink> due = due(links.forWork(id), storedUrls);
-    if (due.isEmpty() && fallback != null && fallback.applies(w)) due = due(fallback.find(w), storedUrls);
+    boolean useFallback = due.isEmpty() && fallback != null && fallback.applies(w);
+    if (due.isEmpty() && !useFallback) return Optional.empty();
+    checkStoreSize(); // a full store asks nothing, not even the fallback's landing page
+    if (useFallback) due = due(fallback.find(w), storedUrls);
     if (due.isEmpty()) return Optional.empty();
-    checkStoreSize();
     int asked = 0;
     int down = 0;
     for (WorkPdfLink c : rank(due, w)) {
@@ -307,25 +313,32 @@ public class PdfRoute implements ContentRoute {
     }
     String key = CrawlPolicy.hostKey(uri);
     if (key == null) return Attempt.skipped(FAILED);
-    Instant skip = hosts.pdfSkipUntil(key);
-    if (skip != null && skip.isAfter(clock.instant())) return Attempt.skipped(HOST_SKIPPED);
-    if (http.tdmReserved(uri)) return Attempt.skipped(TDM_RESERVED);
+    String blocked = blocked(uri);
+    if (blocked != null) return Attempt.skipped(blocked);
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     reserve(today);
     HttpResponse<byte[]> resp;
     try {
-      resp = http.get(uri, ACCEPT, props.maxBytes());
+      // every redirect hop is checked too: a reserved or skipped host is never sent a request
+      resp = http.get(uri, ACCEPT, hop -> blocked(hop) != null, props.maxBytes());
     } catch (CrawlRefused e) {
       // refused before the request (robots.txt) or its answer not taken (a search=no header): no download
       usage.reserve(USAGE, today, -1);
       return e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? Attempt.asked(DOWN)
           : Attempt.skipped(e.reason().name());
+    } catch (HostRefused e) {
+      // a redirect into a reserved or skipped host: that hop was not sent
+      usage.reserve(USAGE, today, -1);
+      String why = blocked(e.uri());
+      return Attempt.skipped(why != null ? why : HOST_SKIPPED);
     } catch (ResponseTooLarge e) {
       return Attempt.asked(TOO_LARGE);
     } catch (HttpProblem e) {
       if (e.status() == 429) {
-        refused(key);
+        // counted on the host that answered (PoliteHttp names the last hop), as the other refusals
+        String at = e.uri() == null ? null : CrawlPolicy.hostKey(e.uri());
+        refused(at != null ? at : key);
         return Attempt.asked(NOT_PDF);
       }
       if (e.retryable()) return Attempt.asked(DOWN);
@@ -367,43 +380,74 @@ public class PdfRoute implements ContentRoute {
     throw new BudgetExhaustedException(USAGE, today.plusDays(1).atTime(LocalTime.of(0, 5)).toInstant(ZoneOffset.UTC));
   }
 
+  /**
+   * Why a URL's host is not asked for PDFs: {@code TDM_RESERVED} (a recorded TDM reservation) or {@code HOST_SKIPPED}
+   * (skipped after refusals); null when it may be asked.
+   */
+  private @Nullable String blocked(URI u) {
+    String key = CrawlPolicy.hostKey(u);
+    if (key == null) return null;
+    if (http.tdmReserved(u)) return TDM_RESERVED;
+    Instant skip = hosts.pdfSkipUntil(key);
+    return skip != null && skip.isAfter(clock.instant()) ? HOST_SKIPPED : null;
+  }
+
   private void refused(String hostKey) {
     hosts.pdfRefused(hostKey, props.hostRefusals(), clock.instant().plus(HOST_SKIP));
   }
 
-  /** The TEI of a stored PDF: the one of this GROBID version when kept, else GROBID's answer (then kept). */
+  /** The full text of a PDF, or the outcome why there is none. */
   private record Converted(@Nullable FetchedContent content, String outcome) {
   }
 
+  /**
+   * The TEI of a stored PDF: the one of the current GROBID version when kept, else the newest kept of another version
+   * (by file time; a new GROBID version re-runs nothing by itself, that is {@code PDF_REGROBID}), else GROBID's answer,
+   * then kept. GROBID runs only on a PDF without any TEI, and not again on one the same version could not read.
+   */
   private Converted convert(Work w, String sha, boolean open, Supplier<byte[]> pdf, @Nullable String licence,
       String url) {
-    String version;
+    String version = null;
+    HttpProblem unavailable = null;
     try {
       version = grobid.version();
     } catch (HttpProblem e) {
-      if (!e.retryable()) throw e;
-      // GROBID down: a TEI kept of any version still serves, so reprocessing never waits on GROBID
-      Optional<byte[]> any = store.newestTei(sha, open);
-      if (any.isEmpty()) throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
-      return converted(w, sha, any.get(), licence, url);
+      if (!e.retryable()) misconfigured(e);
+      unavailable = e;
     }
-    Optional<byte[]> kept = store.getTei(sha, open, version);
+    if (version != null) {
+      Optional<byte[]> current = store.getTei(sha, open, version);
+      if (current.isPresent()) return converted(w, sha, current.get(), licence, url);
+    }
+    Optional<byte[]> older = store.newestTei(sha, open);
+    if (older.isPresent()) return converted(w, sha, older.get(), licence, url);
+    if (unavailable != null) {
+      if (!unavailable.retryable()) throw unavailable;
+      throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), unavailable);
+    }
+    if (store.unreadable(sha, open, version)) return new Converted(null, UNREADABLE);
+    byte[] bytes = pdf.get();
+    if (bytes == null) return new Converted(null, UNREADABLE); // removed meanwhile
     byte[] tei;
-    if (kept.isPresent()) {
-      tei = kept.get();
-    } else {
-      byte[] bytes = pdf.get();
-      if (bytes == null) return new Converted(null, UNREADABLE); // removed meanwhile
-      try {
-        tei = grobid.processFulltext(bytes);
-      } catch (HttpProblem e) {
-        if (e.retryable()) throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
-        LOG.info("GROBID cannot read the PDF {} of work {}: {}", sha, w.id(), e.getMessage());
-        return new Converted(null, UNREADABLE);
-      }
-      store.putTei(sha, open, version, tei);
+    try {
+      tei = grobid.processFulltext(bytes);
+    } catch (HttpProblem e) {
+      if (e.retryable()) throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
+      LOG.info("GROBID {} cannot read the PDF {} of work {}: {}", version, sha, w.id(), e.getMessage());
+      store.markUnreadable(sha, open, version);
+      return new Converted(null, UNREADABLE);
     }
+    store.putTei(sha, open, version, tei);
     return converted(w, sha, tei, licence, url);
+  }
+
+  /** GROBID answers its version request with an error that will repeat (a wrong URL): off until the next start. */
+  private void misconfigured(HttpProblem e) {
+    if (!grobidBroken) {
+      grobidBroken = true;
+      LOG.warn("PDF route off until restart: GROBID at {} does not tell its version ({}); check GARRULUS_GROBID_URL",
+          props.grobidUrl(), e.getMessage());
+    }
   }
 
   private Converted converted(Work w, String sha, byte[] tei, @Nullable String licence, String url) {

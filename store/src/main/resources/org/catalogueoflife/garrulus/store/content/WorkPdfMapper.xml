@@ -79,7 +79,8 @@
   </delete>
 
   <select id="sizes" resultMap="size">
-    SELECT store, count(*) AS files, COALESCE(sum(bytes), 0) AS bytes FROM work_pdf GROUP BY store ORDER BY store
+    SELECT store, count(*) AS files, COALESCE(sum(bytes), 0) AS bytes
+    FROM (SELECT DISTINCT store, sha256, bytes FROM work_pdf) f GROUP BY store ORDER BY store
   </select>
 
   <select id="bytesSince" resultType="long">
