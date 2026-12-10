@@ -309,7 +309,7 @@ migration V18 (`source_redirect`).
   has none at all (usually keep the journal with identifiers; print/online pairs do not warn), and when the removed journal is followed but the kept one is not followed, inactive
   or CEASED (it would not be harvested or shown). It also shows each journal's works and routes.
 - **Finding duplicates.** `GET /api/admin/sources/duplicates` groups journals by `JournalTitleKey` (Java over all titles,
-  an admin page); the Journals page lists them ("Possible duplicates") and the ISSN-less add form warns, never refuses.
+  an admin page); the Journals page lists them ("Possible duplicates") and both add forms (ISSN and ISSN-less) warn on title blur, never refuse.
 
 Known limits:
 
@@ -339,15 +339,21 @@ Design: `docs/superpowers/specs/2026-12-11-duplicate-journals-design.md`; migrat
   writes a `SEED_TOPIC` signal (`signal_key` = the alias id), `ADD_SOURCE` of an alias acts on the kept journal, an identification
   answer equal to the journal's own alias is its own. An id is never both an alias and a `source.openalex_id` (no trigger; the
   writers find the holder first). Sampling, link lookups, the Europe PMC probe, route checks and layer health do not use aliases.
-  Every identity locker locks the aliases of the journals whose keys it locks.
+  The seeding tiers a journal that has aliases from the sum of its own id's and its aliases' counts of the run (an id the run did
+  not see counts 0; the sums are made before any tiering, so page order does not matter; an admin-set tier is untouched; the signals stay
+  separate), so the usual OpenAlex split of one journal over an old print source and a live online source does not demote it.
+  The merge, fold partners, identification, adoption and `ADD_SOURCE` lock a journal's aliases with it; the invariant rests on the
+  `oa:<id>` lock every writer of an OpenAlex id takes.
 - **The alias pass.** When the kept journal is followed (CORE/BROAD, active, not CEASED) and already onboarded, the merge enqueues
-  `ONBOARD_SOURCE {"sourceId","alias"}` (BACKFILL, key `onboard-alias:<id>`, in the merge transaction): the alias's last 120 days
+  `ONBOARD_SOURCE {"sourceId","alias"}` (BACKFILL, key `onboard-alias:<alias OpenAlex id>`, plus `:<pos>` on continuations, in the merge transaction): the alias's last 120 days
   are read and filed under the kept journal, without touching `onboarded_at`. When both journals had ids and the kept one was not
-  onboarded, its `onboarded_at` is not taken from the removed one, and its normal onboarding reads `<id>|<aliases>`.
+  onboarded, its `onboarded_at` is not taken from the removed one, and its normal onboarding reads `<id>|<aliases>`, frozen
+  in the continuation payload (`"ids"`) so a merge landing mid-pagination cannot change the filter under a cursor; at its last page it
+  queues an alias pass for any alias that came meanwhile.
 - **Not duplicates.** `source_distinct (a, b)` with a < b, cascading. `POST /api/admin/sources/duplicates/dismiss` and `/undismiss`
-  take `{"ids":[…]}` (2 to 20 existing ids) and mark or unmark every pair; `GET .../duplicates` leaves out groups every pair of which
-  is marked, `?dismissed=true` lists them, `?title=` ignores the marks. A journal that joins a group makes new unmarked pairs and
+  take `{"ids":[…]}` (2 to 20 existing ids) and mark or unmark every pair; `GET .../duplicates` leaves out groups in which every pair of
+  journals is marked, `?dismissed=true` lists them, `?title=` ignores the marks. A journal that joins a group makes new unmarked pairs and
   brings it back. The Journals page has "Not duplicates", "Show dismissed" and "Undo".
 - **Adding warns.** `POST /api/admin/sources` with an ISSN answers 202 `{"id","similar":[{id,title,tier}]}` (journals with the same
-  title key; nothing is refused) and the form says so.
+  title key; nothing is refused) and the form says "Queued. Journals with the same title: …" (the list is read before the task is queued).
 - **Admin only.** The source detail has `aliases`, the admin `q` finds an alias; no public API change.
