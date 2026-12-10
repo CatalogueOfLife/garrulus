@@ -294,6 +294,111 @@ describe('AdminJournalsPage', () => {
     await waitFor(() => expect(asked).toEqual(['Brand new', '123']));
     expect(screen.queryByText(/Garrulus already has/)).toBeNull();
   });
+  it('notDuplicatesDismissesGroup', async () => {
+    document.cookie = 'XSRF-TOKEN=tok123';
+    let dismissed = false; let body: unknown; let xsrf: string | null = null;
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', () => HttpResponse.json(dismissed ? [] : [
+        { titleKey: 'zoo', sources: [dup(1, 'Zoo', 4, { openalexId: 'S1' }), dup(2, 'Zoo.', 3, { openalexId: 'S2' })] },
+        { titleKey: 'bot', sources: [dup(5, 'Bot', 4), dup(6, 'Bot.', 3)] }])),
+      http.post('/api/admin/sources/duplicates/dismiss', async ({ request }) => {
+        body = await request.json(); xsrf = request.headers.get('X-XSRF-TOKEN'); dismissed = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    const group = await screen.findByRole('region', { name: 'zoo' });
+    await user.click(within(group).getByRole('button', { name: 'Not duplicates' }));
+    await waitFor(() => expect(body).toEqual({ ids: [1, 2] }));
+    expect(xsrf).toBe('tok123');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'zoo' })).toBeNull());
+  });
+  it('showDismissedAndUndo', async () => {
+    let undone = false; let body: unknown; let asked = '';
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', ({ request }) => {
+        asked = new URL(request.url).search;
+        const d = new URL(request.url).searchParams.get('dismissed') === 'true';
+        return HttpResponse.json(d === undone ? [] : [{ titleKey: 'zoo', sources: [dup(1, 'Zoo', 4), dup(2, 'Zoo.', 3)] }]);
+      }),
+      http.post('/api/admin/sources/duplicates/undismiss', async ({ request }) => {
+        body = await request.json(); undone = true; return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Possible duplicates' }));
+    expect(await screen.findByText(/No possible duplicates/)).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Show dismissed' }));
+    const group = await screen.findByRole('region', { name: 'zoo' });
+    expect(asked).toBe('?dismissed=true');
+    expect(within(group).queryByRole('button', { name: 'Not duplicates' })).toBeNull();
+    await user.click(within(group).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(body).toEqual({ ids: [1, 2] }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'zoo' })).toBeNull());
+    expect(await screen.findByText(/No dismissed groups/)).toBeInTheDocument();
+  });
+  it('issnFormWarnsOnSameTitle', async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/duplicates', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('title') ?? '');
+        return HttpResponse.json([{ titleKey: 'zootaxa', sources: [dup(3, 'Zootaxa', 5), dup(8, 'Zootaxa.', 90)] }]);
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
+    await user.click(form.getByLabelText('ISSN'));
+    expect(await form.findByText(/Garrulus already has/)).toBeInTheDocument();
+    expect(asked).toEqual(['Zootaxa']);
+    expect(form.getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), ' news');
+    expect(form.queryByText(/Garrulus already has/)).toBeNull();
+  });
+  it('addShowsSimilarJournals', async () => {
+    let body: unknown;
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.post('/api/admin/sources', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ id: 4, similar: [{ id: 3, title: 'Zootaxa', tier: 'CORE' }, { id: 8, title: 'Zootaxa.', tier: 'CANDIDATE' }] }, { status: 202 });
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.type(form.getByLabelText('ISSN'), '1175-5326');
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(body).toEqual({ issn: '1175-5326', title: 'Zootaxa', tier: 'CORE' }));
+    expect(await form.findByText(/Added\. Journals with the same title/)).toBeInTheDocument();
+    expect(form.getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/admin/journals/3');
+    expect(form.getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
+  });
+  it('addShowsNoSimilarNoteWhenThereAreNone', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.post('/api/admin/sources', () => HttpResponse.json({ id: 4, similar: [] }, { status: 202 })),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    const form = within(screen.getByRole('region', { name: 'Add a journal' }));
+    await user.type(form.getByLabelText('ISSN'), '1175-5326');
+    await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
+    await user.click(form.getByRole('button', { name: 'Add' }));
+    expect(await form.findByText(/Queued\./)).toBeInTheDocument();
+    expect(form.queryByText(/same title/)).toBeNull();
+  });
   it('everyMergeButtonOfAGroupHasItsOwnName', async () => {
     server.use(
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),

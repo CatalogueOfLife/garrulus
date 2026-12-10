@@ -305,6 +305,22 @@ describe('AdminJournalPage', () => {
   });
 });
 
+describe('AdminJournalPage aliases', () => {
+  it('journalPageListsAliases', async () => {
+    useDetail(detail({ aliases: ['S11', 'S12'] }));
+    page();
+    const line = (await screen.findByText(/OpenAlex aliases/)).closest('p') as HTMLElement;
+    expect(within(line).getByRole('link', { name: 'S11' })).toHaveAttribute('href', 'https://openalex.org/S11');
+    expect(within(line).getByRole('link', { name: 'S12' })).toHaveAttribute('href', 'https://openalex.org/S12');
+  });
+  it('showsNoAliasLineWithoutAliases', async () => {
+    useDetail(detail({ aliases: [] }));
+    page();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText(/OpenAlex aliases/)).toBeNull();
+  });
+});
+
 describe('AdminJournalPage merge', () => {
   // the intermediate ids of a typed number (4, 40, 404) are unknown journals; a test's own handlers win
   beforeEach(() => { server.use(http.get('/api/admin/sources/:id', () => HttpResponse.json({ error: 'not found' }, { status: 404 }))); });
@@ -377,7 +393,7 @@ describe('AdminJournalPage merge', () => {
   it('saysWhyAMergeIsRefused', async () => {
     useDetail();
     useSearch();
-    server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json({ error: 'different OpenAlex ids' }, { status: 409 })));
+    server.use(http.post('/api/admin/sources/5/merge', () => HttpResponse.json({ status: 400 }, { status: 400 })));
     page();
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
@@ -385,7 +401,7 @@ describe('AdminJournalPage merge', () => {
     await user.click(screen.getByRole('button', { name: 'Merge…' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Merge journals' }));
-    expect(await within(dialog).findByText(/different OpenAlex ids/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/cannot be merged into itself/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Merge journals' })).toBeEnabled();
   });
 
@@ -428,6 +444,18 @@ describe('AdminJournalPage merge', () => {
   };
   const removedWith = (over: Record<string, unknown>) => { const d = detail(); return { ...d, source: { ...d.source, ...over } }; };
   const keptLike = (over: Record<string, unknown>) => ({ ...other, issns: ['1234-5678'], openalexId: 'S99', tier: 'CORE', ...over });
+
+  it('mergeDialogExplainsAlias', async () => {
+    const { dialog } = await openDialog(keptLike({}), removedWith({ openalexId: 'S5' }));
+    expect(await within(dialog).findByText(
+      "The removed journal's OpenAlex source becomes an alias: its works are harvested under the kept journal.")).toBeInTheDocument();
+  });
+
+  it('saysNothingOfAnAliasWhenOnlyOneJournalHasAnOpenAlexId', async () => {
+    const { dialog } = await openDialog(keptLike({}), removedWith({ openalexId: null }));
+    expect(await within(dialog).findByRole('group', { name: 'Kept' })).toHaveTextContent('S99');
+    expect(within(dialog).queryByText(/becomes an alias/)).toBeNull();
+  });
 
   it('warnsWhenTheRemovedJournalHasIdentifiersTheKeptLacks', async () => {
     const { dialog } = await openDialog(keptLike({ openalexId: null, issns: [] }), removedWith({ openalexId: 'S5' }));

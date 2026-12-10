@@ -626,6 +626,8 @@ export interface AdminSourceDetail {
   dormantSince?: string | null; dormantEvidence?: Record<string, unknown> | null;
   /** The journal's last feed discovery; missing when it never ran. */
   feedDiscovery?: AdminFeedDiscovery | null;
+  /** OpenAlex source ids merged into this journal (sorted); their works are harvested under it. `[]` or absent for none. */
+  aliases?: string[];
 }
 export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 'UNCONFIRMED' | 'REFUSED' | 'NO_HOMEPAGE';
 /** What `DISCOVER_FEEDS` found for a journal: the candidates as a site lookup reports them. */
@@ -716,15 +718,20 @@ export interface DuplicateSource {
   openalexId?: string | null; homepage?: string | null; works: number;
 }
 export interface DuplicateGroup { titleKey: string; sources: DuplicateSource[] }
-/** The journals that share a title key, groups of two or more. */
-export const listAdminDuplicates = () => getAdmin<DuplicateGroup[]>('/api/admin/sources/duplicates');
+/** The journals that share a title key, groups of two or more; groups marked "not duplicates" are left out, or with `dismissed` the only ones listed. */
+export const listAdminDuplicates = (dismissed = false) =>
+  getAdmin<DuplicateGroup[]>(`/api/admin/sources/duplicates${dismissed ? '?dismissed=true' : ''}`);
+/** Marks the journals (2 to 20 ids) as not duplicates of each other: their group leaves the list (204). */
+export const dismissAdminDuplicates = (ids: number[]) => send<void>('POST', '/api/admin/sources/duplicates/dismiss', { ids });
+/** Takes the mark back (204). */
+export const undismissAdminDuplicates = (ids: number[]) => send<void>('POST', '/api/admin/sources/duplicates/undismiss', { ids });
 /** The journals Garrulus already has under that title (a group, also of one journal), `[]` for none; 400 when the text has no letter. */
 export const findAdminDuplicates = (title: string) =>
   getAdmin<DuplicateGroup[]>(`/api/admin/sources/duplicates?title=${encodeURIComponent(title)}`);
 /**
  * Queues the merge of journal `id` into `into` (202 `{id}` of the task). 400 for the same journal; 404 for an unknown
- * one, or `{mergedInto}` for one that was merged already; 409 `{error}` for different OpenAlex ids, or `{error, into,
- * taskId}` when a merge of `id` (or of `into`) is queued already.
+ * one, or `{mergedInto}` for one that was merged already; 409 `{error, into, taskId}` when a merge of `id` (or of
+ * `into`) is queued already. Journals with different OpenAlex ids merge too: the removed id becomes an alias.
  */
 export const mergeAdminSource = (id: number, into: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/merge`, { into });
 export const patchAdminSource = (id: number, p: AdminPatch) => send<AdminSource>('PATCH', `/api/admin/sources/${id}`, p);
@@ -769,7 +776,10 @@ export function listAdminRoutes(f: AdminRouteFilter): Promise<{ total: number; i
  */
 export type AddAdminSource = { openalexId: string; tier: string } | { issn: string; title: string; tier: string }
   | { title: string; homepage: string; tier: string; route: { layer: string; config: Record<string, unknown> } | null };
-export const addAdminSource = (r: AddAdminSource) => send<{ id: number }>('POST', '/api/admin/sources', r);
+/** A journal that has the title of one being added. */
+export interface SimilarJournal { id: number; title: string; tier: string }
+/** 202 `{id}` of the task; for a journal added by ISSN, `similar` lists the journals that already have its title. */
+export const addAdminSource = (r: AddAdminSource) => send<{ id: number; similar?: SimilarJournal[] }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
 export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');
 /** The indexer's outbound HTTP summed over the last `hours` (1 to 168). */

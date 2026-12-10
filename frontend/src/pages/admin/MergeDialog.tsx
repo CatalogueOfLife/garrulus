@@ -30,9 +30,6 @@ const journalLink = (id: number) => <Link to={`/admin/journals/${id}`}>{`journal
 export function mergeProblem(e: unknown, from: MergeSide, into: MergeSide): ReactNode {
   if (e instanceof ApiError) {
     const b = (e.body ?? {}) as { error?: string; into?: number; mergedInto?: number };
-    if (e.status === 409 && b.error === 'different OpenAlex ids') {
-      return 'The two journals have different OpenAlex ids, so they are not the same journal: they cannot be merged.';
-    }
     if (e.status === 409 && b.into !== undefined) {
       return b.error?.startsWith('the target')
         ? <>{into.title} is itself queued to be merged into {journalLink(b.into)}. Wait until that merge has run, then try again.</>
@@ -156,6 +153,9 @@ export function MergeDialog({ from, into, onSwap, onClose }: {
         <Card label="Removed" side={from} works={works.get(from.id)} routes={routesText(from)} />
         <Card label="Kept" side={into} works={works.get(into.id)} routes={routesText(into)} />
       </SimpleGrid>
+      {from.openalexId && into.openalexId && (
+        <Alert mt="sm">The removed journal's OpenAlex source becomes an alias: its works are harvested under the kept journal.</Alert>
+      )}
       {warnings.map((w) => <Alert key={w} color="orange" mt="sm">{w}</Alert>)}
       <Text mt="md">
         The removed journal's works, routes, follows and registrations move to the kept one, which keeps its own title,

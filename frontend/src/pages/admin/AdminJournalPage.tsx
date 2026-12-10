@@ -389,6 +389,15 @@ export function AdminJournalPage() {
             Tier {s.tier}{s.active ? '' : ' (inactive)'} · status {s.publicationStatus} · origin {s.origin}
             {s.candidateScore != null && ` · score ${s.candidateScore.toFixed(2)}`}
           </p>
+          {d.aliases && d.aliases.length > 0 && (
+            <p>
+              OpenAlex aliases:{' '}
+              {d.aliases.map((a, i) => (
+                <span key={a}>{i > 0 && ', '}<a href={`https://openalex.org/${encodeURIComponent(a)}`} target="_blank" rel="noreferrer">{a}</a></span>
+              ))}
+              . Their works are harvested under this journal.
+            </p>
+          )}
           <p>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</p>
           {s.proposal && <p>Proposal: {s.proposal.toLowerCase()}. Nothing is applied until you act below.</p>}
           <div className={classes.actions}>
