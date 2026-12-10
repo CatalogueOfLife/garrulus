@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceFlags;
 import org.catalogueoflife.garrulus.store.source.ProposalThresholds;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.web.api.AdminRegistrationController.AdminRegistrationView;
 import org.catalogueoflife.garrulus.web.api.AdminRouteController.RouteView;
@@ -65,7 +66,8 @@ public class AdminSourceViews {
       List<RouteView> routes, List<AdminRegistrationView> registrations, List<String> disciplines,
       String disciplineSetBy, @Nullable String disciplineSource, List<RawClassification> classifications,
       @Nullable Integer lastIssueYear, @Nullable String ceasedReason, @Nullable SourceRef continuedBy,
-      @Nullable LocalDate dormantSince, @Nullable JsonNode dormantEvidence, @Nullable FeedDiscoveryView feedDiscovery) {}
+      @Nullable LocalDate dormantSince, @Nullable JsonNode dormantEvidence, @Nullable FeedDiscoveryView feedDiscovery,
+      List<String> aliases) {}
 
   /**
    * The journal's last feed discovery ({@code DISCOVER_FEEDS}): when it ran, its outcome ({@code ROUTE_ADDED},
@@ -84,16 +86,18 @@ public class AdminSourceViews {
   private final ClassificationRawMapper classifications;
   private final FeedDiscoveryMapper discoveries;
   private final ProposalThresholds thresholds;
+  private final SourceAliasMapper aliases;
 
   public AdminSourceViews(SourceMapper sources, SourceSignalMapper signals, SourceSampleMapper samples,
       SourceRouteMapper routes, RegistrationMapper registrations, ClassificationRawMapper classifications,
-      FeedDiscoveryMapper discoveries,
+      FeedDiscoveryMapper discoveries, SourceAliasMapper aliases,
       @Value("${garrulus.admin.proposals.promote-act-rate:0.10}") float promoteActRate,
       @Value("${garrulus.admin.proposals.promote-names:5}") float promoteNames,
       @Value("${garrulus.admin.proposals.demote-core-act-rate:0.02}") float demoteCoreActRate,
       @Value("${garrulus.admin.proposals.demote-core-names:1}") float demoteCoreNames,
       @Value("${garrulus.admin.proposals.demote-broad-names:0.5}") float demoteBroadNames) {
     this.sources = sources;
+    this.aliases = aliases;
     this.discoveries = discoveries;
     this.signals = signals;
     this.samples = samples;
@@ -141,7 +145,8 @@ public class AdminSourceViews {
         s.subfields() == null ? List.of() : s.subfields(), s.disciplineSetBy(), s.disciplineSource(),
         classifications.forSource(s.id()), s.lastIssueYear(), s.ceasedReason(),
         continued == null ? null : new SourceRef(continued.id(), continued.title()), s.dormantSince(),
-        s.dormantEvidence() == null ? null : JSON.readTree(s.dormantEvidence()), feedDiscovery(s.id()));
+        s.dormantEvidence() == null ? null : JSON.readTree(s.dormantEvidence()), feedDiscovery(s.id()),
+        aliases.forSource(s.id()));
   }
 
   private @Nullable FeedDiscoveryView feedDiscovery(long sourceId) {

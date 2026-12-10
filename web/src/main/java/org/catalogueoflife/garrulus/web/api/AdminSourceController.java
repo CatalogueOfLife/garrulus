@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.store.source.HomepageHost;
 import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
 import org.catalogueoflife.garrulus.store.source.SiteQuery;
 import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceDistinctMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.source.SourceTitle;
 import org.catalogueoflife.garrulus.store.source.SourceWorkCount;
@@ -60,6 +61,8 @@ import tools.jackson.databind.node.ObjectNode;
 public class AdminSourceController {
 
   static final int MAX_LIMIT = 500;
+  /** The most journals one dismiss or undismiss names. */
+  static final int MAX_DISMISS = 20;
   /** The longest title an admin may give, in code points (as a registration's page title). */
   static final int MAX_TITLE = 500;
   /** The longest homepage an admin may give. */
@@ -121,11 +124,13 @@ public class AdminSourceController {
   private final Clock clock;
   private final RouteConfigCheck urlCheck;
   private final IssnLinkMapper links;
+  private final SourceDistinctMapper distinct;
 
   public AdminSourceController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue, AdminAccess access,
       SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock,
-      ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links) {
+      ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links, SourceDistinctMapper distinct) {
     this.links = links;
+    this.distinct = distinct;
     this.urlCheck = new RouteConfigCheck(resolver.getIfAvailable(() -> PublicHost.DNS));
     this.status = status;
     this.disciplines = disciplines;
@@ -193,8 +198,8 @@ public class AdminSourceController {
   /**
    * Merges {@code {id}} into {@code into}: queues {@code MERGE_SOURCE} (202 with the task id), which the indexer does
    * under its identity locks. The checks here are lock-free early answers; the task checks again. 400 without {@code
-   * into} or for the same journal; 404 when either does not exist (a merged one also answers {@code {"mergedInto"}});
-   * 409 when both hold an OpenAlex id and the ids differ.
+   * into} or for the same journal; 404 when either does not exist (a merged one also answers {@code {"mergedInto"}}).
+   * Journals with different OpenAlex ids merge too: the removed id becomes an alias of the kept journal.
    */
   @PostMapping("/api/admin/sources/{id}/merge")
   public ResponseEntity<Object> merge(
@@ -208,9 +213,6 @@ public class AdminSourceController {
     if (from == null) return notFound(id);
     Source target = sources.get(into);
     if (target == null) return notFound(into);
-    if (from.openalexId() != null && target.openalexId() != null && !from.openalexId().equals(target.openalexId())) {
-      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "different OpenAlex ids"));
-    }
     // a queued or running merge of this journal is never silently retargeted (the dedup key would return its id)
     Task queued = queue.live("merge-source:" + id);
     if (queued != null) {
@@ -232,14 +234,16 @@ public class AdminSourceController {
 
   /**
    * Possible duplicates: the journals (every tier and status) that share a {@link JournalTitleKey}, groups of two or
-   * more, by title key. With {@code title}, the one group of the journals that have that text's key (also a single
-   * one, none gives an empty list), for the add form. Grouped in Java over the light title rows; only the grouped
-   * journals' works are counted.
+   * more, by title key. A group whose every pair an admin marked as not duplicates is left out, and listed instead with
+   * {@code dismissed=true} (a new member whose pairs are not marked brings the group back). With {@code title}, the one
+   * group of the journals that have that text's key (also a single one, none gives an empty list), for the add form;
+   * marks are ignored there. Grouped in Java over the light title rows; only the grouped journals' works are counted.
    */
   @GetMapping("/api/admin/sources/duplicates")
   public List<DuplicateGroup> duplicates(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
-      @RequestParam(required = false) @Nullable String title) {
+      @RequestParam(required = false) @Nullable String title,
+      @RequestParam(defaultValue = "false") boolean dismissed) {
     access.check(given);
     String wanted = null;
     if (title != null) {
@@ -255,12 +259,69 @@ public class AdminSourceController {
     int min = wanted == null ? 2 : 1;
     List<Map.Entry<String, List<SourceTitle>>> kept = byKey.entrySet().stream().filter(e -> e.getValue().size() >= min)
         .sorted(Map.Entry.comparingByKey()).toList();
+    if (wanted == null) {
+      Set<SourceDistinctMapper.DistinctPair> marked = new java.util.HashSet<>(distinct.among(kept.stream()
+          .flatMap(e -> e.getValue().stream()).map(SourceTitle::id).toList()));
+      kept = kept.stream().filter(e -> allMarked(e.getValue(), marked) == dismissed).toList();
+    }
     List<Long> ids = kept.stream().flatMap(e -> e.getValue().stream()).map(SourceTitle::id).toList();
     Map<Long, Long> works = ids.isEmpty() ? Map.of() : sources.countWorks(ids).stream()
         .collect(Collectors.toMap(SourceWorkCount::sourceId, SourceWorkCount::works));
     return kept.stream().map(e -> new DuplicateGroup(e.getKey(), e.getValue().stream()
         .map(t -> new DuplicateSource(t.id(), t.title(), t.tier(), t.publicationStatus(), t.issns(), t.openalexId(),
             t.homepage(), works.getOrDefault(t.id(), 0L))).toList())).toList();
+  }
+
+  /** Whether every pair of the group's journals is among the marked pairs. */
+  private static boolean allMarked(List<SourceTitle> group, Set<SourceDistinctMapper.DistinctPair> marked) {
+    for (int i = 0; i < group.size(); i++) {
+      for (int j = i + 1; j < group.size(); j++) {
+        long x = group.get(i).id();
+        long y = group.get(j).id();
+        if (!marked.contains(new SourceDistinctMapper.DistinctPair(Math.min(x, y), Math.max(x, y)))) return false;
+      }
+    }
+    return true;
+  }
+
+  /** The body of the dismiss and undismiss endpoints: 2 to 20 distinct journal ids. */
+  public record DismissRequest(@Nullable List<Long> ids) {}
+
+  /** Marks every pair among the journals as not duplicates; a repeat changes nothing. 204. */
+  @PostMapping("/api/admin/sources/duplicates/dismiss")
+  @Transactional
+  public ResponseEntity<Void> dismiss(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestBody DismissRequest req) {
+    access.check(given);
+    distinct.mark(dismissIds(req));
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Removes the marks among the journals (brings their group back); pairs not marked are ignored. 204. */
+  @PostMapping("/api/admin/sources/duplicates/undismiss")
+  @Transactional
+  public ResponseEntity<Void> undismiss(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestBody DismissRequest req) {
+    access.check(given);
+    distinct.unmark(dismissIds(req));
+    return ResponseEntity.noContent().build();
+  }
+
+  /** 400 unless 2 to 20 distinct, non-null ids; 404 when one is no journal (a merged-away one too). */
+  private List<Long> dismissIds(DismissRequest req) {
+    if (req.ids() == null || req.ids().contains(null)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ids is required");
+    }
+    List<Long> ids = req.ids().stream().distinct().toList();
+    if (ids.size() < 2 || ids.size() > MAX_DISMISS) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ids must be 2 to " + MAX_DISMISS + " distinct journals");
+    }
+    for (long id : ids) {
+      if (sources.get(id) == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
+    }
+    return ids;
   }
 
   /** An admin asks for a fresh sample of a candidate now, whatever the age of the last one. */
@@ -449,7 +510,8 @@ public class AdminSourceController {
   /**
    * Queues {@code ADD_SOURCE} (202 with the task id). Either {@code openalexId} (S123 or its URL), or {@code issn} and
    * {@code title} for a journal OpenAlex does not have: then a journal that already holds the ISSN is a 409 with its
-   * {@code sourceId} and {@code title}, nothing is queued.
+   * {@code sourceId} and {@code title}, nothing is queued. The 202 of the ISSN form also lists the {@code similar}
+   * journals (any tier or status) whose title has the same {@link JournalTitleKey}, for the form to warn about.
    */
   @PostMapping("/api/admin/sources")
   public ResponseEntity<Map<String, Object>> add(
@@ -496,8 +558,16 @@ public class AdminSourceController {
           "title", held.getFirst().title()));
     }
     ObjectNode payload = JSON.createObjectNode().put("issn", issn).put("title", title).put("tier", req.tier());
-    return ResponseEntity.accepted().body(Map.of("id",
-        queue.enqueue("ADD_SOURCE", payload.toString(), TaskPriority.LIVE, "add-source:issn:" + issn)));
+    long taskId = queue.enqueue("ADD_SOURCE", payload.toString(), TaskPriority.LIVE, "add-source:issn:" + issn);
+    return ResponseEntity.accepted().body(Map.of("id", taskId, "similar", similar(title)));
+  }
+
+  /** The journals whose title has the same key as this one: id, title and tier; none when the title has no key. */
+  private List<Map<String, Object>> similar(String title) {
+    String key = JournalTitleKey.of(title);
+    if (key == null) return List.of();
+    return sources.listTitles().stream().filter(t -> key.equals(JournalTitleKey.of(t.title())))
+        .<Map<String, Object>>map(t -> Map.of("id", t.id(), "title", t.title(), "tier", t.tier())).toList();
   }
 
   /**

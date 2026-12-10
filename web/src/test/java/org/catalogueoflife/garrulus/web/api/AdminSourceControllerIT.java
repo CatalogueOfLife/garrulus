@@ -32,6 +32,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @LocalServerPort int port;
   @Autowired JdbcTemplate jdbc;
+  @Autowired org.catalogueoflife.garrulus.store.source.SourceDistinctMapper distinct;
 
   @BeforeEach
   void clean() {
@@ -1007,13 +1008,169 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void mergeDifferentOpenalexIs409() throws Exception {
+  void mergeOfTwoOpenalexJournalsIsAccepted() throws Exception {
     long a = titled("Merge OA1", "S1001", "{}");
     long b = titled("Merge OA2", "S1002", "{}");
     HttpResponse<String> r = call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token");
-    assertThat(r.statusCode()).isEqualTo(409);
-    assertThat(JSON.readTree(r.body()).path("error").asString()).isEqualTo("different OpenAlex ids");
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'MERGE_SOURCE'", Long.class)).isZero();
+    assertThat(r.statusCode()).isEqualTo(202);
+    var t = jdbc.queryForMap("SELECT payload::text AS p, dedup_key FROM task WHERE type = 'MERGE_SOURCE'");
+    assertThat(t.get("dedup_key")).isEqualTo("merge-source:" + a);
+    JsonNode p = JSON.readTree((String) t.get("p"));
+    assertThat(p.path("from").asLong()).isEqualTo(a);
+    assertThat(p.path("into").asLong()).isEqualTo(b);
+  }
+
+  @Test
+  void detailListsAliases() throws Exception {
+    long a = titled("Alias Holder", "S2001", "{}");
+    long other = titled("Alias Other", "S2003", "{}");
+    jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S2009', ?), ('S2002', ?), ('S2004', ?)",
+        a, a, other);
+    JsonNode d = JSON.readTree(call("GET", "/api/admin/sources/" + a, null, "test-token").body());
+    assertThat(d.path("aliases")).extracting(JsonNode::asString).containsExactly("S2002", "S2009");
+    JsonNode none = JSON.readTree(call("GET", "/api/admin/sources/" + titled("No Alias", null, "{}"), null,
+        "test-token").body());
+    assertThat(none.path("aliases").isArray()).isTrue();
+    assertThat(none.path("aliases").size()).isZero();
+  }
+
+  private List<Long> groupOf(String path, long member) throws Exception {
+    JsonNode groups = JSON.readTree(call("GET", path, null, "test-token").body());
+    for (JsonNode g : groups) {
+      for (JsonNode s : g.path("sources")) {
+        if (s.path("id").asLong() == member) {
+          List<Long> ids = new java.util.ArrayList<>();
+          g.path("sources").forEach(x -> ids.add(x.path("id").asLong()));
+          return ids;
+        }
+      }
+    }
+    return null;
+  }
+
+  private HttpResponse<String> dismiss(String verb, Long... ids) throws Exception {
+    return call("POST", "/api/admin/sources/duplicates/" + verb, "{\"ids\":" + List.of(ids) + "}", "test-token");
+  }
+
+  @Test
+  void dismissHidesGroup() throws Exception {
+    long a = titled("Hidden Quarterly", null, "{}");
+    long b = titled("The hidden quarterly", null, "{}");
+    assertThat(groupOf("/api/admin/sources/duplicates", a)).containsExactlyInAnyOrder(a, b);
+    assertThat(dismiss("dismiss", a, b).statusCode()).isEqualTo(204);
+    assertThat(groupOf("/api/admin/sources/duplicates", a)).isNull();
+    // a repeat is harmless
+    assertThat(dismiss("dismiss", b, a).statusCode()).isEqualTo(204);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isEqualTo(1);
+    // the add form's lookup by title ignores marks
+    JsonNode byTitle = JSON.readTree(call("GET", "/api/admin/sources/duplicates?title=Hidden%20Quarterly", null,
+        "test-token").body());
+    assertThat(byTitle.size()).isEqualTo(1);
+    assertThat(byTitle.get(0).path("sources").size()).isEqualTo(2);
+    assertThat(call("POST", "/api/admin/sources/duplicates/dismiss", "{\"ids\":[" + a + "," + b + "]}", "wrong")
+        .statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void dismissedListedOnRequest() throws Exception {
+    long a = titled("Listed Quarterly", null, "{}");
+    long b = titled("The listed quarterly", null, "{}");
+    long c = titled("Open Annals", null, "{}");
+    long d = titled("The open annals", null, "{}");
+    assertThat(dismiss("dismiss", a, b).statusCode()).isEqualTo(204);
+    assertThat(groupOf("/api/admin/sources/duplicates?dismissed=true", a)).containsExactlyInAnyOrder(a, b);
+    assertThat(groupOf("/api/admin/sources/duplicates?dismissed=true", c)).isNull();
+    assertThat(groupOf("/api/admin/sources/duplicates?dismissed=false", c)).containsExactlyInAnyOrder(c, d);
+    assertThat(groupOf("/api/admin/sources/duplicates", c)).containsExactlyInAnyOrder(c, d);
+    JsonNode g = JSON.readTree(call("GET", "/api/admin/sources/duplicates?dismissed=true", null, "test-token").body())
+        .get(0);
+    assertThat(g.path("titleKey").asString()).isNotBlank();
+    assertThat(g.path("sources").get(0).path("title").asString()).isNotBlank();
+  }
+
+  @Test
+  void undismissBringsGroupBack() throws Exception {
+    long a = titled("Back Quarterly", null, "{}");
+    long b = titled("The back quarterly", null, "{}");
+    dismiss("dismiss", a, b);
+    assertThat(groupOf("/api/admin/sources/duplicates", a)).isNull();
+    assertThat(dismiss("undismiss", a, b).statusCode()).isEqualTo(204);
+    assertThat(groupOf("/api/admin/sources/duplicates", a)).containsExactlyInAnyOrder(a, b);
+    assertThat(groupOf("/api/admin/sources/duplicates?dismissed=true", a)).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isZero();
+  }
+
+  @Test
+  void newMemberBringsGroupBack() throws Exception {
+    long a = titled("Growing Quarterly", null, "{}");
+    long b = titled("The growing quarterly", null, "{}");
+    dismiss("dismiss", a, b);
+    long c = titled("Growing Quarterly.", null, "{}");
+    assertThat(groupOf("/api/admin/sources/duplicates", a)).containsExactlyInAnyOrder(a, b, c);
+    assertThat(groupOf("/api/admin/sources/duplicates?dismissed=true", a)).isNull();
+  }
+
+  @Test
+  void mergeKeepsDismissal() throws Exception {
+    long a = titled("Kept Quarterly", null, "{}");
+    long b = titled("The kept quarterly", null, "{}");
+    long c = titled("Kept Quarterly.", null, "{}");
+    assertThat(dismiss("dismiss", a, b, c).statusCode()).isEqualTo(204);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isEqualTo(3);
+    assertThat(groupOf("/api/admin/sources/duplicates", a)).isNull();
+    // what the merge task does to the rows: the pairs of the removed journal move, then the journal is deleted
+    distinct.moveAll(a, b);
+    jdbc.update("DELETE FROM source WHERE id = ?", a);
+    assertThat(groupOf("/api/admin/sources/duplicates", b)).isNull();
+    assertThat(groupOf("/api/admin/sources/duplicates?dismissed=true", b)).containsExactlyInAnyOrder(b, c);
+  }
+
+  @Test
+  void dismissNeedsTwoToTwentyIds() throws Exception {
+    long a = titled("Count Quarterly", null, "{}");
+    long b = titled("The count quarterly", null, "{}");
+    assertThat(call("POST", "/api/admin/sources/duplicates/dismiss", "{}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/duplicates/dismiss", "{\"ids\":null}", "test-token").statusCode())
+        .isEqualTo(400);
+    assertThat(dismiss("dismiss").statusCode()).isEqualTo(400);
+    assertThat(dismiss("dismiss", a).statusCode()).isEqualTo(400);
+    assertThat(dismiss("dismiss", a, a).statusCode()).isEqualTo(400);
+    assertThat(dismiss("undismiss", a).statusCode()).isEqualTo(400);
+    assertThat(dismiss("dismiss", a, b, 987654321L).statusCode()).isEqualTo(404);
+    assertThat(dismiss("undismiss", a, 987654321L).statusCode()).isEqualTo(404);
+    Long[] many = new Long[21];
+    for (int i = 0; i < many.length; i++) many[i] = (long) (i + 1);
+    assertThat(dismiss("dismiss", many).statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isZero();
+    // exactly 20 existing journals are fine
+    List<Long> twenty = new java.util.ArrayList<>();
+    for (int i = 0; i < 20; i++) twenty.add(titled("Twenty Journal " + (char) ('a' + i), null, "{}"));
+    assertThat(dismiss("dismiss", twenty.toArray(new Long[0])).statusCode()).isEqualTo(204);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source_distinct", Long.class)).isEqualTo(190);
+  }
+
+  @Test
+  void addByIssnNamesSimilarJournals() throws Exception {
+    long a = titled("Similar Quarterly", "S3001", "{9999-9999}");
+    long b = titled("The similar quarterly.", null, "{}");
+    jdbc.update("UPDATE source SET tier = 'EXCLUDED', publication_status = 'CEASED' WHERE id = ?", b);
+    titled("Something Else Entirely", null, "{}");
+    HttpResponse<String> r = call("POST", "/api/admin/sources",
+        "{\"issn\":\"0253116x\",\"title\":\"Similar Quarterly\",\"tier\":\"CORE\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(202);
+    JsonNode j = JSON.readTree(r.body());
+    assertThat(j.path("id").asLong()).isPositive();
+    assertThat(j.path("similar")).extracting(n -> n.path("id").asLong()).containsExactlyInAnyOrder(a, b);
+    for (JsonNode n : j.path("similar")) {
+      if (n.path("id").asLong() == b) {
+        assertThat(n.path("title").asString()).isEqualTo("The similar quarterly.");
+        assertThat(n.path("tier").asString()).isEqualTo("EXCLUDED");
+      }
+    }
+    JsonNode none = JSON.readTree(call("POST", "/api/admin/sources",
+        "{\"issn\":\"1234-5679\",\"title\":\"Nobody Has This Title\",\"tier\":\"CORE\"}", "test-token").body());
+    assertThat(none.path("similar").isArray()).isTrue();
+    assertThat(none.path("similar").size()).isZero();
   }
 
   @Test
