@@ -14,42 +14,56 @@ public final class Markup {
 
   /**
    * The element's content as HTML that keeps only {@code <i>} and {@code <em>} (both written {@code <i>}); every other
-   * tag is dropped, its text kept. Entities are decoded (so a literal {@code <} or {@code &} in the text comes out
-   * as is), whitespace collapsed and the result trimmed. A {@code <br>} is a space.
+   * tag is dropped, its text kept. The text is HTML-escaped ({@code &amp;}, {@code &lt;}, {@code &gt;}), so the
+   * {@code <i>} tags are the only markup in the result and it can be parsed as HTML again without changing meaning.
+   * Whitespace is collapsed and the result trimmed; a {@code <br>} and the edges of block elements are spaces.
    */
   public static String italics(Element e) {
     var sb = new StringBuilder();
-    walk(e, sb, false);
+    walk(e, sb, false, true);
     return collapse(sb.toString());
   }
 
-  /** The element's text, whitespace collapsed and trimmed. */
+  /** The element's text (entities decoded), whitespace collapsed and trimmed; block elements and {@code <br>} separate words. */
   public static String text(Element e) {
-    return collapse(e.wholeText());
+    var sb = new StringBuilder();
+    walk(e, sb, false, false);
+    return collapse(sb.toString());
   }
 
-  private static void walk(Node parent, StringBuilder sb, boolean inItalic) {
+  private static void walk(Node parent, StringBuilder sb, boolean inItalic, boolean markup) {
     for (Node n : parent.childNodes()) {
       if (n instanceof TextNode t) {
-        sb.append(t.getWholeText());
+        sb.append(markup ? escape(t.getWholeText()) : t.getWholeText());
       } else if (n instanceof Element c) {
         String tag = c.normalName();
         if (tag.equals("br")) {
           sb.append(' ');
-        } else if ((tag.equals("i") || tag.equals("em")) && !inItalic) {
+        } else if (markup && (tag.equals("i") || tag.equals("em")) && !inItalic) {
           int mark = sb.length();
           sb.append("<i>");
-          walk(c, sb, true);
+          walk(c, sb, true, true);
           if (collapse(sb.substring(mark + 3)).isEmpty()) {
             sb.setLength(mark); // empty italics
           } else {
             sb.append("</i>");
           }
         } else if (!tag.equals("script") && !tag.equals("style")) {
-          walk(c, sb, inItalic);
+          boolean block = c.isBlock();
+          if (block) {
+            sb.append(' ');
+          }
+          walk(c, sb, inItalic, markup);
+          if (block) {
+            sb.append(' ');
+          }
         }
       }
     }
+  }
+
+  private static String escape(String s) {
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
   }
 
   static String collapse(String s) {
