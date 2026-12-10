@@ -33,8 +33,10 @@ import tools.jackson.databind.JsonNode;
  * title, tier, status, disciplines and curation. It also takes over the harvest state ({@link
  * SourceMapper#carryHarvestState}: onboarded, Crossref history, last harvest), and when it is followed (active, not
  * CEASED, CORE or BROAD) and still not onboarded afterwards, {@code ONBOARD_SOURCE} is queued as a promotion does. Journals with different OpenAlex ids are never merged (WARN, DONE).
- * A journal already gone, the same journal twice or a missing survivor end DONE with an INFO. After the commit the
- * survivor's PENDING routes are verified when it is followed, and {@code IDENTIFY_SOURCE} runs when it gained an ISSN.
+ * A journal already gone, the same journal twice or a missing survivor end DONE with an INFO; a survivor that was
+ * merged away itself (its id has a redirect) is replaced by its own survivor, and every refusal runs against that one.
+ * In the same transaction the survivor's PENDING routes are verified when it is followed, and {@code IDENTIFY_SOURCE}
+ * runs when it gained an ISSN.
  * A lost database deadlock defers the task by a minute without using an attempt, as {@link IdentifySourceHandler}.
  */
 @Component
@@ -42,9 +44,6 @@ public class MergeSourceHandler implements TaskHandler {
 
   public static final String TYPE = "MERGE_SOURCE";
   private static final Logger LOG = LoggerFactory.getLogger(MergeSourceHandler.class);
-
-  /** What a merge did, for the work after its commit. */
-  record Merged(Source survivor, boolean gainedIssn) {}
 
   private final SourceMapper sources;
   private final SourceFold fold;
@@ -78,47 +77,42 @@ public class MergeSourceHandler implements TaskHandler {
     }
     long from = p.path("from").asLong();
     long into = p.path("into").asLong();
-    Merged merged;
     try {
-      merged = tx.execute(status -> mergeLocked(from, into));
+      tx.executeWithoutResult(status -> mergeLocked(from, into, task.priority()));
     } catch (RuntimeException e) {
       if (Deadlock.is(e)) throw Deadlock.defer(e, clock);
       throw e;
     }
-    if (merged == null) return;
-    if (followed(merged.survivor())) {
-      VerifyRouteHandler.enqueuePending(routes, queue, merged.survivor().id(), task.priority());
-    }
-    Source s = merged.survivor();
-    if (followed(s) && s.onboardedAt() == null && Boolean.TRUE.equals(s.active())
-        && !"CEASED".equals(s.publicationStatus())) {
-      // same task and dedup key as a promotion and the seeder: queued at most once
-      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + s.id() + "}", TaskPriority.BACKFILL, "onboard:" + s.id());
-    }
-    if (merged.gainedIssn()) {
-      long id = merged.survivor().id();
-      queue.enqueue(CandidateRegistry.IDENTIFY_TYPE, "{\"sourceId\":" + id + "}", task.priority(), "identify:s" + id);
-    }
   }
 
   /**
-   * The merge itself; call inside a transaction (it holds the locks to its end). Returns null when there is nothing to
-   * merge (logged), else the survivor as it is after the merge.
+   * The merge itself; call inside a transaction (it holds the locks to its end), which also takes the follow-up tasks
+   * (they are written by the same database, so a crash after the commit cannot lose them, and a rollback leaves none).
+   * Does nothing (logged) when there is nothing to merge.
    */
-  @Nullable Merged mergeLocked(long from, long into) {
-    if (from == into) {
-      LOG.info("MERGE_SOURCE: source {} cannot merge into itself, nothing to do", from);
-      return null;
-    }
+  void mergeLocked(long from, long into, TaskPriority priority) {
     Source a = sources.get(from);
     Source b = sources.get(into);
+    if (b == null && a != null) {
+      // the target was merged away since this task was queued (A into B, then B into C): A belongs in C
+      Long resolved = sources.redirectOf(into);
+      if (resolved != null) {
+        LOG.info("MERGE_SOURCE: source {} was merged into source {}, merging source {} there", into, resolved, from);
+        into = resolved;
+        b = sources.get(into);
+      }
+    }
+    if (from == into) {
+      LOG.info("MERGE_SOURCE: source {} cannot merge into itself, nothing to do", from);
+      return;
+    }
     if (a == null) {
       LOG.info("MERGE_SOURCE: source {} is gone (already merged?), nothing to do", from);
-      return null;
+      return;
     }
     if (b == null) {
       LOG.info("MERGE_SOURCE: source {} is gone, source {} stays as it is", into, from);
-      return null;
+      return;
     }
     locks.lock(keys(a, b), openalexKey(a, b));
     // the rows in id order, so two merges (or a merge and an ISSN edit) cannot wait for each other's second row
@@ -128,13 +122,13 @@ public class MergeSourceHandler implements TaskHandler {
     Source survivor = from < into ? second : first;
     if (loser == null || survivor == null) {
       LOG.info("MERGE_SOURCE: source {} or {} is gone meanwhile, nothing to do", from, into);
-      return null;
+      return;
     }
     if (loser.openalexId() != null && survivor.openalexId() != null
         && !Objects.equals(loser.openalexId(), survivor.openalexId())) {
       LOG.warn("MERGE_SOURCE: source {} ({}) and source {} ({}) have different OpenAlex ids ({}, {}), not merged",
           loser.id(), loser.title(), survivor.id(), survivor.title(), loser.openalexId(), survivor.openalexId());
-      return null;
+      return;
     }
     // a writer between the first read and the row locks may have changed the keys: take those too
     locks.lock(keys(loser, survivor), openalexKey(loser, survivor));
@@ -153,7 +147,19 @@ public class MergeSourceHandler implements TaskHandler {
     LOG.info("Merged source {} ({}) into source {} ({}): {} works, {} signals, {} identifiers and {} other rows moved{}",
         loser.id(), loser.title(), survivor.id(), survivor.title(), works, moved.signals(), moved.identifiers(),
         moved.other(), gained ? ", the survivor gained ISSNs" : "");
-    return new Merged(after, gained);
+    if (followed(after)) {
+      VerifyRouteHandler.enqueuePending(routes, queue, after.id(), priority);
+    }
+    if (followed(after) && after.onboardedAt() == null && Boolean.TRUE.equals(after.active())
+        && !"CEASED".equals(after.publicationStatus())) {
+      // same task and dedup key as a promotion and the seeder: queued at most once
+      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + "}", TaskPriority.BACKFILL,
+          "onboard:" + after.id());
+    }
+    if (gained) {
+      queue.enqueue(CandidateRegistry.IDENTIFY_TYPE, "{\"sourceId\":" + after.id() + "}", priority,
+          "identify:s" + after.id());
+    }
   }
 
   private static boolean followed(Source s) {

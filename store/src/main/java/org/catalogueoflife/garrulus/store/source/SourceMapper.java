@@ -234,6 +234,28 @@ public interface SourceMapper {
   int moveToHolder(@Param("from") long from, @Param("to") long to);
 
   /**
+   * A user who follows both journals keeps the survivor's follow when the removed journal is folded or merged away
+   * ({@link #moveToHolder} drops the removed one), and with it a private feed token the removed follow had and the
+   * kept one lacks: a feed reader subscribed with it goes on working. Call before {@link #moveToHolder}. Returns the
+   * number of tokens kept. The token is unique, so it is cleared on the removed follow first.
+   */
+  default int keepFeedTokens(long from, long to) {
+    List<Map<String, Object>> rows = feedTokensToKeep(from, to);
+    for (Map<String, Object> r : rows) {
+      clearFollowFeedToken(((Number) r.get("removed_follow")).longValue());
+      setFollowFeedToken(((Number) r.get("survivor_follow")).longValue(), (String) r.get("token"));
+    }
+    return rows.size();
+  }
+
+  /** Rows {@code survivor_follow}, {@code removed_follow}, {@code token}: see {@link #keepFeedTokens}. */
+  List<Map<String, Object>> feedTokensToKeep(@Param("from") long from, @Param("to") long to);
+
+  int clearFollowFeedToken(@Param("id") long id);
+
+  int setFollowFeedToken(@Param("id") long id, @Param("token") String token);
+
+  /**
    * Journal merge: the survivor takes over the removed journal's harvest state, so that works moved to it are not
    * harvested or onboarded again from scratch: {@code onboarded_at} and {@code crossref_history_at} keep the survivor's
    * own value and else take the loser's, {@code last_harvested} is the later of the two. Returns 0 when nothing changes.

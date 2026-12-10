@@ -50,4 +50,16 @@ class SourceFoldIT extends AbstractPostgresIT {
     assertThat(sources.get(candidate)).isNull();
     assertThat(sources.redirectOf(merged)).isEqualTo(holder);
   }
+
+  /** The id of a folded candidate resolves to the survivor, as a merged journal's does. */
+  @Test
+  void aFoldedCandidatesIdRedirectsToTheSurvivor() {
+    long holder = source("Holder", "CORE", "1175-5326");
+    long candidate = source("Candidate", "CANDIDATE", "1175-5326");
+
+    tx.execute(st -> fold.foldPair(sources.get(holder), sources.get(candidate), "test"));
+
+    assertThat(sources.get(candidate)).isNull();
+    assertThat(sources.redirectOf(candidate)).isEqualTo(holder);
+  }
 }

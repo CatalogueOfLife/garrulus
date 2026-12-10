@@ -155,6 +155,96 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aGoneTargetWithARedirectIsFollowedToItsSurvivor() {
+    long a = source("A", "CORE", null, "1111-1119");
+    long b = source("B", "CORE", null, "2222-2227");
+    long c = source("C", "CORE", null, "3333-3335");
+    long w = work(a, "10.1/a");
+
+    handler.handle(task(b, c)); // B runs first
+    handler.handle(task(a, b)); // A -> B was queued before: B is gone, redirected to C
+
+    assertThat(sources.get(a)).isNull();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w)).isEqualTo(c);
+    assertThat(sources.redirectOf(a)).isEqualTo(c);
+    assertThat(sources.get(c).issns()).containsExactlyInAnyOrder("1111-1119", "2222-2227", "3333-3335");
+  }
+
+  @Test
+  void aGoneTargetsSurvivorStillRunsEveryRefusal() {
+    long a = source("A", "CORE", "S1", "1111-1119");
+    long b = source("B", "CORE", null, "2222-2227");
+    long c = source("C", "CORE", "S2", "3333-3335");
+    handler.handle(task(b, c));
+
+    handler.handle(task(a, b)); // resolves to C: different OpenAlex ids, refused
+
+    assertThat(sources.get(a)).isNotNull();
+    assertThat(sources.redirectOf(a)).isNull();
+    handler.handle(task(c, b)); // the resolved target is the journal itself: nothing to do
+    assertThat(sources.get(c)).isNotNull();
+  }
+
+  @Test
+  void followUpsAreQueuedInTheMergeTransaction() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long w = work(from, "10.1/a");
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'OAI', '{\"base\":\"https://x.test/oai\"}'::jsonb, 'PENDING', 'ADMIN')", from);
+    TaskQueue failing = Mockito.spy(queue);
+    Mockito.doThrow(new IllegalStateException("queue down")).when(failing)
+        .enqueue(Mockito.eq(CandidateRegistry.IDENTIFY_TYPE), Mockito.anyString(), Mockito.any(), Mockito.anyString());
+    MergeSourceHandler h = new MergeSourceHandler(sources, fold, locks, routes, failing, tx, clock);
+
+    assertThatThrownBy(() -> h.handle(task(from, into))).isInstanceOf(IllegalStateException.class);
+
+    assertThat(sources.get(from)).isNotNull(); // the whole merge rolled back with its follow-ups
+    assertThat(sources.redirectOf(from)).isNull();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, w)).isEqualTo(from);
+    assertThat(tasks("VERIFY_ROUTE") + tasks("IDENTIFY_SOURCE") + tasks("ONBOARD_SOURCE")).isZero();
+  }
+
+  @Test
+  void aPrivateFeedTokenOfTheRemovedFollowSurvivesOnTheKeptFollow() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long both = user("both");
+    long onlyFrom = user("onlyfrom");
+    follow(both, from);
+    follow(both, into);
+    follow(onlyFrom, from);
+    jdbc.update("UPDATE subscription SET feed_token = 'tok-from-both' WHERE user_id = ? AND target = ?", both,
+        String.valueOf(from));
+    jdbc.update("UPDATE subscription SET feed_token = 'tok-only' WHERE user_id = ?", onlyFrom);
+
+    handler.handle(task(from, into));
+
+    assertThat(jdbc.queryForList("SELECT feed_token FROM subscription WHERE user_id = ?", String.class, both))
+        .containsExactly("tok-from-both");
+    assertThat(jdbc.queryForList("SELECT target FROM subscription WHERE feed_token = 'tok-from-both'", String.class))
+        .containsExactly(String.valueOf(into));
+    assertThat(jdbc.queryForList("SELECT feed_token FROM subscription WHERE user_id = ?", String.class, onlyFrom))
+        .containsExactly("tok-only");
+  }
+
+  @Test
+  void theKeptFollowsOwnTokenWins() {
+    long from = source("From", "CORE", null, "1111-1119");
+    long into = source("Into", "CORE", null, "2222-2227");
+    long both = user("both");
+    follow(both, from);
+    follow(both, into);
+    jdbc.update("UPDATE subscription SET feed_token = 'tok-from' WHERE target = ?", String.valueOf(from));
+    jdbc.update("UPDATE subscription SET feed_token = 'tok-into' WHERE target = ?", String.valueOf(into));
+
+    handler.handle(task(from, into));
+
+    assertThat(jdbc.queryForList("SELECT feed_token FROM subscription WHERE user_id = ?", String.class, both))
+        .containsExactly("tok-into");
+  }
+
+  @Test
   void survivorKeepsTitleTierAndStatus() {
     long from = source("From title", "CORE", null, "1111-1119");
     long into = source("Into title", "BROAD", null, "2222-2227");
@@ -424,7 +514,7 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     CountDownLatch release = new CountDownLatch(1);
 
     CompletableFuture<Void> merge = CompletableFuture.runAsync(() -> tx.executeWithoutResult(st -> {
-      handler.mergeLocked(from, into);
+      handler.mergeLocked(from, into, TaskPriority.LIVE);
       merged.countDown();
       await(release);
     }), pool);

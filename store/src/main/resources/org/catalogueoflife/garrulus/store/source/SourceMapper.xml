@@ -318,6 +318,21 @@
          GREATEST(t.last_harvested, l.last_harvested))
   </update>
 
+  <select id="feedTokensToKeep" resultType="map">
+    SELECT t.id AS survivor_follow, m.id AS removed_follow, m.feed_token AS token
+    FROM subscription m JOIN subscription t ON t.user_id = m.user_id AND t.type = 'SOURCE'
+      AND t.target = CAST(#{to} AS text)
+    WHERE m.type = 'SOURCE' AND m.target = CAST(#{from} AS text) AND m.feed_token IS NOT NULL AND t.feed_token IS NULL
+  </select>
+
+  <update id="clearFollowFeedToken" flushCache="true">
+    UPDATE subscription SET feed_token = NULL WHERE id = #{id}
+  </update>
+
+  <update id="setFollowFeedToken" flushCache="true">
+    UPDATE subscription SET feed_token = #{token} WHERE id = #{id} AND feed_token IS NULL
+  </update>
+
   <update id="moveWorks" flushCache="true">
     UPDATE work SET source_id = #{to}, modified = now() WHERE source_id = #{from}
   </update>

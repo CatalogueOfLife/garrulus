@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
  * foldable candidates the younger (higher id) folds into the older. When neither may fold, both stay apart with a WARN,
  * like {@code MERGE_WORKS} refuses works with different DOIs. A fold moves the loser's ISSNs, OpenAlex id (deleted
  * first, then set: the column is unique), signals, routes, raw classifications, samples, registrations, follows, lookup identifiers (ON CONFLICT DO NOTHING) and
- * languages (a union) to the survivor and deletes it; when the survivor is CORE or BROAD, its PENDING routes (the moved ones among them) get
+ * languages (a union) to the survivor and deletes it, leaving a redirect from its id to the survivor; when the survivor is CORE or BROAD, its PENDING routes (the moved ones among them) get
  * {@code VERIFY_ROUTE}.
  */
 @Component
@@ -97,6 +97,7 @@ public class SourceFold {
       survivor = younger;
     }
     Moved moved = moveAll(loser, survivor);
+    sources.addRedirect(loser.id(), survivor.id()); // the candidate's id resolves to the survivor, as a merged one's
     if (sources.deleteFoldable(loser.id()) != 1) {
       // promoted or curated by an admin after the fold read it (or gone): the caller's transaction must roll back
       throw new IllegalStateException("Source " + loser.id() + " is no longer a foldable candidate; fold into "
@@ -120,7 +121,8 @@ public class SourceFold {
    * The moves a fold and a journal merge share, inside the caller's transaction (which holds the identity locks of
    * both): signals, lookup identifiers, journal languages (a union), the loser's admin ISSN lists and homepage,
    * routes, raw classifications, samples, registrations, layer coverage, sightings, follows, {@code continued_by}
-   * references and the redirects that lead to the loser. The loser is not deleted and the survivor's identity not yet
+   * references and the redirects that lead to the loser (a private feed token of the loser's follow is kept on the
+   * survivor's follow of a user who follows both). The loser is not deleted and the survivor's identity not yet
    * filled: the caller deletes the loser, then calls {@link #fillIdentity} (the OpenAlex id is unique, so it can only
    * move once the loser is gone). Returns the counts.
    */
@@ -129,6 +131,7 @@ public class SourceFold {
     int movedIds = identifiers.moveAll(loser.id(), survivor.id()); // lookup identifiers; the delete would cascade them
     unionLanguages(loser.id(), survivor.id());
     sources.carryAdminData(loser.id(), survivor.id());
+    sources.keepFeedTokens(loser.id(), survivor.id()); // before moveToHolder drops the removed follow of a follower of both
     return new Moved(movedSignals, movedIds, sources.moveToHolder(loser.id(), survivor.id()));
   }
 
