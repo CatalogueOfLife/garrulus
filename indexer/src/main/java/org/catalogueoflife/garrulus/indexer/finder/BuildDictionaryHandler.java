@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.finder.dict.CommonWords;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.StreamingGet;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
@@ -64,6 +65,7 @@ public class BuildDictionaryHandler implements TaskHandler {
   private final String gnfinderUrl;
   private final String configFile;
   private final Duration readTimeout;
+  private final ServiceRegister services;
   static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
 
   /** {@code readTimeout}: the longest the zip download may deliver nothing before it counts as broken off. */
@@ -73,7 +75,7 @@ public class BuildDictionaryHandler implements TaskHandler {
       @Value("${garrulus.finder.xr-zip-url:https://download.checklistbank.org/col/xr_latest_coldp.zip}") String zipUrl,
       @Value("${garrulus.finder.gnfinder-url:}") String gnfinderUrl,
       @Value("${garrulus.finder.config:}") String configFile,
-      @Value("${garrulus.finder.xr-zip-read-timeout:5m}") Duration readTimeout) {
+      @Value("${garrulus.finder.xr-zip-read-timeout:5m}") Duration readTimeout, ServiceRegister services) {
     this.finder = finder;
     this.index = index;
     this.outage = outage;
@@ -84,6 +86,7 @@ public class BuildDictionaryHandler implements TaskHandler {
     this.gnfinderUrl = gnfinderUrl;
     this.configFile = configFile;
     this.readTimeout = readTimeout;
+    this.services = services;
   }
 
   @Override
@@ -147,7 +150,7 @@ public class BuildDictionaryHandler implements TaskHandler {
     StreamingGet.Opened resp;
     try {
       // HttpURLConnection: its read timeout also bounds a download that stalls (the JDK HttpClient has none for a body)
-      resp = StreamingGet.open(URI.create(zipUrl), CONNECT_TIMEOUT, readTimeout);
+      resp = StreamingGet.open(URI.create(zipUrl), CONNECT_TIMEOUT, readTimeout, services);
     } catch (HttpProblem e) {
       throw new ServiceOutageException("xr-zip", outage.retryAt(), e);
     }

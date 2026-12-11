@@ -40,6 +40,7 @@ import org.catalogueoflife.garrulus.finder.remote.FinderUnavailableException;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -194,7 +195,7 @@ class BuildDictionaryIT extends AbstractPostgresIT {
     assertThatThrownBy(empty::info).isInstanceOf(FinderUnavailableException.class);
     ObjectProvider<NameFinder> provider = provider(empty);
     var h = new BuildDictionaryHandler(provider, index, outage, queue, "", DIR.toString(), ZIP.baseUrl() + "/xr.zip", "", "",
-        Duration.ofMinutes(5));
+        Duration.ofMinutes(5), ServiceRegister.NONE);
     h.bootstrap();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'BUILD_DICTIONARY' AND dedup_key = 'build-dictionary:200'",
         Integer.class)).isEqualTo(1);
@@ -253,7 +254,7 @@ class BuildDictionaryIT extends AbstractPostgresIT {
       t.start();
 
       var h = new BuildDictionaryHandler(provider(finder), index, outage, queue, "", DIR.toString(),
-          "http://127.0.0.1:" + server.getLocalPort() + "/xr.zip", "", "", Duration.ofMillis(500));
+          "http://127.0.0.1:" + server.getLocalPort() + "/xr.zip", "", "", Duration.ofMillis(500), ServiceRegister.NONE);
       long start = System.nanoTime();
       assertThatThrownBy(() -> h.handle(task(200))).isInstanceOf(ServiceOutageException.class)
           .hasRootCauseInstanceOf(SocketTimeoutException.class);
@@ -282,7 +283,7 @@ class BuildDictionaryIT extends AbstractPostgresIT {
   @Test
   void noDirIsNoop() throws Exception {
     var h = new BuildDictionaryHandler(provider(finder), index, outage, queue, "", "", ZIP.baseUrl() + "/xr.zip", "", "",
-        Duration.ofMinutes(5));
+        Duration.ofMinutes(5), ServiceRegister.NONE);
     h.handle(task(200));
     assertThat(ZIP.getAllServeEvents()).isEmpty();
     assertThat(finder.info().dictionaryKey()).isEqualTo("0");

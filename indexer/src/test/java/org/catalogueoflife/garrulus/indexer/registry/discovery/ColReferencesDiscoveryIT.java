@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 
 /** COL references discovery against an XR zip built in the test (a Reference table, never the real 2 million rows). */
 @WireMockTest
@@ -91,7 +92,7 @@ class ColReferencesDiscoveryIT extends AbstractPostgresIT {
     TitleResolver resolver = new TitleResolver(titles, new CrossrefClient(http, null, w.getHttpBaseUrl() + "/crossref"),
         registry, CLOCK);
     var d = new ColReferencesDiscovery(registry, titles, resolver, outage, w.getHttpBaseUrl() + "/xr.zip",
-        Duration.ofSeconds(10), 10, 2000);
+        Duration.ofSeconds(10), 10, 2000, ServiceRegister.NONE);
     return new DiscoverSourcesHandler(List.of(d), queue, outage, new MockEnvironment());
   }
 

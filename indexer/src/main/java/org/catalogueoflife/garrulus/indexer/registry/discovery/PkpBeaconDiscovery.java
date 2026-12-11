@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.StreamingGet;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.registry.Candidate;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
 import org.catalogueoflife.garrulus.indexer.registry.RouteHint;
@@ -62,6 +63,7 @@ public class PkpBeaconDiscovery implements DiscoverySource {
   private final Clock clock;
   private final String url;
   private final Duration readTimeout;
+  private final ServiceRegister services;
   private final BeaconFilter filter;
 
   public PkpBeaconDiscovery(CandidateRegistry registry, PkpBeaconMapper beacon, DataSource dataSource,
@@ -69,7 +71,7 @@ public class PkpBeaconDiscovery implements DiscoverySource {
       @Value("${garrulus.discovery.pkp-beacon.url:https://dataverse.harvard.edu/api/access/datafile/14084919}") String url,
       @Value("${garrulus.discovery.pkp-beacon.read-timeout:5m}") Duration readTimeout,
       @Value("${garrulus.discovery.pkp-beacon.include:}") String include,
-      @Value("${garrulus.discovery.pkp-beacon.exclude:}") String exclude) {
+      @Value("${garrulus.discovery.pkp-beacon.exclude:}") String exclude, ServiceRegister services) {
     this.registry = registry;
     this.beacon = beacon;
     this.dataSource = dataSource;
@@ -78,6 +80,7 @@ public class PkpBeaconDiscovery implements DiscoverySource {
     this.clock = clock;
     this.url = url.strip();
     this.readTimeout = readTimeout;
+    this.services = services;
     this.filter = BeaconFilter.of(BeaconFilter.list(include, BeaconFilter.INCLUDE),
         BeaconFilter.list(exclude, BeaconFilter.EXCLUDE), clock);
   }
@@ -91,7 +94,7 @@ public class PkpBeaconDiscovery implements DiscoverySource {
   public @Nullable String page(JsonNode payload) throws IOException {
     StreamingGet.Opened resp;
     try {
-      resp = StreamingGet.open(URI.create(url), CONNECT_TIMEOUT, readTimeout);
+      resp = StreamingGet.open(URI.create(url), CONNECT_TIMEOUT, readTimeout, services);
     } catch (HttpProblem e) {
       if (!e.retryable()) throw e; // an unknown host is a mistyped URL, not an outage
       throw new ServiceOutageException("dataverse.harvard.edu", outage.retryAt(), e);

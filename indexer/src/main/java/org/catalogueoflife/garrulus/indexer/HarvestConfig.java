@@ -33,6 +33,7 @@ import org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.registry.DoajClient;
 import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.source.SeedProperties;
 import org.catalogueoflife.garrulus.indexer.source.SourceSeeder;
 import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
@@ -67,10 +68,11 @@ public class HarvestConfig {
 
   /** The default per-host intervals, each overridable as {@code garrulus.http.min-interval.<host>=<duration>}. */
   @Bean
-  PoliteHttp politeHttp(Environment env, CrawlPolicy crawl,
+  PoliteHttp politeHttp(Environment env, CrawlPolicy crawl, ServiceRegister services,
       @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes) {
     return new PoliteHttp(httpClient(), intervals(env), PoliteHttp.userAgent(), Clock.systemUTC(),
-        d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env), crawl);
+        d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env), crawl,
+        services);
   }
 
   /**

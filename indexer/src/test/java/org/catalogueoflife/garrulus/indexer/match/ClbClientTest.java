@@ -16,12 +16,20 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.service.Service;
+import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.junit.jupiter.api.Test;
 
@@ -181,6 +189,27 @@ class ClbClientTest {
     verify(1, getRequestedFor(urlPathEqualTo(M)).withQueryParam("scientificName", equalTo("Animalia"))
         .withQueryParam("rank", equalTo("kingdom")).withQueryParam("mode", equalTo("RELAXED")));
     verify(0, getRequestedFor(urlEqualTo("/dataset/3LXR")));
+  }
+
+  @Test
+  void aFailingMatchCallWhoseProbeSucceedsLeavesClbUp(WireMockRuntimeInfo w) throws IOException {
+    // three bad names in a row, each failing with 500 after the retries: the probe's answer resets the count each time
+    URI base = URI.create(w.getHttpBaseUrl());
+    Service clb = new Service("CLB", "ChecklistBank", base, Set.of(Service.authority(base)), base,
+        Duration.ofMinutes(10), true);
+    ServiceRegister register = new ServiceRegister(List.of(clb), 3, true, Clock.systemUTC(), ServiceListener.NONE);
+    PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
+        PoliteHttp.userAgent(), Clock.systemUTC(), d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,
+        new PublicHost(PublicHost.DNS), TrustedAuthorities.of(List.of(w.getHttpBaseUrl())), CrawlPolicy.OFF,
+        register);
+    ClbClient c = new ClbClient(http, w.getHttpBaseUrl(), new HarvestOutage(Duration.ofMinutes(30), CLOCK));
+    stubFor(get(urlPathEqualTo(M)).willReturn(aResponse().withStatus(500)));
+    stubProbe(json(fixture("match-coleoptera.json")));
+    for (String name : List.of("Bad one", "Bad two", "Bad three")) {
+      assertThatThrownBy(() -> c.match(316691, new MatchQuery(name, null, null, new TreeMap<>())))
+          .isInstanceOf(UnmatchableNameException.class); // the name is placed NONE
+    }
+    assertThat(register.state("CLB").state()).isEqualTo("UP");
   }
 
   @Test

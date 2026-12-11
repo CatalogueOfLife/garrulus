@@ -128,7 +128,7 @@ public class SnapshotClient {
    * closed on any failure here.
    */
   private HttpURLConnection open(URI uri) {
-    StreamingGet.Opened o = StreamingGet.open(uri, CONNECT_TIMEOUT, readTimeout);
+    StreamingGet.Opened o = StreamingGet.open(uri, CONNECT_TIMEOUT, readTimeout, http.services());
     int s = o.status();
     if (s != 200) {
       o.connection().disconnect();

@@ -23,6 +23,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.StreamingGet;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.registry.Candidate;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
 import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
@@ -73,13 +74,14 @@ public class ColReferencesDiscovery implements DiscoverySource {
   private final Duration readTimeout;
   private final int minReferences;
   private final int maxTitles;
+  private final ServiceRegister services;
 
   public ColReferencesDiscovery(CandidateRegistry registry, DiscoveryTitleMapper titles, TitleResolver resolver,
       HarvestOutage outage,
       @Value("${garrulus.finder.xr-zip-url:https://download.checklistbank.org/col/xr_latest_coldp.zip}") String zipUrl,
       @Value("${garrulus.finder.xr-zip-read-timeout:5m}") Duration readTimeout,
       @Value("${garrulus.discovery.col-references.min-references:10}") int minReferences,
-      @Value("${garrulus.discovery.col-references.max-titles:2000}") int maxTitles) {
+      @Value("${garrulus.discovery.col-references.max-titles:2000}") int maxTitles, ServiceRegister services) {
     this.registry = registry;
     this.titles = titles;
     this.resolver = resolver;
@@ -88,6 +90,7 @@ public class ColReferencesDiscovery implements DiscoverySource {
     this.readTimeout = readTimeout;
     this.minReferences = minReferences;
     this.maxTitles = maxTitles;
+    this.services = services;
   }
 
   @Override
@@ -136,7 +139,7 @@ public class ColReferencesDiscovery implements DiscoverySource {
   private long read(Map<String, Group> byIssn, Map<String, Group> byTitle) throws IOException {
     StreamingGet.Opened resp;
     try {
-      resp = StreamingGet.open(URI.create(zipUrl), CONNECT_TIMEOUT, readTimeout);
+      resp = StreamingGet.open(URI.create(zipUrl), CONNECT_TIMEOUT, readTimeout, services);
     } catch (HttpProblem e) {
       throw new ServiceOutageException("xr-zip", outage.retryAt(), e);
     }

@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 
 /** PKP Beacon discovery against a WireMock file cut from the live beacon.tab (the real 32 MB file is never fetched). */
 @WireMockTest
@@ -65,7 +66,7 @@ class PkpBeaconDiscoveryIT extends AbstractPostgresIT {
 
   DiscoverSourcesHandler handler(WireMockRuntimeInfo w, CandidateRegistry registry) {
     var d = new PkpBeaconDiscovery(registry, beacon, dataSource, tx, outage, CLOCK, w.getHttpBaseUrl() + "/beacon.tab",
-        Duration.ofSeconds(10), "", "");
+        Duration.ofSeconds(10), "", "", ServiceRegister.NONE);
     return new DiscoverSourcesHandler(List.of(d), queue, outage, new MockEnvironment());
   }
 

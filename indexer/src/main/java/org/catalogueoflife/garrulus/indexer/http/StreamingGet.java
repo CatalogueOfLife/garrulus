@@ -5,6 +5,9 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLConnection;
 import java.time.Duration;
+import org.catalogueoflife.garrulus.indexer.service.Permit;
+import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 
 /**
  * A GET whose body is read as a stream, through {@link HttpURLConnection}: its read timeout applies to every read of the
@@ -28,24 +31,62 @@ public final class StreamingGet {
    * Sends the GET (User-Agent of {@link PoliteHttp}, redirects followed) and waits for the response head. A connection
    * that cannot be made or a head that does not arrive within the read timeout is a retryable {@link HttpProblem}, an
    * unknown host a non-retryable one; the connection is closed then.
+   *
+   * <p>A service of the register is asked first: held down, a {@link ServiceDown} and nothing is sent. The head is its
+   * outcome: a status below 500 (or a redirect to another host) an answer, 500 and above a failure, an I/O failure
+   * before the head a failure (an unknown host as the register counts it). What happens to the body later is none.
    */
-  public static Opened open(URI uri, Duration connectTimeout, Duration readTimeout) {
-    return open(uri, connectTimeout, readTimeout, u -> u.toURL().openConnection());
+  public static Opened open(URI uri, Duration connectTimeout, Duration readTimeout, ServiceRegister services) {
+    return open(uri, connectTimeout, readTimeout, services, u -> u.toURL().openConnection());
   }
 
+  /** As {@link #open(URI, Duration, Duration, ServiceRegister)} outside any register. */
   static Opened open(URI uri, Duration connectTimeout, Duration readTimeout, Connector connector) {
-    HttpURLConnection conn = null;
+    return open(uri, connectTimeout, readTimeout, ServiceRegister.NONE, connector);
+  }
+
+  static Opened open(URI uri, Duration connectTimeout, Duration readTimeout, ServiceRegister services,
+      Connector connector) {
+    URI safe = PoliteHttp.redact(uri);
+    try (Permit permit = services.acquire(uri)) {
+      HttpURLConnection conn = null;
+      try {
+        conn = (HttpURLConnection) connector.connect(uri);
+        conn.setConnectTimeout(millis(connectTimeout));
+        conn.setReadTimeout(millis(readTimeout));
+        conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("User-Agent", PoliteHttp.userAgent());
+        int status = conn.getResponseCode();
+        if (status >= 500 && onStart(uri, conn)) {
+          permit.failed("HTTP " + status + ": " + safe);
+        } else {
+          permit.ok(); // an answer, or the start answered with a redirect to another host
+        }
+        return new Opened(conn, status);
+      } catch (IOException e) {
+        boolean unknown = PoliteHttp.unknownHost(e);
+        if (conn == null || onStart(uri, conn)) {
+          if (unknown) {
+            permit.unknownHost("Unknown host: " + safe);
+          } else {
+            permit.failed("I/O failure: " + safe);
+          }
+        } else {
+          permit.ok(); // the start redirected, another host failed
+        }
+        if (conn != null) conn.disconnect();
+        if (unknown) throw new HttpProblem(uri, 0, false, "Unknown host: " + uri, e);
+        throw new HttpProblem(uri, 0, true, "I/O failure: " + uri, e);
+      }
+    }
+  }
+
+  /** True while the connection still points at the start URL's authority (no redirect to another host). */
+  private static boolean onStart(URI start, HttpURLConnection conn) {
     try {
-      conn = (HttpURLConnection) connector.connect(uri);
-      conn.setConnectTimeout(millis(connectTimeout));
-      conn.setReadTimeout(millis(readTimeout));
-      conn.setInstanceFollowRedirects(true);
-      conn.setRequestProperty("User-Agent", PoliteHttp.userAgent());
-      return new Opened(conn, conn.getResponseCode());
-    } catch (IOException e) {
-      if (conn != null) conn.disconnect();
-      if (PoliteHttp.unknownHost(e)) throw new HttpProblem(uri, 0, false, "Unknown host: " + uri, e);
-      throw new HttpProblem(uri, 0, true, "I/O failure: " + uri, e);
+      return PoliteHttp.sameAuthority(start, conn.getURL().toURI());
+    } catch (java.net.URISyntaxException e) {
+      return true;
     }
   }
 

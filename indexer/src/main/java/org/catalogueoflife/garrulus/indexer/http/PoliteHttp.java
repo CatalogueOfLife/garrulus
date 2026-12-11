@@ -25,8 +25,12 @@ import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
+import org.catalogueoflife.garrulus.indexer.service.Permit;
+import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
 
@@ -47,6 +51,13 @@ import org.jspecify.annotations.Nullable;
  * <p>Every request to a journal site also passes the {@link CrawlPolicy} (robots.txt, crawl delays, opt-outs): every
  * hop that is not a trusted authority (while the chain stayed on them), except requests of the OAI-PMH channel, which an
  * endpoint invites, and of {@link #PENSOFT_CHANNEL}, Pensoft's article XML API. A refusal is a {@link CrawlRefused}.
+ *
+ * <p>A request to a service of the {@link ServiceRegister} takes a permit before anything else (before the host's
+ * spacing): a service held down fails fast with {@link ServiceDown}, nothing sent. Only the start URL's authority takes
+ * part. Its outcome: an answer of that authority below 500 (4xx, 429 and a redirect included, also when the body then
+ * passes the deadline or the cap) is a success; a 5xx of it after the retries, or a connection failure before its status
+ * line (an unknown host where that is an outage), a failure; anything else (a passed deadline before the head, a stream
+ * broken after it, a refusal, a failing redirect target on another host) no outcome.
  */
 public class PoliteHttp {
 
@@ -73,6 +84,7 @@ public class PoliteHttp {
   private final TrustedAuthorities trusted;
   private final CrawlPolicy crawl;
   private final HttpStats stats = new HttpStats();
+  private final ServiceRegister services;
 
   /** The default of {@code garrulus.http.max-response-bytes}: 50 MiB. */
   public static final long DEFAULT_MAX_RESPONSE_BYTES = 52_428_800L;
@@ -101,10 +113,19 @@ public class PoliteHttp {
     this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, CrawlPolicy.OFF);
   }
 
-  /** As above, with the crawling policy every journal-site request obeys (production). */
+  /** As above, with the crawling policy every journal-site request obeys; no service register. */
   public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
       CrawlPolicy crawl) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, crawl,
+        ServiceRegister.NONE);
+  }
+
+  /** As above, with the register of the services whose requests fail fast while they are held down (production). */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl, ServiceRegister services) {
+    this.services = services;
     this.crawl = crawl;
     this.hosts = hosts;
     this.trusted = trusted;
@@ -167,6 +188,11 @@ public class PoliteHttp {
   public static String userAgent() {
     String v = PoliteHttp.class.getPackage().getImplementationVersion();
     return "Garrulus/" + (v == null || v.isBlank() ? "dev" : v) + " (+https://www.catalogueoflife.org)";
+  }
+
+  /** The register of the services this instance asks before a request ({@link ServiceRegister#NONE} without one). */
+  public ServiceRegister services() {
+    return services;
   }
 
   /** What this instance counted since the last summary (requests, waits, answers per limiter key). */
@@ -274,7 +300,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, 0);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, 0, null);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -378,59 +404,122 @@ public class PoliteHttp {
     return get(uri, headers, channel, refused, maxResponseBytes, 0);
   }
 
-  /** {@code deadline}: a {@link System#nanoTime()} by which the answer must be complete, 0 for none. */
+  /**
+   * {@code deadline}: a {@link System#nanoTime()} by which the answer must be complete, 0 for none. A service of the
+   * register is asked first (before any wait) and told the outcome, see the class comment.
+   */
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused, long maxBytes, long deadline) {
     URI safe = redact(uri);
-    // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
-    AtomicBoolean tooLarge = new AtomicBoolean();
-    int throttled = 0;
-    int failed = 0;
-    boolean dnsRetried = false;
-    while (true) {
-      Duration wait;
-      try {
-        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline);
-        int s = resp.statusCode();
-        if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
-        // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
-        URI at = resp.uri() == null ? safe : redact(resp.uri());
-        if (s == 429 || s == 503) {
-          if (throttled >= THROTTLE_RETRIES) {
-            throw new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe, null);
+    try (Permit permit = services.acquire(uri)) {
+      Exchange x = new Exchange(uri, permit);
+      // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
+      AtomicBoolean tooLarge = new AtomicBoolean();
+      int throttled = 0;
+      int failed = 0;
+      boolean dnsRetried = false;
+      while (true) {
+        Duration wait;
+        try {
+          HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline, x);
+          int s = resp.statusCode();
+          if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
+          // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
+          URI at = resp.uri() == null ? safe : redact(resp.uri());
+          if (s == 429 || s == 503) {
+            if (throttled >= THROTTLE_RETRIES) {
+              throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe,
+                  null));
+            }
+            throttled++;
+            wait = retryAfter(resp);
+          } else if (s >= 500) {
+            if (failed >= ERROR_BACKOFF.length) {
+              throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + failed + " retries: " + safe,
+                  null));
+            }
+            wait = ERROR_BACKOFF[failed++];
+          } else {
+            permit.ok();
+            return resp;
           }
-          throttled++;
-          wait = retryAfter(resp);
-        } else if (s >= 500) {
-          if (failed >= ERROR_BACKOFF.length) {
-            throw new HttpProblem(at, s, true, "HTTP " + s + " after " + failed + " retries: " + safe, null);
+        } catch (IOException e) {
+          if (tooLarge.get()) throw new ResponseTooLarge(safe, maxBytes, e);
+          if (unknownHost(e)) {
+            // one more lookup after a short pause (a resolver hiccup); a name that still does not resolve is an unknown
+            // host, and a route that names it is BROKEN
+            if (dnsRetried) throw x.connectionFailed(new HttpProblem(safe, 0, false, "Unknown host: " + safe, e), e);
+            dnsRetried = true;
+            stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
+            wait = ERROR_BACKOFF[0];
+          } else {
+            if (failed >= ERROR_BACKOFF.length) {
+              throw x.connectionFailed(
+                  new HttpProblem(safe, 0, true, "I/O failure after " + failed + " retries: " + safe, e), e);
+            }
+            stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
+            wait = ERROR_BACKOFF[failed++];
           }
-          wait = ERROR_BACKOFF[failed++];
-        } else {
-          return resp;
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
         }
-      } catch (IOException e) {
-        if (tooLarge.get()) throw new ResponseTooLarge(safe, maxBytes, e);
-        if (unknownHost(e)) {
-          // one more lookup after a short pause (a resolver hiccup); a name that still does not resolve is an unknown
-          // host, and a route that names it is BROKEN
-          if (dnsRetried) throw new HttpProblem(safe, 0, false, "Unknown host: " + safe, e);
-          dnsRetried = true;
-          stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
-          wait = ERROR_BACKOFF[0];
-        } else {
-          if (failed >= ERROR_BACKOFF.length) {
-            throw new HttpProblem(safe, 0, true, "I/O failure after " + failed + " retries: " + safe, e);
-          }
-          stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
-          wait = ERROR_BACKOFF[failed++];
-        }
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
+        if (deadline != 0 && System.nanoTime() + wait.toNanos() - deadline >= 0) throw pastDeadline(safe, null);
+        sleep(safe, wait);
       }
-      if (deadline != 0 && System.nanoTime() + wait.toNanos() - deadline >= 0) throw pastDeadline(safe, null);
-      sleep(safe, wait);
+    }
+  }
+
+  /**
+   * One request as the service register sees it: its start URL and permit, the hop last sent and the status of that
+   * hop's head (0 until it arrived; set by the body handler, so also when the body then fails).
+   */
+  private static final class Exchange {
+    final URI start;
+    final Permit permit;
+    volatile @Nullable URI hop;
+    final AtomicInteger head = new AtomicInteger();
+
+    Exchange(URI start, Permit permit) {
+      this.start = start;
+      this.permit = permit;
+    }
+
+    /** A hop is about to be checked and sent. */
+    void sending(URI uri) {
+      hop = uri;
+      head.set(0);
+    }
+
+    /** The hop's head arrived, or its exchange ended: an answer of the start authority below 500 is a success. */
+    void headed(URI uri, int status) {
+      if (status > 0 && status < 500 && sameAuthority(start, uri)) permit.ok();
+    }
+
+    private boolean onStart() {
+      URI h = hop;
+      return h != null && sameAuthority(start, h);
+    }
+
+    /** A 5xx after the retries: a failure when the start authority gave it, not a redirect target elsewhere. */
+    HttpProblem serverError(HttpProblem p) {
+      if (onStart()) permit.failed(p.getMessage());
+      return p;
+    }
+
+    /**
+     * No answer: a failure of the start authority when it came before the status line (an unknown host as the register
+     * counts it); a stream broken after the head, or a failure of another host, is no outcome.
+     */
+    HttpProblem connectionFailed(HttpProblem p, Throwable cause) {
+      if (head.get() == 0 && onStart()) {
+        if (unknownHost(cause)) {
+          permit.unknownHost(p.getMessage());
+        } else {
+          permit.failed(p.getMessage());
+        }
+      }
+      return p;
     }
   }
 
@@ -458,28 +547,43 @@ public class PoliteHttp {
   public HttpResponse<byte[]> getOnce(URI uri, Map<String, String> headers, Predicate<URI> refused) {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
-    try {
-      return follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0);
-    } catch (IOException e) {
-      if (tooLarge.get()) throw new ResponseTooLarge(safe, maxResponseBytes, e);
-      throw new HttpProblem(safe, 0, true, (unknownHost(e) ? "Unknown host: " : "I/O failure: ") + safe, e);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
+    try (Permit permit = services.acquire(uri)) {
+      Exchange x = new Exchange(uri, permit);
+      try {
+        HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0, x);
+        int s = resp.statusCode();
+        if (s >= 500) {
+          x.serverError(new HttpProblem(resp.uri() == null ? safe : redact(resp.uri()), s, true,
+              "HTTP " + s + ": " + safe, null));
+        } else {
+          permit.ok();
+        }
+        return resp;
+      } catch (IOException e) {
+        if (tooLarge.get()) throw new ResponseTooLarge(safe, maxResponseBytes, e);
+        throw x.connectionFailed(
+            new HttpProblem(safe, 0, true, (unknownHost(e) ? "Unknown host: " : "I/O failure: ") + safe, e), e);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
+      }
     }
   }
 
   /**
    * One exchange: the start URL and each redirect hop checked, spaced and sent; the last answer is returned. A journal
    * site's hop passes the crawling policy before it is sent and its answer's opt-out headers are read; not for
-   * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}).
+   * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}). {@code x}
+   * (null for robots.txt) learns each hop and its head for the service register; an answer of the start authority below
+   * 500 is reported at once, so a body that then fails still counts as an answer.
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, long deadline)
-      throws IOException, InterruptedException {
+      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, long deadline,
+      @Nullable Exchange x) throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
+      if (x != null) x.sending(uri);
       // the caller's excluded hosts: before anything else, so not even their robots.txt is asked
       if (refused.test(uri)) throw new HostRefused(redact(uri));
       // a trusted service is exempt only while the chain never left the trusted services
@@ -506,17 +610,21 @@ public class PoliteHttp {
       });
       long sent = System.nanoTime();
       HttpResponse<byte[]> resp;
-      HttpResponse.BodyHandler<byte[]> handler = info -> REDIRECTS.contains(info.statusCode())
-          && info.headers().firstValue("Location").isPresent()
-          ? HttpResponse.BodySubscribers.replacing(new byte[0])
-          : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
-          : new LimitedSubscriber(maxBytes, tooLarge);
+      HttpResponse.BodyHandler<byte[]> handler = info -> {
+        if (x != null) x.head.set(info.statusCode());
+        return REDIRECTS.contains(info.statusCode()) && info.headers().firstValue("Location").isPresent()
+            ? HttpResponse.BodySubscribers.replacing(new byte[0])
+            : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
+            : new LimitedSubscriber(maxBytes, tooLarge);
+      };
       try {
         resp = deadline == 0 ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
-      } catch (IOException | HttpProblem e) {
-        stats.answered(key, 0, System.nanoTime() - sent);
+      } catch (IOException | HttpProblem | InterruptedException e) {
+        if (!(e instanceof InterruptedException)) stats.answered(key, 0, System.nanoTime() - sent);
+        if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)
         throw e;
       }
+      if (x != null) x.headed(uri, resp.statusCode());
       stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
       if (crawled) crawl.observe(uri, resp.headers());
       URI next = next(uri, resp);

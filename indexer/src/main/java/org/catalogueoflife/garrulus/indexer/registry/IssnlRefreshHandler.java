@@ -17,6 +17,7 @@ import javax.sql.DataSource;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.StreamingGet;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.ident.Issn;
@@ -58,11 +59,12 @@ public class IssnlRefreshHandler implements TaskHandler {
   private final boolean enabled;
   private final String url;
   private final Duration readTimeout;
+  private final ServiceRegister services;
 
   public IssnlRefreshHandler(IssnLinkMapper links, DataSource dataSource, TransactionTemplate tx, HarvestOutage outage,
       @Value("${garrulus.discovery.issnl.enabled:false}") boolean enabled,
       @Value("${garrulus.discovery.issnl.url:https://www.issn.org/wp-content/uploads/2014/03/issnltables.zip}") String url,
-      @Value("${garrulus.discovery.issnl.read-timeout:5m}") Duration readTimeout) {
+      @Value("${garrulus.discovery.issnl.read-timeout:5m}") Duration readTimeout, ServiceRegister services) {
     this.links = links;
     this.dataSource = dataSource;
     this.tx = tx;
@@ -70,6 +72,7 @@ public class IssnlRefreshHandler implements TaskHandler {
     this.enabled = enabled;
     this.url = url.strip();
     this.readTimeout = readTimeout;
+    this.services = services;
   }
 
   @Override
@@ -85,7 +88,7 @@ public class IssnlRefreshHandler implements TaskHandler {
     }
     StreamingGet.Opened resp;
     try {
-      resp = StreamingGet.open(URI.create(url), CONNECT_TIMEOUT, readTimeout);
+      resp = StreamingGet.open(URI.create(url), CONNECT_TIMEOUT, readTimeout, services);
     } catch (HttpProblem e) {
       if (!e.retryable()) throw e; // an unknown host is a mistyped URL, not an outage
       throw new ServiceOutageException("issn.org", outage.retryAt(), e);
