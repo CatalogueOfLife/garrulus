@@ -12,6 +12,10 @@ import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.task.SchedulerConfig;
 import org.catalogueoflife.garrulus.store.service.ServiceStatusMapper;
@@ -45,15 +49,19 @@ public class ServiceTestPoller {
   private final PoliteHttp http;
   private final Clock clock;
   private final HttpClient client;
+  private final Duration deadline;
 
   @Autowired
   public ServiceTestPoller(ServiceStatusMapper mapper, ServiceRegister register, PoliteHttp http, Clock clock) {
     this(mapper, register, http, clock,
-        HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(CONNECT_TIMEOUT).build());
+        HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(CONNECT_TIMEOUT).build(),
+        REQUEST_TIMEOUT);
   }
 
+  /** {@code deadline}: how long the whole exchange, body included, may take. */
   ServiceTestPoller(ServiceStatusMapper mapper, ServiceRegister register, PoliteHttp http, Clock clock,
-      HttpClient client) {
+      HttpClient client, Duration deadline) {
+    this.deadline = deadline;
     this.mapper = mapper;
     this.register = register;
     this.http = http;
@@ -76,7 +84,19 @@ public class ServiceTestPoller {
         test(id);
       } catch (RuntimeException e) {
         LOG.warn("Test of service {} failed: {}", id, e.toString());
+        clearAfterError(id, e);
       }
+    }
+  }
+
+  /** An unexpected failure of a test must not repeat every poll for ever: the request is cleared with the error. */
+  private void clearAfterError(String id, RuntimeException e) {
+    try {
+      String m = e.getMessage();
+      mapper.testDone(id, clock.instant(),
+          ServiceRegister.cap(ServiceRegister.clean("error: " + (m == null || m.isBlank() ? e.getClass().getSimpleName() : m))));
+    } catch (RuntimeException again) {
+      LOG.warn("Cannot clear the test request of service {}: {}", id, again.toString());
     }
   }
 
@@ -87,14 +107,14 @@ public class ServiceTestPoller {
       return;
     }
     URI url = service.testUrl();
+    if (url.getHost() != null) http.space(url.getHost()); // our own spacing: a failure here says nothing of the service
     boolean up;
     String result;
     try {
-      if (url.getHost() != null) http.space(url.getHost());
-      HttpRequest request = HttpRequest.newBuilder(url).timeout(REQUEST_TIMEOUT)
+      HttpRequest request = HttpRequest.newBuilder(url).timeout(deadline.plusSeconds(5)) // a backstop: the future's deadline decides
           .header("User-Agent", PoliteHttp.userAgent()).GET().build();
       long start = System.nanoTime();
-      HttpResponse<Void> resp = client.send(request, HttpResponse.BodyHandlers.discarding());
+      HttpResponse<Void> resp = exchange(request);
       long ms = (System.nanoTime() - start) / 1_000_000L;
       int s = resp.statusCode();
       up = s < 500 && s != 429;
@@ -102,6 +122,9 @@ public class ServiceTestPoller {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt(); // shutting down: the request stays, the next start tests it
       return;
+    } catch (TimeoutException e) {
+      up = false;
+      result = "down: no answer within " + deadline.toSeconds() + " s";
     } catch (IOException | RuntimeException e) {
       up = false;
       result = "down: " + reason(e);
@@ -110,6 +133,25 @@ public class ServiceTestPoller {
     register.tested(id, up, result);
     mapper.testDone(id, clock.instant(), result);
     LOG.info("Test of service {}: {}", id, result);
+  }
+
+  /**
+   * The whole exchange, body included, within the deadline: the client's own request timeout covers the headers only,
+   * so a service that sends them and stalls its body would hold the poller thread.
+   */
+  private HttpResponse<Void> exchange(HttpRequest request) throws IOException, InterruptedException, TimeoutException {
+    CompletableFuture<HttpResponse<Void>> f = client.sendAsync(request, HttpResponse.BodyHandlers.discarding());
+    try {
+      return f.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (TimeoutException | InterruptedException e) {
+      f.cancel(true);
+      throw e;
+    } catch (ExecutionException e) {
+      Throwable c = e.getCause();
+      if (c instanceof IOException io) throw io;
+      if (c instanceof RuntimeException re) throw re;
+      throw new IOException(c);
+    }
   }
 
   /** A short reason for a request that got no answer; messages of the JDK client may carry the URL (redacted later). */

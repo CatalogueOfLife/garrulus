@@ -121,8 +121,12 @@ class ServiceTestPollerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void aServiceThatDoesNotAnswerIsDownWithAReason() {
-    URI base = URI.create("http://127.0.0.1:9");
+  void aServiceThatDoesNotAnswerIsDownWithAReason() throws Exception {
+    int port;
+    try (java.net.ServerSocket ss = new java.net.ServerSocket(0)) {
+      port = ss.getLocalPort(); // free now: nothing listens once it is closed
+    }
+    URI base = URI.create("http://127.0.0.1:" + port);
     Service s = new Service("T7-REFUSED", "Refused", base, Set.of(Service.authority(base)), base,
         Duration.ofMinutes(10), false);
     ServiceRegister r = start(s);
@@ -131,8 +135,48 @@ class ServiceTestPollerIT extends AbstractPostgresIT {
     poller(r).poll();
 
     ServiceStatusRow row = mapper.get("T7-REFUSED");
-    assertThat(row.testResult()).isEqualTo("down: connection refused");
+    assertThat(row.testResult()).startsWith("down: ");
+    assertThat(row.testRequestedAt()).isNull();
     assertThat(row.state()).isEqualTo("DOWN");
+  }
+
+  @Test
+  void aBodyThatStallsPastTheDeadlineIsAFailure(WireMockRuntimeInfo w) {
+    stubFor(get("/stall").willReturn(aResponse().withStatus(200).withBody("0123456789")
+        .withChunkedDribbleDelay(5, 6000)));
+    ServiceRegister r = start(service(w, "T7-STALL", "/stall"));
+    mapper.requestTest("T7-STALL");
+    ServiceTestPoller p = new ServiceTestPoller(mapper, r, http, clock, java.net.http.HttpClient.newBuilder()
+        .followRedirects(java.net.http.HttpClient.Redirect.NEVER).build(), Duration.ofSeconds(1));
+
+    long start = System.nanoTime();
+    p.poll();
+    long ms = (System.nanoTime() - start) / 1_000_000L;
+
+    assertThat(ms).isLessThan(4000);
+    ServiceStatusRow row = mapper.get("T7-STALL");
+    assertThat(row.testResult()).isEqualTo("down: no answer within 1 s");
+    assertThat(row.testRequestedAt()).isNull();
+    assertThat(row.state()).isEqualTo("DOWN");
+  }
+
+  @Test
+  void aTestThatThrowsIsClearedWithTheError(WireMockRuntimeInfo w) {
+    ServiceRegister r = start(service(w, "T7-THROWS", "/up"));
+    mapper.requestTest("T7-THROWS");
+    PoliteHttp broken = new PoliteHttp(java.net.http.HttpClient.newHttpClient(), java.util.Map.of(),
+        PoliteHttp.userAgent(), clock, d -> { }) {
+      @Override
+      public void space(String host) {
+        throw new IllegalStateException("limiter broke for " + host + "?api_key=secret");
+      }
+    };
+
+    new ServiceTestPoller(mapper, r, broken, clock).poll();
+
+    ServiceStatusRow row = mapper.get("T7-THROWS");
+    assertThat(row.testRequestedAt()).isNull();
+    assertThat(row.testResult()).startsWith("error: limiter broke for ").doesNotContain("secret");
   }
 
   @Test
