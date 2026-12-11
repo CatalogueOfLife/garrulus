@@ -1072,6 +1072,7 @@ components:
             languages: {type: array, description: "Listed works per work language and year, counted live for this journal.", items: {$ref: "#/components/schemas/LanguageYear"}}
             identifiers: {type: array, description: "ISSN, ISSN-L, OpenAlex id and the looked-up ones, in scheme order.", items: {$ref: "#/components/schemas/IdentifierLink"}}
             issnL: {type: [string, "null"]}
+            homepage: {type: [string, "null"], format: uri, description: "The journal's own website (OpenAlex, DOAJ or an admin), an http(s) URL."}
             years:
               type: array
               description: Listed works per publication year, ascending, all years (not capped); works without a year are left out.

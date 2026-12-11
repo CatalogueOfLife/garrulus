@@ -87,6 +87,28 @@ describe('SourcePage', () => {
     expect(screen.getByRole('link', { name: 'Go to the search' })).toHaveAttribute('href', '/');
   });
 
+  it('linksTheJournalWebsiteByItsDomain', async () => {
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
+      id: 7, title: 'Zootaxa', tier: 'CORE', homepage: 'https://www.mapress.com/zt/index', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+    })));
+    renderSource();
+    const link = await screen.findByRole('link', { name: 'Journal website: mapress.com' });
+    expect(link).toHaveAttribute('href', 'https://www.mapress.com/zt/index');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+    expect(link).toHaveTextContent('mapress.com');
+    expect(link).not.toHaveTextContent('/zt');
+  });
+
+  it('showsNoWebsiteLinkForANonWebAddress', async () => {
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
+      id: 7, title: 'Zootaxa', tier: 'CORE', homepage: 'javascript:alert(1)', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+    })));
+    renderSource();
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Journal website/ })).toBeNull();
+  });
+
   it('showsCeasedBadgeAndSuccessor', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
       id: 7, title: 'Old Journal', tier: 'CORE', publicationStatus: 'CEASED', lastIssueYear: 2015,

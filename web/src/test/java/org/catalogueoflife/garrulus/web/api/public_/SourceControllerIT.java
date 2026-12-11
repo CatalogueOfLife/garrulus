@@ -87,6 +87,19 @@ class SourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void detailCarriesAnHttpHomepageOnly() throws Exception {
+    long s = source("Zootaxa", "CORE", true, "TAXONOMIC");
+    jdbc.update("UPDATE source SET homepage = 'https://www.mapress.com/zt' WHERE id = ?", s);
+    assertThat(JSON.readTree(get("/api/sources/" + s).body()).path("homepage").asString()).isEqualTo("https://www.mapress.com/zt");
+    for (String bad : new String[] {"javascript:alert(1)", "ftp://example.org/x", "www.example.org", "https://"}) {
+      jdbc.update("UPDATE source SET homepage = ? WHERE id = ?", bad, s);
+      assertThat(JSON.readTree(get("/api/sources/" + s).body()).path("homepage").isNull()).as(bad).isTrue();
+    }
+    jdbc.update("UPDATE source SET homepage = NULL WHERE id = ?", s);
+    assertThat(JSON.readTree(get("/api/sources/" + s).body()).path("homepage").isNull()).isTrue();
+  }
+
+  @Test
   void ceasedFieldsAndFilter() throws Exception {
     long successor = source("New Journal", "CORE", true, "TAXONOMIC");
     long ceased = source("Old Journal", "CORE", true, "TAXONOMIC");

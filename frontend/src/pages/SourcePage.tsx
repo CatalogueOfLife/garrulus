@@ -23,6 +23,7 @@ import classes from '../ui/detail.module.css';
 import { usePageTitle } from '../usePageTitle';
 import { disciplineLabel, useDisciplines } from '../disciplines';
 import { countryName } from '../countries';
+import { HomepageLink, homepageHost } from '../components/HomepageLink';
 
 const PUBLIC_TIERS = ['CORE', 'BROAD'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
@@ -84,7 +85,7 @@ export function SourcePage() {
     <article>
       <DetailHead
         title={s.title}
-        parts={[sentence(s.tier), s.publisher, s.issnL && `ISSN-L ${s.issnL}`]}
+        parts={[sentence(s.tier), s.publisher, s.issnL && `ISSN-L ${s.issnL}`, homepageHost(s.homepage) && <HomepageLink url={s.homepage} />]}
         actions={served && !language.length
           ? <FollowActions type="SOURCE" target={String(s.id)} label={s.title} feed={withMentionedIn(`/feeds/source/${s.id}.atom`, mentionedIn)} mentionedIn={mentionedIn} />
           : undefined}

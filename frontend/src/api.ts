@@ -246,6 +246,8 @@ export interface SourceItem {
 export interface SourcePage { total: number; limit: number; offset: number; results: SourceItem[] }
 export interface SourceDetail extends SourceItem {
   issnL?: string | null;
+  /** The journal's own website, an http(s) URL. */
+  homepage?: string | null;
   taxgroupShares?: Record<string, number> | null;
   years: { year: number; works: number }[];
   recentWorks: WorkSummary[];
