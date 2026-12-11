@@ -363,7 +363,7 @@ describe('AdminJournalPage merge', () => {
     }));
     page();
     const user = userEvent.setup();
-    const section = (await screen.findByRole('heading', { name: 'Merge into another journal' })).closest('section') as HTMLElement;
+    const section = (await screen.findByRole('heading', { name: 'Merge or successor' })).closest('section') as HTMLElement;
     const mergeButton = within(section).getByRole('button', { name: 'Merge…' });
     expect(mergeButton).toBeDisabled();
     await user.type(within(section).getByLabelText(/Journal to merge into/), 'Revista X');
@@ -528,8 +528,97 @@ describe('AdminJournalPage merge', () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [other] })));
     page();
     await userEvent.setup().type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
-    const group = await screen.findByRole('group', { name: 'Merge into' });
+    const group = await screen.findByRole('group', { name: 'The other journal' });
     expect(within(group).getByRole('radio', { name: /older record/ })).toBeInTheDocument();
+  });
+
+  describe('continued by', () => {
+    const old = (over = {}) => detail({ source: { ...detail().source, tier: 'CORE', active: true, issns: ['1234-5678', '2982-5164'], ...over } });
+    const succ = (over = {}) => ({ ...other, tier: 'BROAD', issns: ['2982-5164', '2982-6799'], ...over });
+    const open = async (d = old(), s = succ()) => {
+      useDetail(d);
+      server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [s] })));
+      const bodies: Record<string, unknown[]> = {};
+      server.use(http.patch('/api/admin/sources/:id', async ({ request, params }) => {
+        (bodies[String(params.id)] ??= []).push(await request.json());
+        return HttpResponse.json(d.source);
+      }));
+      page();
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText(/Journal to merge into/), 'Revista X');
+      await user.click(await screen.findByRole('radio', { name: /older record/ }));
+      return { user, bodies };
+    };
+
+    it('ceasesThisJournalNamesTheSuccessorAndRemovesTheSharedIssns', async () => {
+      const { user, bodies } = await open();
+      await user.click(screen.getByRole('button', { name: 'Continued by…' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('group', { name: 'Ceased' })).toHaveTextContent('Revista <b>X</b>');
+      expect(within(dialog).getByRole('group', { name: 'Successor' })).toHaveTextContent('older record');
+      // only the ISSN both hold is offered, ticked
+      expect(within(dialog).getByRole('checkbox', { name: '2982-5164' })).toBeChecked();
+      expect(within(dialog).queryByRole('checkbox', { name: '1234-5678' })).toBeNull();
+      expect(within(dialog).getByRole('radio', { name: 'Continued under a new title' })).toBeChecked();
+      await user.type(within(dialog).getByLabelText('Last issue year'), '2022');
+      await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
+      await waitFor(() => expect(bodies['5']).toEqual([{ publicationStatus: 'CEASED', ceasedReason: 'TITLE_CHANGE', lastIssueYear: 2022,
+        continuedBy: 9, removeIssns: ['2982-5164'] }]));
+      expect(bodies['9']).toBeUndefined(); // the successor is followed already
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('keepsASharedIssnWhenUnticked', async () => {
+      const { user, bodies } = await open();
+      await user.click(screen.getByRole('button', { name: 'Continued by…' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('checkbox', { name: '2982-5164' }));
+      await user.click(within(dialog).getByRole('radio', { name: 'Merged into another journal' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
+      await waitFor(() => expect(bodies['5']).toEqual([{ publicationStatus: 'CEASED', ceasedReason: 'MERGED', continuedBy: 9 }]));
+    });
+
+    it('offersToGiveAnUnfollowedSuccessorTheTier', async () => {
+      const { user, bodies } = await open(old(), succ({ tier: 'CANDIDATE' }));
+      await user.click(screen.getByRole('button', { name: 'Continued by…' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('checkbox', { name: /Make the successor CORE/ })).toBeChecked();
+      await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
+      await waitFor(() => expect(bodies['9']).toEqual([{ tier: 'CORE' }]));
+      expect(bodies['5']).toHaveLength(1);
+    });
+
+    it('warnsWhenTheSuccessorIsInactiveAndPromotesNothing', async () => {
+      const { user, bodies } = await open(old(), succ({ tier: 'CANDIDATE', active: false }));
+      await user.click(screen.getByRole('button', { name: 'Continued by…' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).queryByRole('checkbox', { name: /Make the successor/ })).toBeNull();
+      expect(within(dialog).getByText(/The successor is inactive/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
+      await waitFor(() => expect(bodies['5']).toHaveLength(1));
+      expect(bodies['9']).toBeUndefined();
+    });
+
+    it('refusesABadYearWithoutCalling', async () => {
+      const { user, bodies } = await open();
+      await user.click(screen.getByRole('button', { name: 'Continued by…' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.type(within(dialog).getByLabelText('Last issue year'), '1799');
+      expect(within(dialog).getByRole('button', { name: 'Mark as continued' })).toBeDisabled();
+      expect(bodies['5']).toBeUndefined();
+    });
+
+    it('aCeasedJournalChangesItsSuccessorKeepingReasonAndYear', async () => {
+      const ceased = old({ publicationStatus: 'CEASED' });
+      const { user, bodies } = await open({ ...ceased, ceasedReason: 'MERGED', lastIssueYear: 2019, continuedBy: { id: 8, title: 'Old successor' } } as never);
+      await user.click(screen.getByRole('button', { name: 'Change successor…' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('radio', { name: 'Merged into another journal' })).toBeChecked();
+      expect(within(dialog).getByLabelText('Last issue year')).toHaveValue('2019');
+      await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
+      await waitFor(() => expect(bodies['5']).toEqual([{ publicationStatus: 'CEASED', ceasedReason: 'MERGED', lastIssueYear: 2019,
+        continuedBy: 9, removeIssns: ['2982-5164'] }]));
+    });
   });
 
   it('saysWhenAnIdSearchFindsNothing', async () => {

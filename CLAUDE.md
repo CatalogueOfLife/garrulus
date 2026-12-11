@@ -1111,7 +1111,10 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   brings it back. `?title=` gives the group of that title (at most one, which may hold a single journal; `[]` for none; 400 for a title without a
   letter) and warns both add forms (ISSN and ISSN-less) on title blur (it never refuses); `POST /api/admin/sources` with an ISSN answers 202
   `{"id","similar":[{id,title,tier}]}` (any journal with the same `JournalTitleKey`, nothing refused) and the form says "Queued. Journals with the
-  same title: …" (the add is only queued; the list is read before the task is queued, so the journal never names itself). The journal page has "Merge into another journal"
+  same title: …" (the add is only queued; the list is read before the task is queued, so the journal never names itself). The journal page has "Merge or successor" (one journal picker; "Continued by…", "Change successor…" once ceased, is the
+  other button: one PATCH marks this journal CEASED with `TITLE_CHANGE` or `MERGED`, the last issue year, `continuedBy` and
+  `removeIssns` for the ISSNs both hold (ticked by default), and a second PATCH gives an active, unfollowed successor the
+  old tier when asked; both journals stay. Its "Merge…" button)
   (target by id or search, in a labelled radio group; a numeric search that finds nothing says so; a confirmation naming both journals
   with tier, status, ISSNs, OpenAlex id, works ("counting…", "unknown" on a failed read) and routes, "This cannot be undone", a swap
   button, and two warnings that never block: the removed journal has an OpenAlex id the kept one lacks, or ISSNs while the kept one has none at all ("usually

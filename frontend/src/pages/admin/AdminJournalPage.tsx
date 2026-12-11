@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminSources, listSources, patchAdminSource, sampleAdminSource,
+  ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminSources, patchAdminSource, sampleAdminSource,
   type AdminPatch, type AdminSample, type AdminSource, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -15,6 +15,7 @@ import classes from './admin.module.css';
 import { CONFIG_EXAMPLE, OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
 import { flagsOf } from './AdminJournalsPage';
 import { MergeDialog, sideOfSource, type MergeSide } from './MergeDialog';
+import { MIN_YEAR, SuccessorDialog, yearProblem } from './SuccessorDialog';
 import { RouteActions } from './RouteActions';
 import { countryName } from '../../countries';
 
@@ -28,7 +29,6 @@ const CEASED_REASONS = [
 ];
 const reasonLabel = (r: string) => CEASED_REASONS.find((x) => x.value === r)?.label ?? r;
 /** The server's bounds for the last issue year. */
-const MIN_YEAR = 1800;
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className={classes.section}><h2>{title}</h2>{children}</section>
 );
@@ -182,12 +182,8 @@ function StatusSection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: Ad
   const s = d.source;
   const [reason, setReason] = useState('');
   const [year, setYear] = useState('');
-  const [query, setQuery] = useState('');
-  const [successor, setSuccessor] = useState<number | null>(null);
-  const found = useQuery({ queryKey: ['admin', 'successor', query], enabled: query.trim().length >= 3,
-    queryFn: () => listSources({ q: query.trim(), limit: 8 }) });
   const yearNum = year.trim() === '' ? undefined : Number(year);
-  const yearBad = yearNum !== undefined && (!Number.isInteger(yearNum) || yearNum < MIN_YEAR || yearNum > new Date().getUTCFullYear());
+  const yearBad = yearProblem(yearNum);
   const ceased = s.publicationStatus === 'CEASED';
   return (
     <Section title="Publication status">
@@ -209,16 +205,11 @@ function StatusSection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: Ad
             data={[{ value: '', label: 'Choose a reason' }, ...CEASED_REASONS]} />
           <TextInput label="Last issue year" value={year} onChange={(e) => setYear(e.target.value)} inputMode="numeric"
             error={yearBad ? `A year from ${MIN_YEAR} to this year` : undefined} w={220} />
-          <TextInput label="Successor (search by title)" value={query} onChange={(e) => { setQuery(e.target.value); setSuccessor(null); }} />
-          {found.data?.results.map((r) => (
-            <label key={r.id} style={{ display: 'block' }}>
-              <input type="radio" name="successor" checked={successor === r.id} onChange={() => setSuccessor(r.id)} /> {r.title}
-            </label>
-          ))}
+          <p className={classes.muted}>A journal that goes on under another title or in another journal: use "Continued by…" below.</p>
           <div className={classes.actions}>
             <ConfirmButton question="Mark this journal as ceased?" confirmLabel="Yes, cease" color="red" loading={busy}
               disabled={reason === '' || yearBad}
-              onConfirm={() => patch({ publicationStatus: 'CEASED', ceasedReason: reason, lastIssueYear: yearNum, continuedBy: successor ?? undefined })}>
+              onConfirm={() => patch({ publicationStatus: 'CEASED', ceasedReason: reason, lastIssueYear: yearNum })}>
               Cease
             </ConfirmButton>
           </div>
@@ -301,12 +292,17 @@ function noSuchJournal(id: number, e: unknown): ReactNode {
     : `No journal with id ${id}: it does not exist, or was merged away.`;
 }
 
-/** "Merge into another journal": a journal by id or a search, then the confirmation with both journals side by side. */
+/**
+ * "Merge or successor": a journal by id or a search, then either the merge confirmation with both journals side by side
+ * or "Continued by…" (this journal ceased, the other one goes on; "Change successor…" once it has ceased).
+ */
 function MergeSection({ d }: { d: AdminSourceDetail }) {
   const s = d.source;
   const [text, setText] = useState('');
   const [target, setTarget] = useState<AdminSource | null>(null);
   const [sides, setSides] = useState<{ from: MergeSide; into: MergeSide } | null>(null);
+  const [continued, setContinued] = useState(false);
+  const ceased = s.publicationStatus === 'CEASED';
   const t = text.trim();
   const byId = /^\d+$/.test(t) ? Number(t) : null;
   const found = useQuery({ queryKey: ['admin', 'merge-target', t], enabled: t.length >= 3 && byId === null,
@@ -316,13 +312,16 @@ function MergeSection({ d }: { d: AdminSourceDetail }) {
   const options = (byId !== null ? (withId.data ? [withId.data.source] : []) : found.data?.items ?? []).filter((x) => x.id !== s.id);
   const open = () => { if (target) setSides({ from: sideOfSource(s), into: sideOfSource(target) }); };
   return (
-    <Section title="Merge into another journal">
-      <p className={classes.muted}>For a journal that Garrulus holds twice. This journal is removed and its works, routes and follows move to the one you choose.</p>
-      <TextInput label="Journal to merge into (id or title)" value={text} w={420}
+    <Section title="Merge or successor">
+      <p className={classes.muted}>
+        Merge: for a journal that Garrulus holds twice. This journal is removed and its works, routes and follows move to the one you
+        choose. Continued by: this journal ceased and goes on under the one you choose (a new title, or merged into it); both stay.
+      </p>
+      <TextInput label="Journal to merge into, or the successor (id or title)" value={text} w={420}
         onChange={(e) => { setText(e.target.value); setTarget(null); }} />
       {options.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: '8px 0' }}>
-          <legend>Merge into</legend>
+          <legend>The other journal</legend>
           {options.map((o) => (
             <label key={o.id} style={{ display: 'block' }}>
               <input type="radio" name="merge-target" checked={target?.id === o.id} onChange={() => setTarget(o)} />{' '}
@@ -336,7 +335,14 @@ function MergeSection({ d }: { d: AdminSourceDetail }) {
       {t.length >= 3 && byId === null && found.data && options.length === 0 && <p className={classes.muted}>No journal found.</p>}
       <div className={classes.actions}>
         <Button variant="outline" disabled={!target} onClick={open}>Merge…</Button>
+        <Button variant="outline" disabled={!target} onClick={() => setContinued(true)}>
+          {ceased ? 'Change successor…' : 'Continued by…'}
+        </Button>
       </div>
+      {continued && target && (
+        <SuccessorDialog old={s} successor={target} reason={d.ceasedReason} lastIssueYear={d.lastIssueYear}
+          onClose={() => setContinued(false)} />
+      )}
       {sides && (
         <MergeDialog from={sides.from} into={sides.into} onClose={() => setSides(null)}
           onSwap={() => setSides({ from: sides.into, into: sides.from })} />
