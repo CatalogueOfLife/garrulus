@@ -63,6 +63,21 @@
   padding-left: var(--gr-space-5);
 }
 
+/* a term and its explanation (the Protocols page's harvest channels) */
+.prose dl {
+  margin: 0 0 var(--gr-space-3);
+  font-size: var(--gr-type-body-size);
+  line-height: var(--gr-type-body-line);
+}
+
+.prose dt {
+  font-weight: var(--gr-strong-weight);
+}
+
+.prose dd {
+  margin: 0 0 var(--gr-space-2) var(--gr-space-5);
+}
+
 .prose a {
   text-decoration: underline;
   text-decoration-thickness: 1px;

@@ -1394,6 +1394,12 @@ on any command lists its options.
 - `docs/merge-ranks.md`: which layer's value a work keeps, field by field (layer ranks, abstract ranks, fill-only
   fields, the language order). **Update it in the same commit** as any change to `Layer`, `WorkMerger`, the abstract
   ranks, `LanguageDecider.DECLARED_ORDER` or the top-up rules; `MergeRanksDocTest` checks the layer table.
+- `README.md` "Protocols" and "Configuration", and the web page `/protocols` (`frontend/src/pages/ProtocolsPage.tsx`).
+  **Update them in the same commit** as a change to what Garrulus reads, honours or offers (a new layer, service, format,
+  crawling rule, endpoint or feed) or to an environment variable. `ProtocolsDocTest` fails for a `Layer` missing from
+  the README or the page (`layer: 'CODE'`); `ConfigurationDocTest` fails for an `application.yml` variable missing
+  from the README, one it no longer reads, or a property or default that differs. A variable no `application.yml`
+  names (relaxed binding, tools) goes under "Not in application.yml".
 - `docs/adr/`: later decisions, one file each (0004: onboarding gate, harvest windows, budget, keyless limits; 0005:
   index pipeline, spool, XR pin, placement, salience, categorisation, OpenAPI; 0008: work identity, layered harvest, routes, coverage;
   0009: journal registry and its fold, discovery, registration, the SSRF design, admins and notices, disciplines, sampling, ceased journals;

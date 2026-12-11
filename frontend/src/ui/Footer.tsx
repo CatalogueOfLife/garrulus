@@ -39,6 +39,7 @@ export function Footer() {
         <Link to="/about">About</Link>
         <Link to="/about#contact">Contact</Link>
         <Link to="/attributions">Attributions</Link>
+        <Link to="/protocols">Protocols</Link>
         <a href="/api/openapi.yaml">API</a>
         <Version />
         <DesignSwitch />
