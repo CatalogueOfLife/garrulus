@@ -139,6 +139,41 @@ class ServiceCatalogTest {
   }
 
   @Test
+  void ownSettingsFromEnvironmentVariablesAreNoServiceIds() {
+    StandardEnvironment env = new StandardEnvironment();
+    env.getPropertySources().replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+        new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+            Map.of("GARRULUS_SERVICES_FAIL_FAST", "false", "GARRULUS_SERVICES_TEST_POLL", "5s",
+                "GARRULUS_SERVICES_HOLD", "10m", "GARRULUS_SERVICES_FAILURES", "3",
+                "GARRULUS_SERVICES_NOSUCH_HOLD", "1m")));
+    ConfigurationPropertySources.attach(env);
+    List<String> ignored = new java.util.ArrayList<>();
+    ServiceCatalog.holds(env, ignored);
+    assertThat(ignored).containsExactly("nosuch.hold"); // only the unknown id is reported
+  }
+
+  @Test
+  void aServiceWhoseFirstAuthorityIsTakenKeepsItsOwnUrl() {
+    // Plazi's discovery URL on the CLB authority (a dev setup): CLB keeps it, Plazi keeps only its links URL
+    List<Service> services = ServiceCatalog.build(env()
+        .withProperty("garrulus.clb.base-url", "http://localhost:18100")
+        .withProperty("garrulus.discovery.plazi.base-url", "http://localhost:18100/stats"));
+    Service plazi = find(services, "PLAZI");
+    assertThat(plazi.authorities()).containsExactly("https://tb.plazi.org:443");
+    assertThat(plazi.baseUrl()).isEqualTo(URI.create("https://tb.plazi.org/GgServer/srsStats/stats"));
+    assertThat(plazi.testUrl()).isEqualTo(URI.create("https://tb.plazi.org/"));
+    assertThat(plazi.unknownHostIsOutage()).isTrue();
+
+    // the other way round: the API host's URL is the one taken, the kept one is no API host
+    Service local = find(ServiceCatalog.build(env()
+        .withProperty("garrulus.links.plazi.base-url", "http://plazi.lan:8080/stats")
+        .withProperty("garrulus.clb.base-url", "https://tb.plazi.org")), "PLAZI");
+    assertThat(local.authorities()).containsExactly("http://plazi.lan:8080");
+    assertThat(local.baseUrl()).isEqualTo(URI.create("http://plazi.lan:8080/stats"));
+    assertThat(local.unknownHostIsOutage()).isFalse();
+  }
+
+  @Test
   void sharedAuthorityKeepsTheFirst() {
     List<Service> services = ServiceCatalog.build(env());
     assertThat(ids(services).stream().filter("PLAZI"::equals)).hasSize(1);
@@ -177,7 +212,7 @@ class ServiceCatalogTest {
   @Test
   void aBlankOrBrokenPropertyLeavesTheServiceOut() {
     List<Service> services = ServiceCatalog.build(env().withProperty("garrulus.zenodo.base-url", "")
-        .withProperty("garrulus.ipni.base-url", "not a url").withProperty("garrulus.links.ipni.base-url", "::bad"));
+        .withProperty("garrulus.links.ipni.base-url", "::bad"));
     assertThat(ids(services)).doesNotContain("ZENODO", "IPNI").contains("CROSSREF");
   }
 

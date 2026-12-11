@@ -183,6 +183,16 @@ class ServiceRegisterTest {
   }
 
   @Test
+  void aPermitWithoutOutcomeNeitherCountsNorResets() {
+    ServiceRegister r = register();
+    fail(r, EPMC_URL, 2);
+    r.acquire(EPMC_URL).close(); // a passed deadline: no outcome
+    assertThat(r.state("EUROPEPMC").state()).isEqualTo("UNKNOWN");
+    fail(r, EPMC_URL, 1);
+    assertThat(r.state("EUROPEPMC").state()).isEqualTo("DOWN");
+  }
+
+  @Test
   void onlyTheFirstOutcomeCounts() {
     ServiceRegister r = register();
     for (int i = 0; i < 3; i++) {

@@ -119,7 +119,8 @@ public final class ServiceCatalog {
   /** The services the configuration gives, in the table's order. */
   public static List<Service> build(Environment env) {
     Duration hold = DurationStyle.detectAndParse(env.getProperty(PREFIX + ".hold", "10m").strip());
-    Map<String, Duration> holds = holds(env);
+    List<String> ignored = new ArrayList<>();
+    Map<String, Duration> holds = holds(env, ignored);
     List<Service> out = new ArrayList<>();
     Map<String, String> held = new HashMap<>(); // authority -> service id
     for (Def d : TABLE) {
@@ -130,23 +131,26 @@ public final class ServiceCatalog {
         if (u != null) urls.add(u);
       }
       if (urls.isEmpty()) continue;
-      Set<String> authorities = new LinkedHashSet<>();
-      for (URI u : urls) authorities.add(Service.authority(u));
-      if (d.id().equals("GROBID_INSTITUTIONAL") && "GROBID".equals(held.get(authorities.iterator().next()))) {
+      if (d.id().equals("GROBID_INSTITUTIONAL") && "GROBID".equals(held.get(Service.authority(urls.getFirst())))) {
         continue; // Wiley's PDFs go to the same GROBID: one service
       }
-      for (var it = authorities.iterator(); it.hasNext(); ) {
-        String a = it.next();
+      // the URLs whose authority no earlier service holds
+      List<URI> kept = new ArrayList<>();
+      Set<String> authorities = new LinkedHashSet<>();
+      for (URI u : urls) {
+        String a = Service.authority(u);
         String owner = held.get(a);
         if (owner != null) {
           LOG.warn("Services {} and {} share {}: it belongs to {}", owner, d.id(), a, owner);
-          it.remove();
+        } else {
+          kept.add(u);
+          authorities.add(a);
         }
       }
-      if (authorities.isEmpty()) continue;
+      if (kept.isEmpty()) continue;
       authorities.forEach(a -> held.put(a, d.id()));
-      URI base = urls.getFirst();
-      boolean apiHost = urls.stream()
+      URI base = kept.getFirst();
+      boolean apiHost = kept.stream()
           .anyMatch(u -> HarvestOutage.API_HOSTS.contains(u.getHost().toLowerCase(Locale.ROOT)));
       out.add(new Service(d.id(), d.name(), base, authorities, testUrl(base, d.test()),
           holds.getOrDefault(propertyId(d.id()), hold), apiHost));
@@ -182,29 +186,35 @@ public final class ServiceCatalog {
     return URI.create(b + test);
   }
 
-  /** {@code garrulus.services.<id>.hold}: id (lower case, dashes) → hold; an unknown id or value is a WARN. */
-  static Map<String, Duration> holds(Environment env) {
+  /**
+   * {@code garrulus.services.<id>.hold}: id (lower case, dashes) → hold. A key that is neither one of the register's own
+   * settings nor the hold of a known service, or whose value is no duration, is a WARN and added to {@code ignored}.
+   */
+  static Map<String, Duration> holds(Environment env, List<String> ignored) {
     Set<String> ids = new HashSet<>();
     for (Def d : TABLE) ids.add(propertyId(d.id()));
     Map<String, Duration> out = new HashMap<>();
-    // bound as text, as garrulus.http.min-interval.<host>; an env variable GARRULUS_SERVICES_CLB_MATCH_HOLD comes as
-    // clb.match.hold
+    // bound as text, as garrulus.http.min-interval.<host>; environment variables bind with dots:
+    // GARRULUS_SERVICES_FAIL_FAST comes as fail.fast, GARRULUS_SERVICES_CLB_MATCH_HOLD as clb.match.hold
     Binder.get(env).bind(PREFIX, Bindable.mapOf(String.class, String.class)).ifBound(m -> m.forEach((key, v) -> {
       String k = key.toLowerCase(Locale.ROOT);
-      if (OWN_KEYS.contains(k)) return;
+      if (OWN_KEYS.contains(k.replace('.', '-').replace('_', '-'))) return;
       if (!k.endsWith(".hold")) {
         LOG.warn("Unknown property {}.{} ignored", PREFIX, key);
+        ignored.add(key);
         return;
       }
       String id = k.substring(0, k.length() - ".hold".length()).replace('.', '-').replace('_', '-');
       if (!ids.contains(id)) {
         LOG.warn("{}.{}: no service {}, ignored", PREFIX, key, id);
+        ignored.add(key);
         return;
       }
       try {
         out.put(id, DurationStyle.detectAndParse(v.strip()));
       } catch (IllegalArgumentException e) {
         LOG.warn("{}.{}: {} is no duration, ignored", PREFIX, key, v);
+        ignored.add(key);
       }
     }));
     return out;

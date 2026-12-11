@@ -318,11 +318,17 @@ public class PoliteHttp {
     return limiterFor(channel, host).minInterval();
   }
 
+  /**
+   * The secret query parameters, as a regex alternation: {@link #redact(URI)} and the stored errors of the service
+   * register mask their values.
+   */
+  public static final String SECRET_PARAMETERS = "api_key|apikey|appid|insttoken|mailto";
+
   /** Replaces the values of the secret query parameters {@code api_key}, {@code apikey}, {@code appid}, {@code insttoken} and {@code mailto} (any case) with {@code ***}. */
   public static URI redact(URI uri) {
     String q = uri.getRawQuery();
     if (q == null) return uri;
-    String r = q.replaceAll("(?i)(^|&)(api_key|apikey|appid|insttoken|mailto)=[^&]*", "$1$2=***");
+    String r = q.replaceAll("(?i)(^|&)(" + SECRET_PARAMETERS + ")=[^&]*", "$1$2=***");
     return r.equals(q) ? uri : URI.create(uri.toString().replace("?" + q, "?" + r));
   }
 

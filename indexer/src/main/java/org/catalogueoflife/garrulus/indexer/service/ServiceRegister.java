@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +46,7 @@ public final class ServiceRegister {
   static final String UNKNOWN = "UNKNOWN";
 
   private static final Pattern SECRET =
-      Pattern.compile("(?i)([?&])(api_key|apikey|appid|insttoken|mailto)=[^&\\s\"'<>]*");
+      Pattern.compile("(?i)([?&])(" + PoliteHttp.SECRET_PARAMETERS + ")=[^&\\s\"'<>]*");
 
   private final List<Service> services;
   private final Map<String, Entry> byId = new LinkedHashMap<>();
