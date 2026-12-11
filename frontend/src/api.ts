@@ -797,6 +797,23 @@ export interface SimilarJournal { id: number; title: string; tier: string }
 export const addAdminSource = (r: AddAdminSource) => send<{ id: number; similar?: SimilarJournal[] }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
 export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');
+/** One service the indexer tracks (the register): Instants are ISO strings. */
+export interface ServiceStatus {
+  id: string; name: string; url: string;
+  state: 'UP' | 'DOWN' | 'UNKNOWN';
+  since: string | null; lastOkAt: string | null; lastFailureAt: string | null; lastError: string | null;
+  /** When a down service may be asked again. */
+  nextTry: string | null;
+  holdSeconds: number;
+  /** Set while a "Test now" waits for the indexer; the indexer clears it and sets `testedAt`. */
+  testRequestedAt: string | null; testedAt: string | null; testResult: string | null;
+  /** False for a row whose service is no longer configured. */
+  inRegister: boolean;
+}
+/** The tracked services, down ones first, then by name. */
+export const getAdminServices = () => getAdmin<ServiceStatus[]>('/api/admin/services');
+/** Asks the indexer to test a service now (202; 404 when unknown or not in the register). */
+export const testAdminService = (id: string) => send<{ id: string }>('POST', `/api/admin/services/${encodeURIComponent(id)}/test`);
 /** The indexer's outbound HTTP summed over the last `hours` (1 to 168). */
 export const getAdminHttp = (hours = 24) => getAdmin<HttpSummary>(`/api/admin/http?hours=${hours}`);
 /** The unmapped licence values an admin ignored, most seen first. */

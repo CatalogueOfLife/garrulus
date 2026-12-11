@@ -22,3 +22,7 @@
 .muted { color: var(--gr-grey); }
 .mono { font-family: ui-monospace, monospace; font-size: var(--gr-type-small-size); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dead { color: var(--gr-red); font-weight: 600; }
+.greyed { color: var(--gr-grey); }
+.down { color: var(--gr-red); font-weight: 600; }
+.subRow td { border-bottom: 1px solid var(--gr-rule-soft); padding-top: 0; color: var(--gr-grey); font-size: var(--gr-type-small-size); }
+.tight td, .tight th { border-bottom: none; }

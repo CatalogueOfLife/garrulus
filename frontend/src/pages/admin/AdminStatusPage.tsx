@@ -9,6 +9,7 @@ import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, errMessage } from './adminUi';
+import { ServicesSection } from './ServicesSection';
 
 type Nested = Record<string, Record<string, number>>;
 
@@ -237,6 +238,7 @@ export function AdminStatusPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Status</h1>
+      <ServicesSection />
       <QueryState query={q}>
         {q.data && (
           <>
