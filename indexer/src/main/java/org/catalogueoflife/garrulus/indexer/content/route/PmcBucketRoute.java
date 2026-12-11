@@ -28,9 +28,14 @@ import tools.jackson.databind.JsonNode;
  * {@code <PMCID>.<version>/} folder per version, holding {@code .xml}, {@code .json} (metadata, with
  * {@code license_code}), {@code .txt} and {@code .pdf}. The highest version is used; the licence is the metadata
  * {@code license_code}, else the XML's own.
+ *
+ * <p>Asked before the Europe PMC route (same JATS, but on AWS rather than www.ebi.ac.uk, ADR-0012 amendment), with any
+ * PMCID of the work ({@link PmcidResolver#anyPmcid}: open access or not, from NCBI's ID Converter when Europe PMC is
+ * down): the bucket holds the open access subset and the author manuscripts, so its listing is the test. A PMCID found
+ * in the bucket is stored on the work.
  */
 @Component
-@Order(3)
+@Order(2)
 public class PmcBucketRoute implements ContentRoute {
 
   public static final String ROUTE = "PMC";
@@ -53,7 +58,7 @@ public class PmcBucketRoute implements ContentRoute {
     return ROUTE;
   }
 
-  /** The PMCID may still have to be found through the DOI (the resolver remembers what Europe PMC already looked up). */
+  /** The PMCID may still have to be found through the DOI (the resolver remembers what Europe PMC looked up). */
   @Override
   public boolean applies(Work w, @Nullable Source s) {
     return (w.doi() != null && !w.doi().isBlank()) || PmcidResolver.normalise(w.pmcid()) != null;
@@ -61,10 +66,11 @@ public class PmcBucketRoute implements ContentRoute {
 
   @Override
   public Optional<FetchedContent> fetch(Work w, @Nullable Source s) {
-    Optional<String> pmcid = resolver.pmcid(w);
+    Optional<String> pmcid = resolver.anyPmcid(w);
     if (pmcid.isEmpty()) return Optional.empty();
     int version = latestVersion(pmcid.get());
     if (version < 0) return Optional.empty();
+    resolver.remember(w, pmcid.get());
     String key = pmcid.get() + "." + version;
     URI xml = URI.create(base + "/" + key + "/" + key + ".xml");
     Optional<byte[]> body = JatsSupport.okBody(http.get(xml, Map.of("Accept", "application/xml")));

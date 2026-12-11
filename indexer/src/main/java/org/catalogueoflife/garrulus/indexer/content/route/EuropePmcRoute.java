@@ -18,10 +18,11 @@ import org.springframework.stereotype.Component;
 /**
  * Route {@code EUROPEPMC}: the JATS full text from Europe PMC ({@code /rest/<PMCID>/fullTextXML}). The PMCID is the
  * work's, or the one the shared {@link PmcidResolver} finds through the DOI search and stores on the work. The full
- * text is fetched only when the (cached) search says the article is open access, even for a known PMCID.
+ * text is fetched only when the (cached) search says the article is open access, even for a known PMCID. It runs after
+ * the PMC bucket route, so it downloads only what the bucket lacks.
  */
 @Component
-@Order(2)
+@Order(3)
 public class EuropePmcRoute implements ContentRoute {
 
   public static final String ROUTE = "EUROPEPMC";

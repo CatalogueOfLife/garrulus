@@ -60,3 +60,28 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
 - The deploy may raise `GARRULUS_INDEXER_WORKERS` and the `RESOLVE_CONTENT` cap (proposed: 32 workers, cap 24,
   `GARRULUS_INDEXER_DB_POOL` 40, after checking Postgres `max_connections`). Read the `HttpStats` lines before and after.
 - `web` validates the schema, so it is deployed with V12 as well.
+
+## Amendment 2026-12-11: the PMC bucket first, NCBI's ID Converter as fallback
+
+- **Why.** With the DOI lookups batched, the wait for www.ebi.ac.uk's slot on garrulus.app came mostly from the Europe
+  PMC route: one `fullTextXML` download per open-access PMC article, before the PMC bucket route was asked. Europe PMC
+  has no mirror, but NCBI serves the same PMC articles from its open data bucket on AWS (`pmc-oa-opendata`) and maps
+  DOIs to PMCIDs with its PMC ID Converter (up to 200 ids a request).
+- **Order.** `PmcBucketRoute` is `@Order(2)`, `EuropePmcRoute` `@Order(3)`: Europe PMC's full text only for articles the
+  bucket lacks. The bucket's spacing drops from 100 ms to 25 ms (three requests an article; S3 is no fragile host).
+- **Any PMCID for the bucket.** `PmcidResolver.anyPmcid` gives the work's PMCID, else the probe's, open access or not:
+  the bucket (open access subset and author manuscripts) is the test, its `license_code` the licence, and
+  `LicencePolicy` still decides what is kept. A closed PMCID costs one empty listing. A PMCID the bucket holds is
+  stored on the work.
+- **Fallback.** When the probe meets a retryable problem (the service register holds Europe PMC down, a 5xx, a
+  timeout), `NcbiIdConverter` gives the PMCID: batched with the next due `RESOLVE_CONTENT` DOIs (up to 100), spaced
+  350 ms (NCBI's 3 requests a second without a key), `tool=garrulus`, `email` only from `NCBI_EMAIL`; answers kept in
+  memory for an hour, never in `europepmc_probe`. It knows nothing of open access or abstracts, so the Europe PMC
+  route and the top-up still depend on Europe PMC and meet its outage as before. If the converter fails too, Europe
+  PMC's problem propagates. Switch: `GARRULUS_NCBI_IDCONV_ENABLED` (true); service register id `NCBI_IDCONV`.
+- **Not done.** No PubMed abstracts through E-utilities, no alternating of the probe between the two (NCBI gives
+  neither the open-access flag nor abstracts), the Europe PMC layer unchanged.
+- **Check after deploy.** The Status page's "Outbound HTTP": less wait and fewer calls at www.ebi.ac.uk, more at
+  `pmc-oa-opendata.s3.amazonaws.com`, content step `PMC` taking the hits `EUROPEPMC` had; `taskFlow`
+  `RESOLVE_CONTENT` `doneLastHour` before and after.
+

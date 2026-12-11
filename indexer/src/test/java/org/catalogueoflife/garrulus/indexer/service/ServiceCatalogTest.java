@@ -24,6 +24,16 @@ class ServiceCatalogTest {
     return services.stream().filter(s -> s.id().equals(id)).findFirst().orElse(null);
   }
 
+  @Test
+  void theIdConverterIsLeftOutWhenSwitchedOff() {
+    org.springframework.mock.env.MockEnvironment e = env();
+    e.setProperty("garrulus.ncbi.idconv.enabled", "false");
+    assertThat(ids(ServiceCatalog.build(e))).doesNotContain("NCBI_IDCONV");
+    Service ncbi = find(ServiceCatalog.build(env()), "NCBI_IDCONV");
+    assertThat(ncbi.testUrl()).isEqualTo(URI.create("https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/"
+        + "?ids=10.1093/nar/gks1195&idtype=doi&format=json&tool=garrulus"));
+  }
+
   static List<String> ids(List<Service> services) {
     return services.stream().map(Service::id).toList();
   }
@@ -32,7 +42,7 @@ class ServiceCatalogTest {
   void defaultsGiveTheExternalServices() {
     List<Service> services = ServiceCatalog.build(env());
     assertThat(ids(services)).containsExactly("OPENALEX", "OPENALEX_CONTENT", "OPENALEX_SNAPSHOT", "CROSSREF",
-        "EUROPEPMC", "PMC", "DATACITE", "ZENODO", "JSTAGE", "CLB", "COL_DOWNLOAD", "DOAJ", "PLAZI", "ISSN",
+        "EUROPEPMC", "PMC", "NCBI_IDCONV", "DATACITE", "ZENODO", "JSTAGE", "CLB", "COL_DOWNLOAD", "DOAJ", "PLAZI", "ISSN",
         "PKP_BEACON", "WIKIDATA", "IPNI", "BIODIVERSITY_PMC", "SCIELO");
     assertThat(ids(services)).doesNotContain("CLB_MATCH", "GROBID", "SPRINGER", "CINII", "ELSEVIER", "WILEY",
         "GNFINDER", "FINDER", "LIBRETRANSLATE");

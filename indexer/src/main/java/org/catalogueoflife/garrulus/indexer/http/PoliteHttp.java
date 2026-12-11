@@ -166,7 +166,9 @@ public class PoliteHttp {
     m.put("cir.nii.ac.jp", Duration.ofSeconds(1));
     m.put("api.elsevier.com", Duration.ofSeconds(1)); // institutional TDM (off by default)
     m.put("api.wiley.com", Duration.ofSeconds(10)); // institutional TDM (off by default)
-    m.put("pmc-oa-opendata.s3.amazonaws.com", Duration.ofMillis(100));
+    // three requests an article (listing, XML, metadata) since it is asked before Europe PMC (ADR-0012 amendment)
+    m.put("pmc-oa-opendata.s3.amazonaws.com", Duration.ofMillis(25));
+    m.put("pmc.ncbi.nlm.nih.gov", Duration.ofMillis(350)); // NCBI: at most 3 requests a second without an API key
     m.put(PENSOFT_KEY, Duration.ofSeconds(1));
     return m;
   }
@@ -361,9 +363,9 @@ public class PoliteHttp {
    * The secret query parameters, as a regex alternation: {@link #redact(URI)} and the stored errors of the service
    * register mask their values.
    */
-  public static final String SECRET_PARAMETERS = "api_key|apikey|appid|insttoken|mailto";
+  public static final String SECRET_PARAMETERS = "api_key|apikey|appid|insttoken|mailto|email";
 
-  /** Replaces the values of the secret query parameters {@code api_key}, {@code apikey}, {@code appid}, {@code insttoken} and {@code mailto} (any case) with {@code ***}. */
+  /** Replaces the values of the secret query parameters {@code api_key}, {@code apikey}, {@code appid}, {@code insttoken}, {@code mailto} and {@code email} (any case) with {@code ***}. */
   public static URI redact(URI uri) {
     String q = uri.getRawQuery();
     if (q == null) return uri;

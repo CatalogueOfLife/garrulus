@@ -74,6 +74,10 @@ public final class ServiceCatalog {
           "https://www.ebi.ac.uk/europepmc/webservices",
           "/rest/search?query=DOI:%2210.3897/zookeys.1%22&format=json&pageSize=1"),
       new Def("PMC", "PubMed Central (AWS)", "garrulus.pmc.base-url", "https://pmc-oa-opendata.s3.amazonaws.com", "/"),
+      new Def("NCBI_IDCONV", "PMC ID Converter (NCBI)", "garrulus.ncbi.idconv.base-url",
+          "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/",
+          "/?ids=10.1093/nar/gks1195&idtype=doi&format=json&tool=garrulus")
+          .when(env -> !"false".equalsIgnoreCase(env.getProperty("garrulus.ncbi.idconv.enabled", "true").strip())),
       new Def("DATACITE", "DataCite", "garrulus.datacite.base-url", "https://api.datacite.org", "/heartbeat"),
       new Def("ZENODO", "Zenodo", "garrulus.zenodo.base-url", "https://zenodo.org", "/api/records?size=1"),
       new Def("JSTAGE", "J-STAGE", "garrulus.jstage.base-url", "https://api.jstage.jst.go.jp", "/"),

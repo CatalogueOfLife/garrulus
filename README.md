@@ -40,7 +40,8 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 
 ### Full text, names and journals
 
-- **Full text:** JATS XML (Europe PMC, the PMC Open Access bucket on S3, OAI JATS, Pensoft), TEI XML (the OpenAlex
+- **Full text:** JATS XML (OAI JATS, Pensoft, the PMC Open Access bucket on S3, then Europe PMC for what the bucket
+  lacks; NCBI's PMC ID Converter (JSON) finds the PMCID of a DOI when Europe PMC is down or too slow), TEI XML (the OpenAlex
   content API, paid and capped; GROBID for PDFs), article PDFs read by a local GROBID (REST), article and DOI landing
   pages (HTML meta: Highwire `citation_*`, Dublin Core, PRISM). Subscriber TDM APIs of Elsevier and Wiley exist and are
   off.
@@ -270,6 +271,8 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_SPOOL_MAX_AGE` | `garrulus.content.spool-max-age` | `14d` | Spooled texts older than this are deleted. |
 | `GARRULUS_CONTENT_OPEN_LICENCES` | `garrulus.content.open-licences` | `cc-by,cc-by-sa,cc0,public-domain,ogl,boai` | Licences under which full text is kept and served. |
 | `GARRULUS_CONTENT_EUROPEPMC_PROBE_TTL` | `garrulus.content.europepmc-probe.ttl` | `3d` | How long a Europe PMC answer per DOI is kept. |
+| `GARRULUS_NCBI_IDCONV_ENABLED` | `garrulus.ncbi.idconv.enabled` | `true` | NCBI's PMC ID Converter gives the PMCID of a DOI when Europe PMC is down or too slow, so the PMC bucket route goes on without it. |
+| `NCBI_EMAIL` | `garrulus.ncbi.email` | blank | Contact address sent to NCBI as its `email` parameter (asked of programmatic users; optional). |
 | `GARRULUS_CONTENT_TEI_RECHECK_PER_DAY` | `garrulus.content.tei-recheck-per-day` | `200` | Works re-resolved per day when OpenAlex newly reports a TEI. |
 | `GARRULUS_TOPUP_EUROPEPMC_ENABLED` | `garrulus.content.topup.europepmc.enabled` | `true` | Abstracts from Europe PMC for works without one. |
 | `SPRINGER_API_KEY` | `garrulus.content.topup.springer.api-key` | blank | Springer Nature Meta API key (free; blank = off). |

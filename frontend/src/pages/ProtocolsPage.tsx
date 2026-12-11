@@ -49,7 +49,10 @@ export function ProtocolsPage() {
       </dl>
       <p>
         Full text comes as <a href="https://jats.nlm.nih.gov">JATS</a> or <a href="https://tei-c.org">TEI</a> XML, or as an
-        open PDF read by <a href="https://github.com/kermitt2/grobid">GROBID</a>. Names are found
+        open PDF read by <a href="https://github.com/kermitt2/grobid">GROBID</a>. Open articles in PubMed Central are
+        read from <a href="https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/">its open data bucket on AWS</a> first and from
+        Europe PMC only when the bucket lacks them; NCBI's <a href="https://pmc.ncbi.nlm.nih.gov/tools/id-converter-api/">PMC
+        ID Converter</a> finds an article's PMCID when Europe PMC is unavailable. Names are found
         with <a href="https://github.com/gnames/gnfinder">gnfinder</a> and matched to
         the <a href="https://www.catalogueoflife.org">Catalogue of Life</a> through
         the <a href="https://api.checklistbank.org">ChecklistBank API</a>. The services themselves are credited on

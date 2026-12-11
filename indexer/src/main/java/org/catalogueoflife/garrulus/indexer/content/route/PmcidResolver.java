@@ -11,11 +11,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -27,6 +30,10 @@ import tools.jackson.databind.JsonNode;
  * work ({@link WorkMapper#setPmcid}, only when empty). A work without a DOI is searched by its PMCID alone. The Europe
  * PMC and the PMC route share one instance, which remembers the answer per work id for a few minutes, so the second
  * route neither asks again nor needs a reloaded work.
+ *
+ * <p>The PMC bucket route asks {@link #anyPmcid}: any PMCID, open access or not (the bucket itself is the test), and
+ * when Europe PMC is down or too slow (a retryable problem) the PMCID NCBI's {@link NcbiIdConverter} gives the DOI.
+ * That answer is not remembered here, so the Europe PMC route still meets Europe PMC's outage itself.
  */
 @Component
 public class PmcidResolver {
@@ -34,6 +41,7 @@ public class PmcidResolver {
   static final Pattern PMCID = Pattern.compile("PMC\\d+");
   static final Duration TTL = Duration.ofMinutes(10);
   private static final int MAX_ENTRIES = 512;
+  private static final Logger LOG = LoggerFactory.getLogger(PmcidResolver.class);
 
   /** The first Europe PMC search hit that belongs to the work: its PMCID (if any) and its open access flag. */
   private record Hit(Optional<String> pmcid, boolean openAccess) {
@@ -46,6 +54,7 @@ public class PmcidResolver {
   private final PoliteHttp http;
   private final WorkMapper works;
   private final EuropePmcProbe probe;
+  private final @Nullable NcbiIdConverter ncbi;
   private final String base;
   private final Map<Long, Found> cache = new LinkedHashMap<>(64, 0.75f, true) {
     @Override
@@ -54,17 +63,18 @@ public class PmcidResolver {
     }
   };
 
-  /** With a probe of its own that asks Europe PMC for each DOI alone (tests). */
+  /** With a probe of its own that asks Europe PMC for each DOI alone and no NCBI fallback (tests). */
   public PmcidResolver(PoliteHttp http, WorkMapper works, String baseUrl) {
-    this(http, works, new EuropePmcProbe(http, baseUrl), baseUrl);
+    this(http, works, new EuropePmcProbe(http, baseUrl), null, baseUrl);
   }
 
   @Autowired
-  public PmcidResolver(PoliteHttp http, WorkMapper works, EuropePmcProbe probe,
+  public PmcidResolver(PoliteHttp http, WorkMapper works, EuropePmcProbe probe, @Nullable NcbiIdConverter ncbi,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String baseUrl) {
     this.http = http;
     this.works = works;
     this.probe = probe;
+    this.ncbi = ncbi;
     this.base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
   }
 
@@ -85,6 +95,35 @@ public class PmcidResolver {
     if (!hit.openAccess()) return Optional.empty();
     hit.pmcid().ifPresent(id -> works.setPmcid(w.id(), id));
     return hit.pmcid();
+  }
+
+  /**
+   * Any PMCID of the work, open access or not: its own, else the one Europe PMC gives its DOI (an open access record's
+   * first). When Europe PMC is down or too slow, the PMC ID Converter's; when that fails too, Europe PMC's problem
+   * propagates. Empty when neither knows one.
+   */
+  public Optional<String> anyPmcid(Work w) {
+    String known = normalise(w.pmcid());
+    if (known != null) return Optional.of(known);
+    if (w.doi() == null || w.doi().isBlank() || w.id() == null) return Optional.empty();
+    try {
+      return hit(w).pmcid();
+    } catch (RuntimeException e) {
+      if (ncbi == null || !ncbi.enabled() || HarvestOutage.retryable(e) == null) throw e;
+      try {
+        Optional<String> id = Optional.ofNullable(normalise(ncbi.lookup(w).pmcid()));
+        LOG.debug("Europe PMC unavailable for work {} ({}), PMC ID Converter: {}", w.id(), e.getMessage(), id);
+        return id;
+      } catch (RuntimeException n) {
+        e.addSuppressed(n);
+        throw e;
+      }
+    }
+  }
+
+  /** Stores a PMCID found for the work (the PMC bucket has it) when the work has none. */
+  public void remember(Work w, String pmcid) {
+    if (w.id() != null && normalise(w.pmcid()) == null) works.setPmcid(w.id(), pmcid);
   }
 
   /**

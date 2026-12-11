@@ -572,7 +572,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     journal. A TEI newly reported by OpenAlex re-resolves a
     work (`RESOLVE_CONTENT {"tei":true}`, REPROCESS) at most `GARRULUS_CONTENT_TEI_RECHECK_PER_DAY` (200) a day.
   - PDF route `PDF` (M6d phase 3, V20, ADR-0013 amendment; `content/pdf`): the article PDF, read by a local GROBID, in
-    `RESOLVE_CONTENT` after every structured route (OAI JATS 0, Pensoft 1, Europe PMC 2, PMC 3, the paid OpenAlex TEI 4;
+    `RESOLVE_CONTENT` after every structured route (OAI JATS 0, Pensoft 1, PMC 2, Europe PMC 3, the paid OpenAlex TEI 4;
     `PdfRoute` is `@Order(5)`) and before the institutional route; free, no keys. Off without `GARRULUS_GROBID_URL`
     (`garrulus.content.pdf.grobid-url`, blank, one WARN; run the lightweight CRF image bound to 127.0.0.1 as for gnfinder,
     `docker compose --profile grobid up -d grobid` locally on 8070) or with `GARRULUS_CONTENT_PDF_ENABLED`
@@ -717,6 +717,15 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `GARRULUS_CONTENT_EUROPEPMC_PROBE_TTL` (3d, below the 7-day re-check) and purged daily at 05:40 UTC; a miss only
     when its page was complete; Europe PMC's abstract only for a work that had none. A work without a DOI is searched
     by PMCID, and the top-up asks by PMID only when the DOI's answer has no abstract.
+  - PMC bucket first (ADR-0012 amendment, 2026-12-11): the `PMC` route (`pmc-oa-opendata` on S3, spaced 25 ms, three
+    requests an article) runs before `EUROPEPMC`, so Europe PMC's `fullTextXML` is fetched only for what the bucket
+    lacks. It takes any PMCID (`PmcidResolver.anyPmcid`: the work's, else the probe's, open access or not; the bucket's
+    listing is the test) and stores one the bucket holds on the work. When the probe meets a retryable problem (Europe
+    PMC held down, 5xx, a timeout), the PMCID comes from NCBI's PMC ID Converter (`NcbiIdConverter`,
+    `garrulus.ncbi.idconv.base-url`, `GARRULUS_NCBI_IDCONV_ENABLED` true, `NCBI_EMAIL` blank = no `email` parameter;
+    `pmc.ncbi.nlm.nih.gov` spaced 350 ms; batched like the probe, up to 100 DOIs, answers kept in memory for an hour,
+    never in `europepmc_probe`); when that fails too, Europe PMC's problem propagates. The fallback says nothing of open
+    access, so the Europe PMC route still meets Europe PMC's outage itself. Service register id `NCBI_IDCONV`.
   - Layer health (`garrulus.coverage.*`, properties and `GARRULUS_COVERAGE_*`, start values to tune after a month):
     `fail-days` 2 (failed run days), `zero-fail-days` 3 (zero-yield days, counted only on days with a DONE run whose
     expected yield, the median of that weekday over 8 weeks, is at least `zero-yield-min-expected` 3.0; quiet days are
@@ -863,7 +872,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
 - `indexer` `PoliteHttp` follows redirects itself (the client is `Redirect.NEVER`; 301/302/303/307/308, at most 5,
   never https→http) and checks the start URL and every hop with `PublicHost`. Exempt are only the exact authorities
   (scheme, host, port) of the configured service base URLs it fetches (`HarvestConfig.SERVICE_URLS`: OpenAlex, CLB and
-  CLB match, Crossref, Europe PMC, DOAJ, PMC, Pensoft (a template: trusts nothing), Zenodo, DataCite, J-STAGE's API, Plazi, snapshot, XR zip,
+  CLB match, Crossref, Europe PMC, DOAJ, PMC, the PMC ID Converter, Pensoft (a template: trusts nothing), Zenodo, DataCite, J-STAGE's API, Plazi, snapshot, XR zip,
   ISSN-L, Beacon, the link lookups (Wikidata, IPNI, Biodiversity PMC), the top-ups (Springer, SciELO, CiNii) and the
   institutional APIs; each with its default in `application.yml`, else it trusts nothing; never `public-url`, gnfinder,
   a finder service, GROBID or LibreTranslate) and the entries of `garrulus.http.trusted-hosts` (comma-separated

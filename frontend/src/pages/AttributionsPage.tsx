@@ -38,7 +38,8 @@ export const SOURCES: Source[] = [
     id: 'europepmc',
     name: 'Europe PMC and PubMed Central',
     text: <>Abstracts and open full text come from <a href="https://europepmc.org">Europe PMC</a> and
-      from <a href="https://pmc.ncbi.nlm.nih.gov">PubMed Central</a>.</>,
+      from <a href="https://pmc.ncbi.nlm.nih.gov">PubMed Central</a>, whose ID Converter also gives article
+      identifiers.</>,
   },
   {
     id: 'geonames',

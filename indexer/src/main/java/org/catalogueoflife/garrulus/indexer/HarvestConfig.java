@@ -123,7 +123,7 @@ public class HarvestConfig {
   static final List<String> SERVICE_URLS = List.of("garrulus.openalex.base-url",
       "garrulus.openalex.content.base-url", "garrulus.snapshot.base-url", "garrulus.clb.base-url",
       "garrulus.clb.match-base-url", "garrulus.crossref.base-url", "garrulus.europepmc.base-url",
-      "garrulus.doaj.base-url", "garrulus.pmc.base-url", "garrulus.pensoft.base-url",
+      "garrulus.doaj.base-url", "garrulus.pmc.base-url", "garrulus.ncbi.idconv.base-url", "garrulus.pensoft.base-url",
       "garrulus.zenodo.base-url", "garrulus.datacite.base-url", "garrulus.jstage.base-url",
       "garrulus.discovery.plazi.base-url", "garrulus.discovery.issnl.url",
       "garrulus.discovery.pkp-beacon.url", "garrulus.finder.xr-zip-url", "garrulus.links.plazi.base-url",

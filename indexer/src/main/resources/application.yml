@@ -244,6 +244,13 @@ garrulus:
   pmc:
     # the PMC open access bucket on AWS
     base-url: https://pmc-oa-opendata.s3.amazonaws.com
+  ncbi:
+    idconv:
+      # NCBI's PMC ID Converter: DOI to PMCID when Europe PMC is down or too slow, so the PMC bucket route goes on
+      base-url: https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/
+      enabled: ${GARRULUS_NCBI_IDCONV_ENABLED:true}
+    # sent as NCBI's `email` parameter (asked of programmatic users); blank = none
+    email: ${NCBI_EMAIL:}
   pensoft:
     # a template, which trusts nothing: the Pensoft route's requests go through PoliteHttp.PENSOFT_CHANNEL, which the
     # crawling policy skips; a Pensoft feed or article page fetched otherwise is checked like any journal site

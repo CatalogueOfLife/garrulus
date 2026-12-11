@@ -80,6 +80,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     r.add("garrulus.pensoft.base-url", () -> NOTHING.baseUrl() + "/{slug}");
     r.add("garrulus.europepmc.base-url", NOTHING::baseUrl);
     r.add("garrulus.pmc.base-url", NOTHING::baseUrl);
+    r.add("garrulus.ncbi.idconv.base-url", NOTHING::baseUrl);
     r.add("garrulus.openalex.content.base-url", NOTHING::baseUrl);
     r.add("garrulus.http.min-interval.localhost", () -> "0s");
   }
@@ -132,7 +133,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     String base = w.getHttpBaseUrl();
     PmcidResolver resolver = new PmcidResolver(http(), works, base);
     return new ResolveContentHandler(List.of(new PensoftRoute(http(), base + "/{slug}"),
-        new EuropePmcRoute(http(), resolver, base), new PmcBucketRoute(http(), resolver, base)),
+        new PmcBucketRoute(http(), resolver, base), new EuropePmcRoute(http(), resolver, base)),
         works, sources, contents, blobs, policy, spool, index, queue, tx, Clock.systemUTC());
   }
 
@@ -179,6 +180,25 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     assertThat(contents.listByWork(id)).extracting("route").containsExactlyInAnyOrder("PMC", "ABSTRACT");
     com.github.tomakehurst.wiremock.client.WireMock.verify(1,
         com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(urlPathEqualTo("/rest/search")));
+  }
+
+  @Test
+  void theBucketIsAskedBeforeEuropePmc(WireMockRuntimeInfo w) throws Exception {
+    // both have the article: the bucket's copy is taken and Europe PMC's full text is never downloaded
+    stubFor(get(urlPathEqualTo("/zookeys/article/96414/download/xml/")).willReturn(aResponse().withStatus(404)));
+    stubFor(get(urlPathEqualTo("/rest/search"))
+        .willReturn(aResponse().withBody(fixture("europepmc/search-open-access.json"))));
+    stubFor(get(urlPathEqualTo("/rest/PMC9836452/fullTextXML"))
+        .willReturn(aResponse().withBody(fixture("pmc/PMC9836452.1.xml"))));
+    pmcBucket();
+    long id = freeWork("10.3897/zookeys.1137.96414", null, "An abstract.");
+
+    freeRoutes(w).handle(task(id));
+
+    assertThat(works.get(id).textLevel()).isEqualTo("FULLTEXT");
+    assertThat(contents.listByWork(id)).extracting("route").containsExactlyInAnyOrder("PMC", "ABSTRACT");
+    com.github.tomakehurst.wiremock.client.WireMock.verify(0,
+        com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor(urlPathEqualTo("/rest/PMC9836452/fullTextXML")));
   }
 
   @Test
