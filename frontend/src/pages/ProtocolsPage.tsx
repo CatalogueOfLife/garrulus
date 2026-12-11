@@ -75,6 +75,10 @@ export function ProtocolsPage() {
           titles and abstracts.
         </li>
         <li>
+          A major service (Crossref, Europe PMC, OpenAlex, ...) found down, after 3 failures in a row, is not asked again
+          for its hold (10 minutes by default); after it one request tests it.
+        </li>
+        <li>
           Full text is kept and shown only under an open licence. For other papers, Garrulus keeps the names it found
           and short snippets.
         </li>

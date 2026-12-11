@@ -151,6 +151,51 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   days; a failed write is a WARN) for `GET /api/admin/http?hours=24` (1 to 168) and the admin Status page. The dispatcher's poll, heartbeat and requeue run on a scheduler thread of their own; the cron jobs share `GARRULUS_INDEXER_SCHEDULER_THREADS` (1), so a hung cron job cannot stop task claiming. A QUEUED task waits for its `run_after`: besides deferrals (outage, budget), `RESOLVE_CONTENT` of a work without full text plans rechecks 7, 30 and 90 days after `first_seen_at` (`recheck` 1 to 3), so QUEUED with nothing RUNNING is normal for an idle indexer; the admin Tasks page shows when a queued task runs ("due" or its time). Task delivery is
   at-least-once, so handlers must be idempotent. A finished task claims for the free workers at once; the poll
   (`GARRULUS_INDEXER_POLL_INTERVAL`, 2s) only picks up tasks enqueued by `web` or newly due. `task.started` is the start of the last attempt; `finished - started` is its run time.
+- `indexer` service status (2026-12-11, V23 `service_status`, ADR-0015; `indexer/.../service/`): an in-memory register
+  (`ServiceRegister`, authoritative) of the major services the indexer relies on, from `ServiceCatalog` and the
+  configuration: the external APIs and download hosts (OpenAlex, OpenAlex content and snapshot, Crossref, Europe PMC, PMC,
+  DataCite, Zenodo, J-STAGE, CLB, the COL downloads, DOAJ, Plazi, ISSN, PKP Beacon, Wikidata, IPNI, Biodiversity PMC,
+  SciELO) and, only when in use, `CLB_MATCH` (`garrulus.clb.match-base-url`), `SPRINGER` (with an API key), `CINII` (with an
+  app id), `ELSEVIER`/`WILEY` (institutional route on and listing them), `GNFINDER` (finder built in process), `FINDER`,
+  `GROBID`, `GROBID_INSTITUTIONAL` (not when it is GROBID's authority) and `LIBRETRANSLATE`. Journal sites, OAI
+  repositories, feeds, Magtech, HTML sites and Pensoft's per-journal hosts are never in it; two services never share an
+  authority (the first in the table keeps it, WARN).
+  - A failure is a 5xx after PoliteHttp's retries, a connection failure before the status line, or an unknown host where
+    that is an outage today (`HarvestOutage.API_HOSTS`, a flag per service; never for local ones). Not failures: any 4xx
+    (429 included: Garrulus asked too much), a passed deadline, a stream broken after the status line, a body over the cap,
+    a refusal (robots, opt-out, a failing redirect target on another host). Any answer below 500 from the start URL's
+    authority is a success (UP, count reset). `GARRULUS_SERVICES_FAILURES` (`garrulus.services.failures`, 3) failures in a
+    row, from any requests, mark a service DOWN for its hold: `GARRULUS_SERVICES_HOLD` (`garrulus.services.hold`, 10m), per
+    service `garrulus.services.<id lower case, _ as ->.hold` (`GARRULUS_SERVICES_EUROPEPMC_HOLD=30m`; an unknown id or a
+    bad value is a WARN). So CLB's one failing match call, whose `Animalia` probe then answers, never gets there.
+  - Fail fast (`GARRULUS_SERVICES_FAIL_FAST`, `garrulus.services.fail-fast`, true; false keeps and shows the states but
+    refuses nothing): `PoliteHttp.get`/`getOnce` and `StreamingGet` take a `Permit` before anything else, also before the
+    host's spacing; a DOWN service before its `next_try` throws `ServiceDown` (retryable `HttpProblem`, status 0, "<name> is
+    down since …, next try …"), nothing sent. After the hold the first request is the passive test and the others keep
+    failing fast until it ends (a refusal then says come back in 1 minute): an answer makes the service UP, a failure or no
+    answer a new hold. Clients outside PoliteHttp report through the same permit: `GrobidPdfClient` (also `checkNotHeld` for
+    its cached version), `LibreTranslateClient`, and `FinderCalls` in `FindNamesHandler` and `SampleSourceHandler` for
+    gnfinder or the finder service (a 500, a 4xx or a read timeout on one document counts as an answer, only an unavailable
+    service is a failure). A redirect from a service to another host never changes that host's state.
+  - Tasks: `TaskDispatcher` treats `ServiceDown` (the exception or a cause; it wins over a wrapping outage or budget
+    exception) like a `ServiceOutageException`: the task is QUEUED again, no attempt used, at the service's `next_try` plus
+    0 to 60 s of random spread; a task first enqueued more than 24 hours ago logs a WARN on each deferral. Handlers that
+    catch outages themselves still defer by their own rule (30 minutes), as do the first failures before DOWN.
+  - Storage: `service_status` (one row per id: name, redacted URL, state `UP`/`DOWN`/`UNKNOWN`, `since`, `last_ok_at`,
+    `last_failure_at`, `last_error` (500 characters, secret parameters redacted), `next_try`, `hold_seconds`,
+    `test_requested_at`, `tested_at`, `test_result`, `in_register`). Every transition is written at once, `last_ok_at` at
+    most once a minute per service; a failed write is a WARN and the memory goes on. At start the indexer registers a row per
+    service, flags the others `in_register` false (shown greyed) and restores a DOWN row whose hold has not ended; everything
+    else starts UNKNOWN. V23 also adds `http_stats.fail_fast`.
+  - "Test now": `ServiceTestPoller` (its own scheduler thread, `GARRULUS_SERVICES_TEST_POLL`, `garrulus.services.test-poll`,
+    5s) reads the rows with `test_requested_at` and sends each service's test request once, with an `HttpClient` of its own
+    (no retries, no fail fast, no redirects, 10 s to connect, 30 s for the whole exchange, the host's spacing kept; it may
+    reach local hosts). A pass is any answer below 500 except 429: the service is UP at once (a hold ends); a failure
+    holds it DOWN anew. Then `tested_at` and `test_result` are set and the request cleared; without a running indexer it
+    stays pending.
+  - Stats: a fail-fast refusal by `PoliteHttp.get`/`getOnce` is counted per host in `HttpStats` (`fail_fast`, `failFast` in
+    `GET /api/admin/http`) and shown as the "Stopped" column of the admin Status page's "Outbound HTTP" table;
+    `StreamingGet` and the local clients are not counted there.
 - `indexer` harvest (see ADR-0004):
   - `GARRULUS_HARVEST_ENABLED` is the master switch of all scheduled harvests and **defaults to false**. Tasks
     enqueued by hand run regardless.
@@ -1198,6 +1243,12 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   24 hours" (hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time). Only COUNT/GROUP BY queries, but they scan the whole task
   and work tables, which grow with the backlog: poll it every few minutes, not in a tight loop. The admin Status page
   links every task count to the Tasks page.
+- `GET /api/admin/services`: the rows of `service_status` (id, name, url, state, since, lastOkAt, lastFailureAt, lastError,
+  nextTry, holdSeconds, testRequestedAt, testedAt, testResult, inRegister), DOWN first, then by name.
+  `POST /api/admin/services/{id}/test` (admin token, or admin session with XSRF) sets `test_requested_at` for the indexer's
+  poller: 202 `{"id"}`, 404 for an unknown id or a service the running indexer no longer has. The admin Status page's
+  "Services" section (top of `/admin/status`) lists them, refreshed every 30 s (every 3 s while a test waits), with "Test
+  now" per row, the last test's result under it and a greyed row for a service no longer configured.
 - `GET /api/admin/tasks?type=&state=DEAD&error=&limit=50&offset=` (state QUEUED, RUNNING, DONE or DEAD, default DEAD;
   limit at most 500): `{"total","errors","items"}`, the tasks newest first with payload, attempts, `lastError`,
   `created`, `started`, `finished`, and `errors`, the last errors of all tasks of that type and state grouped by their

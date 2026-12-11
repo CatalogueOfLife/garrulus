@@ -61,6 +61,8 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - The TDM Reservation Protocol (W3C TDMRep): a `tdm-reservation` header or meta tag, or `/.well-known/tdmrep.json`,
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
 - HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later.
+- A major service (Crossref, Europe PMC, OpenAlex, ...) found down, after 3 failures in a row, is not asked again for its
+  hold (10 minutes by default); after it one request tests it.
 
 ### What Garrulus offers
 
