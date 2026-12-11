@@ -10,6 +10,11 @@ describe('ProtocolsPage', () => {
       expect(screen.getByText(h.name, { selector: 'dt' })).toBeInTheDocument();
     }
     expect(screen.getByText('OAI-PMH', { selector: 'dt' }).nextElementSibling).toHaveTextContent('oai_dc');
+    // headings stay plain text; the protocols and organisations in the descriptions are linked
+    for (const dt of document.querySelectorAll('dt')) expect(dt.querySelector('a')).toBeNull();
+    expect(screen.getByRole('link', { name: 'OAI-PMH 2.0' })).toHaveAttribute('href', 'https://www.openarchives.org/OAI/openarchivesprotocol.html');
+    expect(screen.getByRole('link', { name: 'Crossref REST API' })).toHaveAttribute('href', 'https://www.crossref.org/documentation/retrieve-metadata/rest-api/');
+    expect(screen.getByText('Journal websites', { selector: 'dt' }).nextElementSibling?.querySelector('a')).toBeNull();
   });
 
   it('tellsPublishersHowTheirSiteIsRead', () => {
@@ -17,6 +22,8 @@ describe('ProtocolsPage', () => {
     expect(screen.getByRole('heading', { name: 'For publishers: how Garrulus reads your site' })).toHaveAttribute('id', 'publishers');
     expect(screen.getAllByText('robots.txt').length).toBeGreaterThan(0);
     expect(screen.getByText('garrulus')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'RFC 9309' })).toHaveAttribute('href', 'https://www.rfc-editor.org/rfc/rfc9309');
+    expect(screen.getByRole('link', { name: 'TDM Reservation Protocol' })).toHaveAttribute('href', 'https://www.w3.org/community/tdmrep/');
     expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/about#contact');
   });
 

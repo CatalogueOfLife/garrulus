@@ -12,7 +12,8 @@ describe('AboutPage', () => {
     expect(screen.getByText(/gathers the\s+papers about this taxon and everything below it/)).toBeInTheDocument();
     expect(screen.getByText(/Full text is kept and shown only for open-licensed papers/)).toBeInTheDocument();
     expect((await screen.findByText('2000')).closest('li')).toHaveTextContent('Papers published from 2000 on are included');
-    expect(await screen.findByText('COL26.10 XR')).toBeInTheDocument();
+    expect((await screen.findByText('COL26.10 XR')).closest('a')).toHaveAttribute('href', 'https://www.checklistbank.org/dataset/316691');
+    expect(screen.getByRole('link', { name: 'Catalogue of Life' })).toHaveAttribute('href', 'https://www.catalogueoflife.org');
     expect(screen.getByRole('link', { name: 'API description' })).toHaveAttribute('href', '/api/openapi.yaml');
     expect(screen.getByRole('link', { name: 'gnfinder' })).toHaveAttribute('href', 'https://github.com/gnames/gnfinder');
     expect(screen.getByRole('heading', { name: 'Contact' })).toHaveAttribute('id', 'contact');

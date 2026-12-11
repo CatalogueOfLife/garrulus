@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -9,20 +10,20 @@ import { usePageTitle } from '../usePageTitle';
 interface Harvest {
   layer: string;
   name: string;
-  text: string;
+  text: ReactNode;
 }
 
 export const HARVEST: Harvest[] = [
-  { layer: 'CROSSREF', name: 'Crossref', text: 'The Crossref REST API (JSON): new papers by ISSN and date, with DOIs, licences and abstracts.' },
-  { layer: 'OPENALEX', name: 'OpenAlex', text: 'The OpenAlex API (JSON) for journals and papers, and the free OpenAlex snapshot for the years before.' },
-  { layer: 'EUROPEPMC', name: 'Europe PMC', text: 'The Europe PMC REST API: papers by ISSN, abstracts and open full text in JATS XML.' },
-  { layer: 'DATACITE', name: 'DataCite', text: 'The DataCite REST API (JSON:API) for journals whose DOIs come from DataCite.' },
-  { layer: 'OAI', name: 'OAI-PMH', text: 'OAI-PMH 2.0, which most Open Journal Systems sites offer: Dublin Core (oai_dc) or JATS records, by set and date.' },
-  { layer: 'JSTAGE', name: 'J-STAGE', text: 'The J-STAGE WebAPI (XML) and its article pages, for Japanese journals.' },
-  { layer: 'MAGTECH', name: 'Magtech', text: 'The RSS feeds and article pages of journal sites built on Beijing Magtech, for Chinese journals.' },
-  { layer: 'BLR', name: 'Biodiversity Literature Repository', text: 'The Zenodo API (JSON) for the papers Plazi deposits there.' },
-  { layer: 'ZENODO', name: 'Zenodo', text: 'The Zenodo API (JSON) for journals that publish on Zenodo, by community or journal title.' },
-  { layer: 'FEED', name: 'RSS and Atom feeds', text: 'RSS 0.9x, 1.0 and 2.0 and Atom 1.0, asked every three hours with conditional requests: new papers within hours.' },
+  { layer: 'CROSSREF', name: 'Crossref', text: <>The <a href="https://www.crossref.org/documentation/retrieve-metadata/rest-api/">Crossref REST API</a> (JSON): new papers by ISSN and date, with DOIs, licences and abstracts.</> },
+  { layer: 'OPENALEX', name: 'OpenAlex', text: <>The <a href="https://openalex.org">OpenAlex</a> API (JSON) for journals and papers, and the free OpenAlex snapshot for the years before.</> },
+  { layer: 'EUROPEPMC', name: 'Europe PMC', text: <>The <a href="https://europepmc.org/RestfulWebService">Europe PMC REST API</a>: papers by ISSN, abstracts and open full text in JATS XML.</> },
+  { layer: 'DATACITE', name: 'DataCite', text: <>The <a href="https://support.datacite.org/docs/api">DataCite REST API</a> (<a href="https://jsonapi.org">JSON:API</a>) for journals whose DOIs come from DataCite.</> },
+  { layer: 'OAI', name: 'OAI-PMH', text: <><a href="https://www.openarchives.org/OAI/openarchivesprotocol.html">OAI-PMH 2.0</a>, which most <a href="https://pkp.sfu.ca/software/ojs/">Open Journal Systems</a> sites offer: Dublin Core (oai_dc) or JATS records, by set and date.</> },
+  { layer: 'JSTAGE', name: 'J-STAGE', text: <>The <a href="https://www.jstage.jst.go.jp/static/pages/JstageServices/TAB3/-char/en">J-STAGE WebAPI</a> (XML) and its article pages, for Japanese journals.</> },
+  { layer: 'MAGTECH', name: 'Magtech', text: <>The RSS feeds and article pages of journal sites built on <a href="https://www.magtech.com.cn">Beijing Magtech</a>, for Chinese journals.</> },
+  { layer: 'BLR', name: 'Biodiversity Literature Repository', text: <>The <a href="https://developers.zenodo.org">Zenodo API</a> (JSON) for the papers <a href="https://plazi.org">Plazi</a> deposits there.</> },
+  { layer: 'ZENODO', name: 'Zenodo', text: <>The <a href="https://developers.zenodo.org">Zenodo API</a> (JSON) for journals that publish on Zenodo, by community or journal title.</> },
+  { layer: 'FEED', name: 'RSS and Atom feeds', text: <>RSS 0.9x, 1.0 and <a href="https://www.rssboard.org/rss-specification">2.0</a> and <a href="https://www.rfc-editor.org/rfc/rfc4287">Atom 1.0</a>, asked every three hours with conditional requests: new papers within hours.</> },
   { layer: 'HTML', name: 'Journal websites', text: 'For a journal that has none of the above, a small reader made for its website.' },
 ];
 
@@ -47,26 +48,29 @@ export function ProtocolsPage() {
         ))}
       </dl>
       <p>
-        Full text comes as JATS or TEI XML, or as an open PDF read by GROBID. Names are found with gnfinder and matched to
-        the Catalogue of Life through the ChecklistBank API. The services themselves are credited on
+        Full text comes as <a href="https://jats.nlm.nih.gov">JATS</a> or <a href="https://tei-c.org">TEI</a> XML, or as an
+        open PDF read by <a href="https://github.com/kermitt2/grobid">GROBID</a>. Names are found
+        with <a href="https://github.com/gnames/gnfinder">gnfinder</a> and matched to
+        the <a href="https://www.catalogueoflife.org">Catalogue of Life</a> through
+        the <a href="https://api.checklistbank.org">ChecklistBank API</a>. The services themselves are credited on
         the <Link to="/attributions">Attributions</Link> page.
       </p>
 
       <h2 id="publishers">For publishers: how Garrulus reads your site</h2>
       <ul>
         <li>
-          It follows your <code>robots.txt</code> (RFC 9309) with the agent token <code>garrulus</code>, and
+          It follows your <code>robots.txt</code> (<a href="https://www.rfc-editor.org/rfc/rfc9309">RFC 9309</a>) with the agent token <code>garrulus</code>, and
           its <code>Crawl-delay</code>. Without one it waits at least 5 seconds between two requests.
         </li>
         <li>
           Every request says who it is: <code>Garrulus/&lt;version&gt; (+https://www.catalogueoflife.org)</code>.
         </li>
         <li>
-          A <code>Content-Signal</code> of <code>search=no</code>, in <code>robots.txt</code> or a header, stops it
+          A <a href="https://contentsignals.org"><code>Content-Signal</code></a> of <code>search=no</code>, in <code>robots.txt</code> or a header, stops it
           reading your site.
         </li>
         <li>
-          A text and data mining reservation under the TDM Reservation Protocol (a <code>tdm-reservation</code> header
+          A text and data mining reservation under the <a href="https://www.w3.org/community/tdmrep/">TDM Reservation Protocol</a> (a <code>tdm-reservation</code> header
           or meta tag, or <code>/.well-known/tdmrep.json</code>) keeps it from downloading your PDFs. It still reads
           titles and abstracts.
         </li>
@@ -89,9 +93,9 @@ export function ProtocolsPage() {
           Atom feeds of new papers for every taxon, name, journal and taxonomic group, and a private feed for each
           thing you follow.
         </li>
-        <li>Link previews (Open Graph) when you share a paper, name, taxon or journal.</li>
+        <li>Link previews (<a href="https://ogp.me">Open Graph</a>) when you share a paper, name, taxon or journal.</li>
         <li>
-          Sign-in with ORCID or a link by email. Every alert mail can be unsubscribed with one click (RFC 8058).
+          Sign-in with <a href="https://orcid.org">ORCID</a> or a link by email. Every alert mail can be unsubscribed with one click (<a href="https://www.rfc-editor.org/rfc/rfc8058">RFC 8058</a>).
         </li>
       </ul>
     </div>
