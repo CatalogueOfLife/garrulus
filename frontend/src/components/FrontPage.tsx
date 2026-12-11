@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { searchWorks, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type TaxGroup, type WorkFilter, type WorkSummary } from '../api';
+import { searchWorks, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, withNamedDefault, type NameRef, type TaxGroup, type WorkFilter, type WorkSummary } from '../api';
 import { BriefItem, FrontItem } from '../ui/FrontItem';
 import classes from '../ui/frontPage.module.css';
 
@@ -15,7 +15,7 @@ export const FRONT_GROUPS = ['Animals', 'Insects', 'Plants', 'Fungi', 'Prokaryot
  * The keys a front page may carry: anything else (a query, a code, a year, ...) shows the list with its sidebar, and so
  * does any page after the first (older works).
  */
-const FRONT_KEYS = new Set(['taxgroup', 'hasActs', 'limit']);
+const FRONT_KEYS = new Set(['taxgroup', 'hasActs', 'hasNames', 'limit']);
 
 /** Whether design Newspaper shows this search as the newspaper front page. */
 export function isFrontPageFilter(filter: WorkFilter): boolean {
@@ -32,7 +32,7 @@ export function FrontChips({ filter, onChange, filtersOpen, onToggleFilters }: {
   filtersOpen: boolean;
   onToggleFilters: () => void;
 }) {
-  const base: WorkFilter = { hasActs: filter.hasActs, limit: '1' };
+  const base: WorkFilter = withNamedDefault({ hasActs: filter.hasActs, hasNames: filter.hasNames, limit: '1' });
   const counts = useQuery({
     queryKey: ['front-chips', base],
     queryFn: () => searchWorks(base, ['taxgroup']),
@@ -86,13 +86,42 @@ export interface FrontLayout {
   more: WorkSummary[];
 }
 
+/** The ranks of a species and below it (lower case, `_` as space); any other known rank is above species. */
+const SPECIES_RANKS = new Set([
+  'species', 'subspecies', 'infraspecific name', 'infrasubspecific name', 'variety', 'subvariety', 'form', 'subform',
+  'forma specialis', 'natio', 'proles', 'morph', 'aberration', 'lusus', 'convariety', 'grex', 'strain', 'pathovar',
+  'biovar', 'serovar', 'chemovar', 'morphovar', 'phagovar', 'chemoform', 'cultivar', 'cultivar group',
+]);
+const UNKNOWN_RANKS = new Set(['', 'unranked', 'other']);
+/** A genus (optionally a subgenus in parentheses) followed by a lower-case epithet: a binomial or longer. */
+const BINOMIAL = /^[A-Z][a-z-]+(?: \([A-Z][a-z-]+\))? ×?[a-z-]{2,}/;
+
+/**
+ * Whether the name is a species or below: by its rank (the COL usage's, else the parsed one), else by its shape. A lone
+ * capitalised word ("Multiplex", "Xenium") is the finder's most common false hit; a binomial rarely is.
+ */
+export function isSpeciesLevel(n: NameRef): boolean {
+  if (n.kind?.toUpperCase() === 'OTU') return false;
+  for (const r of [n.usageRank, n.rank]) {
+    const rank = (r ?? '').trim().toLowerCase().replace(/_/g, ' ');
+    if (!UNKNOWN_RANKS.has(rank)) return SPECIES_RANKS.has(rank);
+  }
+  return BINOMIAL.test(n.name.trim());
+}
+
+/** The news value of a work: 2 with new names, 1 with a main name of a species or below, else 0. */
+function newsValue(w: WorkSummary): number {
+  if (w.hasActs) return 2;
+  return w.mainNames.some(isSpeciesLevel) ? 1 : 0;
+}
+
 /**
  * Places a page of works (newest first) on the front page by news value: works with new names take the big slots
- * first, then the newest others; the big slots and the briefs each keep the date order, so the lead is the newest of
- * the big six.
+ * first, then works with a main name of a species or below, then the newest others; the big slots and the briefs each
+ * keep the date order, so the lead is the newest of the big six.
  */
 export function arrangeFront(works: WorkSummary[]): FrontLayout {
-  const chosen = new Set([...works.filter((w) => w.hasActs), ...works.filter((w) => !w.hasActs)].slice(0, BIG));
+  const chosen = new Set([2, 1, 0].flatMap((v) => works.filter((w) => newsValue(w) === v)).slice(0, BIG));
   const big = works.filter((w) => chosen.has(w));
   const briefs = works.filter((w) => !chosen.has(w));
   return { lead: big.slice(0, 3), feature: big[3], pair: big.slice(4), rail: briefs.slice(0, RAIL), more: briefs.slice(RAIL) };

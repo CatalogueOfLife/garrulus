@@ -126,6 +126,7 @@ public class WorkController {
       @RequestParam(required = false) @Nullable Integer yearFrom,
       @RequestParam(required = false) @Nullable Integer yearTo,
       @RequestParam(required = false) @Nullable Boolean hasActs,
+      @RequestParam(required = false) @Nullable Boolean hasNames,
       @RequestParam(required = false) @Nullable String actType,
       @RequestParam(defaultValue = "false") boolean mainSubjectOnly,
       @RequestParam(required = false) @Nullable String q,
@@ -152,7 +153,7 @@ public class WorkController {
     WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
         .subfield(discipline(subfield, discipline)).journalType(journalType).tier(tier).oa(oa)
         .country(blankToNull(country)).source(source == null ? null : sources.survivorOrSelf(source))
-        .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs)
+        .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs).hasNames(hasNames)
         .actType(blankToNull(actType)).mainSubjectOnly(mainSubjectOnly).q(blankToNull(q))
         .identifier(identifiers.parseWorkFilter(identifier)).mentionedIn(MentionedInParam.parse(mentionedIn))
         .languages(LanguageParam.parse(language)).build();
@@ -182,16 +183,17 @@ public class WorkController {
 
   /**
    * The search, count and facets of one filter: the code path of /api/works, shared by the taxon and source endpoints.
-   * The unfiltered search (the front page) takes its count and facets from {@link FrontPageCounts}.
+   * The unfiltered and the named search (the web app's default list) take their count and facets from
+   * {@link FrontPageCounts}.
    */
   WorkPage page(WorkFilter f, int limit, int offset, List<String> facets) {
     List<WorkSummary> results = summarise(search.search(f, limit, offset));
     boolean cached = front.covers(f);
     Map<String, List<FacetCount>> facetMap = new LinkedHashMap<>();
     for (String name1 : facets) {
-      facetMap.put(name1, cached ? front.facet(name1) : search.facet(f, name1));
+      facetMap.put(name1, cached ? front.facet(f, name1) : search.facet(f, name1));
     }
-    return new WorkPage(cached ? front.count() : search.count(f), limit, offset, results, facetMap);
+    return new WorkPage(cached ? front.count(f) : search.count(f), limit, offset, results, facetMap);
   }
 
   /** The summaries of the listed works among the ids, by work id; works that are not listed are absent. */

@@ -3,7 +3,7 @@
 export type JournalType = 'TAXONOMIC' | 'GENERAL';
 export type Tier = 'CORE' | 'BROAD' | 'CANDIDATE' | 'EXCLUDED';
 export type OaModel = 'DIAMOND' | 'GOLD' | 'HYBRID' | 'CLOSED';
-export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'language' | 'mentionedIn';
+export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'hasNames' | 'language' | 'mentionedIn';
 
 /** The taxgroup filter value for works none of whose main subjects has a group; the facet counts them under ''. */
 export const TAXGROUP_NONE = 'none';
@@ -278,6 +278,11 @@ export interface WorkFilter {
   yearFrom?: string;
   yearTo?: string;
   hasActs?: string;
+  /**
+   * `true`: works with a scientific name to show; `false`: works without one. The search page lists named works by
+   * default, so its address leaves this out for them and says `all` for every work ({@link withNamedDefault}).
+   */
+  hasNames?: string;
   actType?: string;
   mainSubjectOnly?: string;
   q?: string;
@@ -294,8 +299,25 @@ export const LIST_KEYS = ['mentionedIn', 'language'] as const;
 
 export const FILTER_KEYS: (Exclude<keyof WorkFilter, 'mentionedIn' | 'language'>)[] = [
   'taxon', 'name', 'code', 'taxgroup', 'subfield', 'journalType', 'tier', 'oa', 'country', 'source',
-  'yearFrom', 'yearTo', 'hasActs', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
+  'yearFrom', 'yearTo', 'hasActs', 'hasNames', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
 ];
+
+/** The value of `hasNames` in the search page's address that lists every work, named or not. */
+export const ALL_WORKS = 'all';
+
+/**
+ * The search page's filter as the API takes it: no `hasNames` (the page's default) asks for named works, `all` for
+ * every work.
+ */
+export function withNamedDefault(filter: WorkFilter): WorkFilter {
+  const v = filter.hasNames;
+  return { ...filter, hasNames: v === undefined || v === '' ? 'true' : v === ALL_WORKS ? undefined : v };
+}
+
+/** Whether the search page's filter lists only named works (the default). */
+export function namedOnly(filter: WorkFilter): boolean {
+  return withNamedDefault(filter).hasNames === 'true';
+}
 
 export function filterFromParams(params: URLSearchParams): WorkFilter {
   const f: WorkFilter = {};

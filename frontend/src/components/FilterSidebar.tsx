@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
-import { TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type FacetCount, type FacetName, type TaxGroup, type WorkFilter } from '../api';
+import { ALL_WORKS, namedOnly, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type FacetCount, type FacetName, type TaxGroup, type WorkFilter } from '../api';
 import { TaxGroupIcon } from './TaxGroupIcon';
 import { TaxonPicker } from './TaxonPicker';
 import { MentionedInFacet } from './MentionedInFacet';
@@ -21,9 +21,12 @@ interface Props {
 
 const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
 
-/** The filters the sidebar sets that are on; a year range counts once, the text search is no filter. */
+/**
+ * The filters the sidebar sets that are on; a year range counts once, the text search is no filter, and neither is the
+ * default "Has scientific names" (switching it off counts).
+ */
 export function activeFilterCount(f: WorkFilter): number {
-  const on = [f.taxon, f.taxgroup, f.code, f.journalType, f.hasActs, f.subfield, f.tier, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
+  const on = [f.taxon, f.taxgroup, f.code, f.journalType, f.hasActs, !namedOnly(f), f.subfield, f.tier, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
   return on.filter(Boolean).length;
 }
 
@@ -104,6 +107,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
   const groupCounts = counts(facets.taxgroup);
   const typeCounts = counts(facets.journalType);
   const actCounts = counts(facets.hasActs);
+  const nameCounts = counts(facets.hasNames);
   const groups = useMemo(() => orderGroups(taxGroups), [taxGroups]);
   const codes = Array.from(new Set([...CODES, ...codeCounts.keys()]));
   const set = (key: keyof WorkFilter) => (v?: string) => onChange({ [key]: v, offset: undefined });
@@ -120,8 +124,16 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
         />
       </Field>
 
-      <FacetGroup title="Acts" current={filter.hasActs === 'true' ? 'true' : undefined} onSelect={set('hasActs')}
-        items={[{ value: 'true', label: 'Has nomenclatural acts', count: actCounts.get('true') }]} />
+      {/* two toggles: named works are the default (no hasNames), switching it off lists all works */}
+      <FacetGroup title="Names"
+        current={[namedOnly(filter) ? 'names' : '', filter.hasActs === 'true' ? 'acts' : ''].filter(Boolean)}
+        onSelect={(v, row) => onChange(row === 'names'
+          ? { hasNames: v ? undefined : ALL_WORKS, offset: undefined }
+          : { hasActs: v ? 'true' : undefined, offset: undefined })}
+        items={[
+          { value: 'names', label: 'Has scientific names', count: nameCounts.get('true') },
+          { value: 'acts', label: 'Has nomenclatural acts', count: actCounts.get('true') },
+        ]} />
 
       <FacetGroup title="Taxonomic group" current={filter.taxgroup} onSelect={set('taxgroup')}
         items={[...groups.map(({ group, depth }) => ({

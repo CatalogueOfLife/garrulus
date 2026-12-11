@@ -163,6 +163,36 @@ class IndexMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void hasNamesFollowsTheMainSubjectsOutsideTheReferences() {
+    long w = newWork();
+    long ref = index.nameStringId("Only in references", "SCIENTIFIC", null);
+    long main = index.nameStringId("Main subject", "SCIENTIFIC", null);
+    // a main subject that occurs only in the references is nothing to show
+    index.insertWorkNames(List.of(new WorkName(w, ref, 1, 0, false, false, false, true, List.of(), "s", "MATCH", "U1",
+        List.of("A"), "ICZN", "Animals", 0.9f, true)));
+    index.setIndexed(w, new String[] {"ICZN"}, new String[] {"Animals"}, false, 1);
+    assertThat(hasNames(w)).isFalse();
+    WorkName named = new WorkName(w, main, 2, 1, true, false, false, false, List.of(), "s", "MATCH", "U2", List.of("A"),
+        "ICZN", "Animals", 0.8f, true);
+    index.insertWorkNames(List.of(named));
+    index.setPlacement(w, new String[] {"ICZN"}, new String[] {"Animals"}, false, 2);
+    assertThat(hasNames(w)).isTrue();
+    // a rescore that takes the last main subject away clears it, and only a change is written
+    index.updateSalience(w, List.of(new WorkName(w, main, 2, 1, true, false, false, false, List.of(), "s", "MATCH", "U2",
+        List.of("A"), "ICZN", "Animals", 0.1f, false)));
+    assertThat(index.updateWorkColumns(w, List.of("ICZN"), List.of("Animals"), false)).isEqualTo(1);
+    assertThat(hasNames(w)).isFalse();
+    assertThat(index.updateWorkColumns(w, List.of("ICZN"), List.of("Animals"), false)).isZero();
+    index.updateSalience(w, List.of(named));
+    assertThat(index.updateWorkColumns(w, List.of("ICZN"), List.of("Animals"), false)).isEqualTo(1);
+    assertThat(hasNames(w)).isTrue();
+  }
+
+  private boolean hasNames(long w) {
+    return jdbc.queryForObject("SELECT has_names FROM work WHERE id = ?", Boolean.class, w);
+  }
+
+  @Test
   void reindexPrevSubscriptionsAreStoredAndCleared() {
     long w = newWork();
     index.setReindexPrevSubscriptions(w, new long[] {3, 5});

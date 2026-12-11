@@ -937,11 +937,13 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   OpenAPI file `web/src/main/resources/static/api/openapi.yaml` is served at `/api/openapi.yaml`; add every new public
   GET under `/api` to it (`OpenApiCoverageTest` fails otherwise). `GARRULUS_WEB_FRONT_COUNTS_TTL`
   (`garrulus.web.front-counts-ttl`, `10m`, `0` = off; the ITs set 0): the total and facets of the unfiltered work search
-  (the front page) are kept in memory that long (`FrontPageCounts`); once expired they are served stale while one
-  background thread computes them again (one at a time, one connection). The list itself and any filtered search are
+  and of the named one (`hasNames=true` alone, `WorkFilter.NAMED`: the SPA's default list and front page) are kept in
+  memory that long (`FrontPageCounts`); once expired they are served stale while one
+  background thread computes them again (one at a time, one connection). The list itself and any other filtered search are
   never cached. Work lists sort by `work_list_date(publication_date, first_seen_at)` (V8: the publication date, never
   later than the UTC day the work was first seen; undated last), which `work_list_date_idx` serves for the unfiltered
-  list only (`WorkFilter.unfiltered`): change the `ORDER BY` in `SearchMapper.search` and the index together. A
+  list and `work_list_date_named_idx` (V24, partial on `has_names`) for the named one only (`WorkFilter.listIndexed`):
+  change the `ORDER BY` in `SearchMapper.search` and both indexes together. Any other
   filtered list sorts by the same key `+ 0`, which no index matches: walking the index until 20 works pass a rare filter
   read most of it (a rare word took 1.6 s instead of 0.6 ms).
 - `web` link previews: `GARRULUS_WEB_SPA_INDEX` (`garrulus.web.spa-index`, blank = off) names the deployed SPA
@@ -1276,12 +1278,17 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 ## Public API (`web`, no token)
 
 `/api/works` (filters `taxon`, `name`, `code`, `taxgroup`, `subfield`, `journalType`, `tier`, `oa`, `country`, `source`,
-`yearFrom`, `yearTo`, `hasActs`, `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
+`yearFrom`, `yearTo`, `hasActs`, `hasNames`, `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
 `offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions (`partFlag` in `SearchMapper.xml`) repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
 to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not CORE/BROAD) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
 `/api/stats/languages` (works per language and year, `taxgroup/code/country/yearFrom/yearTo`; read from `language_stats`, as are a taxon's and a source's `languages` from `taxon_language_stats` and a live per-source count; `REBUILD_STATS` fills them), repeatable `language` filter and facet on works (`none` = undecided; the facet shows undecided as `''`), `taxgroup=none` for works none of whose main subjects has a group (the taxgroup facet counts them as `''`; the UI's "Unknown", which offers no feed or follow), `/api/vocab/taxgroup`, `/api/vocab/discipline` (`discipline` is an alias of the `subfield` filter; a retired code resolves to
-its replacement). Work and journal details carry `identifiers` (scheme, label, value, url); a work detail also
+its replacement). `hasNames` (and its facet) reads `work.has_names` (V24): the work has a main-subject name outside the
+references (what `mainNames` shows), set by `IndexMapper` with codes, taxgroups and `has_acts` (index, rescore, XR
+placement). Absent, the API lists every work; the SPA's work list (both designs) sends `hasNames=true` unless its address
+says `hasNames=all` (sidebar "Names": "Has scientific names", on by default, and "Has nomenclatural acts"). The Newspaper
+front page gives its six big slots to works with acts, then works with a main name of a species or below (`isSpeciesLevel`:
+the usage's rank, else the parsed one, else the binomial shape), then the newest others (`arrangeFront`). Work and journal details carry `identifiers` (scheme, label, value, url); a work detail also
 `languageSource`, `titleLang`, `abstractLang` and `titles`/`abstracts` with their `kind` (ORIGINAL, PARALLEL, MACHINE: a
 machine translation is always labelled). Only
 `INDEXED` works are listed; taxon filters ignore names that occur only in references. The full text of a work is served

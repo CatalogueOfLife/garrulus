@@ -336,9 +336,37 @@ class SearchMapperIT extends AbstractPostgresIT {
         WorkFilter.builder().yearTo(2005).build(), WorkFilter.builder().hasActs(true).build())) {
       assertThat(searchPlan(f, "enable_sort = off")).as(f.toString()).doesNotContain("work_list_date_idx");
     }
-    assertThat(WorkFilter.builder().build().unfiltered()).isTrue();
-    assertThat(WorkFilter.builder().mentionedIn(List.of()).languages(List.of()).build().unfiltered()).isTrue();
-    assertThat(WorkFilter.builder().mainSubjectOnly(true).build().unfiltered()).isFalse();
+    assertThat(WorkFilter.builder().build().listIndexed()).isTrue();
+    assertThat(WorkFilter.builder().mentionedIn(List.of()).languages(List.of()).build().listIndexed()).isTrue();
+    assertThat(WorkFilter.NAMED.listIndexed()).isTrue();
+    assertThat(WorkFilter.builder().hasNames(false).build().listIndexed()).isFalse();
+    assertThat(WorkFilter.builder().hasNames(true).hasActs(true).build().listIndexed()).isFalse();
+    assertThat(WorkFilter.builder().mainSubjectOnly(true).build().listIndexed()).isFalse();
+  }
+
+  @Test
+  void namedListReadsTheNamedListDateIndex() {
+    jdbc.update("INSERT INTO work (doi, title, state, origin, publication_date, has_names, text_level) SELECT '10.9/n' || g, "
+        + "'t', 'INDEXED', 'LIVE', DATE '2026-01-01' - g, g % 2 = 0, 'ABSTRACT_ONLY' FROM generate_series(1, 2000) g");
+    jdbc.execute("ANALYZE work");
+    // the web app's default list: the first 20 entries of the partial index, no sort of all named works
+    assertThat(searchPlan(WorkFilter.NAMED)).contains("work_list_date_named_idx").doesNotContain("Sort Key");
+  }
+
+  @Test
+  void hasNamesFilterAndFacetReadTheWorkFlag() {
+    long named = indexed("2026-01-03", "named", new String[] {});
+    long nameless = indexed("2026-01-02", "nameless", new String[] {});
+    long namedActs = indexed("2026-01-01", "named with acts", new String[] {});
+    jdbc.update("UPDATE work SET has_names = true WHERE id IN (?, ?)", named, namedActs);
+    jdbc.update("UPDATE work SET has_acts = true WHERE id = ?", namedActs);
+    assertThat(ids(WorkFilter.NAMED)).containsExactly(named, namedActs);
+    assertThat(ids(WorkFilter.builder().hasNames(false).build())).containsExactly(nameless);
+    assertThat(ids(WorkFilter.builder().hasNames(true).hasActs(true).build())).containsExactly(namedActs);
+    assertThat(search.count(WorkFilter.NAMED)).isEqualTo(2);
+    assertThat(search.facet(WorkFilter.builder().build(), "hasNames"))
+        .extracting(FacetCount::value, FacetCount::count)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple("true", 2L), org.assertj.core.groups.Tuple.tuple("false", 1L));
   }
 
   @Test

@@ -27,7 +27,10 @@ describe('SearchPage', () => {
     expect(q.get('code')).toBe('ZOOLOGICAL');
     expect(q.get('yearFrom')).toBe('2020');
     expect(q.get('hasActs')).toBe('true');
+    // named works by default
+    expect(q.get('hasNames')).toBe('true');
     expect(q.getAll('facet')).toContain('taxgroup');
+    expect(q.getAll('facet')).toContain('hasNames');
     // and the sidebar shows it
     expect(screen.getByRole('button', { name: /Zoological/ })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByLabelText('Year from')).toHaveValue('2020');
@@ -36,6 +39,23 @@ describe('SearchPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /Taxonomic/ }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('journalType=TAXONOMIC'));
     expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL');
+  });
+
+  it('hasNamesAllAsksForEveryWorkAndStaysInTheUrl', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Volleyball blocking')] });
+    }));
+    renderApp(<SearchPage />, '/?hasNames=all');
+    expect(await screen.findByText('Volleyball blocking')).toBeInTheDocument();
+    expect(seen[0].has('hasNames')).toBe(false);
+    expect(screen.getByRole('button', { name: /Has scientific names/ })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: /Filters \(1\)/ })).toBeInTheDocument();
+    // switching it on again leaves the default address
+    await userEvent.click(screen.getByRole('button', { name: /Has scientific names/ }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).not.toContain('hasNames'));
+    await waitFor(() => expect(seen.at(-1)?.get('hasNames')).toBe('true'));
   });
 
   it('a lone taxonomic group puts its feed and Follow in the first row with the count, not in the side column', async () => {

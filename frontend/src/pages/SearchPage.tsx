@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Pagination, Skeleton, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, searchWorks, TAXGROUP_NONE, type FacetName, type WorkFilter } from '../api';
+import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, searchWorks, TAXGROUP_NONE, withNamedDefault, type FacetName, type WorkFilter } from '../api';
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { FollowActions } from '../components/FollowActions';
 import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
@@ -17,7 +17,7 @@ import { useDesign } from '../design';
 import front from '../ui/frontPage.module.css';
 import { usePageTitle } from '../usePageTitle';
 
-const FACETS: FacetName[] = ['code', 'taxgroup', 'journalType', 'hasActs', 'language', 'mentionedIn'];
+const FACETS: FacetName[] = ['code', 'taxgroup', 'journalType', 'hasActs', 'hasNames', 'language', 'mentionedIn'];
 const PAGE_SIZE = 20;
 
 export function SearchPage() {
@@ -26,7 +26,8 @@ export function SearchPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filter = filterFromParams(params);
   const taxonLabel = params.get('taxonLabel') ?? undefined;
-  const apiFilter: WorkFilter = { ...filter, limit: String(PAGE_SIZE) };
+  // named works unless the address says otherwise (hasNames=all: every work)
+  const apiFilter: WorkFilter = withNamedDefault({ ...filter, limit: String(PAGE_SIZE) });
   // the field follows the URL (back, forward, links) but is not remounted, so it keeps the focus after Enter
   const [text, setText] = useState(filter.q ?? '');
   useEffect(() => setText(filter.q ?? ''), [filter.q]);
@@ -59,7 +60,7 @@ export function SearchPage() {
   };
 
   // a Follow is offered when the taxgroup is the only filter (not the unknown group: no feed or follow has it) ("has nomenclatural acts" makes it a follow of new names)
-  const groupOnly = Object.entries(filter).every(([k, v]) => !v || k === 'taxgroup' || k === 'offset' || k === 'mentionedIn' || k === 'language'
+  const groupOnly = Object.entries(filter).every(([k, v]) => !v || k === 'taxgroup' || k === 'offset' || k === 'mentionedIn' || k === 'language' || k === 'hasNames'
     || (k === 'hasActs' && v === 'true')) && filter.taxgroup !== TAXGROUP_NONE ? filter.taxgroup : undefined;
   const newNamesOnly = filter.hasActs === 'true';
   const onlyGroup = filter.language?.length ? undefined : groupOnly;

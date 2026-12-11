@@ -391,7 +391,7 @@ public interface NameFinder {
   - `code`: nomenclatural code
   - `taxgroup`: hierarchical; selecting a group includes its subgroups
   - journal categorisation: `subfield`, `journalType`, `tier`, `oa`, `country`, `source`
-  - `year`/date range, `taxon` (COL id, includes descendants), `name`, `hasActs`/`actType`, `mainSubjectOnly`
+  - `year`/date range, `taxon` (COL id, includes descendants), `name`, `hasActs`/`actType`, `hasNames` (a main-subject name to show; the web app's default), `mainSubjectOnly`
 - `works` (search with the filters above), `works/{id}`
 - `names?q=`, `names/{id}` (match, timeline, first appearance)
 - `taxa/{colId}/works`, `taxa/{colId}/stats`

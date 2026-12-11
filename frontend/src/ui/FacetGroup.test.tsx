@@ -11,7 +11,7 @@ describe('FacetGroup', () => {
     renderApp(<FacetGroup title="Group" items={items} onSelect={onSelect} />);
     expect(screen.getByText('11,102')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Animals/ }));
-    expect(onSelect).toHaveBeenCalledWith('Animals');
+    expect(onSelect).toHaveBeenCalledWith('Animals', 'Animals');
   });
 
   it('marks the current value and clears it on a second click', async () => {
@@ -21,6 +21,15 @@ describe('FacetGroup', () => {
     expect(row).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('button', { name: /Plants/ })).not.toHaveAttribute('aria-current');
     await userEvent.click(row);
-    expect(onSelect).toHaveBeenCalledWith(undefined);
+    expect(onSelect).toHaveBeenCalledWith(undefined, 'Animals');
+  });
+
+  it('marks several rows when each is a toggle of its own', async () => {
+    const onSelect = vi.fn();
+    renderApp(<FacetGroup title="Group" items={items} current={['Animals', 'Plants']} onSelect={onSelect} />);
+    expect(screen.getByRole('button', { name: /Animals/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /Plants/ })).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(screen.getByRole('button', { name: /Plants/ }));
+    expect(onSelect).toHaveBeenCalledWith(undefined, 'Plants');
   });
 });

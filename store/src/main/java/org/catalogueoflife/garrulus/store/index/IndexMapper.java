@@ -250,7 +250,7 @@ public interface IndexMapper {
   @Nullable Boolean firstLiveIndexing(@Param("workId") long workId);
 
   /**
-   * Sets codes, taxgroups and has_acts, and also state INDEXED, indexed_at = now(), placed_release (the XR release the
+   * Sets codes, taxgroups, has_acts and has_names (from the work_name rows), and also state INDEXED, indexed_at = now(), placed_release (the XR release the
    * work names were placed in) and, once, first_indexed_at.
    */
   default void setIndexed(long workId, String[] codes, String[] taxgroups, boolean hasActs, int releaseKey) {
@@ -270,7 +270,7 @@ public interface IndexMapper {
       @Param("yearFrom") @Nullable Integer yearFrom, @Param("yearTo") @Nullable Integer yearTo);
 
   /**
-   * Sets codes, taxgroups, has_acts and placed_release of a work re-placed in another XR release; state, indexed_at
+   * Sets codes, taxgroups, has_acts, has_names and placed_release of a work re-placed in another XR release; state, indexed_at
    * and first_indexed_at stay.
    */
   default void setPlacement(long workId, String[] codes, String[] taxgroups, boolean hasActs, int releaseKey) {
@@ -323,7 +323,7 @@ public interface IndexMapper {
       @Param("salience") List<Float> salience, @Param("main") List<Boolean> main);
 
   /**
-   * Sets codes, taxgroups and has_acts of the work, only if one differs, and leaves state and indexed_at alone.
+   * Sets codes, taxgroups, has_acts and has_names (from the work_name rows) of the work, only if one differs, and leaves state and indexed_at alone.
    * Returns 1 if changed.
    */
   int updateWorkColumns(@Param("workId") long workId, @Param("codes") List<String> codes,

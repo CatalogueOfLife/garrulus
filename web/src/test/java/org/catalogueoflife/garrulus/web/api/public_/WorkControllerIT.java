@@ -440,6 +440,21 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void hasNamesSelectsWorksWithAScientificName() throws Exception {
+    long named = work("10.1/named", "Named");
+    long nameless = work("10.1/nameless", "Nameless");
+    jdbc.update("UPDATE work SET has_names = true WHERE id = ?", named);
+    JsonNode r = JSON.readTree(get("/api/works?hasNames=true&facet=hasNames").body());
+    assertThat(r.path("total").asLong()).isEqualTo(1);
+    assertThat(r.path("results").get(0).path("id").asLong()).isEqualTo(named);
+    assertThat(r.path("facets").path("hasNames").get(0).path("value").asString()).isEqualTo("true");
+    JsonNode none = JSON.readTree(get("/api/works?hasNames=false").body());
+    assertThat(none.path("results").get(0).path("id").asLong()).isEqualTo(nameless);
+    // without the parameter every listed work, named or not
+    assertThat(JSON.readTree(get("/api/works").body()).path("total").asLong()).isEqualTo(2);
+  }
+
+  @Test
   void identifierSearchFindsByPmcid() throws Exception {
     long a = work("10.1/a", "A");
     long b = work("10.1/b", "B");

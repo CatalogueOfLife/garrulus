@@ -21,7 +21,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * The total and the facets of the unfiltered work search (the front page), kept for {@code garrulus.web.front-counts-ttl}
+ * The total and the facets of the unfiltered work search and of the named one ({@link WorkFilter#NAMED}, the web app's
+ * default list and front page), each kept for {@code garrulus.web.front-counts-ttl}
  * (10 minutes; 0 = off). They scan the whole index (about 0.15 s each at 270,000 works), and counts a few minutes old
  * are fine there. The list of works is never cached. A figure not yet known is computed by the first request, and
  * requests for it meanwhile wait for that one query. An expired figure is served as it is while one background
@@ -34,6 +35,8 @@ public class FrontPageCounts {
 
   private static final Logger LOG = LoggerFactory.getLogger(FrontPageCounts.class);
   static final WorkFilter UNFILTERED = WorkFilter.builder().build();
+  /** The filters whose figures this keeps, with their key prefix. */
+  private static final java.util.Map<WorkFilter, String> KEPT = java.util.Map.of(UNFILTERED, "all:", WorkFilter.NAMED, "named:");
 
   private record Entry(Object value, long expiresAt) {}
 
@@ -66,17 +69,19 @@ public class FrontPageCounts {
     if (owned != null) owned.shutdownNow();
   }
 
-  /** Whether the filter is the unfiltered search, whose figures this keeps. */
+  /** Whether the filter is the unfiltered or the named search, whose figures this keeps. */
   boolean covers(WorkFilter f) {
-    return ttlNanos > 0 && UNFILTERED.equals(f);
+    return ttlNanos > 0 && KEPT.containsKey(f);
   }
 
-  long count() {
-    return get("count", () -> search.count(UNFILTERED));
+  /** The total of a filter this {@link #covers}. */
+  long count(WorkFilter f) {
+    return get(KEPT.get(f) + "count", () -> search.count(f));
   }
 
-  List<FacetCount> facet(String name) {
-    return get("facet:" + name, () -> search.facet(UNFILTERED, name));
+  /** A facet of a filter this {@link #covers}. */
+  List<FacetCount> facet(WorkFilter f, String name) {
+    return get(KEPT.get(f) + "facet:" + name, () -> search.facet(f, name));
   }
 
   @SuppressWarnings("unchecked")

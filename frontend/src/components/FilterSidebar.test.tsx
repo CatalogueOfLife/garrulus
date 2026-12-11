@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FilterSidebar } from './FilterSidebar';
+import { activeFilterCount, FilterSidebar } from './FilterSidebar';
 import { renderApp } from '../test/render';
 import { server, taxGroups, xrHandler } from '../test/server';
 
@@ -27,11 +27,43 @@ describe('FilterSidebar', () => {
     expect(screen.getByRole('button', { name: 'Has nomenclatural acts 4' })).toBeInTheDocument();
   });
 
-  it('actsComeRightAfterTheTaxonField', () => {
+  it('namesComeRightAfterTheTaxonField', () => {
     server.use(xrHandler);
     renderApp(<FilterSidebar filter={{}} taxGroups={taxGroups} onChange={noop} facets={{}} />);
     const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual(['Taxon', 'Acts', 'Taxonomic group']);
+    expect(headings.slice(0, 3)).toEqual(['Taxon', 'Names', 'Taxonomic group']);
+  });
+
+  it('namesAreOnByDefaultAndToggleApartFromActs', async () => {
+    server.use(xrHandler);
+    const onChange = vi.fn();
+    const facets = { hasNames: [{ value: 'true', count: 1200 }], hasActs: [{ value: 'true', count: 40 }, { value: 'false', count: 1160 }] };
+    const { unmount } = renderApp(<FilterSidebar filter={{}} taxGroups={taxGroups} onChange={onChange} facets={facets} />);
+    const names = within(screen.getByRole('list', { name: 'Names' }));
+    const named = names.getByRole('button', { name: /Has scientific names\s*1,200/ });
+    expect(named).toHaveAttribute('aria-current', 'true');
+    expect(names.getByRole('button', { name: /Has nomenclatural acts\s*40/ })).not.toHaveAttribute('aria-current');
+    await userEvent.click(named);
+    expect(onChange).toHaveBeenLastCalledWith({ hasNames: 'all', offset: undefined });
+    await userEvent.click(names.getByRole('button', { name: /Has nomenclatural acts/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ hasActs: 'true', offset: undefined });
+    unmount();
+
+    renderApp(<FilterSidebar filter={{ hasNames: 'all', hasActs: 'true' }} taxGroups={taxGroups} onChange={onChange} facets={facets} />);
+    const all = within(screen.getByRole('list', { name: 'Names' }));
+    expect(all.getByRole('button', { name: /Has scientific names/ })).not.toHaveAttribute('aria-current');
+    expect(all.getByRole('button', { name: /Has nomenclatural acts/ })).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(all.getByRole('button', { name: /Has scientific names/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ hasNames: undefined, offset: undefined });
+    await userEvent.click(all.getByRole('button', { name: /Has nomenclatural acts/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ hasActs: undefined, offset: undefined });
+  });
+
+  it('countsSwitchingNamesOffAsAFilter', () => {
+    expect(activeFilterCount({})).toBe(0);
+    expect(activeFilterCount({ hasNames: 'true' })).toBe(0);
+    expect(activeFilterCount({ hasNames: 'all' })).toBe(1);
+    expect(activeFilterCount({ hasNames: 'false', hasActs: 'true' })).toBe(2);
   });
 
   it('taxgroupOptionsShowIcons', () => {

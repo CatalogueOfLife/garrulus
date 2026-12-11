@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
  * The filters shared by work search, its count and its facets. Null means "no restriction". {@code taxon} is a CLB
  * usage id and matches works that name it or any descendant (via work_name.taxon_path); {@code name} is a name_string
  * id; {@code taxgroup} is hierarchical because work.taxgroups already holds the ancestor groups, {@code taxgroupNone}
- * selects the works whose main subjects have no group (work.taxgroups empty); {@code identifier}
+ * selects the works whose main subjects have no group (work.taxgroups empty); {@code hasNames} selects works with
+ * (true) or without (false) a main-subject name outside the references (work.has_names); {@code identifier}
  * is a normalised external identifier the work holds (work_identifier). Build it with {@link #builder()}: new filters
  * add a setter, not a constructor argument at every call site.
  */
@@ -26,6 +27,7 @@ public record WorkFilter(
     @Nullable Integer yearFrom,
     @Nullable Integer yearTo,
     @Nullable Boolean hasActs,
+    @Nullable Boolean hasNames,
     @Nullable String actType,
     boolean mainSubjectOnly,
     @Nullable String q,
@@ -37,6 +39,9 @@ public record WorkFilter(
 
   private static final WorkFilter NONE = builder().build();
 
+  /** The default list of the web app: every work with a scientific name. */
+  public static final WorkFilter NAMED = builder().hasNames(true).build();
+
   public WorkFilter {
     mentionedIn = mentionedIn == null ? List.of() : mentionedIn;
     languages = languages == null ? List.of() : languages;
@@ -47,15 +52,16 @@ public record WorkFilter(
   /** The same filter with other parts (an empty list: anywhere). */
   public WorkFilter withMentionedIn(List<String> parts) {
     return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo,
-        hasActs, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
+        hasActs, hasNames, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
   }
 
   /**
-   * Whether the filter restricts nothing (the front page). Only such a list is read off {@code work_list_date_idx};
-   * a filtered one is found first and then sorted (SearchMapper.search).
+   * Whether the list is read off an index in its order: the unfiltered list off {@code work_list_date_idx}, the named
+   * one (the web app's default, {@link #NAMED}) off {@code work_list_date_named_idx}. Any other list is found first and
+   * then sorted (SearchMapper.search).
    */
-  public boolean unfiltered() {
-    return equals(NONE);
+  public boolean listIndexed() {
+    return equals(NONE) || equals(NAMED);
   }
 
   /** The language codes of the filter, without the {@code ''} that selects works without a decision. */
@@ -87,6 +93,7 @@ public record WorkFilter(
     private @Nullable Integer yearFrom;
     private @Nullable Integer yearTo;
     private @Nullable Boolean hasActs;
+    private @Nullable Boolean hasNames;
     private @Nullable String actType;
     private boolean mainSubjectOnly;
     private @Nullable String q;
@@ -160,6 +167,12 @@ public record WorkFilter(
       return this;
     }
 
+    /** Works with (true) or without (false) a main-subject name outside the references. */
+    public Builder hasNames(@Nullable Boolean v) {
+      this.hasNames = v;
+      return this;
+    }
+
     public Builder actType(@Nullable String v) {
       this.actType = v;
       return this;
@@ -199,7 +212,7 @@ public record WorkFilter(
     }
 
     public WorkFilter build() {
-      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo, hasActs, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
+      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo, hasActs, hasNames, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
           null);
     }
   }

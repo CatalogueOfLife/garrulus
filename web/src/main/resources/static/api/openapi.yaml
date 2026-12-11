@@ -66,6 +66,7 @@ paths:
         - {name: yearFrom, in: query, schema: {type: integer}}
         - {name: yearTo, in: query, schema: {type: integer}}
         - {name: hasActs, in: query, schema: {type: boolean}}
+        - {name: hasNames, in: query, description: "true: only works with a scientific name to show (a main-subject name outside the references); false: only works without one. Absent: every work (the web app sends true by default).", schema: {type: boolean}}
         - {name: actType, in: query, schema: {type: string}}
         - {name: mainSubjectOnly, in: query, schema: {type: boolean, default: false}}
         - {name: q, in: query, description: "Full-text query over title and abstract.", schema: {type: string}}
@@ -82,7 +83,7 @@ paths:
             for it).
           schema:
             type: array
-            items: {type: string, enum: [code, taxgroup, journalType, year, source, hasActs, language, mentionedIn]}
+            items: {type: string, enum: [code, taxgroup, journalType, year, source, hasActs, hasNames, language, mentionedIn]}
           explode: true
       responses:
         "200":

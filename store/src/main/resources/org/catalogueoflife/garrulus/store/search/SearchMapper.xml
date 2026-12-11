@@ -122,6 +122,8 @@
     <if test="f.yearFrom != null"> <![CDATA[ AND w.year >= #{f.yearFrom} ]]></if>
     <if test="f.yearTo != null"> <![CDATA[ AND w.year <= #{f.yearTo} ]]></if>
     <if test="f.hasActs != null"> AND COALESCE(w.has_acts, false) = #{f.hasActs}</if>
+    <!-- a plain predicate, so the named list matches work_list_date_named_idx (V24) -->
+    <if test="f.hasNames != null"> AND w.has_names = #{f.hasNames}</if>
     <if test="f.actType != null"> AND EXISTS (SELECT 1 FROM mention m WHERE m.work_id = w.id AND m.act_type = #{f.actType})</if>
     <if test="f.identifier != null"> AND EXISTS (SELECT 1 FROM work_identifier wi WHERE wi.work_id = w.id
       AND wi.scheme = #{f.identifier.scheme} AND wi.value = #{f.identifier.value})</if>
@@ -164,11 +166,12 @@
            w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind, w.taxgroups
     <include refid="from"/>
     <include refid="where"/>
-    <!-- the list date (a date after the work was first seen counts as that day, V8). The unfiltered list (the front
-         page) reads work_list_date_idx: the same expression, keep them in step. A filtered list must not: walking the
+    <!-- the list date (a date after the work was first seen counts as that day, V8). The unfiltered list reads
+         work_list_date_idx, the named one (the web app's default) work_list_date_named_idx (V24): the same expression,
+         keep the three in step (WorkFilter.listIndexed). Any other filtered list must not: walking the
          index newest first until enough works pass the filter reads most of it when few or only old ones do (a rare
          word took 1.6 s instead of 0.6 ms), so its "+ 0" (same order) matches no index and it is found, then sorted -->
-    ORDER BY work_list_date(w.publication_date, w.first_seen_at)<if test="!f.unfiltered"> + 0</if> DESC NULLS LAST, w.id DESC
+    ORDER BY work_list_date(w.publication_date, w.first_seen_at)<if test="!f.listIndexed"> + 0</if> DESC NULLS LAST, w.id DESC
     LIMIT #{limit} OFFSET #{offset}
   </select>
 
@@ -237,6 +240,7 @@
         <when test="facet == 'year'">w.year::text</when>
         <when test="facet == 'source'">w.source_id::text</when>
         <when test="facet == 'language'">COALESCE(w.language, '')</when>
+        <when test="facet == 'hasNames'">CASE WHEN w.has_names THEN 'true' ELSE 'false' END</when>
         <otherwise>CASE WHEN COALESCE(w.has_acts, false) THEN 'true' ELSE 'false' END</otherwise>
       </choose>
       AS value

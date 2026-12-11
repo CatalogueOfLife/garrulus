@@ -165,6 +165,9 @@
   <delete id="deleteWorkNames">DELETE FROM work_name WHERE work_id = #{workId}</delete>
 
   <!-- the live and the pending tables have the same columns; ${table} is one of them -->
+  <!-- work.has_names: a main-subject name outside the references (SearchMapper.mainNames shows these); the work_name rows
+       are written before the work row in the same transaction -->
+  <sql id="namedExists">EXISTS (SELECT 1 FROM work_name wn WHERE wn.work_id = #{workId} AND wn.main_subject AND NOT wn.only_reference)</sql>
   <sql id="contextColumns">work_id, local_id, verbatim, ranks, scope, block_id, until_block_id</sql>
   <sql id="mentionColumns">work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, authorship, qualifier, confidence, act_type, context_id, snippet, evidence</sql>
 
@@ -444,7 +447,8 @@
   <update id="updateIndexed">
     UPDATE work SET codes = #{codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
       taxgroups = #{taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
-      has_acts = #{hasActs}, state = 'INDEXED', indexed_at = now(), placed_release = #{releaseKey},
+      has_acts = #{hasActs}, has_names = <include refid="namedExists"/>,
+      state = 'INDEXED', indexed_at = now(), placed_release = #{releaseKey},
       first_indexed_at = COALESCE(first_indexed_at, now()), modified = now()
     WHERE id = #{workId}
   </update>
@@ -452,7 +456,8 @@
   <update id="updatePlacement">
     UPDATE work SET codes = #{codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
       taxgroups = #{taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
-      has_acts = #{hasActs}, placed_release = #{releaseKey}, modified = now()
+      has_acts = #{hasActs}, has_names = <include refid="namedExists"/>,
+      placed_release = #{releaseKey}, modified = now()
     WHERE id = #{workId}
   </update>
 
@@ -516,9 +521,10 @@
   <update id="updateWorkColumns">
     UPDATE work SET codes = #{codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
       taxgroups = #{taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
-      has_acts = #{hasActs}, modified = now()
+      has_acts = #{hasActs}, has_names = <include refid="namedExists"/>, modified = now()
     WHERE id = #{workId}
-      AND (codes IS DISTINCT FROM #{codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}
+      AND (has_names IS DISTINCT FROM <include refid="namedExists"/>
+        OR codes IS DISTINCT FROM #{codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}
         OR taxgroups IS DISTINCT FROM #{taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}
         OR has_acts IS DISTINCT FROM #{hasActs})
   </update>
