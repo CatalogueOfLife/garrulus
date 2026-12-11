@@ -67,9 +67,9 @@ describe('mastheadDate', () => {
 });
 
 describe('Footer', () => {
-  it('linksToColAboutAndApi', () => {
+  it('linksToAboutAndApiButNotCol', () => {
     renderApp(<Footer />);
-    expect(screen.getByRole('link', { name: /Catalogue of Life/ })).toHaveAttribute('href', 'https://www.catalogueoflife.org');
+    expect(screen.queryByRole('link', { name: /Catalogue of Life/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
     expect(screen.getByRole('link', { name: 'API' })).toHaveAttribute('href', '/api/openapi.yaml');
   });
