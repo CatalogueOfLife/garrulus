@@ -426,6 +426,27 @@ class ServiceRegisterTest {
     }
   }
 
+  @Test
+  void checkNotHeldRefusesOnlyWithinTheHoldAndTakesNoPermit() {
+    ServiceRegister r = register();
+    r.checkNotHeld(GROBID_URL); // unknown: no refusal
+    r.tested("GROBID", false, "refused");
+    assertThatThrownBy(() -> r.checkNotHeld(GROBID_URL)).isInstanceOfSatisfying(ServiceDown.class,
+        e -> assertThat(e.nextTry()).isEqualTo(T0.plus(Duration.ofMinutes(10))));
+    r.checkNotHeld(URI.create("https://example.org/x")); // outside the register
+    clock.now = T0.plus(Duration.ofMinutes(10));
+    r.checkNotHeld(GROBID_URL); // the hold is over
+    // it took no test: the next request still is the passive test
+    try (Permit test = r.acquire(GROBID_URL)) {
+      assertThatThrownBy(() -> r.acquire(GROBID_URL)).isInstanceOf(ServiceDown.class);
+      test.ok();
+    }
+    assertThat(r.state("GROBID").state()).isEqualTo("UP");
+    ServiceRegister off = register(false, grobid());
+    off.tested("GROBID", false, "refused");
+    off.checkNotHeld(GROBID_URL); // fail fast off: never refused
+  }
+
   static final class MutableClock extends Clock {
     volatile Instant now;
 

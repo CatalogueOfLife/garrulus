@@ -70,7 +70,8 @@ import tools.jackson.databind.JsonNode;
  * {@code GNFINDER} ({@link FinderCalls}). An unavailable gnfinder or finder service is a failure, any other outcome an
  * answer; while the service is held down, the task fails fast with
  * {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (the dispatcher defers it) without calling the
- * finder. Asking the finder's info contacts no service (it is local or kept) and reports nothing.
+ * finder. The finder's info is not reported: it is local in the pipeline, and a finder service is asked for it only once
+ * ({@code /v1/info}, then kept).
  */
 @Component
 public class FindNamesHandler implements TaskHandler {
@@ -281,7 +282,10 @@ public class FindNamesHandler implements TaskHandler {
     return calls.reported(call);
   }
 
-  /** The finder's info: local or kept by the finder, so nothing is reported (an outage still defers the task). */
+  /**
+   * The finder's info, not reported to the register (local in the pipeline; a finder service is asked once, then it is
+   * kept). An outage still defers the task.
+   */
   private FinderInfo info() {
     return calls.unreported(finder::info);
   }

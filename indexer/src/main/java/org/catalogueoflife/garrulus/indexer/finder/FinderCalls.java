@@ -48,7 +48,11 @@ public final class FinderCalls {
     }
   }
 
-  /** A call that asks no service (the finder's info: local or kept by the finder): nothing is reported. */
+  /**
+   * A call that is not reported: the finder's info (local in the pipeline; a finder service's first
+   * {@code info()} does ask {@code /v1/info}, then it is kept). An outage still becomes a
+   * {@link ServiceOutageException}.
+   */
   public <T> T unreported(Supplier<T> call) {
     return run(call, null);
   }

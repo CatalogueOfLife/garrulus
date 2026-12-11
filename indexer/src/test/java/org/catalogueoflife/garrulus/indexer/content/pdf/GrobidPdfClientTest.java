@@ -240,4 +240,42 @@ class GrobidPdfClientTest {
       server.stop();
     }
   }
+
+  @Test
+  void aCachedVersionFailsFastWhileGrobidIsHeldDown() {
+    WireMockServer server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+    server.start();
+    try {
+      String base = "http://localhost:" + server.port();
+      ServiceRegister register = register(base);
+      GrobidPdfClient client = new GrobidPdfClient(base, Duration.ofSeconds(5), register);
+      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.ok("0.8.2")));
+      assertThat(client.version()).isEqualTo("0.8.2");
+      // held down by someone else (another client, a manual test): the cached reading does not let a PDF through
+      register.tested("GROBID", false, "connection refused");
+      assertThrows(ServiceDown.class, client::version);
+      server.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo("/api/version")));
+      register.tested("GROBID", true, "ok");
+      assertThat(client.version()).isEqualTo("0.8.2"); // up again: the cache answers
+      server.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo("/api/version")));
+    } finally {
+      server.stop();
+    }
+  }
+
+  @Test
+  void aVersionAnswerThatIsNoVersionCountsAsOk() {
+    WireMockServer server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+    server.start();
+    try {
+      String base = "http://localhost:" + server.port();
+      ServiceRegister register = register(base);
+      GrobidPdfClient client = new GrobidPdfClient(base, Duration.ofSeconds(5), register);
+      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.ok("<html>Welcome</html>")));
+      assertThat(assertThrows(HttpProblem.class, client::version).retryable()).isFalse();
+      assertThat(register.state("GROBID").state()).isEqualTo("UP");
+    } finally {
+      server.stop();
+    }
+  }
 }

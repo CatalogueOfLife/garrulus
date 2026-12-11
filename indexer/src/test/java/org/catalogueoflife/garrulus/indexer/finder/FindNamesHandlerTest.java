@@ -85,7 +85,7 @@ class FindNamesHandlerTest {
   }
 
   @Test
-  void aPassiveTestThatMeetsABadDocumentEndsTheHold() throws Exception {
+  void aPassiveTestThatMeetsABadDocumentEndsTheHold() {
     DownFinder finder = new DownFinder();
     ServiceRegister register = register(Duration.ZERO); // the hold ends at once: the next call is the passive test
     FindNamesHandler h = handler(finder, register);
@@ -94,7 +94,6 @@ class FindNamesHandlerTest {
       assertThrows(ServiceOutageException.class, () -> h.guarded(() -> finder.find(doc, FinderOptions.defaults())));
     }
     assertThat(register.state("GNFINDER").state()).isEqualTo("DOWN");
-    Thread.sleep(5); // past the (zero) hold
 
     // gnfinder answers, but fails on this one document (a 500): it is up, the error is the document's
     GnfinderException bad = assertThrows(GnfinderException.class,

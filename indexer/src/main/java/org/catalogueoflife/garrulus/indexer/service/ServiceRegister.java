@@ -137,6 +137,20 @@ public final class ServiceRegister {
     return e == null ? Permit.NOOP : acquire(e, e.service.baseUrl());
   }
 
+  /**
+   * A read-only check for a client that answers from a cache without a request: throws {@link ServiceDown} while the
+   * service of {@code uri} is held down (DOWN, before its next try, fail fast on). Takes no permit and never touches a
+   * passive test; a no-op outside the register.
+   */
+  public void checkNotHeld(URI uri) {
+    Entry e = entry(uri);
+    if (e == null || !failFast) return;
+    Instant now = clock.instant();
+    synchronized (e) {
+      if (DOWN.equals(e.state) && e.nextTry != null && now.isBefore(e.nextTry)) throw down(e, uri, e.nextTry, now);
+    }
+  }
+
   private Permit acquire(Entry e, URI uri) {
     Instant now = clock.instant();
     synchronized (e) {

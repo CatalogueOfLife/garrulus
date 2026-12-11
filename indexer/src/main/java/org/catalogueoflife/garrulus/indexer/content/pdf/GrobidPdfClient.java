@@ -30,10 +30,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Every request reports to the {@link ServiceRegister} (GROBID's base URL is {@code GROBID} or
  * {@code GROBID_INSTITUTIONAL} there): a refused or lost connection, a connect timeout, a 503 on a conversion and a
- * failing version request (I/O, 5xx) are failures; any other answer is one (a 500 or 204 on a PDF it cannot read, a 4xx,
- * a version that is none), and so is a PDF GROBID took but did not finish in time. While GROBID is held down, a call
- * throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (a retryable {@link HttpProblem}) without a
- * request.
+ * failing version request (I/O, 5xx) are failures; any other answer counts as ok (a 500 or 204 on a PDF it cannot
+ * read, a 4xx, a version that is none), and so does a PDF GROBID took but did not finish in time. While GROBID is held
+ * down, a call throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (a retryable {@link HttpProblem})
+ * without a request, {@link #version()} also when it holds a cached reading.
  */
 public final class GrobidPdfClient {
 
@@ -87,8 +87,11 @@ public final class GrobidPdfClient {
    */
   public String version() {
     String v = version;
-    if (v != null && System.nanoTime() - versionReadAt < VERSION_TTL.toNanos()) return v;
     URI uri = URI.create(base + "/api/version");
+    if (v != null && System.nanoTime() - versionReadAt < VERSION_TTL.toNanos()) {
+      register.checkNotHeld(uri); // a GROBID held down (another client, a manual test) is down for a cached reading too
+      return v;
+    }
     HttpRequest req = HttpRequest.newBuilder(uri).timeout(VERSION_TIMEOUT).header("User-Agent", PoliteHttp.userAgent())
         .GET().build();
     HttpResponse<String> resp;

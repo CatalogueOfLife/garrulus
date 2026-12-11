@@ -155,4 +155,22 @@ class LibreTranslateClientIT {
     wm.getWireMock().verifyThat(3, getRequestedFor(urlEqualTo("/languages"))); // nothing sent while held down
     wm.getWireMock().verifyThat(1, postRequestedFor(urlEqualTo("/translate")));
   }
+
+  @Test
+  void aLibreTranslateTimeoutCountsAFailure(WireMockRuntimeInfo wm) {
+    URI base = URI.create(wm.getHttpBaseUrl());
+    ServiceRegister register = new ServiceRegister(List.of(new Service("LIBRETRANSLATE", "LibreTranslate (local)", base,
+        Set.of(Service.authority(base)), URI.create(base + "/languages"), Duration.ofMinutes(10), false)), 3, true,
+        Clock.systemUTC(), ServiceListener.NONE);
+    LibreTranslateClient c = new LibreTranslateClient(base, "m", Duration.ofMillis(300), Clock.systemUTC(), register);
+    // no status line within the timeout: an HttpTimeoutException, a failure
+    wm.getWireMock().register(get(urlEqualTo("/languages")).willReturn(aResponse().withBody(LANGS)
+        .withFixedDelay(2000)));
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(c::sources).isInstanceOf(ServiceOutageException.class)
+          .hasCauseInstanceOf(java.net.http.HttpTimeoutException.class);
+    }
+    assertThat(register.state("LIBRETRANSLATE").state()).isEqualTo("DOWN");
+    assertThatThrownBy(c::sources).isInstanceOf(ServiceDown.class);
+  }
 }
