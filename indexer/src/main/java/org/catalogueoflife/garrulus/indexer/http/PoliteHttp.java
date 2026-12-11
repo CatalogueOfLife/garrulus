@@ -57,7 +57,8 @@ import org.jspecify.annotations.Nullable;
  * part. Its outcome: an answer of that authority below 500 (4xx, 429 and a redirect included, also when the body then
  * passes the deadline or the cap) is a success; a 5xx of it after the retries, or a connection failure before its status
  * line (an unknown host where that is an outage), a failure; anything else (a passed deadline before the head, a stream
- * broken after it, a refusal, a failing redirect target on another host) no outcome.
+ * broken after it, a refusal, a failing redirect target on another host) no outcome. A 5xx or I/O failure whose retry
+ * would pass the deadline ends as a passed deadline too, and so gives no outcome either.
  */
 public class PoliteHttp {
 
@@ -624,8 +625,9 @@ public class PoliteHttp {
         if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)
         throw e;
       }
-      if (x != null) x.headed(uri, resp.statusCode());
+      // the answer time first: reporting to the register may write to the database
       stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
+      if (x != null) x.headed(uri, resp.statusCode());
       if (crawled) crawl.observe(uri, resp.headers());
       URI next = next(uri, resp);
       if (next == null) return resp;

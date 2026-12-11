@@ -22,6 +22,7 @@ import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.store.registry.DiscoveryTitleMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -32,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
-import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 
 /** COL references discovery against an XR zip built in the test (a Reference table, never the real 2 million rows). */
 @WireMockTest

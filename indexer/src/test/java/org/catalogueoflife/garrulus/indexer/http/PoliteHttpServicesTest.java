@@ -178,7 +178,7 @@ class PoliteHttpServicesTest {
   }
 
   @Test
-  void aRedirectToAnotherHostThatFailsMarksNothing(WireMockRuntimeInfo w) {
+  void aRedirectToAnotherHostThatFailsLeavesTheServiceUp(WireMockRuntimeInfo w) {
     // the service (localhost) sends the request to another host (the same server as 127.0.0.1), which fails
     stubFor(get("/landing").willReturn(aResponse().withStatus(302)
         .withHeader("Location", "http://127.0.0.1:" + w.getHttpPort() + "/elsewhere")));
@@ -299,6 +299,25 @@ class PoliteHttpServicesTest {
     assertThatThrownBy(() -> http.get(uri(w, "/pdf"), Map.of(), u -> false, 1_000_000, Duration.ofMillis(500)))
         .hasMessageContaining("deadline");
     assertThat(state(r)).isEqualTo("UP");
+  }
+
+  @Test
+  void aPassiveTestPastTheDeadlineBeforeTheHeadStartsANewHold(WireMockRuntimeInfo w) {
+    // no answer at all within the deadline: the test got no answer, the service is held again
+    stubFor(get("/x").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/slow").willReturn(ok("late").withFixedDelay(1500)));
+    ServiceRegister r = register(w.getHttpBaseUrl());
+    PoliteHttp http = http(r);
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+    }
+    clock.now = clock.now.plus(HOLD);
+    assertThatThrownBy(() -> http.get(uri(w, "/slow"), Map.of(), u -> false, 1_000_000, Duration.ofMillis(200)))
+        .isNotInstanceOf(ServiceDown.class).hasMessageContaining("deadline");
+    assertThat(state(r)).isEqualTo("DOWN");
+    assertThat(r.state("TEST").nextTry()).isEqualTo(clock.now.plus(HOLD));
+    assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).isInstanceOf(ServiceDown.class);
+    verify(1, getRequestedFor(urlEqualTo("/slow")));
   }
 
   @Test

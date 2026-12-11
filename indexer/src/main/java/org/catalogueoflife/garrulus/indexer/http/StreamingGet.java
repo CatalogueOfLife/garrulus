@@ -81,7 +81,11 @@ public final class StreamingGet {
     }
   }
 
-  /** True while the connection still points at the start URL's authority (no redirect to another host). */
+  /**
+   * True while the connection still points at the start URL's authority (no redirect to another host). A redirect within
+   * the authority followed by a 5xx or an I/O failure counts as a failure: the connection does not show the redirect's
+   * head.
+   */
   private static boolean onStart(URI start, HttpURLConnection conn) {
     try {
       return PoliteHttp.sameAuthority(start, conn.getURL().toURI());

@@ -22,15 +22,15 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
-import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
 import org.catalogueoflife.garrulus.indexer.service.Service;
 import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
-import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.junit.jupiter.api.Test;
 
 @WireMockTest

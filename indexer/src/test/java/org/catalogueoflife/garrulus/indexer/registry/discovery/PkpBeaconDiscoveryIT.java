@@ -16,6 +16,7 @@ import javax.sql.DataSource;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.registry.CandidateRegistry;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.registry.PkpBeaconMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
@@ -28,7 +29,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 
 /** PKP Beacon discovery against a WireMock file cut from the live beacon.tab (the real 32 MB file is never fetched). */
 @WireMockTest
