@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.finder.pipeline.PipelineFactory;
+import org.catalogueoflife.garrulus.indexer.content.institutional.InstitutionalProperties;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -27,9 +28,9 @@ import org.springframework.core.env.Environment;
  * sites, OAI repositories, feeds and Pensoft's per-journal hosts are never in it.
  *
  * <p>A service whose property is blank is left out; so are the optional ones that are not in use (the local CLB match
- * bundle, Springer without an API key, CiNii without an app id, Elsevier and Wiley without the institutional route,
- * gnfinder without the in-process finder). Two services never share an authority: the first in the table keeps it
- * (WARN). Holds: {@code garrulus.services.hold} (10m), per service {@code garrulus.services.<id lower case, _ as ->.hold}.
+ * bundle, Springer without an API key, CiNii without an app id, Elsevier and Wiley unless the institutional route is
+ * on and lists them, gnfinder without the in-process finder). Two services never share an authority: the first in the
+ * table keeps it (WARN). Holds: {@code garrulus.services.hold} (10m), per service {@code garrulus.services.<id lower case, _ as ->.hold}.
  */
 public final class ServiceCatalog {
 
@@ -101,9 +102,9 @@ public final class ServiceCatalog {
       new Def("CINII", "CiNii Research", "garrulus.content.topup.cinii.base-url", "https://cir.nii.ac.jp", "/")
           .when(env -> notBlank(env.getProperty("garrulus.content.topup.cinii.app-id"))),
       new Def("ELSEVIER", "Elsevier (institutional)", "garrulus.content.institutional.elsevier.base-url",
-          "https://api.elsevier.com", ROOT).when(ServiceCatalog::institutional),
+          "https://api.elsevier.com", ROOT).when(env -> institutional(env, "ELSEVIER")),
       new Def("WILEY", "Wiley (institutional)", "garrulus.content.institutional.wiley.base-url",
-          "https://api.wiley.com", ROOT).when(ServiceCatalog::institutional),
+          "https://api.wiley.com", ROOT).when(env -> institutional(env, "WILEY")),
       new Def("GNFINDER", "gnfinder (local)", List.of(new Prop("garrulus.finder.gnfinder-url",
           PipelineFactory.DEFAULT_GNFINDER_URL)), "/api/v1/ping", ServiceCatalog::finderInProcess, true),
       new Def("FINDER", "Finder service (local)", "garrulus.finder.url", null, "/v1/info"),
@@ -221,8 +222,11 @@ public final class ServiceCatalog {
             || notBlank(env.getProperty("garrulus.finder.dictionary-dir")));
   }
 
-  private static boolean institutional(Environment env) {
-    return Boolean.parseBoolean(env.getProperty("garrulus.content.institutional.enabled", "false").strip());
+  /** The institutional route is on and the publisher is in its allow-list (parsed as the route parses it). */
+  private static boolean institutional(Environment env, String publisher) {
+    return Boolean.parseBoolean(env.getProperty("garrulus.content.institutional.enabled", "false").strip())
+        && InstitutionalProperties.parse(env.getProperty("garrulus.content.institutional.publishers", ""))
+            .contains(publisher);
   }
 
   private static boolean notBlank(@Nullable String s) {

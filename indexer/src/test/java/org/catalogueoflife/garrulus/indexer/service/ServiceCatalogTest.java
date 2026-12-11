@@ -64,6 +64,7 @@ class ServiceCatalogTest {
         .withProperty("garrulus.content.topup.springer.api-key", "k")
         .withProperty("garrulus.content.topup.cinii.app-id", "a")
         .withProperty("garrulus.content.institutional.enabled", "true")
+        .withProperty("garrulus.content.institutional.publishers", "ELSEVIER,WILEY")
         .withProperty("garrulus.finder.dictionary", "/data/dictionary-1.bin")
         .withProperty("garrulus.content.pdf.grobid-url", "http://localhost:8070")
         .withProperty("garrulus.translation.url", "http://127.0.0.1:5055/");
@@ -79,6 +80,18 @@ class ServiceCatalogTest {
     // the table's order
     assertThat(ids(services).indexOf("GNFINDER")).isLessThan(ids(services).indexOf("GROBID"));
     assertThat(ids(services).indexOf("CLB")).isLessThan(ids(services).indexOf("CLB_MATCH"));
+  }
+
+  @Test
+  void institutionalPublishersOnlyWhenAllowed() {
+    List<Service> one = ServiceCatalog.build(env().withProperty("garrulus.content.institutional.enabled", "true")
+        .withProperty("garrulus.content.institutional.publishers", " elsevier ,"));
+    assertThat(ids(one)).contains("ELSEVIER").doesNotContain("WILEY");
+    assertThat(ids(ServiceCatalog.build(env().withProperty("garrulus.content.institutional.enabled", "true"))))
+        .doesNotContain("ELSEVIER", "WILEY"); // an empty allow-list
+    assertThat(ids(ServiceCatalog.build(env().withProperty("garrulus.content.institutional.enabled", "false")
+        .withProperty("garrulus.content.institutional.publishers", "ELSEVIER,WILEY"))))
+        .doesNotContain("ELSEVIER", "WILEY"); // switched off
   }
 
   @Test

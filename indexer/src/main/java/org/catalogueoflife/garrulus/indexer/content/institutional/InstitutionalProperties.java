@@ -59,7 +59,7 @@ public class InstitutionalProperties {
   }
 
   /** The upper-cased names of a comma-separated list, in order, blanks dropped. */
-  static Set<String> parse(@Nullable String csv) {
+  public static Set<String> parse(@Nullable String csv) {
     Set<String> s = new LinkedHashSet<>();
     if (csv == null) return s;
     Arrays.stream(csv.split(",")).map(String::strip).filter(x -> !x.isEmpty())
