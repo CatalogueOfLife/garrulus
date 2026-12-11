@@ -16,6 +16,7 @@
       <arg column="client_errors" javaType="_long"/>
       <arg column="server_errors" javaType="_long"/>
       <arg column="io_errors" javaType="_long"/>
+      <arg column="fail_fast" javaType="_long"/>
     </constructor>
   </resultMap>
 
@@ -29,16 +30,16 @@
 
   <insert id="insert" flushCache="true">
     INSERT INTO http_stats (period_start, period_end, kind, key, calls, hits, wait_ms, max_wait_ms, time_ms, retries, ok,
-                            client_errors, server_errors, io_errors)
+                            client_errors, server_errors, io_errors, fail_fast)
     VALUES (#{start}, #{end}, #{r.kind}, #{r.key}, #{r.calls}, #{r.hits}, #{r.waitMs}, #{r.maxWaitMs}, #{r.timeMs},
-            #{r.retries}, #{r.ok}, #{r.clientErrors}, #{r.serverErrors}, #{r.ioErrors})
+            #{r.retries}, #{r.ok}, #{r.clientErrors}, #{r.serverErrors}, #{r.ioErrors}, #{r.failFast})
     ON CONFLICT (period_end, kind, key) DO NOTHING
   </insert>
 
   <select id="summary" resultMap="row">
     SELECT kind, key, sum(calls) AS calls, sum(hits) AS hits, sum(wait_ms) AS wait_ms, max(max_wait_ms) AS max_wait_ms,
            sum(time_ms) AS time_ms, sum(retries) AS retries, sum(ok) AS ok, sum(client_errors) AS client_errors,
-           sum(server_errors) AS server_errors, sum(io_errors) AS io_errors
+           sum(server_errors) AS server_errors, sum(io_errors) AS io_errors, sum(fail_fast) AS fail_fast
     FROM http_stats WHERE period_end &gt; #{since}
     GROUP BY kind, key
     ORDER BY kind, sum(wait_ms) + sum(time_ms) DESC, key

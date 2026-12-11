@@ -21,6 +21,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "spring.datasource.hikari.maximum-pool-size=10",
     "garrulus.dotenv=optional:file:/nonexistent/garrulus-tests.env[.properties]",
     "garrulus.harvest.enabled=false",
+    // the "Test now" poller of the application must not take the requests of ServiceTestPollerIT
+    "garrulus.services.test-poll=1h",
     "garrulus.http.trusted-hosts=localhost,127.0.0.1",
     "garrulus.finder.url=",
     "garrulus.finder.dictionary=",

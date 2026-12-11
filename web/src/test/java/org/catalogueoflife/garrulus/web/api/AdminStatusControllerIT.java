@@ -109,12 +109,12 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
   void sumsTheIndexersHttpSummaries() throws Exception {
     jdbc.update("DELETE FROM http_stats");
     jdbc.update("INSERT INTO http_stats (period_start, period_end, kind, key, calls, hits, wait_ms, max_wait_ms, time_ms, "
-        + "retries, ok, client_errors, server_errors, io_errors) VALUES "
-        + "(now() - interval '20 minutes', now() - interval '10 minutes', 'HOST', 'www.ebi.ac.uk', 10, 0, 500, 200, 3000, 1, 9, 0, 1, 0), "
-        + "(now() - interval '10 minutes', now(), 'HOST', 'www.ebi.ac.uk', 5, 0, 100, 400, 1000, 0, 5, 0, 0, 0), "
-        + "(now() - interval '10 minutes', now(), 'HOST', '*.pensoft.net', 2, 0, 50, 50, 20000, 0, 2, 0, 0, 0), "
-        + "(now() - interval '10 minutes', now(), 'STEP', 'route EUROPEPMC', 15, 3, 0, 0, 4500, 0, 0, 0, 0, 0), "
-        + "(now() - interval '3 days', now() - interval '3 days', 'HOST', 'old.example.org', 1, 0, 0, 0, 1, 0, 1, 0, 0, 0)");
+        + "retries, ok, client_errors, server_errors, io_errors, fail_fast) VALUES "
+        + "(now() - interval '20 minutes', now() - interval '10 minutes', 'HOST', 'www.ebi.ac.uk', 10, 0, 500, 200, 3000, 1, 9, 0, 1, 0, 4), "
+        + "(now() - interval '10 minutes', now(), 'HOST', 'www.ebi.ac.uk', 5, 0, 100, 400, 1000, 0, 5, 0, 0, 0, 3), "
+        + "(now() - interval '10 minutes', now(), 'HOST', '*.pensoft.net', 2, 0, 50, 50, 20000, 0, 2, 0, 0, 0, 0), "
+        + "(now() - interval '10 minutes', now(), 'STEP', 'route EUROPEPMC', 15, 3, 0, 0, 4500, 0, 0, 0, 0, 0, 0), "
+        + "(now() - interval '3 days', now() - interval '3 days', 'HOST', 'old.example.org', 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0)");
 
     HttpResponse<String> r = get("test-token", "/api/admin/http");
     assertThat(r.statusCode()).isEqualTo(200);
@@ -129,6 +129,8 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(ebi.path("waitMs").asLong()).isEqualTo(600);
     assertThat(ebi.path("maxWaitMs").asLong()).isEqualTo(400);
     assertThat(ebi.path("serverErrors").asLong()).isEqualTo(1);
+    assertThat(ebi.path("failFast").asLong()).isEqualTo(7);
+    assertThat(h.at("/hosts/0/failFast").asLong()).isZero();
     assertThat(h.at("/steps/0/key").asString()).isEqualTo("route EUROPEPMC");
     assertThat(h.at("/steps/0/hits").asLong()).isEqualTo(3);
 

@@ -141,7 +141,7 @@ function OutboundHttp() {
       <td className={classes.num}>{avg(h.waitMs, h.calls)}</td><td className={classes.num}>{seconds(h.maxWaitMs / 1000)}</td>
       <td className={classes.num}>{avg(h.timeMs, h.calls)}</td><td className={classes.num}>{fmt(h.retries)}</td>
       <td className={classes.num}>{fmt(h.clientErrors)}</td><td className={classes.num}>{fmt(h.serverErrors)}</td>
-      <td className={classes.num}>{fmt(h.ioErrors)}</td></tr>
+      <td className={classes.num}>{fmt(h.ioErrors)}</td><td className={classes.num}>{fmt(h.failFast)}</td></tr>
   );
   const stepRow = (s: HttpStatRow) => (
     <tr key={s.key}><th scope="row">{s.key}</th><td className={classes.num}>{fmt(s.calls)}</td>
@@ -156,12 +156,14 @@ function OutboundHttp() {
         {q.data && (q.data.periods === 0 ? <p className={classes.muted}>No summary yet (the indexer writes one every 10 minutes).</p> : (
           <>
             <p className={classes.muted}>{q.data.periods} summaries{q.data.start ? ` since ${q.data.start.slice(0, 16).replace('T', ' ')} UTC` : ''}.
-              Wait is the time spent waiting for the host's next slot (its politeness spacing), answer the time on the wire.</p>
+              Wait is the time spent waiting for the host's next slot (its politeness spacing), answer the time on the wire.
+              Stopped is the number of requests refused at once because the service was held down.</p>
             <div className={classes.tableWrap}><table className={classes.table}>
               <thead><tr><th>Host</th><th className={classes.num}>Requests</th><th className={classes.num}>Wait</th>
                 <th className={classes.num}>Avg wait</th><th className={classes.num}>Max wait</th>
                 <th className={classes.num}>Avg answer</th><th className={classes.num}>Retries</th>
-                <th className={classes.num}>4xx</th><th className={classes.num}>5xx</th><th className={classes.num}>I/O</th></tr></thead>
+                <th className={classes.num}>4xx</th><th className={classes.num}>5xx</th><th className={classes.num}>I/O</th>
+                <th className={classes.num}>Stopped</th></tr></thead>
               <tbody>{q.data.hosts.map(hostRow)}</tbody>
             </table></div>
             <div className={classes.tableWrap}><table className={classes.table}>

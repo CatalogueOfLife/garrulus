@@ -335,6 +335,16 @@ public class PoliteHttp {
     limiterFor(host).acquire();
   }
 
+  /** The register's permit for a request to {@code uri}; a refusal ({@link ServiceDown}) is counted in the stats. */
+  private Permit acquire(URI uri, @Nullable String channel) {
+    try {
+      return services.acquire(uri);
+    } catch (ServiceDown e) {
+      stats.failedFast(keyFor(channel, String.valueOf(uri.getHost())));
+      throw e;
+    }
+  }
+
   /** The spacing of requests to a host (after the defaults and configuration). */
   public Duration intervalFor(String host) {
     return limiterFor(host).minInterval();
@@ -412,7 +422,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused, long maxBytes, long deadline) {
     URI safe = redact(uri);
-    try (Permit permit = services.acquire(uri)) {
+    try (Permit permit = acquire(uri, channel)) {
       Exchange x = new Exchange(uri, permit);
       // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
       AtomicBoolean tooLarge = new AtomicBoolean();
@@ -548,7 +558,7 @@ public class PoliteHttp {
   public HttpResponse<byte[]> getOnce(URI uri, Map<String, String> headers, Predicate<URI> refused) {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
-    try (Permit permit = services.acquire(uri)) {
+    try (Permit permit = acquire(uri, null)) {
       Exchange x = new Exchange(uri, permit);
       try {
         HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0, x);

@@ -6,19 +6,23 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /**
- * Two schedulers, so that no scheduled job can stop the task queue. Spring's default is one thread for every
+ * Three schedulers, so that no scheduled job can stop the task queue. Spring's default is one thread for every
  * {@code @Scheduled} method: a cron job that hung or ran long (a slow query, a lock wait) then also held back the
  * dispatcher's poll, and tasks that became due after the queue had run dry would stay QUEUED with nothing RUNNING.
  * The dispatcher's poll, heartbeat and stale requeue run on {@link #DISPATCHER}, a thread of their own; every other
  * {@code @Scheduled} method runs on {@code taskScheduler} with {@code garrulus.indexer.scheduler-threads} threads
- * (default 1: the cron jobs run one after the other, as before). Declaring one scheduler bean turns Spring Boot's
- * auto-configured one off, so both are declared here, and the bean name {@code taskScheduler} makes it the default.
+ * (default 1: the cron jobs run one after the other, as before); the service "Test now" poller has {@link #SERVICES}.
+ * Declaring one scheduler bean turns Spring Boot's auto-configured one off, so all are declared here, and the bean
+ * name {@code taskScheduler} makes it the default.
  */
 @Configuration
 public class SchedulerConfig {
 
   /** The scheduler of {@link TaskDispatcher}'s own scheduled methods. */
   public static final String DISPATCHER = "taskDispatcherScheduler";
+
+  /** The scheduler of the service "Test now" poller: a thread of its own, so no other job can delay a test. */
+  public static final String SERVICES = "serviceTestScheduler";
 
   /** The default scheduler of the cron jobs and every other {@code @Scheduled} method. */
   @Bean(name = "taskScheduler")
@@ -29,6 +33,11 @@ public class SchedulerConfig {
   @Bean(name = DISPATCHER)
   ThreadPoolTaskScheduler taskDispatcherScheduler() {
     return scheduler("task-dispatcher-", 1);
+  }
+
+  @Bean(name = SERVICES)
+  ThreadPoolTaskScheduler serviceTestScheduler() {
+    return scheduler("service-test-", 1);
   }
 
   private static ThreadPoolTaskScheduler scheduler(String prefix, int threads) {

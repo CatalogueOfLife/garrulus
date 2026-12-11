@@ -37,8 +37,8 @@ class HttpStatsLoggerTest {
     verify(store, org.mockito.Mockito.times(2)).insert(org.mockito.ArgumentMatchers.eq(t0),
         org.mockito.ArgumentMatchers.eq(clock.now), rows.capture());
     assertThat(rows.getAllValues()).containsExactlyInAnyOrder(
-        new HttpStatRow("HOST", "www.ebi.ac.uk", 1, 0, 150, 150, 2000, 0, 1, 0, 0, 0),
-        new HttpStatRow("STEP", "route EUROPEPMC", 1, 1, 0, 0, 3000, 0, 0, 0, 0, 0));
+        new HttpStatRow("HOST", "www.ebi.ac.uk", 1, 0, 150, 150, 2000, 0, 1, 0, 0, 0, 0),
+        new HttpStatRow("STEP", "route EUROPEPMC", 1, 1, 0, 0, 3000, 0, 0, 0, 0, 0, 0));
     verify(store).purgeBefore(clock.now.minus(Duration.ofDays(7)));
   }
 

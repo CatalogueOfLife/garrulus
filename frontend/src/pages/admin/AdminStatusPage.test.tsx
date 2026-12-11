@@ -106,9 +106,9 @@ describe('AdminStatusPage', () => {
       http.get('/api/admin/http', () => HttpResponse.json({
         hours: 24, periods: 144, start: '2026-12-08T12:00:00Z', end: '2026-12-09T12:00:00Z',
         hosts: [{ kind: 'HOST', key: 'www.ebi.ac.uk', calls: 4000, hits: 0, waitMs: 120000, maxWaitMs: 3000, timeMs: 800000,
-          retries: 3, ok: 3990, clientErrors: 4, serverErrors: 6, ioErrors: 0 }],
+          retries: 3, ok: 3990, clientErrors: 4, serverErrors: 6, ioErrors: 0, failFast: 0 }],
         steps: [{ kind: 'STEP', key: 'route EUROPEPMC', calls: 200, hits: 50, waitMs: 0, maxWaitMs: 0, timeMs: 40000,
-          retries: 0, ok: 0, clientErrors: 0, serverErrors: 0, ioErrors: 0 }],
+          retries: 0, ok: 0, clientErrors: 0, serverErrors: 0, ioErrors: 0, failFast: 0 }],
       })),
     );
     renderApp(<AdminStatusPage />, '/admin/status');
@@ -121,6 +121,23 @@ describe('AdminStatusPage', () => {
     expect(screen.getByText('4,000')).toBeInTheDocument();
     expect(screen.getByText('route EUROPEPMC')).toBeInTheDocument();
     expect(screen.getByText('25%')).toBeInTheDocument();
+  });
+  it('showsTheStoppedCount', async () => {
+    server.use(
+      http.get('/api/admin/status', () => HttpResponse.json({
+        tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [],
+        finderRollouts: [], taskFlow: {},
+      })),
+      http.get('/api/admin/http', () => HttpResponse.json({
+        hours: 24, periods: 3, start: '2026-12-08T12:00:00Z', end: '2026-12-09T12:00:00Z',
+        hosts: [{ kind: 'HOST', key: 'api.crossref.org', calls: 10, hits: 0, waitMs: 0, maxWaitMs: 0, timeMs: 100,
+          retries: 0, ok: 10, clientErrors: 0, serverErrors: 0, ioErrors: 0, failFast: 4321 }],
+        steps: [],
+      })),
+    );
+    renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByRole('columnheader', { name: 'Stopped' })).toBeInTheDocument();
+    expect(await screen.findByText('4,321')).toBeInTheDocument();
   });
   it('formatsSeconds', () => {
     expect(seconds(0.68)).toBe('0.7 s');

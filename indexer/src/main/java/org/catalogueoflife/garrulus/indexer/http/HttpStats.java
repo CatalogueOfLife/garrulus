@@ -29,6 +29,7 @@ public class HttpStats {
     final LongAdder client = new LongAdder(); // 4xx
     final LongAdder server = new LongAdder(); // 5xx
     final LongAdder io = new LongAdder(); // no answer
+    final LongAdder failFast = new LongAdder(); // refused at once: the service is held down
   }
 
   /** The counters of one step. */
@@ -68,6 +69,11 @@ public class HttpStats {
     host(key).retries.increment();
   }
 
+  /** A request to the key's host was refused at once because its service is held down (not a request on the wire). */
+  public void failedFast(String key) {
+    host(key).failFast.increment();
+  }
+
   /** One call of a named step (a content route, a top-up), whether it found something, and how long it took. */
   public void step(String name, boolean hit, long nanos) {
     Step s = steps.computeIfAbsent(name, k -> new Step());
@@ -92,9 +98,9 @@ public class HttpStats {
     List<HttpStatRow> out = new ArrayList<>();
     h.forEach((k, c) -> out.add(new HttpStatRow(HOST, k, c.requests.sum(), 0, ms(c.waitNanos.sum()),
         ms(c.maxWaitNanos.get()), ms(c.timeNanos.sum()), c.retries.sum(), c.ok.sum(), c.client.sum(), c.server.sum(),
-        c.io.sum())));
+        c.io.sum(), c.failFast.sum())));
     s.forEach((k, c) -> out.add(new HttpStatRow(STEP, k, c.calls.sum(), c.hits.sum(), 0, 0, ms(c.timeNanos.sum()), 0, 0,
-        0, 0, 0)));
+        0, 0, 0, 0)));
     return out;
   }
 
@@ -114,9 +120,9 @@ public class HttpStats {
     for (HttpStatRow c : hostRows) {
       long n = c.calls();
       out.append(String.format("%n  host %s: %d requests, wait %ds (avg %dms, max %dms), answer %ds (avg %dms),"
-              + " %d retries, %d ok, %d 4xx, %d 5xx, %d io", c.key(), n, c.waitMs() / 1000, avg(c.waitMs(), n),
+              + " %d retries, %d ok, %d 4xx, %d 5xx, %d io, %d stopped", c.key(), n, c.waitMs() / 1000, avg(c.waitMs(), n),
           c.maxWaitMs(), c.timeMs() / 1000, avg(c.timeMs(), n), c.retries(), c.ok(), c.clientErrors(),
-          c.serverErrors(), c.ioErrors()));
+          c.serverErrors(), c.ioErrors(), c.failFast()));
     }
     List<HttpStatRow> stepRows = rows.stream().filter(r -> STEP.equals(r.kind()))
         .sorted(Comparator.comparingLong(HttpStatRow::timeMs).reversed()).limit(max).toList();
