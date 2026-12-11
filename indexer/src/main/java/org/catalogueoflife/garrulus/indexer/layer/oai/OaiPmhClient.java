@@ -177,13 +177,31 @@ public class OaiPmhClient {
     return ILLEGAL.matcher(text).replaceAll("");
   }
 
-  /** Parses the response; on a syntax error illegal characters are stripped and it is read once more. */
+  private static final String ROOT_END = "</OAI-PMH>";
+
+  /**
+   * The text cut to the document: from the XML declaration (else the {@code OAI-PMH} root) to the end of the root. A
+   * server's PHP notices printed before or after it (Q'EUÑA's OJS prints one before every page with records) go.
+   */
+  static String trimToDocument(String text) {
+    int start = text.indexOf("<?xml");
+    if (start < 0) start = text.indexOf("<OAI-PMH");
+    if (start < 0) start = 0;
+    int end = text.lastIndexOf(ROOT_END);
+    end = end < start ? text.length() : end + ROOT_END.length();
+    return start == 0 && end == text.length() ? text : text.substring(start, end);
+  }
+
+  /**
+   * Parses the response; on a syntax error the text around the document and illegal characters are removed and it is
+   * read once more.
+   */
   public static Document parse(byte[] xml) throws Exception {
     try {
       return build(new org.xml.sax.InputSource(new ByteArrayInputStream(xml)));
     } catch (org.xml.sax.SAXParseException e) {
       String text = new String(xml, StandardCharsets.UTF_8);
-      String clean = ILLEGAL.matcher(text).replaceAll("");
+      String clean = ILLEGAL.matcher(trimToDocument(text)).replaceAll("");
       if (clean.equals(text)) throw e;
       return build(new org.xml.sax.InputSource(new java.io.StringReader(clean)));
     }

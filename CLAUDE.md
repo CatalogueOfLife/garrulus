@@ -193,7 +193,8 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `dc:source`, at most 200 characters, e.g. `^Cainozoic Research\b` for natuurtijdschriften.nl, which has no sets) keeps only
     records with a matching `dc:source` (one without is dropped) and then uses `issns` as no filter; an invalid pattern is a 400 on the
     admin routes endpoint and fails `VERIFY_ROUTE`. OAI requests have their own per-host spacing (2 s), apart from the host's
-    other traffic.
+    other traffic. A response that does not parse is read again cut to the document (from `<?xml`, else `<OAI-PMH`, to
+    the last `</OAI-PMH>`: an OJS printing PHP notices around it) and without characters XML 1.0 does not allow.
   - Feed layer (M6d, `layer/feed`, ADR-0013): `GARRULUS_LAYERS_FEED_ENABLED` (`garrulus.layers.feed.enabled`, true),
     `GARRULUS_LAYERS_FEED_CRON` (`garrulus.layers.feed-cron`, `0 15 */3 * * *` UTC, behind the harvest switch): one LIVE job
     (`HARVEST_FEED`, at most 3 running, `HARVEST_FEED=3` in the type limits) per ACTIVE `FEED` route of a harvestable journal, and one per ACTIVE publisher feed (below).
@@ -840,7 +841,9 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   could ask anything is deferred. `garrulus.links.biodiversitypmc.max-requests-per-day` (200): Biodiversity PMC
   answers about 860 KB a document and cannot be asked for less, so that lookup applies only to works with acts or from
   a Plazi/BLR journal and counts its requests per UTC day in `api_usage` (`biodiversitypmc`); when the cap is spent its
-  targets wait for 00:05 UTC. Base URLs: `garrulus.links.{plazi,wikidata,ipni,biodiversitypmc}.base-url`.
+  targets wait for 00:05 UTC. A batch whose answer passes the response cap (`garrulus.http.max-response-bytes`, 50 MB;
+  one huge document) is asked again one id at a time, each request counted as sent even past the cap, and an id whose
+  answer alone passes it is taken as found (WARN). Base URLs: `garrulus.links.{plazi,wikidata,ipni,biodiversitypmc}.base-url`.
 - `indexer` languages (M6c, ADR-0010): `garrulus.language.{min-margin=0.10, min-title-words=3, min-text-letters=100,
   min-confidence=0.80, high-accuracy=false, title-margin=0.20}` (properties only). A title's detection decides alone
   only from `title-margin`; below it the detection agreeing with OpenAlex, then the abstract's, wins. An OpenAlex

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
 import org.catalogueoflife.garrulus.indexer.link.IdentifierLookup;
 import org.catalogueoflife.garrulus.indexer.link.LinkHttp;
 import org.catalogueoflife.garrulus.indexer.link.LinkProperties;
@@ -33,7 +34,9 @@ import tools.jackson.databind.JsonNode;
  * {@code medline/<n>}. A full text answer is large (about 1 MB a document) and the API cannot be asked for less, so the
  * lookup is only for works that can have a treatment (acts, or a Plazi/BLR journal), asks small batches and stops at
  * {@code garrulus.links.biodiversitypmc.max-requests-per-day} (default 200, counted in {@code api_usage}): the task
- * is then deferred to the next UTC day without using an attempt.
+ * is then deferred to the next UTC day without using an attempt. A batch whose answer passes the response cap (one
+ * document of more than 50 MB) is asked again one id at a time; those requests are counted as they are sent, even past
+ * the cap, and an id whose answer alone passes it is taken as found (an id the collection lacks answers a few bytes).
  */
 @Component
 public class BiodiversityPmcLookup implements IdentifierLookup {
@@ -95,7 +98,7 @@ public class BiodiversityPmcLookup implements IdentifierLookup {
       Set<String> pmc = Set.of();
       if (!withPmc.isEmpty()) {
         unsent--; // counted from the send on, whether it succeeds or not
-        pmc = fetch("pmc", withPmc.stream().map(t -> t.first(IdScheme.PMCID.code())).toList());
+        pmc = fetch("pmc", today, withPmc.stream().map(t -> t.first(IdScheme.PMCID.code())).toList());
       }
       for (LinkTarget t : withPmc) {
         String id = t.first(IdScheme.PMCID.code()).toUpperCase(Locale.ROOT);
@@ -105,7 +108,7 @@ public class BiodiversityPmcLookup implements IdentifierLookup {
           .toList();
       if (!withPmid.isEmpty()) {
         unsent--;
-        Set<String> medline = fetch("medline", withPmid.stream().map(t -> t.first(IdScheme.PMID.code())).toList());
+        Set<String> medline = fetch("medline", today, withPmid.stream().map(t -> t.first(IdScheme.PMID.code())).toList());
         for (LinkTarget t : withPmid) {
           String id = t.first(IdScheme.PMID.code());
           if (medline.contains(id)) out.put(t.id(), List.of(new Identifier(IdScheme.BIODIVERSITY_PMC.code(), "medline/" + id)));
@@ -117,7 +120,40 @@ public class BiodiversityPmcLookup implements IdentifierLookup {
     }
   }
 
-  /** The {@code _id}s of the documents the collection has among the ids. */
+  /**
+   * The {@code _id}s of the documents the collection has among the ids. An answer over the response cap is asked again
+   * one id at a time (each request counted as it is sent); a single id's answer over the cap holds that document.
+   */
+  private Set<String> fetch(String collection, LocalDate today, List<String> ids) {
+    try {
+      return fetch(collection, ids);
+    } catch (ResponseTooLarge e) {
+      if (ids.size() == 1) return oversized(collection, ids.getFirst());
+      LOG.info("Biodiversity PMC {} answered more than the response cap for {} ids: asking one at a time", collection,
+          ids.size());
+      Set<String> found = new HashSet<>();
+      for (String id : ids) {
+        usage.reserve(SERVICE, today, 1);
+        try {
+          found.addAll(fetch(collection, List.of(id)));
+        } catch (ResponseTooLarge single) {
+          found.addAll(oversized(collection, id));
+        }
+      }
+      return found;
+    }
+  }
+
+  private static Set<String> oversized(String collection, String id) {
+    LOG.warn("Biodiversity PMC {} answered more than the response cap for {} alone: taken as found", collection, id);
+    return Set.of(normalised(collection, id));
+  }
+
+  private static String normalised(String collection, String id) {
+    String upper = id.toUpperCase(Locale.ROOT);
+    return !collection.equals("pmc") ? id : upper.startsWith("PMC") ? upper : "PMC" + id;
+  }
+
   private Set<String> fetch(String collection, List<String> ids) {
     Set<String> found = new HashSet<>();
     if (ids.isEmpty()) return found;
@@ -131,8 +167,7 @@ public class BiodiversityPmcLookup implements IdentifierLookup {
     for (JsonNode a : root.path("sibils_article_set")) {
       String id = a.path("_id").asString("").strip();
       if (id.isEmpty()) continue;
-      String upper = id.toUpperCase(Locale.ROOT);
-      found.add(!collection.equals("pmc") ? id : upper.startsWith("PMC") ? upper : "PMC" + id);
+      found.add(normalised(collection, id));
     }
     return found;
   }

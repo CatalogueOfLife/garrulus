@@ -140,6 +140,34 @@ public class OaiPmhClientTest {
     assertThat(p.records()).hasSize(3);
   }
 
+  /** Q'EUÑA's OJS (revistas.unsaac.edu.pe) prints a PHP notice before the declaration on every page with records. */
+  @Test
+  void textAroundTheDocumentIsCutAndTheResponseRead(WireMockRuntimeInfo w) throws IOException {
+    String notice = "<br />\n<b>Notice</b>:  Only variables should be assigned by reference in "
+        + "<b>/var/www/ojs/classes/oai/ojs/OAIDAO.inc.php</b> on line <b>148</b><br />\n";
+    stubFor(get(urlPathEqualTo("/oai")).willReturn(xml(notice + fixture("magnolia-listrecords-oai_dc.xml")
+        + "\n<b>Warning</b>: something else<br />\n")));
+    OaiPmhClient.OaiPage p = client().listRecords(URI.create(w.getHttpBaseUrl() + "/oai"), "oai_dc", null, null, null,
+        null);
+    assertThat(p.records()).hasSize(3);
+  }
+
+  @Test
+  void aNoticeWithoutDeclarationIsCutAtTheRootElement() throws Exception {
+    org.w3c.dom.Document d = OaiPmhClient.parse(("<b>Notice</b>: x<br />\n<OAI-PMH xmlns=\"http://www.openarchives.org"
+        + "/OAI/2.0/\"><ListRecords/></OAI-PMH>").getBytes(StandardCharsets.UTF_8));
+    assertThat(d.getDocumentElement().getLocalName()).isEqualTo("OAI-PMH");
+  }
+
+  @Test
+  void aDocumentThatStaysBrokenIsStillUnreadable(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/oai")).willReturn(xml("<b>Notice</b>: x<br />\n<OAI-PMH xmlns=\""
+        + "http://www.openarchives.org/OAI/2.0/\"><ListRecords><record></ListRecords></OAI-PMH>")));
+    assertThatThrownBy(() -> client().listRecords(URI.create(w.getHttpBaseUrl() + "/oai"), "oai_dc", null, null, null,
+        null)).isInstanceOf(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class)
+        .hasMessageContaining("Unreadable");
+  }
+
   @Test
   void oaiSpacingLeavesThePensoftContentLimiterAlone() {
     PoliteHttp http = new PoliteHttp(TestHttpClients.production(), PoliteHttp.defaultIntervals(),

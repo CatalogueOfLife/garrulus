@@ -9,13 +9,17 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import org.catalogueoflife.garrulus.indexer.TestHttpClients;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.cost.FakeApiUsage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.link.LinkProperties;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.junit.jupiter.api.Test;
@@ -117,6 +121,34 @@ class BiodiversityPmcLookupIT {
         .isInstanceOf(BudgetExhaustedException.class);
     verify(0, getRequestedFor(urlPathEqualTo("/api/fetch")));
     assertThat(calls(usage)).isEqualTo(199);
+  }
+
+  /**
+   * A batch whose answer passes the response cap (one PMC document of more than 50 MB) is asked again one id at a time;
+   * an id whose answer alone passes it is found, since an id the collection lacks answers a few bytes.
+   */
+  @Test
+  void anOversizedBatchIsAskedOneIdAtATime(WireMockRuntimeInfo w) {
+    String huge = "{\"success\":true,\"sibils_article_set\":[{\"_id\":\"PMC3\",\"text\":\"" + "x".repeat(5000) + "\"}]}";
+    stubFor(get(urlPathEqualTo("/api/fetch")).withQueryParam("ids", equalTo("PMC1,PMC2,PMC3"))
+        .willReturn(aResponse().withBody(huge)));
+    stubFor(get(urlPathEqualTo("/api/fetch")).withQueryParam("ids", equalTo("PMC1"))
+        .willReturn(aResponse().withBody("{\"success\":true,\"sibils_article_set\":[{\"_id\":\"PMC1\"}]}")));
+    stubFor(get(urlPathEqualTo("/api/fetch")).withQueryParam("ids", equalTo("PMC2"))
+        .willReturn(aResponse().withBody("{\"success\":true,\"sibils_article_set\":[]}")));
+    stubFor(get(urlPathEqualTo("/api/fetch")).withQueryParam("ids", equalTo("PMC3"))
+        .willReturn(aResponse().withBody(huge)));
+    var usage = new FakeApiUsage();
+    PoliteHttp small = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
+        PoliteHttp.userAgent(), Clock.systemUTC(), d -> { }, 2000);
+    var l = new BiodiversityPmcLookup(small, new LinkProperties(new MockEnvironment(), true), usage, NOON,
+        w.getHttpBaseUrl(), 200);
+    var out = l.lookup(List.of(work(1, ZOOKEYS, "PMCID", "PMC1"), work(2, "10.3897/b", "PMCID", "PMC2"),
+        work(3, "10.3897/c", "PMCID", "PMC3")));
+    assertThat(out).containsOnlyKeys(1L, 3L);
+    assertThat(out.get(3L)).containsExactly(new Identifier("BIODIVERSITY_PMC", "pmc/PMC3"));
+    verify(4, getRequestedFor(urlPathEqualTo("/api/fetch")));
+    assertThat(calls(usage)).isEqualTo(4); // the batch and the three single requests
   }
 
   @Test
