@@ -34,9 +34,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code REFRESH_ISSNL}, payload {@code {}}: loads the ISSN to ISSN-L table of the ISSN International Centre into
- * {@code issn_link}. The zip (27 MB, refreshed daily by the ISSN IC) is streamed, never kept: the entry whose name starts
- * with {@code ISSN_ISSN-L_table} (tab-separated, header line) is COPYed into a session temp table and upserted in the
- * same transaction, so a broken download changes nothing. A zip without that entry is a WARN and the table is kept.
+ * {@code issn_link}. The zip (27 MB, refreshed daily by the ISSN IC) is streamed, never kept. The table is the entry whose
+ * header line starts {@code ISSN<TAB>ISSN-L}, whatever its name: the IC renames its entries (since 2026-12-10 the zip
+ * holds a readme {@code ISSN_ISSN-L_table.<date>.txt}, the table {@code <date>.ISSN-to-ISSN-L.txt} and the reverse
+ * table {@code <date>.ISSN-L-to-ISSN.txt}, header {@code ISSN-L<TAB>ISSN}). Its rows are an ISSN and its ISSN-L, then
+ * columns that are ignored (since 2026-12 a register code such as {@code ta}). The rows are COPYed into a session temp
+ * table and upserted in the same transaction, so a broken download changes nothing. A zip without such an entry, or a
+ * table without a valid row, is a WARN and the table is kept.
  * Switched off (the default, {@code garrulus.discovery.issnl.enabled}) the task ends DONE without a call: the
  * scheduler enqueues nothing then. The registry works without the table; it then matches by plain ISSN.
  *
@@ -47,10 +51,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class IssnlRefreshHandler implements TaskHandler {
 
   public static final String TYPE = "REFRESH_ISSNL";
-  public static final String ENTRY_PREFIX = "ISSN_ISSN-L_table";
+  /** The table's header line starts with these two columns, tab-separated. */
+  static final Pattern HEADER = Pattern.compile("(?i)ISSN\\tISSN-L(\\t.*)?");
   static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
   private static final Logger LOG = LoggerFactory.getLogger(IssnlRefreshHandler.class);
-  private static final Pattern ROW = Pattern.compile("\\d{4}-\\d{3}[\\dX]\\t\\d{4}-\\d{3}[\\dX]");
+  private static final Pattern ROW = Pattern.compile("\\d{4}-\\d{3}[\\dX]\\t\\d{4}-\\d{3}[\\dX](\\t.*)?");
 
   private final IssnLinkMapper links;
   private final DataSource dataSource;
@@ -100,31 +105,45 @@ public class IssnlRefreshHandler implements TaskHandler {
         throw new ServiceOutageException("issn.org", outage.retryAt(), new IOException("HTTP " + status + " for " + url));
       }
       if (status != 200) throw new IOException("HTTP " + status + " for " + url);
-      long written;
+      long[] counts;
       try (ZipInputStream zip = new ZipInputStream(conn.getInputStream())) {
-        ZipEntry e;
-        while ((e = zip.getNextEntry()) != null && !e.getName().substring(e.getName().lastIndexOf('/') + 1)
-            .startsWith(ENTRY_PREFIX)) {
-          // skip
+        BufferedReader table = null;
+        for (ZipEntry e; table == null && (e = zip.getNextEntry()) != null; ) {
+          // one reader per entry: the zip stream ends at the entry's end, so it never reads into the next one
+          BufferedReader r = new BufferedReader(new InputStreamReader(zip, StandardCharsets.UTF_8));
+          String head = r.readLine();
+          if (head != null && HEADER.matcher(head.strip()).matches()) {
+            table = r;
+          } else {
+            LOG.debug("REFRESH_ISSNL: entry {} is not the ISSN to ISSN-L table", e.getName());
+          }
         }
-        if (e == null) {
-          LOG.warn("REFRESH_ISSNL: {} has no entry {}*, issn_link kept", url, ENTRY_PREFIX);
+        if (table == null) {
+          LOG.warn("REFRESH_ISSNL: {} has no entry with the header ISSN<TAB>ISSN-L, issn_link kept", url);
           return;
         }
-        written = tx.execute(s -> load(zip));
+        BufferedReader rows = table;
+        counts = tx.execute(s -> load(rows));
       } catch (java.util.zip.ZipException e) {
         throw e; // a file that is no zip: a failure, not an outage
       } catch (IOException | java.io.UncheckedIOException e) {
         throw new ServiceOutageException("issn.org", outage.retryAt(), e); // a download that broke off or stalled
       }
-      LOG.info("REFRESH_ISSNL: {} issn_link rows written or changed", written);
+      if (counts[0] == 0) {
+        LOG.warn("REFRESH_ISSNL: the table in {} has no valid row, issn_link kept", url);
+      } else {
+        LOG.info("REFRESH_ISSNL: {} rows read, {} issn_link rows written or changed", counts[0], counts[1]);
+      }
     } finally {
       conn.disconnect();
     }
   }
 
-  /** COPYs the table into a temp table and upserts it, on the connection of the surrounding transaction. */
-  private long load(ZipInputStream zip) {
+  /**
+   * COPYs the table's rows (header already read) into a temp table and upserts it, on the connection of the surrounding
+   * transaction. Returns the rows read and the rows written or changed; with no valid row nothing is upserted.
+   */
+  private long[] load(BufferedReader r) {
     Connection c = DataSourceUtils.getConnection(dataSource);
     try {
       try (Statement st = c.createStatement()) {
@@ -133,22 +152,25 @@ public class IssnlRefreshHandler implements TaskHandler {
       CopyIn in = c.unwrap(PGConnection.class).getCopyAPI()
           .copyIn("COPY issn_link_load (issn, issn_l) FROM STDIN");
       try {
-        BufferedReader r = new BufferedReader(new InputStreamReader(zip, StandardCharsets.UTF_8));
+        long read = 0;
         String line;
         while ((line = r.readLine()) != null) {
+          line = line.strip(); // a CRLF file
           if (!ROW.matcher(line).matches() || Issn.normalise(line.substring(0, 9)) == null
-              || Issn.normalise(line.substring(10)) == null) {
-            continue; // the header and anything that is no pair of valid ISSNs
+              || Issn.normalise(line.substring(10, 19)) == null) {
+            continue; // anything that is no pair of valid ISSNs
           }
-          byte[] b = (line + "\n").getBytes(StandardCharsets.UTF_8);
+          byte[] b = (line.substring(0, 19) + "\n").getBytes(StandardCharsets.UTF_8);
           in.writeToCopy(b, 0, b.length);
+          read++;
         }
         in.endCopy();
+        if (read == 0) return new long[] {0, 0};
+        return new long[] {read, links.upsertFromTemp()};
       } catch (IOException | SQLException | RuntimeException e) {
         if (in.isActive()) in.cancelCopy();
         throw e;
       }
-      return links.upsertFromTemp();
     } catch (SQLException e) {
       throw new IllegalStateException("issn_link load failed", e);
     } catch (IOException e) {

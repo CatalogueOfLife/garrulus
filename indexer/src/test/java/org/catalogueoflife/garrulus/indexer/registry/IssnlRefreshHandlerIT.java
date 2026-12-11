@@ -93,6 +93,39 @@ class IssnlRefreshHandlerIT extends AbstractPostgresIT {
     assertThat(links.siblings("0002-936X")).containsExactly("0002-936X", "1175-5334");
   }
 
+  /** The zip as the ISSN IC serves it since 2026-12-10: a readme first, then both tables, rows with a third column. */
+  @Test
+  void findsTheTableByItsHeaderBesideReadmeAndReverseTable() throws Exception {
+    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+    try (ZipOutputStream z = new ZipOutputStream(bos)) {
+      for (String[] e : new String[][] {
+          {"ISSN_ISSN-L_table.20261210.txt", "ISSN / ISSN-L tables : 2026-12-10\n\n1175-5334\t0002-936X\n"},
+          {"20261210.ISSN-to-ISSN-L.txt", "ISSN\tISSN-L\n1175-5326\t1175-5326\tta\n1175-5334\t1175-5326\tcr\r\n"
+              + "0002-936X\t0002-936X\n"},
+          {"20261210.ISSN-L-to-ISSN.txt", "ISSN-L\tISSN\n0002-936X\t0002-936X\t1175-5326\n"}}) {
+        z.putNextEntry(new ZipEntry(e[0]));
+        z.write(e[1].getBytes(StandardCharsets.UTF_8));
+        z.closeEntry();
+      }
+    }
+    serve(bos.toByteArray());
+    handler.handle(task());
+    assertThat(links.issnL("1175-5334")).isEqualTo("1175-5326");
+    assertThat(links.issnL("1175-5326")).isEqualTo("1175-5326");
+    assertThat(links.siblings("1175-5326")).containsExactly("1175-5326", "1175-5334");
+    assertThat(links.issnL("0002-936X")).isEqualTo("0002-936X");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM issn_link", Long.class)).isEqualTo(3);
+  }
+
+  @Test
+  void tableWithoutValidRowKeepsLinks() throws Exception {
+    serve(zip("20261210.ISSN-to-ISSN-L.txt", "ISSN\tISSN-L\n1175-5326\t1175-5326\tta\n"));
+    handler.handle(task());
+    serve(zip("20261211.ISSN-to-ISSN-L.txt", "ISSN\tISSN-L\nnot a row\n"));
+    handler.handle(task());
+    assertThat(links.issnL("1175-5326")).isEqualTo("1175-5326");
+  }
+
   @Test
   void zipWithoutTableKeepsLinks() throws Exception {
     serve(zip("ISSN_ISSN-L_table.20261118.txt", "ISSN\tISSN-L\n1175-5326\t1175-5326\n"));

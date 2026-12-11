@@ -759,8 +759,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
 - `indexer` ISSN-L and the candidate registry (M6b, Task 5): `REFRESH_ISSNL` (`{}`) streams the ISSN IC zip
   (`garrulus.discovery.issnl.url`, env `GARRULUS_DISCOVERY_ISSNL_URL`, default
   `https://www.issn.org/wp-content/uploads/2014/03/issnltables.zip`, 27 MB, `…_READ_TIMEOUT` 5m) into `issn_link` in one
-  transaction (COPY into a temp table, then upsert); a zip without the `ISSN_ISSN-L_table` entry is a WARN and keeps the
-  table. **Off by default** (`garrulus.discovery.issnl.enabled`, env `GARRULUS_DISCOVERY_ISSNL_ENABLED`, false):
+  transaction (COPY into a temp table, then upsert). The table is the entry whose header starts `ISSN<TAB>ISSN-L`, whatever
+  its name (since 2026-12-10 the zip holds a readme `ISSN_ISSN-L_table.<date>.txt`, `<date>.ISSN-to-ISSN-L.txt` and the
+  reverse table), columns after the second (a register code) are ignored; a zip without it or a table without a valid row
+  is a WARN and keeps the table. **Off by default** (`garrulus.discovery.issnl.enabled`, env `GARRULUS_DISCOVERY_ISSNL_ENABLED`, false):
   the scheduler enqueues nothing and a task that runs anyway ends DONE without a call. The zip URL is the
   file the ISSN IC's "on demand" form serves (undocumented); Markus confirmed its use on 2026-12-10, and garrulus.app sets
   `GARRULUS_DISCOVERY_ISSNL_ENABLED=true` (monthly with discovery; once by hand with `REFRESH_ISSNL {}` after the switch). Without the table the `CandidateRegistry` still works and matches by plain ISSN, then OpenAlex id.
