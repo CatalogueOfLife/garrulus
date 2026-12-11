@@ -73,22 +73,28 @@ pipeline {
             echo "ERROR: placeholders left in garrulus.env -- refusing to deploy"; exit 1
           fi
 
-          # deploy <app> <port>: jar -> staging -> install as col -> restart -> health check on loopback
+          # deploy <app> <port> <seconds>: jar -> staging -> install as col -> restart -> health check on loopback,
+          # waiting up to <seconds> for the app to answer
           deploy() {
-            app=$1; port=$2
+            app=$1; port=$2; secs=$3
             jar=$(ls "$app"/target/garrulus-"$app"-*.jar)
             echo "== $app: $jar =="
             rsync -t -e "ssh $SSHOPT" "$jar" "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/garrulus-$app.jar"
             $SSH "sudo -u col install -m 644 /tmp/garrulus-$app.jar $APP_DIR/garrulus-$app.jar && rm -f /tmp/garrulus-$app.jar"
             $SSH "sudo /usr/bin/systemctl restart col-garrulus-$app.service"
-            # A standalone command: under set -e a failed curl inside an && list would pass unnoticed.
-            $SSH "curl -fsS --retry 40 --retry-delay 3 --retry-connrefused http://127.0.0.1:$port/actuator/health"
+            # The failure is handled explicitly: under set -e a failed curl inside an && list would pass unnoticed.
+            # -s without -S keeps the refused connections of a starting app out of the log.
+            echo "waiting up to ${secs}s for $app on $port"
+            if ! $SSH "curl -fs --retry 10000 --retry-delay 5 --retry-max-time $secs --retry-connrefused http://127.0.0.1:$port/actuator/health"; then
+              echo "ERROR: $app did not answer on $port within ${secs}s"; exit 1
+            fi
             echo
           }
 
-          # The indexer first: it applies the Flyway migrations that web validates.
-          case "$TARGET" in all|indexer) deploy indexer 8121 ;; esac
-          case "$TARGET" in all|web) deploy web 8120 ;; esac
+          # The indexer first: it applies the Flyway migrations that web validates. Tomcat opens its port only after
+          # Flyway, and a migration over the work table takes minutes (V24: 6.5 minutes on 2026-12-11), so it gets 15.
+          case "$TARGET" in all|indexer) deploy indexer 8121 900 ;; esac
+          case "$TARGET" in all|web) deploy web 8120 180 ;; esac
 
           case "$TARGET" in all|web)
             echo "== SPA -> ${DEPLOY_HOST}:${APP_DOCROOT} =="
