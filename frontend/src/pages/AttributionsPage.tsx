@@ -1,10 +1,87 @@
-import { JSTAGE_HOME } from '../components/WorkSources';
+import type { ReactNode } from 'react';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 
 const JSTAGE_TERMS = 'https://www.jstage.jst.go.jp/static/pages/WebAPI/-char/ja';
 
-/** The services Garrulus takes its data from, each with the credit it asks for. */
+interface Source {
+  id: string;
+  name: string;
+  text: ReactNode;
+}
+
+/** The services Garrulus takes its data from, each with the credit it asks for; shown in alphabetical order. */
+export const SOURCES: Source[] = [
+  {
+    id: 'blr',
+    name: 'Biodiversity Literature Repository and Plazi',
+    text: <>Papers and treatments that <a href="https://plazi.org">Plazi</a> deposits in
+      the <a href="https://zenodo.org/communities/biosyslit">Biodiversity Literature Repository</a> on Zenodo.</>,
+  },
+  {
+    id: 'col',
+    name: 'Catalogue of Life',
+    text: <>The names and classification every name is matched to come from
+      the <a href="https://www.catalogueoflife.org">Catalogue of Life</a>.</>,
+  },
+  {
+    id: 'crossref',
+    name: 'Crossref',
+    text: <>Papers, their DOIs, licences and many abstracts come from <a href="https://www.crossref.org">Crossref</a>.</>,
+  },
+  {
+    id: 'doaj',
+    name: 'DOAJ',
+    text: <>The <a href="https://doaj.org">Directory of Open Access Journals</a> helps find and describe open-access journals.</>,
+  },
+  {
+    id: 'europepmc',
+    name: 'Europe PMC and PubMed Central',
+    text: <>Abstracts and open full text come from <a href="https://europepmc.org">Europe PMC</a> and
+      from <a href="https://pmc.ncbi.nlm.nih.gov">PubMed Central</a>.</>,
+  },
+  {
+    id: 'geonames',
+    name: 'GeoNames',
+    text: <>Place names from <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) help tell a place from a
+      scientific name.</>,
+  },
+  {
+    id: 'gnfinder',
+    name: 'gnfinder',
+    text: <>Names are found in text with <a href="https://github.com/gnames/gnfinder">gnfinder</a> of Global Names.</>,
+  },
+  {
+    id: 'issn',
+    name: 'ISSN International Centre',
+    text: <>The ISSN-L table of the <a href="https://www.issn.org">ISSN International Centre</a> links the ISSNs of
+      one journal.</>,
+  },
+  {
+    id: 'jstage',
+    name: 'J-STAGE',
+    text: <>Some papers, with their abstracts and dates, come from J-STAGE, the journal platform of the Japan Science and
+      Technology Agency (JST). Information from J-STAGE is provided by JST and subject to
+      the <a href={JSTAGE_TERMS}>J-STAGE WebAPI terms of use</a>.</>,
+  },
+  {
+    id: 'journals',
+    name: 'Journal websites',
+    text: 'Many papers come from the journals themselves: their websites, archives (OAI-PMH) and feeds.',
+  },
+  {
+    id: 'openalex',
+    name: 'OpenAlex',
+    text: <>Journals and papers come from <a href="https://openalex.org">OpenAlex</a> (CC0).</>,
+  },
+  {
+    id: 'pkp',
+    name: 'PKP Beacon',
+    text: <>The <a href="https://doi.org/10.7910/DVN/OCZNVY">PKP Beacon</a> (CC0) lists journals running Open Journal
+      Systems.</>,
+  },
+].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+
 export function AttributionsPage() {
   usePageTitle('Attributions');
   return (
@@ -14,29 +91,12 @@ export function AttributionsPage() {
         Garrulus is built on the open data of many services. Every paper links to its journal and to the records it came
         from, under "Sources" on its page.
       </p>
-
-      <h2 id="jstage">J-STAGE</h2>
-      <p>
-        Some papers, with their abstracts and dates, come from J-STAGE, the journal platform of the Japan Science and
-        Technology Agency (JST). Information from J-STAGE is provided by JST and subject to the{' '}
-        <a href={JSTAGE_TERMS}>J-STAGE WebAPI terms of use</a>.
-      </p>
-      <p><a href={JSTAGE_HOME}>Powered by J-STAGE</a></p>
-
-      <h2>Other sources</h2>
-      <ul>
-        <li><a href="https://www.catalogueoflife.org">Catalogue of Life</a>: the names and classification every name is matched to.</li>
-        <li><a href="https://openalex.org">OpenAlex</a>: journals and papers (CC0).</li>
-        <li><a href="https://www.crossref.org">Crossref</a>: papers and their DOIs.</li>
-        <li><a href="https://europepmc.org">Europe PMC</a> and <a href="https://pmc.ncbi.nlm.nih.gov">PubMed Central</a>: abstracts and open full text.</li>
-        <li><a href="https://zenodo.org/communities/biosyslit">Biodiversity Literature Repository</a> and <a href="https://plazi.org">Plazi</a>: papers and treatments.</li>
-        <li><a href="https://doaj.org">DOAJ</a>: open-access journals.</li>
-        <li><a href="https://doi.org/10.7910/DVN/OCZNVY">PKP Beacon</a>: journals running Open Journal Systems (CC0).</li>
-        <li><a href="https://www.issn.org">ISSN International Centre</a>: the ISSN-L table that links a journal's ISSNs.</li>
-        <li><a href="https://www.geonames.org">GeoNames</a>: place names that help tell a place from a scientific name (CC BY 4.0).</li>
-        <li><a href="https://github.com/gnames/gnfinder">gnfinder</a> of Global Names: finding names in text.</li>
-        <li>The journals' own websites, archives (OAI-PMH) and feeds.</li>
-      </ul>
+      {SOURCES.map((s) => (
+        <section key={s.id}>
+          <h2 id={s.id}>{s.name}</h2>
+          <p>{s.text}</p>
+        </section>
+      ))}
     </div>
   );
 }

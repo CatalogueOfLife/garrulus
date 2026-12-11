@@ -363,7 +363,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       article page; the Japanese title is ORIGINAL only when the page declares `ja`. Its WebAPI terms (read 2026-12-10,
       `docs/m6d-dev-check.md`): non-commercial use needs no application; "Powered by J-STAGE" linked to J-STAGE is
       required (a work J-STAGE saw shows it beside "Sources", and the Attributions page `/attributions`, linked from the
-      footer, credits J-STAGE with its terms and the other data sources); information from the API may not be stored on a server for 24 hours or more (Art. 3.5), which the layer
+      footer, credits J-STAGE with its terms and every other data source, one heading and paragraph each in alphabetical order, without a "Powered by" line); information from the API may not be stored on a server for 24 hours or more (Art. 3.5), which the layer
       does, so it stays off on garrulus.app (`GARRULUS_LAYERS_JSTAGE_ENABLED=false`) until that is resolved.
   - Seed and one-off for the research's routes (2026-12-09): the end of `routes-seed.tsv` (`SeedRoutesFileTest` holds every
     row to the indexer's route rules); `scripts/m6d-research-journals.sh [--dry-run]` (`GARRULUS_URL` and `ADMIN_TOKEN`

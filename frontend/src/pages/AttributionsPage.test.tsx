@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { AttributionsPage } from './AttributionsPage';
+import { AttributionsPage, SOURCES } from './AttributionsPage';
 import { renderApp } from '../test/render';
 
 describe('AttributionsPage', () => {
@@ -7,16 +7,24 @@ describe('AttributionsPage', () => {
     renderApp(<AttributionsPage />, '/attributions');
     expect(screen.getByRole('heading', { name: 'Attributions' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'J-STAGE' })).toHaveAttribute('id', 'jstage');
-    expect(screen.getByRole('link', { name: 'Powered by J-STAGE' })).toHaveAttribute('href', 'https://www.jstage.jst.go.jp/browse/-char/en');
+    expect(screen.queryByRole('link', { name: 'Powered by J-STAGE' })).toBeNull();
     expect(screen.getByRole('link', { name: 'J-STAGE WebAPI terms of use' }))
       .toHaveAttribute('href', 'https://www.jstage.jst.go.jp/static/pages/WebAPI/-char/ja');
   });
 
-  it('listsTheOtherSources', () => {
+  it('givesEverySourceAHeadingAndAParagraphInAlphabeticalOrder', () => {
     renderApp(<AttributionsPage />, '/attributions');
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '');
+    expect(headings).toEqual(SOURCES.map((s) => s.name));
+    expect(headings).toEqual([...headings].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
+    expect(headings[0]).toBe('Biodiversity Literature Repository and Plazi');
+    for (const h of screen.getAllByRole('heading', { level: 2 })) {
+      expect(h.nextElementSibling?.tagName).toBe('P');
+      expect(h.querySelector('a')).toBeNull();
+    }
     for (const name of ['Catalogue of Life', 'OpenAlex', 'Crossref', 'Europe PMC', 'GeoNames']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
-    expect(screen.getByText(/GeoNames/).closest('li')).toHaveTextContent('CC BY 4.0');
+    expect(screen.getByRole('heading', { name: 'GeoNames' }).nextElementSibling).toHaveTextContent('CC BY 4.0');
   });
 });
