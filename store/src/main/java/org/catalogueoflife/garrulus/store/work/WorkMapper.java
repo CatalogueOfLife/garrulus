@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.store.work;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Mapper;
@@ -110,6 +111,9 @@ public interface WorkMapper {
 
   /** The number of works of the journal, counted up to {@code cap} (a journal with many works costs no more). */
   int countWorksUpTo(@Param("sourceId") long sourceId, @Param("cap") int cap);
+
+  /** The newest publication date of the journal's works, dates more than 7 days ahead left out; null without any. */
+  @Nullable LocalDate newestPublicationDate(@Param("sourceId") long sourceId);
 
   /** Rows {@code source_id}, {@code n}: how many of the works with these DOIs each journal holds (works without a journal left out). */
   List<Map<String, Object>> sourcesByDois(@Param("dois") List<String> dois);

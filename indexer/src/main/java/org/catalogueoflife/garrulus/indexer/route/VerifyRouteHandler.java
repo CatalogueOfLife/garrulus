@@ -56,7 +56,8 @@ import tools.jackson.databind.JsonNode;
  * {@code VERIFY_ROUTE}, payload {@code {"routeId":n}}: checks that a route answers before it is harvested.
  *
  * <ul>
- *   <li>{@code OAI}: {@code Identify} answers, and the route's set (if any) is among {@code ListSets}.</li>
+ *   <li>{@code OAI}: {@code Identify} answers, and the route's set (if any) has a record ({@code ListIdentifiers}, one
+ *       request) or, when it has none or the request is refused, is among {@code ListSets}.</li>
  *   <li>{@code MAGTECH}: the current-issue feed parses as RSS with at least one item.</li>
  *   <li>{@code EUROPEPMC}: Europe PMC has records for one of the route's ISSNs.</li>
  *   <li>{@code ZENODO}: the route names a {@code community} (a valid slug that exists: {@code
@@ -321,6 +322,13 @@ public class VerifyRouteHandler implements TaskHandler {
     oai.identify(uri);
     String set = text(cfg, "set");
     if (set == null) return null;
+    String prefix = text(cfg, "prefix");
+    try {
+      if (oai.setHasRecords(uri, set, prefix == null ? "oai_dc" : prefix)) return null;
+    } catch (HttpProblem e) {
+      if (e.retryable()) throw e;
+      // a repository that refuses ListIdentifiers: the list of sets decides
+    }
     return oai.listSets(uri).contains(set) ? null : "set " + set + " is not offered by " + base;
   }
 

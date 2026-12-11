@@ -368,6 +368,42 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     assertThat(r.lastError()).isNull();
   }
 
+  /** AJOL: hundreds of sets over many ListSets pages, one of which comes back empty; the set's own records answer. */
+  @Test
+  void aSetWithRecordsIsVerifiedWithoutListSets(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("Identify")).willReturn(aResponse()
+        .withHeader("Content-Type", "text/xml").withBody(OaiPmhClientTest.fixture("identify.xml"))));
+    stubFor(get(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("ListIdentifiers"))
+        .withQueryParam("set", equalTo("ostrich")).withQueryParam("metadataPrefix", equalTo("oai_dc"))
+        .willReturn(aResponse().withHeader("Content-Type", "text/xml").withBody("""
+            <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><ListIdentifiers>
+            <header><identifier>oai:ajol.info:article/1</identifier><datestamp>2026-01-01</datestamp></header>
+            <resumptionToken>t</resumptionToken></ListIdentifiers></OAI-PMH>""")));
+    stubFor(get(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("ListSets")).willReturn(aResponse()
+        .withHeader("Content-Type", "text/xml").withBody("")));
+    long id = route(onboarded, "OAI", oai(w, "ostrich"));
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED");
+    assertThat(routes.get(id).lastError()).isNull();
+    verify(0, getRequestedFor(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("ListSets")));
+  }
+
+  /** An empty or unknown set has no record: ListSets decides, so an empty set that is offered still passes. */
+  @Test
+  void aSetWithoutRecordsIsLookedUpInListSets(WireMockRuntimeInfo w) throws Exception {
+    stubOai();
+    stubFor(get(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("ListIdentifiers")).willReturn(aResponse()
+        .withHeader("Content-Type", "text/xml").withBody("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\">"
+            + "<error code=\"noRecordsMatch\"/></OAI-PMH>")));
+    long offered = route(onboarded, "OAI", oai(w, "zookeys"));
+    handler(w).handle(task(offered));
+    assertThat(routes.get(offered).status()).isEqualTo("VERIFIED");
+    long missing = route(source("S202", true), "OAI", oai(w, "phytokeys"));
+    handler(w).handle(task(missing));
+    assertThat(routes.get(missing).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(missing).lastError()).startsWith("set phytokeys is not offered by");
+  }
+
   @Test
   void invalidSourceFilterFailsVerification(WireMockRuntimeInfo w) throws Exception {
     stubOai();
@@ -607,6 +643,33 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     assertThat(routes.get(id).status()).isEqualTo("BROKEN");
     assertThat(routes.get(id).lastError()).isEqualTo("items do not belong to this journal");
     assertThat(routes.get(id).verifiedAt()).isNull();
+  }
+
+  /** The feed of an issue Crossref and OpenAlex have not reached: no item is a work, all are newer than the works. */
+  @Test
+  void aFeedAheadOfTheWorksPassesOnItsTitle(WireMockRuntimeInfo w) throws Exception {
+    for (int i = 0; i < 5; i++) {
+      long id = work(onboarded, "An older paper of the journal, number " + i, null);
+      jdbc.update("UPDATE work SET publication_date = DATE '2026-06-30' WHERE id = ?", id);
+    }
+    StringBuilder b = new StringBuilder("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>%s</title>");
+    for (int i = 1; i <= 3; i++) {
+      b.append("<item><title>A paper of the newest issue, number ").append(i).append("</title>")
+          .append("<link>https://journal.example.org/new/").append(i).append("</link>")
+          .append("<pubDate>Thu, 0").append(i).append(" Oct 2026 09:00:00 GMT</pubDate></item>");
+    }
+    String feed = b.append("</channel></rss>").toString();
+    serveFeed(feed.formatted("ZooKeys"));
+    long id = feedRoute(w, onboarded);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("ACTIVE");
+
+    // the same items under another title: nothing says they are the journal's
+    serveFeed(feed.formatted("Invented"));
+    jdbc.update("UPDATE source_route SET status = 'PENDING' WHERE id = ?", id);
+    handler(w).handle(task(id));
+    assertThat(routes.get(id).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(id).lastError()).isEqualTo("items do not belong to this journal");
   }
 
   @Test

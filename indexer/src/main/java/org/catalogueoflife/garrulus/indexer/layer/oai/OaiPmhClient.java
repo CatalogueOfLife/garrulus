@@ -103,6 +103,21 @@ public class OaiPmhClient {
         text(id, "earliestDatestamp"));
   }
 
+  /**
+   * Whether the set has a record in the prefix: one {@code ListIdentifiers} request, instead of walking {@code ListSets}
+   * (AJOL lists hundreds of sets over many pages, one of which comes back empty). {@code noRecordsMatch}, {@code
+   * badArgument}, {@code noSetHierarchy} and {@code cannotDisseminateFormat} say no: an unknown set and an empty one look
+   * alike there, so a caller asks {@link #listSets} next.
+   */
+  public boolean setHasRecords(URI base, String set, String prefix) {
+    Map<String, String> q = new LinkedHashMap<>();
+    q.put("verb", "ListIdentifiers");
+    q.put("metadataPrefix", prefix);
+    q.put("set", set);
+    Element li = child(request(base, q, Set.of("badArgument", "noSetHierarchy", "cannotDisseminateFormat")), "ListIdentifiers");
+    return li != null && !children(li, "header").isEmpty();
+  }
+
   public List<String> listSets(URI base) {
     List<String> sets = new ArrayList<>();
     String token = null;

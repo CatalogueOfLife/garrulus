@@ -32,7 +32,9 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>5 or more: the <em>item rule</em> decides, {@link Belongs#YES} or {@link Belongs#NO}. Of the first
  *       {@value #SAMPLE} items at least one (with fewer than {@value #SAMPLE} items at least a third) is a work of the
- *       journal, by DOI, by page URL within the journal, or by title key.</li>
+ *       journal, by DOI, by page URL within the journal, or by title key. When no item is a work and most dated
+ *       items of the sample are newer than the journal's newest work (the feed shows issues Garrulus does not hold
+ *       yet), the evidence rule may still say {@link Belongs#YES}; anything else stays {@link Belongs#NO}.</li>
  *   <li>1 to 4: the item rule, when it says yes; otherwise the evidence rule.</li>
  *   <li>none: the evidence rule.</li>
  * </ul>
@@ -105,7 +107,10 @@ public class FeedCheck {
 
   public Belongs belongs(Feed feed, Source journal) {
     int n = works.countWorksUpTo(journal.id(), WORKS_FOR_ITEM_RULE);
-    if (n >= WORKS_FOR_ITEM_RULE) return itemRule(feed, journal.id()) ? Belongs.YES : Belongs.NO;
+    if (n >= WORKS_FOR_ITEM_RULE) {
+      if (itemRule(feed, journal.id())) return Belongs.YES;
+      return aheadOfWorks(feed, journal.id()) && evidence(feed, journal) == Belongs.YES ? Belongs.YES : Belongs.NO;
+    }
     if (n > 0 && itemRule(feed, journal.id())) return Belongs.YES;
     return evidence(feed, journal);
   }
@@ -145,6 +150,26 @@ public class FeedCheck {
     }
     int needed = sample.size() < SAMPLE ? (sample.size() + 2) / 3 : 1;
     return matches >= needed;
+  }
+
+  /**
+   * True when more than half of the sample's dated items are newer than the journal's newest work: their absence from
+   * the works says nothing then (a current issue Crossref and OpenAlex have not reached). Undated items do not count; a
+   * sample without a dated item, or a journal without a dated work, is not ahead.
+   */
+  private boolean aheadOfWorks(Feed feed, long sourceId) {
+    LocalDate newest = works.newestPublicationDate(sourceId);
+    if (newest == null) return false;
+    List<FeedItem> items = feed.items();
+    int dated = 0;
+    int newer = 0;
+    for (FeedItem item : items.subList(0, Math.min(SAMPLE, items.size()))) {
+      LocalDate d = FeedItems.dateOf(item.date());
+      if (d == null) continue;
+      dated++;
+      if (d.isAfter(newest)) newer++;
+    }
+    return dated > 0 && newer * 2 > dated;
   }
 
   /** True when the item is a work of the journal: by DOI, by its page URL (within the journal), or by title key. */

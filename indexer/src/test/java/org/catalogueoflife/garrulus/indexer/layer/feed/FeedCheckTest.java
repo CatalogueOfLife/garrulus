@@ -90,6 +90,40 @@ class FeedCheckTest {
     assertThat(check.belongs(feed("x", many), journal)).isEqualTo(Belongs.YES);
   }
 
+  /** A feed of the current issue, which Crossref and OpenAlex have not reached: no item is a work yet. */
+  @Test
+  void aFeedAheadOfTheWorksPassesOnItsOwnTitleOrIssn() {
+    works(5);
+    when(works.newestPublicationDate(ID)).thenReturn(java.time.LocalDate.of(2026, 6, 30));
+    List<FeedItem> fresh = new ArrayList<>();
+    for (int i = 0; i < 6; i++) fresh.add(item("Unrelated item number " + i, null, List.of(), null, "2026-12-0" + (i + 1), null));
+    fresh.add(item("An older item", null, List.of(), null, "2024-06-30", null)); // a stray old one does not tip it
+    assertThat(check.belongs(feed("Bulletin of Examples", fresh), journal)).isEqualTo(Belongs.YES);
+    List<FeedItem> withIssn = fresh.stream().map(it -> item(it.title(), null, List.of("2345-6787"), null, it.date(), null)).toList();
+    assertThat(check.belongs(feed("Latest issue", withIssn), journal)).isEqualTo(Belongs.YES);
+    // nothing of the journal's own: no
+    assertThat(check.belongs(feed("Latest issue", fresh), journal)).isEqualTo(Belongs.NO);
+    // another journal's ISSN on the items: no, whatever the dates
+    List<FeedItem> foreign = fresh.stream().map(it -> item(it.title(), null, List.of("9999-9994"), null, it.date(), null)).toList();
+    assertThat(check.belongs(feed("Latest issue", foreign), journal)).isEqualTo(Belongs.NO);
+  }
+
+  @Test
+  void aFeedNotAheadOfTheWorksIsJudgedByItsItemsAlone() {
+    works(5);
+    List<FeedItem> items = new ArrayList<>();
+    for (int i = 0; i < 6; i++) items.add(item("Unrelated item number " + i, null, List.of(), null, "2026-12-0" + (i + 1), null));
+    // the journal holds works newer than the items: their absence counts
+    when(works.newestPublicationDate(ID)).thenReturn(java.time.LocalDate.of(2026, 12, 20));
+    assertThat(check.belongs(feed("Bulletin of Examples", items), journal)).isEqualTo(Belongs.NO);
+    // half of the dated items newer is not most of them
+    when(works.newestPublicationDate(ID)).thenReturn(java.time.LocalDate.of(2026, 12, 3));
+    assertThat(check.belongs(feed("Bulletin of Examples", items), journal)).isEqualTo(Belongs.NO);
+    // no dated work at all: nothing to be ahead of
+    when(works.newestPublicationDate(ID)).thenReturn(null);
+    assertThat(check.belongs(feed("Bulletin of Examples", items), journal)).isEqualTo(Belongs.NO);
+  }
+
   @Test
   void itemsAreMatchedByDoiToo() {
     works(5);

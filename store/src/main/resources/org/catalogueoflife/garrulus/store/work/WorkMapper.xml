@@ -266,6 +266,10 @@
   </select>
 
 
+  <select id="newestPublicationDate" resultType="java.time.LocalDate">
+    SELECT max(publication_date) FROM work WHERE source_id = #{sourceId} AND publication_date &lt;= current_date + 7
+  </select>
+
   <select id="countWorksUpTo" resultType="int">
     SELECT count(*) FROM (SELECT 1 FROM work WHERE source_id = #{sourceId} LIMIT #{cap}) t
   </select>
