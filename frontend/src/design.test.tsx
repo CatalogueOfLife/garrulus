@@ -5,9 +5,11 @@ import { DESIGN_ATTR, DESIGN_KEY, DESIGN_TAB_KEY, getDesign, setDesign, showDesi
 import { LocationProbe } from './test/render';
 
 describe('design', () => {
-  it('isArchiveByDefault', () => {
-    expect(getDesign()).toBe('archive');
-    expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
+  it('isNewspaperByDefault', () => {
+    expect(getDesign()).toBe('newspaper');
+    // an unknown saved value too
+    localStorage.setItem(DESIGN_KEY, 'blue');
+    expect(getDesign()).toBe('newspaper');
   });
 
   it('keepsTheChoiceInLocalStorageAndOnTheRootElement', () => {
@@ -15,7 +17,7 @@ describe('design', () => {
     expect(localStorage.getItem(DESIGN_KEY)).toBe('newspaper');
     expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
     setDesign('archive');
-    expect(localStorage.getItem(DESIGN_KEY)).toBeNull();
+    expect(localStorage.getItem(DESIGN_KEY)).toBe('archive');
     expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
   });
 
@@ -118,9 +120,9 @@ describe('useDesignParam', () => {
       return null;
     }
     at('/', <Nav />);
-    expect(getDesign()).toBe('archive');
-    act(() => go('/name/3?design=newspaper'));
     expect(getDesign()).toBe('newspaper');
+    act(() => go('/name/3?design=archive'));
+    expect(getDesign()).toBe('archive');
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/name\/3$/);
   });
 });

@@ -8,7 +8,8 @@ import { renderApp } from '../test/render';
 import { setDesign } from '../design';
 import { isFrontPageFilter } from '../components/FrontPage';
 
-describe('SearchPage', () => {
+describe('SearchPage in design Archive', () => {
+  beforeEach(() => setDesign('archive'));
   it('filtersRoundTripThroughUrl', async () => {
     const seen: string[] = [];
     server.use(

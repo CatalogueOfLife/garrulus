@@ -6,8 +6,11 @@ import { renderApp } from '../test/render';
 import { setDesign } from '../design';
 import { mastheadDate } from './Masthead';
 
-describe('PageHeader', () => {
-  beforeEach(() => server.use(signedOut));
+describe('PageHeader in design Archive', () => {
+  beforeEach(() => {
+    server.use(signedOut);
+    setDesign('archive');
+  });
   it('bigShowsHeadingTaglineMenuIntroAndSearchSlot', () => {
     renderApp(<PageHeader variant="big" searchSlot={<input aria-label="slot" />} intro="Garrulus reads journals." />, '/');
     expect(screen.getByRole('heading', { name: 'Garrulus' })).toBeInTheDocument();

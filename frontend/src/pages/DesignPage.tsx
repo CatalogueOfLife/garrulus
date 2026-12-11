@@ -304,7 +304,7 @@ export function DesignPage() {
       <h1 className={title.pageTitle}>Design specimen</h1>
       <p className={styles.note}>The colours, type, logo and components of Garrulus in one place. Sample data, no API calls.</p>
       <p className={styles.note}>
-        Two designs share the colours: Archive (the default) and Newspaper. <DesignSwitch />
+        Two designs share the colours: Newspaper (the default) and Archive. <DesignSwitch />
       </p>
 
       <section id="colour">

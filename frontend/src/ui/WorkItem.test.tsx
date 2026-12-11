@@ -40,6 +40,7 @@ describe('WorkItem', () => {
   });
 
   it('orders the main names: acts, then bi- and trinomials, then uninomials by rank (most specific first), each in its own item in design Archive', () => {
+    setDesign('archive');
     const w = { ...work(6, 'Two new species'), hasActs: true, mainNames: [
       { id: 1, name: 'Collybiopsis', placementMethod: 'MATCH' as const, rank: 'genus' },
       { id: 2, name: 'Collybiopsis nigripes', placementMethod: 'MATCH' as const, rank: 'species', actTypes: ['SP_NOV'] },

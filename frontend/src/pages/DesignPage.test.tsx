@@ -77,8 +77,8 @@ describe('DesignPage', () => {
   it('switchesTheDesignAndNamesItsTypefaces', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     renderApp(<DesignPage />, '/design');
-    expect(screen.getByText(/Schibsted Grotesk, weights 400 and 500/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Newspaper' }));
     expect(screen.getByText(/Archivo, condensed and heavy/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    expect(screen.getByText(/Schibsted Grotesk, weights 400 and 500/)).toBeInTheDocument();
   });
 });

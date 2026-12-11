@@ -34,10 +34,13 @@ describe('index.html', () => {
     expect(DESIGN_PARAM).toBe('design');
   });
 
-  it('sets the saved design before the bundle runs', () => {
-    localStorage.setItem(DESIGN_KEY, 'newspaper');
+  it('sets the saved design before the bundle runs, Newspaper without one', () => {
     runDesignScript('/work/7');
     expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
+    document.documentElement.removeAttribute(DESIGN_ATTR);
+    localStorage.setItem(DESIGN_KEY, 'archive');
+    runDesignScript('/work/7');
+    expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
   });
 
   it('shows the design of a link\'s parameter for this tab and takes it out of the address', () => {
@@ -56,6 +59,7 @@ describe('index.html', () => {
   });
 
   it('accepts the parameter in any case and drops an unknown one', () => {
+    localStorage.setItem(DESIGN_KEY, 'archive');
     runDesignScript('/?design=NEWSPAPER');
     expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
     document.documentElement.removeAttribute(DESIGN_ATTR);

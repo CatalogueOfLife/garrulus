@@ -1,7 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-/** The two designs a visitor can choose in the footer: B ("Archive", the default) and C ("Newspaper"). */
+/**
+ * The two designs a visitor can choose in the footer: C ("Newspaper", the default since 2026-12-11) and B ("Archive").
+ * The saved choice is the value itself; no value is Newspaper (before that day, no value was Archive, the then default).
+ */
 export type Design = 'archive' | 'newspaper';
 
 export const DESIGNS: { value: Design; label: string }[] = [
@@ -23,7 +26,7 @@ export const DESIGN_TAB_KEY = 'garrulus-design-tab';
 
 const listeners = new Set<() => void>();
 // the choice when the browser keeps no storage (private mode): it lasts until the page is left
-let unstored: Design = 'archive';
+let unstored: Design = 'newspaper';
 let unstoredTab: Design | null = null;
 
 /** A design named in any case, else null. */
@@ -44,7 +47,7 @@ function stored(): Design {
   const tab = tabDesign();
   if (tab) return tab;
   try {
-    return window.localStorage.getItem(DESIGN_KEY) === 'newspaper' ? 'newspaper' : 'archive';
+    return window.localStorage.getItem(DESIGN_KEY) === 'archive' ? 'archive' : 'newspaper';
   } catch {
     return unstored;
   }
@@ -68,8 +71,7 @@ export function setDesign(design: Design) {
   }
   unstoredTab = null;
   try {
-    if (design === 'newspaper') window.localStorage.setItem(DESIGN_KEY, design);
-    else window.localStorage.removeItem(DESIGN_KEY);
+    window.localStorage.setItem(DESIGN_KEY, design);
   } catch {
     unstored = design;
   }
@@ -125,6 +127,6 @@ export function useDesignParam() {
 
 /** The visitor's design and the setter; every user of the hook re-renders when it changes. */
 export function useDesign(): [Design, (d: Design) => void] {
-  const design = useSyncExternalStore(subscribe, stored, () => 'archive' as Design);
+  const design = useSyncExternalStore(subscribe, stored, () => 'newspaper' as Design);
   return [design, setDesign];
 }

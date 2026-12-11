@@ -128,9 +128,11 @@ The digest mail and the Hits page have no ranks and go by the shape (step 3).
 ## Design C (Newspaper)
 
 Visitors choose between two designs in the footer of every page ("Design: Archive · Newspaper"). The choice is kept in
-the browser (localStorage `garrulus-design`); Archive, everything above, is the default. Newspaper is direction C
-of the 2026-11-17 mockups, called Review there (`docs/superpowers/specs/2026-12-05-review-design-switch-design.md`):
-heavy condensed headlines over a serif text face, a masthead, and a front page in newspaper columns.
+the browser (localStorage `garrulus-design`, `archive` or `newspaper`; none is Newspaper). Newspaper is the default
+since 2026-12-11 (before, Archive was, and was saved as no value, so those visitors now see Newspaper); Archive is
+everything above. Newspaper is direction C of the 2026-11-17 mockups, called Review there
+(`docs/superpowers/specs/2026-12-05-review-design-switch-design.md`): heavy condensed headlines over a serif text face, a
+masthead, and a front page in newspaper columns.
 
 **What stays:** the colours, the dark scheme, the red rule, the mark, the italics rule and sentence case. Newspaper
 changes type and layout only. The "one grotesk for everything" rule above is Archive's.

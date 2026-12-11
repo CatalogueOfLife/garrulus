@@ -4,8 +4,10 @@ import { SiteMenu } from './SiteMenu';
 import { http, HttpResponse } from 'msw';
 import { meBody, server } from '../test/server';
 import { renderApp } from '../test/render';
+import { setDesign } from '../design';
 
-describe('SiteMenu', () => {
+describe('SiteMenu in design Archive', () => {
+  beforeEach(() => setDesign('archive'));
   it('showsTheThreeLinksAndHighlightsTheActiveOne', () => {
     renderApp(<SiteMenu />, '/journals');
     const nav = screen.getByRole('navigation', { name: 'Site' });
