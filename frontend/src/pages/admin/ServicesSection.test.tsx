@@ -15,7 +15,7 @@ const row = (over: Partial<ServiceStatus>): ServiceStatus => ({
 });
 
 describe('ServicesSection', () => {
-  it('listsDownServicesFirstWithTheirNextTry', async () => {
+  it('keepsTheServersOrderDownFirstWithTheirNextTry', async () => {
     server.use(http.get('/api/admin/services', () => HttpResponse.json([
       row({ id: 'europepmc', name: 'Europe PMC', state: 'DOWN', since: iso(12 * 60_000 + 5000), lastOkAt: iso(13 * 60_000),
         nextTry: new Date(Date.now() + 5 * 60_000).toISOString(), lastError: 'HTTP 503 after 3 retries: fake' }),
@@ -30,7 +30,7 @@ describe('ServicesSection', () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('Europe PMC')).toBeInTheDocument();
     expect(within(rows[0]).getByText('Down')).toBeInTheDocument();
-    expect(within(rows[0]).getByText(/for 12 min/)).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/\(12m\)/)).toBeInTheDocument();
     expect(within(rows[0]).getByText('HTTP 503 after 3 retries: fake')).toBeInTheDocument();
     expect(within(rows[0]).getByTestId('next-try')).not.toBeEmptyDOMElement();
     expect(within(rows[1]).getByText('Crossref')).toBeInTheDocument();
@@ -91,5 +91,42 @@ describe('ServicesSection', () => {
     expect(await screen.findByText('not used yet')).toBeInTheDocument();
     expect(screen.queryByText('Up')).not.toBeInTheDocument();
     expect(screen.queryByText('Down')).not.toBeInTheDocument();
+  });
+
+  it('aRefusedTestReturnsTheButtonAndShowsAnAlert', async () => {
+    server.use(
+      http.get('/api/admin/services', () => HttpResponse.json([row({ id: 'crossref', name: 'Crossref' })])),
+      http.post('/api/admin/services/:id/test', () => new HttpResponse(null, { status: 404 })),
+    );
+    renderApp(<ServicesSection />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Test now' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed (404)');
+    expect(screen.queryByText('Waiting for the indexer…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Test now' })).toBeEnabled();
+  });
+
+  it('pollsSlowAgainOnceTheTestIsDone', async () => {
+    let state = row({ id: 'crossref', name: 'Crossref' });
+    let gets = 0;
+    server.use(
+      http.get('/api/admin/services', () => { gets += 1; return HttpResponse.json([state]); }),
+      http.post('/api/admin/services/:id/test', () => {
+        state = { ...state, testRequestedAt: new Date().toISOString() };
+        return HttpResponse.json({ id: 'crossref' }, { status: 202 });
+      }),
+    );
+    renderApp(<ServicesSection fastPollMs={40} slowPollMs={100_000} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Test now' }));
+    await screen.findByText('Waiting for the indexer…');
+    const during = gets;
+    await waitFor(() => expect(gets).toBeGreaterThan(during + 1)); // fast polling while pending
+    state = { ...state, testRequestedAt: null, testedAt: new Date().toISOString(), testResult: 'up, HTTP 200 in 1 ms' };
+    await waitFor(() => expect(screen.queryByText('Waiting for the indexer…')).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 50)); // let a last fast tick settle
+    const settled = gets;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(gets).toBe(settled); // back to the slow interval: no more requests
   });
 });

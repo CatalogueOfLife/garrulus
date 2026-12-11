@@ -7,7 +7,10 @@ import { server } from '../../test/server';
 
 describe('AdminStatusPage', () => {
   beforeEach(() => {
-    server.use(http.get('/api/admin/http', () => HttpResponse.json({ hours: 24, periods: 0, hosts: [], steps: [] })));
+    server.use(
+      http.get('/api/admin/http', () => HttpResponse.json({ hours: 24, periods: 0, hosts: [], steps: [] })),
+      http.get('/api/admin/services', () => HttpResponse.json([])),
+    );
   });
   it('rendersTaskCounts', async () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json({

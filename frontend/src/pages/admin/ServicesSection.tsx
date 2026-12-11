@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button } from '@mantine/core';
+import { Alert, Button, VisuallyHidden } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAdminServices, testAdminService, type ServiceStatus } from '../../api';
 import classes from './admin.module.css';
@@ -20,16 +20,16 @@ export function timeText(iso: string | null | undefined, now = new Date()): stri
   return `${d.toLocaleDateString('en', { month: 'short', day: 'numeric' })} ${clock}`;
 }
 
-/** How long ago: "for 45 s", "for 12 min", "for 1 h 37 min", "for 3 d". */
-export function durationText(iso: string | null | undefined, now = Date.now()): string {
+/** How long ago, as in "12m", "1h 37m", "3d"; `now` is the caller's clock reading in ms. */
+export function durationText(iso: string | null | undefined, now: number): string {
   if (!iso) return '';
   const s = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
-  if (s < 60) return `for ${s} s`;
+  if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `for ${m} min`;
+  if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
-  if (h < 24) return m % 60 === 0 ? `for ${h} h` : `for ${h} h ${m % 60} min`;
-  return `for ${Math.floor(h / 24)} d`;
+  if (h < 24) return m % 60 === 0 ? `${h}h` : `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d`;
 }
 
 /**
@@ -37,7 +37,9 @@ export function durationText(iso: string | null | undefined, now = Date.now()): 
  * success, when a down service is asked again, and the last error. "Test now" asks the indexer for an immediate test;
  * the row waits for the indexer until its `testedAt` changes.
  */
-export function ServicesSection({ fastPollMs = FAST_POLL_MS }: { fastPollMs?: number }) {
+export function ServicesSection({ fastPollMs = FAST_POLL_MS, slowPollMs = SLOW_POLL_MS }: {
+  fastPollMs?: number; slowPollMs?: number;
+}) {
   const client = useQueryClient();
   // Services a test was requested for here, with the `testedAt` they had then: waiting until it changes.
   const [asked, setAsked] = useState<Record<string, string | null>>({});
@@ -49,16 +51,22 @@ export function ServicesSection({ fastPollMs = FAST_POLL_MS }: { fastPollMs?: nu
     queryFn: getAdminServices,
     refetchInterval: (query) => {
       const rows = query.state.data ?? [];
-      return Object.keys(asked).length > 0 || rows.some((r) => r.testRequestedAt != null) ? fastPollMs : SLOW_POLL_MS;
+      return Object.keys(asked).length > 0 || rows.some((r) => r.testRequestedAt != null) ? fastPollMs : slowPollMs;
     },
   });
   // Forget a request once the indexer answered it (testedAt changed and nothing pending).
   useEffect(() => {
-    const answered = (q.data ?? []).filter((r) => r.id in asked && r.testRequestedAt == null && (r.testedAt ?? null) !== asked[r.id]);
-    if (answered.length === 0) return;
+    if (!q.data) return;
+    const byId = new Map(q.data.map((r) => [r.id, r]));
+    // Answered (testedAt changed, nothing pending) or no longer listed.
+    const done = Object.keys(asked).filter((id) => {
+      const r = byId.get(id);
+      return !r || (r.testRequestedAt == null && (r.testedAt ?? null) !== asked[id]);
+    });
+    if (done.length === 0) return;
     setAsked((a) => {
       const next = { ...a };
-      answered.forEach((r) => delete next[r.id]);
+      done.forEach((id) => delete next[id]);
       return next;
     });
   }, [q.data, asked]);
@@ -72,23 +80,24 @@ export function ServicesSection({ fastPollMs = FAST_POLL_MS }: { fastPollMs?: nu
     },
   });
   const now = new Date();
+  const nowMs = now.getTime();
   const rowOf = (r: ServiceStatus) => {
     const waiting = isWaiting(r);
     const greyed = !r.inRegister;
     const down = r.state === 'DOWN';
     return [
       <tr key={r.id} data-testid="service-row" data-greyed={greyed ? 'true' : undefined}
-        className={`${greyed ? classes.greyed : ''} ${r.testResult || waiting ? classes.tight : ''}`}>
+        className={`${greyed ? classes.greyed : ''} ${r.testResult && r.testedAt ? classes.tight : ''}`}>
         <th scope="row" title={r.url}>{r.name}</th>
         <td className={down ? classes.down : undefined}>{r.state === 'UNKNOWN' ? '—' : STATE_WORD[r.state]}</td>
         <td>{r.state === 'UNKNOWN' ? 'not used yet'
-          : <>{timeText(r.since, now)}{down && r.since ? ` (${durationText(r.since)})` : ''}</>}</td>
+          : <>{timeText(r.since, now)}{down && r.since ? ` (${durationText(r.since, nowMs)})` : ''}</>}</td>
         <td>{timeText(r.lastOkAt, now)}</td>
         <td data-testid="next-try">{down ? timeText(r.nextTry, now) : ''}</td>
         <td className={classes.mono}>{r.lastError ?? ''}</td>
         <td>
           {greyed ? null : waiting
-            ? <><Button size="compact-xs" variant="default" disabled>Test now</Button> <span className={classes.muted}>Waiting for the indexer…</span></>
+            ? <><Button size="compact-xs" variant="default" disabled>Test now</Button> <span className={classes.muted} aria-live="polite">Waiting for the indexer…</span></>
             : <Button size="compact-xs" variant="default" disabled={test.isPending && test.variables?.id === r.id}
               onClick={() => test.mutate(r)}>Test now</Button>}
         </td>
@@ -109,7 +118,7 @@ export function ServicesSection({ fastPollMs = FAST_POLL_MS }: { fastPollMs?: nu
       <QueryState query={q}>
         {q.data && (q.data.length === 0 ? <p className={classes.muted}>No services registered yet.</p> : (
           <div className={classes.tableWrap}><table className={classes.table}>
-            <thead><tr><th>Service</th><th>State</th><th>Since</th><th>Last OK</th><th>Next try</th><th>Last error</th><th /></tr></thead>
+            <thead><tr><th>Service</th><th>State</th><th>Since</th><th>Last OK</th><th>Next try</th><th>Last error</th><th><VisuallyHidden>Actions</VisuallyHidden></th></tr></thead>
             <tbody>{q.data.flatMap(rowOf)}</tbody>
           </table></div>
         ))}
