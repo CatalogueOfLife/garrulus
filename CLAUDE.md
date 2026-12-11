@@ -160,14 +160,19 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   `GROBID`, `GROBID_INSTITUTIONAL` (not when it is GROBID's authority) and `LIBRETRANSLATE`. Journal sites, OAI
   repositories, feeds, Magtech, HTML sites and Pensoft's per-journal hosts are never in it; two services never share an
   authority (the first in the table keeps it, WARN).
-  - A failure is a 5xx after PoliteHttp's retries, a connection failure before the status line, or an unknown host where
-    that is an outage today (`HarvestOutage.API_HOSTS`, a flag per service; never for local ones). Not failures: any 4xx
-    (429 included: Garrulus asked too much), a passed deadline, a stream broken after the status line, a body over the cap,
-    a refusal (robots, opt-out, a failing redirect target on another host). Any answer below 500 from the start URL's
-    authority is a success (UP, count reset). `GARRULUS_SERVICES_FAILURES` (`garrulus.services.failures`, 3) failures in a
+  - A failure is a 502, 503 or 504 after PoliteHttp's retries (`Permit.failureStatus`; also in `getOnce`, `StreamingGet`
+    and "Test now"), a connection failure before the status line, or an unknown host where that is an outage today
+    (`HarvestOutage.API_HOSTS`, a flag per service; never for local ones). Not failures: any 4xx (429 included: Garrulus
+    asked too much), a plain 500 or any other 5xx (CLB, Crossref, Wikidata answer a bad name or a heavy query with 500;
+    decided 2026-12-11), a passed deadline, a stream broken after the status line, a body over the cap, a refusal (robots,
+    opt-out, a failing redirect target on another host). Any other answer from the start URL's authority is a success
+    (UP, count reset); only the first outcome of a call counts (a 429 or 500 followed by 503s within one call is a
+    success). `GARRULUS_SERVICES_FAILURES` (`garrulus.services.failures`, 3) failures in a
     row, from any requests, mark a service DOWN for its hold: `GARRULUS_SERVICES_HOLD` (`garrulus.services.hold`, 10m), per
     service `garrulus.services.<id lower case, _ as ->.hold` (`GARRULUS_SERVICES_EUROPEPMC_HOLD=30m`; an unknown id or a
-    bad value is a WARN). So CLB's one failing match call, whose `Animalia` probe then answers, never gets there.
+    bad value is a WARN). So CLB's one failing match call, whose `Animalia` probe then answers, never gets there; a match
+    call the register refused (`ServiceDown` in the cause) is rethrown without a probe. A passive test that fails or gets
+    no answer logs one INFO line (service, next try, reason).
   - Fail fast (`GARRULUS_SERVICES_FAIL_FAST`, `garrulus.services.fail-fast`, true; false keeps and shows the states but
     refuses nothing): `PoliteHttp.get`/`getOnce` and `StreamingGet` take a `Permit` before anything else, also before the
     host's spacing; a DOWN service before its `next_try` throws `ServiceDown` (retryable `HttpProblem`, status 0, "<name> is
@@ -176,7 +181,9 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     answer a new hold. Clients outside PoliteHttp report through the same permit: `GrobidPdfClient` (also `checkNotHeld` for
     its cached version), `LibreTranslateClient`, and `FinderCalls` in `FindNamesHandler` and `SampleSourceHandler` for
     gnfinder or the finder service (a 500, a 4xx or a read timeout on one document counts as an answer, only an unavailable
-    service is a failure). A redirect from a service to another host never changes that host's state.
+    service is a failure; GROBID fails on a 503 of a conversion and 502/503/504 of its version, LibreTranslate on
+    502/503/504, where a 500 is still an outage for the task). A redirect from a service to another host never changes
+    that host's state.
   - Tasks: `TaskDispatcher` treats `ServiceDown` (the exception or a cause; it wins over a wrapping outage or budget
     exception) like a `ServiceOutageException`: the task is QUEUED again, no attempt used, at the service's `next_try` plus
     0 to 60 s of random spread; a task first enqueued more than 24 hours ago logs a WARN on each deferral. Handlers that
@@ -190,9 +197,11 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   - "Test now": `ServiceTestPoller` (its own scheduler thread, `GARRULUS_SERVICES_TEST_POLL`, `garrulus.services.test-poll`,
     5s) reads the rows with `test_requested_at` and sends each service's test request once, with an `HttpClient` of its own
     (no retries, no fail fast, no redirects, 10 s to connect, 30 s for the whole exchange, the host's spacing kept; it may
-    reach local hosts). A pass is any answer below 500 except 429: the service is UP at once (a hold ends); a failure
-    holds it DOWN anew. Then `tested_at` and `test_result` are set and the request cleared; without a running indexer it
-    stays pending.
+    reach local hosts). A pass is any answer but 502, 503, 504 and 429: the service is UP at once (a hold ends); a
+    failure (those three, or no answer) holds it DOWN anew; a 429 leaves the state as it is (`test_result` `throttled:
+    HTTP 429`). Then `tested_at` and `test_result` are set and the request cleared; without a running indexer it stays
+    pending (the page shows "Waiting for the indexer… (requested <time>)"; a last error on a row that is not down shows
+    the time of that failure).
   - Stats: a fail-fast refusal by `PoliteHttp.get`/`getOnce` is counted per host in `HttpStats` (`fail_fast`, `failFast` in
     `GET /api/admin/http`) and shown as the "Stopped" column of the admin Status page's "Outbound HTTP" table;
     `StreamingGet` and the local clients are not counted there.

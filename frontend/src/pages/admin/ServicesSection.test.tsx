@@ -52,12 +52,42 @@ describe('ServicesSection', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Test now' }));
     await waitFor(() => expect(posts).toEqual(['crossref']));
-    expect(await screen.findByText('Waiting for the indexer…')).toBeInTheDocument();
+    expect(await screen.findByText(/^Waiting for the indexer…/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Test now' })).toBeDisabled();
     state = { ...state, testRequestedAt: null, testedAt: new Date().toISOString(), testResult: 'up, HTTP 200 in 312 ms' };
-    await waitFor(() => expect(screen.queryByText('Waiting for the indexer…')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/^Waiting for the indexer…/)).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Test now' })).toBeEnabled();
     expect(screen.getByText(/up, HTTP 200 in 312 ms/)).toBeInTheDocument();
+  });
+
+  it('theWaitingTextShowsWhenTheTestWasRequested', async () => {
+    const requested = new Date();
+    requested.setHours(6, 12, 0, 0);
+    server.use(http.get('/api/admin/services', () => HttpResponse.json([
+      row({ id: 'crossref', name: 'Crossref', testRequestedAt: requested.toISOString() }),
+    ])));
+    renderApp(<ServicesSection />);
+    expect(await screen.findByText('Waiting for the indexer… (requested 06:12)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Test now' })).toBeDisabled();
+  });
+
+  it('aStaleErrorOnARowThatIsNotDownShowsWhenItHappened', async () => {
+    const failed = new Date();
+    failed.setHours(7, 41, 0, 0);
+    server.use(http.get('/api/admin/services', () => HttpResponse.json([
+      row({ id: 'europepmc', name: 'Europe PMC', state: 'DOWN', since: iso(60_000), lastFailureAt: iso(60_000),
+        nextTry: new Date(Date.now() + 5 * 60_000).toISOString(), lastError: 'HTTP 503 now' }),
+      row({ id: 'crossref', name: 'Crossref', state: 'UP', since: iso(60_000), lastFailureAt: failed.toISOString(),
+        lastError: 'HTTP 502 after 2 retries: old' }),
+    ])));
+    renderApp(<ServicesSection />);
+    const rows = await screen.findAllByTestId('service-row');
+    const down = rows.find((r) => within(r).queryByText('Europe PMC'))!;
+    expect(within(down).getByText('HTTP 503 now')).toBeInTheDocument();
+    expect(within(down).queryByTestId('last-failure-at')).not.toBeInTheDocument();
+    const up = rows.find((r) => within(r).queryByText('Crossref'))!;
+    expect(within(up).getByTestId('last-failure-at')).toHaveTextContent('last failure 07:41:');
+    expect(within(up).getByText(/HTTP 502 after 2 retries: old/)).toBeInTheDocument();
   });
 
   it('aServiceNoLongerConfiguredIsGreyedAndHasNoButton', async () => {
@@ -102,7 +132,7 @@ describe('ServicesSection', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Test now' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Request failed (404)');
-    expect(screen.queryByText('Waiting for the indexer…')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Waiting for the indexer…/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Test now' })).toBeEnabled();
   });
 
@@ -119,11 +149,11 @@ describe('ServicesSection', () => {
     renderApp(<ServicesSection fastPollMs={40} slowPollMs={100_000} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Test now' }));
-    await screen.findByText('Waiting for the indexer…');
+    await screen.findByText(/^Waiting for the indexer…/);
     const during = gets;
     await waitFor(() => expect(gets).toBeGreaterThan(during + 1)); // fast polling while pending
     state = { ...state, testRequestedAt: null, testedAt: new Date().toISOString(), testResult: 'up, HTTP 200 in 1 ms' };
-    await waitFor(() => expect(screen.queryByText('Waiting for the indexer…')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/^Waiting for the indexer…/)).not.toBeInTheDocument());
     await new Promise((r) => setTimeout(r, 50)); // let a last fast tick settle
     const settled = gets;
     await new Promise((r) => setTimeout(r, 300));

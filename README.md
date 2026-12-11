@@ -61,8 +61,9 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - The TDM Reservation Protocol (W3C TDMRep): a `tdm-reservation` header or meta tag, or `/.well-known/tdmrep.json`,
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
 - HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later.
-- A major service (Crossref, Europe PMC, OpenAlex, ...) found down, after 3 failures in a row, is not asked again for its
-  hold (10 minutes by default); after it one request tests it.
+- A major service (Crossref, Europe PMC, OpenAlex, ...) found down, after 3 failures in a row (a 502, 503 or 504, or no
+  connection; a 500 or a 429 is an answer), is not asked again for its hold (10 minutes by default); after it one request
+  tests it.
 
 ### What Garrulus offers
 
@@ -143,7 +144,7 @@ Read by more than one app.
 | `GARRULUS_STATS_CRON` | `garrulus.stats.cron` | `0 30 4 * * *` | Nightly rebuild of the statistics (ubiquity, taxon and language stats). |
 | `GARRULUS_HTTP_STATS_INTERVAL` | `garrulus.http.stats-interval` | `10m` | Period of the outbound HTTP statistics (log line and admin Status page). |
 | `GARRULUS_SERVICES_HOLD` | `garrulus.services.hold` | `10m` | How long a major service (Crossref, Europe PMC, OpenAlex, CLB, GROBID, ...) that failed is held down: its requests fail fast and their tasks wait without an attempt; after the hold one request is the test. |
-| `GARRULUS_SERVICES_FAILURES` | `garrulus.services.failures` | `3` | Failures in a row (5xx, no connection) that mark a service down. |
+| `GARRULUS_SERVICES_FAILURES` | `garrulus.services.failures` | `3` | Failures in a row (502, 503 or 504, or no connection; a 500 is an answer) that mark a service down. |
 | `GARRULUS_SERVICES_FAIL_FAST` | `garrulus.services.fail-fast` | `true` | Refuse requests to a service held down; `false` still keeps and shows the states. |
 | `GARRULUS_SERVICES_TEST_POLL` | `garrulus.services.test-poll` | `5s` | How often the indexer looks for "Test now" requests of the admin Status page. |
 

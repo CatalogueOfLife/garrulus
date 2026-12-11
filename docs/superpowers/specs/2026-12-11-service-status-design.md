@@ -68,8 +68,9 @@ Markus picked A, and passive recovery over active checks.
 
 ## Calls made after the builder check
 
-- A service is down after 3 failures in a row (`garrulus.services.failures`), not after one. A failure needs a 5xx or a
-  connection failure. A deadline, a broken stream, a 4xx, a 429 or a refusal is no failure.
+- A service is down after 3 failures in a row (`garrulus.services.failures`), not after one. A failure needs a 502, 503
+  or 504 or a connection failure (amended 2026-12-11, see "What counts as a service failure"). A deadline, a broken
+  stream, a 4xx, a 429, a plain 500 or a refusal is no failure.
 - An unknown host marks down only the hosts that count it as an outage today (`HarvestOutage.API_HOSTS`, now a flag in
   the register). Elsewhere it stays a configuration error.
 - The dispatcher defers `ServiceDown` to the service's next try without using an attempt.
@@ -114,8 +115,9 @@ Each service has an **id** (upper case, used in properties and the API), a **nam
 | `LIBRETRANSLATE` | LibreTranslate (local) | `garrulus.translation.url`, only when set | `<base>/languages` |
 
 - **Exact test paths are the builder's call.** The rule that makes them simple: a test **passes** when the service
-  gives any HTTP answer with a status below 500, other than 429. A 404 still proves the server is up. A metered service
-  (OpenAlex) is tested at a free path.
+  gives any HTTP answer other than 502, 503, 504 and 429 (a plain 500 passes, amendment 2026-12-11). A 404 still proves
+  the server is up. A 429 is neither a pass nor a failure (see "Test now"). A metered service (OpenAlex) is tested at a
+  free path.
 - **Shared hosts:** two properties on one authority are one service (Plazi's two base URLs). Two services never share an
   authority. If configuration makes two ids share one (a dev setup), the first in the table wins and the start log
   WARNs.
@@ -130,7 +132,7 @@ test after a hold, the service stays `DOWN` internally with a "test in flight" f
 
 - **What counts as a service failure:** a request to a service authority ends, after PoliteHttp's own retries, in one
   of these:
-  - a 5xx (503 after the throttle retries);
+  - a 502, 503 or 504 (503 after the throttle retries);
   - a connection failure: refused, reset, connect timeout, no answer within the client's read timeout before the status
     line;
   - an unknown host, only where an unknown host is an outage today (`HarvestOutage.API_HOSTS`, moved into the register as
@@ -139,11 +141,22 @@ test after a hold, the service stays `DOWN` internally with a "test in flight" f
 
   Not failures, and they mark nothing: 4xx including 429, a passed deadline, a stream that breaks off after the status
   line, a body over the cap, refusals.
+
+  **Amendment 2026-12-11 (final review):** a plain 500, and any 5xx other than 502, 503 and 504, is an answer (success),
+  not a failure. CLB, Crossref or Wikidata answer a bad name or a heavy query with 500; counted as failures, three of
+  them would hold a healthy service down, and as the passive test after a hold a single one would hold it again. A 502,
+  503 or 504 (a gateway or the service saying it is down or busy) and a connection failure before the status line stay
+  failures, everywhere outcomes are decided (PoliteHttp `get` and `getOnce`, `StreamingGet`, "Test now"). The hook
+  clients keep their own rules: GROBID fails on a 503 of a conversion (a 500 or 204 there is a PDF it cannot read) and
+  on 502/503/504 of its version; LibreTranslate on 502/503/504 (a 500 is still an outage for the task, but the service
+  answered); a finder only on its unavailable exceptions. Only the first outcome of a call counts, so a 429 or a 500
+  followed by 503s within one call counts as an answer.
 - **Several failures in a row mark the service `DOWN`:** `garrulus.services.failures` (3) failures in a row, with no
   success in between, from any requests. A single bad request (CLB's failing match call, whose `Animalia` probe then
   succeeds) never gets there, since the probe's success resets the count. On `DOWN`: `since` = now, `next_try` = now +
   hold, `last_error` = the last message (redacted, at most 500 characters).
-- **Success marks it `UP`:** any answer below 500 that PoliteHttp returns, including 4xx and 429: the service answered.
+- **Success marks it `UP`:** any answer but 502, 503 and 504 that PoliteHttp returns, including 4xx, 429 and a plain
+  500: the service answered.
   It resets the failure count.
 - **Fail fast:** before a request (and before any wait for the host's spacing), PoliteHttp asks the register. If the
   service is `DOWN` and now < `next_try`, it throws `ServiceDown` (a retryable `HttpProblem` subclass, status 0) at once,
@@ -231,7 +244,8 @@ Table `service_status`, one row per service id:
   sends the service's test request once (`PoliteHttp.getOnce`: no retries, no fail-fast, the host's spacing kept, 30 s
   deadline), then applies the outcome as a normal request would:
   - a pass → `UP` (a hold ends at once);
-  - a failure → `DOWN` with a new hold.
+  - a failure → `DOWN` with a new hold;
+  - a 429 (amendment 2026-12-11) → neither: the state stays as it is, the result reads `throttled: HTTP 429`.
 
   Then it sets `tested_at` and `test_result` and clears `test_requested_at`. Tests of several services run one after
   another; a request for a service already being tested waits for the next poll.

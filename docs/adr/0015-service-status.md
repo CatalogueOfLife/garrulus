@@ -40,10 +40,13 @@ Markus picked A, and passive recovery over active health checks.
 
 ### Why not mark down on the first failure, and what is no failure
 
-One bad request must not stop a service for everyone. A failure is only a 5xx after the retries or a connection failure
-before the status line. A 4xx, a 429 (Garrulus asked too much: spacing, `Retry-After` and the OpenAlex budget handle it), a
-passed deadline (a large PDF), a stream broken after the status line, a body over the cap and a refusal are no failure;
-any answer below 500 is a success and resets the count. Three in a row, from any requests, are needed, so CLB's single
+One bad request must not stop a service for everyone. A failure is only a 502, 503 or 504 after the retries or a
+connection failure before the status line. A 4xx, a 429 (Garrulus asked too much: spacing, `Retry-After` and the OpenAlex
+budget handle it), a plain 500 or any other 5xx (CLB, Crossref and Wikidata answer a bad name or a heavy query with 500;
+counted as failures, three would hold a healthy service down, and as the passive test after a hold a single one would hold
+it again), a passed deadline (a large PDF), a stream broken after the status line, a body over the cap and a refusal are
+no failure; every other answer is a success and resets the count. (Amended 2026-12-11 in the final review: the first
+version counted every 5xx.) Three in a row, from any requests, are needed, so CLB's single
 failing match call (whose `Animalia` probe then answers) never gets there. An unknown host marks a service down only where
 that already counts as an outage (`HarvestOutage.API_HOSTS`, now a flag per service); elsewhere, and for local services, it
 stays a configuration error. The register must never stop a request to a service that is up, so a bug that marks services
@@ -67,9 +70,15 @@ down is visible on the Status page and `garrulus.services.fail-fast` switches th
   coverage without touching `finder-core`. A future finder caller outside these two must hook itself. A 500, a 4xx or a
   read timeout on one document counts as an answer (the existing semantics call them document faults), so a gnfinder that
   only times out stays UP and its tasks fail by attempts as before. `finder::info` calls are not reported (no request).
-- **An answer below 500 from the start authority counts as success** even when the exchange then fails (deadline, cap, a
-  failing foreign hop of a redirect). Cost: a service that answers headers but fails bodies stays UP. Only the start URL's
+- **An answer other than 502, 503 and 504 from the start authority counts as success** (`Permit.failureStatus`) even
+  when the exchange then fails (deadline, cap, a failing foreign hop of a redirect). Only the first outcome of a call
+  counts. Cost: a service that answers headers but fails bodies stays UP. Only the start URL's
   authority takes part; a redirect to another host never changes that host's state.
+- **A refused CLB match call is never probed.** `ClbClient.match` rethrows a failure with `ServiceDown` in its cause chain
+  without the `Animalia` probe: a refused call says nothing about the name, and if the hold ended between the call and the
+  probe, the probe's answer would place a good name NONE.
+- **A failed or unanswered passive test logs one INFO line** (service, next try, reason), besides the WARN when a service
+  first goes down and the INFO when it is up again.
 - **During a passive test, other requests fail fast** with `next_try` = now + 1 minute, so the refused tasks do not
   re-claim at once; cost: tasks wait up to a minute longer after a recovery.
 - **At start**, a stale `UP` or an ended hold is reset to `UNKNOWN`; only a `DOWN` row whose hold has not ended is restored.
@@ -79,7 +88,8 @@ down is visible on the Status page and `garrulus.services.fail-fast` switches th
   snapshot, XR zip and local services.
 - **Test now has its own scheduler thread and HTTP client** (`garrulus.services.test-poll`, 5s), not the task queue (which
   can be blocked), the shared cron thread, or `PoliteHttp` (which refuses non-public hosts, and a local service is one).
-  The host's spacing is kept. Its deadline covers the body, a test that throws is cleared with its error.
+  The host's spacing is kept. Its deadline covers the body, a test that throws is cleared with its error. A pass is any
+  answer but 502, 503, 504 and 429; a 429 leaves the state as it is and clears the request with `throttled: HTTP 429`.
 - The integration tests set `garrulus.services.test-poll=1h` so the application's poller does not race the poller IT.
 
 ## Consequences
@@ -90,7 +100,8 @@ down is visible on the Status page and `garrulus.services.fail-fast` switches th
 - **Deploy `PoliteHttp`'s fail fast and the dispatcher change together:** fail fast without the dispatcher's deferral would
   turn the refusals into failures of handlers that count a retryable problem as an attempt.
 - Known limits: the Europe PMC 503 case is handled only after three failures; a service answering heads but failing bodies
-  stays UP;
+  stays UP; a 429 (or a 500) then 503s within one call counts as an answer, since only the first outcome counts;
   `StreamingGet` and local clients are not in the "Stopped" counts; an interrupt during the host's spacing in a test
-  clears the request (shutdown only; click again); a future finder caller must report to the register itself.
+  clears the request (shutdown only; click again); a future finder caller must report to the register itself; a secret
+  embedded in a URL path (not a query parameter) is not redacted in stored errors and messages.
 - Not done, possible later with the stored state: mails or admin notices about a service being down, and active checks.

@@ -34,8 +34,9 @@ export function durationText(iso: string | null | undefined, now: number): strin
 
 /**
  * The services the indexer depends on, down ones first: state, since when (with the duration while down), the last
- * success, when a down service is asked again, and the last error. "Test now" asks the indexer for an immediate test;
- * the row waits for the indexer until its `testedAt` changes.
+ * success, when a down service is asked again, and the last error (on a row that is not down, with the time of that
+ * failure: history). "Test now" asks the indexer for an immediate test; the row waits for the indexer, showing when
+ * the test was requested, until its `testedAt` changes.
  */
 export function ServicesSection({ fastPollMs = FAST_POLL_MS, slowPollMs = SLOW_POLL_MS }: {
   fastPollMs?: number; slowPollMs?: number;
@@ -94,10 +95,14 @@ export function ServicesSection({ fastPollMs = FAST_POLL_MS, slowPollMs = SLOW_P
           : <>{timeText(r.since, now)}{down && r.since ? ` (${durationText(r.since, nowMs)})` : ''}</>}</td>
         <td>{timeText(r.lastOkAt, now)}</td>
         <td data-testid="next-try">{down ? timeText(r.nextTry, now) : ''}</td>
-        <td className={classes.mono}>{r.lastError ?? ''}</td>
+        <td className={classes.mono}>{r.lastError == null ? '' : down || !r.lastFailureAt ? r.lastError
+          : <><span className={classes.muted} data-testid="last-failure-at">
+            last failure {timeText(r.lastFailureAt, now)}:</span> {r.lastError}</>}</td>
         <td>
           {greyed ? null : waiting
-            ? <><Button size="compact-xs" variant="default" disabled>Test now</Button> <span className={classes.muted} aria-live="polite">Waiting for the indexer…</span></>
+            ? <><Button size="compact-xs" variant="default" disabled>Test now</Button>{' '}
+              <span className={classes.muted} aria-live="polite">Waiting for the indexer…{r.testRequestedAt
+                ? ` (requested ${timeText(r.testRequestedAt, now)})` : ''}</span></>
             : <Button size="compact-xs" variant="default" disabled={test.isPending && test.variables?.id === r.id}
               onClick={() => test.mutate(r)}>Test now</Button>}
         </td>
