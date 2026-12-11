@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.service.ServiceStatusMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.service.ServiceStatusRow">
+    <constructor>
+      <idArg column="id" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="url" javaType="string"/>
+      <arg column="state" javaType="string"/>
+      <arg column="since" javaType="java.time.Instant"/>
+      <arg column="last_ok_at" javaType="java.time.Instant"/>
+      <arg column="last_failure_at" javaType="java.time.Instant"/>
+      <arg column="last_error" javaType="string"/>
+      <arg column="next_try" javaType="java.time.Instant"/>
+      <arg column="hold_seconds" javaType="_int"/>
+      <arg column="test_requested_at" javaType="java.time.Instant"/>
+      <arg column="tested_at" javaType="java.time.Instant"/>
+      <arg column="test_result" javaType="string"/>
+      <arg column="in_register" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <update id="register" flushCache="true">
+    INSERT INTO service_status (id, name, url, hold_seconds, in_register)
+    VALUES (#{id}, #{name}, #{url}, #{holdSeconds}, true)
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, url = EXCLUDED.url, hold_seconds = EXCLUDED.hold_seconds,
+      in_register = true
+  </update>
+
+  <update id="unregisterOthers" flushCache="true">
+    UPDATE service_status SET in_register = false
+    WHERE in_register
+    <if test="ids != null and !ids.isEmpty()">
+      AND id NOT IN <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </if>
+  </update>
+
+  <select id="all" resultMap="result">
+    SELECT * FROM service_status ORDER BY id
+  </select>
+
+  <select id="get" resultMap="result">
+    SELECT * FROM service_status WHERE id = #{id}
+  </select>
+
+  <update id="transition" flushCache="true">
+    UPDATE service_status
+    SET state = #{state}, since = #{since}, next_try = #{nextTry},
+      last_failure_at = COALESCE(#{lastFailureAt}, last_failure_at),
+      last_error = COALESCE(#{lastError}, last_error)
+    WHERE id = #{id}
+  </update>
+
+  <update id="touchOk" flushCache="true">
+    UPDATE service_status SET last_ok_at = #{at} WHERE id = #{id}
+  </update>
+
+  <update id="requestTest" flushCache="true">
+    UPDATE service_status SET test_requested_at = now() WHERE id = #{id} AND in_register
+  </update>
+
+  <select id="testsRequested" resultType="string">
+    SELECT id FROM service_status WHERE test_requested_at IS NOT NULL ORDER BY test_requested_at, id
+  </select>
+
+  <update id="testDone" flushCache="true">
+    UPDATE service_status SET test_requested_at = NULL, tested_at = #{at}, test_result = #{result} WHERE id = #{id}
+  </update>
+</mapper>
