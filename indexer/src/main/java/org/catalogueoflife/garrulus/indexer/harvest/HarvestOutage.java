@@ -33,7 +33,7 @@ public class HarvestOutage {
    * The hosts of the fixed APIs and of the OpenAlex snapshot: a name that does not resolve for one of them is an outage
    * (DNS), not a typo.
    */
-  static final Set<String> API_HOSTS = Set.of("api.openalex.org", "content.openalex.org", "api.crossref.org",
+  public static final Set<String> API_HOSTS = Set.of("api.openalex.org", "content.openalex.org", "api.crossref.org",
       "api.checklistbank.org", "openalex.s3.amazonaws.com", "www.ebi.ac.uk", "zenodo.org", "doaj.org", "tb.plazi.org");
 
   /**

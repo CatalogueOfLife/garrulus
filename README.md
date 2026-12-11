@@ -140,6 +140,10 @@ Read by more than one app.
 | `GARRULUS_INDEXER_SPREAD_SCAN` | `garrulus.indexer.spread-scan` | `2000` | Due tasks looked at for those turns. |
 | `GARRULUS_STATS_CRON` | `garrulus.stats.cron` | `0 30 4 * * *` | Nightly rebuild of the statistics (ubiquity, taxon and language stats). |
 | `GARRULUS_HTTP_STATS_INTERVAL` | `garrulus.http.stats-interval` | `10m` | Period of the outbound HTTP statistics (log line and admin Status page). |
+| `GARRULUS_SERVICES_HOLD` | `garrulus.services.hold` | `10m` | How long a major service (Crossref, Europe PMC, OpenAlex, CLB, GROBID, ...) that failed is held down: its requests fail fast and their tasks wait without an attempt; after the hold one request is the test. |
+| `GARRULUS_SERVICES_FAILURES` | `garrulus.services.failures` | `3` | Failures in a row (5xx, no connection) that mark a service down. |
+| `GARRULUS_SERVICES_FAIL_FAST` | `garrulus.services.fail-fast` | `true` | Refuse requests to a service held down; `false` still keeps and shows the states. |
+| `GARRULUS_SERVICES_TEST_POLL` | `garrulus.services.test-poll` | `5s` | How often the indexer looks for "Test now" requests of the admin Status page. |
 
 ### indexer: OpenAlex and Crossref
 
@@ -326,6 +330,7 @@ Set through relaxed binding, or read by the tools.
 | `GARRULUS_HTTP_TRUSTED_HOSTS` | `garrulus.http.trusted-hosts` | blank | `host:port` entries (or URLs, or bare hosts for every port) the indexer may fetch although they are not public: local services only. |
 | `GARRULUS_HTTP_MAX_RESPONSE_BYTES` | `garrulus.http.max-response-bytes` | `52428800` | Largest response body the indexer reads (PDFs have their own limit). |
 | `GARRULUS_CONTENT_PDF_MAX_BYTES` | `garrulus.content.pdf.max-bytes` | `104857600` | Largest PDF downloaded. |
+| `GARRULUS_SERVICES_EUROPEPMC_HOLD` | `garrulus.services.europepmc.hold` | `garrulus.services.hold` | The hold of one service, here Europe PMC (e.g. `30m`): `garrulus.services.<id>.hold` with the id in lower case and dashes (`clb-match`, `grobid`, ...). An unknown id is a WARN at start. |
 | `GARRULUS_CONTENT_PDF_SYNC_CRON` | `garrulus.content.pdf.sync-cron` | `0 10 6 * * *` | Daily move of stored PDFs to the store their licence says (`-` = off). |
 | `GROBID_URL` | — | `http://localhost:8070` | GROBID for the `eval` CLI (mode B). |
 | `GARRULUS_URL` | — | blank | Address of a Garrulus `web` for `scripts/`, with `ADMIN_TOKEN`. |
