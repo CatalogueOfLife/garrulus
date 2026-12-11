@@ -1,27 +1,37 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import type { TaxGroup, WorkSummary } from '../api';
 import { TaxGroupIcon } from '../components/TaxGroupIcon';
 import { JournalLine } from './JournalLine';
+import { orderMainNames } from './mainNames';
 import { SciName } from './SciName';
 import { SciTitle } from './SciTitle';
 import type { NameInfo } from './nameStyle';
 import classes from './frontPage.module.css';
 
-/** At most this many main names under a column's headline; the work page has them all. */
+/**
+ * At most this many lines of main names under a column's headline, the uninomials' line counting as one and holding at
+ * most this many names; the work page has them all.
+ */
 const MAX_NAMES = 5;
 
 const TEXT_LEVEL: Record<string, string> = { FULLTEXT: 'Full text', ABSTRACT_ONLY: 'Abstract', TITLE_ONLY: 'Title only' };
 
 /**
  * One work on design Newspaper's front page, a newspaper column: the journal line in red, the headline, the authors in
- * italic, the main names with their act markers under a soft rule, and the text level. `lead` is the first story of
- * the page, `second` its two neighbours in the lead row, `feature` the wide story under them.
+ * italic, the main names under a soft rule (names with acts and their markers, bi- and trinomials, one line each, then
+ * the uninomials by rank, most specific first, on one line, separated by commas; `orderMainNames`), and the text level. `lead` is the first
+ * story of the page, `second` its two neighbours in the lead row, `feature` the wide story under them.
  */
 export function FrontItem({ work, size = 'column' }: { work: WorkSummary; size?: 'lead' | 'second' | 'feature' | 'column' }) {
   const info = new Map<number, NameInfo>(work.mainNames.map((n) => [n.id, { rank: n.rank, usageRank: n.usageRank, kind: n.kind }]));
   const anyActs = work.mainNames.some((n) => (n.actTypes ?? []).length > 0);
   const authors = work.authors.join(', ') + (work.authorCount > work.authors.length ? ' et al.' : '');
   const level = work.textLevel ? TEXT_LEVEL[work.textLevel] : undefined;
+  const { named, uninomials } = orderMainNames(work.mainNames);
+  const shownNamed = named.slice(0, MAX_NAMES);
+  const shownUni = shownNamed.length < MAX_NAMES ? uninomials.slice(0, MAX_NAMES) : [];
+  const hidden = named.length + uninomials.length - shownNamed.length - shownUni.length;
   return (
     <article className={classes.item} data-size={size}>
       <JournalLine source={work.source} volume={work.volume} issue={work.issue} date={work.publicationDate} year={work.year} />
@@ -37,15 +47,25 @@ export function FrontItem({ work, size = 'column' }: { work: WorkSummary; size?:
         </p>
       ) : null}
       {authors ? <p className={classes.by}>{authors}</p> : null}
-      {work.mainNames.length > 0 || work.hasActs ? (
+      {named.length + uninomials.length > 0 || work.hasActs ? (
         <ul className={classes.names}>
-          {work.mainNames.slice(0, MAX_NAMES).map((n) => (
+          {shownNamed.map((n) => (
             <li key={n.id}>
               <SciName name={n.name} rank={n.rank} usageRank={n.usageRank} kind={n.kind} to={`/name/${n.id}`} acts={n.actTypes} />
             </li>
           ))}
-          {work.mainNames.length > MAX_NAMES ? (
-            <li className={classes.more}><Link to={`/work/${work.id}`}>and {work.mainNames.length - MAX_NAMES} more</Link></li>
+          {shownUni.length > 0 ? (
+            <li>
+              {shownUni.map((n, i) => (
+                <Fragment key={n.id}>
+                  {i > 0 ? ', ' : null}
+                  <SciName name={n.name} rank={n.rank} usageRank={n.usageRank} kind={n.kind} to={`/name/${n.id}`} />
+                </Fragment>
+              ))}
+            </li>
+          ) : null}
+          {hidden > 0 ? (
+            <li className={classes.more}><Link to={`/work/${work.id}`}>and {hidden} more</Link></li>
           ) : null}
           {work.hasActs && !anyActs ? <li className="gr-act-mark">new names</li> : null}
         </ul>

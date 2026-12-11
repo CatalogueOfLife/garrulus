@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { searchWorks, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, withNamedDefault, type NameRef, type TaxGroup, type WorkFilter, type WorkSummary } from '../api';
+import { searchWorks, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, withNamedDefault, type TaxGroup, type WorkFilter, type WorkSummary } from '../api';
 import { BriefItem, FrontItem } from '../ui/FrontItem';
+import { isSpeciesLevel } from '../ui/mainNames';
 import classes from '../ui/frontPage.module.css';
 
 /**
@@ -84,29 +85,6 @@ export interface FrontLayout {
   pair: WorkSummary[];
   rail: WorkSummary[];
   more: WorkSummary[];
-}
-
-/** The ranks of a species and below it (lower case, `_` as space); any other known rank is above species. */
-const SPECIES_RANKS = new Set([
-  'species', 'subspecies', 'infraspecific name', 'infrasubspecific name', 'variety', 'subvariety', 'form', 'subform',
-  'forma specialis', 'natio', 'proles', 'morph', 'aberration', 'lusus', 'convariety', 'grex', 'strain', 'pathovar',
-  'biovar', 'serovar', 'chemovar', 'morphovar', 'phagovar', 'chemoform', 'cultivar', 'cultivar group',
-]);
-const UNKNOWN_RANKS = new Set(['', 'unranked', 'other']);
-/** A genus (optionally a subgenus in parentheses) followed by a lower-case epithet: a binomial or longer. */
-const BINOMIAL = /^[A-Z][a-z-]+(?: \([A-Z][a-z-]+\))? ×?[a-z-]{2,}/;
-
-/**
- * Whether the name is a species or below: by its rank (the COL usage's, else the parsed one), else by its shape. A lone
- * capitalised word ("Multiplex", "Xenium") is the finder's most common false hit; a binomial rarely is.
- */
-export function isSpeciesLevel(n: NameRef): boolean {
-  if (n.kind?.toUpperCase() === 'OTU') return false;
-  for (const r of [n.usageRank, n.rank]) {
-    const rank = (r ?? '').trim().toLowerCase().replace(/_/g, ' ');
-    if (!UNKNOWN_RANKS.has(rank)) return SPECIES_RANKS.has(rank);
-  }
-  return BINOMIAL.test(n.name.trim());
 }
 
 /** The news value of a work: 2 with new names, 1 with a main name of a species or below, else 0. */

@@ -5,7 +5,7 @@ export type NameInfo = { rank?: string | null; usageRank?: string | null; kind?:
  * `suprageneric name` of older data. Every other known rank is genus or below and italic (R26): the list of ranks
  * below genus is long and grows (series botany, forma specialis, pathovar, cultivar ...), the list above it is stable.
  */
-const ROMAN_RANKS = new Set([
+export const ROMAN_RANKS = new Set([
   'superdomain', 'domain', 'subdomain', 'infradomain', 'empire', 'realm', 'subrealm',
   'superkingdom', 'kingdom', 'subkingdom', 'infrakingdom',
   'superphylum', 'phylum', 'subphylum', 'infraphylum', 'parvphylum', 'microphylum', 'nanophylum', 'claudius',

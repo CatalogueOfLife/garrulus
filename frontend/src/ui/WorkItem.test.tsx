@@ -38,4 +38,30 @@ describe('WorkItem', () => {
     expect(screen.getAllByRole('link', { name: 'Zootaxa' })).toHaveLength(1);
     expect(screen.getAllByText(/16 Nov 2026/)).toHaveLength(1);
   });
+
+  it('orders the main names: acts, then bi- and trinomials, then uninomials by rank (most specific first), each in its own item in design Archive', () => {
+    const w = { ...work(6, 'Two new species'), hasActs: true, mainNames: [
+      { id: 1, name: 'Collybiopsis', placementMethod: 'MATCH' as const, rank: 'genus' },
+      { id: 2, name: 'Collybiopsis nigripes', placementMethod: 'MATCH' as const, rank: 'species', actTypes: ['SP_NOV'] },
+      { id: 3, name: 'Omphalotaceae', placementMethod: 'MATCH' as const, rank: 'family' },
+      { id: 4, name: 'Agaricales', placementMethod: 'MATCH' as const, rank: 'order' },
+      { id: 5, name: 'Mycena alba', placementMethod: 'MATCH' as const, rank: 'species' },
+    ] };
+    const { container } = renderApp(<WorkItem work={w} />);
+    const items = [...container.querySelectorAll('ul li')].map((li) => li.textContent);
+    expect(items).toEqual(['Collybiopsis nigripessp. nov.', 'Mycena alba', 'Omphalotaceae', 'Agaricales']);
+  });
+
+  it('in design Newspaper joins the uninomials in one item with commas', () => {
+    setDesign('newspaper');
+    const w = { ...work(7, 'Two new species'), mainNames: [
+      { id: 3, name: 'Omphalotaceae', placementMethod: 'MATCH' as const, rank: 'family' },
+      { id: 4, name: 'Agaricales', placementMethod: 'MATCH' as const, rank: 'order' },
+      { id: 5, name: 'Mycena alba', placementMethod: 'MATCH' as const, rank: 'species' },
+    ] };
+    const { container } = renderApp(<WorkItem work={w} />);
+    const items = [...container.querySelectorAll('ul li')].map((li) => li.textContent);
+    expect(items).toEqual(['Mycena alba', 'Omphalotaceae, Agaricales']);
+    expect(screen.getByRole('link', { name: 'Agaricales' })).toHaveAttribute('href', '/name/4');
+  });
 });

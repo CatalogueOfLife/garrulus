@@ -163,9 +163,12 @@ names take the six big slots first, then the newest others; the big slots and th
 - Under an ink rule, a band of two thirds and one third: the feature (32 px, its names in two columns) with two
   stories beside each other under it, and the "In brief" column of five briefs.
 - The other nine briefs in three columns under an ink rule.
-- Each story: the journal line in red, the headline, the authors in italic, at most five main names with their act
-  markers under a soft rule, the text level in grey. Each brief: the icons of its most specific taxonomic groups (at
-  most two) in a narrow column, the journal and date in red, the headline at 19 px.
+- Each story: the journal line in red, the headline, the authors in italic, at most five lines of main names under a
+  soft rule (names with acts and their markers, then bi- and trinomials, each alphabetical and one a line, then the
+  uninomials from the most specific rank up (genus before family) on one line, separated by commas; a genus a listed
+  name already carries is left out; the work lists order them the same way, the uninomials on one line in Newspaper
+  only), the text level in grey. Each brief: the icons of its most specific taxonomic groups (at most two) in a narrow
+  column, the journal and date in red, the headline at 19 px.
 - Below 1024 px the band stacks and "In brief" runs in two columns; below 768 px everything is one column.
 
 Above it, square chips (Animals, Insects, Plants, Fungi, Prokaryotes with their counts, "New names only", "All

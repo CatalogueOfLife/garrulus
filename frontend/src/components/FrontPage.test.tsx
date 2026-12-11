@@ -1,6 +1,7 @@
 import type { NameRef, WorkSummary } from '../api';
 import { work } from '../test/server';
-import { arrangeFront, isFrontPageFilter, isSpeciesLevel } from './FrontPage';
+import { arrangeFront, isFrontPageFilter } from './FrontPage';
+import { isSpeciesLevel } from '../ui/mainNames';
 
 const name = (n: string, rank?: string | null, usageRank?: string | null, kind?: string): NameRef =>
   ({ id: 1, name: n, placementMethod: 'MATCH', rank, usageRank, kind });
