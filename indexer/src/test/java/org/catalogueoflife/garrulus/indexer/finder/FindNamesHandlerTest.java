@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.catalogueoflife.garrulus.finder.api.Document;
@@ -14,6 +15,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderInfo;
 import org.catalogueoflife.garrulus.finder.api.FinderOptions;
 import org.catalogueoflife.garrulus.finder.api.FinderResult;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
+import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderException;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
 import org.catalogueoflife.garrulus.finder.remote.RemoteNameFinder;
 import org.catalogueoflife.garrulus.indexer.service.Service;
@@ -46,9 +48,14 @@ class FindNamesHandlerTest {
   }
 
   static ServiceRegister register() {
+    return register(Duration.ofMinutes(10));
+  }
+
+  /** A register holding gnfinder: 3 failures in a row hold it down for {@code hold}. */
+  static ServiceRegister register(Duration hold) {
     return new ServiceRegister(List.of(
         new Service("GNFINDER", "gnfinder (local)", GNFINDER, Set.of(Service.authority(GNFINDER)),
-            URI.create(GNFINDER + "/api/v1/ping"), Duration.ofMinutes(10), false)),
+            URI.create(GNFINDER + "/api/v1/ping"), hold, false)),
         3, true, Clock.systemUTC(), ServiceListener.NONE);
   }
 
@@ -64,7 +71,7 @@ class FindNamesHandlerTest {
     DownFinder finder = new DownFinder();
     ServiceRegister register = register();
     FindNamesHandler h = handler(finder, register);
-    Document doc = new Document("d", null, List.of(), java.util.Map.of());
+    Document doc = new Document("d", null, List.of(), Map.of());
     for (int i = 0; i < 3; i++) {
       assertThrows(ServiceOutageException.class, () -> h.guarded(() -> finder.find(doc, FinderOptions.defaults())));
     }
@@ -75,6 +82,25 @@ class FindNamesHandlerTest {
         () -> h.guarded(() -> finder.find(doc, FinderOptions.defaults())));
     assertThat(down.serviceId()).isEqualTo("GNFINDER");
     assertThat(finder.finds).hasValue(3); // the finder was not called
+  }
+
+  @Test
+  void aPassiveTestThatMeetsABadDocumentEndsTheHold() throws Exception {
+    DownFinder finder = new DownFinder();
+    ServiceRegister register = register(Duration.ZERO); // the hold ends at once: the next call is the passive test
+    FindNamesHandler h = handler(finder, register);
+    Document doc = new Document("d", null, List.of(), Map.of());
+    for (int i = 0; i < 3; i++) {
+      assertThrows(ServiceOutageException.class, () -> h.guarded(() -> finder.find(doc, FinderOptions.defaults())));
+    }
+    assertThat(register.state("GNFINDER").state()).isEqualTo("DOWN");
+    Thread.sleep(5); // past the (zero) hold
+
+    // gnfinder answers, but fails on this one document (a 500): it is up, the error is the document's
+    GnfinderException bad = assertThrows(GnfinderException.class,
+        () -> h.guarded(() -> { throw new GnfinderException("gnfinder at x returned HTTP 500"); }));
+    assertThat(bad).isNotInstanceOf(ServiceOutageException.class);
+    assertThat(register.state("GNFINDER").state()).isEqualTo("UP");
   }
 
   @Test

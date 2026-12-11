@@ -19,9 +19,8 @@ import org.catalogueoflife.garrulus.finder.api.FinderResult;
 import org.catalogueoflife.garrulus.finder.api.Mention;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.api.NameKind;
-import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
-import org.catalogueoflife.garrulus.finder.remote.FinderUnavailableException;
 import org.catalogueoflife.garrulus.indexer.finder.DocumentLoader;
+import org.catalogueoflife.garrulus.indexer.finder.FinderCalls;
 import org.catalogueoflife.garrulus.indexer.finder.ReloadableNameFinder;
 import org.catalogueoflife.garrulus.indexer.match.ClbClient;
 import org.catalogueoflife.garrulus.indexer.match.ClbMatch;
@@ -29,6 +28,7 @@ import org.catalogueoflife.garrulus.indexer.match.MatchQuery;
 import org.catalogueoflife.garrulus.indexer.match.TaxGroups;
 import org.catalogueoflife.garrulus.indexer.match.UnmatchableNameException;
 import org.catalogueoflife.garrulus.indexer.match.XrReleaseService;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.registry.SourceSample;
@@ -40,6 +40,7 @@ import org.catalogueoflife.garrulus.store.work.Work;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -76,11 +77,22 @@ public class SampleSourceHandler implements TaskHandler {
   private final CandidateScorer scorer;
   private final TransactionTemplate tx;
   private final Clock clock;
+  /** The finder runs, reported to the service register. */
+  private final FinderCalls calls;
 
   public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
       XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
       TransactionTemplate tx, Clock clock) {
+    this(finder, fetcher, clb, xr, sources, samples, scorer, tx, clock, ServiceRegister.NONE);
+  }
+
+  /** {@code register}: the finder runs report to it ({@link FinderCalls}; fail fast while the service is held down). */
+  @Autowired
+  public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
+      XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
+      TransactionTemplate tx, Clock clock, ServiceRegister register) {
     this.finder = finder.getIfAvailable();
+    this.calls = new FinderCalls(this.finder, register, clock, OUTAGE_DELAY);
     this.fetcher = fetcher;
     this.clb = clb;
     this.xr = xr;
@@ -201,18 +213,11 @@ public class SampleSourceHandler implements TaskHandler {
         null, null, null, null);
   }
 
-  /** Runs a finder call; an unavailable finder defers the task by 30 minutes without using an attempt. */
-  private <T> T guarded(Supplier<T> call) {
-    try {
-      return call.get();
-    } catch (RuntimeException e) {
-      for (Throwable t = e; t != null; t = t.getCause()) {
-        String service = t instanceof GnfinderUnavailableException ? "gnfinder"
-            : t instanceof FinderUnavailableException ? "finder" : null;
-        if (service != null) throw new ServiceOutageException(service, clock.instant().plus(OUTAGE_DELAY), e);
-        if (t.getCause() == t) break;
-      }
-      throw e;
-    }
+  /**
+   * Runs a finder run, reported to the service register ({@link FinderCalls}): fails fast while the service is held
+   * down; an unavailable finder defers the task by 30 minutes without using an attempt.
+   */
+  <T> T guarded(Supplier<T> call) {
+    return calls.reported(call);
   }
 }

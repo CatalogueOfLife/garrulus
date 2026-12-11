@@ -1,0 +1,69 @@
+package org.catalogueoflife.garrulus.indexer.registry.sample;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.catalogueoflife.garrulus.finder.api.Document;
+import org.catalogueoflife.garrulus.finder.api.FinderInfo;
+import org.catalogueoflife.garrulus.finder.api.FinderOptions;
+import org.catalogueoflife.garrulus.finder.api.FinderResult;
+import org.catalogueoflife.garrulus.finder.api.NameFinder;
+import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
+import org.catalogueoflife.garrulus.indexer.service.Service;
+import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+
+/** The sampling's finder runs report to the service register like FIND_NAMES (a stub finder, no database). */
+class SampleSourceHandlerTest {
+
+  static final URI GNFINDER = URI.create("http://localhost:8778");
+
+  /** A finder whose gnfinder is down: every find fails, counted. */
+  static final class DownFinder implements NameFinder {
+    final AtomicInteger finds = new AtomicInteger();
+
+    @Override
+    public FinderInfo info() {
+      return new FinderInfo("down", "1", "c", null);
+    }
+
+    @Override
+    public FinderResult find(Document doc, FinderOptions opts) {
+      finds.incrementAndGet();
+      throw new GnfinderUnavailableException("gnfinder at " + GNFINDER + " is not available: ConnectException");
+    }
+  }
+
+  @Test
+  void gnfinderUnavailableCountsAFailureAndDownFailsFast() {
+    DownFinder finder = new DownFinder();
+    ServiceRegister register = new ServiceRegister(List.of(
+        new Service("GNFINDER", "gnfinder (local)", GNFINDER, Set.of(Service.authority(GNFINDER)),
+            URI.create(GNFINDER + "/api/v1/ping"), Duration.ofMinutes(10), false)),
+        3, true, Clock.systemUTC(), ServiceListener.NONE);
+    DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+    beans.registerSingleton("finder", finder);
+    SampleSourceHandler h = new SampleSourceHandler(beans.getBeanProvider(NameFinder.class), null, null, null, null,
+        null, null, null, Clock.systemUTC(), register);
+    Document doc = new Document("d", null, List.of(), Map.of());
+    for (int i = 0; i < 3; i++) {
+      ServiceOutageException e = assertThrows(ServiceOutageException.class,
+          () -> h.guarded(() -> finder.find(doc, FinderOptions.defaults())));
+      assertThat(e.retryAt()).isAfter(java.time.Instant.now().plus(Duration.ofMinutes(29)));
+    }
+    assertThat(register.state("GNFINDER").state()).isEqualTo("DOWN");
+    assertThrows(ServiceDown.class, () -> h.guarded(() -> finder.find(doc, FinderOptions.defaults())));
+    assertThat(finder.finds).hasValue(3); // the fourth run never reached the finder
+  }
+}
