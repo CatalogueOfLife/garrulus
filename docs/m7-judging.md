@@ -4,6 +4,9 @@ M7 replaces the hand-tuned weights of the pipeline judge by trained ones and mea
 the candidates the judge is unsure of, adds anything. No paid service is used (decided 2026-11-29): the LLM runs in
 Ollama on the laptop.
 
+False hits seen in production (Multiplex, Scopus, Xenium, ...) are collected in `docs/m7-false-hits.md` for the
+next step.
+
 ## The trained judge
 
 The judge stays the same model in production: `ThresholdJudge`, `logistic(bias + Σ w·x) >= threshold` over the

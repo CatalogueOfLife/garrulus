@@ -1,0 +1,48 @@
+# M7: false hits seen in production
+
+Wrong names Garrulus found and listed, collected for the next judging step (`docs/m7-judging.md`). Each row is a
+name string as https://garrulus.app stores it; counts from `/api/names?q=` and `/api/works?name=<id>&mainSubjectOnly=true`
+on the day seen. Add a row (or a work id to an existing one) whenever one turns up; fix nothing here by hand.
+
+## Patterns
+
+1. **Genus homonym of a product, database or method.** A lone capitalised word that is a COL genus, written in
+   title case or at a sentence start: Multiplex (PCR), Xenium (10x Genomics platform), Scopus (Elsevier's citation
+   database; also the hamerkop genus, *Scopus umbretta*). The title-case title is the worst place: every word is
+   capitalised, so case gives no evidence there (`CLAUDE.md`: "Title case is not handled").
+2. **Genus plus an ordinary word read as a binomial.** The homonym followed by a lower-case English word: "Scopus data",
+   "Scopus records", "Multiplex genome", "Xenium data", and the bad span "Fraxinus showing" of a real genus. These get rank
+   SPECIES, so the front page's species-level preference (`isSpeciesLevel`) counts them as species.
+3. **An abbreviation expanded to the wrong genus.** "S. aureus" (*Staphylococcus*) became "Scopus aureus", "M. musculus"
+   (*Mus*) became "Multiplex musculus": the document's only genus starting with that letter was a false hit of pattern 1.
+
+## Cases
+
+| Name | Id | Kind | Pattern | What it is | Works | Main subject | Example work | Seen |
+|---|---|---|---|---|---|---|---|---|
+| Multiplex | 11335 | UNINOMIAL | 1 | multiplex PCR, assay | 16 | 14 | 2221327 (front page lead) | 2026-12-11 |
+| Multiplex genome | 661624 | BINOMIAL | 2 | "multiplex genome editing" | 17 | 0 | | 2026-12-11 |
+| Multiplex sequencing | 150986 | BINOMIAL | 2 | method | 11 | 0 | | 2026-12-11 |
+| Multiplex serum | 1266825 | BINOMIAL | 2 | assay | 2 | 1 | 136395 | 2026-12-11 |
+| Multiplex musculus | 3636979 | ABBREVIATED | 3 | *Mus musculus* ("M. musculus") | 2 | 0 | | 2026-12-11 |
+| Scopus | 75 | UNINOMIAL | 1 | the Scopus database (literature search methods) | 2210 | 73 | 2112277 | 2026-12-11 |
+| Scopus data | 629518 | BINOMIAL | 2 | "Scopus data" | 12 | 4 | 291313 | 2026-12-11 |
+| Scopus records | 365892 | BINOMIAL | 2 | "Scopus records" | 9 | 2 | 2027957 | 2026-12-11 |
+| Scopus doi | 1234720 | ABBREVIATED | 2 | "Scopus doi" | 5 | 0 | | 2026-12-11 |
+| Scopus aureus | 191991 | ABBREVIATED | 3 | *Staphylococcus aureus* ("S. aureus") | 4 | 0 | | 2026-12-11 |
+| Xenium | 190672 | UNINOMIAL | 1 | 10x Genomics spatial platform | 17 | 10 | 2221298 | 2026-12-11 |
+| Xenium data | 650169 | BINOMIAL | 2 | "Xenium data" (also Xenium codes, color, gene, human) | 3 | 0 | | 2026-12-11 |
+| Fraxinus showing | 8299199 | BINOMIAL | 2 | bad span: genus plus the next word | 1 | 1 | 2221303 | 2026-12-11 |
+
+Real uses exist: *Scopus umbretta* (647966, 11 works) is the hamerkop. A fix must keep the genus where the context is
+zoological and the name is not followed by a database or method word; it is evidence for the judge, not a stop list.
+
+## Ideas for M7 (not decided)
+
+- **Evidence against a homonym:** a lexicon of product, database and method words (Scopus, Web of Science, Xenium,
+  Visium, Multiplex, ...) as a judge feature, like the author and place lexicon; strongest when the word is the only
+  name in the document and no rank, group or act word is near.
+- **A following lower-case word that is a common English word** ("data", "records", "showing", "genome", "sequencing")
+  is evidence against a binomial, unless the epithet is in COL under that genus.
+- **Abbreviation expansion:** expand "S." only to a genus the judge accepted in the document, and prefer a COL genus
+  whose species has that epithet (*Staphylococcus aureus*, *Mus musculus*) over the document's lone false-hit genus.

@@ -41,7 +41,7 @@ dev check is `docs/m6b-dev-check.md` (local run done 2026-11-20 except the brows
 abstract and full-text fallbacks, the mentioned-in filter, the KU route, off: ADR-0010) is built locally; its dev check
 is `docs/m6c-dev-check.md` (local run done 2026-11-21 except LibreTranslate and the browser steps; GBIF checklist; open:
 one question for Markus; the language findings L1 to L3 there are fixed). M7 (judging) started 2026-11-29: the trained
-judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`). M6e (per-site
+judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`); false hits seen in production are collected in `docs/m7-false-hits.md`. M6e (per-site
 HTML adapters, five of them, no routes seeded: ADR-0014) is built locally; its dev check is `docs/m6e-dev-check.md` (GBIF
 checklist only, each step with Markus's go-ahead).
 
