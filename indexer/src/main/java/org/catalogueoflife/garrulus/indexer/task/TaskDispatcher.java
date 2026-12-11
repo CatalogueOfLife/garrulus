@@ -11,9 +11,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
+import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.jspecify.annotations.Nullable;
@@ -34,7 +36,7 @@ import org.springframework.stereotype.Component;
  * empty queue costs at most one claim per finished task, never a busy loop. There is a single indexer instance, so every RUNNING
  * task found at startup belongs to a dead process and is requeued (or set DEAD when it already used all its
  * attempts). While a handler runs, a heartbeat refreshes the task's lock time, so the periodic stale requeue only
- * catches tasks whose process stopped heartbeating. A {@link BudgetExhaustedException} or {@link ServiceOutageException} (also as a cause) is not a
+ * catches tasks whose process stopped heartbeating. A {@link ServiceDown} (a service held down by the service register; it wins over any exception wrapping it), {@link BudgetExhaustedException} or {@link ServiceOutageException} (also as a cause) is not a
  * failure: the task is QUEUED again at its {@code retryAt} without using an attempt. An outage deferral of a task first
  * enqueued more than 24 hours ago is logged as a WARN, so a task that only ever meets "outages" does not wait unseen.
  * Completion, failure and that deferral are fenced by the attempt number.
@@ -59,6 +61,8 @@ public class TaskDispatcher implements DisposableBean {
   private static final int MAX_ERROR_LENGTH = 2000;
   /** An outage deferral of a task older than this is logged as a WARN. */
   static final Duration LONG_WAIT = Duration.ofHours(24);
+  /** The random spread added to a held service's next try, so deferred tasks do not return in one second. */
+  private static final long DOWN_SPREAD_MILLIS = 60_000;
 
   private final TaskQueue queue;
   private final Map<String, TaskHandler> handlers = new HashMap<>();
@@ -241,6 +245,17 @@ public class TaskDispatcher implements DisposableBean {
             task.id(), task.type(), task.attempts());
       }
     } catch (Throwable e) { // an Error must not leave the task RUNNING either
+      ServiceDown down = serviceDownCause(e); // first: it wins over a wrapping outage or budget exception
+      if (down != null) {
+        // a little spread, so the tasks a hold collected do not all come back in the same second
+        Instant retryAt = down.nextTry().plusMillis(ThreadLocalRandom.current().nextLong(DOWN_SPREAD_MILLIS + 1));
+        if (waitingLong(task, clock.instant())) {
+          LOG.warn("Task {} ({}) was enqueued at {} and still waits for {}; deferred again until {}",
+              task.id(), task.type(), task.created(), down.serviceId(), retryAt);
+        }
+        defer(task, down.serviceId(), retryAt);
+        return;
+      }
       BudgetExhaustedException budget = budgetCause(e);
       if (budget != null) {
         defer(task, "the " + budget.service() + " budget", budget.retryAt());
@@ -309,6 +324,15 @@ public class TaskDispatcher implements DisposableBean {
   /** True if the task was first enqueued more than {@link #LONG_WAIT} before {@code now}. */
   static boolean waitingLong(Task task, Instant now) {
     return task.created() != null && task.created().isBefore(now.minus(LONG_WAIT));
+  }
+
+  /** The exception itself or its first cause that is a ServiceDown (a service held down), else null. */
+  public static @Nullable ServiceDown serviceDownCause(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof ServiceDown d) return d;
+      if (t.getCause() == t) break;
+    }
+    return null;
   }
 
   /** The exception itself or its first cause that is a BudgetExhaustedException, else null. */
