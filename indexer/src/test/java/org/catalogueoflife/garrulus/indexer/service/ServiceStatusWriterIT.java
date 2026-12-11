@@ -115,7 +115,9 @@ class ServiceStatusWriterIT extends AbstractPostgresIT {
   @Test
   void aRestartKeepsTheHold() {
     start(service("T3-A", Duration.ofMinutes(10)));
-    Instant since = Instant.now().minusSeconds(120);
+    // truncated before it is written: on its way into timestamptz an instant with nanoseconds (Linux clocks have them)
+    // is rounded, not truncated, to the microsecond
+    Instant since = Instant.now().minusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     mapper.transition("T3-A", "DOWN", since, since, "HTTP 503", Instant.now().plusSeconds(300));
 
     ServiceRegister restarted = start(service("T3-A", Duration.ofMinutes(10)));
@@ -123,7 +125,7 @@ class ServiceStatusWriterIT extends AbstractPostgresIT {
     ServiceState s = restarted.state("T3-A");
     assertThat(s.state()).isEqualTo("DOWN");
     assertThat(s.lastError()).isEqualTo("HTTP 503");
-    assertThat(s.since()).isEqualTo(since.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    assertThat(s.since()).isEqualTo(since);
     assertThatThrownBy(() -> restarted.acquire(REQUEST)).isInstanceOf(ServiceDown.class);
   }
 

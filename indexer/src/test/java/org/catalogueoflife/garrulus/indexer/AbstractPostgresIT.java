@@ -13,6 +13,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * there is no API key and no Crossref mailto, the scheduled harvests are off, the finder rollout check at start is off,
  * and no local {@code .env} is read. An IT that talks to WireMock overrides the base URL it needs; the loopback names
  * are trusted by PoliteHttp on any port (bare-host entries, tests only: route configs of ITs point at WireMock).
+ *
+ * <p>The service register keeps its states but refuses nothing (fail fast off): every service shares the discard
+ * port, which belongs to OpenAlex, so three failed calls of any client would hold "OpenAlex" down, and a hold is stored
+ * in the shared database and restored by every context started later, whatever its base URLs. The register's own ITs
+ * build registers with fail fast on.
  */
 @SpringBootTest(classes = IndexerApplication.class, properties = {
     "garrulus.indexer.poll-interval=100ms",
@@ -23,6 +28,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "garrulus.harvest.enabled=false",
     // the "Test now" poller of the application must not take the requests of ServiceTestPollerIT
     "garrulus.services.test-poll=1h",
+    "garrulus.services.fail-fast=false",
     "garrulus.http.trusted-hosts=localhost,127.0.0.1",
     "garrulus.finder.url=",
     "garrulus.finder.dictionary=",
@@ -37,6 +43,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "garrulus.europepmc.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.doaj.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.pmc.base-url=" + AbstractPostgresIT.UNROUTABLE,
+    // the PMC route's fallback when the Europe PMC probe fails, which it always does here
+    "garrulus.ncbi.idconv.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.zenodo.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.links.plazi.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.links.wikidata.base-url=" + AbstractPostgresIT.UNROUTABLE,
