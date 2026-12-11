@@ -7,6 +7,7 @@ import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
@@ -55,15 +56,21 @@ public class PdfPendingHandler implements TaskHandler {
   private final @Nullable GrobidPdfClient grobid;
   private final int defaultLimit;
 
+  public PdfPendingHandler(PdfLinkMapper links, WorkPdfMapper pdfs, PdfStore store, PdfProperties props,
+      TaskQueue queue, Clock clock, int defaultLimit) {
+    this(links, pdfs, store, props, queue, clock, defaultLimit, ServiceRegister.NONE);
+  }
+
   @Autowired
   public PdfPendingHandler(PdfLinkMapper links, WorkPdfMapper pdfs, PdfStore store, PdfProperties props,
-      TaskQueue queue, Clock clock, @Value("${garrulus.content.pdf.pending-per-run:2000}") int defaultLimit) {
+      TaskQueue queue, Clock clock, @Value("${garrulus.content.pdf.pending-per-run:2000}") int defaultLimit,
+      ServiceRegister register) {
     this.links = links;
     this.pdfs = pdfs;
     this.store = store;
     this.queue = queue;
     this.clock = clock;
-    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout()) : null;
+    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout(), register) : null;
     this.defaultLimit = defaultLimit;
   }
 

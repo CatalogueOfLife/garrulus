@@ -1,7 +1,21 @@
 package org.catalogueoflife.garrulus.indexer.content.pdf;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.service.Service;
+import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.junit.jupiter.api.Test;
 
 class GrobidPdfClientTest {
@@ -150,5 +164,80 @@ class GrobidPdfClientTest {
     GrobidPdfClient gone = new GrobidPdfClient("http://127.0.0.1:9", java.time.Duration.ofMillis(300));
     assertThat(org.junit.jupiter.api.Assertions.assertThrows(org.catalogueoflife.garrulus.indexer.http.HttpProblem.class,
         () -> gone.processFulltext(PdfStoreTest.pdf("gone"))).retryable()).isTrue();
+  }
+  /** A register holding GROBID at {@code base}: 3 failures in a row hold it down for 10 minutes. */
+  static ServiceRegister register(String base) {
+    URI b = URI.create(base);
+    return new ServiceRegister(List.of(new Service("GROBID", "GROBID (local)", b, Set.of(Service.authority(b)),
+        URI.create(base + "/api/isalive"), Duration.ofMinutes(10), false)), 3, true, Clock.systemUTC(),
+        ServiceListener.NONE);
+  }
+
+  @Test
+  void grobidRefusingConnectionsIsHeldDown() {
+    String base = "http://127.0.0.1:9"; // nobody listening
+    ServiceRegister register = register(base);
+    GrobidPdfClient client = new GrobidPdfClient(base, Duration.ofMillis(300), register);
+    for (int i = 0; i < 3; i++) {
+      HttpProblem e = assertThrows(HttpProblem.class, client::version);
+      assertThat(e).isNotInstanceOf(ServiceDown.class);
+      assertThat(e.retryable()).isTrue();
+    }
+    assertThat(register.state("GROBID").state()).isEqualTo("DOWN");
+    ServiceDown down = assertThrows(ServiceDown.class, client::version);
+    assertThat(down.serviceId()).isEqualTo("GROBID");
+    assertThat(down.retryable()).isTrue();
+    assertThrows(ServiceDown.class, () -> client.processFulltext(new byte[] {1})); // the conversion fails fast too
+  }
+
+  @Test
+  void aPdfPastTheGrobidTimeoutIsNoFailure() {
+    WireMockServer server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+    server.start();
+    try {
+      String base = "http://localhost:" + server.port();
+      ServiceRegister register = register(base);
+      GrobidPdfClient client = new GrobidPdfClient(base, Duration.ofMillis(300), register);
+      server.stubFor(WireMock.post("/api/processFulltextDocument").willReturn(WireMock.ok("<TEI/>")
+          .withFixedDelay(3000)));
+      // GROBID took the PDF and is still at it: the PDF is the problem, GROBID answers
+      for (int i = 0; i < 4; i++) {
+        HttpProblem slow = assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1}));
+        assertThat(GrobidPdfClient.timedOut(slow)).isTrue();
+      }
+      assertThat(register.state("GROBID").state()).isEqualTo("UP");
+    } finally {
+      server.stop();
+    }
+  }
+
+  @Test
+  void grobid503CountsAFailure() {
+    WireMockServer server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+    server.start();
+    try {
+      String base = "http://localhost:" + server.port();
+      ServiceRegister register = register(base);
+      GrobidPdfClient client = new GrobidPdfClient(base, Duration.ofSeconds(5), register);
+      // a 500 (a PDF GROBID cannot read) and a 4xx on its version are answers
+      server.stubFor(WireMock.post("/api/processFulltextDocument").willReturn(WireMock.aResponse().withStatus(500)));
+      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.aResponse().withStatus(404)));
+      assertThat(assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1})).retryable()).isFalse();
+      assertThat(assertThrows(HttpProblem.class, client::version).retryable()).isFalse();
+      assertThat(register.state("GROBID").state()).isEqualTo("UP");
+
+      server.stubFor(WireMock.post("/api/processFulltextDocument").willReturn(WireMock.aResponse().withStatus(503)));
+      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.aResponse().withStatus(500)));
+      assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1}));
+      assertThrows(HttpProblem.class, client::version); // a 5xx on the version is a failure too
+      assertThat(register.state("GROBID").state()).isEqualTo("UP"); // two failures: not yet
+      assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1}));
+      assertThat(register.state("GROBID").state()).isEqualTo("DOWN");
+      int asked = server.getAllServeEvents().size();
+      assertThrows(ServiceDown.class, () -> client.processFulltext(new byte[] {1}));
+      assertThat(server.getAllServeEvents()).hasSize(asked); // failed fast, nothing sent
+    } finally {
+      server.stop();
+    }
   }
 }

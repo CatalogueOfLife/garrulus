@@ -25,9 +25,12 @@ import org.catalogueoflife.garrulus.finder.api.Mention;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
 import org.catalogueoflife.garrulus.finder.remote.FinderUnavailableException;
+import org.catalogueoflife.garrulus.finder.remote.RemoteNameFinder;
 import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageDetector;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageService;
+import org.catalogueoflife.garrulus.indexer.service.Permit;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
@@ -66,6 +69,12 @@ import tools.jackson.databind.JsonNode;
  * {@code content:<id>:reprocess:<configHash12>}), which fetches the text again from the free routes and, if it finds
  * it, enqueues a forced FIND_NAMES marked {@code "refetched":true}. Such a run never asks for another re-fetch: if the
  * text is gone again, the work keeps its names (WARN).
+ *
+ * <p>Every finder run reports to the {@link ServiceRegister}: to {@code FINDER} for a finder service, else to
+ * {@code GNFINDER}. An unavailable gnfinder or finder service is a failure, a finished run an answer; while the service
+ * is held down, the task fails fast with {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (the
+ * dispatcher defers it) without calling the finder. Asking the finder's info contacts no service (it is local or kept)
+ * and reports nothing.
  */
 @Component
 public class FindNamesHandler implements TaskHandler {
@@ -90,12 +99,17 @@ public class FindNamesHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final Clock clock;
   private final LanguageService languages;
+  private final ServiceRegister register;
+  /** The register's id of the service the finder calls. */
+  private final String serviceId;
 
   public FindNamesHandler(ObjectProvider<NameFinder> finder, DocumentLoader loader, Spool spool, WorkMapper works,
       ContentMapper contents, IndexMapper index, TaskQueue queue, TransactionTemplate tx, Clock clock,
-      LanguageService languages) {
+      LanguageService languages, ServiceRegister register) {
     this.languages = languages;
+    this.register = register;
     this.finder = finder.getIfAvailable();
+    this.serviceId = this.finder instanceof RemoteNameFinder ? "FINDER" : "GNFINDER";
     this.loader = loader;
     this.spool = spool;
     this.works = works;
@@ -154,7 +168,7 @@ public class FindNamesHandler implements TaskHandler {
 
     // a document without blocks has no text: no finder call, no mentions
     FinderResult result = doc.blocks().isEmpty() ? null : guarded(() -> finder.find(doc, FinderOptions.defaults()));
-    FinderInfo info = result == null ? guarded(finder::info) : result.info();
+    FinderInfo info = result == null ? info() : result.info();
     if (result != null) diagnostics.putAll(result.diagnostics());
 
     long[] runId = new long[1];
@@ -230,7 +244,7 @@ public class FindNamesHandler implements TaskHandler {
       LOG.warn("Full text of work {} is gone again after its re-fetch: the work keeps its names", workId);
       return;
     }
-    String hash = guarded(finder::info).configHash();
+    String hash = info().configHash();
     queue.enqueue(ResolveContentHandler.TYPE, "{\"workId\":" + workId + ",\"freeOnly\":true,\"reprocess\":true}",
         task.priority(), "content:" + workId + ":reprocess:" + hash.substring(0, Math.min(12, hash.length())),
         task.runAfter());
@@ -260,19 +274,59 @@ public class FindNamesHandler implements TaskHandler {
     spool.delete(workId, loadedSha);
   }
 
-  /** Runs a finder call; an unavailable finder defers the task by 30 minutes without using an attempt. */
-  private <T> T guarded(Supplier<T> call) {
+  /** The register's id of the service the finder calls: {@code FINDER} for a finder service, else {@code GNFINDER}. */
+  String serviceId() {
+    return serviceId;
+  }
+
+  /**
+   * Runs a finder run, reported to the service register: while the service is held down it throws
+   * {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} without calling the finder; an unavailable finder
+   * is a failure and defers the task by 30 minutes without using an attempt; a run that returns is an answer. Any
+   * other failure (one document) reports nothing.
+   */
+  <T> T guarded(Supplier<T> call) {
+    try (Permit permit = register.acquire(serviceId)) {
+      return run(call, permit);
+    }
+  }
+
+  /** The finder's info: local or kept by the finder, so nothing is reported (an outage still defers the task). */
+  private FinderInfo info() {
+    return run(finder::info, null);
+  }
+
+  private <T> T run(Supplier<T> call, @Nullable Permit permit) {
+    T result;
     try {
-      return call.get();
+      result = call.get();
     } catch (RuntimeException e) {
       for (Throwable t = e; t != null; t = t.getCause()) {
         String service = t instanceof GnfinderUnavailableException ? "gnfinder"
             : t instanceof FinderUnavailableException ? "finder" : null;
-        if (service != null) throw new ServiceOutageException(service, clock.instant().plus(OUTAGE_DELAY), e);
+        if (service != null) {
+          if (permit != null) report(permit, t);
+          throw new ServiceOutageException(service, clock.instant().plus(OUTAGE_DELAY), e);
+        }
         if (t.getCause() == t) break;
       }
       throw e;
     }
+    if (permit != null) permit.ok();
+    return result;
+  }
+
+  /** An unavailable finder: a failure, but an unknown host of a local service is a configuration error. */
+  private static void report(Permit permit, Throwable unavailable) {
+    String message = String.valueOf(unavailable.getMessage());
+    for (Throwable t = unavailable; t != null; t = t.getCause()) {
+      if (t instanceof java.net.UnknownHostException) {
+        permit.unknownHost(message);
+        return;
+      }
+      if (t.getCause() == t) break;
+    }
+    permit.failed(message);
   }
 
   /** Inserts contexts and mentions into the live index, or with {@code pending} into the pending index. */

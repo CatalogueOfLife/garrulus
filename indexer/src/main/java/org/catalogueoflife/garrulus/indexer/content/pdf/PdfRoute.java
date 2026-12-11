@@ -36,6 +36,7 @@ import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
 import org.catalogueoflife.garrulus.indexer.http.TdmRep;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
@@ -158,15 +159,24 @@ public class PdfRoute implements ContentRoute {
   public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
       WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
       ContentMapper contents, LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei,
-      ObjectProvider<PdfCandidateFallback> fallback) {
+      ObjectProvider<PdfCandidateFallback> fallback, ServiceRegister register) {
     this(props, store, http, tdmRep, links, pdfs, hosts, usage, notices, contents, policy, clock, tei.knownWords(),
-        fallback.getIfAvailable());
+        fallback.getIfAvailable(), register);
   }
 
   public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
       WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
       ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord,
       @Nullable PdfCandidateFallback fallback) {
+    this(props, store, http, tdmRep, links, pdfs, hosts, usage, notices, contents, policy, clock, isKnownWord, fallback,
+        ServiceRegister.NONE);
+  }
+
+  /** {@code register}: GROBID's requests report to it (fail fast while it is held down). */
+  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
+      WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
+      ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord,
+      @Nullable PdfCandidateFallback fallback, ServiceRegister register) {
     this.props = props;
     this.store = store;
     this.http = http;
@@ -181,7 +191,7 @@ public class PdfRoute implements ContentRoute {
     this.clock = clock;
     this.isKnownWord = isKnownWord;
     this.fallback = fallback;
-    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout()) : null;
+    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout(), register) : null;
     if (!props.enabled()) {
       LOG.info("PDF route switched off (garrulus.content.pdf.enabled)");
     } else if (grobid == null) {

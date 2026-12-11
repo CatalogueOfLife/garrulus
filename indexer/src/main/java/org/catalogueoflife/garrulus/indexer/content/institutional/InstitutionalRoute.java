@@ -29,6 +29,7 @@ import org.catalogueoflife.garrulus.indexer.content.route.OpenAlexTeiRoute;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.content.InstitutionalFetchMapper;
@@ -110,12 +111,19 @@ public class InstitutionalRoute implements ContentRoute {
 
   @Autowired
   public InstitutionalRoute(InstitutionalProperties props, PoliteHttp http, InstitutionalFetchMapper audit,
-      ContentMapper contents, LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei) {
-    this(props, http, audit, contents, policy, clock, tei.knownWords(), LOCK_WAIT);
+      ContentMapper contents, LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei, ServiceRegister register) {
+    this(props, http, audit, contents, policy, clock, tei.knownWords(), LOCK_WAIT, register);
   }
 
   InstitutionalRoute(InstitutionalProperties props, PoliteHttp http, InstitutionalFetchMapper audit,
       ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord, Duration lockWait) {
+    this(props, http, audit, contents, policy, clock, isKnownWord, lockWait, ServiceRegister.NONE);
+  }
+
+  /** {@code register}: the GROBID for Wiley's PDFs reports to it (fail fast while it is held down). */
+  InstitutionalRoute(InstitutionalProperties props, PoliteHttp http, InstitutionalFetchMapper audit,
+      ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord, Duration lockWait,
+      ServiceRegister register) {
     this.props = props;
     this.http = http;
     this.audit = audit;
@@ -123,11 +131,12 @@ public class InstitutionalRoute implements ContentRoute {
     this.policy = policy;
     this.clock = clock;
     this.lockWait = lockWait;
-    this.publishers = load(props, isKnownWord);
+    this.publishers = load(props, isKnownWord, register);
   }
 
   /** The allowed publishers that are configured; logs why the others are left out. */
-  private static List<PublisherTdm> load(InstitutionalProperties p, Predicate<String> isKnownWord) {
+  private static List<PublisherTdm> load(InstitutionalProperties p, Predicate<String> isKnownWord,
+      ServiceRegister register) {
     List<PublisherTdm> loaded = new ArrayList<>();
     if (!p.enabled()) return loaded;
     for (String name : p.publishers()) {
@@ -146,7 +155,7 @@ public class InstitutionalRoute implements ContentRoute {
             LOG.warn("Institutional route: WILEY is allowed but no GROBID is configured "
                 + "(garrulus.content.institutional.grobid-url) to read its PDFs, not loaded");
           } else {
-            loaded.add(new WileyTdm(p.wileyBaseUrl(), p.wileyToken(), new GrobidPdfClient(p.grobidUrl()),
+            loaded.add(new WileyTdm(p.wileyBaseUrl(), p.wileyToken(), new GrobidPdfClient(p.grobidUrl(), register),
                 isKnownWord));
           }
         }

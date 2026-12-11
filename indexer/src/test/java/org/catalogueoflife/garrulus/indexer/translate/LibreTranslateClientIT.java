@@ -17,6 +17,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import org.catalogueoflife.garrulus.indexer.service.Service;
+import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.junit.jupiter.api.Test;
 
@@ -125,5 +131,28 @@ class LibreTranslateClientIT {
       assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(3));
       t.interrupt();
     }
+  }
+  @Test
+  void libreTranslateOutageCountsAFailure(WireMockRuntimeInfo wm) {
+    URI base = URI.create(wm.getHttpBaseUrl());
+    ServiceRegister register = new ServiceRegister(List.of(new Service("LIBRETRANSLATE", "LibreTranslate (local)", base,
+        Set.of(Service.authority(base)), URI.create(base + "/languages"), Duration.ofMinutes(10), false)), 3, true,
+        Clock.systemUTC(), ServiceListener.NONE);
+    LibreTranslateClient c = new LibreTranslateClient(base, "m", Duration.ofSeconds(5), Clock.systemUTC(), register);
+    // a 4xx is an answer: the service is up
+    wm.getWireMock().register(post(urlEqualTo("/translate")).willReturn(aResponse().withStatus(400)));
+    assertThatThrownBy(() -> c.translate("x", "zh")).isInstanceOf(java.io.IOException.class);
+    assertThat(register.state("LIBRETRANSLATE").state()).isEqualTo("UP");
+
+    wm.getWireMock().register(get(urlEqualTo("/languages")).willReturn(aResponse().withStatus(503)));
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(c::sources).isInstanceOf(ServiceOutageException.class);
+    }
+    assertThat(register.state("LIBRETRANSLATE").state()).isEqualTo("DOWN");
+    assertThatThrownBy(c::sources).isInstanceOfSatisfying(ServiceDown.class,
+        e -> assertThat(e.serviceId()).isEqualTo("LIBRETRANSLATE"));
+    assertThatThrownBy(() -> c.translate("x", "zh")).isInstanceOf(ServiceDown.class);
+    wm.getWireMock().verifyThat(3, getRequestedFor(urlEqualTo("/languages"))); // nothing sent while held down
+    wm.getWireMock().verifyThat(1, postRequestedFor(urlEqualTo("/translate")));
   }
 }

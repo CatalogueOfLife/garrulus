@@ -16,6 +16,8 @@ import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.finder.remote.ConnectFailures;
+import org.catalogueoflife.garrulus.indexer.service.Permit;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.lang.LanguageCodes;
 import tools.jackson.databind.JsonNode;
@@ -31,6 +33,11 @@ import tools.jackson.databind.JsonNode;
  * answers those, and {@link #translate} sends the service's own code back. Where several service codes give one
  * language, the plain code wins, then a {@code Hans} variant, then the first listed; a code that is no language is left
  * out.
+ *
+ * <p>Every request reports to the {@link ServiceRegister} ({@code LIBRETRANSLATE}): an outage before the status line
+ * (refused, connect or request timeout) and a 5xx are failures, any other status an answer; a body that stalls or
+ * breaks off after the status line stays an outage for the task but is no failure of the service. While it is held
+ * down, a call throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} without a request.
  */
 public class LibreTranslateClient implements TitleTranslator {
 
@@ -45,12 +52,19 @@ public class LibreTranslateClient implements TitleTranslator {
   private final Clock clock;
   private final HttpClient http;
   private final String userAgent;
+  private final ServiceRegister register;
   private Set<String> sources;
   /** Normalised code to the service's code. */
   private Map<String, String> serviceCodes;
   private Instant sourcesAt;
 
   public LibreTranslateClient(URI baseUrl, String model, Duration timeout, Clock clock) {
+    this(baseUrl, model, timeout, clock, ServiceRegister.NONE);
+  }
+
+  /** As {@link #LibreTranslateClient(URI, String, Duration, Clock)}, reporting every request to {@code register}. */
+  public LibreTranslateClient(URI baseUrl, String model, Duration timeout, Clock clock, ServiceRegister register) {
+    this.register = register;
     String b = baseUrl.toString();
     this.base = URI.create(b.endsWith("/") ? b.substring(0, b.length() - 1) : b);
     this.model = model;
@@ -125,16 +139,32 @@ public class LibreTranslateClient implements TitleTranslator {
 
   private String send(HttpRequest req) throws IOException {
     HttpResponse<java.io.InputStream> resp;
-    try {
-      resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
-    } catch (HttpTimeoutException e) {
-      throw outage(e);
-    } catch (IOException e) {
-      if (ConnectFailures.isConnectFailure(e)) throw outage(e);
-      throw e;
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new IOException("Interrupted while calling LibreTranslate", e);
+    try (Permit permit = register.acquire(base)) {
+      try {
+        resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+      } catch (HttpTimeoutException e) {
+        permit.failed("LibreTranslate " + req.uri().getPath() + " did not answer: " + e);
+        throw outage(e);
+      } catch (IOException e) {
+        if (ConnectFailures.isConnectFailure(e)) {
+          String msg = "LibreTranslate " + req.uri().getPath() + " is not available: " + e;
+          if (unknownHost(e)) {
+            permit.unknownHost(msg); // a local service: a configuration error, no failure
+          } else {
+            permit.failed(msg);
+          }
+          throw outage(e);
+        }
+        throw e; // a request that failed on its way after the connect: no outcome
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IOException("Interrupted while calling LibreTranslate", e);
+      }
+      if (resp.statusCode() >= 500) {
+        permit.failed("LibreTranslate " + req.uri().getPath() + " returned HTTP " + resp.statusCode());
+      } else {
+        permit.ok();
+      }
     }
     int s = resp.statusCode();
     java.io.InputStream in = resp.body();
@@ -180,6 +210,14 @@ public class LibreTranslateClient implements TitleTranslator {
         throw new IOException("Interrupted while calling LibreTranslate", e);
       }
     }
+  }
+
+  private static boolean unknownHost(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof java.net.UnknownHostException) return true;
+      if (t.getCause() == t) break;
+    }
+    return false;
   }
 
   private ServiceOutageException outage(IOException cause) {

@@ -6,6 +6,7 @@ import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.content.WorkPdf;
@@ -15,6 +16,7 @@ import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -46,11 +48,17 @@ public class PdfRegrobidHandler implements TaskHandler {
   private final GrobidPdfClient grobid;
 
   public PdfRegrobidHandler(PdfProperties props, PdfStore store, WorkPdfMapper pdfs, TaskQueue queue, Clock clock) {
+    this(props, store, pdfs, queue, clock, ServiceRegister.NONE);
+  }
+
+  @Autowired
+  public PdfRegrobidHandler(PdfProperties props, PdfStore store, WorkPdfMapper pdfs, TaskQueue queue, Clock clock,
+      ServiceRegister register) {
     this.store = store;
     this.pdfs = pdfs;
     this.queue = queue;
     this.clock = clock;
-    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout()) : null;
+    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout(), register) : null;
   }
 
   @Override

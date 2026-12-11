@@ -15,6 +15,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.service.Permit;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +27,13 @@ import org.jspecify.annotations.Nullable;
  * {@link HttpProblem}; any other answer but 200 with a body (a PDF GROBID cannot read gives 500 or 204) and a PDF GROBID
  * took but did not finish within the timeout ({@link #timedOut}) a non-retryable one: the callers mark such a PDF
  * unreadable for that GROBID version. Used by the PDF route and by the institutional route (Wiley's PDFs).
+ *
+ * <p>Every request reports to the {@link ServiceRegister} (GROBID's base URL is {@code GROBID} or
+ * {@code GROBID_INSTITUTIONAL} there): a refused or lost connection, a connect timeout, a 503 on a conversion and a
+ * failing version request (I/O, 5xx) are failures; any other answer is one (a 500 or 204 on a PDF it cannot read, a 4xx,
+ * a version that is none), and so is a PDF GROBID took but did not finish in time. While GROBID is held down, a call
+ * throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (a retryable {@link HttpProblem}) without a
+ * request.
  */
 public final class GrobidPdfClient {
 
@@ -40,6 +49,7 @@ public final class GrobidPdfClient {
   private final URI base;
   private final URI endpoint;
   private final HttpClient http;
+  private final ServiceRegister register;
   private volatile @Nullable String version;
   private volatile long versionReadAt;
 
@@ -47,9 +57,20 @@ public final class GrobidPdfClient {
     this(baseUrl, TIMEOUT);
   }
 
+  /** With the default timeout, reporting every request to {@code register}. */
+  public GrobidPdfClient(String baseUrl, ServiceRegister register) {
+    this(baseUrl, TIMEOUT, register);
+  }
+
   /** {@code timeout}: how long one PDF may take (GROBID answers when it is done). */
   public GrobidPdfClient(String baseUrl, Duration timeout) {
+    this(baseUrl, timeout, ServiceRegister.NONE);
+  }
+
+  /** As {@link #GrobidPdfClient(String, Duration)}, reporting every request to {@code register}. */
+  public GrobidPdfClient(String baseUrl, Duration timeout, ServiceRegister register) {
     this.timeout = timeout;
+    this.register = register;
     String b = baseUrl.strip();
     if (b.endsWith("/")) b = b.substring(0, b.length() - 1);
     this.base = URI.create(b);
@@ -71,14 +92,23 @@ public final class GrobidPdfClient {
     HttpRequest req = HttpRequest.newBuilder(uri).timeout(VERSION_TIMEOUT).header("User-Agent", PoliteHttp.userAgent())
         .GET().build();
     HttpResponse<String> resp;
-    try {
-      resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-    } catch (IOException e) {
-      throw new HttpProblem(uri, 0, true, "GROBID at " + uri + " is not available: " + e, e);
-    } catch (InterruptedException e) {
-      // an interrupt says nothing about the URL: an outage for the caller, with the flag kept
-      Thread.currentThread().interrupt();
-      throw new HttpProblem(uri, 0, true, "Interrupted while calling GROBID", e);
+    try (Permit permit = register.acquire(base)) {
+      try {
+        resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      } catch (IOException e) {
+        String msg = "GROBID at " + uri + " is not available: " + e;
+        report(permit, e, msg);
+        throw new HttpProblem(uri, 0, true, msg, e);
+      } catch (InterruptedException e) {
+        // an interrupt says nothing about the URL: an outage for the caller, with the flag kept (no outcome)
+        Thread.currentThread().interrupt();
+        throw new HttpProblem(uri, 0, true, "Interrupted while calling GROBID", e);
+      }
+      if (resp.statusCode() >= 500) {
+        permit.failed("GROBID at " + uri + " returned HTTP " + resp.statusCode());
+      } else {
+        permit.ok();
+      }
     }
     int s = resp.statusCode();
     @Nullable String parsed = s == 200 ? parseVersion(resp.body()) : null;
@@ -112,22 +142,35 @@ public final class GrobidPdfClient {
         .header("User-Agent", PoliteHttp.userAgent())
         .POST(HttpRequest.BodyPublishers.ofByteArray(multipart(boundary, pdf))).build();
     HttpResponse<byte[]> resp;
-    try {
-      resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
-    } catch (HttpTimeoutException e) {
-      if (e instanceof HttpConnectTimeoutException) {
+    try (Permit permit = register.acquire(base)) {
+      try {
+        resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+      } catch (HttpTimeoutException e) {
+        if (e instanceof HttpConnectTimeoutException) {
+          forgetVersion();
+          String msg = "GROBID at " + endpoint + " is not available: " + e;
+          permit.failed(msg);
+          throw new HttpProblem(endpoint, 0, true, msg, e);
+        }
+        // GROBID took the PDF and is still at it: this PDF, not GROBID, is the problem (GROBID is up)
+        permit.ok();
+        throw new HttpProblem(endpoint, 0, false, "GROBID did not finish the PDF within " + timeout, e);
+      } catch (IOException e) {
         forgetVersion();
-        throw new HttpProblem(endpoint, 0, true, "GROBID at " + endpoint + " is not available: " + e, e);
+        String msg = "GROBID at " + endpoint + " is not available: " + e;
+        report(permit, e, msg);
+        throw new HttpProblem(endpoint, 0, true, msg, e);
+      } catch (InterruptedException e) {
+        // an interrupt (a shutdown) says nothing about the PDF: an outage for the caller, never an unreadable mark
+        Thread.currentThread().interrupt();
+        throw new HttpProblem(endpoint, 0, true, "Interrupted while calling GROBID", e);
       }
-      // GROBID took the PDF and is still at it: this PDF, not GROBID, is the problem
-      throw new HttpProblem(endpoint, 0, false, "GROBID did not finish the PDF within " + timeout, e);
-    } catch (IOException e) {
-      forgetVersion();
-      throw new HttpProblem(endpoint, 0, true, "GROBID at " + endpoint + " is not available: " + e, e);
-    } catch (InterruptedException e) {
-      // an interrupt (a shutdown) says nothing about the PDF: an outage for the caller, never an unreadable mark
-      Thread.currentThread().interrupt();
-      throw new HttpProblem(endpoint, 0, true, "Interrupted while calling GROBID", e);
+      // a 500 or 204 is GROBID's answer to a PDF it cannot read; only a busy or down GROBID (503) is a failure
+      if (resp.statusCode() == 503) {
+        permit.failed("GROBID at " + endpoint + " returned HTTP 503");
+      } else {
+        permit.ok();
+      }
     }
     int s = resp.statusCode();
     if (s == 200 && resp.body() != null && resp.body().length > 0) return resp.body();
@@ -141,6 +184,18 @@ public final class GrobidPdfClient {
    */
   private void forgetVersion() {
     version = null;
+  }
+
+  /** A request that got no answer: an unknown host (a local service: no failure, see {@link Permit}), else a failure. */
+  private static void report(Permit permit, IOException e, String message) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof java.net.UnknownHostException) {
+        permit.unknownHost(message);
+        return;
+      }
+      if (t.getCause() == t) break;
+    }
+    permit.failed(message);
   }
 
   /** True when the problem is GROBID not finishing a PDF within the timeout. */
