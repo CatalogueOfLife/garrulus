@@ -164,6 +164,48 @@ class ServiceRegisterTest {
   }
 
   @Test
+  void aPassiveTestThatFailsOrGetsNoAnswerLogsOneInfoLine() {
+    ch.qos.logback.classic.Logger log =
+        (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ServiceRegister.class);
+    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> app =
+        new ch.qos.logback.core.read.ListAppender<>();
+    app.start();
+    log.addAppender(app);
+    try {
+      ServiceRegister r = register();
+      fail(r, EPMC_URL, 3);
+      clock.now = T0.plus(Duration.ofMinutes(10));
+      try (Permit test = r.acquire(URI.create(EPMC_URL + "&api_key=secret"))) {
+        test.failed("HTTP 502 from " + EPMC_URL + "&api_key=secret");
+      }
+      clock.now = T0.plus(Duration.ofMinutes(20));
+      r.acquire(EPMC_URL).close(); // no answer
+
+      List<String> infos = app.list.stream()
+          .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.INFO)
+          .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).toList();
+      assertThat(infos).containsExactly(
+          "Service EUROPEPMC is still down after a test, next try " + T0.plus(Duration.ofMinutes(20))
+              + ": HTTP 502 from " + EPMC_URL + "&api_key=***",
+          "Service EUROPEPMC is still down after a test, next try " + T0.plus(Duration.ofMinutes(30))
+              + ": no answer");
+      assertThat(app.list.stream().filter(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)).hasSize(1);
+    } finally {
+      log.detachAppender(app);
+    }
+  }
+
+  @Test
+  void onlyGatewayErrorsAreFailureStatuses() {
+    assertThat(Permit.failureStatus(502)).isTrue();
+    assertThat(Permit.failureStatus(503)).isTrue();
+    assertThat(Permit.failureStatus(504)).isTrue();
+    for (int s : new int[] {200, 204, 302, 400, 404, 429, 500, 501, 505, 599}) {
+      assertThat(Permit.failureStatus(s)).as("HTTP " + s).isFalse();
+    }
+  }
+
+  @Test
   void aTestClosedWithoutOutcomeStartsANewHold() {
     ServiceRegister r = register();
     fail(r, EPMC_URL, 3);

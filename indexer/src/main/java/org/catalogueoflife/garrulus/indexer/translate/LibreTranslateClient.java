@@ -35,7 +35,8 @@ import tools.jackson.databind.JsonNode;
  * out.
  *
  * <p>Every request reports to the {@link ServiceRegister} ({@code LIBRETRANSLATE}): an outage before the status line
- * (refused, connect or request timeout) and a 5xx are failures, any other status an answer; a body that stalls or
+ * (refused, connect or request timeout) and a 502, 503 or 504 are failures, any other status an answer (a plain 500
+ * too, which stays an outage for the task); a body that stalls or
  * breaks off after the status line stays an outage for the task but is no failure of the service. While it is held
  * down, a call throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} without a request.
  */
@@ -160,7 +161,7 @@ public class LibreTranslateClient implements TitleTranslator {
         Thread.currentThread().interrupt();
         throw new IOException("Interrupted while calling LibreTranslate", e);
       }
-      if (resp.statusCode() >= 500) {
+      if (Permit.failureStatus(resp.statusCode())) { // a plain 500 is an answer (still an outage for the task)
         permit.failed("LibreTranslate " + req.uri().getPath() + " returned HTTP " + resp.statusCode());
       } else {
         permit.ok();

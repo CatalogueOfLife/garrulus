@@ -213,6 +213,31 @@ class ClbClientTest {
   }
 
   @Test
+  void aMatchCallRefusedWhileClbIsHeldDownIsNeverProbed(WireMockRuntimeInfo w) throws IOException {
+    // the hold ends between the refused call and the probe: the probe would answer and the good name be placed NONE
+    stubProbe(json(fixture("match-coleoptera.json")));
+    java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+    PoliteHttp http = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ZERO),
+        PoliteHttp.userAgent(), Clock.systemUTC(), d -> { }) {
+      @Override
+      public HttpResponse<byte[]> get(URI uri, Map<String, String> headers) {
+        if (calls.getAndIncrement() == 0) {
+          throw new org.catalogueoflife.garrulus.indexer.service.ServiceDown("CLB", "ChecklistBank", uri,
+              NOW.minusSeconds(600), NOW.plusSeconds(1));
+        }
+        return super.get(uri, headers);
+      }
+    };
+    ClbClient c = new ClbClient(http, w.getHttpBaseUrl(), new HarvestOutage(Duration.ofMinutes(30), CLOCK));
+    assertThatThrownBy(() -> c.match(316691, new MatchQuery("Carabus", null, null, new TreeMap<>())))
+        .isNotInstanceOf(UnmatchableNameException.class)
+        .satisfies(e -> assertThat(org.catalogueoflife.garrulus.indexer.task.TaskDispatcher.serviceDownCause(e))
+            .isNotNull());
+    assertThat(calls).hasValue(1); // no probe
+    verify(0, getRequestedFor(urlPathEqualTo(M)));
+  }
+
+  @Test
   void aMatchFailingWithAProbeThatFailsIsAnOutage(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo(M)).willReturn(aResponse().withStatus(500)));
     stubFor(get("/dataset/3LXR").willReturn(json("{\"key\":316691}"))); // the read-only server answers

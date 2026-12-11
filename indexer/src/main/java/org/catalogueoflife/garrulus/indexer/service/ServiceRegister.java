@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
  * memory and authoritative. {@code failures} failures in a row (no success in between, from any requests) mark a
  * service DOWN for its hold; meanwhile {@link #acquire(URI)} throws {@link ServiceDown} at once (fail fast). After the
  * hold the first request is let through as the test, the others keep failing fast until it ends: an answer makes the
- * service UP, a failure or no answer starts a new hold. Any answer below 500 makes it UP and resets the count. With
+ * service UP, a failure or no answer starts a new hold (one INFO line). Any answer but 502, 503 and 504
+ * ({@link Permit#failureStatus}) makes it UP and resets the count. With
  * {@code failFast} false the states are kept the same way but no request is refused.
  *
  * <p>Every transition is passed to the {@link ServiceListener} (with the state as it is when the listener is called;
@@ -253,11 +254,13 @@ public final class ServiceRegister {
         e.test = null; // the passive test failed
         hold(e, now);
         changed = true;
+        heldAgain(e, error);
       } else if (DOWN.equals(e.state)) {
         // a request taken before the hold ends nothing; past the hold (fail fast off) it is a failed test
         if (e.test == null && e.nextTry != null && !now.isBefore(e.nextTry)) {
           hold(e, now);
           changed = true;
+          heldAgain(e, error);
         }
       } else if (++e.failures >= failures) {
         e.since = now;
@@ -277,8 +280,14 @@ public final class ServiceRegister {
       if (e.test != p) return;
       e.test = null;
       hold(e, now);
+      heldAgain(e, "no answer");
     }
     changed(e);
+  }
+
+  /** The one INFO line of a passive test that failed or got no answer; the caller holds the entry's monitor. */
+  private static void heldAgain(Entry e, @Nullable String reason) {
+    LOG.info("Service {} is still down after a test, next try {}: {}", e.service.id(), e.nextTry, reason);
   }
 
   /** DOWN with a new hold from now; the caller holds the entry's monitor. */

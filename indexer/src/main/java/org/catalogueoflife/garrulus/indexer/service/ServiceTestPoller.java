@@ -33,8 +33,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>It has an HTTP client of its own (no redirects, 10 s to connect, 30 s for the answer) because {@link PoliteHttp}
  * refuses non-public hosts and a local service (gnfinder, GROBID) is one; the host's spacing is still kept
- * ({@link PoliteHttp#space}). A pass is any answer below 500 other than 429 (a 429 says Garrulus asked too much, as
- * everywhere else). A failing database read or write is a WARN, never thrown.
+ * ({@link PoliteHttp#space}). A pass is any answer but 502, 503, 504 ({@link Permit#failureStatus}; a plain 500
+ * passes) and 429; those three and no answer are a failure. A 429 says Garrulus asked too much, nothing about the
+ * service: the register is not told, the state stays as it is and the request is cleared with the result
+ * {@code throttled: HTTP 429}. A failing database read or write is a WARN, never thrown.
  */
 @Component
 public class ServiceTestPoller {
@@ -109,6 +111,7 @@ public class ServiceTestPoller {
     URI url = service.testUrl();
     if (url.getHost() != null) http.space(url.getHost()); // our own spacing: a failure here says nothing of the service
     boolean up;
+    boolean throttled = false;
     String result;
     try {
       HttpRequest request = HttpRequest.newBuilder(url).timeout(deadline.plusSeconds(5)) // a backstop: the future's deadline decides
@@ -117,8 +120,9 @@ public class ServiceTestPoller {
       HttpResponse<Void> resp = exchange(request);
       long ms = (System.nanoTime() - start) / 1_000_000L;
       int s = resp.statusCode();
-      up = s < 500 && s != 429;
-      result = up ? "up: HTTP " + s + " in " + ms + " ms" : "down: HTTP " + s;
+      throttled = s == 429;
+      up = !throttled && !Permit.failureStatus(s);
+      result = throttled ? "throttled: HTTP 429" : up ? "up: HTTP " + s + " in " + ms + " ms" : "down: HTTP " + s;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt(); // shutting down: the request stays, the next start tests it
       return;
@@ -130,7 +134,7 @@ public class ServiceTestPoller {
       result = "down: " + reason(e);
     }
     result = ServiceRegister.cap(ServiceRegister.clean(result));
-    register.tested(id, up, result);
+    if (!throttled) register.tested(id, up, result); // a 429 leaves the state as it is
     mapper.testDone(id, clock.instant(), result);
     LOG.info("Test of service {}: {}", id, result);
   }

@@ -12,6 +12,7 @@ import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -24,7 +25,8 @@ import tools.jackson.databind.JsonNode;
  * endpoint to another CLB server than {@code /dataset/3LXR}, so only the endpoint itself tells. The probe answers: the
  * name is at fault ({@link UnmatchableNameException}). The probe fails retryably: CLB is down
  * ({@link ServiceOutageException}). The probe gets a 4xx or any other error: the release or the API is broken, an
- * ordinary failure ({@link HttpProblem}) that must not place names NONE.
+ * ordinary failure ({@link HttpProblem}) that must not place names NONE. A call the service register refused
+ * ({@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} in the cause chain) is rethrown without a probe.
  */
 public class ClbClient {
 
@@ -134,10 +136,13 @@ public class ClbClient {
     try {
       json = getJson(matchUri(releaseKey, p));
     } catch (ServiceOutageException e) {
+      // a call the service register refused says nothing about the name: no probe (the hold may end before it, and
+      // the probe's answer would then place a good name NONE)
+      if (TaskDispatcher.serviceDownCause(e) != null) throw e;
       probe(releaseKey, e);
       throw new UnmatchableNameException(q.name(), e.getCause() == null ? e : e.getCause());
     } catch (HttpProblem e) {
-      if (e.status() < 400 || e.status() >= 500) throw e;
+      if (e.status() < 400 || e.status() >= 500 || TaskDispatcher.serviceDownCause(e) != null) throw e;
       probe(releaseKey, e);
       throw new UnmatchableNameException(q.name(), e);
     }

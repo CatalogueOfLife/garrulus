@@ -33,8 +33,9 @@ public final class StreamingGet {
    * unknown host a non-retryable one; the connection is closed then.
    *
    * <p>A service of the register is asked first: held down, a {@link ServiceDown} and nothing is sent. The head is its
-   * outcome: a status below 500 (or a redirect to another host) an answer, 500 and above a failure, an I/O failure
-   * before the head a failure (an unknown host as the register counts it). What happens to the body later is none.
+   * outcome: 502, 503 and 504 a failure ({@link Permit#failureStatus}), any other status (a plain 500 included, or a
+   * redirect to another host) an answer, an I/O failure before the head a failure (an unknown host as the register
+   * counts it). What happens to the body later is none.
    */
   public static Opened open(URI uri, Duration connectTimeout, Duration readTimeout, ServiceRegister services) {
     return open(uri, connectTimeout, readTimeout, services, u -> u.toURL().openConnection());
@@ -57,7 +58,7 @@ public final class StreamingGet {
         conn.setInstanceFollowRedirects(true);
         conn.setRequestProperty("User-Agent", PoliteHttp.userAgent());
         int status = conn.getResponseCode();
-        if (status >= 500 && onStart(uri, conn)) {
+        if (Permit.failureStatus(status) && onStart(uri, conn)) {
           permit.failed("HTTP " + status + ": " + safe);
         } else {
           permit.ok(); // an answer, or the start answered with a redirect to another host
@@ -83,8 +84,8 @@ public final class StreamingGet {
 
   /**
    * True while the connection still points at the start URL's authority (no redirect to another host). A redirect within
-   * the authority followed by a 5xx or an I/O failure counts as a failure: the connection does not show the redirect's
-   * head.
+   * the authority followed by a 502, 503, 504 or an I/O failure counts as a failure: the connection does not show the
+   * redirect's head.
    */
   private static boolean onStart(URI start, HttpURLConnection conn) {
     try {

@@ -157,8 +157,8 @@ garrulus:
     # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
     stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}
   # the register of the major services (Crossref, Europe PMC, OpenAlex, CLB, GROBID, ...): after `failures` failures in
-  # a row (5xx, no connection) a service is held down for `hold` and requests to it fail fast (ServiceDown, the task
-  # waits without an attempt); after the hold one request is the test. Per service: garrulus.services.<id>.hold, id in
+  # a row (502, 503, 504, no connection; a 500 is an answer) a service is held down for `hold` and requests to it fail
+  # fast (ServiceDown, the task waits without an attempt); after the hold one request is the test. Per service: garrulus.services.<id>.hold, id in
   # lower case with dashes, e.g. garrulus.services.europepmc.hold=30m (GARRULUS_SERVICES_EUROPEPMC_HOLD)
   services:
     hold: ${GARRULUS_SERVICES_HOLD:10m}

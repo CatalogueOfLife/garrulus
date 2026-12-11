@@ -51,6 +51,13 @@ class ServiceTestPollerIT extends AbstractPostgresIT {
         Duration.ofMinutes(10), false);
   }
 
+  /** A second service on the same WireMock under another authority (127.0.0.1): authorities are unique. */
+  Service other(WireMockRuntimeInfo w, String id, String path) {
+    URI base = URI.create("http://127.0.0.1:" + w.getHttpPort());
+    return new Service(id, "Test " + id, base, Set.of(Service.authority(base)), URI.create(base + path),
+        Duration.ofMinutes(10), false);
+  }
+
   ServiceRegister start(Service... services) {
     return ServiceConfig.start(List.of(services), 3, true, clock, new ServiceStatusWriter(mapper), mapper);
   }
@@ -110,14 +117,47 @@ class ServiceTestPollerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void aTooManyRequestsAnswerIsNoPass(WireMockRuntimeInfo w) {
+  void aTooManyRequestsAnswerLeavesTheStateAsItIs(WireMockRuntimeInfo w) {
+    // a 429 says Garrulus asked too much, nothing about the service: neither a pass nor a failure
     stubFor(get("/slow").willReturn(aResponse().withStatus(429)));
-    ServiceRegister r = start(service(w, "T7-429", "/slow"));
+    ServiceRegister r = start(service(w, "T7-429", "/slow"), other(w, "T7-429H", "/slow"));
+    Instant since = Instant.now().minusSeconds(60);
+    Instant next = Instant.now().plus(Duration.ofMinutes(10));
+    r.restore("T7-429H", since, next, "HTTP 503");
+    mapper.transition("T7-429H", "DOWN", since, since, "HTTP 503", next);
     mapper.requestTest("T7-429");
+    mapper.requestTest("T7-429H");
 
     poller(r).poll();
 
-    assertThat(mapper.get("T7-429").testResult()).isEqualTo("down: HTTP 429");
+    ServiceStatusRow row = mapper.get("T7-429");
+    assertThat(row.testResult()).isEqualTo("throttled: HTTP 429");
+    assertThat(row.testRequestedAt()).isNull();
+    assertThat(row.testedAt()).isNotNull();
+    assertThat(r.state("T7-429").state()).isEqualTo("UNKNOWN");
+    ServiceStatusRow held = mapper.get("T7-429H");
+    assertThat(held.testResult()).isEqualTo("throttled: HTTP 429");
+    assertThat(held.testRequestedAt()).isNull();
+    assertThat(held.state()).isEqualTo("DOWN");
+    assertThat(r.state("T7-429H").state()).isEqualTo("DOWN");
+    assertThat(r.state("T7-429H").nextTry()).isEqualTo(next);
+  }
+
+  @Test
+  void a500IsAPassOnlyAGatewayErrorFails(WireMockRuntimeInfo w) {
+    stubFor(get("/err").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/gw").willReturn(aResponse().withStatus(504)));
+    ServiceRegister r = start(service(w, "T7-500", "/err"), other(w, "T7-504", "/gw"));
+    r.restore("T7-500", Instant.now().minusSeconds(60), Instant.now().plus(Duration.ofMinutes(10)), "HTTP 503");
+    mapper.requestTest("T7-500");
+    mapper.requestTest("T7-504");
+
+    poller(r).poll();
+
+    assertThat(mapper.get("T7-500").testResult()).startsWith("up: HTTP 500 in ");
+    assertThat(r.state("T7-500").state()).isEqualTo("UP");
+    assertThat(mapper.get("T7-504").testResult()).isEqualTo("down: HTTP 504");
+    assertThat(r.state("T7-504").state()).isEqualTo("DOWN");
   }
 
   @Test

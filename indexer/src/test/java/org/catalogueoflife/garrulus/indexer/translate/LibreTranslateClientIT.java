@@ -143,6 +143,12 @@ class LibreTranslateClientIT {
     wm.getWireMock().register(post(urlEqualTo("/translate")).willReturn(aResponse().withStatus(400)));
     assertThatThrownBy(() -> c.translate("x", "zh")).isInstanceOf(java.io.IOException.class);
     assertThat(register.state("LIBRETRANSLATE").state()).isEqualTo("UP");
+    // a 500 is an answer too: an outage for the task, but the service is up
+    wm.getWireMock().register(post(urlEqualTo("/translate")).willReturn(aResponse().withStatus(500)));
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> c.translate("x", "zh")).isInstanceOf(ServiceOutageException.class);
+    }
+    assertThat(register.state("LIBRETRANSLATE").state()).isEqualTo("UP");
 
     wm.getWireMock().register(get(urlEqualTo("/languages")).willReturn(aResponse().withStatus(503)));
     for (int i = 0; i < 3; i++) {
@@ -153,7 +159,7 @@ class LibreTranslateClientIT {
         e -> assertThat(e.serviceId()).isEqualTo("LIBRETRANSLATE"));
     assertThatThrownBy(() -> c.translate("x", "zh")).isInstanceOf(ServiceDown.class);
     wm.getWireMock().verifyThat(3, getRequestedFor(urlEqualTo("/languages"))); // nothing sent while held down
-    wm.getWireMock().verifyThat(1, postRequestedFor(urlEqualTo("/translate")));
+    wm.getWireMock().verifyThat(4, postRequestedFor(urlEqualTo("/translate")));
   }
 
   @Test

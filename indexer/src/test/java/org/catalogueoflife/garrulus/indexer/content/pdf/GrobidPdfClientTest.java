@@ -225,11 +225,15 @@ class GrobidPdfClientTest {
       assertThat(assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1})).retryable()).isFalse();
       assertThat(assertThrows(HttpProblem.class, client::version).retryable()).isFalse();
       assertThat(register.state("GROBID").state()).isEqualTo("UP");
+      // a 500 on the version is an answer too (only 502, 503, 504 and no answer are failures)
+      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.aResponse().withStatus(500)));
+      for (int i = 0; i < 3; i++) assertThrows(HttpProblem.class, client::version);
+      assertThat(register.state("GROBID").state()).isEqualTo("UP");
 
       server.stubFor(WireMock.post("/api/processFulltextDocument").willReturn(WireMock.aResponse().withStatus(503)));
-      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.aResponse().withStatus(500)));
+      server.stubFor(WireMock.get("/api/version").willReturn(WireMock.aResponse().withStatus(502)));
       assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1}));
-      assertThrows(HttpProblem.class, client::version); // a 5xx on the version is a failure too
+      assertThrows(HttpProblem.class, client::version); // a 502 on the version is a failure too
       assertThat(register.state("GROBID").state()).isEqualTo("UP"); // two failures: not yet
       assertThrows(HttpProblem.class, () -> client.processFulltext(new byte[] {1}));
       assertThat(register.state("GROBID").state()).isEqualTo("DOWN");

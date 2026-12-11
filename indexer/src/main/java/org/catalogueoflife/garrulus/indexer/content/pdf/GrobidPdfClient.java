@@ -30,8 +30,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Every request reports to the {@link ServiceRegister} (GROBID's base URL is {@code GROBID} or
  * {@code GROBID_INSTITUTIONAL} there): a refused or lost connection, a connect timeout, a 503 on a conversion and a
- * failing version request (I/O, 5xx) are failures; any other answer counts as ok (a 500 or 204 on a PDF it cannot
- * read, a 4xx, a version that is none), and so does a PDF GROBID took but did not finish in time. While GROBID is held
+ * failing version request (I/O, 502, 503, 504) are failures; any other answer counts as ok (a 500 or 204 on a PDF
+ * it cannot read, a 500 or 4xx on the version, a version that is none), and so does a PDF GROBID took but did not
+ * finish in time. While GROBID is held
  * down, a call throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (a retryable {@link HttpProblem})
  * without a request, {@link #version()} also when it holds a cached reading.
  */
@@ -107,7 +108,7 @@ public final class GrobidPdfClient {
         Thread.currentThread().interrupt();
         throw new HttpProblem(uri, 0, true, "Interrupted while calling GROBID", e);
       }
-      if (resp.statusCode() >= 500) {
+      if (Permit.failureStatus(resp.statusCode())) {
         permit.failed("GROBID at " + uri + " returned HTTP " + resp.statusCode());
       } else {
         permit.ok();

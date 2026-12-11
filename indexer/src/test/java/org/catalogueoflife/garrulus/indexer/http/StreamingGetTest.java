@@ -98,7 +98,7 @@ class StreamingGetTest {
   }
 
   @Test
-  void aStreamingServiceAnswering500CountsAFailure() throws Exception {
+  void aStreamingServiceAnswering502CountsAFailure() throws Exception {
     ServiceRegister r = register();
     StreamingGet.Opened o = StreamingGet.open(URI_, Duration.ofSeconds(1), Duration.ofSeconds(1), r,
         u -> new FakeConnection(null, 404));
@@ -106,13 +106,29 @@ class StreamingGetTest {
     assertThat(r.state("SNAP").state()).isEqualTo("UP");
     for (int i = 0; i < 2; i++) {
       StreamingGet.Opened failed = StreamingGet.open(URI_, Duration.ofSeconds(1), Duration.ofSeconds(1), r,
-          u -> new FakeConnection(null, 500));
-      assertThat(failed.status()).isEqualTo(500); // returned to the caller as before
+          u -> new FakeConnection(null, 502));
+      assertThat(failed.status()).isEqualTo(502); // returned to the caller as before
     }
     assertThat(r.state("SNAP").state()).isEqualTo("UP");
     assertThatThrownBy(() -> StreamingGet.open(URI_, Duration.ofSeconds(1), Duration.ofSeconds(1), r,
         u -> new FakeConnection(new java.net.ConnectException("Connection refused"))))
         .isInstanceOfSatisfying(HttpProblem.class, p -> assertThat(p.retryable()).isTrue());
+    assertThat(r.state("SNAP").state()).isEqualTo("DOWN");
+  }
+
+  @Test
+  void a500OrAnotherServerErrorIsAnAnswer() throws Exception {
+    // only 502, 503 and 504 (and no answer) are failures: a 500 is the service answering a request it cannot serve
+    ServiceRegister r = register();
+    for (int status : new int[] {500, 501, 505, 500}) {
+      StreamingGet.Opened o = StreamingGet.open(URI_, Duration.ofSeconds(1), Duration.ofSeconds(1), r,
+          u -> new FakeConnection(null, status));
+      assertThat(o.status()).isEqualTo(status);
+    }
+    assertThat(r.state("SNAP").state()).isEqualTo("UP");
+    for (int status : new int[] {502, 504, 503}) {
+      StreamingGet.open(URI_, Duration.ofSeconds(1), Duration.ofSeconds(1), r, u -> new FakeConnection(null, status));
+    }
     assertThat(r.state("SNAP").state()).isEqualTo("DOWN");
   }
 

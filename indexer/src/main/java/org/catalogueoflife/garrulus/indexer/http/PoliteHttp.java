@@ -54,11 +54,13 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A request to a service of the {@link ServiceRegister} takes a permit before anything else (before the host's
  * spacing): a service held down fails fast with {@link ServiceDown}, nothing sent. Only the start URL's authority takes
- * part. Its outcome: an answer of that authority below 500 (4xx, 429 and a redirect included, also when the body then
- * passes the deadline or the cap) is a success; a 5xx of it after the retries, or a connection failure before its status
- * line (an unknown host where that is an outage), a failure; anything else (a passed deadline before the head, a stream
- * broken after it, a refusal, a failing redirect target on another host) no outcome. A 5xx or I/O failure whose retry
- * would pass the deadline ends as a passed deadline too, and so gives no outcome either.
+ * part. Its outcome: any answer of that authority other than 502, 503 and 504 ({@link Permit#failureStatus}: 4xx, 429,
+ * a plain 500 and a redirect included, also when the body then passes the deadline or the cap) is a success; a 502, 503
+ * or 504 of it after the retries, or a connection failure before its status line (an unknown host where that is an
+ * outage), a failure; anything else (a passed deadline before the head, a stream broken after it, a refusal, a failing
+ * redirect target on another host) no outcome. Only the first outcome counts, so a 429 or 500 followed by 503s within
+ * one call is a success. A 5xx or I/O failure whose retry would pass the deadline ends as a passed deadline too, and so
+ * gives no outcome either.
  */
 public class PoliteHttp {
 
@@ -502,9 +504,9 @@ public class PoliteHttp {
       head.set(0);
     }
 
-    /** The hop's head arrived, or its exchange ended: an answer of the start authority below 500 is a success. */
+    /** The hop's head arrived, or its exchange ended: an answer of the start authority but 502/503/504 is a success. */
     void headed(URI uri, int status) {
-      if (status > 0 && status < 500 && sameAuthority(start, uri)) permit.ok();
+      if (status > 0 && !Permit.failureStatus(status) && sameAuthority(start, uri)) permit.ok();
     }
 
     private boolean onStart() {
@@ -512,9 +514,12 @@ public class PoliteHttp {
       return h != null && sameAuthority(start, h);
     }
 
-    /** A 5xx after the retries: a failure when the start authority gave it, not a redirect target elsewhere. */
+    /**
+     * A 5xx after the retries: a failure when the start authority gave a 502, 503 or 504, not a redirect target
+     * elsewhere (any other 5xx was already reported as an answer by {@link #headed}).
+     */
     HttpProblem serverError(HttpProblem p) {
-      if (onStart()) permit.failed(p.getMessage());
+      if (Permit.failureStatus(p.status()) && onStart()) permit.failed(p.getMessage());
       return p;
     }
 
@@ -563,7 +568,7 @@ public class PoliteHttp {
       try {
         HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0, x);
         int s = resp.statusCode();
-        if (s >= 500) {
+        if (Permit.failureStatus(s)) {
           x.serverError(new HttpProblem(resp.uri() == null ? safe : redact(resp.uri()), s, true,
               "HTTP " + s + ": " + safe, null));
         } else {

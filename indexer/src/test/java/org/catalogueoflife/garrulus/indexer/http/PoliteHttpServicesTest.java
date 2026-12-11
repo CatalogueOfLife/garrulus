@@ -102,7 +102,7 @@ class PoliteHttpServicesTest {
 
   @Test
   void a404Or400KeepsItUp(WireMockRuntimeInfo w) {
-    stubFor(get("/fail").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/fail").willReturn(aResponse().withStatus(502)));
     stubFor(get("/missing").willReturn(aResponse().withStatus(404)));
     stubFor(get("/bad").willReturn(aResponse().withStatus(400)));
     ServiceRegister r = register(w.getHttpBaseUrl());
@@ -122,7 +122,55 @@ class PoliteHttpServicesTest {
   }
 
   static void fail(PoliteHttp http, WireMockRuntimeInfo w) {
-    assertThatThrownBy(() -> http.get(uri(w, "/fail"), Map.of())).hasMessageContaining("HTTP 500");
+    assertThatThrownBy(() -> http.get(uri(w, "/fail"), Map.of())).hasMessageContaining("HTTP 502");
+  }
+
+  @Test
+  void a500NeverTakesAServiceDown(WireMockRuntimeInfo w) {
+    // a bad name or a heavy query answered with 500 says nothing about the service being down
+    stubFor(get("/heavy").willReturn(aResponse().withStatus(500)));
+    ServiceRegister r = register(w.getHttpBaseUrl());
+    PoliteHttp http = http(r);
+    for (int i = 0; i < 4; i++) {
+      assertThatThrownBy(() -> http.get(uri(w, "/heavy"), Map.of())).hasMessageContaining("HTTP 500");
+    }
+    assertThat(state(r)).isEqualTo("UP");
+    for (int i = 0; i < 4; i++) {
+      assertThat(http.getOnce(uri(w, "/heavy"), Map.of()).statusCode()).isEqualTo(500);
+    }
+    assertThat(state(r)).isEqualTo("UP");
+  }
+
+  @Test
+  void a504CountsAFailureLikeA502Or503(WireMockRuntimeInfo w) {
+    stubFor(get("/gw").willReturn(aResponse().withStatus(504)));
+    ServiceRegister r = register(w.getHttpBaseUrl());
+    PoliteHttp http = http(r);
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> http.get(uri(w, "/gw"), Map.of())).hasMessageContaining("HTTP 504");
+    }
+    assertThat(state(r)).isEqualTo("DOWN");
+    ServiceRegister once = register(w.getHttpBaseUrl());
+    for (int i = 0; i < 3; i++) {
+      assertThat(http(once).getOnce(uri(w, "/gw"), Map.of()).statusCode()).isEqualTo(504);
+    }
+    assertThat(state(once)).isEqualTo("DOWN");
+  }
+
+  @Test
+  void aPassiveTestAnswered500EndsTheHold(WireMockRuntimeInfo w) {
+    stubFor(get("/x").willReturn(aResponse().withStatus(502)));
+    stubFor(get("/heavy").willReturn(aResponse().withStatus(500)));
+    ServiceRegister r = register(w.getHttpBaseUrl());
+    PoliteHttp http = http(r);
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
+    }
+    assertThat(state(r)).isEqualTo("DOWN");
+    clock.now = clock.now.plus(HOLD);
+    assertThatThrownBy(() -> http.get(uri(w, "/heavy"), Map.of())).isNotInstanceOf(ServiceDown.class)
+        .hasMessageContaining("HTTP 500"); // the passive test: the service answered
+    assertThat(state(r)).isEqualTo("UP");
   }
 
   @Test
@@ -195,11 +243,11 @@ class PoliteHttpServicesTest {
 
   @Test
   void aHostOutsideTheRegisterIsNeverMarked(WireMockRuntimeInfo w) {
-    stubFor(get("/x").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/x").willReturn(aResponse().withStatus(502)));
     ServiceRegister r = register("http://127.0.0.1:" + w.getHttpPort()); // localhost is another authority
     PoliteHttp http = http(r);
     for (int i = 0; i < 4; i++) {
-      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
     }
     assertThat(state(r)).isEqualTo("UNKNOWN");
     verify(4 * (PoliteHttp.ERROR_BACKOFF.length + 1), getRequestedFor(urlEqualTo("/x")));
@@ -256,12 +304,12 @@ class PoliteHttpServicesTest {
   @Test
   void afterTheHoldOneRequestIsTheTestAndAnAnswerEndsTheHold(WireMockRuntimeInfo w) {
     stubFor(get("/x").inScenario("s").whenScenarioStateIs("Started")
-        .willReturn(aResponse().withStatus(500)));
+        .willReturn(aResponse().withStatus(502)));
     stubFor(get("/x").inScenario("s").whenScenarioStateIs("back").willReturn(ok("fine")));
     ServiceRegister r = register(w.getHttpBaseUrl());
     PoliteHttp http = http(r);
     for (int i = 0; i < 3; i++) {
-      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
     }
     assertThat(state(r)).isEqualTo("DOWN");
     setScenarioState("s", "back");
@@ -273,14 +321,14 @@ class PoliteHttpServicesTest {
 
   @Test
   void aPassiveTestThatFailsStartsANewHold(WireMockRuntimeInfo w) {
-    stubFor(get("/x").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/x").willReturn(aResponse().withStatus(502)));
     ServiceRegister r = register(w.getHttpBaseUrl());
     PoliteHttp http = http(r);
     for (int i = 0; i < 3; i++) {
-      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
     }
     clock.now = clock.now.plus(HOLD);
-    assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+    assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
     assertThat(r.state("TEST").nextTry()).isEqualTo(clock.now.plus(HOLD));
     assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).isInstanceOf(ServiceDown.class);
   }
@@ -288,12 +336,12 @@ class PoliteHttpServicesTest {
   @Test
   void aPassiveTestPastTheDeadlineAfterTheHeadIsAnAnswer(WireMockRuntimeInfo w) {
     // Review Focus 3: a slow file past the PDF deadline, while the passive test runs, is no failure
-    stubFor(get("/x").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/x").willReturn(aResponse().withStatus(502)));
     stubFor(get("/pdf").willReturn(ok("x".repeat(2000)).withChunkedDribbleDelay(20, 3000)));
     ServiceRegister r = register(w.getHttpBaseUrl());
     PoliteHttp http = http(r);
     for (int i = 0; i < 3; i++) {
-      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
     }
     clock.now = clock.now.plus(HOLD);
     assertThatThrownBy(() -> http.get(uri(w, "/pdf"), Map.of(), u -> false, 1_000_000, Duration.ofMillis(500)))
@@ -304,12 +352,12 @@ class PoliteHttpServicesTest {
   @Test
   void aPassiveTestPastTheDeadlineBeforeTheHeadStartsANewHold(WireMockRuntimeInfo w) {
     // no answer at all within the deadline: the test got no answer, the service is held again
-    stubFor(get("/x").willReturn(aResponse().withStatus(500)));
+    stubFor(get("/x").willReturn(aResponse().withStatus(502)));
     stubFor(get("/slow").willReturn(ok("late").withFixedDelay(1500)));
     ServiceRegister r = register(w.getHttpBaseUrl());
     PoliteHttp http = http(r);
     for (int i = 0; i < 3; i++) {
-      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 500");
+      assertThatThrownBy(() -> http.get(uri(w, "/x"), Map.of())).hasMessageContaining("HTTP 502");
     }
     clock.now = clock.now.plus(HOLD);
     assertThatThrownBy(() -> http.get(uri(w, "/slow"), Map.of(), u -> false, 1_000_000, Duration.ofMillis(200)))
