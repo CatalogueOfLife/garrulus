@@ -17,7 +17,7 @@ import org.springframework.mock.env.MockEnvironment;
 class WikidataSourceLookupIT {
 
   private static WikidataSourceLookup lookup(WireMockRuntimeInfo w) {
-    return new WikidataSourceLookup(http(), new LinkProperties(new MockEnvironment(), true), w.getHttpBaseUrl() + "/sparql");
+    return new WikidataSourceLookup(http(), org.mockito.Mockito.mock(org.catalogueoflife.garrulus.store.source.SourceMapper.class), new LinkProperties(new MockEnvironment(), true), w.getHttpBaseUrl() + "/sparql");
   }
 
   @Test
@@ -57,6 +57,20 @@ class WikidataSourceLookupIT {
         b.formatted(row.formatted("20011463-1") + "," + row.formatted("20011462-1")))));
     var out = lookup(w).lookup(List.of(source(1, List.of("1179-3155"))));
     assertThat(out.get(1L)).containsExactly(new Identifier("WIKIDATA", "Q1"), new Identifier("IPNI_PUB", "20011462-1"));
+  }
+
+  @Test
+  void theOfficialWebsiteBecomesTheHomepage(WireMockRuntimeInfo w) {
+    String row = "{\"issn\":{\"value\":\"1179-3155\"},\"item\":{\"value\":\"http://www.wikidata.org/entity/Q1\"},"
+        + "\"site\":{\"value\":\"%s\"}}";
+    stubFor(get(urlPathEqualTo("/sparql")).willReturn(aResponse().withBody("{\"results\":{\"bindings\":["
+        + row.formatted("https://www.mapress.com/pt/") + "," + row.formatted("http://www.mapress.com/phytotaxa/") + "]}}")));
+    var sources = org.mockito.Mockito.mock(org.catalogueoflife.garrulus.store.source.SourceMapper.class);
+    var l = new WikidataSourceLookup(http(), sources, new LinkProperties(new MockEnvironment(), true),
+        w.getHttpBaseUrl() + "/sparql");
+    assertThat(l.lookup(List.of(source(1, List.of("1179-3155"))))).containsKey(1L);
+    org.mockito.Mockito.verify(sources).setHomepageIfUnset(1L, "http://www.mapress.com/phytotaxa/");
+    verify(getRequestedFor(urlPathEqualTo("/sparql")).withQueryParam("query", containing("wdt:P856")));
   }
 
   @Test

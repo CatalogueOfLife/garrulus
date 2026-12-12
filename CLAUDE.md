@@ -1093,6 +1093,15 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   `addIssns`/`removeIssns` it first takes the indexer's identity locks (`IssnLinkMapper.lockIdentity`), then the row lock;
   otherwise the row lock comes first. A concurrent fold waits and then finds it promoted; a fold's second identity-lock
   round can still deadlock with an ISSN edit, and a PATCH that loses (40P01) answers 500. 404 for an unknown id, 400 for a bad value or no recognised field.
+- Homepages (2026-12-12): `FILL_HOMEPAGES` (`{"afterId":0,"batch":200}`, batch at most 1000, admin only; continues per batch
+  at its own priority, key `fill-homepages:<last id>`) fills the homepage of every journal of any tier and state that has
+  none and none an admin set or emptied: OpenAlex's `homepage_url` by the journal's own OpenAlex id (50 per list call,
+  budget), else Wikidata's official website (P856) of the item holding one of its ISSNs (50 journals per SPARQL query; a
+  journal with two items or an item of two journals gives none; an encoded query such as `.php%3Fid%3D2` is decoded), else
+  its routes without a request (`RouteHomepage`: Magtech `site`, HTML `base` or the adapter's default, the journal of an
+  OJS OAI base `…/index.php/<j>/oai` or OJS feed `…/index.php/<j>/gateway/plugin/…`; not BROKEN routes, not OJS's `index`).
+  The monthly Wikidata journal lookup (`LINK_SOURCE`) also writes P856 as the homepage of a journal without one. Both
+  write through `setHomepageIfUnset`, never over an admin's. Queue it with `"priority":"BACKFILL"`.
 - `POST /api/admin/sources/{id}/sample` (202) queues `SAMPLE_SOURCE` with `"force":true`, key
   `sample:<id>:manual:<yyyy-mm-dd>`.
 - Merging journals (2026-12-11, ADR-0009 amendment, V18 `source_redirect`): `POST /api/admin/sources/{id}/merge` with `{"into":n}`

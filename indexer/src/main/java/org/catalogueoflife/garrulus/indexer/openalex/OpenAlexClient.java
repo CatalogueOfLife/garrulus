@@ -168,6 +168,22 @@ public class OpenAlexClient {
     return results;
   }
 
+  /**
+   * The sources of up to 50 OpenAlex ids ({@code /sources?filter=ids.openalex:a|b|…&select=id,homepage_url}, one list
+   * call through the budget): their {@code id} and {@code homepage_url}; ids OpenAlex does not know are missing.
+   */
+  public List<JsonNode> sourceHomepages(List<String> ids) {
+    if (ids.isEmpty()) return List.of();
+    if (ids.size() > 50) throw new IllegalArgumentException("at most 50 ids, got " + ids.size());
+    Map<String, String> q = new LinkedHashMap<>();
+    q.put("filter", "ids.openalex:" + String.join("|", ids));
+    q.put("select", "id,homepage_url");
+    q.put("per_page", "50");
+    List<JsonNode> results = new ArrayList<>();
+    fetch(Call.LIST, uri("/sources", q), false).body().path("results").forEach(results::add);
+    return results;
+  }
+
   /** Counts per group; all pages with a key, only the first (and a WARN when truncated) without one. */
   public List<GroupCount> groupBy(String filter, String groupBy) {
     List<GroupCount> out = new ArrayList<>();

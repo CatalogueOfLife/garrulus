@@ -19,6 +19,7 @@ import org.catalogueoflife.garrulus.indexer.link.LinkTarget;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.ident.Issn;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +28,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The Wikidata item of a journal by its ISSNs (P236 and P7363), with the identifiers it carries: IPNI publication
- * (P2008), BPH (P4569; P829 is the OEIS id), BHL bibliography (P4327) and DOAJ (P5115). One SPARQL request for a batch
+ * (P2008), BPH (P4569; P829 is the OEIS id), BHL bibliography (P4327) and DOAJ (P5115), and its official website (P856),
+ * written as the journal's homepage when it has none (never over an admin's). One SPARQL request for a batch
  * of journals; the ISSNs in {@code VALUES} are only {@link Issn#normalise normalised} ones, never free text. An item
  * that matches two journals of the batch, or a journal that matches two items, is used for none (WARN).
  */
@@ -39,12 +41,14 @@ public class WikidataSourceLookup implements IdentifierLookup {
   private static final String ENTITY = "http://www.wikidata.org/entity/";
 
   private final PoliteHttp http;
+  private final SourceMapper sources;
   private final LinkProperties props;
   private final String endpoint;
 
-  public WikidataSourceLookup(PoliteHttp http, LinkProperties props,
+  public WikidataSourceLookup(PoliteHttp http, SourceMapper sources, LinkProperties props,
       @Value("${garrulus.links.wikidata.base-url:https://query.wikidata.org/sparql}") String endpoint) {
     this.http = http;
+    this.sources = sources;
     this.props = props;
     this.endpoint = LinkHttp.trimSlash(endpoint);
   }
@@ -79,9 +83,9 @@ public class WikidataSourceLookup implements IdentifierLookup {
     if (byIssn.isEmpty()) return Map.of();
     StringBuilder values = new StringBuilder();
     for (String i : byIssn.keySet()) values.append('"').append(i).append("\" ");
-    String sparql = "SELECT ?issn ?item ?ipni ?bph ?bhl ?doaj WHERE { VALUES ?issn { " + values
+    String sparql = "SELECT ?issn ?item ?ipni ?bph ?bhl ?doaj ?site WHERE { VALUES ?issn { " + values
         + "} ?item wdt:P236|wdt:P7363 ?issn . OPTIONAL { ?item wdt:P2008 ?ipni } OPTIONAL { ?item wdt:P4569 ?bph } "
-        + "OPTIONAL { ?item wdt:P4327 ?bhl } OPTIONAL { ?item wdt:P5115 ?doaj } }";
+        + "OPTIONAL { ?item wdt:P4327 ?bhl } OPTIONAL { ?item wdt:P5115 ?doaj } OPTIONAL { ?item wdt:P856 ?site } }";
     JsonNode root = LinkHttp.json(http, URI.create(endpoint + "?query=" + LinkHttp.enc(sparql)),
         "application/sparql-results+json", "Wikidata");
 
@@ -89,6 +93,7 @@ public class WikidataSourceLookup implements IdentifierLookup {
     Map<String, Map<String, SortedSet<String>>> items = new LinkedHashMap<>();
     Map<Long, Set<String>> itemsOf = new HashMap<>();
     Map<String, Set<Long>> targetsOf = new HashMap<>();
+    Map<String, Set<String>> sitesOf = new HashMap<>();
     for (JsonNode b : root.path("results").path("bindings")) {
       String issn = Issn.normalise(b.path("issn").path("value").asString(""));
       String item = b.path("item").path("value").asString("");
@@ -99,6 +104,8 @@ public class WikidataSourceLookup implements IdentifierLookup {
       put(ids, IdScheme.BPH, b.path("bph"));
       put(ids, IdScheme.BHL_TITLE, b.path("bhl"));
       put(ids, IdScheme.DOAJ, b.path("doaj"));
+      String site = b.path("site").path("value").asString("");
+      if (!site.isBlank()) sitesOf.computeIfAbsent(qid, k -> new TreeSet<>()).add(site);
       for (LinkTarget t : byIssn.get(issn)) {
         itemsOf.computeIfAbsent(t.id(), k -> new LinkedHashSet<>()).add(qid);
         targetsOf.computeIfAbsent(qid, k -> new LinkedHashSet<>()).add(t.id());
@@ -120,6 +127,8 @@ public class WikidataSourceLookup implements IdentifierLookup {
       // several values of one property: the smallest, so a repeat chooses the same
       items.get(qid).forEach((scheme, v) -> ids.add(new Identifier(scheme, v.first())));
       out.put(e.getKey(), ids);
+      String homepage = WikidataSites.pick(sitesOf.getOrDefault(qid, Set.of()));
+      if (homepage != null) sources.setHomepageIfUnset(e.getKey(), homepage);
     }
     return out;
   }

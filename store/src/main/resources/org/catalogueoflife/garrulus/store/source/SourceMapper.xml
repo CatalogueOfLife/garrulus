@@ -202,6 +202,10 @@
     WHERE id = #{id} AND homepage IS NULL AND homepage_set_by IS NULL AND #{url}::text IS NOT NULL
   </update>
 
+  <select id="listWithoutHomepage" resultMap="result">
+    SELECT * FROM source WHERE id &gt; #{afterId} AND homepage IS NULL AND homepage_set_by IS NULL ORDER BY id LIMIT #{limit}
+  </select>
+
   <update id="setHomepageByAdmin" flushCache="true">
     UPDATE source SET homepage = #{url}, homepage_set_by = 'ADMIN', modified = now() WHERE id = #{id}
   </update>

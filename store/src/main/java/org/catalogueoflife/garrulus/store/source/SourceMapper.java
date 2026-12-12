@@ -67,6 +67,12 @@ public interface SourceMapper {
    */
   int setHomepageIfUnset(@Param("id") long id, @Param("url") String url);
 
+  /**
+   * Sources of any tier and state with an id above {@code afterId} that have no homepage and none an admin set (or
+   * emptied), in id order: what {@code FILL_HOMEPAGES} reads.
+   */
+  List<Source> listWithoutHomepage(@Param("afterId") long afterId, @Param("limit") int limit);
+
   /** An admin's homepage (null empties it): written with {@code homepage_set_by} ADMIN, which the seeding then leaves alone. */
   int setHomepageByAdmin(@Param("id") long id, @Param("url") @Nullable String url);
 

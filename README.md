@@ -49,7 +49,7 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - **Names:** gnfinder (HTTP, JSON), the COL XR as a ColDP zip (dictionary), the ChecklistBank API (JSON matching);
   LibreTranslate (HTTP, JSON) for English titles.
 - **Journals:** DOAJ API (JSON), the PKP Beacon (TSV), the ISSN-L table of the ISSN International Centre (zip),
-  Plazi's statistics, the Crossref journals API.
+  Plazi's statistics, the Crossref journals API; journal websites from OpenAlex, DOAJ and Wikidata (SPARQL).
 - **Identifier lookups:** Wikidata (SPARQL), IPNI, Plazi, Biodiversity PMC (SIBiLS), Zenodo, Crossref, OpenAlex,
   Europe PMC.
 

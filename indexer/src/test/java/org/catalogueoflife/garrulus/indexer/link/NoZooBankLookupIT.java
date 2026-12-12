@@ -28,7 +28,7 @@ class NoZooBankLookupIT {
     stubFor(get(urlPathEqualTo("/sparql")).willReturn(aResponse().withBody(fixture("wikidata.json"))));
     var plazi = new PlaziLookup(http(), props, w.getHttpBaseUrl() + "/GgServer/srsStats/stats");
     var blr = new ZenodoBlrLookup(http(), props, w.getHttpBaseUrl());
-    var wikidata = new WikidataSourceLookup(http(), props, w.getHttpBaseUrl() + "/sparql");
+    var wikidata = new WikidataSourceLookup(http(), org.mockito.Mockito.mock(org.catalogueoflife.garrulus.store.source.SourceMapper.class), props, w.getHttpBaseUrl() + "/sparql");
 
     List<Identifier> all = new ArrayList<>();
     plazi.lookup(List.of(work(1, ZOOKEYS))).values().forEach(all::addAll);
