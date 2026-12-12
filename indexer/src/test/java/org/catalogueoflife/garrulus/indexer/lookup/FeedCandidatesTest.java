@@ -149,4 +149,14 @@ class FeedCandidatesTest {
         FeedCandidates.refused(EXCLUDED, trusted, URI.create("http://LOCALHOST:18100/x")))))
         .containsExactly("http://localhost:18100/feed.xml");
   }
+
+  @Test
+  void anOjsAnnouncementFeedBecomesTheArticleFeed() {
+    String ojs = "https://j.example.org/index.php/bex";
+    PageFacts f = facts(ojs + "/index", SiteKind.OJS, ojs, List.of(),
+        ojs + "/gateway/plugin/AnnouncementFeedGatewayPlugin/atom");
+    List<FeedCandidates.Candidate> c = FeedCandidates.collect(f, null, List.of(), TEMPLATES, false, EXCLUDED);
+    assertThat(urls(c)).containsExactly(ojs + GW + "atom", ojs + GW + "rss", "https://j.example.org/rss.php");
+    assertThat(urls(c)).noneMatch(u -> u.contains("Announcement"));
+  }
 }

@@ -341,7 +341,8 @@ changed in the server env, not in code).
 5. **Switch discovery on:** `GARRULUS_DISCOVERY_FEEDS_ENABLED=true` in the server env and restart the indexer. This
    starts nothing: it arms the triggers (a promotion, an identification, the monthly cron on the 2nd at 02:00 UTC, which
    takes no journal that has no outcome). Check the indexer log for the first promotion or identification, if any.
-6. **The sweep:** `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}` at `BACKFILL` (dedup key `discover-feeds-all:manual`;
+6. **The sweep:** `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}` at `REPROCESS` (its tasks take the sweep's priority;
+   at `BACKFILL` they would wait behind a snapshot backfill's content tasks; dedup key `discover-feeds-all:manual`;
    `batch` at most 5000, each continuation is keyed `discover-feeds-all:<last id>`; the monthly cron takes at most 5000
    journals per run).
    About 2,200 followed journals at two tasks and 5 s between requests per host take some days. Watch `taskFlow` and the

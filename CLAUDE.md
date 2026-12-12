@@ -379,8 +379,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     of the homepage defers it (no attempt) and only while the task is under 3 days old, then `NO_FEED`; an outage of a single
     candidate feed is its problem. The routes are re-read before the insert. `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}`
     (admin; `batch` at most 5000) enqueues `DISCOVER_FEEDS` (`auto` false) for the next batch of followed journals without
-    a feed route in id order and continues itself per batch at `BACKFILL` (key `discover-feeds-all:<last id>`) while
-    batches come back full. Keys: automatic `discover-feeds:<id>`, the sweep `discover-feeds:<id>:manual`, "Discover now"
+    a feed route in id order and continues itself per batch (key `discover-feeds-all:<last id>`) while batches come back
+    full, both at the sweep task's own priority (queue it at `REPROCESS` to run ahead of a snapshot backfill's `BACKFILL`
+    tasks; the `DISCOVER_FEEDS` type limit keeps it to two at a time). An OJS announcement feed link
+    (`AnnouncementFeedGatewayPlugin`, the journal's news) is a candidate only as the article feed of the same format. Keys: automatic `discover-feeds:<id>`, the sweep `discover-feeds:<id>:manual`, "Discover now"
     `discover-feeds:<id>:now` (R14: a click never waits behind the sweep's BACKFILL task; a journal may then be discovered
     twice, the second run adding nothing once it has a route). `POST /api/admin/sources/{id}/discover-feeds` (202
     `{"id"}`, LIVE, `auto` false).

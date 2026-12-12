@@ -485,6 +485,18 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
         DiscoverFeedsAllHandler.TYPE)).isZero();
   }
 
+  @Test
+  void sweepQueuedAtReprocessKeepsThatPriority() {
+    long a = journal("A", "CORE", null, true);
+    long b = journal("B", "CORE", null, true);
+    new DiscoverFeedsAllHandler(discoveries, queue).handle(new Task(0, DiscoverFeedsAllHandler.TYPE,
+        "{\"afterId\":0,\"batch\":1}", TaskPriority.REPROCESS, TaskState.RUNNING, 1, null, null, null, null, null, null));
+    assertThat(discoverTasks()).containsExactly(manual(a));
+    assertThat(jdbc.queryForList("SELECT DISTINCT priority FROM task WHERE type IN (?, ?)", Integer.class,
+        DiscoverFeedsHandler.TYPE, DiscoverFeedsAllHandler.TYPE)).containsExactly(TaskPriority.REPROCESS.code());
+    assertThat(b).isNotEqualTo(a);
+  }
+
   private static String manual(long id) {
     return "discover-feeds:" + id + ":manual";
   }

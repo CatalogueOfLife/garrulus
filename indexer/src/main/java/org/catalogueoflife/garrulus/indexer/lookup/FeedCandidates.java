@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
  *       journal's homepage and ISSNs;</li>
  *   <li>for a WordPress site, {@code /feed/} at the site root ({@code guess}).</li>
  * </ol>
- * One candidate per {@link WebUrls#normalise normal form} (the first wins), user info and fragment removed, refused
+ * An OJS announcement feed is replaced by the article feed of the same format ({@link #articleFeed}). One candidate per
+ * {@link WebUrls#normalise normal form} (the first wins), user info and fragment removed, refused
  * ones left out (templates included): hosts of {@link ExcludedHosts}, and trusted authorities (a configured service or a
  * {@code garrulus.http.trusted-hosts} entry, which skip the public-host check) other than the looked-up address's own,
  * so a page cannot make the lookup fetch a local service ({@link #refused}).
@@ -38,6 +39,7 @@ public final class FeedCandidates {
   public static final int MAX = 6;
 
   private static final String GATEWAY = "/gateway/plugin/WebFeedGatewayPlugin/";
+  private static final String ANNOUNCEMENTS = "/gateway/plugin/AnnouncementFeedGatewayPlugin/";
 
   /** A feed to check and where it came from: {@code address}, {@code page}, {@code gateway}, {@code template}, {@code guess}. */
   public record Candidate(URI url, String origin) {}
@@ -106,11 +108,21 @@ public final class FeedCandidates {
     }
 
     void add(@Nullable URI raw, String origin) {
-      URI url = clean(raw);
+      URI url = articleFeed(clean(raw));
       if (url == null || refused.test(url)) return;
       String normal = WebUrls.normalise(url.toString());
       if (normal != null && seen.add(normal)) found.add(new Candidate(url, origin));
     }
+  }
+
+  /**
+   * An OJS announcement feed ({@code /gateway/plugin/AnnouncementFeedGatewayPlugin/<format>}, the journal's news, which
+   * many OJS pages link) as the article feed of the same format ({@code WebFeedGatewayPlugin}); any other URL as it is.
+   */
+  static @Nullable URI articleFeed(@Nullable URI u) {
+    if (u == null || u.getRawPath() == null || !u.getRawPath().contains(ANNOUNCEMENTS)) return u;
+    URI out = uri(u.toString().replace(ANNOUNCEMENTS, GATEWAY));
+    return out == null ? u : out;
   }
 
   /** The URL without user info and fragment; null for anything but an absolute http(s) URL. */
