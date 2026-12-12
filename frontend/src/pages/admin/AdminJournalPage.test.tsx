@@ -208,8 +208,10 @@ describe('AdminJournalPage', () => {
     page();
     const user = userEvent.setup();
     expect(await screen.findByText('https://a.example/j')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'open' })).toHaveAttribute('href', 'https://a.example/j');
     // edit
+    expect(screen.getByRole('link', { name: 'https://a.example/j' })).toHaveAttribute('href', 'https://a.example/j');
+    expect(screen.queryByText(/Homepage:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'open' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit homepage' }));
     const input = screen.getByLabelText('Homepage');
     expect(screen.getByRole('button', { name: 'Save homepage' })).toBeDisabled(); // unchanged

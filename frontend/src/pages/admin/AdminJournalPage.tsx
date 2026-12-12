@@ -229,7 +229,7 @@ function IdentitySection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: 
     <Section title="Homepage and ISSNs">
       {!editing ? (
         <div className={classes.actions}>
-          <span>Homepage: {s.homepage ? <SafeUrl value={s.homepage} /> : <span className={classes.muted}>none</span>}</span>
+          <span>{s.homepage ? <SafeUrl value={s.homepage} asLink /> : <span className={classes.muted}>No homepage</span>}</span>
           <Button size="xs" variant="outline" onClick={() => { setUrl(s.homepage ?? ''); setEditing(true); }}>Edit homepage</Button>
         </div>
       ) : (

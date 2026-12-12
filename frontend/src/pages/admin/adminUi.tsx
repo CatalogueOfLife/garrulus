@@ -31,11 +31,14 @@ export const errMessage = (e: unknown) =>
     : e instanceof ApiError && e.status === 400 ? 'The server refused this input.' : (e as Error).message);
 
 /** A link only for http(s) URLs; the URL is always shown as text next to it. */
-export function SafeUrl({ value }: { value: unknown }) {
+export function SafeUrl({ value, asLink = false }: { value: unknown; asLink?: boolean }) {
   const s = String(value ?? '');
   let ok = false;
   try { const u = new URL(s); ok = u.protocol === 'http:' || u.protocol === 'https:'; } catch { /* not a URL */ }
-  return ok ? <><span>{s}</span> (<a href={s} rel="noopener noreferrer nofollow" target="_blank">open</a>)</> : <span>{s}</span>;
+  if (!ok) return <span>{s}</span>;
+  // asLink: the address itself is the link, without the "(open)" after it
+  return asLink ? <a href={s} rel="noopener noreferrer nofollow" target="_blank">{s}</a>
+    : <><span>{s}</span> (<a href={s} rel="noopener noreferrer nofollow" target="_blank">open</a>)</>;
 }
 
 /** The layers an admin may add a route of, and what a route's config holds per layer (the example the config field shows). */
