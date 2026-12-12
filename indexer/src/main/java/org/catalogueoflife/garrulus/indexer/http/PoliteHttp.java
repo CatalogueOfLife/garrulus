@@ -697,14 +697,18 @@ public class PoliteHttp {
     return "https".equalsIgnoreCase(u.getScheme()) ? 443 : "http".equalsIgnoreCase(u.getScheme()) ? 80 : -1;
   }
 
-  /** The URL a redirect answer points at, or null to take the answer as it is (no redirect, https to http, junk). */
+  /**
+   * The URL a redirect answer points at, or null to take the answer as it is (no redirect, https to http, junk). A
+   * Location with characters a URI may not hold raw (Crossref's redirect of an aliased DOI carries {@code [} and {@code ]},
+   * some servers a space) is read with those characters percent-encoded.
+   */
   static @Nullable URI next(URI from, HttpResponse<?> resp) {
     if (!REDIRECTS.contains(resp.statusCode())) return null;
     String location = resp.headers().firstValue("Location").orElse(null);
     if (location == null || location.isBlank()) return null;
     URI next;
     try {
-      next = from.resolve(new URI(location.strip()));
+      next = from.resolve(new URI(encodeIllegal(location.strip())));
     } catch (URISyntaxException | IllegalArgumentException e) {
       return null;
     }
@@ -714,6 +718,26 @@ public class PoliteHttp {
     }
     if ("https".equalsIgnoreCase(from.getScheme()) && "http".equalsIgnoreCase(next.getScheme())) return null;
     return next;
+  }
+
+  /** Percent-encodes the characters RFC 3986 never allows raw (space, quotes, brackets, braces, ...) and non-ASCII. */
+  static String encodeIllegal(String s) {
+    StringBuilder b = null;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean ok = c > 0x20 && c < 0x7f && "\"<>\\^`{|}[]".indexOf(c) < 0;
+      if (ok) {
+        if (b != null) b.append(c);
+        continue;
+      }
+      if (b == null) b = new StringBuilder(s.substring(0, i));
+      int cp = s.codePointAt(i);
+      if (Character.charCount(cp) == 2) i++;
+      for (byte x : new String(Character.toChars(cp)).getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+        b.append('%').append(String.format("%02X", x & 0xff));
+      }
+    }
+    return b == null ? s : b.toString();
   }
 
   /**

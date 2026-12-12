@@ -364,6 +364,24 @@ class PoliteHttpTest {
     verify(6, getRequestedFor(urlEqualTo("/loop")));
   }
 
+  /** Crossref's redirect of an aliased DOI: {@code Location: /works/10.1603/0013-8746(2005)098[0181:mpovpl]2.0.co;2}. */
+  @Test
+  void aLocationWithRawBracketsIsFollowed(WireMockRuntimeInfo w) {
+    stubFor(get("/works/alias").willReturn(aResponse().withStatus(301)
+        .withHeader("Location", "/works/10.1603/0013-8746(2005)098[0181:mpovpl]2.0.co;2")));
+    stubFor(get(urlEqualTo("/works/10.1603/0013-8746(2005)098%5B0181:mpovpl%5D2.0.co;2")).willReturn(ok("primary")));
+    HttpResponse<byte[]> r = checked(new FakeTime(), w).get(uri(w, "/works/alias"), Map.of());
+    assertEquals(200, r.statusCode());
+    assertEquals("primary", new String(r.body()));
+  }
+
+  @Test
+  void illegalLocationCharactersAreEncoded() {
+    assertEquals("/a%5Bb%5D%20c?q=%7B1%7D", PoliteHttp.encodeIllegal("/a[b] c?q={1}"));
+    assertEquals("/caf%C3%A9", PoliteHttp.encodeIllegal("/café"));
+    assertEquals("/already%20encoded?x=1&y=2#f", PoliteHttp.encodeIllegal("/already%20encoded?x=1&y=2#f"));
+  }
+
   @Test
   void aRedirectWithoutLocationIsTheAnswer(WireMockRuntimeInfo w) {
     stubFor(get("/nowhere").willReturn(aResponse().withStatus(302)));
