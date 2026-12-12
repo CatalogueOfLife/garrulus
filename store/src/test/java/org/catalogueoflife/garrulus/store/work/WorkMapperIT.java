@@ -66,4 +66,19 @@ class WorkMapperIT extends AbstractPostgresIT {
     assertThat(byId).containsOnlyKeys(a, b).containsEntry(a, 2L).containsEntry(b, 1L);
     assertThat(works.sourcesByDois(List.of())).isEmpty();
   }
+
+  @Test
+  void recentTitlesAreTheNewestPublished() {
+    long s = source("S-w-5");
+    // a current paper harvested first gets a low id; the backfill's old papers and an undated one come later
+    jdbc.update("INSERT INTO work (origin, title, source_id, publication_date) VALUES ('LIVE', 'current', ?, ?)", s,
+        java.sql.Date.valueOf("2026-09-17"));
+    jdbc.update("INSERT INTO work (origin, title, source_id, publication_date) VALUES ('BACKFILL', 'old', ?, ?)", s,
+        java.sql.Date.valueOf("2010-01-01"));
+    jdbc.update("INSERT INTO work (origin, title, source_id) VALUES ('LIVE', 'undated', ?)", s);
+    jdbc.update("INSERT INTO work (origin, title, source_id, publication_date) VALUES ('BACKFILL', 'older', ?, ?)", s,
+        java.sql.Date.valueOf("2005-01-01"));
+    assertThat(works.recentTitles(s, 2)).containsExactly("current", "old");
+    assertThat(works.recentTitles(s, 10)).containsExactly("current", "old", "older", "undated");
+  }
 }

@@ -223,7 +223,8 @@
        newest (top-N sort) instead of walking the primary key backwards past every other journal's works. ORDER BY
        source_id, id DESC does not help: with source_id fixed by the WHERE, Postgres drops it from the sort keys. -->
   <select id="recentTitles" resultType="string">
-    SELECT title FROM work WHERE source_id = #{sourceId} AND title IS NOT NULL ORDER BY id + 0 DESC LIMIT #{limit}
+    SELECT title FROM work WHERE source_id = #{sourceId} AND title IS NOT NULL
+    ORDER BY publication_date DESC NULLS LAST, id DESC LIMIT #{limit}
   </select>
 
   <select id="lockTitle" resultType="int" flushCache="true" useCache="false">

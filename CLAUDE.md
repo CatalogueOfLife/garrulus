@@ -294,7 +294,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
       journal is onboarded, else VERIFIED and its one-read onboarding pass (the rollout) onboards the journal.
     - `FeedCheck` (`layer/feed`, shared by `VERIFY_ROUTE`, the lookup and discovery): with 5 or more works of the journal
       the item rule (of the first 20 items one, or ceil(n/3) of fewer, is a work of it by DOI, `URL` within the
-      journal or title key: `YES`/`NO`; when it says no but more than half of the dated sample items are newer than the
+      journal or the title key of one of its 200 newest works by publication date: `YES`/`NO`; when it says no but more than half of the dated sample items are newer than the
       journal's newest work (`WorkMapper.newestPublicationDate`, dates over 7 days ahead left out), a feed of an issue
       Crossref and OpenAlex have not reached, the evidence rule's `YES` passes it); with 1 to 4 works the item rule can say `YES`; else the evidence rule: an item's
       ISSN (`prism:issn`, `prism:eIssn`) is the journal's, or an item's journal name (`prism:publicationName`,
