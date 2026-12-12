@@ -659,6 +659,10 @@ export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutco
 export interface AdminSourceFilter {
   tier?: string; origin?: string; country?: string; publicationStatus?: string; dormant?: boolean;
   registered?: boolean; proposal?: boolean; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
+  /** A route layer: only journals without a PENDING, VERIFIED or ACTIVE route of it (BROKEN and PAUSED count as missing). */
+  missingRoute?: string;
+  /** Only journals with (true) or without (false) a homepage. */
+  homepage?: boolean;
 }
 export interface AdminPatch {
   /** The admin's title, which the monthly seeding then keeps. */

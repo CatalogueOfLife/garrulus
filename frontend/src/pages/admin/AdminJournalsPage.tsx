@@ -33,6 +33,8 @@ function filterOf(p: URLSearchParams): AdminSourceFilter {
     dormant: status === 'dormant' ? true : undefined,
     registered: p.get('registered') === '1' ? true : undefined, proposal: p.get('proposal') === '1' ? true : undefined,
     revival: p.get('revival') === '1' ? true : undefined,
+    missingRoute: p.get('missing') || undefined,
+    homepage: p.get('homepage') === 'yes' ? true : p.get('homepage') === 'no' ? false : undefined,
     q: p.get('q') || undefined, limit: PAGE, offset: Number(p.get('offset')) || 0,
   };
 }
@@ -294,6 +296,10 @@ export function AdminJournalsPage() {
           onChange={(e) => setCountry(e.target.value.toUpperCase())} onBlur={() => set('country', country)} />
         <NativeSelect label="Status" value={params.get('status') ?? ''} onChange={(e) => set('status', e.target.value)}
           data={[{ value: '', label: 'Any' }, 'ACTIVE', 'CEASED', 'dormant']} />
+        <NativeSelect label="Without a working route" value={params.get('missing') ?? ''}
+          onChange={(e) => set('missing', e.target.value)} data={[{ value: '', label: '–' }, ...ROUTE_LAYERS]} />
+        <NativeSelect label="Has a homepage" value={params.get('homepage') ?? ''} onChange={(e) => set('homepage', e.target.value)}
+          data={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
         <Checkbox label="Registered only" checked={params.get('registered') === '1'} onChange={(e) => set('registered', e.target.checked ? '1' : null)} />
         <Checkbox label="Tier proposals only" checked={params.get('proposal') === '1'} onChange={(e) => set('proposal', e.target.checked ? '1' : null)} />
         <Checkbox label="Revival proposals only" checked={params.get('revival') === '1'} onChange={(e) => set('revival', e.target.checked ? '1' : null)} />

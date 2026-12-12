@@ -1059,13 +1059,15 @@ curl ... -d '{"type":"REPROCESS_NAMES","payload":{"all":true},"priority":"REPROC
 # backfill a slice: 3 snapshot files from file 10, years 2020 to 2024 (omit for 2000 to now, all files)
 curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files":3,"fromFile":10},"priority":"BACKFILL","dedupKey":"backfill:manual"}'
 ```
-- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&revival=&sort=&limit=&offset=`
+- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&revival=&missingRoute=&homepage=&sort=&limit=&offset=`
   lists sources as `{"total":n,"items":[…]}` (**breaking for scripts that read the old array**; limit at most 500,
   default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title` or `id`; `q`
   finds a title containing it, an ISSN or ISSN-L with or without the hyphen, or an OpenAlex id, also as a URL, and (M6d phase 4) a web address (`http(s)://…` or one bare token with a dot,
   `SiteQuery`) finds the journals whose homepage or a route's `url`/`base`/`site` it names (scheme, `www.`, case, trailing slash
   ignored; the host alone finds every journal on it, a path finds the journal at or above it); the
-  Journals page searches every tier when `q` is set and no tier is chosen). An item
+  Journals page searches every tier when `q` is set and no tier is chosen; `missingRoute=<layer>` (one of the route layers, else 400) keeps
+  the journals without a PENDING, VERIFIED or ACTIVE route of that layer, a BROKEN or PAUSED one counting as missing, and
+  `homepage=true|false` those with or without a homepage: the page's "Without a working route" and "Has a homepage"). An item
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
   number of registrations, and the proposals, which are shown and never applied: `proposal` (`PROMOTE` for a BROAD journal
   with act rate >= 0.10 and >= 5 names per work, `DEMOTE` for a CORE one with act rate < 0.02 and < 1 name per work and for

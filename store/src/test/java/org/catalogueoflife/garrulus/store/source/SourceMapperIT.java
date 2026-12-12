@@ -62,7 +62,8 @@ class SourceMapperIT extends AbstractPostgresIT {
   private static final ProposalThresholds P = new ProposalThresholds(0.1f, 5f, 0.02f, 1f, 0.5f);
 
   private static AdminSourceQuery q(String tier, Boolean active, String q) {
-    return new AdminSourceQuery(tier, active, q, null, null, null, null, null, null, null, SiteQuery.of(q), "id");
+    return new AdminSourceQuery(tier, active, q, null, null, null, null, null, null, null, null, null, SiteQuery.of(q),
+        "id");
   }
 
   @Test
@@ -79,6 +80,36 @@ class SourceMapperIT extends AbstractPostgresIT {
       assertThat(r).containsEntry("tier", "CORE");
       assertThat(((Number) r.get("n")).longValue()).isGreaterThanOrEqualTo(1);
     });
+  }
+
+  @Test
+  void filtersJournalsMissingAWorkingRouteOrAHomepage() {
+    long feed = jdbc.queryForObject("INSERT INTO source (title, origin, homepage) VALUES ('Gapfilter Feed', 'MANUAL', "
+        + "'https://gap.ex/feed') RETURNING id", Long.class);
+    long broken = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Gapfilter Broken', 'MANUAL') "
+        + "RETURNING id", Long.class);
+    long oai = jdbc.queryForObject("INSERT INTO source (title, origin, homepage) VALUES ('Gapfilter Oai', 'MANUAL', "
+        + "'  ') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, origin, status) VALUES (?, 'FEED', "
+        + "'{\"url\":\"https://gap.ex/feed.rss\"}'::jsonb, 'ADMIN', 'ACTIVE')", feed);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, origin, status) VALUES (?, 'FEED', "
+        + "'{\"url\":\"https://gap.ex/broken.rss\"}'::jsonb, 'ADMIN', 'BROKEN')", broken);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, origin, status) VALUES (?, 'OAI', "
+        + "'{\"base\":\"https://gap.ex/oai\"}'::jsonb, 'ADMIN', 'ACTIVE')", oai);
+    assertThat(sources.adminList(gap("FEED", null), P, 10, 0)).extracting(Source::id)
+        .containsExactlyInAnyOrder(broken, oai);
+    assertThat(sources.adminList(gap("OAI", null), P, 10, 0)).extracting(Source::id)
+        .containsExactlyInAnyOrder(feed, broken);
+    assertThat(sources.adminList(gap(null, false), P, 10, 0)).extracting(Source::id)
+        .containsExactlyInAnyOrder(broken, oai);
+    assertThat(sources.adminList(gap(null, true), P, 10, 0)).extracting(Source::id).containsExactly(feed);
+    assertThat(sources.adminList(gap("OAI", true), P, 10, 0)).extracting(Source::id).containsExactly(feed);
+    assertThat(sources.adminCount(gap("FEED", false), P)).isEqualTo(2);
+  }
+
+  private static AdminSourceQuery gap(String missingRoute, Boolean homepage) {
+    return new AdminSourceQuery(null, null, "Gapfilter", null, null, null, null, null, null, null, missingRoute, homepage,
+        null, "id");
   }
 
   @Test

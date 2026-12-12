@@ -66,6 +66,24 @@ describe('AdminJournalsPage', () => {
     await waitFor(() => expect(seen.at(-1)?.get('revival')).toBe('true'));
     expect(seen.at(-1)?.has('tier')).toBe(false);
   });
+  it('filtersByMissingRouteAndHomepage', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, items: [] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals?tier=CORE');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Without a working route'), 'FEED');
+    await waitFor(() => expect(seen.at(-1)?.get('missingRoute')).toBe('FEED'));
+    await user.selectOptions(screen.getByLabelText('Has a homepage'), 'No');
+    await waitFor(() => expect(seen.at(-1)?.get('homepage')).toBe('false'));
+    expect(seen.at(-1)?.get('missingRoute')).toBe('FEED');
+    expect(seen.at(-1)?.get('tier')).toBe('CORE');
+    await user.selectOptions(screen.getByLabelText('Has a homepage'), 'Yes');
+    await waitFor(() => expect(seen.at(-1)?.get('homepage')).toBe('true'));
+  });
   it('showsNotAdminOn403', async () => {
     server.use(http.get('/api/admin/sources', () => new HttpResponse(null, { status: 403 })));
     renderApp(<AdminJournalsPage />, '/admin/journals');

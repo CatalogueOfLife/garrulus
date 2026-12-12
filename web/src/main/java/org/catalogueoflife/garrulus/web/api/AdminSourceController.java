@@ -156,6 +156,8 @@ public class AdminSourceController {
       @RequestParam(required = false) @Nullable Boolean registered,
       @RequestParam(required = false) @Nullable Boolean proposal,
       @RequestParam(required = false) @Nullable Boolean revival,
+      @RequestParam(required = false) @Nullable String missingRoute,
+      @RequestParam(required = false) @Nullable Boolean homepage,
       @RequestParam(required = false) @Nullable String sort,
       @RequestParam(defaultValue = "100") int limit,
       @RequestParam(defaultValue = "0") int offset) {
@@ -166,6 +168,10 @@ public class AdminSourceController {
     if (publicationStatus != null && !STATUSES.contains(publicationStatus)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "publicationStatus is ACTIVE or CEASED");
     }
+    if (missingRoute != null && !RouteConfigCheck.LAYERS.contains(missingRoute)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "missingRoute must be one of "
+          + new java.util.TreeSet<>(RouteConfigCheck.LAYERS));
+    }
     if (sort != null && !SORTS.contains(sort)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort is score, title or id");
     }
@@ -174,7 +180,8 @@ public class AdminSourceController {
     }
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
     AdminSourceQuery f = new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
-        : country.strip(), publicationStatus, dormant, registered, proposal, revival, SiteQuery.of(q), order);
+        : country.strip(), publicationStatus, dormant, registered, proposal, revival, missingRoute, homepage,
+        SiteQuery.of(q), order);
     return new SourcePage(sources.adminCount(f, views.thresholds()),
         views.views(sources.adminList(f, views.thresholds(), limit, offset)));
   }

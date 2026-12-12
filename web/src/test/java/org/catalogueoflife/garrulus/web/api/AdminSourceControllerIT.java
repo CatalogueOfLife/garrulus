@@ -429,6 +429,26 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     }
   }
 
+  @Test
+  void listKeepsJournalsMissingAWorkingRouteOrAHomepage() throws Exception {
+    long feed = source("S41", "Gap Feed", "CORE", true, false);
+    long broken = source("S42", "Gap Broken", "CORE", true, false);
+    long none = source("S43", "Gap None", "CORE", true, false);
+    jdbc.update("UPDATE source SET homepage = 'https://gap.ex/feed' WHERE id = ?", feed);
+    route(feed, "FEED", "ACTIVE", "{\"url\":\"https://gap.ex/feed.rss\"}");
+    route(broken, "FEED", "BROKEN", "{\"url\":\"https://gap.ex/broken.rss\"}");
+    for (String[] c : new String[][] {
+        {"missingRoute=FEED", broken + "," + none}, {"homepage=false", broken + "," + none},
+        {"homepage=true", String.valueOf(feed)}, {"missingRoute=OAI&homepage=true", String.valueOf(feed)}}) {
+      JsonNode page = JSON.readTree(call("GET", "/api/admin/sources?sort=id&" + c[0], null, "test-token").body());
+      List<String> ids = new ArrayList<>();
+      page.path("items").forEach(i -> ids.add(i.path("id").asString()));
+      assertThat(String.join(",", ids)).as(c[0]).isEqualTo(c[1]);
+      assertThat(page.path("total").asInt()).as(c[0]).isEqualTo(ids.size());
+    }
+    assertThat(call("GET", "/api/admin/sources?missingRoute=RSS", null, "test-token").statusCode()).isEqualTo(400);
+  }
+
   long route(long sourceId, String layer, String status, String config) {
     return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, ?, ?::jsonb, ?, 'SEED') RETURNING id", Long.class, sourceId, layer, config, status);
