@@ -126,4 +126,17 @@ class FeedTemplatesTest {
     assertThat(urls(shipped.expand(URI.create("https://journals.eco-vector.com/0006-8136"), List.of("0006-8136", "2658-6339"),
         null, false))).contains("https://journals.eco-vector.com/0006-8136/gateway/plugin/WebFeedGatewayPlugin/rss");
   }
+
+  @Test
+  void theShippedFileReachesWileySubdomainsNatureAndDergiPark() {
+    FeedTemplates shipped = new FeedTemplates();
+    assertThat(urls(shipped.expand(URI.create("https://esj-journals.onlinelibrary.wiley.com/journal/14401703"),
+        List.of("1440-1703"), null, false))).containsExactly("https://onlinelibrary.wiley.com/feed/14401703/most-recent");
+    assertThat(urls(shipped.expand(URI.create("https://www.nature.com/commsbio/"), List.of("2399-3642"), null, false)))
+        .containsExactly("https://www.nature.com/commsbio.rss");
+    assertThat(urls(shipped.expand(URI.create("https://dergipark.org.tr/tr/pub/anadolu"), List.of(), null, false)))
+        .containsExactly("https://dergipark.org.tr/en/pub/anadolu/rss/lastissue/en");
+    assertThat(urls(shipped.expand(URI.create("http://dergipark.gov.tr/mkuzfd"), List.of(), null, false)))
+        .containsExactly("https://dergipark.org.tr/en/pub/mkuzfd/rss/lastissue/en");
+  }
 }

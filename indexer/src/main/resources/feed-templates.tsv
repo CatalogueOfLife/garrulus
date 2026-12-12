@@ -7,8 +7,9 @@
 # only the checked ones. Nothing here was fetched live when the file was written: every row ships unchecked.
 # Magtech and J-STAGE hosts have layers of their own and no row.
 #
-# Wiley: /feed/<eISSN>/most-recent (research 2026-11-19); the journal's ISSN fills it, so no homepage is needed.
-onlinelibrary.wiley.com	https://onlinelibrary.wiley.com/feed/{issn_nohyphen}/most-recent		Wiley, by ISSN without hyphen; DOI, authors and abstract
+# Wiley: /feed/<eISSN>/most-recent (research 2026-11-19); the journal's ISSN fills it, so no homepage is needed. Any
+# wiley.com homepage (also a society's <name>.onlinelibrary.wiley.com) uses it (2026-12-12: 14610248 and 26938847 answer).
+*.wiley.com	https://onlinelibrary.wiley.com/feed/{issn_nohyphen}/most-recent		Wiley, by ISSN without hyphen; DOI, authors and abstract
 # Taylor & Francis: the journal code is the second segment of /toc/<code>/current and of /journals/<code>.
 *.tandfonline.com	https://www.tandfonline.com/feed/rss/{path2}		T&F, code from /toc/<code>/current or /journals/<code>; no abstract
 # MDPI: /journal/<slug>. The 2026-11 research saw 403 for MDPI's feed, so this row may never pass.
@@ -21,6 +22,20 @@ journals.eco-vector.com	https://journals.eco-vector.com/{issn}/gateway/plugin/We
 *.ac.ir	{root}/ju.rss		Sinaweb, at the site root
 # Blogger: Atom of the posts (research 2026-12-09: giornaleitalianodientomologia.blogspot.com).
 *.blogspot.com	{root}/feeds/posts/default		Blogger, Atom
+# Nature Portfolio: www.nature.com/<code>.rss, the code is the homepage's first path segment (2026-12-12:
+# /commsbio.rss answers RSS 1.0 with the DOI in the item text; robots.txt allows it).
+*.nature.com	https://www.nature.com/{path1}.rss		Nature Portfolio, /<code>.rss
+# DergiPark (Turkish journals): /<lang>/pub/<slug>/rss is an HTML page listing the feeds; the last issue's feed has
+# abstracts (2026-12-12: tjfc, 9 items). The old dergipark.gov.tr/<slug> homepages redirect to the same slug.
+*.dergipark.org.tr	https://dergipark.org.tr/en/pub/{lastpath}/rss/lastissue/en		DergiPark, last issue, slug from /<lang>/pub/<slug>
+*.dergipark.gov.tr	https://dergipark.org.tr/en/pub/{lastpath}/rss/lastissue/en		DergiPark, old host, slug from /<slug>
+#
+# No row, read 2026-12-12 with Garrulus's agent token: robots.txt refuses the feed of Elsevier (rss.sciencedirect.com
+# disallows everything), Springer and BMC (link.springer.com allows /search but not /search.rss, and the BMC sites
+# redirect to it), Canadian Science Publishing (Atypon's /action/showFeed disallowed) and Schweizerbart
+# (/services/feeds disallowed); Oxford Academic answers a Cloudflare challenge (403); CSIRO's journal pages moved
+# (publishing.csiro.au, 404 for the old paths); BioOne's journal pages carry no feed.
+#
 # OJS gateway, any host whose page is OJS ({ojs} is the journal base the page gave): RSS 1.0 first, then Atom.
 *	{ojs}/gateway/plugin/WebFeedGatewayPlugin/rss		OJS, RSS 1.0 with prism:doi
 *	{ojs}/gateway/plugin/WebFeedGatewayPlugin/atom		OJS, Atom

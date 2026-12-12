@@ -298,7 +298,7 @@ changed in the server env, not in code).
    Check: `GET /api/admin/status`, `taskFlow` shows `DISCOVER_FEEDS` once it runs; never more than 2 RUNNING.
 2. **Check every template row live and fill `checked`.** Rows in `indexer/src/main/resources/feed-templates.tsv`: Wiley,
    Taylor & Francis, MDPI (expected to fail: 403 seen in the 2026-11 research), Pensoft, Eco-Vector, Sinaweb (`*.ac.ir`),
-   Blogger, and the two OJS gateway rows. For each, find followed journals on that host:
+   Blogger, Nature Portfolio (`*.nature.com`), DergiPark (both hosts), and the two OJS gateway rows. For each, find followed journals on that host:
 
    ```
    select s.id, s.title, s.homepage, s.issns from source s
@@ -311,8 +311,9 @@ changed in the server env, not in code).
    not marked "publisher feed" (a feed of several journals is never ★ nor a route). **A lookup of a Pensoft or MDPI site
    must not ★ a publisher feed**: `www.pensoft.net/rss.php` (the `*.pensoft.net` row with `{sub}` = `www`) is likely
    publisher-wide, so narrow the `*.pensoft.net` row to the journal subdomains (or list them) and the `*.ac.ir` row to the
-   Sinaweb journal hosts that pass before checking them. Discovery uses a row only for a journal whose homepage is on the row's host (R15), so a Wiley row is checked
-   with Wiley journals that have a homepage on `onlinelibrary.wiley.com`. A row that fails stays unchecked, with the
+   Sinaweb journal hosts that pass before checking them. Discovery uses a row only for a journal whose homepage is on the row's host (R15), so the Wiley row (`*.wiley.com`) is checked
+   with Wiley journals that have a homepage on `onlinelibrary.wiley.com`. The Journals page's filters "Without a working
+   route" FEED and "Has a homepage" list the journals discovery can still reach. A row that fails stays unchecked, with the
    reason in its note; MDPI most likely. Fill `checked` (the date, `YYYY-MM-DD`) of the passing rows, rebuild and deploy the indexer, and commit
    `feed-templates.tsv` (`docs: feed template rows checked live`). Discovery uses a row only from then on.
 3. **Lookups of the research journals** (`docs/research/2026-12-09-journals-without-openalex.md`, the `homepage` column of
