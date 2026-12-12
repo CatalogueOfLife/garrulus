@@ -123,6 +123,17 @@ public interface SourceMapper {
 
   List<Map<String, Object>> flagRows(@Param("ids") List<Long> ids, @Param("p") ProposalThresholds p);
 
+  /** The active, not ceased candidates by proposal (CORE, BROAD, EXCLUDE; candidates without one are left out). */
+  default Map<String, Long> candidateProposals(ProposalThresholds p) {
+    Map<String, Long> out = new java.util.LinkedHashMap<>();
+    for (Map<String, Object> r : candidateProposalRows(p)) {
+      out.put((String) r.get("proposal"), ((Number) r.get("n")).longValue());
+    }
+    return out;
+  }
+
+  List<Map<String, Object>> candidateProposalRows(@Param("p") ProposalThresholds p);
+
   /**
    * An admin's override of the disciplines: {@code codes} (the first is the primary one; may be empty) with
    * discipline_set_by and discipline_source ADMIN.

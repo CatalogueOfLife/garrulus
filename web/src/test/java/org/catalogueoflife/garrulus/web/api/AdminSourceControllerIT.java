@@ -664,6 +664,53 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, promote)).isEqualTo("BROAD");
   }
 
+  @Test
+  void candidateProposalsTitlesAndSampleStats() throws Exception {
+    long strong = candidate("Strong", 0.5f, "DOAJ", "DE");
+    long weak = candidate("Weak", 0.1f, "DOAJ", "DE");
+    long middle = candidate("Middle", 0.3f, "DOAJ", "DE");
+    long core = harvested("S121", "Followed core", "CORE", null, null);
+    jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, "
+        + "titles) VALUES (?, 'CROSSREF', 20, 20, 6, 0.3, '[{\"title\":\"A new <i>Aus</i>\",\"names\":3,\"act\":true}]'),"
+        + " (?, 'CROSSREF', 10, 10, 0.1, 0, '[]'), (?, 'CROSSREF', 10, 10, 1, 0, '[]'),"
+        + " (?, 'CROSSREF', 12, 12, 3, 0.25, '[]')", strong, weak, middle, core);
+
+    JsonNode all = items("?tier=CANDIDATE");
+    assertThat(proposal(all, strong)).isEqualTo("CORE");
+    assertThat(proposal(all, weak)).isEqualTo("EXCLUDE");
+    assertThat(proposal(all, middle)).isNull();
+    JsonNode titles = all.get(0).path("sample").path("titles");
+    assertThat(all.get(0).path("id").asLong()).isEqualTo(strong);
+    assertThat(titles.get(0).path("title").asString()).isEqualTo("A new <i>Aus</i>");
+    assertThat(titles.get(0).path("act").asBoolean()).isTrue();
+    assertThat(items("?proposal=EXCLUDE")).extracting(n -> n.path("id").asLong()).containsExactly(weak);
+    assertThat(items("?tier=CANDIDATE&proposal=true")).extracting(n -> n.path("id").asLong())
+        .containsExactlyInAnyOrder(strong, weak);
+    assertThat(items("?tier=CANDIDATE&proposal=false")).extracting(n -> n.path("id").asLong()).containsExactly(middle);
+    assertThat(call("GET", "/api/admin/sources?proposal=MAYBE", null, "test-token").statusCode()).isEqualTo(400);
+    assertThat(items("?tier=CANDIDATE&proposal=1")).hasSize(2);
+    assertThat(items("?proposal=exclude")).extracting(n -> n.path("id").asLong()).containsExactly(weak);
+    assertThat(items("?tier=CANDIDATE&proposal=")).hasSize(3);
+
+    HttpResponse<String> r = call("GET", "/api/admin/sources/sample-stats", null, "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode stats = JSON.readTree(r.body());
+    assertThat(stats.path("thresholds").path("broadNames").asDouble()).isEqualTo(2.0);
+    assertThat(stats.path("thresholds").path("minArticles").asInt()).isEqualTo(5);
+    assertThat(stats.path("proposals").path("CORE").asLong()).isEqualTo(1);
+    assertThat(stats.path("proposals").path("EXCLUDE").asLong()).isEqualTo(1);
+    JsonNode tiers = stats.path("tiers");
+    assertThat(tiers.get(0).path("tier").asString()).isEqualTo("CORE");
+    assertThat(tiers.get(0).path("sampled").asLong()).isEqualTo(1);
+    assertThat(tiers.get(0).path("p50").asDouble()).isEqualTo(3.0);
+    assertThat(tiers.get(0).path("withActs").asLong()).isEqualTo(1);
+    JsonNode cand = tiers.get(tiers.size() - 1);
+    assertThat(cand.path("tier").asString()).isEqualTo("CANDIDATE");
+    assertThat(cand.path("sampled").asLong()).isEqualTo(3);
+    assertThat(cand.path("p50").asDouble()).isEqualTo(1.0);
+    assertThat(call("GET", "/api/admin/sources/sample-stats", null, null).statusCode()).isNotEqualTo(200);
+  }
+
   long harvested(String oa, String title, String tier, Float actRate, Float nameDensity) {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active, onboarded_at, act_rate, "
         + "name_density) VALUES (?, ?, ?, 'MANUAL', true, now(), ?, ?) RETURNING id", Long.class, oa, title, tier,

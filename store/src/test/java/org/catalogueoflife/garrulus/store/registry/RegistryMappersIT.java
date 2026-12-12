@@ -19,6 +19,7 @@ class RegistryMappersIT extends AbstractPostgresIT {
   @Autowired SourceSignalMapper signals;
   @Autowired IssnLinkMapper issnLinks;
   @Autowired PkpBeaconMapper beacon;
+  @Autowired SourceSampleMapper samples;
   @Autowired JdbcTemplate jdbc;
   @Autowired PlatformTransactionManager txManager;
 
@@ -26,6 +27,60 @@ class RegistryMappersIT extends AbstractPostgresIT {
     return sources.upsertSeed(new Source(null, oa, "1111-2222", List.of("1111-2222"), "T", "Pub", "host", true, true,
         "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null, null,
         null, null, null, null, null, "SEED"));
+  }
+
+  private static SourceSample sample(long sourceId, int articles, float names, float acts, String titles) {
+    return new SourceSample(0, sourceId, null, "CROSSREF", articles, articles, names, acts, "{}", null, titles);
+  }
+
+  private SampleStats tier(String tier) {
+    return samples.stats(5, 0.1f).stream().filter(t -> t.tier().equals(tier)).findFirst().orElseThrow();
+  }
+
+  @Test
+  void sampleKeepsItsTitles() {
+    long s = coreSource("S-sample-titles");
+    samples.insert(sample(s, 6, 2f, 0.5f, "[{\"title\":\"A new <i>Aus</i>\",\"names\":2,\"act\":true}]"));
+    assertThat(samples.latest(s).titles()).contains("A new <i>Aus</i>").contains("\"act\": true");
+    assertThat(samples.latestFor(List.of(s))).singleElement().satisfies(x -> assertThat(x.titles()).contains("Aus"));
+  }
+
+  @Test
+  void followedJournalsDueForCalibrationSampling() {
+    long core = coreSource("S-cal-due");
+    long sampled = coreSource("S-cal-sampled");
+    long queued = coreSource("S-cal-queued");
+    long ceased = coreSource("S-cal-ceased");
+    long cand = sources.insertCandidate(new Source(null, null, null, List.of("2222-3334"), "Cal cand", null, null,
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+        null, null, null));
+    samples.insert(sample(sampled, 6, 1f, 0f, "[]"));
+    jdbc.update("INSERT INTO task (type, payload, priority, state, dedup_key) VALUES ('SAMPLE_SOURCE', ?::jsonb,"
+        + " 2, 'QUEUED', ?)", "{\"sourceId\":" + queued + "}", "sample-cal-test:" + queued);
+    jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", ceased);
+    List<Long> due = samples.followedDueForSampling(Instant.now().minusSeconds(3600), 100000);
+    assertThat(due).contains(core).doesNotContain(sampled, queued, ceased, cand);
+    assertThat(samples.followedDueForSampling(Instant.now().plusSeconds(3600), 100000)).contains(sampled);
+    assertThat(samples.followedDueForSampling(Instant.now().minusSeconds(3600), 1)).hasSize(1);
+  }
+
+  @Test
+  void statsPerTierCountOnlySamplesOfEnoughArticles() {
+    SampleStats before = tier("CORE");
+    long a = coreSource("S-stats-a");
+    long b = coreSource("S-stats-b");
+    long c = coreSource("S-stats-c");
+    samples.insert(sample(a, 10, 3f, 0.2f, "[]"));
+    samples.insert(sample(b, 4, 9f, 0.9f, "[]")); // too few articles
+    samples.insert(sample(c, 20, 9f, 0f, "[]"));
+    jdbc.update("UPDATE source_sample SET sampled_at = now() - interval '1 day' WHERE source_id = ?", c);
+    samples.insert(sample(c, 3, 9f, 0f, "[]")); // the newest sample counts, and it is too small
+    SampleStats after = tier("CORE");
+    assertThat(after.journals()).isEqualTo(before.journals() + 3);
+    assertThat(after.sampled()).isEqualTo(before.sampled() + 1);
+    assertThat(after.withActs()).isEqualTo(before.withActs() + 1);
+    assertThat(after.p50()).isNotNull();
+    assertThat(samples.stats(5, 0.1f)).extracting(SampleStats::tier).containsSubsequence("CORE", "CANDIDATE");
   }
 
   @Test

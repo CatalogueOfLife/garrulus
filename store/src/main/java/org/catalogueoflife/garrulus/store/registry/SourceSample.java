@@ -6,8 +6,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The aggregate of one sampling of a candidate journal, mirrors {@code source_sample}: the route the articles came
  * from (null when none yielded any), how many articles were read, how many had an abstract, the averages the finder
- * found and the taxonomic groups as JSON ({@code {"group":share}}). The sample articles themselves are never kept. The
- * id and {@code sampledAt} are ignored on insert.
+ * found and the taxonomic groups as JSON ({@code {"group":share}}). Of the sample articles only their titles are kept,
+ * as JSON {@code [{"title","names","act"}]} (the distinct names the finder found in title and abstract, and whether it
+ * found an act), newest first. The id and {@code sampledAt} are ignored on insert.
  */
 public record SourceSample(
     long id,
@@ -19,5 +20,6 @@ public record SourceSample(
     @Nullable Float namesPerArticle,
     @Nullable Float actShare,
     String taxgroups,
-    @Nullable String error) {
+    @Nullable String error,
+    String titles) {
 }

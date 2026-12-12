@@ -73,6 +73,36 @@ class SampleSchedulerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void followedJournalsAreQueuedForCalibrationAtTheTasksPriority() {
+    long core = candidate("core", null);
+    long broad = candidate("broad", null);
+    long sampled = candidate("core sampled", null);
+    long ceased = candidate("core ceased", null);
+    long cand = candidate("candidate", 0.9f);
+    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id IN (?, ?, ?)", core, sampled, ceased);
+    jdbc.update("UPDATE source SET tier = 'BROAD' WHERE id = ?", broad);
+    jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", ceased);
+    sample(sampled, "10 days");
+    var handler = new SampleFollowedHandler(samples, queue, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    handler.handle(new org.catalogueoflife.garrulus.store.task.Task(0, SampleFollowedHandler.TYPE, "{\"limit\":10}",
+        org.catalogueoflife.garrulus.store.task.TaskPriority.REPROCESS,
+        org.catalogueoflife.garrulus.store.task.TaskState.RUNNING, 1, null, null, null, null, null, null));
+
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'SAMPLE_SOURCE' AND priority = 1",
+        String.class)).containsExactlyInAnyOrder("sample:" + core + ":followed", "sample:" + broad + ":followed");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE'", Integer.class))
+        .isEqualTo(2);
+    // a second run finds them queued; a candidate never comes in
+    handler.handle(new org.catalogueoflife.garrulus.store.task.Task(0, SampleFollowedHandler.TYPE, "{}",
+        org.catalogueoflife.garrulus.store.task.TaskPriority.REPROCESS,
+        org.catalogueoflife.garrulus.store.task.TaskState.RUNNING, 1, null, null, null, null, null, null));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE'", Integer.class))
+        .isEqualTo(2);
+    assertThat(cand).isPositive();
+  }
+
+  @Test
   void atMostTwoHundredAreEnqueued() {
     for (int i = 0; i < 250; i++) candidate("c" + i, i / 1000f);
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.harvest.enabled", "true");

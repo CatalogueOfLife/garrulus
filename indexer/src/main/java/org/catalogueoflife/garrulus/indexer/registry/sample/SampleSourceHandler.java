@@ -36,6 +36,7 @@ import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,18 +45,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 
 /**
- * {@code SAMPLE_SOURCE}, payload {@code {"sourceId":n}}: reads the newest articles of a candidate journal
- * ({@link SampleFetcher}), runs the name finder over each title and abstract and stores one aggregate row in
- * {@code source_sample}: the article and abstract counts, the mean number of distinct non-OTU names per article, the
- * share of articles with an act and the shares of the five biggest taxonomic groups (up to 60 of the names, the most
- * frequent first, matched in the current release with {@link ClbClient}; memoised within the task). The candidate score
- * is then recomputed. The articles are transient {@link Work}s that are never inserted: nothing is written to
- * {@code work}, {@code mention}, {@code name_string} or {@code name_match}.
+ * {@code SAMPLE_SOURCE}, payload {@code {"sourceId":n}}: reads the newest articles of a candidate journal, or of a
+ * followed one for calibration ({@code SAMPLE_FOLLOWED}), ({@link SampleFetcher}), runs the name finder over each title
+ * and abstract and stores one aggregate row in {@code source_sample}: the article and abstract counts, the mean number
+ * of distinct non-OTU names per article, the share of articles with an act, the shares of the five biggest taxonomic
+ * groups (up to 60 of the names, the most frequent first, matched in the current release with {@link ClbClient};
+ * memoised within the task) and the articles' titles with their name counts and act flags. A candidate's score is then
+ * recomputed. The articles are transient {@link Work}s that are never inserted: nothing is written to {@code work},
+ * {@code mention}, {@code name_string} or {@code name_match}.
  *
- * <p>Skipped: an unknown, CEASED or non-CANDIDATE source (a promoted journal is harvested, not sampled), and a source
- * whose latest sample is younger than 365 days unless the payload has {@code "force":true} (a duplicate delivery). A finder that
+ * <p>Skipped: an unknown, CEASED or EXCLUDED source, and a source whose latest sample is younger than 365 days unless
+ * the payload has {@code "force":true} (a duplicate delivery). A finder that
  * is not ready or down, CLB, or a route that is down defers the task by 30 minutes without using an attempt. Without a
  * finder the handler is not enabled and its tasks wait.
  */
@@ -66,6 +69,10 @@ public class SampleSourceHandler implements TaskHandler {
   static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
   static final int MAX_MATCHED_NAMES = 60;
   static final int TOP_GROUPS = 5;
+  /** The tiers that are sampled: candidates, and followed journals for calibration. */
+  static final Set<String> TIERS = Set.of("CANDIDATE", "CORE", "BROAD");
+  /** A stored title is cut to this many characters. */
+  static final int MAX_TITLE = 300;
   private static final Logger LOG = LoggerFactory.getLogger(SampleSourceHandler.class);
 
   private final NameFinder finder;
@@ -118,8 +125,8 @@ public class SampleSourceHandler implements TaskHandler {
     var payload = FinderJson.mapper().readTree(task.payload());
     long id = payload.path("sourceId").asLong();
     Source s = sources.get(id);
-    if (s == null || "CEASED".equals(s.publicationStatus()) || !"CANDIDATE".equals(s.tier())) {
-      LOG.info("SAMPLE_SOURCE: source {} is gone, ceased or not a candidate, skipped", id);
+    if (s == null || "CEASED".equals(s.publicationStatus()) || !TIERS.contains(s.tier())) {
+      LOG.info("SAMPLE_SOURCE: source {} is gone, ceased or excluded, skipped", id);
       return;
     }
     SourceSample last = samples.latest(id);
@@ -134,16 +141,17 @@ public class SampleSourceHandler implements TaskHandler {
     }
     SampleFetcher.Sample sample = fetcher.fetch(s);
     SourceSample row = sample.articles().isEmpty() ? empty(id) : aggregate(id, sample);
+    boolean candidate = "CANDIDATE".equals(s.tier());
     tx.executeWithoutResult(status -> {
       samples.insert(row);
-      scorer.rescore(id);
+      if (candidate) scorer.rescore(id);
     });
     LOG.info("Sampled source {} ({}): route {}, {} articles, {} names per article", id, s.title(), sample.route(),
         row.articles(), row.namesPerArticle());
   }
 
   private static SourceSample empty(long id) {
-    return new SourceSample(0, id, null, null, 0, 0, null, null, "{}", null);
+    return new SourceSample(0, id, null, null, 0, 0, null, null, "{}", null, "[]");
   }
 
   private SourceSample aggregate(long id, SampleFetcher.Sample sample) {
@@ -151,22 +159,34 @@ public class SampleSourceHandler implements TaskHandler {
     int actArticles = 0;
     long names = 0;
     Map<String, Integer> frequency = new HashMap<>();
+    ArrayNode titles = FinderJson.mapper().createArrayNode();
     for (SampleArticle a : sample.articles()) {
       if (a.hasAbstract()) withAbstract++;
       Document doc = DocumentLoader.abstractDoc(transientWork(a));
       FinderResult result = doc.blocks().isEmpty() ? null : guarded(() -> finder.find(doc, FinderOptions.defaults()));
-      if (result == null) continue;
       Set<String> distinct = new HashSet<>();
-      for (Mention m : result.mentions()) {
-        if (m.kind() != NameKind.OTU && !m.name().isBlank()) distinct.add(m.name());
+      boolean act = false;
+      if (result != null) {
+        for (Mention m : result.mentions()) {
+          if (m.kind() != NameKind.OTU && !m.name().isBlank()) distinct.add(m.name());
+        }
+        names += distinct.size();
+        distinct.forEach(n -> frequency.merge(n, 1, Integer::sum));
+        act = !result.acts().isEmpty();
+        if (act) actArticles++;
       }
-      names += distinct.size();
-      distinct.forEach(n -> frequency.merge(n, 1, Integer::sum));
-      if (!result.acts().isEmpty()) actArticles++;
+      titles.addObject().put("title", title(a.title())).put("names", distinct.size()).put("act", act);
     }
     int n = sample.articles().size();
     return new SourceSample(0, id, null, sample.route(), n, withAbstract, (float) names / n, (float) actArticles / n,
-        taxgroups(frequency), null);
+        taxgroups(frequency), null, FinderJson.mapper().writeValueAsString(titles));
+  }
+
+  /** The title as stored: markup and entities cleaned ({@link TitleText#clean}), cut to {@link #MAX_TITLE}. */
+  static String title(String raw) {
+    String t = TitleText.clean(raw);
+    if (t == null) return "";
+    return t.length() <= MAX_TITLE ? t : t.substring(0, MAX_TITLE - 1).strip() + "…";
   }
 
   /** The shares of the five biggest groups among the matched names, as a JSON object. */

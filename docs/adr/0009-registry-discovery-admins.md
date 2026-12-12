@@ -357,3 +357,27 @@ Design: `docs/superpowers/specs/2026-12-11-duplicate-journals-design.md`; migrat
 - **Adding warns.** `POST /api/admin/sources` with an ISSN answers 202 `{"id","similar":[{id,title,tier}]}` (journals with the same
   title key; nothing is refused) and the form says "Queued. Journals with the same title: …" (the list is read before the task is queued).
 - **Admin only.** The source detail has `aliases`, the admin `q` finds an alias; no public API change.
+
+## Amendment (2026-12-12): calibrated candidate proposals, sample titles, bulk triage
+
+7,560 candidates (2026-12-12) are too many to judge one by one, and the candidate score does not separate them (90%
+under 0.17). A candidate is never harvested, so a weak one left a candidate costs nothing; the task is finding the few
+hundred worth following.
+
+- **Calibration against the followed journals.** `SAMPLE_SOURCE` also samples active CORE and BROAD journals (only a
+  candidate gets a score; EXCLUDED and CEASED journals are skipped), with exactly a candidate's method. The admin task
+  `SAMPLE_FOLLOWED {"limit":200}` queues it for that many random followed journals without a sample of the last 365 days.
+  `GET /api/admin/sources/sample-stats` gives per tier (CORE, BROAD, CANDIDATE) the percentiles of names per article of
+  the newest samples of at least 5 articles and how many reach the CORE act share, with the thresholds and the candidates
+  by proposal; the Journals page shows it as "Sample calibration". On 2026-12-12, from samples taken before promotion
+  (236 CORE, 95 BROAD; not random), the CORE median was 1.45 names per article and the BROAD median 0.65, the candidates'.
+- **Candidate proposals** (never applied, like PROMOTE/DEMOTE): from the newest sample of at least
+  `candidate-min-articles` (5) articles: `CORE` with at least `candidate-core-names` (5) names per article or an act share
+  of at least `candidate-core-act-share` (0.10), else `BROAD` from `candidate-broad-names` (2), else `EXCLUDE` under
+  `candidate-exclude-names` (0.2) with no act (properties `garrulus.admin.proposals.*` of `web`, start values to set
+  again from the random calibration sample). They share `proposal` with PROMOTE/DEMOTE; the list filters by value.
+- **Titles.** `source_sample.titles` (V25) keeps the sample's article titles with the names found in each and whether it
+  had an act (`[{"title","names","act"}]`, up to 20, cleaned, at most 300 characters): titles only, as metadata. They
+  show the articles of another journal behind an ISSN (a humanities journal with 40% beetle acts) at a glance.
+- **Bulk triage.** The Journals page ticks rows (or a whole page) and sets their tier (CORE, BROAD, EXCLUDED) after one
+  confirmation, one `PATCH` per journal in turn, so a promotion onboards as a single one does; failures are listed.

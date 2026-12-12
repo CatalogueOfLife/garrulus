@@ -39,6 +39,86 @@ describe('AdminJournalsPage', () => {
     expect(screen.getAllByText(/4\.2 names\/article/)).toHaveLength(2);
     expect(screen.getAllByText('OAI:1')).toHaveLength(2);
   });
+  it('filtersByTierProposal', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, items: [] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Candidate: exclude');
+    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('EXCLUDE'));
+    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Any proposal');
+    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('true'));
+    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Followed: promote');
+    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('PROMOTE'));
+    expect(seen.at(-1)?.has('tier')).toBe(false); // the default candidate tier gives way
+  });
+  it('showsTheSampleTitles', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [item(1, 'Revista A', {
+      proposal: 'CORE',
+      sample: { sampledAt: '2026-11-01T00:00:00Z', articles: 10, withAbstract: 9, namesPerArticle: 4.2, actShare: 0.1, taxgroups: {},
+        titles: [{ title: 'A new species of Aus', names: 3, act: true }, { title: 'Editorial', names: 0, act: false }] },
+    })] })));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    expect(await screen.findByText('core proposal')).toBeInTheDocument();
+    expect(screen.queryByText('A new species of Aus')).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: '2 titles' }));
+    const item1 = screen.getByText('A new species of Aus').closest('li')!;
+    expect(item1).toHaveTextContent('3 names · act');
+    expect(screen.getByText('Editorial').closest('li')).toHaveTextContent('0 names');
+  });
+  it('setsTheTierOfTheTickedJournals', async () => {
+    const patched: { id: string; body: unknown }[] = [];
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 3, items: [item(1, 'Revista A'), item(2, 'Revista B'), item(3, 'Revista C')] })),
+      http.patch('/api/admin/sources/:id', async ({ params, request }) => {
+        patched.push({ id: String(params.id), body: await request.json() });
+        return params.id === '3' ? HttpResponse.json({ error: 'nope' }, { status: 400 }) : HttpResponse.json(item(Number(params.id), 'x'));
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText('Select Revista A'));
+    await user.click(screen.getByLabelText('Select Revista B'));
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make broad' }));
+    expect(patched).toHaveLength(0); // asks first
+    await user.click(screen.getByRole('button', { name: 'Set to BROAD' }));
+    expect(await screen.findByText('2 journals set to BROAD.')).toBeInTheDocument();
+    expect(patched).toEqual([{ id: '1', body: { tier: 'BROAD' } }, { id: '2', body: { tier: 'BROAD' } }]);
+    expect(screen.queryByText('2 selected')).toBeNull();
+    // all on the page, one fails
+    await user.click(screen.getByLabelText('Select all on this page'));
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exclude' }));
+    await user.click(screen.getByRole('button', { name: 'Set to EXCLUDED' }));
+    expect(await screen.findByText(/2 set to EXCLUDED; 1 failed: Revista C/)).toBeInTheDocument();
+    // a selection does not survive a change of filter
+    await user.click(screen.getByLabelText('Select Revista A'));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Origin'), 'PLAZI');
+    await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
+  });
+  it('showsTheSampleCalibration', async () => {
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
+      http.get('/api/admin/sources/sample-stats', () => HttpResponse.json({
+        thresholds: { minArticles: 5, coreNames: 5, coreActShare: 0.1, broadNames: 2, excludeNames: 0.2 },
+        tiers: [{ tier: 'CORE', journals: 1037, sampled: 236, p10: 0.2, p25: 0.65, p50: 1.45, p75: 3.05, p90: 4.67, withActs: 40 },
+          { tier: 'CANDIDATE', journals: 7560, sampled: 2400, p10: 0.05, p25: 0.2, p50: 0.65, p75: 1.4, p90: 2.3, withActs: 30 }],
+        proposals: { CORE: 36, BROAD: 300, EXCLUDE: 900 },
+      })),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Sample calibration' }));
+    const core = (await screen.findByRole('cell', { name: 'CORE' })).closest('tr')!;
+    expect(within(core).getByText('1.45')).toBeInTheDocument();
+    expect(within(core).getByText('236')).toBeInTheDocument();
+    expect(screen.getByText(/broad from 2\.0, exclude under 0\.2/)).toHaveTextContent('Candidates now: core 36, broad 300, exclude 900.');
+  });
   it('filtersByOrigin', async () => {
     const seen: string[] = [];
     server.use(http.get('/api/admin/sources', ({ request }) => {

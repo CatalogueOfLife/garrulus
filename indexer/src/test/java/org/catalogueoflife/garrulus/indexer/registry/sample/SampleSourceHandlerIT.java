@@ -244,6 +244,12 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     assertThat(s.actShare()).isCloseTo(0.5f, within(1e-6f));
     assertThat(s.taxgroups()).startsWith("{").isNotEqualTo("{}"); // Carabus xyzzyus matched, Aus bus not
     assertThat(s.error()).isNull();
+    var titles = org.catalogueoflife.garrulus.finder.api.FinderJson.mapper().readTree(s.titles());
+    assertThat(titles).hasSize(6);
+    assertThat(titles.get(0).path("title").asString()).isEqualTo("Article 0 sp. nov.");
+    assertThat(titles.get(0).path("names").asInt()).isEqualTo(2);
+    assertThat(titles.get(0).path("act").asBoolean()).isTrue();
+    assertThat(titles.get(5).path("act").asBoolean()).isFalse();
     Source src = sources.get(id);
     assertThat(src.candidateScore()).isEqualTo(
         CandidateScore.of(new CandidateScore.Signals(1, 0, 0, false), new CandidateScore.SampleStats(6, 2, 0.5)));
@@ -399,20 +405,35 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void ceasedOrPromotedSourceSkipped(WireMockRuntimeInfo w) throws Exception {
+  void ceasedOrExcludedSourceSkipped(WireMockRuntimeInfo w) throws Exception {
     stubClb();
     stubCrossref(6, 0);
     long ceased = candidate(null, ISSN);
     jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", ceased);
-    long promoted = candidate("S9", "2118-9773");
-    sources.setTier(promoted, "CORE", true, "ADMIN");
+    long excluded = candidate("S9", "2118-9773");
+    sources.setTier(excluded, "EXCLUDED", false, "ADMIN");
 
     handler(w).handle(task(ceased));
-    handler(w).handle(task(promoted));
+    handler(w).handle(task(excluded));
     handler(w).handle(task(987654321L));
 
     assertThat(count("source_sample")).isZero();
     verify(0, getRequestedFor(urlPathMatching("/.*")));
+  }
+
+  @Test
+  void followedJournalIsSampledForCalibrationWithoutAScore(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubCrossref(6, 3);
+    long id = candidate("S10", ISSN);
+    sources.setTier(id, "BROAD", true, "ADMIN");
+
+    handler(w).handle(task(id));
+
+    SourceSample s = samples.latest(id);
+    assertThat(s.articles()).isEqualTo(6);
+    assertThat(s.actShare()).isCloseTo(0.5f, within(1e-6f));
+    assertThat(sources.get(id).candidateScore()).isNull();
   }
 
   @Test

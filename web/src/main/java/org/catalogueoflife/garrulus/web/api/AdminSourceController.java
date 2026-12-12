@@ -117,6 +117,8 @@ public class AdminSourceController {
   private final TaskQueue queue;
   private final AdminAccess access;
   private static final Set<String> SORTS = Set.of("score", "title", "id");
+  /** The proposal values the list filters by: a followed journal's, then a candidate's. */
+  private static final List<String> PROPOSALS = List.of("PROMOTE", "DEMOTE", "CORE", "BROAD", "EXCLUDE");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
 
   private final SourceStatusService status;
@@ -154,7 +156,7 @@ public class AdminSourceController {
       @RequestParam(required = false) @Nullable String publicationStatus,
       @RequestParam(required = false) @Nullable Boolean dormant,
       @RequestParam(required = false) @Nullable Boolean registered,
-      @RequestParam(required = false) @Nullable Boolean proposal,
+      @RequestParam(required = false) @Nullable String proposal,
       @RequestParam(required = false) @Nullable Boolean revival,
       @RequestParam(required = false) @Nullable String missingRoute,
       @RequestParam(required = false) @Nullable Boolean homepage,
@@ -175,15 +177,33 @@ public class AdminSourceController {
     if (sort != null && !SORTS.contains(sort)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort is score, title or id");
     }
+    // true/false as Spring reads a boolean (1/0, yes/no, on/off, any case; blank is none) or one proposal value
+    String wanted = proposal == null || proposal.isBlank() ? null : proposal.strip().toUpperCase(java.util.Locale.ROOT);
+    Boolean anyProposal = wanted == null ? null : Set.of("TRUE", "1", "YES", "ON").contains(wanted) ? Boolean.TRUE
+        : Set.of("FALSE", "0", "NO", "OFF").contains(wanted) ? Boolean.FALSE : null;
+    if (wanted != null && anyProposal == null && !PROPOSALS.contains(wanted)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "proposal is true, false or one of " + PROPOSALS);
+    }
     if (limit < 1 || limit > MAX_LIMIT || offset < 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
     }
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
     AdminSourceQuery f = new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
-        : country.strip(), publicationStatus, dormant, registered, proposal, revival, missingRoute, homepage,
-        SiteQuery.of(q), order);
+        : country.strip(), publicationStatus, dormant, registered, anyProposal, revival, missingRoute, homepage,
+        SiteQuery.of(q), order, anyProposal == null ? wanted : null);
     return new SourcePage(sources.adminCount(f, views.thresholds()),
         views.views(sources.adminList(f, views.thresholds(), limit, offset)));
+  }
+
+  /**
+   * The calibration of the candidate proposals ({@link AdminSourceViews#sampleStats}): per tier the newest samples'
+   * names per article (percentiles) and acts, against the thresholds, and the candidates by proposal.
+   */
+  @GetMapping("/api/admin/sources/sample-stats")
+  public AdminSourceViews.SampleStatsView sampleStats(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given) {
+    access.check(given);
+    return views.sampleStats();
   }
 
   @GetMapping("/api/admin/sources/{id}")
@@ -332,7 +352,10 @@ public class AdminSourceController {
     return ids;
   }
 
-  /** An admin asks for a fresh sample of a candidate now, whatever the age of the last one. */
+  /**
+   * An admin asks for a fresh sample of a candidate (or of a CORE or BROAD journal, for calibration) now, whatever the
+   * age of the last one; the indexer skips an EXCLUDED or ceased journal.
+   */
   @PostMapping("/api/admin/sources/{id}/sample")
   @ResponseStatus(HttpStatus.ACCEPTED)
   public Map<String, Long> sample(

@@ -1,10 +1,11 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, Switch, Textarea, TextInput } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  ApiError, addAdminSource, dismissAdminDuplicates, findAdminDuplicates, listAdminDuplicates, listAdminSources, undismissAdminDuplicates,
-  type AdminSource, type AdminSourceFilter, type DuplicateGroup, type DuplicateSource,
+  ApiError, addAdminSource, dismissAdminDuplicates, findAdminDuplicates, getAdminSampleStats, listAdminDuplicates, listAdminSources,
+  patchAdminSource, undismissAdminDuplicates,
+  type AdminSource, type AdminSourceFilter, type DuplicateGroup, type DuplicateSource, type Tier,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
@@ -18,6 +19,16 @@ const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP
 const TIERS = ['CANDIDATE', 'CORE', 'BROAD', 'EXCLUDED'];
 /** The URL value of the "any tier" choice: no tier filter (dormancy and revival proposals are not candidates). */
 const ANY_TIER = 'ANY';
+/** The tier proposal filter: `1` any proposal, else one value (a candidate's CORE, BROAD, EXCLUDE; a followed journal's PROMOTE, DEMOTE). */
+const PROPOSALS = [
+  { value: '', label: 'Any' }, { value: '1', label: 'Any proposal' },
+  { value: 'CORE', label: 'Candidate: core' }, { value: 'BROAD', label: 'Candidate: broad' }, { value: 'EXCLUDE', label: 'Candidate: exclude' },
+  { value: 'PROMOTE', label: 'Followed: promote' }, { value: 'DEMOTE', label: 'Followed: demote' },
+];
+/** The tiers the bulk action sets, with the button's label. */
+const BULK: { tier: Tier; label: string }[] = [
+  { tier: 'CORE', label: 'Make core' }, { tier: 'BROAD', label: 'Make broad' }, { tier: 'EXCLUDED', label: 'Exclude' },
+];
 
 const fmt = (n?: number | null, d = 1) => (n === null || n === undefined ? '–' : n.toFixed(d));
 
@@ -31,7 +42,8 @@ function filterOf(p: URLSearchParams): AdminSourceFilter {
     tier: tier === ANY_TIER ? undefined : tier, origin: p.get('origin') || undefined, country: p.get('country') || undefined,
     publicationStatus: status === 'ACTIVE' || status === 'CEASED' ? status : undefined,
     dormant: status === 'dormant' ? true : undefined,
-    registered: p.get('registered') === '1' ? true : undefined, proposal: p.get('proposal') === '1' ? true : undefined,
+    registered: p.get('registered') === '1' ? true : undefined,
+    proposal: p.get('proposal') === '1' ? true : PROPOSALS.some((x) => x.value.length > 1 && x.value === p.get('proposal')) ? p.get('proposal')! : undefined,
     revival: p.get('revival') === '1' ? true : undefined,
     missingRoute: p.get('missing') || undefined,
     homepage: p.get('homepage') === 'yes' ? true : p.get('homepage') === 'no' ? false : undefined,
@@ -46,20 +58,139 @@ export const flagsOf = (s: AdminSource) => [
   s.proposal && { t: `${s.proposal.toLowerCase()} proposal`, red: false },
 ].filter(Boolean) as { t: string; red: boolean }[];
 
-function Row({ s }: { s: AdminSource }) {
+/** A sample's article titles, newest first: each with the names the finder found and whether it found an act. */
+export function SampleTitles({ titles }: { titles: { title: string; names: number; act: boolean }[] }) {
+  return (
+    <ol className={classes.sampleTitles}>
+      {titles.map((t, i) => (
+        <li key={i}>{t.title || <span className={classes.muted}>(no title)</span>}{' '}
+          <span className={classes.muted}>· {t.names} {t.names === 1 ? 'name' : 'names'}{t.act ? ' · act' : ''}</span></li>
+      ))}
+    </ol>
+  );
+}
+
+const COLUMNS = 9;
+
+function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onSelect: (on: boolean) => void }) {
+  const [open, setOpen] = useState(false);
   const sm = s.sample;
   const top = sm ? Object.entries(sm.taxgroups ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
+  const titles = sm?.titles ?? [];
   return (
-    <tr>
-      <td><Link to={`/admin/journals/${s.id}`}>{s.title}</Link></td>
-      <td>{s.country ?? '–'}</td>
-      <td>{s.origin}</td>
-      <td>{s.signalOrigins.map((o) => <span key={o} className={classes.chip}>{o}</span>)}</td>
-      <td>{sm ? `${fmt(sm.namesPerArticle)} names/article · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}` : <span className={classes.muted}>no sample</span>}</td>
-      <td>{Object.entries(s.routes).map(([k, n]) => <span key={k} className={classes.chip}>{k}:{n}</span>)}</td>
-      <td className={classes.num}>{fmt(s.candidateScore, 2)}</td>
-      <td>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</td>
-    </tr>
+    <>
+      <tr>
+        <td><Checkbox aria-label={`Select ${s.title}`} checked={selected} onChange={(e) => onSelect(e.currentTarget.checked)} /></td>
+        <td><Link to={`/admin/journals/${s.id}`}>{s.title}</Link></td>
+        <td>{s.country ?? '–'}</td>
+        <td>{s.origin}</td>
+        <td>{s.signalOrigins.map((o) => <span key={o} className={classes.chip}>{o}</span>)}</td>
+        <td>
+          {sm ? `${fmt(sm.namesPerArticle)} names/article · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}` : <span className={classes.muted}>no sample</span>}
+          {titles.length > 0 && <>{' '}<Button variant="subtle" size="compact-xs" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide titles' : `${titles.length} titles`}</Button></>}
+        </td>
+        <td>{Object.entries(s.routes).map(([k, n]) => <span key={k} className={classes.chip}>{k}:{n}</span>)}</td>
+        <td className={classes.num}>{fmt(s.candidateScore, 2)}</td>
+        <td>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</td>
+      </tr>
+      {open && <tr><td /><td colSpan={COLUMNS - 1}><SampleTitles titles={titles} /></td></tr>}
+    </>
+  );
+}
+
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+/**
+ * The calibration of the candidate proposals: per tier the names per article of the newest samples (percentiles) and
+ * how many reach the CORE act share, the thresholds and the candidates by proposal. Read only when opened.
+ */
+function SampleCalibration() {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ['admin', 'sample-stats'], queryFn: getAdminSampleStats, enabled: open });
+  return (
+    <section>
+      <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Sample calibration</Button>
+      {open && (
+        <QueryState query={q}>
+          {q.data && (() => {
+            const t = q.data.thresholds;
+            return (
+              <>
+                <p className={classes.muted}>
+                  Proposals for candidates with a sample of at least {t.minArticles} articles: core from {fmt(t.coreNames)} names
+                  per article or {pct(t.coreActShare)} of articles with an act, broad from {fmt(t.broadNames)}, exclude under {fmt(t.excludeNames)} without
+                  any act. Candidates now: core {q.data.proposals.CORE ?? 0}, broad {q.data.proposals.BROAD ?? 0}, exclude {q.data.proposals.EXCLUDE ?? 0}.
+                </p>
+                <div className={classes.tableWrap}>
+                  <table className={classes.table}>
+                    <thead><tr><th>Tier</th><th className={classes.num}>Journals</th><th className={classes.num}>Sampled</th>
+                      <th className={classes.num}>p10</th><th className={classes.num}>p25</th><th className={classes.num}>Median</th>
+                      <th className={classes.num}>p75</th><th className={classes.num}>p90</th><th className={classes.num}>Acts ≥ {pct(t.coreActShare)}</th></tr></thead>
+                    <tbody>{q.data.tiers.map((x) => (
+                      <tr key={x.tier}><td>{x.tier}</td><td className={classes.num}>{x.journals}</td><td className={classes.num}>{x.sampled}</td>
+                        <td className={classes.num}>{fmt(x.p10, 2)}</td><td className={classes.num}>{fmt(x.p25, 2)}</td><td className={classes.num}>{fmt(x.p50, 2)}</td>
+                        <td className={classes.num}>{fmt(x.p75, 2)}</td><td className={classes.num}>{fmt(x.p90, 2)}</td><td className={classes.num}>{x.withActs}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+                <p className={classes.muted}>Names per article in the titles and abstracts of each journal's newest sample. Queue SAMPLE_FOLLOWED to sample more followed journals.</p>
+              </>
+            );
+          })()}
+        </QueryState>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The tier change of the ticked journals: asks first (a followed tier starts the harvest), then sends one PATCH per
+ * journal in turn and reports those that failed.
+ */
+function BulkTier({ selected, onDone }: { selected: Map<number, string>; onDone: () => void }) {
+  const client = useQueryClient();
+  const [asking, setAsking] = useState<Tier | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [result, setResult] = useState<ReactNode>(null);
+  const apply = async (tier: Tier) => {
+    setAsking(null);
+    setResult(null);
+    const failed: string[] = [];
+    const ids = [...selected.keys()];
+    for (let i = 0; i < ids.length; i++) {
+      setProgress(`Setting ${i + 1} of ${ids.length}…`);
+      try { await patchAdminSource(ids[i], { tier }); } catch (e) { failed.push(`${selected.get(ids[i])}: ${errMessage(e)}`); }
+    }
+    setProgress(null);
+    const done = ids.length - failed.length;
+    setResult(failed.length === 0
+      ? <Alert>{done} {done === 1 ? 'journal' : 'journals'} set to {tier}.</Alert>
+      : <Alert color="red">{done} set to {tier}; {failed.length} failed: {failed.join('; ')}</Alert>);
+    client.invalidateQueries({ queryKey: ['admin', 'sources'] });
+    client.invalidateQueries({ queryKey: ['admin', 'sample-stats'] });
+    onDone();
+  };
+  if (selected.size === 0) return result;
+  return (
+    <div>
+      <Group mt="sm">
+        <span>{selected.size} selected</span>
+        {BULK.map((b) => <Button key={b.tier} variant="outline" disabled={progress !== null} onClick={() => setAsking(b.tier)}>{b.label}</Button>)}
+        <Button variant="subtle" disabled={progress !== null} onClick={onDone}>Clear selection</Button>
+        {progress && <span>{progress}</span>}
+      </Group>
+      {asking && (
+        <Alert color="orange" mt="sm">
+          Set {selected.size} {selected.size === 1 ? 'journal' : 'journals'} to {asking}?{' '}
+          {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
+          <Group mt="xs">
+            <Button onClick={() => apply(asking)}>Set to {asking}</Button>
+            <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
+          </Group>
+        </Alert>
+      )}
+      {result}
+    </div>
   );
 }
 
@@ -276,14 +407,34 @@ export function AdminJournalsPage() {
     if (k !== 'offset') n.delete('offset');
     return n;
   }, { replace: true });
+  /** A followed journal's proposal (PROMOTE, DEMOTE) is never a candidate's: the default candidate tier gives way to any tier. */
+  const chooseProposal = (v: string) => setParams((old) => {
+    const n = new URLSearchParams(old);
+    if (v) n.set('proposal', v); else n.delete('proposal');
+    if ((v === 'PROMOTE' || v === 'DEMOTE') && tierOf(n) === 'CANDIDATE') n.set('tier', ANY_TIER);
+    n.delete('offset');
+    return n;
+  }, { replace: true });
   const q = useQuery({ queryKey: ['admin', 'sources', f], queryFn: () => listAdminSources({ ...f, sort: f.tier === 'CANDIDATE' ? 'score' : undefined }) });
   const offset = f.offset ?? 0;
+  const [selected, setSelected] = useState<Map<number, string>>(new Map());
+  // a selection belongs to one filter (it may span its pages): a bulk action never changes journals no longer listed
+  const filterKey = JSON.stringify({ ...f, offset: undefined });
+  useEffect(() => { setSelected(new Map()); }, [filterKey]);
+  const select = (items: AdminSource[], on: boolean) => setSelected((old) => {
+    const n = new Map(old);
+    for (const s of items) { if (on) n.set(s.id, s.title); else n.delete(s.id); }
+    return n;
+  });
+  const pageItems = q.data?.items ?? [];
+  const allOnPage = pageItems.length > 0 && pageItems.every((s) => selected.has(s.id));
   return (
     <div>
       <h1 className={styles.pageTitle}>Journals</h1>
       <AddJournal prefill={prefill} onQueued={(search) => { setText(search); set('q', search); }} />
       <LookupBox />
       <PossibleDuplicates />
+      <SampleCalibration />
       <div className={classes.filters}>
         <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
@@ -301,17 +452,21 @@ export function AdminJournalsPage() {
         <NativeSelect label="Has a homepage" value={params.get('homepage') ?? ''} onChange={(e) => set('homepage', e.target.value)}
           data={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
         <Checkbox label="Registered only" checked={params.get('registered') === '1'} onChange={(e) => set('registered', e.target.checked ? '1' : null)} />
-        <Checkbox label="Tier proposals only" checked={params.get('proposal') === '1'} onChange={(e) => set('proposal', e.target.checked ? '1' : null)} />
+        <NativeSelect label="Tier proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
         <Checkbox label="Revival proposals only" checked={params.get('revival') === '1'} onChange={(e) => set('revival', e.target.checked ? '1' : null)} />
       </div>
       <QueryState query={q}>
         {q.data && (
           <>
             <p>{q.data.total} journals</p>
+            <BulkTier selected={selected} onDone={() => setSelected(new Map())} />
             <div className={classes.tableWrap}>
               <table className={classes.table}>
-                <thead><tr><th>Title</th><th>Country</th><th>Origin</th><th>Signals</th><th>Sample</th><th>Routes</th><th className={classes.num}>Score</th><th>Flags</th></tr></thead>
-                <tbody>{q.data.items.map((s) => <Row key={s.id} s={s} />)}</tbody>
+                <thead><tr>
+                  <th><Checkbox aria-label="Select all on this page" checked={allOnPage} onChange={(e) => select(pageItems, e.currentTarget.checked)} /></th>
+                  <th>Title</th><th>Country</th><th>Origin</th><th>Signals</th><th>Sample</th><th>Routes</th><th className={classes.num}>Score</th><th>Flags</th>
+                </tr></thead>
+                <tbody>{q.data.items.map((s) => <Row key={s.id} s={s} selected={selected.has(s.id)} onSelect={(on) => select([s], on)} />)}</tbody>
               </table>
             </div>
             <Group mt="md">

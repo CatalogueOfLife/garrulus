@@ -617,9 +617,13 @@ export const listRegistrations = () => getSession<Registration[]>('/api/me/regis
 export const withdrawRegistration = (id: number) => send('DELETE', `/api/me/registrations/${id}`);
 
 // ---- admin (session + XSRF; the pages are shown only to admins) ----
+/** One article of a sample: its title, the distinct names the finder found in title and abstract, and whether it found an act. */
+export interface AdminSampleTitle { title: string; names: number; act: boolean }
 export interface AdminSample {
   sampledAt: string; route?: string | null; articles: number; withAbstract: number;
   namesPerArticle?: number | null; actShare?: number | null; taxgroups: Record<string, number>;
+  /** The sample's articles, newest first; empty for samples taken before titles were kept. */
+  titles?: AdminSampleTitle[];
 }
 export interface AdminRoute {
   id: number; layer: string; config: Record<string, unknown>; status: string; origin: string;
@@ -632,6 +636,7 @@ export interface AdminSource {
   id: number; openalexId?: string | null; title: string; tier: Tier; active: boolean; worksPerYear?: number | null;
   issnL?: string | null; issns: string[]; origin: string; country?: string | null; publisher?: string | null;
   candidateScore?: number | null; publicationStatus: PublicationStatus; dormant: boolean; revival: boolean;
+  /** A tier proposal, never applied: PROMOTE or DEMOTE for a followed journal, CORE, BROAD or EXCLUDE for a sampled candidate. */
   proposal?: string | null; signalOrigins: string[]; sample?: AdminSample | null; routes: Record<string, number>;
   registrations: number; ceasedReason?: string | null; lastIssueYear?: number | null; continuedBy?: number | null;
   /** The journal's homepage URL (OpenAlex, DOAJ or an admin). */
@@ -658,7 +663,8 @@ export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 
 export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutcome; candidates: LookupFeed[] }
 export interface AdminSourceFilter {
   tier?: string; origin?: string; country?: string; publicationStatus?: string; dormant?: boolean;
-  registered?: boolean; proposal?: boolean; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
+  /** true: any tier proposal; false: none; or one value (PROMOTE, DEMOTE, CORE, BROAD, EXCLUDE). */
+  registered?: boolean; proposal?: boolean | string; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
   /** A route layer: only journals without a PENDING, VERIFIED or ACTIVE route of it (BROKEN and PAUSED count as missing). */
   missingRoute?: string;
   /** Only journals with (true) or without (false) a homepage. */
@@ -754,6 +760,19 @@ export function listAdminSources(f: AdminSourceFilter): Promise<{ total: number;
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/sources?${p}`);
 }
+/** One tier's newest samples of at least `minArticles` articles: names per article percentiles and how many reach the CORE act share. */
+export interface SampleTierStats {
+  tier: string; journals: number; sampled: number; p10?: number | null; p25?: number | null; p50?: number | null;
+  p75?: number | null; p90?: number | null; withActs: number;
+}
+export interface SampleStats {
+  thresholds: { minArticles: number; coreNames: number; coreActShare: number; broadNames: number; excludeNames: number };
+  tiers: SampleTierStats[];
+  /** Active candidates by proposal (CORE, BROAD, EXCLUDE). */
+  proposals: Record<string, number>;
+}
+/** The calibration of the candidate proposals: followed journals' samples next to the candidates'. */
+export const getAdminSampleStats = () => getAdmin<SampleStats>('/api/admin/sources/sample-stats');
 export const getAdminSource = (id: number | string) => getAdmin<AdminSourceDetail>(`/api/admin/sources/${encodeURIComponent(id)}`);
 /** One journal of a group of possible duplicates (same title key); `works` counts its works. */
 export interface DuplicateSource {

@@ -14,6 +14,21 @@
       <arg column="act_share" javaType="java.lang.Float"/>
       <arg column="taxgroups" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
       <arg column="error" javaType="string"/>
+      <arg column="titles" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="stats" type="org.catalogueoflife.garrulus.store.registry.SampleStats">
+    <constructor>
+      <arg column="tier" javaType="string"/>
+      <arg column="journals" javaType="_long"/>
+      <arg column="sampled" javaType="_long"/>
+      <arg column="p10" javaType="java.lang.Double"/>
+      <arg column="p25" javaType="java.lang.Double"/>
+      <arg column="p50" javaType="java.lang.Double"/>
+      <arg column="p75" javaType="java.lang.Double"/>
+      <arg column="p90" javaType="java.lang.Double"/>
+      <arg column="with_acts" javaType="_long"/>
     </constructor>
   </resultMap>
 
@@ -34,9 +49,10 @@
   </sql>
 
   <select id="insert" resultType="long" flushCache="true">
-    INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, taxgroups, error)
+    INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, taxgroups, error, titles)
     VALUES (#{o.sourceId}, #{o.route}, #{o.articles}, #{o.withAbstract}, #{o.namesPerArticle}, #{o.actShare},
-            #{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.error})
+            #{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.error},
+            #{o.titles, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler})
     RETURNING id
   </select>
 
@@ -72,6 +88,36 @@
              NOT EXISTS (SELECT 1 FROM source_sample x2 WHERE x2.source_id = s.id) DESC,
              s.candidate_score DESC NULLS LAST, s.id
     LIMIT #{limit}
+  </select>
+
+  <select id="followedDueForSampling" resultType="long">
+    SELECT s.id FROM source s
+    WHERE s.tier IN ('CORE', 'BROAD') AND s.active AND s.publication_status &lt;&gt; 'CEASED'
+      AND NOT EXISTS (SELECT 1 FROM source_sample x WHERE x.source_id = s.id AND x.sampled_at &gt; #{sampledBefore})
+      AND NOT EXISTS (SELECT 1 FROM task t WHERE t.type = 'SAMPLE_SOURCE' AND t.state IN ('QUEUED', 'RUNNING')
+                      AND t.payload ->> 'sourceId' = s.id::text)
+    ORDER BY random()
+    LIMIT #{limit}
+  </select>
+
+  <select id="stats" resultMap="stats">
+    WITH enough AS (
+      SELECT * FROM (
+        SELECT DISTINCT ON (x.source_id) x.source_id, x.articles, x.names_per_article, x.act_share
+        FROM source_sample x
+        ORDER BY x.source_id, x.sampled_at DESC, x.id DESC) latest
+      WHERE latest.articles &gt;= #{minArticles})
+    SELECT s.tier, count(*) AS journals, count(e.source_id) AS sampled,
+      percentile_cont(0.10) WITHIN GROUP (ORDER BY e.names_per_article) AS p10,
+      percentile_cont(0.25) WITHIN GROUP (ORDER BY e.names_per_article) AS p25,
+      percentile_cont(0.50) WITHIN GROUP (ORDER BY e.names_per_article) AS p50,
+      percentile_cont(0.75) WITHIN GROUP (ORDER BY e.names_per_article) AS p75,
+      percentile_cont(0.90) WITHIN GROUP (ORDER BY e.names_per_article) AS p90,
+      count(*) FILTER (WHERE e.act_share &gt;= #{actShare}) AS with_acts
+    FROM source s LEFT JOIN enough e ON e.source_id = s.id
+    WHERE s.tier IN ('CANDIDATE', 'CORE', 'BROAD') AND s.active AND s.publication_status &lt;&gt; 'CEASED'
+    GROUP BY s.tier
+    ORDER BY array_position(ARRAY['CORE', 'BROAD', 'CANDIDATE'], s.tier)
   </select>
 
 </mapper>

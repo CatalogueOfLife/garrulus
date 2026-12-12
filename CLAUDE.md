@@ -810,11 +810,16 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   writes a `SEED_TOPIC` signal `{"taxonomyWorks","broadWorks","totalWorks"}`, adopts an ISSN-only candidate (sets its OpenAlex
   id) instead of adding a second row, and never re-tiers a CEASED source.
 - `indexer` candidate sampling and score (M6b Task 10). `SAMPLE_SOURCE` (`{"sourceId":n}`, BACKFILL, key `sample:<id>:<yyyy-mm-dd>`;
-  skipped for a CEASED or non-`CANDIDATE` source; handler off without a finder) reads the newest articles of a candidate
-  and stores **one aggregate row** in `source_sample` (`route`, `articles`, `with_abstract`, `names_per_article` = distinct
-  non-OTU names per article, `act_share`, `taxgroups` = shares of the 5 biggest groups of up to 60 names matched in the
-  current release through `ClbClient` + `TaxGroups`); the articles are transient and nothing goes to `work`, `mention`,
-  `name_string` or `name_match`. Routes in order, the first with at least 5 articles of the last 2 years wins (at most 20, newest
+  skipped for a CEASED or EXCLUDED source; handler off without a finder) reads the newest articles of a candidate (or of a
+  CORE/BROAD journal, for calibration: no score) and stores **one aggregate row** in `source_sample` (`route`, `articles`,
+  `with_abstract`, `names_per_article` = distinct non-OTU names per article, `act_share`, `taxgroups` = shares of the 5
+  biggest groups of up to 60 names matched in the current release through `ClbClient` + `TaxGroups`, and since V25
+  `titles` = `[{"title","names","act"}]` of the articles, newest first, `TitleText.clean`ed, at most 300 characters); the
+  articles are otherwise transient and nothing goes to `work`, `mention`, `name_string` or `name_match`.
+  `SAMPLE_FOLLOWED` (`{"limit":200}`, admin only, at most 5000, no continuation) queues `SAMPLE_SOURCE` at its own
+  priority (key `sample:<id>:followed`) for that many random active, not ceased CORE/BROAD journals without a sample of
+  the last 365 days and none queued: the calibration of the candidate proposals (ADR-0009 amendment 2026-12-12). Queue it
+  at `REPROCESS` or `BACKFILL`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years wins (at most 20, newest
   first; with none the route with most articles is kept): Crossref by ISSN (`filter=issn:…,from-pub-date:…,type:journal-article`,
   `sort=published&order=desc`), an OAI route of the source (status VERIFIED or ACTIVE: **an unverified (or BROKEN, PAUSED) route's host is
   never fetched**; at most 3 pages from 2 years ago), Europe PMC by ISSN (`FIRST_PDATE`, `P_PDATE_D desc`), OpenAlex by source id
@@ -1073,7 +1078,16 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
   number of registrations, and the proposals, which are shown and never applied: `proposal` (`PROMOTE` for a BROAD journal
   with act rate >= 0.10 and >= 5 names per work, `DEMOTE` for a CORE one with act rate < 0.02 and < 1 name per work and for
-  a BROAD one with < 0.5; properties `garrulus.admin.proposals.{promote-act-rate,promote-names,demote-core-act-rate,
+  a BROAD one with < 0.5; for a candidate, from its newest sample of at least 5 articles, `CORE` with >= 5 names per article
+  or an act share >= 0.10, else `BROAD` with >= 2, else `EXCLUDE` with < 0.2 and no act (properties
+  `garrulus.admin.proposals.candidate-{min-articles,core-names,core-act-share,broad-names,exclude-names}`, start values;
+  `proposal=true|false` (also 1/0, yes/no, on/off; blank is none) or one value of `PROMOTE`, `DEMOTE`, `CORE`, `BROAD`,
+  `EXCLUDE` (any case), else 400; `GET
+  /api/admin/sources/sample-stats` is the calibration: per tier CORE, BROAD, CANDIDATE the journals, the sampled ones and
+  the p10/p25/p50/p75/p90 of names per article of newest samples of at least `candidate-min-articles`, `withActs` at the
+  CORE act share, the thresholds and the candidates by proposal; the Journals page's "Sample calibration", "Tier proposal"
+  filter, per-row sample titles and ticked rows with "Make core", "Make broad", "Exclude": one PATCH each after a
+  confirmation); properties `garrulus.admin.proposals.{promote-act-rate,promote-names,demote-core-act-rate,
   demote-core-names,demote-broad-names}`), `dormant` (the coverage check's proposal) and `revival` (a CEASED journal with dated signs of life: a BLR `lastSeen` or a REGISTERED
   signal newer than the status change; an EXCLUDED one: a REGISTERED signal of the last 90 days; a signal's `last_seen`
   and PKP records are no evidence).
@@ -1107,7 +1121,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   The monthly Wikidata journal lookup (`LINK_SOURCE`) also writes P856 as the homepage of a journal without one. Both
   write through `setHomepageIfUnset`, never over an admin's. Queue it with `"priority":"BACKFILL"`.
 - `POST /api/admin/sources/{id}/sample` (202) queues `SAMPLE_SOURCE` with `"force":true`, key
-  `sample:<id>:manual:<yyyy-mm-dd>`.
+  `sample:<id>:manual:<yyyy-mm-dd>` (a candidate, CORE or BROAD journal; the indexer skips EXCLUDED and CEASED ones).
 - Merging journals (2026-12-11, ADR-0009 amendment, V18 `source_redirect`): `POST /api/admin/sources/{id}/merge` with `{"into":n}`
   makes `{id}` vanish into `n` (202 `{"id"}` = the task `MERGE_SOURCE {"from","into"}`, LIVE, key `merge-source:<from>`). 400 for a
   missing `into` or `into` = `{id}`; 404 for an unknown journal, and `{"mergedInto":n}` for one already merged (`from` or `into`);

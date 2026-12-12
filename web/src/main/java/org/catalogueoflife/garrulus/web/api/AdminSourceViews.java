@@ -12,6 +12,7 @@ import org.catalogueoflife.garrulus.store.discipline.RawClassification;
 import org.catalogueoflife.garrulus.store.feed.FeedDiscovery;
 import org.catalogueoflife.garrulus.store.feed.FeedDiscoveryMapper;
 import org.catalogueoflife.garrulus.store.registry.RegistrationMapper;
+import org.catalogueoflife.garrulus.store.registry.SampleStats;
 import org.catalogueoflife.garrulus.store.registry.SourceSample;
 import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
 import org.catalogueoflife.garrulus.store.registry.SourceSignal;
@@ -35,8 +36,10 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * What the admin endpoints show of a journal: the list row ({@link SourceView}) and the detail
  * ({@link SourceAdminDetail}). The proposals are computed at read time and never applied: a name-density PROMOTE or
- * DEMOTE from the nightly categorisation (thresholds {@code garrulus.admin.proposals.*}, start values), a dormancy
- * proposal the coverage check wrote, and a revival proposal for a ceased or excluded journal with dated signs of life.
+ * DEMOTE from the nightly categorisation, a CORE, BROAD or EXCLUDE for a candidate from its newest sample (thresholds
+ * {@code garrulus.admin.proposals.*}, start values), a dormancy proposal the coverage check wrote, and a revival
+ * proposal for a ceased or excluded journal with dated signs of life. {@link #sampleStats} is the calibration: how the
+ * samples of followed journals compare with the candidates'.
  */
 @Component
 public class AdminSourceViews {
@@ -44,11 +47,13 @@ public class AdminSourceViews {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final int SAMPLES = 10;
 
+  /** A sample; {@code titles} are its articles {@code [{"title","names","act"}]}, newest first (empty before V25). */
   public record SampleView(Instant sampledAt, @Nullable String route, int articles, int withAbstract,
-      @Nullable Float namesPerArticle, @Nullable Float actShare, JsonNode taxgroups) {
+      @Nullable Float namesPerArticle, @Nullable Float actShare, JsonNode taxgroups, JsonNode titles) {
     static SampleView of(SourceSample s) {
       return new SampleView(s.sampledAt(), s.route(), s.articles(), s.withAbstract(), s.namesPerArticle(),
-          s.actShare(), s.taxgroups() == null ? JSON.createObjectNode() : JSON.readTree(s.taxgroups()));
+          s.actShare(), s.taxgroups() == null ? JSON.createObjectNode() : JSON.readTree(s.taxgroups()),
+          s.titles() == null ? JSON.createArrayNode() : JSON.readTree(s.titles()));
     }
   }
 
@@ -59,6 +64,17 @@ public class AdminSourceViews {
       boolean revival, @Nullable String proposal, List<String> signalOrigins, @Nullable SampleView sample,
       Map<String, Long> routes, int registrations, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
       @Nullable Long continuedBy, @Nullable String homepage) {}
+
+  /** The candidate thresholds in force, as the sample statistics show them. */
+  public record CandidateThresholds(int minArticles, float coreNames, float coreActShare, float broadNames,
+      float excludeNames) {}
+
+  /**
+   * The calibration of the candidate proposals: the thresholds, per tier the figures of the newest samples of at least
+   * {@code minArticles} articles ({@code withActs}: an act share of at least the CORE one), and the candidates by
+   * proposal.
+   */
+  public record SampleStatsView(CandidateThresholds thresholds, List<SampleStats> tiers, Map<String, Long> proposals) {}
 
   public record SignalView(String origin, Instant firstSeen, Instant lastSeen, JsonNode detail) {}
 
@@ -95,7 +111,12 @@ public class AdminSourceViews {
       @Value("${garrulus.admin.proposals.promote-names:5}") float promoteNames,
       @Value("${garrulus.admin.proposals.demote-core-act-rate:0.02}") float demoteCoreActRate,
       @Value("${garrulus.admin.proposals.demote-core-names:1}") float demoteCoreNames,
-      @Value("${garrulus.admin.proposals.demote-broad-names:0.5}") float demoteBroadNames) {
+      @Value("${garrulus.admin.proposals.demote-broad-names:0.5}") float demoteBroadNames,
+      @Value("${garrulus.admin.proposals.candidate-min-articles:5}") int candidateMinArticles,
+      @Value("${garrulus.admin.proposals.candidate-core-names:5}") float candidateCoreNames,
+      @Value("${garrulus.admin.proposals.candidate-core-act-share:0.10}") float candidateCoreActShare,
+      @Value("${garrulus.admin.proposals.candidate-broad-names:2}") float candidateBroadNames,
+      @Value("${garrulus.admin.proposals.candidate-exclude-names:0.2}") float candidateExcludeNames) {
     this.sources = sources;
     this.aliases = aliases;
     this.discoveries = discoveries;
@@ -105,11 +126,19 @@ public class AdminSourceViews {
     this.registrations = registrations;
     this.classifications = classifications;
     this.thresholds = new ProposalThresholds(promoteActRate, promoteNames, demoteCoreActRate, demoteCoreNames,
-        demoteBroadNames);
+        demoteBroadNames, candidateMinArticles, candidateCoreNames, candidateCoreActShare, candidateBroadNames,
+        candidateExcludeNames);
   }
 
   public ProposalThresholds thresholds() {
     return thresholds;
+  }
+
+  public SampleStatsView sampleStats() {
+    ProposalThresholds p = thresholds;
+    return new SampleStatsView(new CandidateThresholds(p.candidateMinArticles(), p.candidateCoreNames(),
+        p.candidateCoreActShare(), p.candidateBroadNames(), p.candidateExcludeNames()),
+        samples.stats(p.candidateMinArticles(), p.candidateCoreActShare()), sources.candidateProposals(p));
   }
 
   /** The list rows of these sources, in the order given. */

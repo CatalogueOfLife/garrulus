@@ -66,6 +66,47 @@ class SourceMapperIT extends AbstractPostgresIT {
         "id");
   }
 
+  private void sample(long sourceId, int articles, float names, float acts) {
+    jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share)"
+        + " VALUES (?, 'CROSSREF', ?, ?, ?, ?)", sourceId, articles, articles, names, acts);
+  }
+
+  @Test
+  void candidateProposalsComeFromTheNewestSample() {
+    long core = sources.upsertSeed(source("S-cp-core", "Proposalcand core", "CANDIDATE"));
+    long acts = sources.upsertSeed(source("S-cp-acts", "Proposalcand acts", "CANDIDATE"));
+    long broad = sources.upsertSeed(source("S-cp-broad", "Proposalcand broad", "CANDIDATE"));
+    long middle = sources.upsertSeed(source("S-cp-mid", "Proposalcand middle", "CANDIDATE"));
+    long weak = sources.upsertSeed(source("S-cp-weak", "Proposalcand weak", "CANDIDATE"));
+    long weakAct = sources.upsertSeed(source("S-cp-weakact", "Proposalcand weak act", "CANDIDATE"));
+    long few = sources.upsertSeed(source("S-cp-few", "Proposalcand few", "CANDIDATE"));
+    long none = sources.upsertSeed(source("S-cp-none", "Proposalcand none", "CANDIDATE"));
+    long resampled = sources.upsertSeed(source("S-cp-re", "Proposalcand resampled", "CANDIDATE"));
+    sample(core, 20, 5.0f, 0f);
+    sample(acts, 20, 0.5f, 0.10f);
+    sample(broad, 10, 2.0f, 0f);
+    sample(middle, 10, 1.0f, 0f);
+    sample(weak, 10, 0.1f, 0f);
+    sample(weakAct, 10, 0.1f, 0.05f);
+    sample(few, 4, 9f, 0.5f);
+    sample(resampled, 10, 9f, 0f);
+    jdbc.update("UPDATE source_sample SET sampled_at = now() - interval '1 day' WHERE source_id = ?", resampled);
+    sample(resampled, 10, 0.1f, 0f);
+    var flags = sources.adminFlags(List.of(core, acts, broad, middle, weak, weakAct, few, none, resampled), P).stream()
+        .collect(java.util.stream.Collectors.toMap(AdminSourceFlags::id, f -> String.valueOf(f.proposal())));
+    assertThat(flags).containsEntry(core, "CORE").containsEntry(acts, "CORE").containsEntry(broad, "BROAD")
+        .containsEntry(middle, "null").containsEntry(weak, "EXCLUDE").containsEntry(weakAct, "null")
+        .containsEntry(few, "null").containsEntry(none, "null").containsEntry(resampled, "EXCLUDE");
+    var query = new AdminSourceQuery("CANDIDATE", null, "Proposalcand", null, null, null, null, null, null, null, null,
+        null, null, "id", "EXCLUDE");
+    assertThat(sources.adminList(query, P, 50, 0)).extracting(Source::id).containsExactly(weak, resampled);
+    assertThat(sources.adminCount(query, P)).isEqualTo(2);
+    var any = new AdminSourceQuery("CANDIDATE", null, "Proposalcand", null, null, null, null, null, true, null, null,
+        null, null, "id");
+    assertThat(sources.adminList(any, P, 50, 0)).extracting(Source::id)
+        .containsExactly(core, acts, broad, weak, resampled);
+  }
+
   @Test
   void listFiltersAndPages() {
     long a = sources.upsertSeed(source("S-l-a", "Zootaxa listing", "CORE"));
