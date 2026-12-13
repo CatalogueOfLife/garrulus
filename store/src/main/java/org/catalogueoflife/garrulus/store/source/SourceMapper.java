@@ -159,8 +159,7 @@ public interface SourceMapper {
 
   /**
    * Per source with at least {@code minWorks} indexed (INDEXED or NOTIFIED) works of year {@code fromYear} or later:
-   * rows source_id, tier, works, acts (works with has_acts) and names (sum over those works of their non-reference
-   * names).
+   * rows source_id and works (of any tier).
    */
   List<Map<String, Object>> categorisationBase(@Param("fromYear") int fromYear, @Param("minWorks") int minWorks);
 
@@ -194,11 +193,27 @@ public interface SourceMapper {
     return null;
   }
 
-  /** Sets the derived journal categorisation columns and bumps modified. */
-  int updateCategorisation(@Param("id") long id, @Param("nameDensity") float nameDensity,
-      @Param("actRate") float actRate, @Param("taxgroups") String[] taxgroups,
-      @Param("taxgroupSharesJson") String taxgroupSharesJson, @Param("codes") String[] codes,
-      @Param("journalType") String journalType);
+  /** Sets the derived taxonomic focus columns (taxgroups, their shares and codes) and bumps modified. */
+  int updateCategorisation(@Param("id") long id, @Param("taxgroups") String[] taxgroups,
+      @Param("taxgroupSharesJson") String taxgroupSharesJson, @Param("codes") String[] codes);
+
+  /**
+   * The figures of every FOLLOWED journal with at least {@code minWorks} indexed (INDEXED or NOTIFIED) works of year
+   * {@code fromYear} or later, ordered by id ({@link LevelBase}): species-level names per work (distinct names of kind
+   * BINOMIAL, TRINOMIAL or ABBREVIATED outside the references, in the title or abstract) and the share of works with an
+   * act (a mention with an act type in a TITLE or ABSTRACT block).
+   */
+  List<LevelBase> levelBase(@Param("fromYear") int fromYear, @Param("minWorks") int minWorks);
+
+  /** The indexed (INDEXED or NOTIFIED) works of the source of year {@code fromYear} or later. */
+  int countRecentIndexed(@Param("sourceId") long sourceId, @Param("fromYear") int fromYear);
+
+  /**
+   * Stores a measurement: the figures, the basis ({@code INDEX} or {@code SAMPLE}) and {@code level_measured_at} always,
+   * the level only while {@code level_set_by} is MEASURED (an admin's pin stays). Returns 1 for a known source.
+   */
+  int writeLevel(@Param("id") long id, @Param("level") String level, @Param("speciesPerWork") float speciesPerWork,
+      @Param("actShare") float actShare, @Param("works") int works, @Param("basis") String basis);
 
   /** Sources with this linking ISSN, ordered by id. */
   List<Source> findByIssnL(@Param("issnL") String issnL);

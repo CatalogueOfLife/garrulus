@@ -28,17 +28,23 @@ public interface SourceSampleMapper {
   List<CandidateRow> candidateRows();
 
   /**
-   * Up to {@code limit} ids of active, not ceased CANDIDATEs without a sample newer than {@code sampledBefore} and without a QUEUED or RUNNING SAMPLE_SOURCE task: the
-   * registered ones first, then those never sampled, then by candidate score descending (unscored last), then by id.
+   * Up to {@code limit} ids of the journals to sample tonight: active, not ceased CANDIDATEs, and FOLLOWED journals with
+   * fewer than {@code minWorks} indexed works (INDEXED or NOTIFIED) of {@code fromYear} or later, whose level the index
+   * cannot measure. Due: no sample newer than {@code sampledBefore}, or a newest sample that read articles but has no
+   * {@code species_per_article} (taken before levels). Not those with a QUEUED or RUNNING SAMPLE_SOURCE task. Order:
+   * registered candidates, then followed journals, then those never sampled, then candidate score descending (unscored
+   * last), then id.
    */
-  List<Long> dueForSampling(@Param("sampledBefore") Instant sampledBefore, @Param("limit") int limit);
+  List<Long> dueForSampling(@Param("sampledBefore") Instant sampledBefore, @Param("fromYear") int fromYear,
+      @Param("minWorks") int minWorks, @Param("limit") int limit);
 
   /**
-   * Up to {@code limit} ids of active, not ceased FOLLOWED journals, in random order, without a sample newer than
-   * {@code sampledBefore} and without a QUEUED or RUNNING SAMPLE_SOURCE task: the calibration sample of followed
-   * journals ({@code SAMPLE_FOLLOWED}).
+   * Up to {@code limit} ids of active, not ceased journals of this tier ({@code FOLLOWED} or {@code CANDIDATE}), in
+   * random order, that are due as in {@link #dueForSampling} (whatever their number of works): the calibration sample
+   * ({@code SAMPLE_FOLLOWED}).
    */
-  List<Long> followedDueForSampling(@Param("sampledBefore") Instant sampledBefore, @Param("limit") int limit);
+  List<Long> dueOfTier(@Param("tier") String tier, @Param("sampledBefore") Instant sampledBefore,
+      @Param("limit") int limit);
 
   /**
    * Per tier (CANDIDATE, FOLLOWED; active, not ceased journals): the figures of the newest samples that read at least

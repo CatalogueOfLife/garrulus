@@ -2,6 +2,8 @@ package org.catalogueoflife.garrulus.indexer.registry.sample;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +31,7 @@ import org.catalogueoflife.garrulus.indexer.match.TaxGroups;
 import org.catalogueoflife.garrulus.indexer.match.UnmatchableNameException;
 import org.catalogueoflife.garrulus.indexer.match.XrReleaseService;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
+import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.registry.SourceSample;
@@ -51,16 +54,19 @@ import tools.jackson.databind.node.ArrayNode;
  * {@code SAMPLE_SOURCE}, payload {@code {"sourceId":n}}: reads the newest articles of a candidate journal, or of a
  * followed one for calibration ({@code SAMPLE_FOLLOWED}), ({@link SampleFetcher}), runs the name finder over each title
  * and abstract and stores one aggregate row in {@code source_sample}: the article and abstract counts, the mean number
- * of distinct non-OTU names per article, the share of articles with an act, the shares of the five biggest taxonomic
- * groups (up to 60 of the names, the most frequent first, matched in the current release with {@link ClbClient};
- * memoised within the task) and the articles' titles with their name counts and act flags. A candidate's score is then
- * recomputed. The articles are transient {@link Work}s that are never inserted: nothing is written to {@code work},
- * {@code mention}, {@code name_string} or {@code name_match}.
+ * of distinct non-OTU names per article, the mean number of distinct species-level names (binomial, trinomial or
+ * abbreviated), the share of articles with an act, the shares of the five biggest taxonomic groups (up to 60 of the
+ * names, the most frequent first, matched in the current release with {@link ClbClient}; memoised within the task) and the articles' titles with their name counts and act flags. A candidate's score is then
+ * recomputed. A sample of at least {@code garrulus.levels.min-articles} articles of a candidate, or of a followed journal
+ * with fewer than {@code garrulus.levels.min-works} recent indexed works (the index cannot measure it), also sets the
+ * journal's level ({@code writeLevel(..., "SAMPLE")}: a pinned level keeps its value, the figures are written); a
+ * smaller sample changes nothing. The articles are transient {@link Work}s that are never inserted: nothing is written
+ * to {@code work}, {@code mention}, {@code name_string} or {@code name_match}.
  *
  * <p>Skipped: an unknown, CEASED or EXCLUDED source, and a source whose latest sample is younger than 365 days unless
- * the payload has {@code "force":true} (a duplicate delivery). A finder that
- * is not ready or down, CLB, or a route that is down defers the task by 30 minutes without using an attempt. Without a
- * finder the handler is not enabled and its tasks wait.
+ * the payload has {@code "force":true} (a duplicate delivery) or that sample lacks the species count (taken before
+ * levels, with articles). A finder that is not ready or down, CLB, or a route that is down defers the task by 30
+ * minutes without using an attempt. Without a finder the handler is not enabled and its tasks wait.
  */
 @Component
 public class SampleSourceHandler implements TaskHandler {
@@ -71,6 +77,8 @@ public class SampleSourceHandler implements TaskHandler {
   static final int TOP_GROUPS = 5;
   /** The tiers that are sampled: candidates, and followed journals for calibration. */
   static final Set<String> TIERS = Set.of("CANDIDATE", "FOLLOWED");
+  /** The kinds that count as a species-level name (as {@code name_string.kind} in the index). */
+  static final Set<NameKind> SPECIES_KINDS = Set.of(NameKind.BINOMIAL, NameKind.TRINOMIAL, NameKind.ABBREVIATED);
   /** A stored title is cut to this many characters. */
   static final int MAX_TITLE = 300;
   private static final Logger LOG = LoggerFactory.getLogger(SampleSourceHandler.class);
@@ -84,20 +92,21 @@ public class SampleSourceHandler implements TaskHandler {
   private final CandidateScorer scorer;
   private final TransactionTemplate tx;
   private final Clock clock;
+  private final LevelProperties levels;
   /** The finder runs, reported to the service register. */
   private final FinderCalls calls;
 
   public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
       XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
-      TransactionTemplate tx, Clock clock) {
-    this(finder, fetcher, clb, xr, sources, samples, scorer, tx, clock, ServiceRegister.NONE);
+      TransactionTemplate tx, Clock clock, LevelProperties levels) {
+    this(finder, fetcher, clb, xr, sources, samples, scorer, tx, clock, levels, ServiceRegister.NONE);
   }
 
   /** {@code register}: the finder runs report to it ({@link FinderCalls}; fail fast while the service is held down). */
   @Autowired
   public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
       XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
-      TransactionTemplate tx, Clock clock, ServiceRegister register) {
+      TransactionTemplate tx, Clock clock, LevelProperties levels, ServiceRegister register) {
     this.finder = finder.getIfAvailable();
     this.calls = new FinderCalls(this.finder, register, clock, OUTAGE_DELAY);
     this.fetcher = fetcher;
@@ -108,6 +117,7 @@ public class SampleSourceHandler implements TaskHandler {
     this.scorer = scorer;
     this.tx = tx;
     this.clock = clock;
+    this.levels = levels;
   }
 
   @Override
@@ -130,7 +140,8 @@ public class SampleSourceHandler implements TaskHandler {
       return;
     }
     SourceSample last = samples.latest(id);
-    if (!payload.path("force").asBoolean(false) && last != null && last.sampledAt() != null
+    boolean lacksSpecies = last != null && last.articles() > 0 && last.speciesPerArticle() == null;
+    if (!payload.path("force").asBoolean(false) && last != null && last.sampledAt() != null && !lacksSpecies
         && last.sampledAt().isAfter(clock.instant().minus(SampleScheduler.RESAMPLE_AFTER))) {
       LOG.info("SAMPLE_SOURCE: source {} was sampled at {}, skipped (\"force\":true samples again)", id,
           last.sampledAt());
@@ -142,22 +153,32 @@ public class SampleSourceHandler implements TaskHandler {
     SampleFetcher.Sample sample = fetcher.fetch(s);
     SourceSample row = sample.articles().isEmpty() ? empty(id) : aggregate(id, sample);
     boolean candidate = "CANDIDATE".equals(s.tier());
+    // a followed journal with enough indexed works is measured by the index: its sample is calibration only
+    boolean measure = row.articles() >= levels.minArticles() && row.speciesPerArticle() != null
+        && (candidate || sources.countRecentIndexed(id, LocalDate.now(clock.withZone(ZoneOffset.UTC)).getYear() - 2)
+            < levels.minWorks());
     tx.executeWithoutResult(status -> {
       samples.insert(row);
       if (candidate) scorer.rescore(id);
+      if (measure) {
+        sources.writeLevel(id, levels.level(row.speciesPerArticle(), row.actShare()), row.speciesPerArticle(),
+            row.actShare(), row.articles(), "SAMPLE");
+      }
     });
-    LOG.info("Sampled source {} ({}): route {}, {} articles, {} names per article", id, s.title(), sample.route(),
-        row.articles(), row.namesPerArticle());
+    LOG.info("Sampled source {} ({}): route {}, {} articles, {} names ({} species) per article{}", id, s.title(),
+        sample.route(), row.articles(), row.namesPerArticle(), row.speciesPerArticle(),
+        measure ? ", level measured" : "");
   }
 
   private static SourceSample empty(long id) {
-    return new SourceSample(0, id, null, null, 0, 0, null, null, "{}", null, "[]");
+    return new SourceSample(0, id, null, null, 0, 0, null, null, null, "{}", null, "[]");
   }
 
   private SourceSample aggregate(long id, SampleFetcher.Sample sample) {
     int withAbstract = 0;
     int actArticles = 0;
     long names = 0;
+    long species = 0;
     Map<String, Integer> frequency = new HashMap<>();
     ArrayNode titles = FinderJson.mapper().createArrayNode();
     for (SampleArticle a : sample.articles()) {
@@ -165,12 +186,15 @@ public class SampleSourceHandler implements TaskHandler {
       Document doc = DocumentLoader.abstractDoc(transientWork(a));
       FinderResult result = doc.blocks().isEmpty() ? null : guarded(() -> finder.find(doc, FinderOptions.defaults()));
       Set<String> distinct = new HashSet<>();
+      Set<String> speciesLevel = new HashSet<>();
       boolean act = false;
       if (result != null) {
         for (Mention m : result.mentions()) {
           if (m.kind() != NameKind.OTU && !m.name().isBlank()) distinct.add(m.name());
+          if (SPECIES_KINDS.contains(m.kind()) && !m.name().isBlank()) speciesLevel.add(m.name());
         }
         names += distinct.size();
+        species += speciesLevel.size();
         distinct.forEach(n -> frequency.merge(n, 1, Integer::sum));
         act = !result.acts().isEmpty();
         if (act) actArticles++;
@@ -178,8 +202,8 @@ public class SampleSourceHandler implements TaskHandler {
       titles.addObject().put("title", title(a.title())).put("names", distinct.size()).put("act", act);
     }
     int n = sample.articles().size();
-    return new SourceSample(0, id, null, sample.route(), n, withAbstract, (float) names / n, (float) actArticles / n,
-        taxgroups(frequency), null, FinderJson.mapper().writeValueAsString(titles));
+    return new SourceSample(0, id, null, sample.route(), n, withAbstract, (float) names / n, (float) species / n,
+        (float) actArticles / n, taxgroups(frequency), null, FinderJson.mapper().writeValueAsString(titles));
   }
 
   /** The title as stored: markup and entities cleaned ({@link TitleText#clean}), cut to {@link #MAX_TITLE}. */

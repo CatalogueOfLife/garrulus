@@ -70,6 +70,123 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(sources.listHarvestable()).extracting(Source::id).doesNotContain(a);
   }
 
+  // --- the level of a journal (journal levels) --------------------------------------------------------------------
+
+  private long levelSource(String tier) {
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Level journal', ?, 'MANUAL') "
+        + "RETURNING id", Long.class, tier);
+  }
+
+  private long levelWork(long source, int year, String state) {
+    return jdbc.queryForObject("INSERT INTO work (doi, title, origin, state, year, source_id) VALUES "
+        + "('10.8/' || nextval('work_id_seq'), 't', 'LIVE', ?, ?, ?) RETURNING id", Long.class, state, (short) year,
+        source);
+  }
+
+  private long levelName(String kind) {
+    return jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES ('Name ' || nextval('name_string_id_seq'), "
+        + "?) RETURNING id", Long.class, kind);
+  }
+
+  private void levelWorkName(long work, long name, boolean title, boolean abs, boolean onlyReference) {
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, "
+        + "in_heading, only_reference, best_snippet, placement_method, salience, main_subject) "
+        + "VALUES (?, ?, 1, 1, ?, ?, false, ?, 's', 'MATCH', 0.5, false)", work, name, title, abs, onlyReference);
+  }
+
+  private void levelMention(long work, long name, String block, String act) {
+    jdbc.update("INSERT INTO mention (work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, "
+        + "confidence, act_type, snippet) VALUES (?, ?, 'b1', ?, 0, 1, 'x', 0.9, ?, 's')", work, name, block, act);
+  }
+
+  private LevelBase levelBaseOf(long id, int fromYear, int minWorks) {
+    return sources.levelBase(fromYear, minWorks).stream().filter(b -> b.sourceId() == id).findFirst().orElse(null);
+  }
+
+  @Test
+  void levelBaseCountsSpeciesAndActsInTitleAndAbstractOfIndexedWorks() {
+    int year = java.time.LocalDate.now(java.time.ZoneOffset.UTC).getYear();
+    long s = levelSource("FOLLOWED");
+    long binomial = levelName("BINOMIAL");
+    long trinomial = levelName("TRINOMIAL");
+    long abbreviated = levelName("ABBREVIATED");
+    long uninomial = levelName("UNINOMIAL");
+    long infrageneric = levelName("INFRAGENERIC");
+    long otu = levelName("OTU");
+    List<Long> w = new java.util.ArrayList<>();
+    for (int i = 0; i < 4; i++) w.add(levelWork(s, year - 2, i == 3 ? "NOTIFIED" : "INDEXED"));
+    levelWork(s, year - 3, "INDEXED"); // outside the window
+    levelWork(s, year, "MATCHED"); // not indexed
+    // work 0: three species-level names (one in the title, two in the abstract) and kinds that do not count
+    levelWorkName(w.get(0), binomial, true, false, false);
+    levelWorkName(w.get(0), trinomial, false, true, false);
+    levelWorkName(w.get(0), abbreviated, false, true, false);
+    levelWorkName(w.get(0), uninomial, true, true, false);
+    levelWorkName(w.get(0), infrageneric, true, false, false);
+    levelWorkName(w.get(0), otu, false, true, false);
+    // work 1: a binomial in the body only and one in the references only: neither counts
+    levelWorkName(w.get(1), binomial, false, false, false);
+    levelWorkName(w.get(1), trinomial, false, false, true);
+    // work 2: a distinct binomial in the abstract; an act in its abstract
+    levelWorkName(w.get(2), binomial, false, true, false);
+    levelMention(w.get(2), binomial, "ABSTRACT", "SP_NOV");
+    levelMention(w.get(2), binomial, "TITLE", "SP_NOV"); // the same work twice: still one work
+    // work 3: an act only in the body does not count
+    levelMention(w.get(3), binomial, "BODY", "SP_NOV");
+    levelMention(w.get(3), binomial, "ABSTRACT", null); // a name without an act
+
+    LevelBase b = levelBaseOf(s, year - 2, 4);
+    assertThat(b).isNotNull();
+    assertThat(b.works()).isEqualTo(4);
+    assertThat(b.speciesPerWork()).isEqualTo(1.0); // 3 + 0 + 1 + 0 over 4 works
+    assertThat(b.actShare()).isEqualTo(0.25);
+    assertThat(levelBaseOf(s, year - 2, 5)).isNull(); // fewer works than asked
+    assertThat(sources.countRecentIndexed(s, year - 2)).isEqualTo(4);
+    assertThat(sources.countRecentIndexed(s, year - 3)).isEqualTo(5);
+  }
+
+  @Test
+  void levelBaseIsForFollowedJournalsOnly() {
+    int year = java.time.LocalDate.now(java.time.ZoneOffset.UTC).getYear();
+    long cand = levelSource("CANDIDATE");
+    long excluded = levelSource("EXCLUDED");
+    for (int i = 0; i < 3; i++) {
+      levelWork(cand, year, "INDEXED");
+      levelWork(excluded, year, "INDEXED");
+    }
+    assertThat(levelBaseOf(cand, year - 2, 1)).isNull();
+    assertThat(levelBaseOf(excluded, year - 2, 1)).isNull();
+  }
+
+  @Test
+  void writeLevelWritesFiguresAlwaysAndLevelOnlyWhenNotPinned() {
+    long s = levelSource("FOLLOWED");
+    assertThat(sources.writeLevel(s, "BROAD", 0.3f, 0.01f, 25, "INDEX")).isEqualTo(1);
+    var row = jdbc.queryForMap("SELECT level, level_set_by, species_per_work, act_share, level_works, level_basis, "
+        + "level_measured_at FROM source WHERE id = ?", s);
+    assertThat(row.get("level")).isEqualTo("BROAD");
+    assertThat(row.get("level_set_by")).isEqualTo("MEASURED");
+    assertThat(((Number) row.get("species_per_work")).floatValue()).isEqualTo(0.3f);
+    assertThat(((Number) row.get("act_share")).floatValue()).isEqualTo(0.01f);
+    assertThat(row.get("level_works")).isEqualTo(25);
+    assertThat(row.get("level_basis")).isEqualTo("INDEX");
+    assertThat(row.get("level_measured_at")).isNotNull();
+
+    jdbc.update("UPDATE source SET level = 'SPECIES', level_set_by = 'ADMIN', level_measured_at = now() - interval "
+        + "'1 day' WHERE id = ?", s);
+    java.sql.Timestamp before = jdbc.queryForObject("SELECT level_measured_at FROM source WHERE id = ?",
+        java.sql.Timestamp.class, s);
+    assertThat(sources.writeLevel(s, "NONE", 0.05f, 0f, 6, "SAMPLE")).isEqualTo(1);
+    row = jdbc.queryForMap("SELECT level, level_set_by, species_per_work, level_works, level_basis, level_measured_at "
+        + "FROM source WHERE id = ?", s);
+    assertThat(row.get("level")).isEqualTo("SPECIES"); // pinned
+    assertThat(row.get("level_set_by")).isEqualTo("ADMIN");
+    assertThat(((Number) row.get("species_per_work")).floatValue()).isEqualTo(0.05f);
+    assertThat(row.get("level_works")).isEqualTo(6);
+    assertThat(row.get("level_basis")).isEqualTo("SAMPLE");
+    assertThat((java.sql.Timestamp) row.get("level_measured_at")).isAfter(before);
+  }
+
   private static final ProposalThresholds P = new ProposalThresholds(5, 5f, 0.10f, 2f, 0.2f);
 
   private static AdminSourceQuery q(String tier, Boolean active, String q) {

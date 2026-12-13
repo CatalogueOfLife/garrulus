@@ -1,12 +1,14 @@
 package org.catalogueoflife.garrulus.indexer.registry.sample;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
 import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +43,8 @@ class SampleSchedulerIT extends AbstractPostgresIT {
   }
 
   private void sample(long id, String ago) {
-    jdbc.update("INSERT INTO source_sample (source_id, sampled_at, articles, with_abstract) VALUES (?, now() - ?::interval, 5, 5)",
+    jdbc.update("INSERT INTO source_sample (source_id, sampled_at, articles, with_abstract, species_per_article) "
+        + "VALUES (?, now() - ?::interval, 5, 5, 1.0)",
         id, ago);
   }
 
@@ -65,10 +68,11 @@ class SampleSchedulerIT extends AbstractPostgresIT {
     long core = candidate("core", 0.99f);
     jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", core);
 
-    List<Long> due = samples.dueForSampling(NOW.minus(java.time.Duration.ofDays(365)), 100);
+    List<Long> due = samples.dueForSampling(NOW.minus(java.time.Duration.ofDays(365)), 2024, 20, 100);
 
-    // registered; then never sampled by score (unscored last); then the one sampled over a year ago
-    assertThat(due).containsExactly(reg, high, low, unscored, old);
+    // registered; the followed journal (no works: its sample is its level); then never sampled by score (unscored
+    // last); then the one sampled over a year ago
+    assertThat(due).containsExactly(reg, core, high, low, unscored, old);
     jdbc.update("DELETE FROM app_user WHERE email = 'reg@sample.test'");
   }
 
@@ -100,13 +104,25 @@ class SampleSchedulerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE'", Integer.class))
         .isEqualTo(2);
     assertThat(cand).isPositive();
+
+    // the candidates of the calibration: the same rule for the other tier
+    handler.handle(new org.catalogueoflife.garrulus.store.task.Task(0, SampleFollowedHandler.TYPE,
+        "{\"limit\":10,\"tier\":\"CANDIDATE\"}", org.catalogueoflife.garrulus.store.task.TaskPriority.REPROCESS,
+        org.catalogueoflife.garrulus.store.task.TaskState.RUNNING, 1, null, null, null, null, null, null));
+    assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'SAMPLE_SOURCE'", String.class))
+        .contains("sample:" + cand + ":followed").hasSize(3);
+    assertThatThrownBy(() -> handler.handle(new org.catalogueoflife.garrulus.store.task.Task(0,
+        SampleFollowedHandler.TYPE, "{\"tier\":\"EXCLUDED\"}",
+        org.catalogueoflife.garrulus.store.task.TaskPriority.REPROCESS,
+        org.catalogueoflife.garrulus.store.task.TaskState.RUNNING, 1, null, null, null, null, null, null)))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void atMostTwoHundredAreEnqueued() {
     for (int i = 0; i < 250; i++) candidate("c" + i, i / 1000f);
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.harvest.enabled", "true");
-    new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW, ZoneOffset.UTC), env).nightly();
+    new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW, ZoneOffset.UTC), env, LevelProperties.DEFAULTS).nightly();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE'", Integer.class))
         .isEqualTo(200);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE' AND priority = 2",
@@ -117,15 +133,15 @@ class SampleSchedulerIT extends AbstractPostgresIT {
   void twoNightsWithTheQueueNotDrainedEnqueueEachCandidateOnce() {
     for (int i = 0; i < 5; i++) candidate("c" + i, i / 10f);
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.harvest.enabled", "true");
-    new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW, ZoneOffset.UTC), env).nightly();
+    new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW, ZoneOffset.UTC), env, LevelProperties.DEFAULTS).nightly();
     new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW.plus(java.time.Duration.ofDays(1)), ZoneOffset.UTC),
-        env).nightly();
+        env, LevelProperties.DEFAULTS).nightly();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE'", Integer.class))
         .isEqualTo(5);
     // a running task counts too
     jdbc.update("UPDATE task SET state = 'RUNNING'");
     new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW.plus(java.time.Duration.ofDays(2)), ZoneOffset.UTC),
-        env).nightly();
+        env, LevelProperties.DEFAULTS).nightly();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SAMPLE_SOURCE'", Integer.class))
         .isEqualTo(5);
   }

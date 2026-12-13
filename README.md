@@ -231,6 +231,11 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_SEED_BROAD_MIN_WORKS` | `garrulus.seed.broad-min-works` | `30` | Seeding: least broad-topic works of a BROAD journal. |
 | `GARRULUS_SEED_BROAD_MIN_SHARE` | `garrulus.seed.broad-min-share` | `0.50` | Seeding: least share of broad-topic works of a BROAD journal. |
 | `GARRULUS_SEED_CANDIDATE_MIN_WORKS` | `garrulus.seed.candidate-min-works` | `10` | Seeding: least works of a CANDIDATE. |
+| `GARRULUS_LEVELS_TAXONOMIC_ACT_SHARE` | `garrulus.levels.taxonomic-act-share` | `0.05` | Level TAXONOMIC: least share of works with an act in title or abstract. |
+| `GARRULUS_LEVELS_SPECIES_NAMES` | `garrulus.levels.species-names` | `1.0` | Level SPECIES: least species-level names per work. |
+| `GARRULUS_LEVELS_BROAD_NAMES` | `garrulus.levels.broad-names` | `0.2` | Level BROAD: least species-level names per work (below it NONE). |
+| `GARRULUS_LEVELS_MIN_WORKS` | `garrulus.levels.min-works` | `20` | Indexed works of the last 3 years that measure a followed journal from the index (fewer: from its sample). |
+| `GARRULUS_LEVELS_MIN_ARTICLES` | `garrulus.levels.min-articles` | `5` | Articles a sample needs to set a level. |
 | `GARRULUS_DOAJ_BASE_URL` | `garrulus.doaj.base-url` | `https://doaj.org/api/v4` | DOAJ API. |
 | `GARRULUS_DISCOVERY_DOAJ_ENABLED` | `garrulus.discovery.doaj.enabled` | `true` | DOAJ discovery and the DOAJ step of journal identification. |
 | `GARRULUS_DISCOVERY_DOAJ_LCC_CODES` | `garrulus.discovery.doaj.lcc-codes` | blank | Library of Congress classes DOAJ discovery reads (blank = zoology, botany, natural history, microbiology, palaeontology). |

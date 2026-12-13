@@ -41,6 +41,8 @@ import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
 import org.catalogueoflife.garrulus.indexer.match.ClbClient;
+import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
+import org.catalogueoflife.garrulus.indexer.stats.SourceCategoriser;
 import org.catalogueoflife.garrulus.indexer.match.XrReleaseService;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
@@ -56,6 +58,7 @@ import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskState;
 import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -154,7 +157,7 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("finder", f));
     ObjectProvider<NameFinder> provider = beans.getBeanProvider(NameFinder.class);
     return new SampleSourceHandler(provider, fetcher, clb, new XrReleaseService(index, clb), sources, samples,
-        new CandidateScorer(signals, samples, sources, new MockEnvironment()), tx, clock);
+        new CandidateScorer(signals, samples, sources, new MockEnvironment()), tx, clock, LevelProperties.DEFAULTS);
   }
 
   private static Task task(long sourceId, String extra) {
@@ -482,6 +485,129 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     insertRoute(id, "PAUSED", "{\"base\":\"" + w.getHttpBaseUrl() + "/oai\",\"set\":null,\"prefix\":\"oai_dc\"}");
     handler(w).handle(task(id));
     verify(0, getRequestedFor(urlPathMatching("/oai.*")));
+  }
+
+  // --- levels -----------------------------------------------------------------------------------------------------
+
+  @Autowired SourceCategoriser categoriser;
+
+  @AfterEach
+  void removeLevelWorks() {
+    jdbc.update("DELETE FROM work WHERE doi LIKE '10.6/level%'");
+  }
+
+  private long followedWithWorks(String openalexId, int works) {
+    long id = candidate(openalexId, ISSN);
+    sources.setTier(id, "FOLLOWED", true, "ADMIN");
+    int year = LocalDate.now(ZoneOffset.UTC).getYear();
+    for (int i = 0; i < works; i++) {
+      jdbc.update("INSERT INTO work (doi, title, origin, state, year, source_id) VALUES (?, 't', 'LIVE', 'INDEXED', ?, ?)",
+          "10.6/level" + id + "-" + i, (short) year, id);
+    }
+    return id;
+  }
+
+  private void categorise() {
+    categoriser.handle(new Task(1, "CATEGORISE_SOURCES", "{}", TaskPriority.REPROCESS, TaskState.RUNNING, 0, null,
+        null, null, null, null, null));
+  }
+
+  private Map<String, Object> level(long id) {
+    return jdbc.queryForMap("SELECT level, level_set_by, level_basis, level_works, species_per_work, act_share, "
+        + "level_measured_at FROM source WHERE id = ?", id);
+  }
+
+  @Test
+  void twentyWorksIsIndexNineteenIsSample(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubCrossref(10, 0);
+    long twenty = followedWithWorks("S20", 20);
+    long nineteen = followedWithWorks("S19", 19);
+
+    categorise();
+    assertThat(level(twenty).get("level_basis")).isEqualTo("INDEX");
+    assertThat(level(nineteen).get("level")).isNull(); // too few works for the index
+    assertThat(level(nineteen).get("level_basis")).isNull();
+
+    handler(w).handle(task(nineteen));
+    Map<String, Object> l = level(nineteen);
+    assertThat(l.get("level_basis")).isEqualTo("SAMPLE");
+    assertThat(l.get("level_works")).isEqualTo(10);
+    assertThat(l.get("level")).isEqualTo("SPECIES"); // two distinct species-level names per article, no acts
+    assertThat(((Number) l.get("species_per_work")).doubleValue()).isEqualTo(2.0);
+    assertThat(((Number) l.get("act_share")).doubleValue()).isZero();
+    assertThat(samples.latest(nineteen).speciesPerArticle()).isEqualTo(2f); // the OTU does not count
+
+    // a followed journal the index measures keeps its index level: its sample is calibration only
+    handler(w).handle(task(twenty));
+    assertThat(samples.latest(twenty)).isNotNull();
+    assertThat(level(twenty).get("level_basis")).isEqualTo("INDEX");
+    assertThat(level(twenty).get("level_works")).isEqualTo(20);
+  }
+
+  @Test
+  void aCandidateSampleSetsItsLevel(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubCrossref(6, 3);
+    long id = candidate("S21", ISSN);
+
+    handler(w).handle(task(id));
+
+    Map<String, Object> l = level(id);
+    assertThat(l.get("level")).isEqualTo("TAXONOMIC"); // half of the articles have an act
+    assertThat(l.get("level_basis")).isEqualTo("SAMPLE");
+    assertThat(l.get("level_works")).isEqualTo(6);
+    assertThat(((Number) l.get("act_share")).doubleValue()).isEqualTo(0.5);
+  }
+
+  @Test
+  void pinnedLevelKeepsLevelButGetsFigures(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubCrossref(6, 0);
+    findFn = doc -> new FinderResult(new FinderInfo("stub", "1", "cfg1", null), List.of(), List.of(), List.of(),
+        List.of(), Map.of());
+    long id = candidate("S22", ISSN);
+    jdbc.update("UPDATE source SET level = 'SPECIES', level_set_by = 'ADMIN', species_per_work = 3, "
+        + "level_measured_at = now() - interval '2 days' WHERE id = ?", id);
+    java.sql.Timestamp before = (java.sql.Timestamp) level(id).get("level_measured_at");
+
+    handler(w).handle(task(id));
+
+    Map<String, Object> l = level(id);
+    assertThat(l.get("level")).isEqualTo("SPECIES"); // the sample says NONE; the pin holds
+    assertThat(l.get("level_set_by")).isEqualTo("ADMIN");
+    assertThat(((Number) l.get("species_per_work")).doubleValue()).isZero();
+    assertThat((java.sql.Timestamp) l.get("level_measured_at")).isAfter(before);
+    assertThat(l.get("level_basis")).isEqualTo("SAMPLE");
+  }
+
+  @Test
+  void smallSampleLeavesLevel(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubCrossref(4, 0);
+    stubNoOtherRoutes();
+    long id = candidate("S23", ISSN);
+    jdbc.update("UPDATE source SET level = 'BROAD', species_per_work = 0.3, act_share = 0.01, level_works = 30, "
+        + "level_basis = 'INDEX', level_measured_at = now() - interval '2 days' WHERE id = ?", id);
+    Map<String, Object> before = level(id);
+
+    handler(w).handle(task(id));
+
+    assertThat(samples.latest(id).articles()).isEqualTo(4);
+    assertThat(level(id)).isEqualTo(before);
+  }
+
+  @Test
+  void aSampleWithoutSpeciesCountIsTakenAgain(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubCrossref(6, 0);
+    long id = candidate("S24", ISSN);
+    jdbc.update("INSERT INTO source_sample (source_id, articles, with_abstract) VALUES (?, 6, 6)", id); // before levels
+    handler(w).handle(task(id));
+    assertThat(count("source_sample")).isEqualTo(2);
+    assertThat(samples.latest(id).speciesPerArticle()).isEqualTo(2f);
+    handler(w).handle(task(id)); // now fresh and complete
+    assertThat(count("source_sample")).isEqualTo(2);
   }
 
   // --- helpers ----------------------------------------------------------------------------------------------------

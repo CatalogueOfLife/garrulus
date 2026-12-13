@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
 import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -32,16 +33,16 @@ class SampleSchedulerTest {
 
   @BeforeEach
   void setUp() {
-    scheduler = new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW, ZoneOffset.UTC), env);
+    scheduler = new SampleScheduler(queue, samples, scorer, Clock.fixed(NOW, ZoneOffset.UTC), env, LevelProperties.DEFAULTS);
   }
 
   @Test
   void rescoresThenEnqueuesTheDueCandidatesAtBackfill() {
     env.setProperty("garrulus.harvest.enabled", "true");
-    when(samples.dueForSampling(any(), anyInt())).thenReturn(List.of(7L, 3L));
+    when(samples.dueForSampling(any(), anyInt(), anyInt(), anyInt())).thenReturn(List.of(7L, 3L));
     scheduler.nightly();
     verify(scorer).rescoreAll();
-    verify(samples).dueForSampling(NOW.minus(java.time.Duration.ofDays(365)), 200);
+    verify(samples).dueForSampling(NOW.minus(java.time.Duration.ofDays(365)), 2024, 20, 200);
     verify(queue).enqueue("SAMPLE_SOURCE", "{\"sourceId\":7}", TaskPriority.BACKFILL, "sample:7:2026-12-01");
     verify(queue).enqueue("SAMPLE_SOURCE", "{\"sourceId\":3}", TaskPriority.BACKFILL, "sample:3:2026-12-01");
   }
@@ -51,14 +52,14 @@ class SampleSchedulerTest {
     env.setProperty("garrulus.harvest.enabled", "true");
     List<Long> ids = new ArrayList<>();
     for (long i = 1; i <= 200; i++) ids.add(i);
-    when(samples.dueForSampling(any(), anyInt())).thenReturn(ids);
+    when(samples.dueForSampling(any(), anyInt(), anyInt(), anyInt())).thenReturn(ids);
     scheduler.nightly();
-    verify(samples).dueForSampling(any(), org.mockito.ArgumentMatchers.eq(200));
+    verify(samples).dueForSampling(any(), anyInt(), anyInt(), org.mockito.ArgumentMatchers.eq(200));
     verify(queue, times(200)).enqueue(anyString(), anyString(), any(), anyString());
 
     env.setProperty("garrulus.candidates.sample-per-night", "50");
     scheduler.nightly();
-    verify(samples).dueForSampling(any(), org.mockito.ArgumentMatchers.eq(50));
+    verify(samples).dueForSampling(any(), anyInt(), anyInt(), org.mockito.ArgumentMatchers.eq(50));
   }
 
   @Test

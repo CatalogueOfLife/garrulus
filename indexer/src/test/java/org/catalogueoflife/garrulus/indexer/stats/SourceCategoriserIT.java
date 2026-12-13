@@ -43,8 +43,29 @@ class SourceCategoriserIT extends AbstractPostgresIT {
   }
 
   private long name() {
-    return jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES ('N' || ?, 'SCIENTIFIC') RETURNING id",
-        Long.class, seq++);
+    return name("SCIENTIFIC");
+  }
+
+  private long name(String kind) {
+    return jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES ('N' || ?, ?) RETURNING id", Long.class,
+        seq++, kind);
+  }
+
+  /** A name of the given kind in a work: in its title or abstract, or only in the body. */
+  private void wnKind(long w, String kind, boolean title, boolean abs) {
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, "
+        + "in_heading, only_reference, best_snippet, placement_method, salience, main_subject) "
+        + "VALUES (?, ?, 1, 1, ?, ?, false, false, 's', 'MATCH', 0.5, false)", w, name(kind), title, abs);
+  }
+
+  private void act(long w, String block) {
+    jdbc.update("INSERT INTO mention (work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, "
+        + "confidence, act_type, snippet) VALUES (?, ?, 'b1', ?, 0, 1, 'x', 0.9, 'SP_NOV', 's')", w, name(), block);
+  }
+
+  private Map<String, Object> level(long id) {
+    return jdbc.queryForMap("SELECT level, level_set_by, level_basis, level_works, species_per_work, act_share, "
+        + "level_measured_at FROM source WHERE id = ?", id);
   }
 
   private void wn(long w, boolean onlyRef, boolean main, String code, String group) {
@@ -73,16 +94,16 @@ class SourceCategoriserIT extends AbstractPostgresIT {
     for (int i = 0; i < 25; i++) work(old, year - 3, true, "INDEXED"); // outside the window
     run();
     for (long id : List.of(few, old)) {
-      Map<String, Object> r = row(id);
-      assertThat(((Number) r.get("name_density")).doubleValue()).isEqualTo(7.0);
-      assertThat(r.get("journal_type")).isEqualTo("GENERAL");
-      assertThat(r.get("codes").toString()).contains("ICN");
+      assertThat(row(id).get("codes").toString()).contains("ICN");
+      assertThat(level(id).get("level")).isNull(); // never measured: no level
+      assertThat(level(id).get("level_measured_at")).isNull();
     }
     // window edge: year - 2 counts
     long edge = source("FOLLOWED");
     for (int i = 0; i < 20; i++) work(edge, year - 2, false, i % 2 == 0 ? "INDEXED" : "NOTIFIED");
     run();
-    assertThat(((Number) row(edge).get("name_density")).doubleValue()).isZero();
+    assertThat(level(edge).get("level_basis")).isEqualTo("INDEX");
+    assertThat(level(edge).get("level_works")).isEqualTo(20);
   }
 
   @Test
@@ -116,30 +137,76 @@ class SourceCategoriserIT extends AbstractPostgresIT {
   }
 
   @Test
-  void actRate10PercentMakesTaxonomic() throws Exception {
-    long a = source("FOLLOWED"); // 2 of 20 = 0.10
-    for (int i = 0; i < 20; i++) work(a, year, i < 2, "INDEXED");
-    long b = source("FOLLOWED"); // 1 of 20
-    for (int i = 0; i < 20; i++) work(b, year, i < 1, "INDEXED");
-    long c = source("FOLLOWED"); // no acts: the tier no longer implies a taxonomic journal
-    for (int i = 0; i < 20; i++) work(c, year, false, "INDEXED");
-    run();
-    assertThat(row(a).get("journal_type")).isEqualTo("TAXONOMIC");
-    assertThat(((Number) row(a).get("act_rate")).doubleValue()).isEqualTo(0.10, org.assertj.core.data.Offset.offset(1e-6));
-    assertThat(row(b).get("journal_type")).isEqualTo("GENERAL");
-    assertThat(row(c).get("journal_type")).isEqualTo("GENERAL");
-  }
-
-  @Test
-  void nameDensityIsMeanDistinctNonReferenceNamesPerWork() throws Exception {
+  void measuresFollowedJournalFromTitleAndAbstract() throws Exception {
     long s = source("FOLLOWED");
     for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED");
     List<Long> ids = jdbc.queryForList("SELECT id FROM work WHERE source_id = ? ORDER BY id", Long.class, s);
-    for (int i = 0; i < 6; i++) wn(ids.get(0), false, false, null, null);
-    for (int i = 0; i < 4; i++) wn(ids.get(1), false, false, null, null);
-    for (int i = 0; i < 9; i++) wn(ids.get(2), true, false, null, null); // references do not count
+    for (int i = 0; i < 10; i++) wnKind(ids.get(i), "BINOMIAL", false, true); // one species in the abstract
+    for (int i = 0; i < 30; i++) wnKind(ids.get(i % 20), i % 2 == 0 ? "BINOMIAL" : "TRINOMIAL", false, false); // body
+    for (long w : ids) wnKind(w, "UNINOMIAL", true, false); // a genus in every title
+    act(ids.get(3), "ABSTRACT");
+    act(ids.get(4), "BODY"); // an act in the full text only does not count
     run();
-    assertThat(((Number) row(s).get("name_density")).doubleValue()).isEqualTo(0.5, org.assertj.core.data.Offset.offset(1e-6));
+    Map<String, Object> l = level(s);
+    assertThat(l.get("level")).isEqualTo("TAXONOMIC");
+    assertThat(l.get("level_basis")).isEqualTo("INDEX");
+    assertThat(l.get("level_works")).isEqualTo(20);
+    assertThat(l.get("level_set_by")).isEqualTo("MEASURED");
+    assertThat(((Number) l.get("species_per_work")).doubleValue()).isEqualTo(0.5, org.assertj.core.data.Offset.offset(1e-6));
+    assertThat(((Number) l.get("act_share")).doubleValue()).isEqualTo(0.05, org.assertj.core.data.Offset.offset(1e-6));
+    assertThat(l.get("level_measured_at")).isNotNull();
+    // the old columns are no longer written
+    assertThat(((Number) row(s).get("name_density")).doubleValue()).isEqualTo(7.0);
+    assertThat(row(s).get("journal_type")).isEqualTo("GENERAL");
+  }
+
+  @Test
+  void levelsFollowTheThresholds() throws Exception {
+    long species = source("FOLLOWED"); // 1 species per work, no acts
+    long broad = source("FOLLOWED"); // 0.2
+    long none = source("FOLLOWED"); // 0.15
+    for (long s : List.of(species, broad, none)) for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED");
+    for (int i = 0; i < 20; i++) {
+      wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
+          species, i), "ABBREVIATED", true, false);
+    }
+    for (int i = 0; i < 4; i++) {
+      wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
+          broad, i), "BINOMIAL", false, true);
+    }
+    for (int i = 0; i < 3; i++) {
+      wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
+          none, i), "BINOMIAL", false, true);
+    }
+    run();
+    assertThat(level(species).get("level")).isEqualTo("SPECIES");
+    assertThat(level(broad).get("level")).isEqualTo("BROAD");
+    assertThat(level(none).get("level")).isEqualTo("NONE");
+  }
+
+  @Test
+  void pinnedLevelKeepsLevelButGetsFigures() throws Exception {
+    long s = source("FOLLOWED");
+    for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED"); // measures NONE
+    jdbc.update("UPDATE source SET level = 'SPECIES', level_set_by = 'ADMIN', species_per_work = 3, "
+        + "level_measured_at = now() - interval '2 days' WHERE id = ?", s);
+    java.sql.Timestamp before = (java.sql.Timestamp) level(s).get("level_measured_at");
+    run();
+    Map<String, Object> l = level(s);
+    assertThat(l.get("level")).isEqualTo("SPECIES");
+    assertThat(l.get("level_set_by")).isEqualTo("ADMIN");
+    assertThat(((Number) l.get("species_per_work")).doubleValue()).isZero();
+    assertThat((java.sql.Timestamp) l.get("level_measured_at")).isAfter(before);
+    assertThat(l.get("level_basis")).isEqualTo("INDEX");
+  }
+
+  @Test
+  void onlyFollowedJournalsAreMeasured() throws Exception {
+    long cand = source("CANDIDATE");
+    for (int i = 0; i < 20; i++) work(cand, year, false, "INDEXED");
+    run();
+    assertThat(level(cand).get("level")).isNull();
+    assertThat(level(cand).get("level_basis")).isNull();
   }
 
   @Test

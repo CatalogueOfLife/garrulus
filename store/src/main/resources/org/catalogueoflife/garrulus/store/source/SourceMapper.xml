@@ -584,15 +584,45 @@
   </select>
 
   <select id="categorisationBase" resultType="map">
-    SELECT s.id AS source_id, s.tier, count(*) AS works, count(*) FILTER (WHERE w.has_acts) AS acts,
-           COALESCE(sum(n.names), 0) AS names
-    FROM source s
-    JOIN work w ON w.source_id = s.id AND w.state IN ('INDEXED','NOTIFIED') AND w.year >= #{fromYear}
-    LEFT JOIN (SELECT work_id, count(*) AS names FROM work_name WHERE NOT only_reference GROUP BY work_id) n
-      ON n.work_id = w.id
-    GROUP BY s.id, s.tier
-    HAVING count(*) >= #{minWorks}
+    SELECT w.source_id AS source_id, count(*) AS works
+    FROM work w
+    WHERE w.state IN ('INDEXED','NOTIFIED') AND w.year &gt;= #{fromYear} AND w.source_id IS NOT NULL
+    GROUP BY w.source_id
+    HAVING count(*) &gt;= #{minWorks}
   </select>
+
+  <!-- species-level names (binomial, trinomial, abbreviated) outside the references, in the title or abstract, one per
+       name string and work; and the works with an act in the title or abstract (not work.has_acts, which counts the
+       body too): the same two figures a sample gives -->
+  <select id="levelBase" resultType="org.catalogueoflife.garrulus.store.source.LevelBase">
+    SELECT s.id AS sourceId, count(*)::int AS works,
+           COALESCE(sum(sp.n), 0)::float8 / count(*) AS speciesPerWork,
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM mention m WHERE m.work_id = w.id AND m.act_type IS NOT NULL
+                                          AND m.block_type IN ('TITLE', 'ABSTRACT')))::float8 / count(*) AS actShare
+    FROM source s
+    JOIN work w ON w.source_id = s.id AND w.state IN ('INDEXED','NOTIFIED') AND w.year &gt;= #{fromYear}
+    LEFT JOIN (SELECT wn.work_id, count(*) AS n
+               FROM work_name wn JOIN name_string ns ON ns.id = wn.name_string_id
+               WHERE (wn.in_title OR wn.in_abstract) AND NOT wn.only_reference
+                 AND ns.kind IN ('BINOMIAL', 'TRINOMIAL', 'ABBREVIATED')
+               GROUP BY wn.work_id) sp ON sp.work_id = w.id
+    WHERE s.tier = 'FOLLOWED'
+    GROUP BY s.id
+    HAVING count(*) &gt;= #{minWorks}
+    ORDER BY s.id
+  </select>
+
+  <select id="countRecentIndexed" resultType="int">
+    SELECT count(*)::int FROM work WHERE source_id = #{sourceId} AND state IN ('INDEXED','NOTIFIED')
+      AND year &gt;= #{fromYear}
+  </select>
+
+  <update id="writeLevel" flushCache="true">
+    UPDATE source SET level = CASE WHEN level_set_by = 'MEASURED' THEN #{level}::text ELSE level END,
+      species_per_work = #{speciesPerWork}, act_share = #{actShare}, level_works = #{works},
+      level_basis = #{basis}, level_measured_at = now(), modified = now()
+    WHERE id = #{id}
+  </update>
 
   <select id="categorisationCounts" resultType="map">
     SELECT w.source_id AS source_id, <if test="byCode">wn.code</if><if test="!byCode">wn.taxgroup</if> AS grp,
@@ -605,11 +635,9 @@
   </select>
 
   <update id="updateCategorisation">
-    UPDATE source SET name_density = #{nameDensity}, act_rate = #{actRate},
-      taxgroups = #{taxgroups}::text[],
+    UPDATE source SET taxgroups = #{taxgroups}::text[],
       taxgroup_shares = #{taxgroupSharesJson, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler},
-      codes = #{codes}::text[],
-      journal_type = #{journalType}, modified = now()
+      codes = #{codes}::text[], modified = now()
     WHERE id = #{id}
   </update>
 

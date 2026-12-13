@@ -181,6 +181,17 @@ garrulus:
     candidate-min-works: ${GARRULUS_SEED_CANDIDATE_MIN_WORKS:10}
     # OpenAlex topic ids (comma-separated) whose works make a journal taxonomic; blank = the 17 built-in ones
     taxonomy-topics: ${GARRULUS_SEED_TAXONOMY_TOPICS:T14399,T11494,T12132,T12606,T11974,T12447,T13269,T12361,T12568,T14049,T11836,T11528,T12668,T11879,T11354,T10332,T12319}
+  levels:
+    # the level of a followed journal, measured nightly by CATEGORISE_SOURCES from its indexed works of the last 3 years
+    # (title and abstract only), or by SAMPLE_SOURCE from its newest sample; checked top down, the first rule met wins:
+    # TAXONOMIC with acts in at least taxonomic-act-share of the works, SPECIES at species-names or more species-level
+    # names (binomial, trinomial, abbreviated) per work, BROAD at broad-names or more, else NONE. min-works indexed works
+    # measure a journal from the index, fewer (and every candidate) from a sample of at least min-articles articles
+    taxonomic-act-share: ${GARRULUS_LEVELS_TAXONOMIC_ACT_SHARE:0.05}
+    species-names: ${GARRULUS_LEVELS_SPECIES_NAMES:1.0}
+    broad-names: ${GARRULUS_LEVELS_BROAD_NAMES:0.2}
+    min-works: ${GARRULUS_LEVELS_MIN_WORKS:20}
+    min-articles: ${GARRULUS_LEVELS_MIN_ARTICLES:5}
   lookup:
     # LOOKUP_SITE (an admin's site lookup): all steps (page, feeds) end at this deadline; crawl delays are never shortened
     deadline: 90s

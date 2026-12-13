@@ -55,7 +55,7 @@ class SampleSourceHandlerTest {
     DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     beans.registerSingleton("finder", finder);
     SampleSourceHandler h = new SampleSourceHandler(beans.getBeanProvider(NameFinder.class), null, null, null, null,
-        null, null, null, Clock.systemUTC(), register);
+        null, null, null, Clock.systemUTC(), org.catalogueoflife.garrulus.indexer.stats.LevelProperties.DEFAULTS, register);
     Document doc = new Document("d", null, List.of(), Map.of());
     for (int i = 0; i < 3; i++) {
       ServiceOutageException e = assertThrows(ServiceOutageException.class,

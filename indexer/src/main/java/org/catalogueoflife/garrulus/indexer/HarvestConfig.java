@@ -35,6 +35,7 @@ import org.catalogueoflife.garrulus.indexer.registry.DoajClient;
 import org.catalogueoflife.garrulus.indexer.registry.SeedUpsert;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.source.SeedProperties;
+import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
 import org.catalogueoflife.garrulus.indexer.source.SourceSeeder;
 import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
 import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
@@ -225,6 +226,17 @@ public class HarvestConfig {
     List<String> topics = Arrays.stream(taxonomyTopics.split("[,|\\s]+")).filter(x -> !x.isEmpty()).toList();
     return new SeedProperties(coreMinWorks, coreMinShare, broadMinWorks, broadMinShare, candidateMinWorks,
         topics.isEmpty() ? SeedProperties.DEFAULT_TAXONOMY_TOPICS : topics);
+  }
+
+  /** The thresholds of a journal's level ({@code garrulus.levels.*}), read by the categoriser and the sampling. */
+  @Bean
+  LevelProperties levelProperties(
+      @Value("${garrulus.levels.taxonomic-act-share:0.05}") float taxonomicActShare,
+      @Value("${garrulus.levels.species-names:1.0}") float speciesNames,
+      @Value("${garrulus.levels.broad-names:0.2}") float broadNames,
+      @Value("${garrulus.levels.min-works:20}") int minWorks,
+      @Value("${garrulus.levels.min-articles:5}") int minArticles) {
+    return new LevelProperties(taxonomicActShare, speciesNames, broadNames, minWorks, minArticles);
   }
 
   @Bean

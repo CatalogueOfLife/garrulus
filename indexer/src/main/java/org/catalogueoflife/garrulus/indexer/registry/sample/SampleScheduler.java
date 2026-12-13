@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
 import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -20,8 +21,10 @@ import org.springframework.stereotype.Component;
  * {@code garrulus.harvest.enabled} and {@code garrulus.candidates.sampling.enabled} (default true): rescores
  * every candidate from its signals and latest sample, then enqueues {@code SAMPLE_SOURCE} at BACKFILL (key
  * {@code sample:<id>:<yyyy-mm-dd>}) for up to {@code garrulus.candidates.sample-per-night} (200) active, not ceased
- * candidates without a sample or with one older than 365 days: the registered ones first, then those never sampled,
- * then by score, highest first.
+ * candidates and followed journals with fewer than {@code garrulus.levels.min-works} recent indexed works (their level
+ * comes from a sample) that have no sample or one older than 365 days, or whose newest sample lacks the species count
+ * (taken before levels): the registered candidates first, then the followed journals, then those never sampled, then
+ * by score, highest first.
  */
 @Component
 public class SampleScheduler {
@@ -36,14 +39,16 @@ public class SampleScheduler {
   private final CandidateScorer scorer;
   private final Clock clock;
   private final Environment env;
+  private final LevelProperties levels;
 
   public SampleScheduler(TaskQueue queue, SourceSampleMapper samples, CandidateScorer scorer, Clock clock,
-      Environment env) {
+      Environment env, LevelProperties levels) {
     this.queue = queue;
     this.samples = samples;
     this.scorer = scorer;
     this.clock = clock;
     this.env = env;
+    this.levels = levels;
   }
 
   @Scheduled(cron = "${garrulus.candidates.sample-cron:0 30 1 * * *}", zone = "UTC")
@@ -53,11 +58,13 @@ public class SampleScheduler {
     scorer.rescoreAll();
     int perNight = env.getProperty("garrulus.candidates.sample-per-night", Integer.class, 200);
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-    List<Long> due = samples.dueForSampling(clock.instant().minus(RESAMPLE_AFTER), perNight);
+    int fromYear = today.getYear() - 2;
+    List<Long> due = samples.dueForSampling(clock.instant().minus(RESAMPLE_AFTER), fromYear, levels.minWorks(),
+        perNight);
     for (long id : due) {
       queue.enqueue(SampleSourceHandler.TYPE, "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL,
           "sample:" + id + ":" + today);
     }
-    LOG.info("Candidate sampling {}: {} SAMPLE_SOURCE tasks enqueued", today, due.size());
+    LOG.info("Journal sampling {}: {} SAMPLE_SOURCE tasks enqueued", today, due.size());
   }
 }

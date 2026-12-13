@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.store.source.LevelBase;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.slf4j.Logger;
@@ -16,28 +17,32 @@ import org.springframework.stereotype.Component;
 
 /**
  * {@code CATEGORISE_SOURCES}, payload {@code {}}. Derives per source from its indexed works of the last 3 years: the
- * taxonomic focus (taxgroups and codes holding at least 20% of the main-subject names), act rate, name density and
- * journal type, then re-derives the disciplines of every source not set by an admin ({@link DisciplineService}). Sources with fewer than 20 such works keep their seeded values. Every run recomputes from the index,
- * so a repeat is harmless.
+ * taxonomic focus (taxgroups and codes holding at least 20% of the main-subject names) for sources with at least
+ * {@link LevelProperties#minWorks()} such works, and the level of every FOLLOWED journal with that many
+ * ({@code writeLevel(..., "INDEX")}, species-level names per work and the share of works with an act, both in title and
+ * abstract; a pinned level keeps its value, the figures are written anyway), then re-derives the disciplines of every
+ * source not set by an admin ({@link DisciplineService}). Other sources keep their seeded values, and a journal with
+ * fewer works keeps the level its last measurement gave (its sample, {@code SAMPLE_SOURCE}). Every run recomputes from
+ * the index, so a repeat is harmless.
  */
 @Component
 public class SourceCategoriser implements TaskHandler {
 
   public static final String TYPE = "CATEGORISE_SOURCES";
-  static final int MIN_WORKS = 20;
   static final double MIN_SHARE = 0.20;
-  static final double TAXONOMIC_ACT_RATE = 0.10;
 
   private static final Logger LOG = LoggerFactory.getLogger(SourceCategoriser.class);
 
   private final SourceMapper sources;
   private final Clock clock;
   private final DisciplineService disciplines;
+  private final LevelProperties levels;
 
-  public SourceCategoriser(SourceMapper sources, Clock clock, DisciplineService disciplines) {
+  public SourceCategoriser(SourceMapper sources, Clock clock, DisciplineService disciplines, LevelProperties levels) {
     this.sources = sources;
     this.clock = clock;
     this.disciplines = disciplines;
+    this.levels = levels;
   }
 
   @Override
@@ -51,12 +56,8 @@ public class SourceCategoriser implements TaskHandler {
     Map<Long, Map<String, Long>> groups = counts(fromYear, false);
     Map<Long, Map<String, Long>> codes = counts(fromYear, true);
     int n = 0;
-    for (Map<String, Object> b : sources.categorisationBase(fromYear, MIN_WORKS)) {
+    for (Map<String, Object> b : sources.categorisationBase(fromYear, levels.minWorks())) {
       long id = ((Number) b.get("source_id")).longValue();
-      double works = ((Number) b.get("works")).doubleValue();
-      float actRate = (float) (((Number) b.get("acts")).doubleValue() / works);
-      float density = (float) (((Number) b.get("names")).doubleValue() / works);
-      boolean taxonomic = actRate >= TAXONOMIC_ACT_RATE;
       List<Map.Entry<String, Double>> g = focus(groups.get(id));
       List<Map.Entry<String, Double>> c = focus(codes.get(id));
       StringBuilder json = new StringBuilder("{");
@@ -66,12 +67,17 @@ public class SourceCategoriser implements TaskHandler {
             .append(String.format(Locale.ROOT, "%.2f", e.getValue()));
       }
       json.append('}');
-      sources.updateCategorisation(id, density, actRate, g.stream().map(Map.Entry::getKey).toArray(String[]::new),
-          json.toString(), c.stream().map(Map.Entry::getKey).toArray(String[]::new),
-          taxonomic ? "TAXONOMIC" : "GENERAL");
+      sources.updateCategorisation(id, g.stream().map(Map.Entry::getKey).toArray(String[]::new), json.toString(),
+          c.stream().map(Map.Entry::getKey).toArray(String[]::new));
       n++;
     }
-    LOG.info("Categorised {} sources", n);
+    int measured = 0;
+    for (LevelBase b : sources.levelBase(fromYear, levels.minWorks())) {
+      sources.writeLevel(b.sourceId(), levels.level(b.speciesPerWork(), b.actShare()), (float) b.speciesPerWork(),
+          (float) b.actShare(), b.works(), "INDEX");
+      measured++;
+    }
+    LOG.info("Categorised {} sources, measured the level of {} followed journals", n, measured);
     // the crosswalk, the raw classifications and the taxonomic focus just written: derive the disciplines again
     disciplines.applyAll();
   }

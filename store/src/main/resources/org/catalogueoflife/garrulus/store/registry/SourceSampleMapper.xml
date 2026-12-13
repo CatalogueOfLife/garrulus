@@ -11,6 +11,7 @@
       <arg column="articles" javaType="_int"/>
       <arg column="with_abstract" javaType="_int"/>
       <arg column="names_per_article" javaType="java.lang.Float"/>
+      <arg column="species_per_article" javaType="java.lang.Float"/>
       <arg column="act_share" javaType="java.lang.Float"/>
       <arg column="taxgroups" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
       <arg column="error" javaType="string"/>
@@ -49,8 +50,8 @@
   </sql>
 
   <select id="insert" resultType="long" flushCache="true">
-    INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, taxgroups, error, titles)
-    VALUES (#{o.sourceId}, #{o.route}, #{o.articles}, #{o.withAbstract}, #{o.namesPerArticle}, #{o.actShare},
+    INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, species_per_article, act_share, taxgroups, error, titles)
+    VALUES (#{o.sourceId}, #{o.route}, #{o.articles}, #{o.withAbstract}, #{o.namesPerArticle}, #{o.speciesPerArticle}, #{o.actShare},
             #{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.error},
             #{o.titles, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler})
     RETURNING id
@@ -78,24 +79,44 @@
     SELECT s.id, <include refid="isRegistered"/> AS registered FROM source s WHERE <include refid="sampleable"/> ORDER BY s.id
   </select>
 
+  <!-- a sample that read articles but counted no species-level names: taken before levels, to be taken again -->
+  <sql id="lacksSpecies">
+    EXISTS (SELECT 1 FROM (SELECT x.articles, x.species_per_article FROM source_sample x WHERE x.source_id = s.id
+                           ORDER BY x.sampled_at DESC, x.id DESC LIMIT 1) newest
+            WHERE newest.articles &gt; 0 AND newest.species_per_article IS NULL)
+  </sql>
+
+  <sql id="notSampledSince">
+    (NOT EXISTS (SELECT 1 FROM source_sample x WHERE x.source_id = s.id AND x.sampled_at &gt; #{sampledBefore})
+     OR <include refid="lacksSpecies"/>)
+  </sql>
+
+  <sql id="noneQueued">
+    NOT EXISTS (SELECT 1 FROM task t WHERE t.type = 'SAMPLE_SOURCE' AND t.state IN ('QUEUED', 'RUNNING')
+                AND t.payload ->> 'sourceId' = s.id::text)
+  </sql>
+
   <select id="dueForSampling" resultType="long">
     SELECT s.id FROM source s
-    WHERE <include refid="sampleable"/>
-      AND NOT EXISTS (SELECT 1 FROM source_sample x WHERE x.source_id = s.id AND x.sampled_at &gt; #{sampledBefore})
-      AND NOT EXISTS (SELECT 1 FROM task t WHERE t.type = 'SAMPLE_SOURCE' AND t.state IN ('QUEUED', 'RUNNING')
-                      AND t.payload ->> 'sourceId' = s.id::text)
-    ORDER BY <include refid="isRegistered"/> DESC,
+    WHERE s.active AND s.publication_status &lt;&gt; 'CEASED'
+      AND (s.tier = 'CANDIDATE'
+           OR (s.tier = 'FOLLOWED'
+               AND (SELECT count(*) FROM work w WHERE w.source_id = s.id AND w.state IN ('INDEXED', 'NOTIFIED')
+                    AND w.year &gt;= #{fromYear}) &lt; #{minWorks}))
+      AND <include refid="notSampledSince"/>
+      AND <include refid="noneQueued"/>
+    ORDER BY (s.tier = 'CANDIDATE' AND <include refid="isRegistered"/>) DESC,
+             (s.tier = 'FOLLOWED') DESC,
              NOT EXISTS (SELECT 1 FROM source_sample x2 WHERE x2.source_id = s.id) DESC,
              s.candidate_score DESC NULLS LAST, s.id
     LIMIT #{limit}
   </select>
 
-  <select id="followedDueForSampling" resultType="long">
+  <select id="dueOfTier" resultType="long">
     SELECT s.id FROM source s
-    WHERE s.tier = 'FOLLOWED' AND s.active AND s.publication_status &lt;&gt; 'CEASED'
-      AND NOT EXISTS (SELECT 1 FROM source_sample x WHERE x.source_id = s.id AND x.sampled_at &gt; #{sampledBefore})
-      AND NOT EXISTS (SELECT 1 FROM task t WHERE t.type = 'SAMPLE_SOURCE' AND t.state IN ('QUEUED', 'RUNNING')
-                      AND t.payload ->> 'sourceId' = s.id::text)
+    WHERE s.tier = #{tier} AND s.active AND s.publication_status &lt;&gt; 'CEASED'
+      AND <include refid="notSampledSince"/>
+      AND <include refid="noneQueued"/>
     ORDER BY random()
     LIMIT #{limit}
   </select>

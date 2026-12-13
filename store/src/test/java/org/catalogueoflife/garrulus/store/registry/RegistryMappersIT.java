@@ -30,7 +30,7 @@ class RegistryMappersIT extends AbstractPostgresIT {
   }
 
   private static SourceSample sample(long sourceId, int articles, float names, float acts, String titles) {
-    return new SourceSample(0, sourceId, null, "CROSSREF", articles, articles, names, acts, "{}", null, titles);
+    return new SourceSample(0, sourceId, null, "CROSSREF", articles, articles, names, 1f, acts, "{}", null, titles);
   }
 
   private SampleStats tier(String tier) {
@@ -58,10 +58,10 @@ class RegistryMappersIT extends AbstractPostgresIT {
     jdbc.update("INSERT INTO task (type, payload, priority, state, dedup_key) VALUES ('SAMPLE_SOURCE', ?::jsonb,"
         + " 2, 'QUEUED', ?)", "{\"sourceId\":" + queued + "}", "sample-cal-test:" + queued);
     jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", ceased);
-    List<Long> due = samples.followedDueForSampling(Instant.now().minusSeconds(3600), 100000);
+    List<Long> due = samples.dueOfTier("FOLLOWED", Instant.now().minusSeconds(3600), 100000);
     assertThat(due).contains(core).doesNotContain(sampled, queued, ceased, cand);
-    assertThat(samples.followedDueForSampling(Instant.now().plusSeconds(3600), 100000)).contains(sampled);
-    assertThat(samples.followedDueForSampling(Instant.now().minusSeconds(3600), 1)).hasSize(1);
+    assertThat(samples.dueOfTier("FOLLOWED", Instant.now().plusSeconds(3600), 100000)).contains(sampled);
+    assertThat(samples.dueOfTier("FOLLOWED", Instant.now().minusSeconds(3600), 1)).hasSize(1);
   }
 
   @Test
