@@ -94,7 +94,7 @@ sign-in"):
 - B2. A signed-in non-admin account (email link) gets 403 on `/api/admin/sources` and no admin pages.
 - B3. A registration by ISSN through the SPA (a journal not yet in the registry): it identifies and shows a status.
 - B4. A registration by article DOI through the SPA.
-- B5. One accept (promotion to CORE or BROAD) from the journal page; then the user's registration shows `COVERED`
+- B5. One accept (promotion to FOLLOWED) from the journal page; then the user's registration shows `COVERED`
   and the registration mail arrives.
 
 Counts to record here after the run (fill in):
@@ -200,13 +200,13 @@ data/run/psql.sh -c "select id, title, dormant_since, dormant_evidence from sour
 curl -s "localhost:18080/api/admin/sources?dormant=true&limit=20" -H "X-Admin-Token: $ADMIN_TOKEN"
 ```
 
-Expected: only active CORE/BROAD sources with status ACTIVE appear; each has dated evidence (last publication, usual gap);
+Expected: only active followed sources with status ACTIVE appear; each has dated evidence (last publication, usual gap);
 none is changed (the proposal is never applied). Dismiss one with
 `PATCH /api/admin/sources/<id>` `{"dismissDormant":true}` and check it leaves the list.
 
 ### 6. Ceasing one journal
 
-Cease one active CORE journal with a route, note the time, and check the next night that no layer called its hosts:
+Cease one active followed journal with a route, note the time, and check the next night that no layer called its hosts:
 
 ```
 curl -s -X PATCH localhost:18080/api/admin/sources/<id> -H "X-Admin-Token: $ADMIN_TOKEN" -H 'Content-Type: application/json' \

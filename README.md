@@ -42,7 +42,7 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 
 - **Full text:** JATS XML (OAI JATS, Pensoft, the PMC Open Access bucket on S3, then Europe PMC for what the bucket
   lacks; NCBI's PMC ID Converter (JSON) finds the PMCID of a DOI when Europe PMC is down or too slow), TEI XML (the OpenAlex
-  content API, paid and capped; GROBID for PDFs), article PDFs read by a local GROBID (REST), article and DOI landing
+  content API, paid and capped, for journals of level Taxonomic; GROBID for PDFs), article PDFs read by a local GROBID (REST), article and DOI landing
   pages (HTML meta: Highwire `citation_*`, Dublin Core, PRISM). Subscriber TDM APIs of Elsevier and Wiley exist and are
   off.
 - **Abstract top-ups:** Europe PMC, Springer Nature Meta API, SciELO ArticleMeta, CiNii Research (all JSON).
@@ -70,7 +70,7 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 
 - **REST API** (JSON) under `/api`, described in OpenAPI 3 at `/api/openapi.yaml`. `/api/taxa/**` allows CORS GETs from
   the COL portal.
-- **Atom 1.0 feeds:** `/feeds/{taxon,source,name,taxgroup}/<id>.atom` (filters `mentionedIn`, `hasActs`) and private
+- **Atom 1.0 feeds:** `/feeds/{taxon,source,name,taxgroup}/<id>.atom` (filters `mentionedIn`, `hasActs`, `level`) and private
   feeds per follow, `/feeds/s/<token>.atom`.
 - **Link previews:** Open Graph tags and canonical links on work, name, taxon and journal pages.
 - **Sign-in:** ORCID (OAuth 2.0) or a link by email. Digest mails carry `List-Unsubscribe` with one-click unsubscribe
@@ -226,10 +226,10 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | Variable | Property | Default | What it does |
 |---|---|---|---|
 | `GARRULUS_SEED_TAXONOMY_TOPICS` | `garrulus.seed.taxonomy-topics` | `T14399,T11494,T12132,T12606,T11974,T12447,T13269,T12361,T12568,T14049,T11836,T11528,T12668,T11879,T11354,T10332,T12319` | OpenAlex topic ids that count as taxonomy. |
-| `GARRULUS_SEED_CORE_MIN_WORKS` | `garrulus.seed.core-min-works` | `20` | Seeding: least taxonomy works of a CORE journal. |
-| `GARRULUS_SEED_CORE_MIN_SHARE` | `garrulus.seed.core-min-share` | `0.30` | Seeding: least taxonomy share of a CORE journal. |
-| `GARRULUS_SEED_BROAD_MIN_WORKS` | `garrulus.seed.broad-min-works` | `30` | Seeding: least broad-topic works of a BROAD journal. |
-| `GARRULUS_SEED_BROAD_MIN_SHARE` | `garrulus.seed.broad-min-share` | `0.50` | Seeding: least share of broad-topic works of a BROAD journal. |
+| `GARRULUS_SEED_CORE_MIN_WORKS` | `garrulus.seed.core-min-works` | `20` | Seeding: least taxonomy works to follow a journal (the first topic rule). |
+| `GARRULUS_SEED_CORE_MIN_SHARE` | `garrulus.seed.core-min-share` | `0.30` | Seeding: least taxonomy share to follow a journal (the first topic rule). |
+| `GARRULUS_SEED_BROAD_MIN_WORKS` | `garrulus.seed.broad-min-works` | `30` | Seeding: least broad-topic works to follow a journal (the second topic rule). |
+| `GARRULUS_SEED_BROAD_MIN_SHARE` | `garrulus.seed.broad-min-share` | `0.50` | Seeding: least share of broad-topic works to follow a journal (the second topic rule). |
 | `GARRULUS_SEED_CANDIDATE_MIN_WORKS` | `garrulus.seed.candidate-min-works` | `10` | Seeding: least works of a CANDIDATE. |
 | `GARRULUS_LEVELS_TAXONOMIC_ACT_SHARE` | `garrulus.levels.taxonomic-act-share` | `0.05` | Level TAXONOMIC: least share of works with an act in title or abstract. |
 | `GARRULUS_LEVELS_SPECIES_NAMES` | `garrulus.levels.species-names` | `1.0` | Level SPECIES: least species-level names per work. |

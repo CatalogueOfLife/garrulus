@@ -129,7 +129,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   10 minutes ago (the job's lock time) without an outcome was lost by a run that died and is claimed again. A coverage
   check of a day older than the layer's latest notice writes no notice. Registrations (M6b Task 9):
   `GARRULUS_REGISTRATIONS_MAIL_CRON` (`0 */5 * * * *`, ShedLock `registration-mail`) mails the user once when a
-  journal registered as a `CANDIDATE` becomes CORE/BROAD (ACCEPTED) or EXCLUDED (DECLINED), never for withdrawn ones;
+  journal registered as a `CANDIDATE` becomes FOLLOWED (ACCEPTED) or EXCLUDED (DECLINED), never for withdrawn ones;
   `GARRULUS_REGISTRATIONS_ADMIN_NOTE_CRON` (`0 0 7 * * *` UTC) writes the admin notice `REGISTRATIONS_WAITING` (key
   `registrations:<date>`) when registrations identified as candidates since the last such note still wait (count, up to
   20 lines with `<public URL>/admin/journals/<id>`; a typed address is marked and defanged, `hxxps://`, as are links in
@@ -237,7 +237,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     route's last good run (120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
     its last DONE run (2 days back without one; a window past 9,000 records is cut by day, Zenodo pages no further than
     10,000). The monthly `PROBE_EUROPEPMC` (`0 0 1 1 * *`) needs the harvest and the Europe PMC switch (the handler
-    itself is off with the Europe PMC switch); its new route is ACTIVE for a followed (CORE/BROAD) journal with an
+    itself is off with the Europe PMC switch); its new route is ACTIVE for a followed journal with an
     OpenAlex id, else VERIFIED (a journal without an OpenAlex id: the rollout onboards it; a candidate: nothing is
     harvested before an admin promotes it, the rollout then gives it its onboarding pass). A route job that fails writes the route's `last_error`; the attempt that makes
     its task DEAD marks the route BROKEN (no more nightly jobs until `VERIFY_ROUTE` or an admin revives it). Page
@@ -367,7 +367,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `{path2}`, `{lastpath}`, `{sub}`, `{ojs}`; a row whose placeholder cannot be filled gives nothing). Rows ship with
     `checked` empty: the lookup uses every row, discovery only checked ones (a live lookup with Markus's go-ahead, then
     the date, `docs/m6d-dev-check.md`).
-  - Feed discovery (M6d phase 4): `DISCOVER_FEEDS {"sourceId":n,"auto":false}` for an active, not CEASED CORE/BROAD journal
+  - Feed discovery (M6d phase 4): `DISCOVER_FEEDS {"sourceId":n,"auto":false}` for an active, not CEASED followed journal
     without a PENDING, VERIFIED or ACTIVE `FEED` route (else DONE, nothing fetched): its homepage (read leniently: a 404 or
     non-HTML page still lets the templates run), the page's feed links and the *checked* templates whose host matches the
     homepage's (R15: a journal without a homepage gets no template, so a Wiley journal needs its homepage set or a lookup;
@@ -741,7 +741,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     again, the next loss makes the route BROKEN and writes a `ROUTE_RESTART_CAP` notice (the count resets on the route's
     last page and on a passing `VERIFY_ROUTE`).
   - `GARRULUS_STATS_CRON` (`0 30 4 * * *`): nightly `REBUILD_STATS` (ubiquity, taxon stats) at `LIVE` priority, which
-    then enqueues `CATEGORISE_SOURCES`. `XR_CHECK` runs daily at `0 0 6 * * *`. Neither is behind the harvest switch.
+    then enqueues `CATEGORISE_SOURCES` (taxonomic focus, disciplines and the journal levels, see "follow state and journal levels"). `XR_CHECK` runs daily at `0 0 6 * * *`. Neither is behind the harvest switch.
 - `indexer` lifecycle and backfill (ADR-0007):
   - `GARRULUS_CLB_MATCH_PARALLELISM` (8): parallel CLB match calls inside one `XR_PREMATCH` task.
   - `garrulus.xr.max-lost-share` (0.05, property only): the XR gate refuses a release that loses more than this
@@ -811,14 +811,18 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   id) instead of adding a second row, and never re-tiers a CEASED source.
 - `indexer` candidate sampling and score (M6b Task 10). `SAMPLE_SOURCE` (`{"sourceId":n}`, BACKFILL, key `sample:<id>:<yyyy-mm-dd>`;
   skipped for a CEASED or EXCLUDED source; handler off without a finder) reads the newest articles of a candidate (or of a
-  CORE/BROAD journal, for calibration: no score) and stores **one aggregate row** in `source_sample` (`route`, `articles`,
-  `with_abstract`, `names_per_article` = distinct non-OTU names per article, `act_share`, `taxgroups` = shares of the 5
+  followed journal, for calibration: no score) and stores **one aggregate row** in `source_sample` (`route`, `articles`,
+  `with_abstract`, `names_per_article` = distinct non-OTU names per article, `species_per_article` (V27) = distinct species-level names
+  (`BINOMIAL`, `TRINOMIAL`, `ABBREVIATED`) per article, `act_share`, `taxgroups` = shares of the 5
   biggest groups of up to 60 names matched in the current release through `ClbClient` + `TaxGroups`, and since V25
   `titles` = `[{"title","names","act"}]` of the articles, newest first, `TitleText.clean`ed, at most 300 characters); the
   articles are otherwise transient and nothing goes to `work`, `mention`, `name_string` or `name_match`.
-  `SAMPLE_FOLLOWED` (`{"limit":200}`, admin only, at most 5000, no continuation) queues `SAMPLE_SOURCE` at its own
-  priority (key `sample:<id>:followed`) for that many random active, not ceased CORE/BROAD journals without a sample of
-  the last 365 days and none queued: the calibration of the candidate proposals (ADR-0009 amendment 2026-12-12). Queue it
+  `SAMPLE_FOLLOWED` (`{"tier":"FOLLOWED"|"CANDIDATE","limit":200}`, `tier` default FOLLOWED, any other value fails the task;
+  admin only, `limit` at most 5000, no continuation) queues `SAMPLE_SOURCE` at its own priority (key `sample:<id>:followed`)
+  for that many random active, not ceased journals of that tier, whatever their number of works, that are due and have no
+  task queued. Due: no sample of the last 365 days, or a newest sample that has articles but no `species_per_article`
+  (taken before levels, so it counts as missing; a sample with no articles at all is never due again for that): the
+  calibration and the level of journals the index cannot measure (ADR-0009 amendments 2026-12-12 and 2026-12-13). Queue it
   at `REPROCESS` or `BACKFILL`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years wins (at most 20, newest
   first; with none the route with most articles is kept): Crossref by ISSN (`filter=issn:…,from-pub-date:…,type:journal-article`,
   `sort=published&order=desc`), an OAI route of the source (status VERIFIED or ACTIVE: **an unverified (or BROKEN, PAUSED) route's host is
@@ -831,8 +835,9 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   (`garrulus.candidates.sample-cron`, default `0 30 1 * * *` UTC, env `GARRULUS_CANDIDATES_SAMPLE_CRON`; behind
   `garrulus.harvest.enabled` and `garrulus.candidates.sampling.enabled`, env `GARRULUS_CANDIDATES_SAMPLING_ENABLED`,
   default true): rescoring, then `SAMPLE_SOURCE` (never for a source that already has a QUEUED or RUNNING one; the handler skips a source sampled within 365 days unless `"force":true`) for up to `garrulus.candidates.sample-per-night` (200, env
-  `GARRULUS_CANDIDATES_SAMPLE_PER_NIGHT`) active, not ceased candidates without a sample or with one older than 365 days:
-  registered first, then never sampled, then by score descending.
+  `GARRULUS_CANDIDATES_SAMPLE_PER_NIGHT`) active, not ceased candidates and followed journals with fewer than
+  `garrulus.levels.min-works` recent indexed works (their level comes from a sample), due as above (`dueForSampling`):
+  registered candidates first, then followed journals, then never sampled, then by score descending.
 - `indexer` `IDENTIFY_SOURCE` (`{"sourceId":n}`, M6b Task 6; queued by the registry for every new candidate, key
   `identify:s<n>`): completes the source step by step, each written at once: ISSN-L and siblings from `issn_link`;
   Crossref `/journals/{issn}` (ISSNs, the title while it is still an ISSN, a missing publisher); OpenAlex by id or
@@ -840,7 +845,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   DOAJ (`GARRULUS_DOAJ_BASE_URL`, default `https://doaj.org/api/v4`; switch `garrulus.discovery.doaj.enabled`,
   env `GARRULUS_DISCOVERY_DOAJ_ENABLED`, true: its ISSNs, `in_doaj` (DOAJ alone sets it while switched on), raw
   `DOAJ_LCC`, `doaj_discontinued`, `successor_issns`, a missing country); a PKP Beacon row of its ISSNs gives a PENDING
-  OAI route (`VERIFY_ROUTE` only for a CORE or BROAD source) unless an OAI route with that base and set exists; then `PROBE_EUROPEPMC` and the derived
+  OAI route (`VERIFY_ROUTE` only for a followed source) unless an OAI route with that base and set exists; then `PROBE_EUROPEPMC` and the derived
   disciplines. A CEASED or deleted source is skipped; an outage defers the whole task. After every identity write
   (locked transaction) any other source sharing an ISSN, the ISSN-L or the OpenAlex id is a duplicate (`SourceFold`):
   the loser is chosen by foldability, not by age: only a `CANDIDATE` without works, without an `ACTIVE` route that has
@@ -878,7 +883,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   A page's ISSNs that hit more than one source or a non-CANDIDATE only add the signal to the best match (no identity
   widening, no fold). Crossref/OpenAlex outages and a spent OpenAlex budget defer.
 - `indexer` routes found by registration or discovery (origin `REGISTERED`/`DISCOVERED`) stay `PENDING` and get no
-  `VERIFY_ROUTE` (it skips them) until their journal is CORE or BROAD; a promotion (admin PATCH in `web`, `ADD_SOURCE`,
+  `VERIFY_ROUTE` (it skips them) until their journal is FOLLOWED; a promotion to it (admin PATCH in `web`, `ADD_SOURCE`,
   the seeding) enqueues `VERIFY_ROUTE` for the source's PENDING routes.
 - `indexer` `PoliteHttp` follows redirects itself (the client is `Redirect.NEVER`; 301/302/303/307/308, at most 5,
   never https→http) and checks the start URL and every hop with `PublicHost`. Exempt are only the exact authorities
@@ -888,7 +893,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   institutional APIs; each with its default in `application.yml`, else it trusts nothing; never `public-url`, gnfinder,
   a finder service, GROBID or LibreTranslate) and the entries of `garrulus.http.trusted-hosts` (comma-separated
   `host:port` or URL; a bare host trusts every port of it), and only while the chain never left them: a public site
-  cannot redirect into a trusted local service. A source folded into a CORE/BROAD one gets `VERIFY_ROUTE` for its
+  cannot redirect into a trusted local service. A source folded into a followed one gets `VERIFY_ROUTE` for its
   PENDING routes. A name that does not resolve (in the check or at connect) is looked up once more after 2 s before it
   is an unknown host (non-retryable, a route BROKEN; an outage for the fixed API hosts). The JDK client resolves again
   when it connects (DNS rebinding is a known limit, ADR-0009). In
@@ -898,12 +903,54 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   (`ceased_reason` STOPPED, TITLE_CHANGE, MERGED, UNKNOWN; `last_issue_year`, `continued_by`; set through the admin PATCH).
   A CEASED journal is skipped by every layer job, the harvests, sampling and identification; a batch trimmed of it while a
   cursor is in flight restarts with cursor `*`. Dormancy proposals (coverage check, `dormant_since`/`dormant_evidence`,
-  active CORE/BROAD only) and revival proposals are shown in the admin list, never applied. Disciplines: vocabulary
+  active followed only) and revival proposals are shown in the admin list, never applied. Disciplines: vocabulary
   `discipline` (9 codes, `replaced_by` for retired ones) with crosswalks `discipline_mapping` (`OPENALEX_SUBFIELD`,
   `DOAJ_LCC`, `TAXGROUP`); `DisciplineService` derives them from `source_classification_raw` (first rule wins: OpenAlex
-  subfields, DOAJ LCC, taxonomic focus) unless an admin set them (`discipline_set_by`). Seeding thresholds:
+  subfields, DOAJ LCC, taxonomic focus) unless an admin set them (`discipline_set_by`). Seeding (`SourceSeeder.tierFor`)
+  makes a journal that passes either topic rule `FOLLOWED` (it sets no level), else `CANDIDATE`; thresholds
   `garrulus.seed.{core-min-works=20, core-min-share=0.30, broad-min-works=30, broad-min-share=0.50,
-  candidate-min-works=10}` (env `GARRULUS_SEED_*`).
+  candidate-min-works=10}` (env `GARRULUS_SEED_*`; the names are history: the first is the taxonomy-topic rule, the second
+  the wider biodiversity-topic rule).
+- `indexer` follow state and journal levels (2026-12-13, ADR-0009 amendment "Following and levels", spec
+  `docs/superpowers/specs/2026-12-13-journal-levels-design.md`; V26 to V28). **Two separate things.** `source.tier` is only the
+  follow state, `FOLLOWED`, `CANDIDATE` or `EXCLUDED` (V26 rewrote `CORE`/`BROAD` to `FOLLOWED`, also
+  `source_registration.tier_at_identification`, and removed the `tier` key from every follow's filters): it is the only thing
+  that decides harvesting, so every check that read `CORE`/`BROAD` reads `= 'FOLLOWED'` (CORE and BROAD are history in
+  this document). `source.level` describes a journal and is measured, never set by the follow state: `TAXONOMIC`,
+  `SPECIES`, `BROAD`, `NONE` or null (never measured). Rules, the first met wins: `TAXONOMIC` acts in at least 5% of works
+  (`garrulus.levels.taxonomic-act-share`, 0.05); `SPECIES` at least 1.0 species-level name per work (`species-names`);
+  `BROAD` at least 0.2 (`broad-names`); else `NONE`. Thresholds compare as floats (1 act in 20 works meets 0.05, and a figure
+  read back from the column gives the same level). `LevelProperties` is the one reader of `garrulus.levels.*`
+  (env `GARRULUS_LEVELS_*`, five rows in the README; `min-works` 20, `min-articles` 5); `web` reads `min-articles` and
+  `taxonomic-act-share` (same defaults) for the calibration. They replace `garrulus.admin.proposals.candidate-*`.
+  - Figures: names count when `BINOMIAL`, `TRINOMIAL` or `ABBREVIATED` (`name_string.kind`, the `NameKind` name; uninomials,
+    `INFRAGENERIC` and `OTU` do not), once per work (distinct name string in the index, distinct text in a sample), and only in
+    the title or abstract outside the references (`work_name.in_title OR in_abstract`, not `only_reference`); an act counts when a
+    mention with an act type stands in a `TITLE` or `ABSTRACT` block (not `work.has_acts`, which also counts the body). So the
+    index and a sample measure the same thing. Stored on `source`: `level`, `level_set_by` (`MEASURED` default, `ADMIN`),
+    `level_measured_at`, `species_per_work`, `act_share`, `level_works` (works or articles counted), `level_basis` (`INDEX` or
+    `SAMPLE`); `source_sample.species_per_article`. V28 dropped `journal_type`, `name_density`, `act_rate` and the
+    `TAXONOMIC_ACT_RATE` rule (a journal is no longer TAXONOMIC because its tier was CORE).
+  - Writers (`SourceMapper.writeLevel`, the level `CASE` runs only while `level_set_by = 'MEASURED'`; a pinned journal still gets
+    its figures): `CATEGORISE_SOURCES` (nightly after `REBUILD_STATS`; keeps taxgroups, codes and disciplines) writes
+    `INDEX` levels for every followed journal with at least `min-works` `INDEXED` works of the last 3 years (`levelBase`;
+    CEASED ones too); `SAMPLE_SOURCE` writes a `SAMPLE` level from a new sample of at least `min-articles` articles (act share =
+    share of articles with an act) for any candidate and for a followed journal with fewer than `min-works` such works; a smaller
+    sample leaves the level, and a sample of a 20-work journal never overwrites its index level. Not measured: `level` stays as it
+    was (null for a journal never measured). Leaving or never entering FOLLOWED keeps the level (a candidate's is its proposal,
+    an excluded one's history); a pin stays whatever the follow state.
+  - Pinning (admin): PATCH `{"level":"TAXONOMIC|SPECIES|BROAD|NONE"}` (any case; sets `level_set_by` ADMIN) and
+    `{"releaseLevel":true}` (back to MEASURED, the level kept until the next measurement); both together is a 400; the journal page
+    has "Pin level" and "Release pin".
+  - The paid OpenAlex TEI route (`OpenAlexTeiRoute`) runs for a followed journal with `level = 'TAXONOMIC'` (was: tier CORE).
+    A journal without a level, or one that falls below TAXONOMIC, gets none from then on; works already resolved are not
+    resolved again. The follow check stays because a candidate's level is only a proposal.
+  - Public: a repeatable `level` filter and facet on `/api/works`, `/api/sources`, the public feeds and a follow's filters (see
+    "Public API"); `tier` and `journalType` are gone there (a follow filter with either key is a 400).
+  - **After the deploy**, each step only with Markus's go-ahead (no level exists until they run; empty level filters for a day or
+    two are accepted): `CATEGORISE_SOURCES {}` once (index levels at once), then `SAMPLE_FOLLOWED {"tier":"FOLLOWED","limit":5000}`
+    and `{"tier":"CANDIDATE","limit":5000}` at `BACKFILL` (the old samples have no species count; some fall through to
+    OpenAlex, so its daily budget applies). The nightly `SampleScheduler` continues from there.
 - `indexer` identifier lookups (M6c; `LINK_WORK`, `LINK_SOURCE`): `garrulus.links.enabled` (master) and
   `garrulus.links.<name>.enabled` (default true) for `crossref openalex europepmc biodiversitypmc zenodo-blr plazi
   wikidata ipni crossref-journal bhl-doi`. Behind the harvest switch: `GARRULUS_LINKS_SOURCE_CRON` (`0 45 1 2 * *`,
@@ -984,7 +1031,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
 ```
 
 - Task types: `SEED_SOURCES`, `ADD_SOURCE`, `MERGE_SOURCE` (see "Merging journals"), `ONBOARD_SOURCE`, `HARVEST_OPENALEX` (`window` LIVE or SWEEP),
-  `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks: see "PDF route"). Only onboarded CORE/BROAD sources are harvested.
+  `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks: see "PDF route"). Only onboarded FOLLOWED sources are harvested.
 - Index task types (M3): `FIND_NAMES` (`workId`) → `MATCH_NAMES` (`workId`) → the work is `INDEXED`; `XR_CHECK` (`{}`),
   `REBUILD_STATS`, `CATEGORISE_SOURCES`, `EVALUATE_HITS` (`workId`; enqueued after a work is `INDEXED` and by `RESCORE_SALIENCE` for works with a new main subject: writes `hit` rows for matching subscriptions once per subscription, work and kind; `NOTIFIED` is unused), `RESCORE_SALIENCE` (`{"afterId":0,"batch":500,"all":false}`: recomputes salience, main subject and the work's codes/taxgroups/has_acts from stored mentions and the current ubiquity, placements untouched, continues per batch at REPROCESS; targeted at works with a name whose ubiquity penalty moved by more than 0.05 since `name_ubiquity.scored_share`, `REBUILD_STATS` enqueues it when there is one; admin `{"all":true}` rescores everything, e.g. after changing salience properties), the one-off admin `CLEAN_TITLES` (`{"afterId":0,"batch":1000}`: runs `TitleText.clean`, which the harvest applies to every incoming title (entities decoded, markup stripped, whitespace collapsed), over the stored work titles in id order, continues per batch at REPROCESS, writes only changed titles; a named work whose document changes with its title gets `FIND_NAMES` at REPROCESS) and the admin-only `FIND_PENDING` (`{"limit":n}`, default 100), which enqueues
   `FIND_NAMES` for up to n `CONTENT_RESOLVED` works the finder never saw, highest work id first. The queue runs by
@@ -1020,7 +1067,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
     PREPARING, PREPARED or gate/admin-refused release back to SEEN (or REFUSED); after the flip it is an ERROR no-op.
   - `BACKFILL` (`{"fromYear":2000,"toYear":<this year>,"files":null,"fromFile":0}`, all optional): reads the snapshot
     manifest, creates a run and one `BACKFILL_FILE` (`{"runId","idx","records"}`, never by hand) per file of the slice at
-    priority `BACKFILL`. Imports articles and reviews of active CORE/BROAD sources, `origin=BACKFILL`, and queues
+    priority `BACKFILL`. Imports articles and reviews of active FOLLOWED sources, `origin=BACKFILL`, and queues
     `RESOLVE_CONTENT`; an existing work (same OpenAlex id or DOI) is never changed. A repeated identical `BACKFILL` of a
     RUNNING run re-enqueues only the files not done (a DEAD file gets a new task); of a DONE run it starts a new run.
     A deploy (restart) during a backfill can use up attempts of the files being read; re-run the same `BACKFILL` to
@@ -1066,7 +1113,7 @@ curl ... -d '{"type":"REPROCESS_NAMES","payload":{"all":true},"priority":"REPROC
 # backfill a slice: 3 snapshot files from file 10, years 2020 to 2024 (omit for 2000 to now, all files)
 curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files":3,"fromFile":10},"priority":"BACKFILL","dedupKey":"backfill:manual"}'
 ```
-- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&revival=&missingRoute=&homepage=&sort=&limit=&offset=`
+- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&level=&revival=&missingRoute=&homepage=&sort=&limit=&offset=`
   lists sources as `{"total":n,"items":[…]}` (**breaking for scripts that read the old array**; limit at most 500,
   default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title` or `id`; `q`
   finds a title containing it, an ISSN or ISSN-L with or without the hyphen, or an OpenAlex id, also as a URL, and (M6d phase 4) a web address (`http(s)://…` or one bare token with a dot,
@@ -1076,32 +1123,32 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   the journals without a PENDING, VERIFIED or ACTIVE route of that layer, a BROKEN or PAUSED one counting as missing, and
   `homepage=true|false` those with or without a homepage: the page's "Without a working route" and "Has a homepage"). An item
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
-  number of registrations, and the proposals, which are shown and never applied: `proposal` (one rule for all journals,
-  2026-12-13: for a followed journal from its name density and act rate (indexed works of the last 3 years), `PROMOTE` for a
-  BROAD one with >= 3 names per work or an act rate >= 0.05, `DEMOTE` for a CORE one with neither and for a BROAD one with
-  < 1 name per work and an act rate < 0.05; for a candidate, from its newest sample of at least 5 articles, `CORE` with >= 3 names per article
-  or an act share >= 0.05 (one act in a sample of 20), else `BROAD` with >= 1, else `EXCLUDE` with < 0.1 and no act (properties
-  `garrulus.admin.proposals.candidate-{min-articles,core-names,core-act-share,broad-names,exclude-names}`, set 2026-12-13
-  from the random samples of followed journals, ADR-0009;
-  `proposal=true|false` (also 1/0, yes/no, on/off; blank is none) or one value of `PROMOTE`, `DEMOTE`, `CORE`, `BROAD`,
-  `EXCLUDE` (any case), else 400; `GET
-  /api/admin/sources/sample-stats` is the calibration: per tier CORE, BROAD, CANDIDATE the journals, the sampled ones and
-  the p10/p25/p50/p75/p90 of names per article of newest samples of at least `candidate-min-articles`, `withActs` at the
-  CORE act share, the thresholds and the candidates by proposal; the Journals page's "Sample calibration", "Tier proposal"
-  filter, per-row sample titles and ticked rows with "Make core", "Make broad", "Exclude": one PATCH each after a
+  number of registrations, its level with the figures it was measured from, and the proposals, which are shown and never
+  applied: `proposal` (from the level, ADR-0009 amendment 2026-12-13: a candidate measured `TAXONOMIC`, `SPECIES` or `BROAD`
+  gets `FOLLOW`, a candidate measured `NONE` `EXCLUDE`, a followed journal measured `NONE` `UNFOLLOW` (the admin chooses
+  candidate or excluded); an excluded, an unmeasured or a followed journal above `NONE` has none; `proposal=true|false` (also
+  1/0, yes/no, on/off; blank is none) or one value of `FOLLOW`, `EXCLUDE`, `UNFOLLOW` (any case), else 400) and `level=` (one
+  of `TAXONOMIC`, `SPECIES`, `BROAD`, `NONE`, `UNMEASURED`, any case, else 400; also a key of the bulk filter). Items and the
+  detail carry `level`, `levelSetBy`, `levelBasis`, `levelWorks`, `speciesPerWork`, `actShare` and `levelMeasuredAt`, the
+  sample view `speciesPerArticle`. `GET /api/admin/sources/sample-stats` is the calibration:
+  `{"tiers":[{tier,journals,sampled,p10..p90,withActs,levels:{TAXONOMIC,SPECIES,BROAD,NONE,UNMEASURED}}],"proposals":{FOLLOW,EXCLUDE,UNFOLLOW}}`
+  for FOLLOWED and CANDIDATE: `sampled` = journals whose newest sample has `species_per_article` and at least
+  `garrulus.levels.min-articles` articles, the percentiles are of species-level names per article of those samples, `withActs`
+  counts them at `taxonomic-act-share`; no thresholds in the answer. The Journals page has "Level" and "Proposal" filters, a
+  Level column, per-row sample titles, the "Sample calibration" table per follow state and ticked rows with "Follow", "Make
+  candidate" and "Exclude": one PATCH each after a
   confirmation; with no row ticked the same buttons act on all journals of the filter, every page: `POST
   /api/admin/sources/bulk-tier` `{"filter":{<the list's query parameters as strings, no sort or paging>},"tier","expected"}`
+  (`tier` `FOLLOWED`, `CANDIDATE` or `EXCLUDED`, else 400)
   sets the tier on each in a transaction of its own as the PATCH does (onboarding, route verification, feed discovery),
   skips those already at it and answers `{"changed","unchanged","failed":[{id,title,error}]}`; 409 `{"total"}` and nothing
   changed when the filter no longer holds `expected` journals, 400 for an unknown filter key or tier, more than 5000 or no
-  `expected`). Items and the detail carry `nameDensity` and `actRate` (the categorisation's names per work outside the
-  references and share of works with an act, indexed works of the last 3 years, at least 20, else null), shown beside
-  the sample as the evidence of PROMOTE/DEMOTE, which the `candidate-*` properties govern too), `dormant` (the coverage check's proposal) and `revival` (a CEASED journal with dated signs of life: a BLR `lastSeen` or a REGISTERED
+  `expected`), `dormant` (the coverage check's proposal) and `revival` (a CEASED journal with dated signs of life: a BLR `lastSeen` or a REGISTERED
   signal newer than the status change; an EXCLUDED one: a REGISTERED signal of the last 90 days; a signal's `last_seen`
   and PKP records are no evidence).
 - `GET /api/admin/sources/{id}` is the detail: signals (a `REGISTERED` one with the user's note and display name),
   samples, routes, registrations, disciplines with who set them, raw classifications, status and dormancy evidence.
-- `PATCH /api/admin/sources/{id}` with any of `tier`, `active`, `publicationStatus` (+ `ceasedReason`, `lastIssueYear`,
+- `PATCH /api/admin/sources/{id}` with any of `tier` (`FOLLOWED`, `CANDIDATE`, `EXCLUDED`), `level`, `releaseLevel` (see "follow state and journal levels"), `active`, `publicationStatus` (+ `ceasedReason`, `lastIssueYear`,
   `continuedBy`), `dismissDormant`, `disciplines` (codes of the vocabulary, not retired; sets them as ADMIN),
   `releaseDisciplines` (back to the derivation) or `title` (whitespace collapsed, at most 500 code points; written with
   `source.title_set_by` ADMIN, which the monthly seeding's `upsertSeed` then keeps). `homepage` (a public http(s) URL, the route URL rule, at most 2000
@@ -1111,7 +1158,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   validation; the ISSN-L goes with it; nothing is queued). Admin ISSN edits are kept (V15 `issns_added_by_admin` / `issns_removed_by_admin`): the
   seeding (`upsertSeed`), every identity write (`updateIdentity`: identification, registry widening, folds) and a fold write
   `(incoming + kept + added) - removed` and never an ISSN-L that was removed; a fold carries both lists (and the homepage, an admin's winning) to the
-  survivor, the loser's removals without the ISSNs the survivor holds (ISSN or ISSN-L). A promotion to CORE/BROAD of an active, not yet onboarded source
+  survivor, the loser's removals without the ISSNs the survivor holds (ISSN or ISSN-L). A promotion to FOLLOWED of an active, not yet onboarded source
   enqueues its onboarding (`ONBOARD_SOURCE`; for a journal without an OpenAlex id and without a PENDING, VERIFIED or ACTIVE
   route that is a 120-day Crossref `ONBOARDING` pass, key `onboard-crossref:<id>`, whose last page onboards it) and
   verifies its PENDING routes. When `VERIFY_ROUTE` marks the last PENDING/VERIFIED/ACTIVE route of such a followed,
@@ -1129,7 +1176,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   The monthly Wikidata journal lookup (`LINK_SOURCE`) also writes P856 as the homepage of a journal without one. Both
   write through `setHomepageIfUnset`, never over an admin's. Queue it with `"priority":"BACKFILL"`.
 - `POST /api/admin/sources/{id}/sample` (202) queues `SAMPLE_SOURCE` with `"force":true`, key
-  `sample:<id>:manual:<yyyy-mm-dd>` (a candidate, CORE or BROAD journal; the indexer skips EXCLUDED and CEASED ones).
+  `sample:<id>:manual:<yyyy-mm-dd>` (a candidate or followed journal; the indexer skips EXCLUDED and CEASED ones).
 - Merging journals (2026-12-11, ADR-0009 amendment, V18 `source_redirect`): `POST /api/admin/sources/{id}/merge` with `{"into":n}`
   makes `{id}` vanish into `n` (202 `{"id"}` = the task `MERGE_SOURCE {"from","into"}`, LIVE, key `merge-source:<from>`). 400 for a
   missing `into` or `into` = `{id}`; 404 for an unknown journal, and `{"mergedInto":n}` for one already merged (`from` or `into`);
@@ -1155,7 +1202,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   (target by id or search, in a labelled radio group; a numeric search that finds nothing says so; a confirmation naming both journals
   with tier, status, ISSNs, OpenAlex id, works ("counting…", "unknown" on a failed read) and routes, "This cannot be undone", a swap
   button, and two warnings that never block: the removed journal has an OpenAlex id the kept one lacks, or ISSNs while the kept one has none at all ("usually
-  keep the journal with identifiers"; print/online pairs do not warn), and the removed journal is CORE or BROAD while the kept one is not followed, inactive or CEASED ("will
+  keep the journal with identifiers"; print/online pairs do not warn), and the removed journal is followed while the kept one is not followed, inactive or CEASED ("will
   not be harvested or shown publicly, "Promote it first" for a tier that is not followed, "Activate it or change its status first" for an inactive or CEASED one)); the admin detail of a merged id is 404 `{"mergedInto"}` and the page says
   where it went. A malformed payload (no `from` or `into`) fails like any error (attempts, DEAD); only a journal that is gone ends DONE.
   - The task (`MergeSourceHandler`, `registry/`): `IdentityLocks` of both journals' keys (ISSNs, ISSN-L, OpenAlex id), row locks in id
@@ -1181,7 +1228,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   - OpenAlex aliases (2026-12-11, V19 `source_openalex_alias`: `openalex_id` PK → `source_id`, cascade): a merge of journals that both have an
     OpenAlex id is allowed (no 409, no refusal); the removed id becomes an alias of the kept journal, and the removed journal's aliases and
     "not duplicates" marks (`source_distinct`, moved to the kept one; the automatic fold moves them too but still never merges two OpenAlex ids)
-    go with it. When the kept journal is followed (CORE/BROAD, active, not CEASED) and onboarded, `ONBOARD_SOURCE {"sourceId","alias":"S…"}`
+    go with it. When the kept journal is followed (active, not CEASED) and onboarded, `ONBOARD_SOURCE {"sourceId","alias":"S…"}`
     (BACKFILL, key `onboard-alias:<alias OpenAlex id>`, plus `:<pos>` on continuations; in the merge transaction) reads the alias's last 120 days, filed under the kept journal,
     without touching `onboarded_at`; when both had ids and the kept journal was not onboarded, `onboarded_at` is not taken from the removed
     one, and its normal onboarding reads `<id>|<aliases>`, frozen in the continuation payload (`"ids":[…]`, carried by every continuation, budget deferral
@@ -1215,18 +1262,18 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 - `GET /api/admin/registrations?state=&limit=&offset=`: what users registered, newest first, with the source's current
   tier and publication status. `GET /api/admin/layers?days=28` (1 to 90): daily layer health, 28-day contribution (in
   total and by country) and the 200 coverage rows with most misses.
-- `POST /api/admin/sources` with `{"openalexId":"S123","tier":"CORE"}` enqueues `ADD_SOURCE` (202). A journal OpenAlex
-  does not have: `{"issn":"0253-116X","title":"…","tier":"CORE|BROAD|CANDIDATE"}` (valid ISSN, title required; key
+- `POST /api/admin/sources` with `{"openalexId":"S123","tier":"FOLLOWED"}` enqueues `ADD_SOURCE` (202). A journal OpenAlex
+  does not have: `{"issn":"0253-116X","title":"…","tier":"FOLLOWED|CANDIDATE"}` (valid ISSN, title required; key
   `add-source:issn:<issn>`); a journal that already holds the ISSN is a 409 `{"sourceId","title"}` and nothing is
   queued. The indexer offers it to the `CandidateRegistry` (origin and signal `MANUAL`, key `admin`; a new journal gets
   `IDENTIFY_SOURCE`), in the same transaction writes the admin's tier and, for a journal it created or one whose title
-  is still an ISSN, the admin's title; CORE/BROAD then onboard as a promotion does (a route, else the Crossref pass).
+  is still an ISSN, the admin's title; FOLLOWED then onboards as a promotion does (a route, else the Crossref pass).
   A journal with neither ISSN nor OpenAlex id (M6d): `{"title","homepage","tier","route":{"layer","config"}|null}` (title and a public
   http(s) homepage required; the route is checked as `POST /api/admin/sources/{id}/routes` does, `RouteConfigCheck.routeProblem`); a
   journal with the same `JournalTitleKey` and homepage host (lower case, `www.` ignored) is a 409 `{"sourceId","title"}`, else key
   `add-source:site:<host>:<12 hex of sha1(title key)>`. The handler inserts it directly (`SourceMapper.insertManual`: origin MANUAL,
   title, homepage and tier set by ADMIN, a MANUAL signal `admin`; the registry needs a key, so it is bypassed; a duplicate found
-  again in the transaction is only logged), stores the route PENDING (origin ADMIN) and, for CORE/BROAD, verifies it; no
+  again in the transaction is only logged), stores the route PENDING (origin ADMIN) and, for FOLLOWED, verifies it; no
   `IDENTIFY_SOURCE`, no Crossref pass: the route's onboarding pass onboards the journal. The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
 - Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
   `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC"|"FEED"|"ZENODO"|"DATACITE"|"JSTAGE"|"HTML","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
@@ -1291,7 +1338,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
     them is cut and noted on the run's error.
   - The nightly rollout (`garrulus.layers.rollout-cron`, `0 30 0 * * *` UTC, behind the harvest switch) starts the
     `ONBOARDING` pass (120 days, `REPROCESS`) of up to `garrulus.layers.rollout-per-night` (20) VERIFIED routes of
-    active CORE/BROAD journals (not one whose onboarding pass went DEAD since its last verification). The pass's last
+    active followed journals (not one whose onboarding pass went DEAD since its last verification). The pass's last
     page makes the route ACTIVE; for a journal without an OpenAlex id it
     also onboards the journal (then `PROBE_EUROPEPMC`) and starts its route backfill. An OAI backfill reads the whole
     repository (no `from`), a Europe PMC backfill asks by `FIRST_PDATE`.
@@ -1319,13 +1366,21 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 
 ## Public API (`web`, no token)
 
-`/api/works` (filters `taxon`, `name`, `code`, `taxgroup`, `subfield`, `journalType`, `tier`, `oa`, `country`, `source`,
+`/api/works` (filters `taxon`, `name`, `code`, `taxgroup`, `subfield`, repeatable `level`, `oa`, `country`, `source`,
 `yearFrom`, `yearTo`, `hasActs`, `hasNames`, `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
 `offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions (`partFlag` in `SearchMapper.xml`) repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
-to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not CORE/BROAD) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
+to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not followed) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
 `/api/stats/languages` (works per language and year, `taxgroup/code/country/yearFrom/yearTo`; read from `language_stats`, as are a taxon's and a source's `languages` from `taxon_language_stats` and a live per-source count; `REBUILD_STATS` fills them), repeatable `language` filter and facet on works (`none` = undecided; the facet shows undecided as `''`), `taxgroup=none` for works none of whose main subjects has a group (the taxgroup facet counts them as `''`; the UI's "Unknown", which offers no feed or follow), `/api/vocab/taxgroup`, `/api/vocab/discipline` (`discipline` is an alias of the `subfield` filter; a retired code resolves to
-its replacement). `hasNames` (and its facet) reads `work.has_names` (V24): the work has a main-subject name outside the
+its replacement). `level` (`LevelParam`; works, `/api/sources`, the four feeds as `?level=`): repeatable, any case, an exact match on the
+journal's measured level, values OR-ed (`level=TAXONOMIC&level=SPECIES` is both, not "SPECIES or better"); `none` (the empty
+value of the facet) selects journals with level `NONE` or none measured; an empty `level=` or an unknown value is a 400
+(`unknown level X`); without it every listed work shows whatever its journal's level, and the `level` facet counts
+`COALESCE(NULLIF(level,'NONE'),'')`. A follow's filter key `level` takes one value (or `none`), checked against the journal's
+level when the hit is matched (`HitMatcher`). Journal items and details carry `level` (null for `NONE` or unmeasured) and
+`speciesPerWork`/`actShare` in place of `tier` and `journalType`; `/api/taxa/{colId}/works` takes no `level`. The SPA's sidebar
+facet "Journal level" is multi-select, the follow dialog has a "Journal level" select, and the Journals page a segmented
+All/Taxonomic/Species/Broad control (All sends no `level`); the About page explains the three rules. `hasNames` (and its facet) reads `work.has_names` (V24): the work has a main-subject name outside the
 references (what `mainNames` shows), set by `IndexMapper` with codes, taxgroups and `has_acts` (index, rescore, XR
 placement). Absent, the API lists every work; the SPA's work list (both designs) sends `hasNames=true` unless its address
 says `hasNames=all` (sidebar "Names": "Has scientific names", on by default, and "Has nomenclatural acts"). The Newspaper

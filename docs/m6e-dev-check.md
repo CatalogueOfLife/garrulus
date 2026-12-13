@@ -37,7 +37,7 @@ data/run/psql.sh -c "select issue_key, label, first_seen, last_read, (select cou
    1. Find the journal (Journals page, search by title or ISSN) or add it: with its ISSN (look it up on the
       journal's own site first) or, if it has none, with the ISSN-less form (title and homepage). If a journal exists twice, merge
       first (a merge needs Markus's go-ahead as well).
-   2. Set the tier (CORE or BROAD): without it nothing is harvested.
+   2. Set the tier to FOLLOWED: without it nothing is harvested.
    3. Add the route on the journal's page, layer `HTML`, config `{"adapter":"kr-coleoptera"}` (resp. `taiwania`, `amm-biol`,
       `bishop-op`, `bje`; no `base`). Adding it queues `VERIFY_ROUTE`: **the first fetch of the site** (robots.txt, the listing
       and the newest issue). Or by call: `adm -X POST localhost:18080/api/admin/sources/<sid>/routes -d '{"layer":"HTML","config":{"adapter":"kr-coleoptera"}}'`.

@@ -1,6 +1,10 @@
 # Journal levels: following and describing a journal apart
 
-Status: approved in conversation with Markus on 2026-12-13, written up for planning.
+Status: built (2026-12-13), documented in `CLAUDE.md` ("follow state and journal levels") and ADR-0009. After the deploy,
+each step with Markus's go-ahead: `CATEGORISE_SOURCES {}` once, then `SAMPLE_FOLLOWED {"tier":"FOLLOWED","limit":5000}`
+and `{"tier":"CANDIDATE","limit":5000}` at BACKFILL.
+
+Was: approved in conversation with Markus on 2026-12-13, written up for planning.
 
 ## Why
 

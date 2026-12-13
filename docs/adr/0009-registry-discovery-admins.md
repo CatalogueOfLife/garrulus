@@ -405,3 +405,36 @@ hundred worth following.
   BROAD ones; the admin decides, as for candidates.
 - **Evidence of PROMOTE and DEMOTE.** The list and detail carry the categorisation's `nameDensity` and `actRate`, which
   those proposals are made from, so a proposal on a journal without a sample is no longer unexplained.
+
+## Amendment (2026-12-13): following and levels
+
+Spec `docs/superpowers/specs/2026-12-13-journal-levels-design.md`. The text above stays as history; this replaces it.
+
+- **Why.** The tier `CORE`/`BROAD` and the journal type `TAXONOMIC`/`GENERAL` meant nearly the same thing and blurred: the
+  paid TEI route ran only for CORE, a CORE journal was TAXONOMIC by definition, BROAD behaved like CORE otherwise, and the
+  admin proposals built on them (PROMOTE, DEMOTE, candidate CORE/BROAD) could not be explained to anyone, least of all from
+  figures that counted full text in the index and a title and abstract in a sample.
+- **Following.** `source.tier` is only the follow state: `FOLLOWED`, `CANDIDATE`, `EXCLUDED` (V26 rewrote `CORE` and `BROAD`
+  to `FOLLOWED`, in `source_registration.tier_at_identification` too, and removed `tier` from the follows' filters). It is
+  the only thing that decides harvesting. The seeding makes a journal that passes either topic rule `FOLLOWED`, else
+  `CANDIDATE`.
+- **The level** describes a journal and is measured, not set by the tier: `TAXONOMIC` (acts in at least 5% of works),
+  `SPECIES` (at least 1 species-level name per work), `BROAD` (at least 0.2), else `NONE`, the first rule met. Species-level
+  names are the finder's `BINOMIAL`, `TRINOMIAL` and `ABBREVIATED` kinds; names and acts count only in the title or abstract
+  outside the references, so the index and a sample of titles and abstracts measure the same thing. A followed journal with
+  at least 20 indexed works of the last 3 years is measured from the index by `CATEGORISE_SOURCES`; a candidate, and a
+  followed journal under 20, from the newest sample of at least 5 articles (`SAMPLE_SOURCE`, which now also reads
+  `species_per_article`). The thresholds are `garrulus.levels.*` of the indexer. Not measured: the level stays as it was.
+  An admin can pin a level (`level_set_by` ADMIN): the figures are still stored, the level is never overwritten until the
+  pin is released. V27 added the columns, V28 dropped `journal_type`, `name_density` and `act_rate` and the follows'
+  `journalType` filter.
+- **Proposals** come from the level and replace PROMOTE, DEMOTE and the candidate CORE/BROAD/EXCLUDE: a candidate with a
+  level `FOLLOW`, a candidate measured `NONE` `EXCLUDE`, a followed journal measured `NONE` `UNFOLLOW`. They are never
+  applied. The `garrulus.admin.proposals.candidate-*` properties are gone; the calibration shows per follow state the
+  percentiles of species per article and the share with acts, so the thresholds can be checked.
+- **Public.** A repeatable exact `level` filter and facet replaces `tier` and `journalType` on works, journals, feeds and
+  follows (no compatibility: the site was not advertised). The paid OpenAlex TEI route runs for followed journals of level
+  `TAXONOMIC`.
+- **Sampling.** The nightly `SampleScheduler` also samples followed journals under 20 indexed works, after the registered
+  candidates; `SAMPLE_FOLLOWED` takes `"tier":"FOLLOWED"|"CANDIDATE"`; a sample without a species count counts as missing,
+  one with no articles never does.

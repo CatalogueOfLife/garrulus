@@ -278,10 +278,10 @@ OAI and Magtech hosts); no `api.elsevier.com` or `api.wiley.com` while the route
   data/run/psql.sh -c "select scheme, first_layer, count(*) from work_identifier where first_seen > now() - interval '8 days' group by 1,2 order by 1,2"
   ```
 
-- **Wikidata and IPNI coverage of CORE/BROAD journals:**
+- **Wikidata and IPNI coverage of followed journals:**
 
   ```
-  data/run/psql.sh -c "select i.scheme, count(distinct s.id), (select count(*) from source where tier in ('CORE','BROAD')) total from source s join source_identifier i on i.source_id = s.id where s.tier in ('CORE','BROAD') group by 1 order by 1"
+  data/run/psql.sh -c "select i.scheme, count(distinct s.id), (select count(*) from source where tier = 'FOLLOWED') total from source s join source_identifier i on i.source_id = s.id where s.tier = 'FOLLOWED' group by 1 order by 1"
   ```
 
   Also look at the `DOAJ` values from Wikidata (P5115 holds ISSN-like values; they link to `doaj.org/toc/<issn>`).

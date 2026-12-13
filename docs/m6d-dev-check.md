@@ -33,7 +33,7 @@ hand. The laptop's nights do not count.
 3. **A journal without ISSN, with a feed route** (journal page, "Add a journal", form without ISSN; or the call):
 
    ```
-   adm -X POST localhost:18080/api/admin/sources -d '{"title":"Giornale italiano di entomologia (feed check)","homepage":"https://giornaleitalianodientomologia.blogspot.com/","tier":"CORE","route":{"layer":"FEED","config":{"url":"https://giornaleitalianodientomologia.blogspot.com/feeds/posts/default"}}}'
+   adm -X POST localhost:18080/api/admin/sources -d '{"title":"Giornale italiano di entomologia (feed check)","homepage":"https://giornaleitalianodientomologia.blogspot.com/","tier":"FOLLOWED","route":{"layer":"FEED","config":{"url":"https://giornaleitalianodientomologia.blogspot.com/feeds/posts/default"}}}'
    data/run/psql.sh -c "select s.id, s.title, s.origin, s.homepage, s.homepage_set_by, r.id route, r.status, r.last_error from source s join source_route r on r.source_id = s.id where s.title like '%(feed check)'"
    ```
 
@@ -255,7 +255,7 @@ makes no request.
    same address again within an hour returns the same id unless `"force":true`, except after a FAILED lookup: a failed one
    is never reused (here: a new id). While a lookup is QUEUED its page says "Waiting in the queue".
 4. **Discovery refuses without fetching:** on a followed journal of the dev database that has no homepage
-   (`select id, title from source where active and tier in ('CORE','BROAD') and homepage is null and not exists (select 1 from source_route r where r.source_id = source.id and r.layer = 'FEED') limit 3`)
+   (`select id, title from source where active and tier = 'FOLLOWED' and homepage is null and not exists (select 1 from source_route r where r.source_id = source.id and r.layer = 'FEED') limit 3`)
    and on one whose homepage an admin sets to a zobodat.at address (`PATCH homepage`):
 
    ```
@@ -302,7 +302,7 @@ changed in the server env, not in code).
 
    ```
    select s.id, s.title, s.homepage, s.issns from source s
-    where s.active and s.tier in ('CORE','BROAD') and s.publication_status = 'ACTIVE' and s.homepage ilike '%<host>%' limit 5;
+    where s.active and s.tier = 'FOLLOWED' and s.publication_status = 'ACTIVE' and s.homepage ilike '%<host>%' limit 5;
    ```
 
    Look up the journal's homepage on the Journals page ("Look up a website", one at a time, a lookup takes up to 90 s and
@@ -363,7 +363,7 @@ changed in the server env, not in code).
 
    ```
    select regexp_replace(lower(substring(homepage from '^https?://([^/]+)')), '^www\.', '') host, count(*) journals
-     from source where active and tier in ('CORE','BROAD') and publication_status = 'ACTIVE' and homepage is not null
+     from source where active and tier = 'FOLLOWED' and publication_status = 'ACTIVE' and homepage is not null
     group by 1 order by 2 desc limit 40;
    ```
 
