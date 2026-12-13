@@ -79,7 +79,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
   void reportsTheFlowOfEachTaskType() throws Exception {
     jdbc.update("INSERT INTO task (type, priority, run_after) VALUES "
         + "('RESOLVE_CONTENT', 0, now() - interval '5 minutes'), ('RESOLVE_CONTENT', 2, now() - interval '1 minute'), "
-        + "('RESOLVE_CONTENT', 2, now()), ('RESOLVE_CONTENT', 0, now() + interval '7 days')");
+        + "('RESOLVE_CONTENT', 3, now()), ('RESOLVE_CONTENT', 0, now() + interval '7 days')");
     jdbc.update("INSERT INTO task (type, priority, state, started, finished) VALUES "
         + "('RESOLVE_CONTENT', 0, 'DONE', now() - interval '10 minutes', now() - interval '9 minutes'), "
         + "('RESOLVE_CONTENT', 0, 'DONE', now() - interval '20 minutes', now() - interval '17 minutes'), "
@@ -91,7 +91,8 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     JsonNode rc = s.at("/taskFlow/RESOLVE_CONTENT");
 
     assertThat(rc.at("/due/LIVE").asLong()).isEqualTo(1);
-    assertThat(rc.at("/due/BACKFILL").asLong()).isEqualTo(2);
+    assertThat(rc.at("/due/BACKGROUND").asLong()).isEqualTo(1);
+    assertThat(rc.at("/due/BACKFILL").asLong()).isEqualTo(1);
     assertThat(rc.path("waiting").asLong()).isEqualTo(1); // the re-check a week ahead
     assertThat(rc.path("doneLastHour").asLong()).isEqualTo(2);
     assertThat(rc.path("doneLastDay").asLong()).isEqualTo(3);
