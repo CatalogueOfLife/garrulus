@@ -1078,9 +1078,10 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
   number of registrations, and the proposals, which are shown and never applied: `proposal` (`PROMOTE` for a BROAD journal
   with act rate >= 0.10 and >= 5 names per work, `DEMOTE` for a CORE one with act rate < 0.02 and < 1 name per work and for
-  a BROAD one with < 0.5; for a candidate, from its newest sample of at least 5 articles, `CORE` with >= 5 names per article
-  or an act share >= 0.10, else `BROAD` with >= 2, else `EXCLUDE` with < 0.2 and no act (properties
-  `garrulus.admin.proposals.candidate-{min-articles,core-names,core-act-share,broad-names,exclude-names}`, start values;
+  a BROAD one with < 0.5; for a candidate, from its newest sample of at least 5 articles, `CORE` with >= 3 names per article
+  or an act share >= 0.05 (one act in a sample of 20), else `BROAD` with >= 1, else `EXCLUDE` with < 0.1 and no act (properties
+  `garrulus.admin.proposals.candidate-{min-articles,core-names,core-act-share,broad-names,exclude-names}`, set 2026-12-13
+  from the random samples of followed journals, ADR-0009;
   `proposal=true|false` (also 1/0, yes/no, on/off; blank is none) or one value of `PROMOTE`, `DEMOTE`, `CORE`, `BROAD`,
   `EXCLUDE` (any case), else 400; `GET
   /api/admin/sources/sample-stats` is the calibration: per tier CORE, BROAD, CANDIDATE the journals, the sampled ones and

@@ -672,7 +672,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     long core = harvested("S121", "Followed core", "CORE", null, null);
     jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, "
         + "titles) VALUES (?, 'CROSSREF', 20, 20, 6, 0.3, '[{\"title\":\"A new <i>Aus</i>\",\"names\":3,\"act\":true}]'),"
-        + " (?, 'CROSSREF', 10, 10, 0.1, 0, '[]'), (?, 'CROSSREF', 10, 10, 1, 0, '[]'),"
+        + " (?, 'CROSSREF', 10, 10, 0.05, 0, '[]'), (?, 'CROSSREF', 10, 10, 0.5, 0, '[]'),"
         + " (?, 'CROSSREF', 12, 12, 3, 0.25, '[]')", strong, weak, middle, core);
 
     JsonNode all = items("?tier=CANDIDATE");
@@ -695,7 +695,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     HttpResponse<String> r = call("GET", "/api/admin/sources/sample-stats", null, "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
     JsonNode stats = JSON.readTree(r.body());
-    assertThat(stats.path("thresholds").path("broadNames").asDouble()).isEqualTo(2.0);
+    assertThat(stats.path("thresholds").path("broadNames").asDouble()).isEqualTo(1.0);
     assertThat(stats.path("thresholds").path("minArticles").asInt()).isEqualTo(5);
     assertThat(stats.path("proposals").path("CORE").asLong()).isEqualTo(1);
     assertThat(stats.path("proposals").path("EXCLUDE").asLong()).isEqualTo(1);
@@ -707,7 +707,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     JsonNode cand = tiers.get(tiers.size() - 1);
     assertThat(cand.path("tier").asString()).isEqualTo("CANDIDATE");
     assertThat(cand.path("sampled").asLong()).isEqualTo(3);
-    assertThat(cand.path("p50").asDouble()).isEqualTo(1.0);
+    assertThat(cand.path("p50").asDouble()).isEqualTo(0.5);
     assertThat(call("GET", "/api/admin/sources/sample-stats", null, null).statusCode()).isNotEqualTo(200);
   }
 

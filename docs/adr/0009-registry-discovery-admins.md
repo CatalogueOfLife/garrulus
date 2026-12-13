@@ -376,6 +376,14 @@ hundred worth following.
   of at least `candidate-core-act-share` (0.10), else `BROAD` from `candidate-broad-names` (2), else `EXCLUDE` under
   `candidate-exclude-names` (0.2) with no act (properties `garrulus.admin.proposals.*` of `web`, start values to set
   again from the random calibration sample). They share `proposal` with PROMOTE/DEMOTE; the list filters by value.
+- **Thresholds set from the random sample (2026-12-13).** After `SAMPLE_FOLLOWED` and forced re-samples, newest samples
+  of at least 5 articles: 266 CORE (names per article p25 0.70, p50 1.50, p75 3.15, p90 4.84), 217 BROAD (0.50, 1.05,
+  2.15, 3.19) and 3,391 candidates (0.15, 0.50, 1.20, 1.95). The start values would have proposed CORE for 23% of the
+  CORE journals, at least BROAD for 43% of them and 29% of the BROAD ones, and EXCLUDE for about 10% of both. Now:
+  `candidate-core-names` 3 and `candidate-core-act-share` 0.05 (an act is a serious taxonomic publication: with samples
+  of up to 20 articles, one act makes a candidate CORE; 42% of CORE, 19% of BROAD, 153 candidates), `candidate-broad-names`
+  1 (66% of CORE and 53% of BROAD pass; 1,055 candidates at least BROAD), `candidate-exclude-names` 0.1 (5% of CORE and 6%
+  of BROAD would be excluded; 647 candidates).
 - **Titles.** `source_sample.titles` (V25) keeps the sample's article titles with the names found in each and whether it
   had an act (`[{"title","names","act"}]`, up to 20, cleaned, at most 300 characters): titles only, as metadata. They
   show the articles of another journal behind an ISSN (a humanities journal with 40% beetle acts) at a glance.

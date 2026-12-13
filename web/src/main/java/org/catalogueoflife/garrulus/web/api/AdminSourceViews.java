@@ -113,10 +113,10 @@ public class AdminSourceViews {
       @Value("${garrulus.admin.proposals.demote-core-names:1}") float demoteCoreNames,
       @Value("${garrulus.admin.proposals.demote-broad-names:0.5}") float demoteBroadNames,
       @Value("${garrulus.admin.proposals.candidate-min-articles:5}") int candidateMinArticles,
-      @Value("${garrulus.admin.proposals.candidate-core-names:5}") float candidateCoreNames,
-      @Value("${garrulus.admin.proposals.candidate-core-act-share:0.10}") float candidateCoreActShare,
-      @Value("${garrulus.admin.proposals.candidate-broad-names:2}") float candidateBroadNames,
-      @Value("${garrulus.admin.proposals.candidate-exclude-names:0.2}") float candidateExcludeNames) {
+      @Value("${garrulus.admin.proposals.candidate-core-names:3}") float candidateCoreNames,
+      @Value("${garrulus.admin.proposals.candidate-core-act-share:0.05}") float candidateCoreActShare,
+      @Value("${garrulus.admin.proposals.candidate-broad-names:1}") float candidateBroadNames,
+      @Value("${garrulus.admin.proposals.candidate-exclude-names:0.1}") float candidateExcludeNames) {
     this.sources = sources;
     this.aliases = aliases;
     this.discoveries = discoveries;
