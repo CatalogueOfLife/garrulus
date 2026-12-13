@@ -50,6 +50,14 @@ export function AboutPage() {
         A journal is missing? Signed-in users can suggest it on the <Link to="/journals">journals page</Link>.
       </p>
 
+      <h2 id="levels">Journal levels</h2>
+      <p>
+        Each journal followed by Garrulus has a level, measured every night from the titles and abstracts of its papers of
+        the last three years. <b>Taxonomic</b> journals publish nomenclatural acts (new names, combinations) in at least 5%
+        of their papers. <b>Species</b> journals name on average at least one species per paper. <b>Broad</b> journals name
+        a species in at least one paper in five.
+      </p>
+
       <h2>Name pages and taxon pages</h2>
       <p id="names">
         A <b>name page</b> is about one name as it is written in papers — for example <i>Paussus olcesii</i>. It lists the

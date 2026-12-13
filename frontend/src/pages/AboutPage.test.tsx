@@ -22,6 +22,20 @@ describe('AboutPage', () => {
     expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/CatalogueOfLife/garrulus');
   });
 
+  it('aboutExplainsLevels', () => {
+    server.use(xrHandler, infoHandler);
+    renderApp(<AboutPage />, '/about');
+    const heading = screen.getByRole('heading', { name: 'Journal levels' });
+    const text = heading.nextElementSibling?.textContent ?? '';
+    expect(text).toMatch(/Taxonomic/);
+    expect(text).toMatch(/Species/);
+    expect(text).toMatch(/Broad/);
+    expect(text).toMatch(/at least 5% of their papers/);
+    expect(text).toMatch(/at least one species per paper/);
+    expect(text).toMatch(/one paper in five/);
+    expect(text).toMatch(/last three years/);
+  });
+
   it('tellsTheHistoryAndThanksDavidRemsen', () => {
     server.use(xrHandler, infoHandler);
     renderApp(<AboutPage />, '/about');

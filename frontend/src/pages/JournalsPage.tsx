@@ -11,6 +11,7 @@ import { EmptyState } from '../ui/EmptyState';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 import { sentence } from '../ui/sentence';
+import { levelLabel } from '../ui/tierLabel';
 
 const LIMIT = 50;
 
@@ -26,7 +27,7 @@ function Row({ s }: { s: SourceItem }) {
         <Anchor component={Link} to={`/source/${s.id}`} underline="hover" className={styles.rowTitle}>{s.title}</Anchor>
         {s.worksPerYear != null ? <span className={styles.rowCount}>{s.worksPerYear} papers a year</span> : null}
       </div>
-      <p className={styles.rowMeta}>{[sentence(s.level), sentence(s.oaModel), s.publisher, ...facts].filter(Boolean).join(' · ')}</p>
+      <p className={styles.rowMeta}>{[s.level ? levelLabel(s.level) : null, sentence(s.oaModel), s.publisher, ...facts].filter(Boolean).join(' · ')}</p>
       <CeasedBadge status={s.publicationStatus} lastIssueYear={s.lastIssueYear} continuedBy={s.continuedBy} />
     </li>
   );
@@ -71,7 +72,7 @@ export function JournalsPage() {
         <div>
           <Text size="sm" fw={500}>Level</Text>
           <SegmentedControl aria-label="Level" value={level || 'ALL'} onChange={(v) => update({ level: v === 'ALL' ? '' : v })}
-            data={[{ value: 'ALL', label: 'All' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'SPECIES', label: 'Species' }, { value: 'BROAD', label: 'Broad' }]} />
+            data={[{ value: 'ALL', label: 'All' }, ...['TAXONOMIC', 'SPECIES', 'BROAD'].map((v) => ({ value: v, label: levelLabel(v) }))]} />
         </div>
       </div>
       {list.isError ? <Alert color="red">{(list.error as Error).message}</Alert>

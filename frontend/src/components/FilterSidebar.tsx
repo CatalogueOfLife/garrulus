@@ -9,6 +9,7 @@ import { disciplineOptions, resolveDiscipline, useDisciplines } from '../discipl
 import { FacetGroup } from '../ui/FacetGroup';
 import { Rule } from '../ui/Rule';
 import { sentence } from '../ui/sentence';
+import { levelLabel } from '../ui/tierLabel';
 import classes from '../ui/list.module.css';
 
 interface Props {
@@ -19,6 +20,7 @@ interface Props {
   onChange: (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => void;
 }
 
+const LEVELS = ['TAXONOMIC', 'SPECIES', 'BROAD'];
 const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
 
 /**
@@ -150,9 +152,13 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
       <FacetGroup title="Nomenclatural code" current={filter.code} onSelect={set('code')}
         items={codes.map((c) => ({ value: c, label: sentence(c), count: codeCounts.get(c) }))} />
 
-      <FacetGroup title="Journal level" current={filter.level?.[0]}
-        onSelect={(v) => onChange({ level: v ? [v] : undefined, offset: undefined })}
-        items={['TAXONOMIC', 'SPECIES', 'BROAD'].map((t) => ({ value: t, label: sentence(t), count: levelCounts.get(t) }))} />
+      {/* three levels, several at once; journals without a level are no choice (the facet's '' bucket is left out) */}
+      <FacetGroup title="Journal level" current={filter.level ?? []}
+        onSelect={(v, row) => {
+          const rest = (filter.level ?? []).filter((l) => l !== row);
+          onChange({ level: v ? [...rest, row] : rest.length ? rest : undefined, offset: undefined });
+        }}
+        items={LEVELS.map((t) => ({ value: t, label: levelLabel(t), count: levelCounts.get(t) }))} />
 
       <MentionedInFacet bare counts={facets.mentionedIn} value={filter.mentionedIn ?? []}
         onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />

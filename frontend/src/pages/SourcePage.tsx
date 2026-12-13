@@ -18,6 +18,7 @@ import { NotFound, isNotFound } from '../ui/NotFound';
 import { SideColumn } from '../ui/SideColumn';
 import { StatRows, type StatRow } from '../ui/StatRows';
 import { sentence } from '../ui/sentence';
+import { levelLabel } from '../ui/tierLabel';
 import list from '../ui/list.module.css';
 import classes from '../ui/detail.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -63,8 +64,6 @@ export function SourcePage() {
   }
   if (!s) return <Loader size="sm" />;
 
-  // the API answers only for followed journals, which have a feed and can be followed
-  const served = true;
   const icon = (name: string) => groups.data?.find((g) => g.name === name)?.icon
     ?? `https://api.checklistbank.org/vocab/taxgroup/${encodeURIComponent(name)}/icon.svg`;
   const shares = Object.entries(s.taxgroupShares ?? {}).sort((a, b) => b[1] - a[1]);
@@ -73,7 +72,7 @@ export function SourcePage() {
 
   const cat: StatRow[] = [];
   if (s.codes.length) cat.push({ label: 'Nomenclatural codes', value: s.codes.map(sentence).join(', ') });
-  if (s.level) cat.push({ label: 'Level', value: sentence(s.level) });
+  if (s.level) cat.push({ label: 'Level', value: levelLabel(s.level) });
   if (s.oaModel) cat.push({ label: 'Open access', value: sentence(s.oaModel) });
   if (s.country) cat.push({ label: 'Country', value: <span title={s.country}>{countryName(s.country)}</span> });
   if (s.worksPerYear != null) cat.push({ label: 'Papers per year', value: Math.round(s.worksPerYear) });
@@ -85,12 +84,12 @@ export function SourcePage() {
       <DetailHead
         title={s.title}
         parts={[s.publisher, s.issnL && `ISSN-L ${s.issnL}`, homepageHost(s.homepage) && <HomepageLink url={s.homepage} />]}
-        actions={served && !language.length
+        actions={!language.length
           ? <FollowActions type="SOURCE" target={String(s.id)} label={s.title} feed={withMentionedIn(`/feeds/source/${s.id}.atom`, mentionedIn)} mentionedIn={mentionedIn} />
           : undefined}
       />
 
-      {served && language.length ? <Text size="sm" c="dimmed">Feeds and follows do not filter by language.</Text> : null}
+      {language.length ? <Text size="sm" c="dimmed">Feeds and follows do not filter by language.</Text> : null}
 
       <IdentifierLinks identifiers={s.identifiers} />
 

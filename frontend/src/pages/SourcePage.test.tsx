@@ -57,6 +57,21 @@ describe('SourcePage', () => {
     expect(document.title).toBe('Garrulus — Zootaxa');
   });
 
+  it('sourcePageShowsLevel', async () => {
+    const detail = (over: object) => ({ id: 7, title: 'Zootaxa', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [], ...over });
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail({ level: 'SPECIES' }))));
+    const first = renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7');
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    const cat = screen.getByRole('region', { name: 'Categorisation' });
+    expect(within(cat).getByText('Level').closest('div,li')).toHaveTextContent(/Level\s*Species/);
+    first.unmount();
+
+    server.use(http.get('/api/sources/7', () => HttpResponse.json(detail({ level: null }))));
+    renderSource();
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Categorisation' })).queryByText('Level')).toBeNull();
+  });
+
   it('offers follow and feed for a followed source', async () => {
     const detail = () => ({ id: 7, title: 'Zootaxa', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] });
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail())));

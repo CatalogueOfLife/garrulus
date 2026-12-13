@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { JournalsPage } from './JournalsPage';
@@ -21,6 +21,26 @@ describe('JournalsPage', () => {
     expect(screen.getAllByText(/120 papers a year/)).toHaveLength(2);
     expect(screen.getByText(/Diamond/)).toBeInTheDocument();
     expect(screen.queryByText(/DIAMOND/)).toBeNull();
+  });
+
+  it('journalsPageFiltersByLevel', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 1, limit: 50, offset: 0, results: [item(7, 'Zootaxa')] });
+    }));
+    renderApp(<JournalsPage />, '/journals');
+    await screen.findByRole('link', { name: 'Zootaxa' });
+    expect(seen[0].has('level')).toBe(false); // All sends no level: an empty one is a 400
+    const level = screen.getByRole('radiogroup', { name: 'Level' });
+    expect(within(level).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['ALL', 'TAXONOMIC', 'SPECIES', 'BROAD']);
+    expect(within(level).getByLabelText('All')).toBeChecked();
+    await userEvent.click(within(level).getByLabelText('Broad'));
+    await waitFor(() => expect(seen.at(-1)?.get('level')).toBe('BROAD'));
+    expect(screen.getByTestId('location')).toHaveTextContent('level=BROAD');
+    await userEvent.click(within(level).getByLabelText('All'));
+    await waitFor(() => expect(seen.at(-1)?.has('level')).toBe(false));
+    expect(screen.getByTestId('location')).not.toHaveTextContent('level=');
   });
 
   it('sendsTitleAndTypeFiltersAndPaging', async () => {

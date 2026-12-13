@@ -42,6 +42,33 @@ describe('SearchPage in design Archive', () => {
     expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL');
   });
 
+  it('sidebarFiltersByLevel', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({
+        ...emptyPage, total: 1, results: [work(1, 'Carabid revision')],
+        facets: { level: [{ value: 'TAXONOMIC', count: 5 }, { value: 'SPECIES', count: 3 }, { value: '', count: 9 }] },
+      });
+    }));
+    renderApp(<SearchPage />, '/');
+    expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
+    expect(seen[0].has('level')).toBe(false); // an empty level is a 400, so none is sent
+    expect(seen[0].getAll('facet')).toContain('level');
+    const levels = within(await screen.findByRole('list', { name: 'Journal level' }));
+    // three choices; journals without a level are not one of them
+    expect(levels.getAllByRole('button')).toHaveLength(3);
+    await userEvent.click(levels.getByRole('button', { name: /Species/ }));
+    await userEvent.click(levels.getByRole('button', { name: /Taxonomic/ }));
+    await waitFor(() => expect(seen.at(-1)?.getAll('level')).toEqual(['SPECIES', 'TAXONOMIC']));
+    expect(seen.at(-1)?.toString()).toContain('level=SPECIES&level=TAXONOMIC');
+    expect(screen.getByTestId('location').textContent).toContain('level=SPECIES&level=TAXONOMIC');
+    expect(levels.getByRole('button', { name: /Species/ })).toHaveAttribute('aria-current', 'true');
+    // a second click clears just that level
+    await userEvent.click(levels.getByRole('button', { name: /Species/ }));
+    await waitFor(() => expect(seen.at(-1)?.getAll('level')).toEqual(['TAXONOMIC']));
+  });
+
   it('hasNamesAllAsksForEveryWorkAndStaysInTheUrl', async () => {
     const seen: URLSearchParams[] = [];
     server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {

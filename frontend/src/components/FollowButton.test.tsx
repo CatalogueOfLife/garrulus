@@ -155,6 +155,27 @@ describe('FollowButton', () => {
     expect(patch).toMatchObject({ filters: { subfield: '1110' } });
   });
 
+  it('followDialogNarrowsByLevel', async () => {
+    let body: Record<string, unknown> | null = null;
+    document.cookie = 'XSRF-TOKEN=x1; path=/';
+    server.use(
+      signedIn,
+      http.get('/api/me/subscriptions', () => HttpResponse.json([])),
+      http.post('/api/me/subscriptions', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(sub(), { status: 201 });
+      }),
+    );
+    renderApp(<FollowButton type="TAXON" target="T1" label="Carabus" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Follow' }));
+    const select = (await screen.findByLabelText('Journal level')) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Any', 'Taxonomic', 'Species', 'Broad']);
+    await userEvent.selectOptions(select, 'Broad');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ filters: { level: 'BROAD' } });
+  });
+
   it('savesMentionedIn', async () => {
     let body: Record<string, unknown> | null = null;
     document.cookie = 'XSRF-TOKEN=x1; path=/';
