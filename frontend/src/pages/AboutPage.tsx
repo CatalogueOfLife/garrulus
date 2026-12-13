@@ -56,7 +56,7 @@ export function AboutPage() {
         abstracts of its papers of the last three years; a journal with few papers in Garrulus is measured from a sample
         of its newest articles. <b>Taxonomic</b> journals publish nomenclatural acts (new names, combinations) in at least 5%
         of their papers. <b>Species</b> journals name on average at least one species per paper. <b>Broad</b> journals name
-        on average at least one species for every five papers.
+        on average at least one scientific name of any rank, a species, a genus or a family, for every ten papers.
       </p>
 
       <h2>Name pages and taxon pages</h2>

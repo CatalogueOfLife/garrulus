@@ -661,7 +661,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   private void setLevel(long id, String level) {
     jdbc.update("UPDATE source SET level = ?, level_set_by = 'MEASURED', level_basis = 'INDEX', level_works = 40, "
-        + "level_measured_at = now(), species_per_work = 1.4, act_share = 0.02 WHERE id = ?", level, id);
+        + "level_measured_at = now(), species_per_work = 1.4, names_per_work = 1.9, act_share = 0.02 WHERE id = ?", level, id);
   }
 
   @Test
@@ -691,6 +691,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         assertThat(n.path("levelBasis").asString()).isEqualTo("INDEX");
         assertThat(n.path("levelWorks").asInt()).isEqualTo(40);
         assertThat(n.path("speciesPerWork").asDouble()).isCloseTo(1.4, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(n.path("namesPerWork").asDouble()).isCloseTo(1.9, org.assertj.core.data.Offset.offset(1e-6));
         assertThat(n.path("actShare").asDouble()).isCloseTo(0.02, org.assertj.core.data.Offset.offset(1e-6));
         assertThat(n.path("levelMeasuredAt").isNull()).isFalse();
         assertThat(n.has("nameDensity")).isFalse();

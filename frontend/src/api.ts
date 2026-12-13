@@ -656,8 +656,11 @@ export interface AdminSource {
   levelBasis?: 'INDEX' | 'SAMPLE' | null;
   /** The works (INDEX) or articles (SAMPLE) counted. */
   levelWorks?: number | null;
-  /** Species-level names per work or article, and the share of them with an act: the figures the level was measured from. */
-  speciesPerWork?: number | null; actShare?: number | null;
+  /**
+   * Species-level names per work or article, names of any rank but OTU per work or article (Broad reads it), and the share
+   * of them with an act: the figures the level was measured from.
+   */
+  speciesPerWork?: number | null; namesPerWork?: number | null; actShare?: number | null;
   levelMeasuredAt?: string | null;
 }
 export interface AdminSignal { origin: string; firstSeen: string; lastSeen: string; detail: Record<string, unknown> }

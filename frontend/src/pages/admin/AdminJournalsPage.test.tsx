@@ -36,7 +36,7 @@ describe('AdminJournalsPage', () => {
     expect(seen[0].get('sort')).toBe('score');
     expect(screen.getByText('follow proposal')).toBeInTheDocument();
     expect(screen.getByText('dormant', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getAllByText(/4\.2 names\/article/)).toHaveLength(2);
+    expect(screen.getAllByText(/4\.20 names\/article/)).toHaveLength(2);
     expect(screen.getAllByText('OAI:1')).toHaveLength(2);
   });
   it('filtersByTierProposal', async () => {
@@ -89,11 +89,13 @@ describe('AdminJournalsPage', () => {
   it('showsTheSampleTitles', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [item(1, 'Revista A', {
       proposal: 'FOLLOW',
-      sample: { sampledAt: '2026-11-01T00:00:00Z', articles: 10, withAbstract: 9, namesPerArticle: 4.2, actShare: 0.1, taxgroups: {},
+      sample: { sampledAt: '2026-11-01T00:00:00Z', articles: 10, withAbstract: 9, namesPerArticle: 4.2, speciesPerArticle: 1.5, actShare: 0.1, taxgroups: {},
         titles: [{ title: 'A new species of Aus', names: 3, act: true }, { title: 'Editorial', names: 0, act: false }] },
     })] })));
     renderApp(<AdminJournalsPage />, '/admin/journals');
     expect(await screen.findByText('follow proposal')).toBeInTheDocument();
+    // the sample's figures: species-level names (SPECIES) and names of any rank (BROAD)
+    expect(screen.getByText(/1\.5 species\/article · 4\.20 names\/article · acts 10%/)).toBeInTheDocument();
     expect(screen.queryByText('A new species of Aus')).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: '2 titles' }));
     const item1 = screen.getByText('A new species of Aus').closest('li')!;
@@ -166,13 +168,13 @@ describe('AdminJournalsPage', () => {
   it('showsTheLevelWithItsFigures', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 2, items: [
       item(1, 'Zoo', { tier: 'FOLLOWED', sample: null, level: 'SPECIES', levelSetBy: 'MEASURED', levelBasis: 'INDEX', levelWorks: 120,
-        speciesPerWork: 1.43, actShare: 0.02 }),
+        speciesPerWork: 1.43, namesPerWork: 2.05, actShare: 0.02 }),
       item(2, 'Fixed', { tier: 'FOLLOWED', sample: null, level: 'BROAD', levelSetBy: 'ADMIN', levelBasis: 'SAMPLE', levelWorks: 12,
-        speciesPerWork: 0.3, actShare: 0 }),
+        speciesPerWork: 0.03, namesPerWork: 0.12, actShare: 0 }),
       item(3, 'Fresh', { tier: 'FOLLOWED', sample: null })] })));
     renderApp(<AdminJournalsPage />, '/admin/journals?tier=FOLLOWED');
-    expect(await screen.findByText('Species · 1.4 species/work · acts 2% · index, 120 works')).toBeInTheDocument();
-    const pinned = screen.getByText(/Broad · 0\.3 species\/work/).closest('tr')!;
+    expect(await screen.findByText('Species · 1.4 species/work · 2.05 names/work · acts 2% · index, 120 works')).toBeInTheDocument();
+    const pinned = screen.getByText(/Broad · 0\.0 species\/work · 0\.12 names\/work/).closest('tr')!;
     expect(pinned).toHaveTextContent('sample, 12 articles');
     expect(within(pinned).getByText('Pinned')).toBeInTheDocument();
     expect(within(screen.getByRole('link', { name: 'Fresh' }).closest('tr')!).getByText('Not measured')).toBeInTheDocument();

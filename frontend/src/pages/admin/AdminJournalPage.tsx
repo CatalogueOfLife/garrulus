@@ -43,7 +43,7 @@ const KeyValues = ({ o }: { o: Record<string, unknown> }) => (
 function SampleLine({ s }: { s: AdminSample }) {
   const groups = Object.entries(s.taxgroups ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g, n]) => `${g} ${n}`).join(', ');
   return (
-    <li>{when(s.sampledAt)} ({s.route ?? 'no route'}): {s.articles} articles, {s.withAbstract} with abstract, {s.speciesPerArticle != null ? `${s.speciesPerArticle.toFixed(1)} species per article` : `${s.namesPerArticle?.toFixed(1) ?? '–'} names per article`}, acts {Math.round((s.actShare ?? 0) * 100)}%{groups ? `, ${groups}` : ''}
+    <li>{when(s.sampledAt)} ({s.route ?? 'no route'}): {s.articles} articles, {s.withAbstract} with abstract, {s.speciesPerArticle != null ? `${s.speciesPerArticle.toFixed(1)} species per article, ` : ''}{`${s.namesPerArticle?.toFixed(2) ?? '–'} names per article`}, acts {Math.round((s.actShare ?? 0) * 100)}%{groups ? `, ${groups}` : ''}
       {s.titles && s.titles.length > 0 && <details><summary>{s.titles.length} article titles</summary><SampleTitles titles={s.titles} /></details>}
     </li>
   );

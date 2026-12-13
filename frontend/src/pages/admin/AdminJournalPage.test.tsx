@@ -118,9 +118,9 @@ describe('AdminJournalPage', () => {
   });
   it('showsTheLevelWithItsFigures', async () => {
     useDetail(detail({ source: { ...detail().source, tier: 'FOLLOWED', level: 'SPECIES', levelSetBy: 'ADMIN', levelBasis: 'INDEX', levelWorks: 120,
-      speciesPerWork: 1.43, actShare: 0.02, levelMeasuredAt: '2026-12-13T03:00:00Z' } }));
+      speciesPerWork: 1.43, namesPerWork: 1.9, actShare: 0.02, levelMeasuredAt: '2026-12-13T03:00:00Z' } }));
     page();
-    expect(await screen.findByText(/Species · 1\.4 species\/work · acts 2% · index, 120 works/)).toHaveTextContent('measured 2026-12-13');
+    expect(await screen.findByText(/Species · 1\.4 species\/work · 1\.90 names\/work · acts 2% · index, 120 works/)).toHaveTextContent('measured 2026-12-13');
     expect(screen.getAllByText('Pinned').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Release pin' })).toBeEnabled();
   });

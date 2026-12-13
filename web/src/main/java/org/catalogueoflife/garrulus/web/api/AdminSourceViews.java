@@ -59,7 +59,7 @@ public class AdminSourceViews {
   /**
    * A journal in the admin list and detail. {@code level} is the journal's level (null: not measured), {@code levelSetBy}
    * MEASURED or ADMIN (a pin), {@code levelBasis} INDEX or SAMPLE, {@code levelWorks} the works or articles counted,
-   * {@code speciesPerWork} and {@code actShare} the figures it was measured from and {@code levelMeasuredAt} when.
+   * {@code speciesPerWork}, {@code namesPerWork} (any rank but OTU) and {@code actShare} the figures it was measured from and {@code levelMeasuredAt} when.
    */
   public record SourceView(long id, @Nullable String openalexId, String title, String tier, boolean active,
       @Nullable Instant onboardedAt, @Nullable Instant lastHarvested, @Nullable Integer worksPerYear,
@@ -69,7 +69,7 @@ public class AdminSourceViews {
       Map<String, Long> routes, int registrations, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
       @Nullable Long continuedBy, @Nullable String homepage, @Nullable String level, @Nullable String levelSetBy,
       @Nullable String levelBasis, @Nullable Integer levelWorks, @Nullable Float speciesPerWork,
-      @Nullable Float actShare, @Nullable Instant levelMeasuredAt) {}
+      @Nullable Float namesPerWork, @Nullable Float actShare, @Nullable Instant levelMeasuredAt) {}
 
   /**
    * One follow state of the calibration: its journals, those with a usable newest sample ({@code sampled}), the
@@ -166,7 +166,7 @@ public class AdminSourceViews {
         f == null ? List.of() : f.signalOrigins(), sample == null ? null : SampleView.of(sample),
         f == null ? Collections.emptyMap() : f.routes(), f == null ? 0 : f.registrations(), s.ceasedReason(),
         s.lastIssueYear(), s.continuedBy(), s.homepage(), s.level(), s.levelSetBy(), s.levelBasis(), s.levelWorks(),
-        s.speciesPerWork(), s.actShare(), s.levelMeasuredAt());
+        s.speciesPerWork(), s.namesPerWork(), s.actShare(), s.levelMeasuredAt());
   }
 
   public SourceAdminDetail detail(Source s) {

@@ -73,15 +73,17 @@ export const flagsOf = (s: AdminSource) => [
 ].filter(Boolean) as { t: string; red: boolean }[];
 
 /**
- * A journal's level with the figures it was measured from ("Species · 1.4 species/work · acts 2% · index, 120 works"),
+ * A journal's level with the figures it was measured from ("Species · 1.4 species/work · 2.05 names/work · acts 2% · index,
+ * 120 works"; names of any rank with two decimals, Broad's threshold being 0.1),
  * "Not measured" without a level.
  */
-export function levelFigures(s: Pick<AdminSource, 'level' | 'speciesPerWork' | 'actShare' | 'levelBasis' | 'levelWorks'>): string {
+export function levelFigures(s: Pick<AdminSource, 'level' | 'speciesPerWork' | 'namesPerWork' | 'actShare' | 'levelBasis' | 'levelWorks'>): string {
   if (!s.level) return levelLabel(null);
   if (s.speciesPerWork == null) return levelLabel(s.level);
   const basis = s.levelBasis === 'SAMPLE' ? 'sample' : 'index';
   const unit = s.levelBasis === 'SAMPLE' ? 'articles' : 'works';
-  return `${levelLabel(s.level)} · ${fmt(s.speciesPerWork)} species/work · acts ${fmt((s.actShare ?? 0) * 100, 0)}% · ${basis}${s.levelWorks != null ? `, ${s.levelWorks} ${unit}` : ''}`;
+  const names = s.namesPerWork != null ? ` · ${fmt(s.namesPerWork, 2)} names/work` : '';
+  return `${levelLabel(s.level)} · ${fmt(s.speciesPerWork)} species/work${names} · acts ${fmt((s.actShare ?? 0) * 100, 0)}% · ${basis}${s.levelWorks != null ? `, ${s.levelWorks} ${unit}` : ''}`;
 }
 
 /** "Pinned" beside a level an admin set, which the measurement leaves alone. */
@@ -116,7 +118,7 @@ function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onS
         <td>{s.origin}</td>
         <td>{s.signalOrigins.map((o) => <span key={o} className={classes.chip}>{o}</span>)}</td>
         <td>
-          {sm ? `${sm.speciesPerArticle != null ? `${fmt(sm.speciesPerArticle)} species/article` : `${fmt(sm.namesPerArticle)} names/article`} · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}`
+          {sm ? `${sm.speciesPerArticle != null ? `${fmt(sm.speciesPerArticle)} species/article · ` : ''}${fmt(sm.namesPerArticle, 2)} names/article · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}`
             : <span className={classes.muted}>no sample</span>}
           {titles.length > 0 && <>{' '}<Button variant="subtle" size="compact-xs" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide titles' : `${titles.length} titles`}</Button></>}
         </td>
