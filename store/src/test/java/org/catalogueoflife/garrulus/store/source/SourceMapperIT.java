@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.catalogueoflife.garrulus.store.AbstractPostgresIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -187,52 +188,72 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat((java.sql.Timestamp) row.get("level_measured_at")).isAfter(before);
   }
 
-  private static final ProposalThresholds P = new ProposalThresholds(5, 5f, 0.10f, 2f, 0.2f);
-
   private static AdminSourceQuery q(String tier, Boolean active, String q) {
     return new AdminSourceQuery(tier, active, q, null, null, null, null, null, null, null, null, null, SiteQuery.of(q),
         "id");
   }
 
-  private void sample(long sourceId, int articles, float names, float acts) {
-    jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share)"
-        + " VALUES (?, 'CROSSREF', ?, ?, ?, ?)", sourceId, articles, articles, names, acts);
+  private long withLevel(String oa, String title, String tier, String level) {
+    long id = sources.upsertSeed(source(oa, title, tier));
+    if (level != null) jdbc.update("UPDATE source SET level = ?, level_set_by = 'MEASURED' WHERE id = ?", level, id);
+    return id;
   }
 
   @Test
-  void candidateProposalsComeFromTheNewestSample() {
-    long core = sources.upsertSeed(source("S-cp-core", "Proposalcand core", "CANDIDATE"));
-    long acts = sources.upsertSeed(source("S-cp-acts", "Proposalcand acts", "CANDIDATE"));
-    long broad = sources.upsertSeed(source("S-cp-broad", "Proposalcand broad", "CANDIDATE"));
-    long middle = sources.upsertSeed(source("S-cp-mid", "Proposalcand middle", "CANDIDATE"));
-    long weak = sources.upsertSeed(source("S-cp-weak", "Proposalcand weak", "CANDIDATE"));
-    long weakAct = sources.upsertSeed(source("S-cp-weakact", "Proposalcand weak act", "CANDIDATE"));
-    long few = sources.upsertSeed(source("S-cp-few", "Proposalcand few", "CANDIDATE"));
-    long none = sources.upsertSeed(source("S-cp-none", "Proposalcand none", "CANDIDATE"));
-    long resampled = sources.upsertSeed(source("S-cp-re", "Proposalcand resampled", "CANDIDATE"));
-    sample(core, 20, 5.0f, 0f);
-    sample(acts, 20, 0.5f, 0.10f);
-    sample(broad, 10, 2.0f, 0f);
-    sample(middle, 10, 1.0f, 0f);
-    sample(weak, 10, 0.1f, 0f);
-    sample(weakAct, 10, 0.1f, 0.05f);
-    sample(few, 4, 9f, 0.5f);
-    sample(resampled, 10, 9f, 0f);
-    jdbc.update("UPDATE source_sample SET sampled_at = now() - interval '1 day' WHERE source_id = ?", resampled);
-    sample(resampled, 10, 0.1f, 0f);
-    var flags = sources.adminFlags(List.of(core, acts, broad, middle, weak, weakAct, few, none, resampled), P).stream()
+  void proposalsFromLevel() {
+    long candSpecies = withLevel("S-pl-1", "Proplevel cand species", "CANDIDATE", "SPECIES");
+    long candTax = withLevel("S-pl-2", "Proplevel cand taxonomic", "CANDIDATE", "TAXONOMIC");
+    long candBroad = withLevel("S-pl-3", "Proplevel cand broad", "CANDIDATE", "BROAD");
+    long candNone = withLevel("S-pl-4", "Proplevel cand none", "CANDIDATE", "NONE");
+    long candNull = withLevel("S-pl-5", "Proplevel cand null", "CANDIDATE", null);
+    long folNone = withLevel("S-pl-6", "Proplevel fol none", "FOLLOWED", "NONE");
+    long folBroad = withLevel("S-pl-7", "Proplevel fol broad", "FOLLOWED", "BROAD");
+    long folNull = withLevel("S-pl-8", "Proplevel fol null", "FOLLOWED", null);
+    long exclNone = withLevel("S-pl-9", "Proplevel excl none", "EXCLUDED", "NONE");
+    List<Long> all = List.of(candSpecies, candTax, candBroad, candNone, candNull, folNone, folBroad, folNull, exclNone);
+    var flags = sources.adminFlags(all).stream()
         .collect(java.util.stream.Collectors.toMap(AdminSourceFlags::id, f -> String.valueOf(f.proposal())));
-    assertThat(flags).containsEntry(core, "FOLLOW").containsEntry(acts, "FOLLOW").containsEntry(broad, "FOLLOW")
-        .containsEntry(middle, "null").containsEntry(weak, "EXCLUDE").containsEntry(weakAct, "null")
-        .containsEntry(few, "null").containsEntry(none, "null").containsEntry(resampled, "EXCLUDE");
-    var query = new AdminSourceQuery("CANDIDATE", null, "Proposalcand", null, null, null, null, null, null, null, null,
-        null, null, "id", "EXCLUDE");
-    assertThat(sources.adminList(query, P, 50, 0)).extracting(Source::id).containsExactly(weak, resampled);
-    assertThat(sources.adminCount(query, P)).isEqualTo(2);
-    var any = new AdminSourceQuery("CANDIDATE", null, "Proposalcand", null, null, null, null, null, true, null, null,
-        null, null, "id");
-    assertThat(sources.adminList(any, P, 50, 0)).extracting(Source::id)
-        .containsExactly(core, acts, broad, weak, resampled);
+    assertThat(flags).containsEntry(candSpecies, "FOLLOW").containsEntry(candTax, "FOLLOW")
+        .containsEntry(candBroad, "FOLLOW").containsEntry(candNone, "EXCLUDE").containsEntry(candNull, "null")
+        .containsEntry(folNone, "UNFOLLOW").containsEntry(folBroad, "null").containsEntry(folNull, "null")
+        .containsEntry(exclNone, "null");
+    java.util.function.Function<String, AdminSourceQuery> by = v -> new AdminSourceQuery(null, null, "Proplevel", null,
+        null, null, null, null, null, null, null, null, null, "id", v);
+    assertThat(sources.adminList(by.apply("FOLLOW"), 50, 0)).extracting(Source::id)
+        .containsExactly(candSpecies, candTax, candBroad);
+    assertThat(sources.adminList(by.apply("EXCLUDE"), 50, 0)).extracting(Source::id).containsExactly(candNone);
+    assertThat(sources.adminList(by.apply("UNFOLLOW"), 50, 0)).extracting(Source::id).containsExactly(folNone);
+    assertThat(sources.adminCount(by.apply("FOLLOW"))).isEqualTo(3);
+    var any = new AdminSourceQuery(null, null, "Proplevel", null, null, null, null, null, true, null, null, null, null,
+        "id");
+    assertThat(sources.adminList(any, 50, 0)).extracting(Source::id)
+        .containsExactly(candSpecies, candTax, candBroad, candNone, folNone);
+    Map<String, Long> counts = sources.proposalCounts();
+    assertThat(counts.get("FOLLOW")).isGreaterThanOrEqualTo(3);
+    assertThat(counts.get("UNFOLLOW")).isGreaterThanOrEqualTo(1);
+  }
+
+  @Test
+  void levelFilterAndAdminPin() {
+    long tax = withLevel("S-lf-1", "Levelfilter tax", "FOLLOWED", "TAXONOMIC");
+    long species = withLevel("S-lf-2", "Levelfilter species", "FOLLOWED", "SPECIES");
+    long none = withLevel("S-lf-3", "Levelfilter none", "FOLLOWED", "NONE");
+    long unmeasured = withLevel("S-lf-4", "Levelfilter unmeasured", "FOLLOWED", null);
+    java.util.function.Function<String, AdminSourceQuery> by = v -> new AdminSourceQuery(null, null, "Levelfilter", null,
+        null, null, null, null, null, null, null, null, null, "id", null, v);
+    assertThat(sources.adminList(by.apply("SPECIES"), 50, 0)).extracting(Source::id).containsExactly(species);
+    assertThat(sources.adminList(by.apply("NONE"), 50, 0)).extracting(Source::id).containsExactly(none);
+    assertThat(sources.adminList(by.apply("UNMEASURED"), 50, 0)).extracting(Source::id).containsExactly(unmeasured);
+    assertThat(sources.adminCount(by.apply(null))).isEqualTo(4);
+
+    assertThat(sources.setLevelByAdmin(unmeasured, "BROAD")).isEqualTo(1);
+    assertThat(jdbc.queryForMap("SELECT level, level_set_by FROM source WHERE id = ?", unmeasured))
+        .containsEntry("level", "BROAD").containsEntry("level_set_by", "ADMIN");
+    assertThat(sources.releaseLevel(unmeasured)).isEqualTo(1);
+    assertThat(jdbc.queryForMap("SELECT level, level_set_by FROM source WHERE id = ?", unmeasured))
+        .containsEntry("level", "BROAD").containsEntry("level_set_by", "MEASURED");
+    assertThat(sources.releaseLevel(unmeasured)).isZero(); // nothing pinned
+    assertThat(sources.adminList(by.apply("TAXONOMIC"), 50, 0)).extracting(Source::id).containsExactly(tax);
   }
 
   @Test
@@ -240,11 +261,11 @@ class SourceMapperIT extends AbstractPostgresIT {
     long a = sources.upsertSeed(source("S-l-a", "Zootaxa listing", "FOLLOWED"));
     long b = sources.upsertSeed(source("S-l-b", "ZooKeys listing", "FOLLOWED"));
     sources.setTier(b, "FOLLOWED", false, "ADMIN");
-    assertThat(sources.adminList(q("FOLLOWED", null, "zootaxa LISTING"), P, 10, 0)).extracting(Source::id).containsExactly(a);
-    assertThat(sources.adminList(q(null, false, "listing"), P, 10, 0)).extracting(Source::id).containsExactly(b);
-    assertThat(sources.adminList(q(null, null, "listing"), P, 1, 0)).hasSize(1);
-    assertThat(sources.adminList(q(null, null, "listing"), P, 1, 1)).hasSize(1);
-    assertThat(sources.adminList(q(null, null, "%"), P, 10, 0)).isEmpty();
+    assertThat(sources.adminList(q("FOLLOWED", null, "zootaxa LISTING"), 10, 0)).extracting(Source::id).containsExactly(a);
+    assertThat(sources.adminList(q(null, false, "listing"), 10, 0)).extracting(Source::id).containsExactly(b);
+    assertThat(sources.adminList(q(null, null, "listing"), 1, 0)).hasSize(1);
+    assertThat(sources.adminList(q(null, null, "listing"), 1, 1)).hasSize(1);
+    assertThat(sources.adminList(q(null, null, "%"), 10, 0)).isEmpty();
     assertThat(sources.countByTier()).anySatisfy(r -> {
       assertThat(r).containsEntry("tier", "FOLLOWED");
       assertThat(((Number) r.get("n")).longValue()).isGreaterThanOrEqualTo(1);
@@ -265,15 +286,15 @@ class SourceMapperIT extends AbstractPostgresIT {
         + "'{\"url\":\"https://gap.ex/broken.rss\"}'::jsonb, 'ADMIN', 'BROKEN')", broken);
     jdbc.update("INSERT INTO source_route (source_id, layer, config, origin, status) VALUES (?, 'OAI', "
         + "'{\"base\":\"https://gap.ex/oai\"}'::jsonb, 'ADMIN', 'ACTIVE')", oai);
-    assertThat(sources.adminList(gap("FEED", null), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(gap("FEED", null), 10, 0)).extracting(Source::id)
         .containsExactlyInAnyOrder(broken, oai);
-    assertThat(sources.adminList(gap("OAI", null), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(gap("OAI", null), 10, 0)).extracting(Source::id)
         .containsExactlyInAnyOrder(feed, broken);
-    assertThat(sources.adminList(gap(null, false), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(gap(null, false), 10, 0)).extracting(Source::id)
         .containsExactlyInAnyOrder(broken, oai);
-    assertThat(sources.adminList(gap(null, true), P, 10, 0)).extracting(Source::id).containsExactly(feed);
-    assertThat(sources.adminList(gap("OAI", true), P, 10, 0)).extracting(Source::id).containsExactly(feed);
-    assertThat(sources.adminCount(gap("FEED", false), P)).isEqualTo(2);
+    assertThat(sources.adminList(gap(null, true), 10, 0)).extracting(Source::id).containsExactly(feed);
+    assertThat(sources.adminList(gap("OAI", true), 10, 0)).extracting(Source::id).containsExactly(feed);
+    assertThat(sources.adminCount(gap("FEED", false))).isEqualTo(2);
   }
 
   private static AdminSourceQuery gap(String missingRoute, Boolean homepage) {
@@ -289,18 +310,18 @@ class SourceMapperIT extends AbstractPostgresIT {
         + "'https://ex.org/j2/') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_route (source_id, layer, config, origin) VALUES (?, 'FEED', "
         + "'{\"url\":\"https://feeds.ex.org/j1.rss\"}'::jsonb, 'ADMIN')", j1);
-    assertThat(sources.adminList(q(null, null, "ex.org"), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(q(null, null, "ex.org"), 10, 0)).extracting(Source::id)
         .containsExactlyInAnyOrder(j1, j2);
-    assertThat(sources.adminCount(q(null, null, "https://ex.org/"), P)).isEqualTo(2);
-    assertThat(sources.adminList(q(null, null, "https://ex.org/j1/issue/5"), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminCount(q(null, null, "https://ex.org/"))).isEqualTo(2);
+    assertThat(sources.adminList(q(null, null, "https://ex.org/j1/issue/5"), 10, 0)).extracting(Source::id)
         .containsExactly(j1);
-    assertThat(sources.adminList(q(null, null, "ex.org/j2"), P, 10, 0)).extracting(Source::id).containsExactly(j2);
-    assertThat(sources.adminList(q(null, null, "feeds.ex.org/j1.rss"), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(q(null, null, "ex.org/j2"), 10, 0)).extracting(Source::id).containsExactly(j2);
+    assertThat(sources.adminList(q(null, null, "feeds.ex.org/j1.rss"), 10, 0)).extracting(Source::id)
         .containsExactly(j1);
-    assertThat(sources.adminList(q(null, null, "https://feeds.ex.org/"), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(q(null, null, "https://feeds.ex.org/"), 10, 0)).extracting(Source::id)
         .containsExactly(j1);
-    assertThat(sources.adminList(q(null, null, "Bulletin"), P, 10, 0)).extracting(Source::id).containsExactly(j1);
-    assertThat(sources.adminList(q(null, null, "other.org"), P, 10, 0)).isEmpty();
+    assertThat(sources.adminList(q(null, null, "Bulletin"), 10, 0)).extracting(Source::id).containsExactly(j1);
+    assertThat(sources.adminList(q(null, null, "other.org"), 10, 0)).isEmpty();
   }
 
   @Test
@@ -731,10 +752,10 @@ class SourceMapperIT extends AbstractPostgresIT {
   void adminSearchFindsAnAlias() {
     long id = sources.upsertSeed(source("S-q-keep", "Alias search keeper", "FOLLOWED"));
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S9876543', ?)", id);
-    assertThat(sources.adminList(q(null, null, "S9876543"), P, 10, 0)).extracting(Source::id).containsExactly(id);
-    assertThat(sources.adminList(q(null, null, "https://openalex.org/s9876543"), P, 10, 0)).extracting(Source::id)
+    assertThat(sources.adminList(q(null, null, "S9876543"), 10, 0)).extracting(Source::id).containsExactly(id);
+    assertThat(sources.adminList(q(null, null, "https://openalex.org/s9876543"), 10, 0)).extracting(Source::id)
         .containsExactly(id);
-    assertThat(sources.adminCount(q(null, null, "S9876543"), P)).isEqualTo(1);
+    assertThat(sources.adminCount(q(null, null, "S9876543"))).isEqualTo(1);
   }
 
   @Test

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
   ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminSources, patchAdminSource, sampleAdminSource,
-  type AdminPatch, type AdminSample, type AdminSource, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
+  type AdminLevel, type AdminPatch, type AdminSample, type AdminSource, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { useDisciplines } from '../../disciplines';
@@ -13,12 +13,12 @@ import { NotFound, retryUnlessNotFound } from '../../ui/NotFound';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { CONFIG_EXAMPLE, OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
-import { SampleTitles, flagsOf, indexedFigures } from './AdminJournalsPage';
+import { PinnedBadge, SampleTitles, flagsOf, levelFigures } from './AdminJournalsPage';
 import { MergeDialog, sideOfSource, type MergeSide } from './MergeDialog';
 import { MIN_YEAR, SuccessorDialog, yearProblem } from './SuccessorDialog';
 import { RouteActions } from './RouteActions';
 import { countryName } from '../../countries';
-import { tierLabel, tierWord } from '../../ui/tierLabel';
+import { levelLabel, tierLabel, tierWord } from '../../ui/tierLabel';
 
 const when = (s?: string | null) => (s ? s.slice(0, 10) : '–');
 /** The reasons the server accepts (SourceStatusService), in words. */
@@ -43,7 +43,7 @@ const KeyValues = ({ o }: { o: Record<string, unknown> }) => (
 function SampleLine({ s }: { s: AdminSample }) {
   const groups = Object.entries(s.taxgroups ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g, n]) => `${g} ${n}`).join(', ');
   return (
-    <li>{when(s.sampledAt)} ({s.route ?? 'no route'}): {s.articles} articles, {s.withAbstract} with abstract, {s.namesPerArticle?.toFixed(1) ?? '–'} names per article, acts {Math.round((s.actShare ?? 0) * 100)}%{groups ? `, ${groups}` : ''}
+    <li>{when(s.sampledAt)} ({s.route ?? 'no route'}): {s.articles} articles, {s.withAbstract} with abstract, {s.speciesPerArticle != null ? `${s.speciesPerArticle.toFixed(1)} species per article` : `${s.namesPerArticle?.toFixed(1) ?? '–'} names per article`}, acts {Math.round((s.actShare ?? 0) * 100)}%{groups ? `, ${groups}` : ''}
       {s.titles && s.titles.length > 0 && <details><summary>{s.titles.length} article titles</summary><SampleTitles titles={s.titles} /></details>}
     </li>
   );
@@ -178,6 +178,26 @@ function DisciplinesSection({ d, patch }: { d: AdminSourceDetail; patch: (p: Adm
       <div className={classes.actions}>
         <Button onClick={() => patch({ disciplines: chosen })}>Save override</Button>
         <Button variant="outline" onClick={() => patch({ releaseDisciplines: true })}>Release to derived</Button>
+      </div>
+    </Section>
+  );
+}
+
+const PIN_LEVELS: AdminLevel[] = ['TAXONOMIC', 'SPECIES', 'BROAD', 'NONE'];
+
+/** Pins the level, which the nightly measurement then leaves alone, or gives it back to the measurement. */
+function LevelSection({ d, patch }: { d: AdminSourceDetail; patch: (p: AdminPatch) => void }) {
+  const s = d.source;
+  const [chosen, setChosen] = useState<AdminLevel>(s.level ?? 'SPECIES');
+  const pinned = s.levelSetBy === 'ADMIN';
+  return (
+    <Section title="Level">
+      <p>{pinned ? 'Pinned by an admin: the measurement leaves it alone.' : 'Measured; the nightly measurement may change it.'}</p>
+      <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+        <NativeSelect label="Pin level" value={chosen} onChange={(e) => setChosen(e.target.value as AdminLevel)}
+          data={PIN_LEVELS.map((l) => ({ value: l, label: levelLabel(l) }))} />
+        <Button onClick={() => patch({ level: chosen })}>Pin</Button>
+        <Button variant="outline" disabled={!pinned} onClick={() => patch({ releaseLevel: true })}>Release pin</Button>
       </div>
     </Section>
   );
@@ -410,10 +430,13 @@ export function AdminJournalPage() {
             </p>
           )}
           <p>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</p>
-          {indexedFigures(s) && <p>{indexedFigures(s)}</p>}
+          <p>
+            Level: {levelFigures(s)} <PinnedBadge s={s} />{s.levelMeasuredAt && s.level ? ` · measured ${when(s.levelMeasuredAt)}` : ''}
+          </p>
           {s.proposal && <p>Proposal: {s.proposal.toLowerCase()}. Nothing is applied until you act below.</p>}
           <div className={classes.actions}>
             <Button loading={patchM.isPending} onClick={() => patch({ tier: 'FOLLOWED', active: true })}>Follow</Button>
+            {s.tier !== 'CANDIDATE' && <Button variant="outline" loading={patchM.isPending} onClick={() => patch({ tier: 'CANDIDATE' })}>Make candidate</Button>}
             <ConfirmButton question="Exclude this journal?" confirmLabel="Yes, decline" color="red" onConfirm={() => patch({ tier: 'EXCLUDED' })}>Decline</ConfirmButton>
             <Button variant="outline" loading={sampleM.isPending} onClick={() => sampleM.mutate()}>Sample now</Button>
           </div>
@@ -437,6 +460,7 @@ export function AdminJournalPage() {
           <IdentitySection key={`${s.homepage ?? ''}|${s.issns.join()}`} d={d} patch={patch} busy={patchM.isPending} />
           <RoutesSection d={d} />
           <FeedDiscoverySection d={d} />
+          <LevelSection key={`${s.level ?? ''}|${s.levelSetBy ?? ''}`} d={d} patch={patch} />
           <DisciplinesSection key={d.disciplines.join()} d={d} patch={patch} />
           <StatusSection key={s.publicationStatus} d={d} patch={patch} busy={patchM.isPending} />
           <MergeSection key={s.id} d={d} />

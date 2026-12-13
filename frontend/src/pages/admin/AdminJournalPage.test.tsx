@@ -103,6 +103,34 @@ describe('AdminJournalPage', () => {
     await user.click(screen.getByRole('button', { name: 'Release to derived' }));
     await waitFor(() => expect(body).toEqual({ releaseDisciplines: true }));
   });
+  it('showsTheLevelWithItsFigures', async () => {
+    useDetail(detail({ source: { ...detail().source, tier: 'FOLLOWED', level: 'SPECIES', levelSetBy: 'ADMIN', levelBasis: 'INDEX', levelWorks: 120,
+      speciesPerWork: 1.43, actShare: 0.02, levelMeasuredAt: '2026-12-13T03:00:00Z' } }));
+    page();
+    expect(await screen.findByText(/Species · 1\.4 species\/work · acts 2% · index, 120 works/)).toHaveTextContent('measured 2026-12-13');
+    expect(screen.getAllByText('Pinned').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Release pin' })).toBeEnabled();
+  });
+  it('pinsLevel', async () => {
+    useDetail();
+    let body: unknown;
+    server.use(http.patch('/api/admin/sources/5', async ({ request }) => { body = await request.json(); return HttpResponse.json(detail().source); }));
+    page();
+    const user = userEvent.setup();
+    // nothing is pinned: no pin to release
+    expect(await screen.findByRole('button', { name: 'Release pin' })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Pin level'), 'Taxonomic');
+    await user.click(screen.getByRole('button', { name: 'Pin' }));
+    await waitFor(() => expect(body).toEqual({ level: 'TAXONOMIC' }));
+  });
+  it('releasesAPinnedLevel', async () => {
+    useDetail(detail({ source: { ...detail().source, level: 'BROAD', levelSetBy: 'ADMIN' } }));
+    let body: unknown;
+    server.use(http.patch('/api/admin/sources/5', async ({ request }) => { body = await request.json(); return HttpResponse.json(detail().source); }));
+    page();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Release pin' }));
+    await waitFor(() => expect(body).toEqual({ releaseLevel: true }));
+  });
   it('addRoutePostsConfig', async () => {
     useDetail();
     let body: unknown;

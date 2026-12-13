@@ -659,81 +659,172 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM app_user WHERE email = 't12a@example.org'");
   }
 
-  @Test
-  void followedJournalsHaveNoProposalYet() throws Exception {
-    // no proposal for a followed journal until the journal levels replace the density rule
-    long promote = harvested("S101", "Promote", "FOLLOWED", 0.12f, 6f);
-    long promoteByActs = harvested("S107", "PromoteByActs", "FOLLOWED", 0.05f, 0.5f);
-    long demoteCore = harvested("S102", "DemoteCore", "FOLLOWED", 0.04f, 2.9f);
-    long demoteBroad = harvested("S103", "DemoteBroad", "FOLLOWED", 0.04f, 0.9f);
-    long fine = harvested("S104", "Fine", "FOLLOWED", 0.04f, 2.9f);
-    long coreFine = harvested("S105", "CoreFine", "FOLLOWED", 0f, 3f);
-    long unscored = harvested("S106", "Unscored", "FOLLOWED", null, null);
-    JsonNode all = items("");
-    assertThat(proposal(all, promote)).isNull();
-    for (JsonNode n : all) {
-      if (n.path("id").asLong() == promote) {
-        // the evidence of the proposal: the categorisation's figures
-        assertThat(n.path("nameDensity").asDouble()).isEqualTo(6.0);
-        assertThat(n.path("actRate").asDouble()).isCloseTo(0.12, org.assertj.core.data.Offset.offset(1e-6));
-      }
-    }
-    assertThat(proposal(all, promoteByActs)).isNull();
-    assertThat(proposal(all, demoteCore)).isNull();
-    assertThat(proposal(all, demoteBroad)).isNull();
-    assertThat(proposal(all, fine)).isNull();
-    assertThat(proposal(all, coreFine)).isNull();
-    assertThat(proposal(all, unscored)).isNull();
-    assertThat(items("?proposal=true")).extracting(n -> n.path("id").asLong()).doesNotContain(promote, demoteCore);
-    // shown, never applied
-    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, promote)).isEqualTo("FOLLOWED");
+  private void setLevel(long id, String level) {
+    jdbc.update("UPDATE source SET level = ?, level_set_by = 'MEASURED', level_basis = 'INDEX', level_works = 40, "
+        + "level_measured_at = now(), species_per_work = 1.4, act_share = 0.02 WHERE id = ?", level, id);
   }
 
   @Test
-  void candidateProposalsTitlesAndSampleStats() throws Exception {
-    long strong = candidate("Strong", 0.5f, "DOAJ", "DE");
-    long weak = candidate("Weak", 0.1f, "DOAJ", "DE");
-    long middle = candidate("Middle", 0.3f, "DOAJ", "DE");
-    long core = harvested("S121", "Followed core", "FOLLOWED", null, null);
-    jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, "
-        + "titles) VALUES (?, 'CROSSREF', 20, 20, 6, 0.3, '[{\"title\":\"A new <i>Aus</i>\",\"names\":3,\"act\":true}]'),"
-        + " (?, 'CROSSREF', 10, 10, 0.05, 0, '[]'), (?, 'CROSSREF', 10, 10, 0.5, 0, '[]'),"
-        + " (?, 'CROSSREF', 12, 12, 3, 0.25, '[]')", strong, weak, middle, core);
-
-    JsonNode all = items("?tier=CANDIDATE");
-    assertThat(proposal(all, strong)).isEqualTo("FOLLOW");
-    assertThat(proposal(all, weak)).isEqualTo("EXCLUDE");
-    assertThat(proposal(all, middle)).isNull();
-    JsonNode titles = all.get(0).path("sample").path("titles");
-    assertThat(all.get(0).path("id").asLong()).isEqualTo(strong);
-    assertThat(titles.get(0).path("title").asString()).isEqualTo("A new <i>Aus</i>");
-    assertThat(titles.get(0).path("act").asBoolean()).isTrue();
-    assertThat(items("?proposal=EXCLUDE")).extracting(n -> n.path("id").asLong()).containsExactly(weak);
-    assertThat(items("?tier=CANDIDATE&proposal=true")).extracting(n -> n.path("id").asLong())
-        .containsExactlyInAnyOrder(strong, weak);
-    assertThat(items("?tier=CANDIDATE&proposal=false")).extracting(n -> n.path("id").asLong()).containsExactly(middle);
+  void proposalsFollowTheLevel() throws Exception {
+    long followedNone = harvested("S101", "Unfollow me", "FOLLOWED", null, null);
+    long followedSpecies = harvested("S102", "Fine", "FOLLOWED", null, null);
+    long unmeasured = harvested("S103", "Unmeasured", "FOLLOWED", null, null);
+    long candSpecies = candidate("Cand species", 0.3f, "DOAJ", "DE");
+    long candNone = candidate("Cand none", 0.2f, "DOAJ", "DE");
+    long candNull = candidate("Cand null", 0.1f, "DOAJ", "DE");
+    setLevel(followedNone, "NONE");
+    setLevel(followedSpecies, "SPECIES");
+    setLevel(candSpecies, "SPECIES");
+    setLevel(candNone, "NONE");
+    JsonNode all = items("");
+    assertThat(proposal(all, followedNone)).isEqualTo("UNFOLLOW");
+    assertThat(proposal(all, followedSpecies)).isNull();
+    assertThat(proposal(all, unmeasured)).isNull();
+    assertThat(proposal(all, candSpecies)).isEqualTo("FOLLOW");
+    assertThat(proposal(all, candNone)).isEqualTo("EXCLUDE");
+    assertThat(proposal(all, candNull)).isNull();
+    for (JsonNode n : all) {
+      if (n.path("id").asLong() == candSpecies) {
+        // the evidence of the proposal
+        assertThat(n.path("level").asString()).isEqualTo("SPECIES");
+        assertThat(n.path("levelSetBy").asString()).isEqualTo("MEASURED");
+        assertThat(n.path("levelBasis").asString()).isEqualTo("INDEX");
+        assertThat(n.path("levelWorks").asInt()).isEqualTo(40);
+        assertThat(n.path("speciesPerWork").asDouble()).isCloseTo(1.4, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(n.path("actShare").asDouble()).isCloseTo(0.02, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(n.path("levelMeasuredAt").isNull()).isFalse();
+        assertThat(n.has("nameDensity")).isFalse();
+        assertThat(n.has("actRate")).isFalse();
+      }
+    }
+    assertThat(items("?proposal=UNFOLLOW")).extracting(n -> n.path("id").asLong()).containsExactly(followedNone);
+    assertThat(items("?proposal=follow")).extracting(n -> n.path("id").asLong()).containsExactly(candSpecies);
+    assertThat(items("?proposal=EXCLUDE")).extracting(n -> n.path("id").asLong()).containsExactly(candNone);
+    assertThat(items("?proposal=true")).extracting(n -> n.path("id").asLong())
+        .containsExactlyInAnyOrder(followedNone, candSpecies, candNone);
     assertThat(call("GET", "/api/admin/sources?proposal=MAYBE", null, "test-token").statusCode()).isEqualTo(400);
-    assertThat(items("?tier=CANDIDATE&proposal=1")).hasSize(2);
-    assertThat(items("?proposal=exclude")).extracting(n -> n.path("id").asLong()).containsExactly(weak);
-    assertThat(items("?tier=CANDIDATE&proposal=")).hasSize(3);
+    // shown, never applied
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, followedNone))
+        .isEqualTo("FOLLOWED");
+  }
 
+  @Test
+  void levelFilter() throws Exception {
+    long species = harvested("S141", "Lf species", "FOLLOWED", null, null);
+    long none = harvested("S142", "Lf none", "FOLLOWED", null, null);
+    long unmeasured = harvested("S143", "Lf unmeasured", "FOLLOWED", null, null);
+    setLevel(species, "SPECIES");
+    setLevel(none, "NONE");
+    assertThat(items("?level=SPECIES")).extracting(n -> n.path("id").asLong()).containsExactly(species);
+    assertThat(items("?level=species")).extracting(n -> n.path("id").asLong()).containsExactly(species);
+    assertThat(items("?level=NONE")).extracting(n -> n.path("id").asLong()).containsExactly(none);
+    assertThat(items("?level=UNMEASURED")).extracting(n -> n.path("id").asLong()).containsExactly(unmeasured);
+    assertThat(items("?level=")).hasSize(3);
+    assertThat(call("GET", "/api/admin/sources?level=GOLD", null, "test-token").statusCode()).isEqualTo(400);
+  }
+
+  @Test
+  void pinAndReleaseLevel() throws Exception {
+    long id = harvested("S151", "Pin me", "FOLLOWED", null, null);
+    setLevel(id, "NONE");
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"level\":\"species\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode detail = JSON.readTree(call("GET", "/api/admin/sources/" + id, null, "test-token").body()).path("source");
+    assertThat(detail.path("level").asString()).isEqualTo("SPECIES");
+    assertThat(detail.path("levelSetBy").asString()).isEqualTo("ADMIN");
+    r = call("PATCH", "/api/admin/sources/" + id, "{\"releaseLevel\":true}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    detail = JSON.readTree(call("GET", "/api/admin/sources/" + id, null, "test-token").body()).path("source");
+    assertThat(detail.path("level").asString()).isEqualTo("SPECIES");
+    assertThat(detail.path("levelSetBy").asString()).isEqualTo("MEASURED");
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"level\":\"GOLD\"}", "test-token").statusCode())
+        .isEqualTo(400);
+  }
+
+  @Test
+  void pinAndReleaseTogetherIs400() throws Exception {
+    long id = harvested("S152", "Pin both", "FOLLOWED", null, null);
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"level\":\"SPECIES\",\"releaseLevel\":true}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT level_set_by FROM source WHERE id = ?", String.class, id))
+        .isEqualTo("MEASURED");
+  }
+
+  @Test
+  void candidateTitlesAndSamples() throws Exception {
+    long strong = candidate("Strong", 0.5f, "DOAJ", "DE");
+    jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, "
+        + "species_per_article, act_share, titles) VALUES (?, 'CROSSREF', 20, 20, 6, 4.5, 0.3, "
+        + "'[{\"title\":\"A new <i>Aus</i>\",\"names\":3,\"act\":true}]')", strong);
+    JsonNode all = items("?tier=CANDIDATE");
+    JsonNode sample = all.get(0).path("sample");
+    assertThat(all.get(0).path("id").asLong()).isEqualTo(strong);
+    assertThat(sample.path("speciesPerArticle").asDouble()).isEqualTo(4.5);
+    assertThat(sample.path("titles").get(0).path("title").asString()).isEqualTo("A new <i>Aus</i>");
+    assertThat(sample.path("titles").get(0).path("act").asBoolean()).isTrue();
+  }
+
+  @Test
+  void sampleStatsByLevel() throws Exception {
+    long a = harvested("S161", "Stats a", "FOLLOWED", null, null);
+    long b = harvested("S162", "Stats b", "FOLLOWED", null, null);
+    long c = harvested("S163", "Stats c", "FOLLOWED", null, null);
+    long cand = candidate("Stats cand", 0.3f, "DOAJ", "DE");
+    long candNone = candidate("Stats cand none", 0.3f, "DOAJ", "DE");
+    setLevel(a, "TAXONOMIC");
+    setLevel(b, "SPECIES");
+    setLevel(cand, "BROAD");
+    setLevel(candNone, "NONE");
+    jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, "
+        + "species_per_article, act_share) VALUES (?, 'CROSSREF', 12, 12, 5, 3, 0.25), (?, 'CROSSREF', 12, 12, 2, 1, 0),"
+        + " (?, 'CROSSREF', 10, 10, 1, 0.5, 0), (?, 'CROSSREF', 3, 3, 9, 9, 0.5)", a, b, cand, c);
     HttpResponse<String> r = call("GET", "/api/admin/sources/sample-stats", null, "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
     JsonNode stats = JSON.readTree(r.body());
-    assertThat(stats.path("thresholds").path("broadNames").asDouble()).isEqualTo(1.0);
-    assertThat(stats.path("thresholds").path("minArticles").asInt()).isEqualTo(5);
+    assertThat(stats.has("thresholds")).isFalse();
+    JsonNode tiers = stats.path("tiers");
+    assertThat(tiers).hasSize(2);
+    JsonNode followed = tiers.get(0);
+    assertThat(followed.path("tier").asString()).isEqualTo("FOLLOWED");
+    assertThat(followed.path("journals").asLong()).isEqualTo(3);
+    assertThat(followed.path("sampled").asLong()).isEqualTo(2); // c's newest sample has too few articles
+    assertThat(followed.path("p50").asDouble()).isEqualTo(2.0);
+    assertThat(followed.path("withActs").asLong()).isEqualTo(1);
+    assertThat(followed.path("levels").path("TAXONOMIC").asLong()).isEqualTo(1);
+    assertThat(followed.path("levels").path("SPECIES").asLong()).isEqualTo(1);
+    assertThat(followed.path("levels").path("BROAD").asLong()).isZero();
+    assertThat(followed.path("levels").path("NONE").asLong()).isZero();
+    assertThat(followed.path("levels").path("UNMEASURED").asLong()).isEqualTo(1);
+    JsonNode candidates = tiers.get(1);
+    assertThat(candidates.path("tier").asString()).isEqualTo("CANDIDATE");
+    assertThat(candidates.path("journals").asLong()).isEqualTo(2);
+    assertThat(candidates.path("sampled").asLong()).isEqualTo(1);
+    assertThat(candidates.path("p50").asDouble()).isEqualTo(0.5);
+    assertThat(candidates.path("levels").path("BROAD").asLong()).isEqualTo(1);
+    assertThat(candidates.path("levels").path("NONE").asLong()).isEqualTo(1);
     assertThat(stats.path("proposals").path("FOLLOW").asLong()).isEqualTo(1);
     assertThat(stats.path("proposals").path("EXCLUDE").asLong()).isEqualTo(1);
-    JsonNode tiers = stats.path("tiers");
-    assertThat(tiers.get(0).path("tier").asString()).isEqualTo("FOLLOWED");
-    assertThat(tiers.get(0).path("sampled").asLong()).isEqualTo(1);
-    assertThat(tiers.get(0).path("p50").asDouble()).isEqualTo(3.0);
-    assertThat(tiers.get(0).path("withActs").asLong()).isEqualTo(1);
-    JsonNode cand = tiers.get(tiers.size() - 1);
-    assertThat(cand.path("tier").asString()).isEqualTo("CANDIDATE");
-    assertThat(cand.path("sampled").asLong()).isEqualTo(3);
-    assertThat(cand.path("p50").asDouble()).isEqualTo(0.5);
     assertThat(call("GET", "/api/admin/sources/sample-stats", null, null).statusCode()).isNotEqualTo(200);
+  }
+
+  @Test
+  void bulkTierByLevelFilter() throws Exception {
+    long none1 = harvested("S171", "Bulk level none 1", "FOLLOWED", null, null);
+    long none2 = harvested("S172", "Bulk level none 2", "FOLLOWED", null, null);
+    long fine = harvested("S173", "Bulk level fine", "FOLLOWED", null, null);
+    setLevel(none1, "NONE");
+    setLevel(none2, "NONE");
+    setLevel(fine, "SPECIES");
+    HttpResponse<String> r = call("POST", "/api/admin/sources/bulk-tier",
+        "{\"filter\":{\"level\":\"NONE\",\"tier\":\"FOLLOWED\"},\"tier\":\"CANDIDATE\",\"expected\":2}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("changed").asInt()).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, none1)).isEqualTo("CANDIDATE");
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, none2)).isEqualTo("CANDIDATE");
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, fine)).isEqualTo("FOLLOWED");
+    assertThat(call("POST", "/api/admin/sources/bulk-tier",
+        "{\"filter\":{\"level\":\"GOLD\"},\"tier\":\"CANDIDATE\",\"expected\":0}", "test-token").statusCode())
+        .isEqualTo(400);
   }
 
   @Test
@@ -742,10 +833,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     for (int i = 0; i < 3; i++) broad.add(candidate("Bulk broad " + i, 0.3f, "DOAJ", "DE"));
     long already = harvested("S131", "Bulk already broad", "FOLLOWED", null, null);
     long other = candidate("Bulk other", 0.3f, "DOAJ", "DE");
-    for (long id : broad) {
-      jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share) "
-          + "VALUES (?, 'CROSSREF', 10, 10, 1.5, 0)", id);
-    }
+    for (long id : broad) setLevel(id, "SPECIES");
     String filter = "{\"tier\":\"CANDIDATE\",\"proposal\":\"FOLLOW\",\"q\":\"Bulk\"}";
     // the total the admin saw no longer holds: nothing is changed
     HttpResponse<String> stale = call("POST", "/api/admin/sources/bulk-tier",

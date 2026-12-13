@@ -453,17 +453,13 @@
     RETURNING id
   </select>
 
+  <!-- the measured level proposes: a candidate FOLLOW (TAXONOMIC, SPECIES, BROAD) or EXCLUDE (NONE), a followed
+       journal measured NONE UNFOLLOW; an excluded journal and a journal not measured have none -->
   <sql id="proposalExpr">
     CASE
-      <!-- only a candidate has a proposal until the journal levels (ProposalThresholds): FOLLOW or EXCLUDE from its newest sample -->
-      WHEN s.tier = 'CANDIDATE' THEN (
-        SELECT CASE
-          WHEN x.articles &lt; #{p.minArticles} THEN NULL
-          WHEN x.names_per_article &gt;= #{p.coreNames} OR x.act_share &gt;= #{p.coreActShare}
-            OR x.names_per_article &gt;= #{p.broadNames} THEN 'FOLLOW'
-          WHEN x.names_per_article &lt; #{p.excludeNames} AND coalesce(x.act_share, 0) = 0 THEN 'EXCLUDE'
-        END
-        FROM source_sample x WHERE x.source_id = s.id ORDER BY x.sampled_at DESC, x.id DESC LIMIT 1)
+      WHEN s.tier = 'CANDIDATE' AND s.level IN ('TAXONOMIC', 'SPECIES', 'BROAD') THEN 'FOLLOW'
+      WHEN s.tier = 'CANDIDATE' AND s.level = 'NONE' THEN 'EXCLUDE'
+      WHEN s.tier = 'FOLLOWED' AND s.level = 'NONE' THEN 'UNFOLLOW'
     END
   </sql>
 
@@ -530,12 +526,23 @@
       <if test="f.registered != null">AND <include refid="registeredExpr"/> = #{f.registered}</if>
       <if test="f.proposal != null">AND (<include refid="proposalExpr"/> IS NOT NULL) = #{f.proposal}</if>
       <if test="f.proposalIs != null">AND (<include refid="proposalExpr"/>) = #{f.proposalIs}</if>
+      <if test="f.level != null"><choose>
+        <when test='f.level == "UNMEASURED"'>AND s.level IS NULL</when>
+        <otherwise>AND s.level = #{f.level}</otherwise></choose></if>
       <if test="f.revival != null">AND <include refid="revivalExpr"/> = #{f.revival}</if>
       <if test="f.missingRoute != null">AND NOT EXISTS (SELECT 1 FROM source_route r WHERE r.source_id = s.id
         AND r.layer = #{f.missingRoute} AND r.status IN ('PENDING', 'VERIFIED', 'ACTIVE'))</if>
       <if test="f.homepage != null">AND (coalesce(btrim(s.homepage), '') &lt;&gt; '') = #{f.homepage}</if>
     </where>
   </sql>
+
+  <update id="setLevelByAdmin" flushCache="true">
+    UPDATE source SET level = #{level}, level_set_by = 'ADMIN', modified = now() WHERE id = #{id}
+  </update>
+
+  <update id="releaseLevel" flushCache="true">
+    UPDATE source SET level_set_by = 'MEASURED', modified = now() WHERE id = #{id} AND level_set_by = 'ADMIN'
+  </update>
 
   <select id="adminList" resultMap="result">
     SELECT s.* FROM source s <include refid="adminWhere"/>
@@ -552,10 +559,10 @@
     SELECT count(*) FROM source s <include refid="adminWhere"/>
   </select>
 
-  <select id="candidateProposalRows" resultType="map">
+  <select id="proposalRows" resultType="map">
     SELECT proposal, count(*) AS n FROM (
       SELECT <include refid="proposalExpr"/> AS proposal FROM source s
-      WHERE s.tier = 'CANDIDATE' AND s.active AND s.publication_status &lt;&gt; 'CEASED') x
+      WHERE s.tier IN ('CANDIDATE', 'FOLLOWED') AND s.active AND s.publication_status &lt;&gt; 'CEASED') x
     WHERE proposal IS NOT NULL GROUP BY proposal ORDER BY proposal
   </select>
 

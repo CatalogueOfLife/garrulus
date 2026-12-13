@@ -48,8 +48,9 @@ public interface SourceSampleMapper {
 
   /**
    * Per tier (CANDIDATE, FOLLOWED; active, not ceased journals): the figures of the newest samples that read at least
-   * {@code minArticles} articles ({@link SampleStats}); {@code withActs} counts those with an act share of at least
-   * {@code actShare}. Ordered FOLLOWED, CANDIDATE.
+   * {@code minArticles} articles and have a species count ({@link SampleStats}); {@code withActs} counts those with an
+   * act share of at least {@code actShare}; the journals are also counted by measured level. Ordered FOLLOWED,
+   * CANDIDATE.
    */
   List<SampleStats> stats(@Param("minArticles") int minArticles, @Param("actShare") float actShare);
 }

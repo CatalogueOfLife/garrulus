@@ -96,16 +96,25 @@ public interface SourceMapper {
   /** ADMIN when an admin set the title, else null (also for an unknown id). */
   @Nullable String titleSetBy(@Param("id") long id);
 
+  /**
+   * An admin pins the level ({@code TAXONOMIC}, {@code SPECIES}, {@code BROAD} or {@code NONE}): written with
+   * {@code level_set_by} ADMIN, which the measurement then leaves alone.
+   */
+  int setLevelByAdmin(@Param("id") long id, @Param("level") String level);
+
+  /** Gives the level back to the measurement: {@code level_set_by} MEASURED, the level itself stays until the next one. */
+  int releaseLevel(@Param("id") long id);
+
   /** The admin list: filtered and sorted as the query says, one page. */
-  List<Source> adminList(@Param("f") AdminSourceQuery f, @Param("p") ProposalThresholds p, @Param("limit") int limit, @Param("offset") int offset);
+  List<Source> adminList(@Param("f") AdminSourceQuery f, @Param("limit") int limit, @Param("offset") int offset);
 
   /** The number of rows {@link #adminList} would list without paging. */
-  long adminCount(@Param("f") AdminSourceQuery f, @Param("p") ProposalThresholds p);
+  long adminCount(@Param("f") AdminSourceQuery f);
 
   /** The {@link AdminSourceFlags} of these sources, by id (an unknown id has no entry). */
-  default List<AdminSourceFlags> adminFlags(List<Long> ids, ProposalThresholds p) {
+  default List<AdminSourceFlags> adminFlags(List<Long> ids) {
     if (ids.isEmpty()) return List.of();
-    return flagRows(ids, p).stream().map(r -> {
+    return flagRows(ids).stream().map(r -> {
       List<String> origins = r.get("signal_origins") == null ? List.of()
           : List.of(((String) r.get("signal_origins")).split(","));
       Map<String, Long> routes = new java.util.LinkedHashMap<>();
@@ -121,18 +130,18 @@ public interface SourceMapper {
     }).toList();
   }
 
-  List<Map<String, Object>> flagRows(@Param("ids") List<Long> ids, @Param("p") ProposalThresholds p);
+  List<Map<String, Object>> flagRows(@Param("ids") List<Long> ids);
 
-  /** The active, not ceased candidates by proposal (FOLLOW, EXCLUDE; candidates without one are left out). */
-  default Map<String, Long> candidateProposals(ProposalThresholds p) {
+  /** The active, not ceased candidate and followed journals by proposal (FOLLOW, EXCLUDE, UNFOLLOW; none left out). */
+  default Map<String, Long> proposalCounts() {
     Map<String, Long> out = new java.util.LinkedHashMap<>();
-    for (Map<String, Object> r : candidateProposalRows(p)) {
+    for (Map<String, Object> r : proposalRows()) {
       out.put((String) r.get("proposal"), ((Number) r.get("n")).longValue());
     }
     return out;
   }
 
-  List<Map<String, Object>> candidateProposalRows(@Param("p") ProposalThresholds p);
+  List<Map<String, Object>> proposalRows();
 
   /**
    * An admin's override of the disciplines: {@code codes} (the first is the primary one; may be empty) with

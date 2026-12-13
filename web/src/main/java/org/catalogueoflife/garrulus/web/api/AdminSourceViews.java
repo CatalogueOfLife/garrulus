@@ -19,7 +19,6 @@ import org.catalogueoflife.garrulus.store.registry.SourceSignal;
 import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.AdminSourceFlags;
-import org.catalogueoflife.garrulus.store.source.ProposalThresholds;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
@@ -35,10 +34,10 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What the admin endpoints show of a journal: the list row ({@link SourceView}) and the detail
- * ({@link SourceAdminDetail}). The proposals are computed at read time and never applied: a FOLLOW or EXCLUDE for a candidate from its newest sample (thresholds
- * {@code garrulus.admin.proposals.*}, start values), a dormancy proposal the coverage check wrote, and a revival
- * proposal for a ceased or excluded journal with dated signs of life. {@link #sampleStats} is the calibration: how the
- * samples of followed journals compare with the candidates'.
+ * ({@link SourceAdminDetail}). The proposals are computed at read time and never applied: FOLLOW or EXCLUDE for a
+ * candidate and UNFOLLOW for a followed journal, from the measured level, a dormancy proposal the coverage check wrote,
+ * and a revival proposal for a ceased or excluded journal with dated signs of life. {@link #sampleStats} is the
+ * calibration: how the samples of followed journals compare with the candidates', and their levels.
  */
 @Component
 public class AdminSourceViews {
@@ -48,18 +47,19 @@ public class AdminSourceViews {
 
   /** A sample; {@code titles} are its articles {@code [{"title","names","act"}]}, newest first (empty before V25). */
   public record SampleView(Instant sampledAt, @Nullable String route, int articles, int withAbstract,
-      @Nullable Float namesPerArticle, @Nullable Float actShare, JsonNode taxgroups, JsonNode titles) {
+      @Nullable Float namesPerArticle, @Nullable Float speciesPerArticle, @Nullable Float actShare, JsonNode taxgroups,
+      JsonNode titles) {
     static SampleView of(SourceSample s) {
       return new SampleView(s.sampledAt(), s.route(), s.articles(), s.withAbstract(), s.namesPerArticle(),
-          s.actShare(), s.taxgroups() == null ? JSON.createObjectNode() : JSON.readTree(s.taxgroups()),
+          s.speciesPerArticle(), s.actShare(), s.taxgroups() == null ? JSON.createObjectNode() : JSON.readTree(s.taxgroups()),
           s.titles() == null ? JSON.createArrayNode() : JSON.readTree(s.titles()));
     }
   }
 
   /**
-   * A journal in the admin list and detail. {@code nameDensity} (names per work outside the references) and
-   * {@code actRate} (the share of works with an act) come from the nightly categorisation of its indexed works of the
-   * last 3 years, at least 20 of them, else null: the evidence the journal levels will use.
+   * A journal in the admin list and detail. {@code level} is the journal's level (null: not measured), {@code levelSetBy}
+   * MEASURED or ADMIN (a pin), {@code levelBasis} INDEX or SAMPLE, {@code levelWorks} the works or articles counted,
+   * {@code speciesPerWork} and {@code actShare} the figures it was measured from and {@code levelMeasuredAt} when.
    */
   public record SourceView(long id, @Nullable String openalexId, String title, String tier, boolean active,
       @Nullable Instant onboardedAt, @Nullable Instant lastHarvested, @Nullable Integer worksPerYear,
@@ -67,18 +67,32 @@ public class AdminSourceViews {
       @Nullable String publisher, @Nullable Float candidateScore, String publicationStatus, boolean dormant,
       boolean revival, @Nullable String proposal, List<String> signalOrigins, @Nullable SampleView sample,
       Map<String, Long> routes, int registrations, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
-      @Nullable Long continuedBy, @Nullable String homepage, @Nullable Float nameDensity, @Nullable Float actRate) {}
-
-  /** The candidate thresholds in force, as the sample statistics show them. */
-  public record CandidateThresholds(int minArticles, float coreNames, float coreActShare, float broadNames,
-      float excludeNames) {}
+      @Nullable Long continuedBy, @Nullable String homepage, @Nullable String level, @Nullable String levelSetBy,
+      @Nullable String levelBasis, @Nullable Integer levelWorks, @Nullable Float speciesPerWork,
+      @Nullable Float actShare, @Nullable Instant levelMeasuredAt) {}
 
   /**
-   * The calibration of the candidate proposals: the thresholds, per tier the figures of the newest samples of at least
-   * {@code minArticles} articles ({@code withActs}: an act share of at least the one that proposes following), and the candidates by
-   * proposal.
+   * One follow state of the calibration: its journals, those with a usable newest sample ({@code sampled}), the
+   * percentiles of species per article over them, how many have an act share of at least the taxonomic one
+   * ({@code withActs}) and the journals by level ({@code TAXONOMIC}, {@code SPECIES}, {@code BROAD}, {@code NONE},
+   * {@code UNMEASURED}).
    */
-  public record SampleStatsView(CandidateThresholds thresholds, List<SampleStats> tiers, Map<String, Long> proposals) {}
+  public record TierStats(String tier, long journals, long sampled, @Nullable Double p10, @Nullable Double p25,
+      @Nullable Double p50, @Nullable Double p75, @Nullable Double p90, long withActs, Map<String, Long> levels) {
+    static TierStats of(SampleStats s) {
+      Map<String, Long> levels = new java.util.LinkedHashMap<>();
+      levels.put("TAXONOMIC", s.taxonomic());
+      levels.put("SPECIES", s.species());
+      levels.put("BROAD", s.broad());
+      levels.put("NONE", s.none());
+      levels.put("UNMEASURED", s.unmeasured());
+      return new TierStats(s.tier(), s.journals(), s.sampled(), s.p10(), s.p25(), s.p50(), s.p75(), s.p90(),
+          s.withActs(), levels);
+    }
+  }
+
+  /** The calibration of the levels: per follow state the samples and levels, and the journals by proposal. */
+  public record SampleStatsView(List<TierStats> tiers, Map<String, Long> proposals) {}
 
   public record SignalView(String origin, Instant firstSeen, Instant lastSeen, JsonNode detail) {}
 
@@ -105,17 +119,15 @@ public class AdminSourceViews {
   private final RegistrationMapper registrations;
   private final ClassificationRawMapper classifications;
   private final FeedDiscoveryMapper discoveries;
-  private final ProposalThresholds thresholds;
+  private final int minArticles;
+  private final float actShare;
   private final SourceAliasMapper aliases;
 
   public AdminSourceViews(SourceMapper sources, SourceSignalMapper signals, SourceSampleMapper samples,
       SourceRouteMapper routes, RegistrationMapper registrations, ClassificationRawMapper classifications,
       FeedDiscoveryMapper discoveries, SourceAliasMapper aliases,
-      @Value("${garrulus.admin.proposals.candidate-min-articles:5}") int candidateMinArticles,
-      @Value("${garrulus.admin.proposals.candidate-core-names:3}") float candidateCoreNames,
-      @Value("${garrulus.admin.proposals.candidate-core-act-share:0.05}") float candidateCoreActShare,
-      @Value("${garrulus.admin.proposals.candidate-broad-names:1}") float candidateBroadNames,
-      @Value("${garrulus.admin.proposals.candidate-exclude-names:0.1}") float candidateExcludeNames) {
+      @Value("${garrulus.levels.min-articles:5}") int minArticles,
+      @Value("${garrulus.levels.taxonomic-act-share:0.05}") float taxonomicActShare) {
     this.sources = sources;
     this.aliases = aliases;
     this.discoveries = discoveries;
@@ -124,25 +136,18 @@ public class AdminSourceViews {
     this.routes = routes;
     this.registrations = registrations;
     this.classifications = classifications;
-    // one rule for candidates and followed journals (ProposalThresholds)
-    this.thresholds = new ProposalThresholds(candidateMinArticles, candidateCoreNames, candidateCoreActShare,
-        candidateBroadNames, candidateExcludeNames);
-  }
-
-  public ProposalThresholds thresholds() {
-    return thresholds;
+    this.minArticles = minArticles;
+    this.actShare = taxonomicActShare;
   }
 
   public SampleStatsView sampleStats() {
-    ProposalThresholds p = thresholds;
-    return new SampleStatsView(new CandidateThresholds(p.minArticles(), p.coreNames(),
-        p.coreActShare(), p.broadNames(), p.excludeNames()),
-        samples.stats(p.minArticles(), p.coreActShare()), sources.candidateProposals(p));
+    return new SampleStatsView(samples.stats(minArticles, actShare).stream().map(TierStats::of).toList(),
+        sources.proposalCounts());
   }
 
   /** The list rows of these sources, in the order given. */
   public List<SourceView> views(List<Source> list) {
-    Map<Long, AdminSourceFlags> flags = sources.adminFlags(list.stream().map(Source::id).toList(), thresholds).stream()
+    Map<Long, AdminSourceFlags> flags = sources.adminFlags(list.stream().map(Source::id).toList()).stream()
         .collect(Collectors.toMap(AdminSourceFlags::id, Function.identity()));
     Map<Long, SourceSample> latest = list.isEmpty() ? Map.of() : samples.latestFor(list.stream().map(Source::id)
         .toList()).stream().collect(Collectors.toMap(SourceSample::sourceId, Function.identity()));
@@ -160,7 +165,8 @@ public class AdminSourceViews {
         f != null && f.dormant(), f != null && f.revival(), f == null ? null : f.proposal(),
         f == null ? List.of() : f.signalOrigins(), sample == null ? null : SampleView.of(sample),
         f == null ? Collections.emptyMap() : f.routes(), f == null ? 0 : f.registrations(), s.ceasedReason(),
-        s.lastIssueYear(), s.continuedBy(), s.homepage(), s.speciesPerWork(), s.actShare());
+        s.lastIssueYear(), s.continuedBy(), s.homepage(), s.level(), s.levelSetBy(), s.levelBasis(), s.levelWorks(),
+        s.speciesPerWork(), s.actShare(), s.levelMeasuredAt());
   }
 
   public SourceAdminDetail detail(Source s) {

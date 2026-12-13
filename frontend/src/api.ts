@@ -2,6 +2,8 @@
 
 /** How taxonomic a followed journal is, measured by the indexer; a journal with none measured has no level. */
 export type JournalLevel = 'TAXONOMIC' | 'SPECIES' | 'BROAD';
+/** The level an admin may pin: the measured ones and NONE (a journal measured as having no names). */
+export type AdminLevel = JournalLevel | 'NONE';
 export type Tier = 'FOLLOWED' | 'CANDIDATE' | 'EXCLUDED';
 export type OaModel = 'DIAMOND' | 'GOLD' | 'HYBRID' | 'CLOSED';
 export type FacetName = 'code' | 'taxgroup' | 'level' | 'year' | 'source' | 'hasActs' | 'hasNames' | 'language' | 'mentionedIn';
@@ -623,7 +625,10 @@ export const withdrawRegistration = (id: number) => send('DELETE', `/api/me/regi
 export interface AdminSampleTitle { title: string; names: number; act: boolean }
 export interface AdminSample {
   sampledAt: string; route?: string | null; articles: number; withAbstract: number;
-  namesPerArticle?: number | null; actShare?: number | null; taxgroups: Record<string, number>;
+  namesPerArticle?: number | null;
+  /** The mean number of distinct species-level names per article; absent in samples taken before levels. */
+  speciesPerArticle?: number | null;
+  actShare?: number | null; taxgroups: Record<string, number>;
   /** The sample's articles, newest first; empty for samples taken before titles were kept. */
   titles?: AdminSampleTitle[];
 }
@@ -638,16 +643,22 @@ export interface AdminSource {
   id: number; openalexId?: string | null; title: string; tier: Tier; active: boolean; worksPerYear?: number | null;
   issnL?: string | null; issns: string[]; origin: string; country?: string | null; publisher?: string | null;
   candidateScore?: number | null; publicationStatus: PublicationStatus; dormant: boolean; revival: boolean;
-  /** A tier proposal, never applied: FOLLOW or EXCLUDE for a sampled candidate. */
+  /** A proposal, never applied: FOLLOW or EXCLUDE for a measured candidate, UNFOLLOW for a followed journal measured NONE. */
   proposal?: string | null; signalOrigins: string[]; sample?: AdminSample | null; routes: Record<string, number>;
   registrations: number; ceasedReason?: string | null; lastIssueYear?: number | null; continuedBy?: number | null;
   /** The journal's homepage URL (OpenAlex, DOAJ or an admin). */
   homepage?: string | null;
-  /**
-   * Names per work outside the references and the share of works with an act, from the nightly categorisation of its
-   * indexed works of the last 3 years (at least 20 of them, else absent): the evidence the journal levels will use.
-   */
-  nameDensity?: number | null; actRate?: number | null;
+  /** The measured (or pinned) level; null or absent: not measured. */
+  level?: AdminLevel | null;
+  /** MEASURED, or ADMIN for a pinned level the measurement leaves alone. */
+  levelSetBy?: 'MEASURED' | 'ADMIN' | null;
+  /** What the level was measured from: INDEX (the indexed works) or SAMPLE (articles read from the journal). */
+  levelBasis?: 'INDEX' | 'SAMPLE' | null;
+  /** The works (INDEX) or articles (SAMPLE) counted. */
+  levelWorks?: number | null;
+  /** Species-level names per work or article, and the share of them with an act: the figures the level was measured from. */
+  speciesPerWork?: number | null; actShare?: number | null;
+  levelMeasuredAt?: string | null;
 }
 export interface AdminSignal { origin: string; firstSeen: string; lastSeen: string; detail: Record<string, unknown> }
 export interface AdminRegistration {
@@ -670,12 +681,14 @@ export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 
 export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutcome; candidates: LookupFeed[] }
 export interface AdminSourceFilter {
   tier?: string; origin?: string; country?: string; publicationStatus?: string; dormant?: boolean;
-  /** true: any tier proposal; false: none; or one value (FOLLOW, EXCLUDE). */
+  /** true: any proposal; false: none; or one value (FOLLOW, EXCLUDE, UNFOLLOW). */
   registered?: boolean; proposal?: boolean | string; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
   /** A route layer: only journals without a PENDING, VERIFIED or ACTIVE route of it (BROKEN and PAUSED count as missing). */
   missingRoute?: string;
   /** Only journals with (true) or without (false) a homepage. */
   homepage?: boolean;
+  /** One level (TAXONOMIC, SPECIES, BROAD, NONE) or UNMEASURED. */
+  level?: string;
 }
 export interface AdminPatch {
   /** The admin's title, which the monthly seeding then keeps. */
@@ -687,6 +700,10 @@ export interface AdminPatch {
   /** ISSNs to add (400 for an invalid one, 409 `{sourceId,title}` when another journal holds one; the journal is identified again). */
   addIssns?: string[];
   removeIssns?: string[];
+  /** Pins the level (the measurement then leaves it alone). */
+  level?: AdminLevel;
+  /** Gives a pinned level back to the measurement (the level stays until the next one). */
+  releaseLevel?: boolean;
 }
 export interface LayerHealthDay { layer: string; day: string; state: 'OK' | 'DEGRADED' | 'FAILING'; failedRuns: number; yield: number }
 export interface CoverageRow { sourceId: number; title: string; country?: string | null; layer: string; sightings28d: number; misses: number }
@@ -767,18 +784,21 @@ export function listAdminSources(f: AdminSourceFilter): Promise<{ total: number;
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/sources?${p}`);
 }
-/** One tier's newest samples of at least `minArticles` articles: names per article percentiles and how many reach the act share that proposes following. */
+/**
+ * One follow state's newest samples with a species count: species per article percentiles, how many reach the taxonomic
+ * act share (`withActs`) and the journals of the state by level (`UNMEASURED`: none).
+ */
 export interface SampleTierStats {
   tier: string; journals: number; sampled: number; p10?: number | null; p25?: number | null; p50?: number | null;
   p75?: number | null; p90?: number | null; withActs: number;
+  levels: Partial<Record<AdminLevel | 'UNMEASURED', number>>;
 }
 export interface SampleStats {
-  thresholds: { minArticles: number; coreNames: number; coreActShare: number; broadNames: number; excludeNames: number };
   tiers: SampleTierStats[];
-  /** Active candidates by proposal (FOLLOW, EXCLUDE). */
+  /** Active candidate and followed journals by proposal (FOLLOW, EXCLUDE, UNFOLLOW). */
   proposals: Record<string, number>;
 }
-/** The calibration of the candidate proposals: followed journals' samples next to the candidates'. */
+/** The calibration of the levels: followed journals' samples and levels next to the candidates'. */
 export const getAdminSampleStats = () => getAdmin<SampleStats>('/api/admin/sources/sample-stats');
 export const getAdminSource = (id: number | string) => getAdmin<AdminSourceDetail>(`/api/admin/sources/${encodeURIComponent(id)}`);
 /** One journal of a group of possible duplicates (same title key); `works` counts its works. */

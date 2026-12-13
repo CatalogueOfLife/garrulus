@@ -13,22 +13,35 @@ import classes from './admin.module.css';
 import { LookupBox } from './LookupBox';
 import { MergeDialog, sideOfDuplicate, type MergeSide } from './MergeDialog';
 import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage, type JournalPrefill } from './adminUi';
-import { tierLabel, tierWord } from '../../ui/tierLabel';
+import { levelLabel, tierLabel, tierWord } from '../../ui/tierLabel';
 
 const PAGE = 50;
 const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
 const TIERS = ['CANDIDATE', 'FOLLOWED', 'EXCLUDED'];
 /** The URL value of the "any tier" choice: no tier filter (dormancy and revival proposals are not candidates). */
 const ANY_TIER = 'ANY';
-/** The tier proposal filter: `1` any proposal, else one value (a candidate's FOLLOW or EXCLUDE). */
+/** The proposal filter: `1` any proposal, else one value (a candidate's FOLLOW or EXCLUDE, a followed journal's UNFOLLOW). */
 const PROPOSALS = [
   { value: '', label: 'Any' }, { value: '1', label: 'Any proposal' },
-  { value: 'FOLLOW', label: 'Candidate: follow' }, { value: 'EXCLUDE', label: 'Candidate: exclude' },
+  { value: 'FOLLOW', label: 'Follow' }, { value: 'EXCLUDE', label: 'Exclude' }, { value: 'UNFOLLOW', label: 'Unfollow' },
+];
+/** The tier a proposal is made for: a candidate follows or is excluded, a followed journal is unfollowed. */
+const PROPOSAL_TIER: Record<string, Tier> = { FOLLOW: 'CANDIDATE', EXCLUDE: 'CANDIDATE', UNFOLLOW: 'FOLLOWED' };
+/** The level filter; `UNMEASURED` is a journal with no level. */
+const LEVELS = [
+  { value: '', label: 'Any' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'SPECIES', label: 'Species' },
+  { value: 'BROAD', label: 'Broad' }, { value: 'NONE', label: 'None' }, { value: 'UNMEASURED', label: 'Not measured' },
 ];
 /** The tiers the bulk action sets, with the button's label. */
 const BULK: { tier: Tier; label: string }[] = [
-  { tier: 'FOLLOWED', label: 'Follow' }, { tier: 'EXCLUDED', label: 'Exclude' },
+  { tier: 'FOLLOWED', label: 'Follow' }, { tier: 'CANDIDATE', label: 'Make candidate' }, { tier: 'EXCLUDED', label: 'Exclude' },
 ];
+/** What setting a tier means, for the confirmation. */
+const BULK_EFFECT: Record<Tier, string> = {
+  FOLLOWED: 'A followed journal is onboarded and harvested.',
+  CANDIDATE: 'A candidate is sampled but not harvested.',
+  EXCLUDED: 'Excluded journals are neither sampled nor harvested.',
+};
 
 const fmt = (n?: number | null, d = 1) => (n === null || n === undefined ? '–' : n.toFixed(d));
 
@@ -44,6 +57,7 @@ function filterOf(p: URLSearchParams): AdminSourceFilter {
     dormant: status === 'dormant' ? true : undefined,
     registered: p.get('registered') === '1' ? true : undefined,
     proposal: p.get('proposal') === '1' ? true : PROPOSALS.some((x) => x.value.length > 1 && x.value === p.get('proposal')) ? p.get('proposal')! : undefined,
+    level: LEVELS.some((x) => x.value && x.value === p.get('level')) ? p.get('level')! : undefined,
     revival: p.get('revival') === '1' ? true : undefined,
     missingRoute: p.get('missing') || undefined,
     homepage: p.get('homepage') === 'yes' ? true : p.get('homepage') === 'no' ? false : undefined,
@@ -58,11 +72,21 @@ export const flagsOf = (s: AdminSource) => [
   s.proposal && { t: `${s.proposal.toLowerCase()} proposal`, red: false },
 ].filter(Boolean) as { t: string; red: boolean }[];
 
-/** The categorisation's figures of a journal's indexed works (last 3 years), the evidence the journal levels will use; null without them. */
-export function indexedFigures(s: Pick<AdminSource, 'nameDensity' | 'actRate'>): string | null {
-  if (s.nameDensity == null) return null;
-  return `${fmt(s.nameDensity)} names/work · acts ${fmt((s.actRate ?? 0) * 100, 0)}% (indexed works, last 3 years)`;
+/**
+ * A journal's level with the figures it was measured from ("Species · 1.4 species/work · acts 2% · index, 120 works"),
+ * "Not measured" without a level.
+ */
+export function levelFigures(s: Pick<AdminSource, 'level' | 'speciesPerWork' | 'actShare' | 'levelBasis' | 'levelWorks'>): string {
+  if (!s.level) return levelLabel(null);
+  if (s.speciesPerWork == null) return levelLabel(s.level);
+  const basis = s.levelBasis === 'SAMPLE' ? 'sample' : 'index';
+  const unit = s.levelBasis === 'SAMPLE' ? 'articles' : 'works';
+  return `${levelLabel(s.level)} · ${fmt(s.speciesPerWork)} species/work · acts ${fmt((s.actShare ?? 0) * 100, 0)}% · ${basis}${s.levelWorks != null ? `, ${s.levelWorks} ${unit}` : ''}`;
 }
+
+/** "Pinned" beside a level an admin set, which the measurement leaves alone. */
+export const PinnedBadge = ({ s }: { s: Pick<AdminSource, 'levelSetBy'> }) =>
+  s.levelSetBy === 'ADMIN' ? <span className={classes.flag}>Pinned</span> : null;
 
 /** A sample's article titles, newest first: each with the names the finder found and whether it found an act. */
 export function SampleTitles({ titles }: { titles: { title: string; names: number; act: boolean }[] }) {
@@ -76,7 +100,7 @@ export function SampleTitles({ titles }: { titles: { title: string; names: numbe
   );
 }
 
-const COLUMNS = 9;
+const COLUMNS = 10;
 
 function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onSelect: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
@@ -92,11 +116,11 @@ function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onS
         <td>{s.origin}</td>
         <td>{s.signalOrigins.map((o) => <span key={o} className={classes.chip}>{o}</span>)}</td>
         <td>
-          {sm ? `${fmt(sm.namesPerArticle)} names/article · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}`
-            : indexedFigures(s) ? null : <span className={classes.muted}>no sample</span>}
+          {sm ? `${sm.speciesPerArticle != null ? `${fmt(sm.speciesPerArticle)} species/article` : `${fmt(sm.namesPerArticle)} names/article`} · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}`
+            : <span className={classes.muted}>no sample</span>}
           {titles.length > 0 && <>{' '}<Button variant="subtle" size="compact-xs" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide titles' : `${titles.length} titles`}</Button></>}
-          {indexedFigures(s) && <div className={sm ? classes.muted : undefined}>{indexedFigures(s)}</div>}
         </td>
+        <td>{s.level ? <>{levelFigures(s)} <PinnedBadge s={s} /></> : <span className={classes.muted}>{levelLabel(null)}</span>}</td>
         <td>{Object.entries(s.routes).map(([k, n]) => <span key={k} className={classes.chip}>{k}:{n}</span>)}</td>
         <td className={classes.num}>{fmt(s.candidateScore, 2)}</td>
         <td>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</td>
@@ -106,11 +130,11 @@ function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onS
   );
 }
 
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+const LEVEL_COLUMNS = ['TAXONOMIC', 'SPECIES', 'BROAD', 'NONE', 'UNMEASURED'] as const;
 
 /**
- * The calibration of the candidate proposals: per tier the names per article of the newest samples (percentiles) and
- * how many reach the act share that proposes following, the thresholds and the candidates by proposal. Read only when opened.
+ * The calibration of the levels: per follow state the species per article of the newest samples (percentiles), how many
+ * have acts at the taxonomic share, the journals by level and by proposal, so the thresholds can be checked. Read only when opened.
  */
 function SampleCalibration() {
   const [open, setOpen] = useState(false);
@@ -120,31 +144,29 @@ function SampleCalibration() {
       <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Sample calibration</Button>
       {open && (
         <QueryState query={q}>
-          {q.data && (() => {
-            const t = q.data.thresholds;
-            return (
-              <>
-                <p className={classes.muted}>
-                  Proposals for candidates with a sample of at least {t.minArticles} articles: follow from {fmt(t.broadNames)} names
-                  per article or {pct(t.coreActShare)} of articles with an act, exclude under {fmt(t.excludeNames)} without
-                  any act. Candidates now: follow {q.data.proposals.FOLLOW ?? 0}, exclude {q.data.proposals.EXCLUDE ?? 0}.
-                </p>
-                <div className={classes.tableWrap}>
-                  <table className={classes.table}>
-                    <thead><tr><th>Tier</th><th className={classes.num}>Journals</th><th className={classes.num}>Sampled</th>
-                      <th className={classes.num}>p10</th><th className={classes.num}>p25</th><th className={classes.num}>Median</th>
-                      <th className={classes.num}>p75</th><th className={classes.num}>p90</th><th className={classes.num}>Acts ≥ {pct(t.coreActShare)}</th></tr></thead>
-                    <tbody>{q.data.tiers.map((x) => (
-                      <tr key={x.tier}><td>{tierLabel(x.tier)}</td><td className={classes.num}>{x.journals}</td><td className={classes.num}>{x.sampled}</td>
-                        <td className={classes.num}>{fmt(x.p10, 2)}</td><td className={classes.num}>{fmt(x.p25, 2)}</td><td className={classes.num}>{fmt(x.p50, 2)}</td>
-                        <td className={classes.num}>{fmt(x.p75, 2)}</td><td className={classes.num}>{fmt(x.p90, 2)}</td><td className={classes.num}>{x.withActs}</td></tr>
-                    ))}</tbody>
-                  </table>
-                </div>
-                <p className={classes.muted}>Names per article in the titles and abstracts of each journal's newest sample. Queue SAMPLE_FOLLOWED to sample more followed journals.</p>
-              </>
-            );
-          })()}
+          {q.data && (
+            <>
+              <p className={classes.muted}>
+                Proposals now: follow {q.data.proposals.FOLLOW ?? 0} candidates, exclude {q.data.proposals.EXCLUDE ?? 0} candidates,
+                unfollow {q.data.proposals.UNFOLLOW ?? 0} followed journals.
+              </p>
+              <div className={classes.tableWrap}>
+                <table className={classes.table}>
+                  <thead><tr><th>Tier</th><th className={classes.num}>Journals</th><th className={classes.num}>Sampled</th>
+                    <th className={classes.num}>p10</th><th className={classes.num}>p25</th><th className={classes.num}>Median</th>
+                    <th className={classes.num}>p75</th><th className={classes.num}>p90</th><th className={classes.num}>With acts</th>
+                    {LEVEL_COLUMNS.map((l) => <th key={l} className={classes.num}>{levelLabel(l === 'UNMEASURED' ? null : l)}</th>)}</tr></thead>
+                  <tbody>{q.data.tiers.map((x) => (
+                    <tr key={x.tier}><td>{tierLabel(x.tier)}</td><td className={classes.num}>{x.journals}</td><td className={classes.num}>{x.sampled}</td>
+                      <td className={classes.num}>{fmt(x.p10, 2)}</td><td className={classes.num}>{fmt(x.p25, 2)}</td><td className={classes.num}>{fmt(x.p50, 2)}</td>
+                      <td className={classes.num}>{fmt(x.p75, 2)}</td><td className={classes.num}>{fmt(x.p90, 2)}</td><td className={classes.num}>{x.withActs}</td>
+                      {LEVEL_COLUMNS.map((l) => <td key={l} className={classes.num}>{x.levels?.[l] ?? 0}</td>)}</tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <p className={classes.muted}>Species-level names per article in the titles and abstracts of each journal's newest sample, and the journals of each follow state by level. Queue SAMPLE_FOLLOWED to sample more followed journals.</p>
+            </>
+          )}
         </QueryState>
       )}
     </section>
@@ -190,7 +212,7 @@ function BulkTier({ selected, onDone }: { selected: Map<number, string>; onDone:
       {asking && (
         <Alert color="orange" mt="sm">
           Set {selected.size} {selected.size === 1 ? 'journal' : 'journals'} to {tierLabel(asking)}?{' '}
-          {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
+          {BULK_EFFECT[asking]}
           <Group mt="xs">
             <Button onClick={() => apply(asking)}>Set to {tierLabel(asking)}</Button>
             <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
@@ -248,7 +270,7 @@ function BulkAll({ filter, total }: { filter: AdminSourceFilter; total: number }
       {asking && (
         <Alert color="orange" mt="sm">
           Set all {total} {total === 1 ? 'journal' : 'journals'} of this filter, on every page, to {tierLabel(asking)}?{' '}
-          {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
+          {BULK_EFFECT[asking]}
           <Group mt="xs">
             <Button onClick={() => apply(asking)}>Set all {total} to {tierLabel(asking)}</Button>
             <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
@@ -359,9 +381,9 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
       )}
       <p className={classes.muted}>
         {by === 'issn'
-          ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a FOLLOWED journal without a route is onboarded through Crossref.'
+          ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a followed journal without a route is onboarded through Crossref.'
           : by === 'site'
-            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is FOLLOWED, and its onboarding pass onboards the journal.'
+            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is followed, and its onboarding pass onboards the journal.'
             : 'The journal is read from OpenAlex, with its ISSNs and title.'}
       </p>
       {by !== 'openalex' && similar.length > 0 && (
@@ -473,9 +495,11 @@ export function AdminJournalsPage() {
     if (k !== 'offset') n.delete('offset');
     return n;
   }, { replace: true });
+  // a proposal is made for one tier: choosing it lists that tier
   const chooseProposal = (v: string) => setParams((old) => {
     const n = new URLSearchParams(old);
     if (v) n.set('proposal', v); else n.delete('proposal');
+    if (PROPOSAL_TIER[v]) n.set('tier', PROPOSAL_TIER[v]);
     n.delete('offset');
     return n;
   }, { replace: true });
@@ -516,7 +540,8 @@ export function AdminJournalsPage() {
         <NativeSelect label="Has a homepage" value={params.get('homepage') ?? ''} onChange={(e) => set('homepage', e.target.value)}
           data={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
         <Checkbox label="Registered only" checked={params.get('registered') === '1'} onChange={(e) => set('registered', e.target.checked ? '1' : null)} />
-        <NativeSelect label="Tier proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
+        <NativeSelect label="Level" value={f.level ?? ''} onChange={(e) => set('level', e.target.value)} data={LEVELS} />
+        <NativeSelect label="Proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
         <Checkbox label="Revival proposals only" checked={params.get('revival') === '1'} onChange={(e) => set('revival', e.target.checked ? '1' : null)} />
       </div>
       <QueryState query={q}>
@@ -529,7 +554,7 @@ export function AdminJournalsPage() {
               <table className={classes.table}>
                 <thead><tr>
                   <th><Checkbox aria-label="Select all on this page" checked={allOnPage} onChange={(e) => select(pageItems, e.currentTarget.checked)} /></th>
-                  <th>Title</th><th>Country</th><th>Origin</th><th>Signals</th><th>Sample</th><th>Routes</th><th className={classes.num}>Score</th><th>Flags</th>
+                  <th>Title</th><th>Country</th><th>Origin</th><th>Signals</th><th>Sample</th><th>Level</th><th>Routes</th><th className={classes.num}>Score</th><th>Flags</th>
                 </tr></thead>
                 <tbody>{q.data.items.map((s) => <Row key={s.id} s={s} selected={selected.has(s.id)} onSelect={(on) => select([s], on)} />)}</tbody>
               </table>

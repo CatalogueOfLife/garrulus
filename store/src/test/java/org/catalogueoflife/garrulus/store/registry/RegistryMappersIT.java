@@ -84,6 +84,20 @@ class RegistryMappersIT extends AbstractPostgresIT {
   }
 
   @Test
+  void statsNeedASpeciesCountAndCountLevels() {
+    SampleStats before = tier("FOLLOWED");
+    long old = coreSource("S-stats-old");
+    long lvl = coreSource("S-stats-lvl");
+    samples.insert(new SourceSample(0, old, null, "CROSSREF", 10, 10, 3f, null, 0f, "{}", null, "[]")); // before levels
+    jdbc.update("UPDATE source SET level = 'SPECIES', level_set_by = 'MEASURED' WHERE id = ?", lvl);
+    SampleStats after = tier("FOLLOWED");
+    assertThat(after.sampled()).isEqualTo(before.sampled());
+    assertThat(after.journals()).isEqualTo(before.journals() + 2);
+    assertThat(after.species()).isEqualTo(before.species() + 1);
+    assertThat(after.unmeasured()).isEqualTo(before.unmeasured() + 1);
+  }
+
+  @Test
   void signalUpsertKeepsFirstSeenAndBumpsLastSeen() {
     long s = coreSource("S-sig-1");
     assertThat(signals.upsert(s, "PLAZI", "k", "{\"treatments\":1}")).isEqualTo(1);

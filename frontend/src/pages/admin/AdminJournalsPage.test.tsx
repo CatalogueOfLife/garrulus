@@ -48,13 +48,43 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     await waitFor(() => expect(seen).toHaveLength(1));
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Candidate: exclude');
+    await user.selectOptions(screen.getByLabelText('Proposal'), 'Exclude');
     await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('EXCLUDE'));
-    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Any proposal');
+    await user.selectOptions(screen.getByLabelText('Proposal'), 'Any proposal');
     await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('true'));
-    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Candidate: follow');
+    await user.selectOptions(screen.getByLabelText('Proposal'), 'Follow');
     await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('FOLLOW'));
     expect(seen.at(-1)?.get('tier')).toBe('CANDIDATE');
+  });
+  it('filtersByUnfollowProposal', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 1, items: [item(1, 'Zoo', { tier: 'FOLLOWED', proposal: 'UNFOLLOW', level: 'NONE' })] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    await userEvent.setup().selectOptions(screen.getByLabelText('Proposal'), 'Unfollow');
+    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('UNFOLLOW'));
+    // a followed journal's proposal lists the followed tier
+    expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED');
+    expect(await screen.findByText('unfollow proposal')).toBeInTheDocument();
+  });
+  it('filtersByLevel', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, items: [] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals?tier=FOLLOWED');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].has('level')).toBe(false);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Level'), 'Species');
+    await waitFor(() => expect(seen.at(-1)?.get('level')).toBe('SPECIES'));
+    await user.selectOptions(screen.getByLabelText('Level'), 'Not measured');
+    await waitFor(() => expect(seen.at(-1)?.get('level')).toBe('UNMEASURED'));
+    expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED');
   });
   it('showsTheSampleTitles', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [item(1, 'Revista A', {
@@ -117,6 +147,8 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals?proposal=FOLLOW');
     const user = userEvent.setup();
     expect(await screen.findByText('All 1200 journals of this filter:')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Make candidate' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Exclude' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Follow' }));
     expect(posted).toHaveLength(0); // asks first, naming the number
     await user.click(screen.getByRole('button', { name: 'Set all 1200 to Followed' }));
@@ -131,21 +163,29 @@ describe('AdminJournalsPage', () => {
     await user.click(screen.getByLabelText('Select Revista A'));
     expect(screen.queryByText(/of this filter:/)).toBeNull();
   });
-  it('showsTheIndexedFiguresOfAFollowedJournal', async () => {
-    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [
-      item(1, 'Zoo', { tier: 'FOLLOWED', sample: null, nameDensity: 6.13, actRate: 0.149 })] })));
+  it('showsTheLevelWithItsFigures', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 2, items: [
+      item(1, 'Zoo', { tier: 'FOLLOWED', sample: null, level: 'SPECIES', levelSetBy: 'MEASURED', levelBasis: 'INDEX', levelWorks: 120,
+        speciesPerWork: 1.43, actShare: 0.02 }),
+      item(2, 'Fixed', { tier: 'FOLLOWED', sample: null, level: 'BROAD', levelSetBy: 'ADMIN', levelBasis: 'SAMPLE', levelWorks: 12,
+        speciesPerWork: 0.3, actShare: 0 }),
+      item(3, 'Fresh', { tier: 'FOLLOWED', sample: null })] })));
     renderApp(<AdminJournalsPage />, '/admin/journals?tier=FOLLOWED');
-    expect(await screen.findByText('6.1 names/work · acts 15% (indexed works, last 3 years)')).toBeInTheDocument();
-    expect(screen.queryByText('no sample')).toBeNull();
+    expect(await screen.findByText('Species · 1.4 species/work · acts 2% · index, 120 works')).toBeInTheDocument();
+    const pinned = screen.getByText(/Broad · 0\.3 species\/work/).closest('tr')!;
+    expect(pinned).toHaveTextContent('sample, 12 articles');
+    expect(within(pinned).getByText('Pinned')).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: 'Fresh' }).closest('tr')!).getByText('Not measured')).toBeInTheDocument();
   });
   it('showsTheSampleCalibration', async () => {
     server.use(
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
       http.get('/api/admin/sources/sample-stats', () => HttpResponse.json({
-        thresholds: { minArticles: 5, coreNames: 5, coreActShare: 0.1, broadNames: 2, excludeNames: 0.2 },
-        tiers: [{ tier: 'FOLLOWED', journals: 1037, sampled: 236, p10: 0.2, p25: 0.65, p50: 1.45, p75: 3.05, p90: 4.67, withActs: 40 },
-          { tier: 'CANDIDATE', journals: 7560, sampled: 2400, p10: 0.05, p25: 0.2, p50: 0.65, p75: 1.4, p90: 2.3, withActs: 30 }],
-        proposals: { FOLLOW: 336, EXCLUDE: 900 },
+        tiers: [{ tier: 'FOLLOWED', journals: 1037, sampled: 236, p10: 0.2, p25: 0.65, p50: 1.45, p75: 3.05, p90: 4.67, withActs: 40,
+          levels: { TAXONOMIC: 100, SPECIES: 300, BROAD: 400, NONE: 37, UNMEASURED: 200 } },
+        { tier: 'CANDIDATE', journals: 7560, sampled: 2400, p10: 0.05, p25: 0.2, p50: 0.65, p75: 1.4, p90: 2.3, withActs: 30,
+          levels: { TAXONOMIC: 1, SPECIES: 2, BROAD: 3, NONE: 4, UNMEASURED: 7550 } }],
+        proposals: { FOLLOW: 336, EXCLUDE: 900, UNFOLLOW: 12 },
       })),
     );
     renderApp(<AdminJournalsPage />, '/admin/journals');
@@ -153,7 +193,9 @@ describe('AdminJournalsPage', () => {
     const core = (await screen.findByRole('cell', { name: 'Followed' })).closest('tr')!;
     expect(within(core).getByText('1.45')).toBeInTheDocument();
     expect(within(core).getByText('236')).toBeInTheDocument();
-    expect(screen.getByText(/follow from 2\.0 names/)).toHaveTextContent('Candidates now: follow 336, exclude 900.');
+    expect(within(core).getByText('300')).toBeInTheDocument(); // species
+    expect(within(core).getByText('200')).toBeInTheDocument(); // not measured
+    expect(screen.getByText(/Proposals now/)).toHaveTextContent('follow 336 candidates, exclude 900 candidates, unfollow 12 followed journals');
   });
   it('filtersByOrigin', async () => {
     const seen: string[] = [];

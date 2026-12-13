@@ -83,12 +83,15 @@ public class AdminSourceController {
    * seeding keeps from then on. {@code homepage} is the admin's, a public http(s) URL (a missing field leaves it, JSON null or an
    * empty string empties it), which the seeding and identification keep from then on. {@code addIssns} (normalised; an ISSN another
    * journal holds is a 409; new ones queue {@code IDENTIFY_SOURCE}) and {@code removeIssns} change the journal's ISSNs.
+   * {@code level} ({@code TAXONOMIC}, {@code SPECIES}, {@code BROAD}, {@code NONE}) pins the journal's level, which the
+   * measurement then leaves alone; {@code releaseLevel} gives it back (the level stays until the next measurement); both
+   * together are a 400.
    */
   public record PatchRequest(@Nullable String tier, @Nullable Boolean active, @Nullable String publicationStatus,
       @Nullable String ceasedReason, @Nullable Integer lastIssueYear, @Nullable Long continuedBy,
       @Nullable Boolean dismissDormant, @Nullable List<String> disciplines, @Nullable Boolean releaseDisciplines,
       @Nullable String title, @Nullable JsonNode homepage, @Nullable List<String> addIssns,
-      @Nullable List<String> removeIssns) {}
+      @Nullable List<String> removeIssns, @Nullable String level, @Nullable Boolean releaseLevel) {}
 
   /** "Apply to all": the admin list's filter (its query parameters), the tier to set and the total the admin saw. */
   public record BulkTierRequest(@Nullable Map<String, String> filter, @Nullable String tier, @Nullable Long expected) {}
@@ -124,12 +127,14 @@ public class AdminSourceController {
   private final TaskQueue queue;
   private final AdminAccess access;
   private static final Set<String> SORTS = Set.of("score", "title", "id");
-  /** The proposal values the list filters by: a candidate's. */
-  private static final List<String> PROPOSALS = List.of("FOLLOW", "EXCLUDE");
+  /** The proposal values the list filters by. */
+  private static final List<String> PROPOSALS = List.of("FOLLOW", "EXCLUDE", "UNFOLLOW");
+  /** The levels an admin may pin. */
+  private static final Set<String> LEVELS = Set.of("TAXONOMIC", "SPECIES", "BROAD", "NONE");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
   /** The filters "Apply to all" takes: the admin list's query parameters without sort and paging. */
   private static final Set<String> BULK_FILTERS = Set.of("tier", "active", "q", "origin", "country",
-      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage");
+      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage", "level");
   static final int MAX_BULK = 5000;
 
   private final SourceStatusService status;
@@ -174,6 +179,7 @@ public class AdminSourceController {
       @RequestParam(required = false) @Nullable Boolean revival,
       @RequestParam(required = false) @Nullable String missingRoute,
       @RequestParam(required = false) @Nullable Boolean homepage,
+      @RequestParam(required = false) @Nullable String level,
       @RequestParam(required = false) @Nullable String sort,
       @RequestParam(defaultValue = "100") int limit,
       @RequestParam(defaultValue = "0") int offset) {
@@ -182,16 +188,15 @@ public class AdminSourceController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
     }
     AdminSourceQuery f = query(tier, active, q, origin, country, publicationStatus, dormant, registered, proposal,
-        revival, missingRoute, homepage, sort);
-    return new SourcePage(sources.adminCount(f, views.thresholds()),
-        views.views(sources.adminList(f, views.thresholds(), limit, offset)));
+        revival, missingRoute, homepage, level, sort);
+    return new SourcePage(sources.adminCount(f), views.views(sources.adminList(f, limit, offset)));
   }
 
-  /** The admin list's filter, checked: a 400 for an unknown tier, status, layer, sort or proposal value. */
+  /** The admin list's filter, checked: a 400 for an unknown tier, status, layer, level, sort or proposal value. */
   private AdminSourceQuery query(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
       @Nullable String origin, @Nullable String country, @Nullable String publicationStatus, @Nullable Boolean dormant,
       @Nullable Boolean registered, @Nullable String proposal, @Nullable Boolean revival, @Nullable String missingRoute,
-      @Nullable Boolean homepage, @Nullable String sort) {
+      @Nullable Boolean homepage, @Nullable String level, @Nullable String sort) {
     if (tier != null && !TIERS.contains(tier)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown tier " + tier);
     }
@@ -201,6 +206,10 @@ public class AdminSourceController {
     if (missingRoute != null && !RouteConfigCheck.LAYERS.contains(missingRoute)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "missingRoute must be one of "
           + new java.util.TreeSet<>(RouteConfigCheck.LAYERS));
+    }
+    String wantedLevel = level == null || level.isBlank() ? null : level.strip().toUpperCase(java.util.Locale.ROOT);
+    if (wantedLevel != null && !LEVELS.contains(wantedLevel) && !wantedLevel.equals("UNMEASURED")) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level is TAXONOMIC, SPECIES, BROAD, NONE or UNMEASURED");
     }
     if (sort != null && !SORTS.contains(sort)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort is score, title or id");
@@ -215,13 +224,13 @@ public class AdminSourceController {
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
     return new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
         : country.strip(), publicationStatus, dormant, registered, anyProposal, revival, missingRoute, homepage,
-        SiteQuery.of(q), order, anyProposal == null ? wanted : null);
+        SiteQuery.of(q), order, anyProposal == null ? wanted : null, wantedLevel);
   }
 
   /**
    * "Apply to all": sets {@code tier} on every journal the admin list's {@code filter} holds (its query parameters
    * as strings: tier, active, q, origin, country, publicationStatus, dormant, registered, proposal, revival,
-   * missingRoute, homepage), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
+   * missingRoute, homepage, level), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
    * transaction of its own, so a promotion onboards and verifies routes as a single one does. {@code expected} is the
    * total the admin saw: when the filter now holds another number the answer is 409 {@code {"total"}} and nothing is
    * changed. At most {@value #MAX_BULK} journals; a journal already at the tier is left alone; a failing one is
@@ -246,8 +255,9 @@ public class AdminSourceController {
     }
     AdminSourceQuery f = query(text(m, "tier"), bool(m, "active"), text(m, "q"), text(m, "origin"),
         text(m, "country"), text(m, "publicationStatus"), bool(m, "dormant"), bool(m, "registered"),
-        text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), "id");
-    long total = sources.adminCount(f, views.thresholds());
+        text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), text(m, "level"),
+        "id");
+    long total = sources.adminCount(f);
     if (total != req.expected()) {
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("total", total));
     }
@@ -257,14 +267,14 @@ public class AdminSourceController {
     // every id first: a tier change moves journals out of the filter while it is being read
     List<Source> all = new ArrayList<>();
     for (int off = 0; off < total; off += MAX_LIMIT) {
-      List<Source> page = sources.adminList(f, views.thresholds(), MAX_LIMIT, off);
+      List<Source> page = sources.adminList(f, MAX_LIMIT, off);
       all.addAll(page);
       if (page.size() < MAX_LIMIT) break;
     }
     int changed = 0, unchanged = 0;
     List<Map<String, Object>> failed = new ArrayList<>();
     PatchRequest patch = new PatchRequest(req.tier(), null, null, null, null, null, null, null, null, null, null,
-        null, null);
+        null, null, null, null);
     for (Source s : all) {
       if (req.tier().equals(s.tier())) {
         unchanged++;
@@ -298,8 +308,8 @@ public class AdminSourceController {
   }
 
   /**
-   * The calibration of the candidate proposals ({@link AdminSourceViews#sampleStats}): per tier the newest samples'
-   * names per article (percentiles) and acts, against the thresholds, and the candidates by proposal.
+   * The calibration of the levels ({@link AdminSourceViews#sampleStats}): per follow state the newest samples'
+   * species per article (percentiles), the journals with acts and by level, and the journals by proposal.
    */
   @GetMapping("/api/admin/sources/sample-stats")
   public AdminSourceViews.SampleStatsView sampleStats(
@@ -484,11 +494,19 @@ public class AdminSourceController {
     boolean dismiss = Boolean.TRUE.equals(req.dismissDormant());
     boolean release = Boolean.TRUE.equals(req.releaseDisciplines());
     boolean hasIssns = req.addIssns() != null || req.removeIssns() != null;
+    boolean releaseLevel = Boolean.TRUE.equals(req.releaseLevel());
     if (req.tier() == null && req.active() == null && req.publicationStatus() == null && !dismiss
-        && req.disciplines() == null && !release && req.title() == null && req.homepage() == null && !hasIssns) {
+        && req.disciplines() == null && !release && req.title() == null && req.homepage() == null && !hasIssns && req.level() == null && !releaseLevel) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "tier, active, publicationStatus, dismissDormant, disciplines, releaseDisciplines, title, homepage, "
-              + "addIssns or removeIssns is required");
+              + "addIssns, removeIssns, level or releaseLevel is required");
+    }
+    if (req.level() != null && releaseLevel) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level and releaseLevel exclude each other");
+    }
+    String level = req.level() == null ? null : req.level().strip().toUpperCase(java.util.Locale.ROOT);
+    if (level != null && !LEVELS.contains(level)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level is one of " + new java.util.TreeSet<>(LEVELS));
     }
     String title = req.title() == null ? null : title(req.title());
     boolean setHomepage = req.homepage() != null;
@@ -523,6 +541,8 @@ public class AdminSourceController {
       sources.dismissDormant(id);
     }
     if (title != null) sources.setTitleByAdmin(id, title);
+    if (level != null) sources.setLevelByAdmin(id, level);
+    if (releaseLevel) sources.releaseLevel(id);
     if (setHomepage) sources.setHomepageByAdmin(id, homepage);
     if (!remove.isEmpty()) sources.removeIssns(id, remove);
     // IDENTIFY_SOURCE in this transaction: it looks the journal up by the new ISSNs (Crossref, OpenAlex, DOAJ, fold)

@@ -30,6 +30,11 @@
       <arg column="p75" javaType="java.lang.Double"/>
       <arg column="p90" javaType="java.lang.Double"/>
       <arg column="with_acts" javaType="_long"/>
+      <arg column="taxonomic" javaType="_long"/>
+      <arg column="species" javaType="_long"/>
+      <arg column="broad" javaType="_long"/>
+      <arg column="none" javaType="_long"/>
+      <arg column="unmeasured" javaType="_long"/>
     </constructor>
   </resultMap>
 
@@ -124,17 +129,22 @@
   <select id="stats" resultMap="stats">
     WITH enough AS (
       SELECT * FROM (
-        SELECT DISTINCT ON (x.source_id) x.source_id, x.articles, x.names_per_article, x.act_share
+        SELECT DISTINCT ON (x.source_id) x.source_id, x.articles, x.species_per_article, x.act_share
         FROM source_sample x
         ORDER BY x.source_id, x.sampled_at DESC, x.id DESC) latest
-      WHERE latest.articles &gt;= #{minArticles})
+      WHERE latest.articles &gt;= #{minArticles} AND latest.species_per_article IS NOT NULL)
     SELECT s.tier, count(*) AS journals, count(e.source_id) AS sampled,
-      percentile_cont(0.10) WITHIN GROUP (ORDER BY e.names_per_article) AS p10,
-      percentile_cont(0.25) WITHIN GROUP (ORDER BY e.names_per_article) AS p25,
-      percentile_cont(0.50) WITHIN GROUP (ORDER BY e.names_per_article) AS p50,
-      percentile_cont(0.75) WITHIN GROUP (ORDER BY e.names_per_article) AS p75,
-      percentile_cont(0.90) WITHIN GROUP (ORDER BY e.names_per_article) AS p90,
-      count(*) FILTER (WHERE e.act_share &gt;= #{actShare}) AS with_acts
+      percentile_cont(0.10) WITHIN GROUP (ORDER BY e.species_per_article) AS p10,
+      percentile_cont(0.25) WITHIN GROUP (ORDER BY e.species_per_article) AS p25,
+      percentile_cont(0.50) WITHIN GROUP (ORDER BY e.species_per_article) AS p50,
+      percentile_cont(0.75) WITHIN GROUP (ORDER BY e.species_per_article) AS p75,
+      percentile_cont(0.90) WITHIN GROUP (ORDER BY e.species_per_article) AS p90,
+      count(*) FILTER (WHERE e.act_share &gt;= #{actShare}) AS with_acts,
+      count(*) FILTER (WHERE s.level = 'TAXONOMIC') AS taxonomic,
+      count(*) FILTER (WHERE s.level = 'SPECIES') AS species,
+      count(*) FILTER (WHERE s.level = 'BROAD') AS broad,
+      count(*) FILTER (WHERE s.level = 'NONE') AS "none",
+      count(*) FILTER (WHERE s.level IS NULL) AS unmeasured
     FROM source s LEFT JOIN enough e ON e.source_id = s.id
     WHERE s.tier IN ('CANDIDATE', 'FOLLOWED') AND s.active AND s.publication_status &lt;&gt; 'CEASED'
     GROUP BY s.tier
