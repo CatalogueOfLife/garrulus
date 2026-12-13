@@ -83,7 +83,14 @@ public class HitMatcher {
     JsonNode f = FinderJson.mapper().readTree(s.filters());
     if (f == null || !f.isObject() || f.isEmpty()) return null;
     return WorkFilter.builder().code(text(f, "code")).taxgroup(text(f, "taxgroup")).subfield(text(f, "subfield"))
-        .journalType(text(f, "journalType")).oa(text(f, "oa")).country(text(f, "country")).build();
+        .level(level(f)).oa(text(f, "oa")).country(text(f, "country")).build();
+  }
+
+  /** The follow's one level ({@code none}: journals without a level), else no restriction. */
+  private static List<String> level(JsonNode f) {
+    String v = text(f, "level");
+    if (v == null) return List.of();
+    return List.of(v.equalsIgnoreCase("none") ? "" : v.toUpperCase(java.util.Locale.ROOT));
   }
 
   private static String text(JsonNode f, String key) {

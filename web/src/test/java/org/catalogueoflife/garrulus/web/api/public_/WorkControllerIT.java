@@ -101,6 +101,62 @@ class WorkControllerIT extends AbstractPostgresIT {
     assertThat(get("/api/works?code=ZOOLOGICAL&taxgroup=Insects").statusCode()).isEqualTo(200);
   }
 
+  private long sourceOfLevel(String level) {
+    return jdbc.queryForObject("INSERT INTO source (title, origin, level) VALUES (?, 'MANUAL', ?) RETURNING id", Long.class,
+        "J " + level, level);
+  }
+
+  private long workOf(String doi, Long source) {
+    long id = work(doi, "W " + doi);
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", source, id);
+    return id;
+  }
+
+  private List<Long> workIds(String query) throws Exception {
+    return JSON.readTree(get("/api/works" + query).body()).path("results").valueStream().map(n -> n.path("id").asLong())
+        .toList();
+  }
+
+  @Test
+  void filtersWorksByExactLevel() throws Exception {
+    jdbc.update("DELETE FROM source");
+    long t = workOf("10.1/lt", sourceOfLevel("TAXONOMIC"));
+    long sp = workOf("10.1/ls", sourceOfLevel("SPECIES"));
+    long b = workOf("10.1/lb", sourceOfLevel("BROAD"));
+    assertThat(workIds("?level=SPECIES")).containsExactly(sp);
+    assertThat(workIds("?level=species")).containsExactly(sp);
+    assertThat(workIds("?level=TAXONOMIC&level=SPECIES")).containsExactlyInAnyOrder(t, sp);
+    assertThat(workIds("")).containsExactlyInAnyOrder(t, sp, b);
+    JsonNode r = JSON.readTree(get("/api/works?facet=level").body());
+    assertThat(r.path("facets").path("level").valueStream()
+        .map(n -> n.path("value").asString() + "=" + n.path("count").asLong()).toList())
+        .containsExactlyInAnyOrder("TAXONOMIC=1", "SPECIES=1", "BROAD=1");
+  }
+
+  @Test
+  void unmeasuredJournalsWorksListedAndFoundByNone() throws Exception {
+    jdbc.update("DELETE FROM source");
+    long unmeasured = workOf("10.1/lu", sourceOfLevel(null));
+    long none = workOf("10.1/ln", sourceOfLevel("NONE"));
+    long t = workOf("10.1/lt2", sourceOfLevel("TAXONOMIC"));
+    assertThat(workIds("")).containsExactlyInAnyOrder(unmeasured, none, t);
+    assertThat(workIds("?level=none")).containsExactlyInAnyOrder(unmeasured, none);
+    assertThat(workIds("?level=NONE&level=TAXONOMIC")).containsExactlyInAnyOrder(unmeasured, none, t);
+    JsonNode r = JSON.readTree(get("/api/works?facet=level").body());
+    assertThat(r.path("facets").path("level").valueStream()
+        .map(n -> n.path("value").asString() + "=" + n.path("count").asLong()).toList())
+        .containsExactlyInAnyOrder("=2", "TAXONOMIC=1");
+  }
+
+  @Test
+  void unknownLevelIs400() throws Exception {
+    assertThat(get("/api/works?level=CORE").statusCode()).isEqualTo(400);
+    assertThat(get("/api/works?level=GENERAL").statusCode()).isEqualTo(400);
+    assertThat(get("/api/works?level=SPECIES&level=GENERAL").statusCode()).isEqualTo(400);
+    assertThat(get("/api/sources?level=CORE").statusCode()).isEqualTo(400);
+    assertThat(get("/api/works?facet=journalType").statusCode()).isEqualTo(400);
+  }
+
   @Test
   void limitOver100Is400() throws Exception {
     assertThat(get("/api/works?limit=101").statusCode()).isEqualTo(400);

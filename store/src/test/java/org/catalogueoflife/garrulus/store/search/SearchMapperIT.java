@@ -32,7 +32,8 @@ class SearchMapperIT extends AbstractPostgresIT {
 
   /** Test helper: all-null filter with a few setters. */
   static final class Builder {
-    String taxon, taxgroup, q, code, actType, journalType;
+    String taxon, taxgroup, q, code, actType;
+    List<String> level;
     Long source;
     Boolean hasActs;
     boolean mainSubjectOnly;
@@ -42,18 +43,18 @@ class SearchMapperIT extends AbstractPostgresIT {
     Builder taxgroup(String v) { taxgroup = v; return this; }
     Builder q(String v) { q = v; return this; }
     Builder code(String v) { code = v; return this; }
-    Builder journalType(String v) { journalType = v; return this; }
+    Builder level(String... v) { level = List.of(v); return this; }
     Builder main() { mainSubjectOnly = true; return this; }
 
     WorkFilter build() {
-      return WorkFilter.builder().taxon(taxon).code(code).taxgroup(taxgroup).journalType(journalType).source(source)
+      return WorkFilter.builder().taxon(taxon).code(code).taxgroup(taxgroup).level(level).source(source)
           .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs).actType(actType).mainSubjectOnly(mainSubjectOnly).q(q).build();
     }
   }
 
-  long source(String journalType) {
-    return jdbc.queryForObject("INSERT INTO source (title, origin, journal_type) VALUES ('J', 'MANUAL', ?) RETURNING id",
-        Long.class, journalType);
+  long source(String level) {
+    return jdbc.queryForObject("INSERT INTO source (title, origin, level) VALUES ('J', 'MANUAL', ?) RETURNING id",
+        Long.class, level);
   }
 
   long work(String state, String date, String title, String abs, String[] codes, String[] groups, Long source) {
@@ -230,7 +231,7 @@ class SearchMapperIT extends AbstractPostgresIT {
   @Test
   void facetsCountTheFilteredSet() {
     long tax = source("TAXONOMIC");
-    long gen = source("GENERAL");
+    long gen = source("BROAD");
     work("INDEXED", "2026-01-01", "a", null, new String[] {"ZOOLOGICAL"}, new String[] {"Insects", "Animals"}, tax);
     work("INDEXED", "2026-02-01", "b", null, new String[] {"ZOOLOGICAL", "BOTANICAL"}, new String[] {"Animals"}, tax);
     work("INDEXED", "2025-02-01", "c", null, new String[] {"BOTANICAL"}, new String[] {"Plants"}, gen);
@@ -240,13 +241,37 @@ class SearchMapperIT extends AbstractPostgresIT {
         .containsExactly(new FacetCount("BOTANICAL", 2), new FacetCount("ZOOLOGICAL", 2));
     assertThat(search.facet(filter(x -> x), "year"))
         .containsExactlyInAnyOrder(new FacetCount("2026", 2), new FacetCount("2025", 1));
-    assertThat(search.facet(filter(x -> x), "journalType"))
-        .containsExactly(new FacetCount("TAXONOMIC", 2), new FacetCount("GENERAL", 1));
+    assertThat(search.facet(filter(x -> x), "level"))
+        .containsExactly(new FacetCount("TAXONOMIC", 2), new FacetCount("BROAD", 1));
     // facets honour the filter
-    assertThat(search.facet(filter(x -> x.journalType("TAXONOMIC")), "taxgroup"))
+    assertThat(search.facet(filter(x -> x.level("TAXONOMIC")), "taxgroup"))
         .containsExactly(new FacetCount("Animals", 2), new FacetCount("Insects", 1));
     assertThat(search.facet(filter(x -> x.taxgroup("Plants")), "source")).containsExactly(new FacetCount("" + gen, 1));
     assertThat(search.facet(filter(x -> x), "hasActs")).containsExactly(new FacetCount("false", 3));
+  }
+
+  @Test
+  void levelFilterIsExactAndEmptyValueSelectsUnmeasured() {
+    long tax = source("TAXONOMIC");
+    long spec = source("SPECIES");
+    long broad = source("BROAD");
+    long none = source("NONE");
+    long unmeasured = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('J', 'MANUAL') RETURNING id", Long.class);
+    long t = work("INDEXED", "2026-01-01", "t", null, new String[0], new String[0], tax);
+    long sp = work("INDEXED", "2026-01-02", "s", null, new String[0], new String[0], spec);
+    long b = work("INDEXED", "2026-01-03", "b", null, new String[0], new String[0], broad);
+    long n = work("INDEXED", "2026-01-04", "n", null, new String[0], new String[0], none);
+    long u = work("INDEXED", "2026-01-05", "u", null, new String[0], new String[0], unmeasured);
+    long free = work("INDEXED", "2026-01-06", "free", null, new String[0], new String[0], null);
+
+    assertThat(ids(filter(x -> x))).hasSize(6);
+    assertThat(ids(filter(x -> x.level("SPECIES")))).containsExactly(sp);
+    assertThat(ids(filter(x -> x.level("TAXONOMIC", "SPECIES")))).containsExactlyInAnyOrder(t, sp);
+    assertThat(ids(filter(x -> x.level("")))).containsExactlyInAnyOrder(n, u, free);
+    assertThat(ids(filter(x -> x.level("", "BROAD")))).containsExactlyInAnyOrder(b, n, u, free);
+    assertThat(search.count(filter(x -> x.level("")))).isEqualTo(3);
+    assertThat(search.facet(filter(x -> x), "level")).containsExactlyInAnyOrder(new FacetCount("TAXONOMIC", 1),
+        new FacetCount("SPECIES", 1), new FacetCount("BROAD", 1), new FacetCount("", 3));
   }
 
   @Test
@@ -379,7 +404,7 @@ class SearchMapperIT extends AbstractPostgresIT {
   @Test
   void yearCountsGroupListedWorksOfTheSourceAscendingWithoutCap() {
     long src = source("TAXONOMIC");
-    long other = source("GENERAL");
+    long other = source("BROAD");
     for (int y = 1990; y < 2030; y++) { // 40 years: more than the facet cap of 20
       work("INDEXED", y + "-03-01", "W" + y, null, new String[0], new String[0], src);
     }
@@ -437,7 +462,7 @@ class SearchMapperIT extends AbstractPostgresIT {
     List<WorkFilter> filters = List.of(
         filter(x -> x), filter(x -> x.main()), filter(x -> x.taxon("INS")), filter(x -> x.taxon("INS").main()),
         filter(x -> x.taxon("ROOT")), filter(x -> x.taxgroup("Arthropods")), filter(x -> x.taxgroup("Plants").main()),
-        filter(x -> x.taxgroup("Insects").taxon("PLA")), filter(x -> x.journalType("TAXONOMIC")), filter(x -> x.code("BOTANICAL")),
+        filter(x -> x.taxgroup("Insects").taxon("PLA")), filter(x -> x.level("TAXONOMIC")), filter(x -> x.code("BOTANICAL")),
         WorkFilter.builder().name(shared).build(), WorkFilter.builder().name(shared).mainSubjectOnly(true).build(),
         WorkFilter.builder().name(shared).taxon("INS").build(), WorkFilter.builder().name(shared).taxon("PLA").build());
     for (WorkFilter f : filters) {

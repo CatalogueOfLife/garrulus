@@ -133,9 +133,9 @@ function Form({ onClose, type, target, label, existing, onExists, initialMention
           <NativeSelect label="Nomenclatural code" value={narrow.code ?? ''}
             data={[{ value: '', label: 'Any' }, ...CODES.map((c) => ({ value: c, label: sentence(c) }))]}
             onChange={(e) => set('code', e.currentTarget.value)} />
-          <NativeSelect label="Journal type" value={narrow.journalType ?? ''}
-            data={[{ value: '', label: 'Any' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'GENERAL', label: 'General' }]}
-            onChange={(e) => set('journalType', e.currentTarget.value)} />
+          <NativeSelect label="Journal level" value={narrow.level ?? ''}
+            data={[{ value: '', label: 'Any' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'SPECIES', label: 'Species' }, { value: 'BROAD', label: 'Broad' }]}
+            onChange={(e) => set('level', e.currentTarget.value)} />
           <NativeSelect label="Discipline" value={narrow.subfield ? resolveDiscipline(narrow.subfield, disciplines.data) : ''} onChange={(e) => set('subfield', e.currentTarget.value)}>
             {disciplineOptions(disciplines.data, narrow.subfield).map((o) => <option key={o.value} value={o.value} title={o.value || undefined}>{o.label}</option>)}
           </NativeSelect>

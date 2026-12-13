@@ -22,6 +22,7 @@ import org.catalogueoflife.garrulus.store.search.WorkFilter;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.web.api.public_.EnglishTitle;
+import org.catalogueoflife.garrulus.web.api.public_.LevelParam;
 import org.catalogueoflife.garrulus.web.api.public_.MentionedInParam;
 import org.catalogueoflife.garrulus.web.digest.HitNames;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,8 +38,8 @@ import org.springframework.web.util.UriUtils;
 
 /**
  * Atom feeds. Public feeds (taxon, source, name, taxgroup) list the works indexed for the target, published in the last
- * {@code garrulus.feeds.window-days} days, 50 at most, newest first_indexed_at first; {@code mentionedIn} and
- * {@code hasActs} filter them as on {@code /api/works} ({@code hasActs=true}: works with nomenclatural acts). The private feed
+ * {@code garrulus.feeds.window-days} days, 50 at most, newest first_indexed_at first; {@code mentionedIn},
+ * {@code hasActs} and the repeatable {@code level} filter them as on {@code /api/works} ({@code hasActs=true}: works with nomenclatural acts). The private feed
  * {@code /feeds/s/{token}.atom} lists the hits of one subscription, one entry per hit (id {@code /work/{id}#hit-{hitId}},
  * updated = the hit's created), so a NEW_NAMES hit of a work already listed is a new entry; its token is the only
  * credential. No cookies are set and no email address is written.
@@ -73,44 +74,48 @@ public class FeedController {
   @GetMapping("/feeds/taxon/{colId}.atom")
   public ResponseEntity<byte[]> taxon(@PathVariable String colId,
       @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
-      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs,
+      @RequestParam(name = "level", required = false) List<String> level) {
     // a COL id cannot be checked without calling CLB: an unknown one is an empty feed
     return publicFeed("taxon/" + colId, "taxon " + colId,
-        filter(colId, null, null, null, true, mentionedIn, hasActs));
+        filter(colId, null, null, null, true, mentionedIn, hasActs, level));
   }
 
   @GetMapping("/feeds/source/{id}.atom")
   public ResponseEntity<byte[]> source(@PathVariable long id,
       @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
-      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs,
+      @RequestParam(name = "level", required = false) List<String> level) {
     Source s = sources.getOrSurvivor(id); // a merged journal's feed is the survivor's
     if (s == null || !Boolean.TRUE.equals(s.active()) || !PUBLIC_TIERS.contains(s.tier())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
-    return publicFeed("source/" + s.id(), s.title(), filter(null, null, null, s.id(), false, mentionedIn, hasActs));
+    return publicFeed("source/" + s.id(), s.title(), filter(null, null, null, s.id(), false, mentionedIn, hasActs, level));
   }
 
   @GetMapping("/feeds/name/{id}.atom")
   public ResponseEntity<byte[]> name(@PathVariable long id,
       @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
-      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs,
+      @RequestParam(name = "level", required = false) List<String> level) {
     var n = names.get(id);
     if (n == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no name " + id);
     }
-    return publicFeed("name/" + id, n.name(), filter(null, id, null, null, false, mentionedIn, hasActs));
+    return publicFeed("name/" + id, n.name(), filter(null, id, null, null, false, mentionedIn, hasActs, level));
   }
 
   @GetMapping("/feeds/taxgroup/{group}.atom")
   public ResponseEntity<byte[]> taxgroup(@PathVariable String group,
       @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
-      @RequestParam(name = "hasActs", required = false) Boolean hasActs) {
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs,
+      @RequestParam(name = "level", required = false) List<String> level) {
     try {
       TaxGroup.valueOf(group);
     } catch (IllegalArgumentException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no taxgroup " + group);
     }
-    return publicFeed("taxgroup/" + group, group, filter(null, null, group, null, true, mentionedIn, hasActs));
+    return publicFeed("taxgroup/" + group, group, filter(null, null, group, null, true, mentionedIn, hasActs, level));
   }
 
   @GetMapping("/feeds/s/{token}.atom")
@@ -139,9 +144,9 @@ public class FeedController {
   }
 
   private static WorkFilter filter(String taxon, Long name, String taxgroup, Long source, boolean mainSubjectOnly,
-      List<String> mentionedIn, Boolean hasActs) {
+      List<String> mentionedIn, Boolean hasActs, List<String> level) {
     return WorkFilter.builder().taxon(taxon).name(name).taxgroup(taxgroup).source(source).mainSubjectOnly(mainSubjectOnly)
-        .mentionedIn(MentionedInParam.parse(mentionedIn)).hasActs(hasActs).build();
+        .mentionedIn(MentionedInParam.parse(mentionedIn)).hasActs(hasActs).level(LevelParam.parse(level)).build();
   }
 
   private ResponseEntity<byte[]> publicFeed(String path, String label, WorkFilter f) {

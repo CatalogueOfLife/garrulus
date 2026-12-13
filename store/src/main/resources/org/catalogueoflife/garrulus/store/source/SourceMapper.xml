@@ -19,14 +19,14 @@
       <arg column="active" javaType="boolean"/>
       <arg column="subfields" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
       <arg column="primary_subfield" javaType="string"/>
-      <arg column="journal_type" javaType="string"/>
+      <arg column="level" javaType="string"/>
       <arg column="taxgroups" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
       <arg column="taxgroup_shares" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
       <arg column="codes" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
       <arg column="oa_model" javaType="string"/>
       <arg column="country" javaType="string"/>
-      <arg column="name_density" javaType="float"/>
-      <arg column="act_rate" javaType="float"/>
+      <arg column="species_per_work" javaType="float"/>
+      <arg column="act_share" javaType="float"/>
       <arg column="works_per_year" javaType="int"/>
       <arg column="last_harvested" javaType="java.time.Instant"/>
       <arg column="created" javaType="java.time.Instant"/>
@@ -49,12 +49,16 @@
       <arg column="doaj_discontinued" javaType="java.time.LocalDate"/>
       <arg column="successor_issns" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
       <arg column="homepage" javaType="string"/>
+      <arg column="level_set_by" javaType="string"/>
+      <arg column="level_basis" javaType="string"/>
+      <arg column="level_works" javaType="int"/>
+      <arg column="level_measured_at" javaType="java.time.Instant"/>
     </constructor>
   </resultMap>
 
   <select id="insert" resultType="long" flushCache="true">
-    INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, journal_type, taxgroups, taxgroup_shares, codes, oa_model, country, name_density, act_rate, works_per_year, last_harvested)
-    VALUES (#{o.openalexId}, #{o.issnL}, #{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, #{o.tier}, #{o.origin}, #{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.active}, #{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.primarySubfield}, #{o.journalType}, #{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.oaModel}, #{o.country}, #{o.nameDensity}, #{o.actRate}, #{o.worksPerYear}, #{o.lastHarvested})
+    INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, taxgroups, taxgroup_shares, codes, oa_model, country, works_per_year, last_harvested)
+    VALUES (#{o.openalexId}, #{o.issnL}, #{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, #{o.tier}, #{o.origin}, #{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.active}, #{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.primarySubfield}, #{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, #{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, #{o.oaModel}, #{o.country}, #{o.worksPerYear}, #{o.lastHarvested})
     RETURNING id
   </select>
 
@@ -68,7 +72,8 @@
 
   <sql id="publicWhere">
     WHERE active AND tier = 'FOLLOWED'
-    <if test="journalType != null"> AND journal_type = #{journalType}</if>
+    <!-- exact levels, OR-ed; '' selects journals without a level (none measured or NONE) -->
+    <if test="levels != null and !levels.isEmpty()"> AND (level = ANY (#{levels, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})<if test='levels.contains("")'> OR level IS NULL OR level = 'NONE'</if>)</if>
     <if test="publicationStatus != null"> AND publication_status = #{publicationStatus}</if>
     <if test="q != null"> AND title ILIKE '%' || #{q} || '%'</if>
   </sql>
@@ -97,14 +102,11 @@
       active = #{o.active},
       subfields = #{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
       primary_subfield = #{o.primarySubfield},
-      journal_type = #{o.journalType},
       taxgroups = #{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
       taxgroup_shares = #{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler},
       codes = #{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
       oa_model = #{o.oaModel},
       country = #{o.country},
-      name_density = #{o.nameDensity},
-      act_rate = #{o.actRate},
       works_per_year = #{o.worksPerYear},
       last_harvested = #{o.lastHarvested},
       modified = now()
@@ -433,8 +435,8 @@
   </select>
 
   <select id="upsertSeed" resultType="long" flushCache="true">
-    INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, journal_type, taxgroups, taxgroup_shares, codes, oa_model, country, name_density, act_rate, works_per_year, last_harvested, tier_set_by, homepage)
-    VALUES (#{o.openalexId}, #{o.issnL}, COALESCE(#{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, COALESCE(#{o.tier}, 'CANDIDATE'), #{o.origin}, COALESCE(#{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.active}, true), COALESCE(#{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.primarySubfield}, #{o.journalType}, COALESCE(#{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), COALESCE(#{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.oaModel}, #{o.country}, #{o.nameDensity}, #{o.actRate}, #{o.worksPerYear}, #{o.lastHarvested}, COALESCE(#{o.tierSetBy}, 'SEED'), #{o.homepage})
+    INSERT INTO source (openalex_id, issn_l, issns, title, publisher, host, is_oa, in_doaj, tier, origin, adapter_config, active, subfields, primary_subfield, taxgroups, taxgroup_shares, codes, oa_model, country, works_per_year, last_harvested, tier_set_by, homepage)
+    VALUES (#{o.openalexId}, #{o.issnL}, COALESCE(#{o.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.title}, #{o.publisher}, #{o.host}, #{o.isOa}, #{o.inDoaj}, COALESCE(#{o.tier}, 'CANDIDATE'), #{o.origin}, COALESCE(#{o.adapterConfig, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.active}, true), COALESCE(#{o.subfields, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.primarySubfield}, COALESCE(#{o.taxgroups, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), COALESCE(#{o.taxgroupShares, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler}, '{}'::jsonb), COALESCE(#{o.codes, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}, '{}'::text[]), #{o.oaModel}, #{o.country}, #{o.worksPerYear}, #{o.lastHarvested}, COALESCE(#{o.tierSetBy}, 'SEED'), #{o.homepage})
     ON CONFLICT (openalex_id) DO UPDATE SET
       issn_l = CASE WHEN EXCLUDED.issn_l = ANY (source.issns_removed_by_admin) THEN source.issn_l ELSE EXCLUDED.issn_l END,
       issns = <include refid="issnSet">

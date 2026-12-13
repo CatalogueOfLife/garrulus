@@ -35,14 +35,14 @@ class OpenAlexTeiRouteTest {
     return new OpenAlexTeiRoute(http(), budget, enabled, key, w.getHttpBaseUrl(), x -> false);
   }
 
-  /** A followed journal of type TAXONOMIC (the one the paid route is for until the journal levels). */
+  /** A followed journal of level TAXONOMIC (the one the paid route is for). */
   private static Source source(String tier) {
     return source(tier, "TAXONOMIC");
   }
 
-  private static Source source(String tier, String journalType) {
+  private static Source source(String tier, String level) {
     return new Source(1L, null, null, null, "J", null, null, null, null, tier, null, null, true, null, null,
-        journalType, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        level, null, null, null, null, null, null, null, null, null, null, null, null, null);
   }
 
   private static Work work(String origin, boolean hasTei, String openalexId) {
@@ -65,14 +65,17 @@ class OpenAlexTeiRouteTest {
   }
 
   @Test
-  void generalJournalOrCandidateNeverCalls(WireMockRuntimeInfo w) {
+  void teiOnlyForTaxonomic(WireMockRuntimeInfo w) {
     stubTei();
     OpenAlexTeiRoute r = route(w, true, "k");
-    assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED", "GENERAL"))).isFalse();
+    for (String level : new String[] {"SPECIES", "BROAD", "NONE", null}) {
+      assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED", level))).as("level %s", level).isFalse();
+    }
+    assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED", "TAXONOMIC"))).isTrue();
     assertThat(r.applies(work("LIVE", true, "W123"), source("CANDIDATE"))).isFalse();
     assertThat(r.applies(work("LIVE", true, "W123"), null)).isFalse();
     assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED"))).isTrue();
-    assertThat(r.fetch(work("LIVE", true, "W123"), source("FOLLOWED", "GENERAL"))).isEmpty();
+    assertThat(r.fetch(work("LIVE", true, "W123"), source("FOLLOWED", "SPECIES"))).isEmpty();
     verify(0, getRequestedFor(urlPathEqualTo(PATH)));
   }
 

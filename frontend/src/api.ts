@@ -1,9 +1,10 @@
 // Typed client of the public Garrulus API; the types follow web/.../static/api/openapi.yaml.
 
-export type JournalType = 'TAXONOMIC' | 'GENERAL';
+/** How taxonomic a followed journal is, measured by the indexer; a journal with none measured has no level. */
+export type JournalLevel = 'TAXONOMIC' | 'SPECIES' | 'BROAD';
 export type Tier = 'FOLLOWED' | 'CANDIDATE' | 'EXCLUDED';
 export type OaModel = 'DIAMOND' | 'GOLD' | 'HYBRID' | 'CLOSED';
-export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'hasNames' | 'language' | 'mentionedIn';
+export type FacetName = 'code' | 'taxgroup' | 'level' | 'year' | 'source' | 'hasActs' | 'hasNames' | 'language' | 'mentionedIn';
 
 /** The taxgroup filter value for works none of whose main subjects has a group; the facet counts them under ''. */
 export const TAXGROUP_NONE = 'none';
@@ -231,16 +232,16 @@ export interface SourceItem {
   lastIssueYear?: number | null;
   /** The followed journal that continues a ceased one; only when that journal is public. */
   continuedBy?: SourceRef | null;
-  tier: 'FOLLOWED';
-  journalType?: JournalType | null;
+  level?: JournalLevel | null;
   primarySubfield?: string | null;
   subfields: string[];
   taxgroups: string[];
   codes: string[];
   oaModel?: OaModel | null;
   country?: string | null;
-  nameDensity?: number | null;
-  actRate?: number | null;
+  /** Species-level names per work, the figure the level was measured from. */
+  speciesPerWork?: number | null;
+  actShare?: number | null;
   worksPerYear?: number | null;
 }
 export interface SourcePage { total: number; limit: number; offset: number; results: SourceItem[] }
@@ -272,7 +273,6 @@ export interface WorkFilter {
   code?: string;
   taxgroup?: string;
   subfield?: string;
-  journalType?: string;
   tier?: string;
   oa?: string;
   country?: string;
@@ -294,13 +294,15 @@ export interface WorkFilter {
   mentionedIn?: string[];
   /** Repeatable: ISO 639-1 codes of the decided language; `none` selects works without a decision. */
   language?: string[];
+  /** Repeatable: exact journal levels (TAXONOMIC, SPECIES, BROAD), OR-ed; `none` selects journals without a level. */
+  level?: string[];
 }
 
 export type MentionedIn = 'TITLE' | 'ABSTRACT' | 'BODY';
-export const LIST_KEYS = ['mentionedIn', 'language'] as const;
+export const LIST_KEYS = ['mentionedIn', 'language', 'level'] as const;
 
-export const FILTER_KEYS: (Exclude<keyof WorkFilter, 'mentionedIn' | 'language'>)[] = [
-  'taxon', 'name', 'code', 'taxgroup', 'subfield', 'journalType', 'oa', 'country', 'source',
+export const FILTER_KEYS: (Exclude<keyof WorkFilter, 'mentionedIn' | 'language' | 'level'>)[] = [
+  'taxon', 'name', 'code', 'taxgroup', 'subfield', 'oa', 'country', 'source',
   'yearFrom', 'yearTo', 'hasActs', 'hasNames', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
 ];
 
@@ -371,7 +373,7 @@ export const searchNames = (q: string, limit = 10) =>
 export const getTaxonStats = (id: string) => getJson<TaxonStats>(`/api/taxa/${encodeURIComponent(id)}/stats`);
 export const getDisciplines = () => getJson<Discipline[]>('/api/vocab/discipline');
 export const getSource = (id: number | string) => getJson<SourceDetail>(`/api/sources/${encodeURIComponent(id)}`);
-export const listSources = (params: { q?: string; journalType?: string; limit?: number; offset?: number } = {}) => {
+export const listSources = (params: { q?: string; level?: string; limit?: number; offset?: number } = {}) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getJson<SourcePage>(`/api/sources?${p}`);
@@ -442,7 +444,7 @@ export interface MePatch {
   digestHour?: number;
 }
 export interface SubscriptionFilters {
-  code?: string; taxgroup?: string; subfield?: string; journalType?: string; oa?: string; country?: string;
+  code?: string; taxgroup?: string; subfield?: string; level?: string; oa?: string; country?: string;
 }
 export interface Subscription {
   id: number;

@@ -75,7 +75,6 @@ public class WorkController {
   /** The {@code taxgroup} value that selects works whose main subjects have no group (the facet shows them as ''). */
   static final String TAXGROUP_NONE = "none";
   public static final Set<String> OA = Set.of("DIAMOND", "GOLD", "HYBRID", "CLOSED");
-  public static final Set<String> JOURNAL_TYPES = Set.of("TAXONOMIC", "GENERAL");
 
   private final SearchMapper search;
   private final WorkMapper works;
@@ -117,7 +116,7 @@ public class WorkController {
       @RequestParam(required = false) @Nullable String taxgroup,
       @RequestParam(required = false) @Nullable String subfield,
       @RequestParam(required = false) @Nullable String discipline,
-      @RequestParam(required = false) @Nullable String journalType,
+      @RequestParam(name = "level", required = false) @Nullable List<String> level,
       @RequestParam(required = false) @Nullable String oa,
       @RequestParam(required = false) @Nullable String country,
       @RequestParam(required = false) @Nullable Long source,
@@ -142,13 +141,12 @@ public class WorkController {
     }
     requireOneOf("taxgroup", taxgroup, TAXGROUPS);
     requireOneOf("oa", oa, OA);
-    requireOneOf("journalType", journalType, JOURNAL_TYPES);
     List<String> facets = facet == null ? List.of() : facet.stream().distinct().toList();
     for (String f : facets) {
       requireOneOf("facet", f, SearchMapper.FACETS);
     }
     WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
-        .subfield(discipline(subfield, discipline)).journalType(journalType).oa(oa)
+        .subfield(discipline(subfield, discipline)).level(LevelParam.parse(level)).oa(oa)
         .country(blankToNull(country)).source(source == null ? null : sources.survivorOrSelf(source))
         .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs).hasNames(hasNames)
         .actType(blankToNull(actType)).mainSubjectOnly(mainSubjectOnly).q(blankToNull(q))

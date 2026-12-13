@@ -38,7 +38,7 @@ describe('SearchPage in design Archive', () => {
     expect(screen.getByRole('button', { name: /Has nomenclatural acts/ })).toHaveAttribute('aria-current', 'true');
     // a change goes back to the URL
     await userEvent.click(screen.getByRole('button', { name: /Taxonomic/ }));
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('journalType=TAXONOMIC'));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('level=TAXONOMIC'));
     expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL');
   });
 
@@ -148,7 +148,7 @@ describe('SearchPage in design Archive', () => {
   it('activeFilterCountCountsTheSidebarFilters', () => {
     expect(activeFilterCount({})).toBe(0);
     expect(activeFilterCount({ q: 'x', offset: '20', limit: '20' })).toBe(0);
-    expect(activeFilterCount({ taxon: 'T1', taxgroup: 'Insects', code: 'ZOOLOGICAL', journalType: 'TAXONOMIC', hasActs: 'true',
+    expect(activeFilterCount({ taxon: 'T1', taxgroup: 'Insects', code: 'ZOOLOGICAL', level: ['TAXONOMIC'], hasActs: 'true',
       subfield: '1109', oa: 'GOLD', yearFrom: '2000', yearTo: '2010' })).toBe(8);
   });
 

@@ -160,7 +160,7 @@ public class AdminSourceViews {
         f != null && f.dormant(), f != null && f.revival(), f == null ? null : f.proposal(),
         f == null ? List.of() : f.signalOrigins(), sample == null ? null : SampleView.of(sample),
         f == null ? Collections.emptyMap() : f.routes(), f == null ? 0 : f.registrations(), s.ceasedReason(),
-        s.lastIssueYear(), s.continuedBy(), s.homepage(), s.nameDensity(), s.actRate());
+        s.lastIssueYear(), s.continuedBy(), s.homepage(), s.speciesPerWork(), s.actShare());
   }
 
   public SourceAdminDetail detail(Source s) {

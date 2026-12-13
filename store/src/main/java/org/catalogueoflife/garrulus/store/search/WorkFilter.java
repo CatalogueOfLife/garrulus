@@ -19,7 +19,7 @@ public record WorkFilter(
     @Nullable String code,
     @Nullable String taxgroup,
     @Nullable String subfield,
-    @Nullable String journalType,
+    List<String> level,
     @Nullable String oa,
     @Nullable String country,
     @Nullable Long source,
@@ -44,13 +44,14 @@ public record WorkFilter(
   public WorkFilter {
     mentionedIn = mentionedIn == null ? List.of() : mentionedIn;
     languages = languages == null ? List.of() : languages;
+    level = level == null ? List.of() : level;
     // with mentionedIn the group is tested on the same name row as the part, like a follow does
     taxgroupMembers = taxgroup == null ? List.of() : MentionedIn.groupMembers(taxgroup);
   }
 
   /** The same filter with other parts (an empty list: anywhere). */
   public WorkFilter withMentionedIn(List<String> parts) {
-    return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, oa, country, source, yearFrom, yearTo,
+    return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo,
         hasActs, hasNames, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
   }
 
@@ -61,6 +62,11 @@ public record WorkFilter(
    */
   public boolean listIndexed() {
     return equals(NONE) || equals(NAMED);
+  }
+
+  /** Whether the filter selects works of journals without a level. */
+  public boolean levelNone() {
+    return level.contains("");
   }
 
   /** The language codes of the filter, without the {@code ''} that selects works without a decision. */
@@ -84,7 +90,7 @@ public record WorkFilter(
     private @Nullable String code;
     private @Nullable String taxgroup;
     private @Nullable String subfield;
-    private @Nullable String journalType;
+    private List<String> level = List.of();
     private @Nullable String oa;
     private @Nullable String country;
     private @Nullable Long source;
@@ -125,8 +131,12 @@ public record WorkFilter(
       return this;
     }
 
-    public Builder journalType(@Nullable String v) {
-      this.journalType = v;
+    /**
+     * Exact journal levels ({@code TAXONOMIC}, {@code SPECIES}, {@code BROAD}), OR-ed; {@code ''} selects works of
+     * journals without a level (none measured, or {@code NONE}).
+     */
+    public Builder level(@Nullable List<String> v) {
+      this.level = v == null ? List.of() : v;
       return this;
     }
 
@@ -205,7 +215,7 @@ public record WorkFilter(
     }
 
     public WorkFilter build() {
-      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, oa, country, source, yearFrom, yearTo, hasActs, hasNames, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
+      return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo, hasActs, hasNames, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
           null);
     }
   }

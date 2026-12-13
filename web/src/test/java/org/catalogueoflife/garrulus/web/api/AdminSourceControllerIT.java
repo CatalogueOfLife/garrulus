@@ -788,8 +788,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   long harvested(String oa, String title, String tier, Float actRate, Float nameDensity) {
-    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active, onboarded_at, act_rate, "
-        + "name_density) VALUES (?, ?, ?, 'MANUAL', true, now(), ?, ?) RETURNING id", Long.class, oa, title, tier,
+    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active, onboarded_at, act_share, "
+        + "species_per_work) VALUES (?, ?, ?, 'MANUAL', true, now(), ?, ?) RETURNING id", Long.class, oa, title, tier,
         actRate, nameDensity);
   }
 

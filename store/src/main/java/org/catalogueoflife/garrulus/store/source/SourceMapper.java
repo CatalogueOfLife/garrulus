@@ -144,15 +144,15 @@ public interface SourceMapper {
   int releaseDisciplines(@Param("id") long id);
 
   /**
-   * Public listing: active FOLLOWED sources only (ceased ones too), optional journal type, publication status and
-   * title substring; by title.
+   * Public listing: active FOLLOWED sources only (ceased ones too), optional exact levels (OR-ed; {@code ''} selects
+   * journals without a level), publication status and title substring; by title.
    */
   List<Source> listPublic(@Param("q") @Nullable String q,
-      @Param("journalType") @Nullable String journalType, @Param("publicationStatus") @Nullable String publicationStatus,
+      @Param("levels") @Nullable List<String> levels, @Param("publicationStatus") @Nullable String publicationStatus,
       @Param("limit") int limit, @Param("offset") int offset);
 
   long countPublic(@Param("q") @Nullable String q,
-      @Param("journalType") @Nullable String journalType, @Param("publicationStatus") @Nullable String publicationStatus);
+      @Param("levels") @Nullable List<String> levels, @Param("publicationStatus") @Nullable String publicationStatus);
 
   /** Rows tier, n. */
   List<Map<String, Object>> countByTier();

@@ -26,7 +26,7 @@ const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
  * default "Has scientific names" (switching it off counts).
  */
 export function activeFilterCount(f: WorkFilter): number {
-  const on = [f.taxon, f.taxgroup, f.code, f.journalType, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
+  const on = [f.taxon, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
   return on.filter(Boolean).length;
 }
 
@@ -105,7 +105,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
   const disciplines = useDisciplines();
   const codeCounts = counts(facets.code);
   const groupCounts = counts(facets.taxgroup);
-  const typeCounts = counts(facets.journalType);
+  const levelCounts = counts(facets.level);
   const actCounts = counts(facets.hasActs);
   const nameCounts = counts(facets.hasNames);
   const groups = useMemo(() => orderGroups(taxGroups), [taxGroups]);
@@ -150,8 +150,9 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
       <FacetGroup title="Nomenclatural code" current={filter.code} onSelect={set('code')}
         items={codes.map((c) => ({ value: c, label: sentence(c), count: codeCounts.get(c) }))} />
 
-      <FacetGroup title="Journal type" current={filter.journalType} onSelect={set('journalType')}
-        items={['TAXONOMIC', 'GENERAL'].map((t) => ({ value: t, label: sentence(t), count: typeCounts.get(t) }))} />
+      <FacetGroup title="Journal level" current={filter.level?.[0]}
+        onSelect={(v) => onChange({ level: v ? [v] : undefined, offset: undefined })}
+        items={['TAXONOMIC', 'SPECIES', 'BROAD'].map((t) => ({ value: t, label: sentence(t), count: levelCounts.get(t) }))} />
 
       <MentionedInFacet bare counts={facets.mentionedIn} value={filter.mentionedIn ?? []}
         onChange={(v) => onChange({ mentionedIn: v.length ? v : undefined, offset: undefined })} />

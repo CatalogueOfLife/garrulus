@@ -243,6 +243,44 @@ class EvaluateHitsHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void followWithLevelFilterGetsOnlyThatLevel() throws Exception {
+    jdbc.update("DELETE FROM source");
+    long species = jdbc.queryForObject(
+        "INSERT INTO source (title, origin, level) VALUES ('S', 'MANUAL', 'SPECIES') RETURNING id", Long.class);
+    long taxonomic = jdbc.queryForObject(
+        "INSERT INTO source (title, origin, level) VALUES ('T', 'MANUAL', 'TAXONOMIC') RETURNING id", Long.class);
+    long unmeasured = jdbc.queryForObject(
+        "INSERT INTO source (title, origin) VALUES ('U', 'MANUAL') RETURNING id", Long.class);
+    Instant before = Instant.now().minus(Duration.ofDays(1));
+    long onSpecies = follow("NAME", String.valueOf(carabus), before, "{\"level\":\"SPECIES\"}", null, false);
+    long onTaxonomic = follow("TAXGROUP", "Coleoptera", before, "{\"level\":\"TAXONOMIC\"}", null, false);
+    long onNone = follow("TAXGROUP", "Insects", before, "{\"level\":\"none\"}", null, false);
+    long any = follow("TAXGROUP", "Arthropods");
+
+    long w1 = work();
+    name(w1, carabus, "Coleoptera", true);
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", species, w1);
+    handler.handle(task(w1));
+    assertThat(count(onSpecies, "ARTICLE")).isEqualTo(1);
+    assertThat(count(onTaxonomic, "ARTICLE")).isZero();
+    assertThat(count(onNone, "ARTICLE")).isZero();
+    assertThat(count(any, "ARTICLE")).isEqualTo(1);
+
+    long w2 = work();
+    name(w2, carabus, "Coleoptera", true);
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", taxonomic, w2);
+    handler.handle(task(w2));
+    assertThat(count(onSpecies, "ARTICLE")).isEqualTo(1);
+    assertThat(count(onTaxonomic, "ARTICLE")).isEqualTo(1);
+
+    long w3 = work();
+    name(w3, carabus, "Coleoptera", true);
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", unmeasured, w3);
+    handler.handle(task(w3));
+    assertThat(count(onNone, "ARTICLE")).isEqualTo(1);
+  }
+
+  @Test
   void evaluateIsIdempotent() throws Exception {
     long w = work();
     name(w, carabus, "Coleoptera", true);

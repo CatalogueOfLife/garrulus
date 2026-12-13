@@ -167,7 +167,10 @@ class SubscriptionControllerIT extends AbstractAuthIT {
     assertThat(create(b, head + "{\"code\":\"NOPE\"}}").statusCode()).isEqualTo(400);
     assertThat(create(b, head + "[]}").statusCode()).isEqualTo(400);
     assertThat(create(b, head + "{\"tier\":\"FOLLOWED\"}}").statusCode()).isEqualTo(400); // no longer a filter
-    assertThat(create(b, head + "{\"subfield\":\"Taxonomy\",\"journalType\":\"TAXONOMIC\","
+    assertThat(create(b, head + "{\"journalType\":\"TAXONOMIC\"}}").statusCode()).isEqualTo(400); // replaced by level
+    assertThat(create(b, head + "{\"level\":\"CORE\"}}").statusCode()).isEqualTo(400);
+    assertThat(create(b, head + "{\"level\":[\"SPECIES\"]}}").statusCode()).isEqualTo(400); // one value
+    assertThat(create(b, head + "{\"subfield\":\"Taxonomy\",\"level\":\"taxonomic\","
         + "\"taxgroup\":\"Plants\",\"oa\":\"GOLD\",\"country\":\"DE\",\"code\":\"ZOOLOGICAL\"}}").statusCode()).isEqualTo(201);
   }
 

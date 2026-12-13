@@ -114,7 +114,8 @@
     <!-- taxgroup=none: no main subject has a group; taxgroup stays null, so the name-row tests below ignore groups -->
     <if test="f.taxgroupNone"> AND w.taxgroups = '{}'::text[]</if>
     <if test="f.subfield != null"> AND s.subfields @&gt; ARRAY[#{f.subfield}]::text[]</if>
-    <if test="f.journalType != null"> AND s.journal_type = #{f.journalType}</if>
+    <!-- exact levels, OR-ed; '' selects journals without a level (none measured or NONE) -->
+    <if test="!f.level.isEmpty()"> AND (s.level = ANY (#{f.level, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})<if test="f.levelNone"> OR s.level IS NULL OR s.level = 'NONE'</if>)</if>
     <if test="f.oa != null"> AND s.oa_model = #{f.oa}</if>
     <if test="f.country != null"> AND s.country = #{f.country}</if>
     <if test="f.source != null"> AND w.source_id = #{f.source}</if>
@@ -235,7 +236,7 @@
       <choose>
         <when test="facet == 'code'">u.v</when>
         <when test="facet == 'taxgroup'">COALESCE(u.v, '')</when>
-        <when test="facet == 'journalType'">s.journal_type</when>
+        <when test="facet == 'level'">COALESCE(NULLIF(s.level, 'NONE'), '')</when>
         <when test="facet == 'year'">w.year::text</when>
         <when test="facet == 'source'">w.source_id::text</when>
         <when test="facet == 'language'">COALESCE(w.language, '')</when>

@@ -31,8 +31,8 @@ class SourceCategoriserIT extends AbstractPostgresIT {
   }
 
   private long source(String tier) {
-    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, name_density, act_rate, journal_type, "
-        + "taxgroups, codes) VALUES ('J' || ?, ?, 'MANUAL', 7.0, 0.5, 'GENERAL', '{Seed}', '{ICN}') RETURNING id",
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, "
+        + "taxgroups, codes) VALUES ('J' || ?, ?, 'MANUAL', '{Seed}', '{ICN}') RETURNING id",
         Long.class, seq++, tier);
   }
 
@@ -81,8 +81,8 @@ class SourceCategoriserIT extends AbstractPostgresIT {
   }
 
   private Map<String, Object> row(long id) {
-    return jdbc.queryForMap("SELECT name_density, act_rate, taxgroups, taxgroup_shares::text AS shares, codes, "
-        + "journal_type FROM source WHERE id = ?", id);
+    return jdbc.queryForMap("SELECT taxgroups, taxgroup_shares::text AS shares, codes "
+        + "FROM source WHERE id = ?", id);
   }
 
   @Test
@@ -155,9 +155,6 @@ class SourceCategoriserIT extends AbstractPostgresIT {
     assertThat(((Number) l.get("species_per_work")).doubleValue()).isEqualTo(0.5, org.assertj.core.data.Offset.offset(1e-6));
     assertThat(((Number) l.get("act_share")).doubleValue()).isEqualTo(0.05, org.assertj.core.data.Offset.offset(1e-6));
     assertThat(l.get("level_measured_at")).isNotNull();
-    // the old columns are no longer written
-    assertThat(((Number) row(s).get("name_density")).doubleValue()).isEqualTo(7.0);
-    assertThat(row(s).get("journal_type")).isEqualTo("GENERAL");
   }
 
   @Test

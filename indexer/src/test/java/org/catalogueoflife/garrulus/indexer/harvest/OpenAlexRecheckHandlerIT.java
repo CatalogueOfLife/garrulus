@@ -49,7 +49,7 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
   }
 
   private long source() {
-    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at, journal_type) "
+    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at, level) "
         + "VALUES ('S199213172', 'ZooKeys', 'FOLLOWED', 'MANUAL', now(), 'TAXONOMIC') RETURNING id", Long.class);
   }
 
@@ -118,15 +118,15 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
   /** Only a work the TEI route would take: followed taxonomic source, not BACKFILL, a key (the OpenAlex id comes with the record). */
   @Test
   void teiForAWorkTheRouteWouldNotTakeEnqueuesNothing() {
-    long broad = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at, journal_type) "
-        + "VALUES ('S199213172', 'ZooKeys', 'FOLLOWED', 'MANUAL', now(), 'GENERAL') RETURNING id", Long.class);
+    long broad = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at, level) "
+        + "VALUES ('S199213172', 'ZooKeys', 'FOLLOWED', 'MANUAL', now(), 'SPECIES') RETURNING id", Long.class);
     work(broad, "CONTENT_RESOLVED", "ABSTRACT_ONLY");
     stubFor(get(urlPathEqualTo("/works/doi:" + DOI)).willReturn(okJson(openAlex(true))));
     run();
     assertThat(contentTasks()).isEmpty();
 
     jdbc.update("DELETE FROM work");
-    jdbc.update("UPDATE source SET journal_type = 'TAXONOMIC'");
+    jdbc.update("UPDATE source SET level = 'TAXONOMIC'");
     long id = work(broad, "CONTENT_RESOLVED", "ABSTRACT_ONLY");
     jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", id);
     run();

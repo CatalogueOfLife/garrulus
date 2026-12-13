@@ -232,7 +232,7 @@ class ReprocessNamesIT extends AbstractPostgresIT {
   }
 
   private long source(String tier) {
-    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, journal_type) VALUES ('J', ?, 'MANUAL', 'TAXONOMIC') "
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, level) VALUES ('J', ?, 'MANUAL', 'TAXONOMIC') "
         + "RETURNING id",
         Long.class, tier);
   }

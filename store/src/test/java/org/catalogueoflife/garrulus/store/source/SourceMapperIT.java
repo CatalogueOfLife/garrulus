@@ -474,10 +474,10 @@ class SourceMapperIT extends AbstractPostgresIT {
   private static Source withHomepage(Source s, String homepage) {
     return new Source(s.id(), s.openalexId(), s.issnL(), s.issns(), s.title(), s.publisher(), s.host(), s.isOa(),
         s.inDoaj(), s.tier(), s.origin(), s.adapterConfig(), s.active(), s.subfields(), s.primarySubfield(),
-        s.journalType(), s.taxgroups(), s.taxgroupShares(), s.codes(), s.oaModel(), s.country(), s.nameDensity(),
-        s.actRate(), s.worksPerYear(), s.lastHarvested(), s.created(), s.modified(), s.onboardedAt(), s.tierSetBy(),
+        s.level(), s.taxgroups(), s.taxgroupShares(), s.codes(), s.oaModel(), s.country(), s.speciesPerWork(),
+        s.actShare(), s.worksPerYear(), s.lastHarvested(), s.created(), s.modified(), s.onboardedAt(), s.tierSetBy(),
         "ACTIVE", null, null, null, null, null, null, null, null, null, null, null, "DERIVED", null, List.of(),
-        homepage);
+        homepage, "MEASURED", null, null, null);
   }
 
   @Test

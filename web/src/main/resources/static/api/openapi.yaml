@@ -58,7 +58,7 @@ paths:
         - {name: taxgroup, in: query, description: "TaxGroup name (see /api/vocab/taxgroup); hierarchical. Matches works with a main-subject name of the group or of a descendant group. `none` matches the works none of whose main subjects has a group (the taxgroup facet counts them under an empty value).", schema: {type: string}}
         - {name: subfield, in: query, description: "A discipline code (see /api/vocab/discipline); a retired code is resolved to its replacement.", schema: {type: string}}
         - {name: discipline, in: query, description: "Alias of subfield; 400 when both are given and differ.", schema: {type: string}}
-        - {name: journalType, in: query, schema: {type: string, enum: [TAXONOMIC, GENERAL]}}
+        - {name: level, in: query, description: "Repeatable: the exact measured level of the journal, TAXONOMIC, SPECIES or BROAD (any case), OR-ed (`level=TAXONOMIC&level=SPECIES`). The value `none` selects journals with level NONE or none measured (the facet reports them as an empty value). Without it every listed work is shown, whatever its journal's level. Any other value is 400.", schema: {type: array, items: {type: string}}, style: form, explode: true}
         - {name: oa, in: query, schema: {type: string, enum: [DIAMOND, GOLD, HYBRID, CLOSED]}}
         - {name: country, in: query, schema: {type: string}}
         - {name: source, in: query, description: "A journal id; the id of a merged journal filters by its survivor.", schema: {type: integer, format: int64}}
@@ -82,7 +82,7 @@ paths:
             for it).
           schema:
             type: array
-            items: {type: string, enum: [code, taxgroup, journalType, year, source, hasActs, hasNames, language, mentionedIn]}
+            items: {type: string, enum: [code, taxgroup, level, year, source, hasActs, hasNames, language, mentionedIn]}
           explode: true
       responses:
         "200":
@@ -201,7 +201,7 @@ paths:
       operationId: listSources
       parameters:
         - {name: q, in: query, description: "Case-insensitive title substring.", schema: {type: string}}
-        - {name: journalType, in: query, schema: {type: string, enum: [TAXONOMIC, GENERAL]}}
+        - {name: level, in: query, description: "Repeatable: the exact measured level of the journal, TAXONOMIC, SPECIES or BROAD (any case), OR-ed (`level=TAXONOMIC&level=SPECIES`). The value `none` selects journals with level NONE or none measured (the facet reports them as an empty value). Without it every listed work is shown, whatever its journal's level. Any other value is 400.", schema: {type: array, items: {type: string}}, style: form, explode: true}
         - name: publicationStatus
           in: query
           description: Only journals still publishing (ACTIVE) or only ceased ones (CEASED); both are listed by default.
@@ -463,7 +463,7 @@ paths:
         type is TAXON (target: a COL taxon id of 1 to 50 characters), SOURCE (a source id), NAME (a name_string id) or
         TAXGROUP (a TaxGroup name). Omitted options take the defaults of the type: mainSubjectOnly true for TAXON and
         TAXGROUP, false for NAME and SOURCE; newNamesOnly false; includeAbstractOnly true; includeReferences false.
-        filters takes single values for code, taxgroup, subfield, journalType, oa and country. sinceYear (1750 to
+        filters takes single values for code, taxgroup, subfield, level (TAXONOMIC, SPECIES, BROAD or none), oa and country. sinceYear (1750 to
         this year) starts the alerts in that year; without it the rolling window of the last 90 days applies. At most
         100 subscriptions per user (409 {error: limit}); a second one for the same type and target is 409
         {error: exists, id}. Needs the X-XSRF-TOKEN header.
@@ -675,7 +675,7 @@ components:
         code: {type: string}
         taxgroup: {type: string}
         subfield: {type: string}
-        journalType: {type: string}
+        level: {type: string, description: "One level: TAXONOMIC, SPECIES, BROAD or none (journals without a level)."}
         oa: {type: string}
         country: {type: string}
     Subscription:
@@ -1025,7 +1025,7 @@ components:
               mainSubjectWorks: {type: integer}
     SourceItem:
       type: object
-      required: [id, title, tier, subfields, taxgroups, codes, publicationStatus]
+      required: [id, title, level, subfields, taxgroups, codes, publicationStatus]
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
@@ -1041,16 +1041,20 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/SourceRef"}
             - {type: "null"}
-        tier: {type: string, enum: [FOLLOWED]}
-        journalType: {type: [string, "null"], enum: [TAXONOMIC, GENERAL, null]}
+        level:
+          type: [string, "null"]
+          enum: [TAXONOMIC, SPECIES, BROAD, null]
+          description: >
+            How taxonomic the journal is, measured by the indexer from its indexed works (or a sample of its articles):
+            TAXONOMIC, SPECIES or BROAD. Null when none was measured or it measured NONE.
         primarySubfield: {type: [string, "null"]}
         subfields: {type: array, items: {type: string}}
         taxgroups: {type: array, items: {type: string}}
         codes: {type: array, items: {type: string}}
         oaModel: {type: [string, "null"], enum: [DIAMOND, GOLD, HYBRID, CLOSED, null]}
         country: {type: [string, "null"]}
-        nameDensity: {type: [number, "null"]}
-        actRate: {type: [number, "null"]}
+        speciesPerWork: {type: [number, "null"], description: "Species-level names per work, the figure the level was measured from."}
+        actShare: {type: [number, "null"], description: "Share of works with a nomenclatural act, the figure the level was measured from."}
         worksPerYear: {type: [integer, "null"]}
     SourcePage:
       type: object

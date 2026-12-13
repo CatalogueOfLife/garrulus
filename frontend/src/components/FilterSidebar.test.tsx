@@ -16,7 +16,7 @@ describe('FilterSidebar', () => {
         onChange={noop}
         facets={{
           code: [{ value: 'ZOOLOGICAL', count: 12 }, { value: 'BOTANICAL', count: 3 }],
-          journalType: [{ value: 'TAXONOMIC', count: 9 }],
+          level: [{ value: 'TAXONOMIC', count: 9 }],
           hasActs: [{ value: 'true', count: 4 }],
         }}
       />,

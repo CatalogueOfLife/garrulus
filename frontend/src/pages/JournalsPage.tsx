@@ -17,8 +17,8 @@ const LIMIT = 50;
 
 function Row({ s }: { s: SourceItem }) {
   const facts = [
-    s.nameDensity != null ? `${s.nameDensity.toFixed(1)} names per paper` : null,
-    s.actRate != null && s.actRate > 0 ? `${Math.round(s.actRate * 100)}% with nomenclatural acts` : null,
+    s.speciesPerWork != null ? `${s.speciesPerWork.toFixed(1)} species per paper` : null,
+    s.actShare != null && s.actShare > 0 ? `${Math.round(s.actShare * 100)}% with nomenclatural acts` : null,
   ];
   return (
     <li>
@@ -26,7 +26,7 @@ function Row({ s }: { s: SourceItem }) {
         <Anchor component={Link} to={`/source/${s.id}`} underline="hover" className={styles.rowTitle}>{s.title}</Anchor>
         {s.worksPerYear != null ? <span className={styles.rowCount}>{s.worksPerYear} papers a year</span> : null}
       </div>
-      <p className={styles.rowMeta}>{[sentence(s.journalType), sentence(s.oaModel), s.publisher, ...facts].filter(Boolean).join(' · ')}</p>
+      <p className={styles.rowMeta}>{[sentence(s.level), sentence(s.oaModel), s.publisher, ...facts].filter(Boolean).join(' · ')}</p>
       <CeasedBadge status={s.publicationStatus} lastIssueYear={s.lastIssueYear} continuedBy={s.continuedBy} />
     </li>
   );
@@ -36,7 +36,7 @@ export function JournalsPage() {
   usePageTitle('Journals');
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  const journalType = params.get('journalType') ?? '';
+  const level = params.get('level') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const me = useMe();
   const [text, setText] = useState(q);
@@ -54,8 +54,8 @@ export function JournalsPage() {
   }, [debounced]);
 
   const list = useQuery({
-    queryKey: ['journals', q, journalType, page],
-    queryFn: () => listSources({ q, journalType, limit: LIMIT, offset: (page - 1) * LIMIT }),
+    queryKey: ['journals', q, level, page],
+    queryFn: () => listSources({ q, level, limit: LIMIT, offset: (page - 1) * LIMIT }),
     placeholderData: (prev) => prev,
   });
   const pages = list.data ? Math.ceil(list.data.total / LIMIT) : 0;
@@ -69,9 +69,9 @@ export function JournalsPage() {
       <div className={styles.filters}>
         <TextInput label="Title" placeholder="Search journals" value={text} onChange={(e) => setText(e.currentTarget.value)} />
         <div>
-          <Text size="sm" fw={500}>Type</Text>
-          <SegmentedControl aria-label="Type" value={journalType || 'ALL'} onChange={(v) => update({ journalType: v === 'ALL' ? '' : v })}
-            data={[{ value: 'ALL', label: 'All' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'GENERAL', label: 'General' }]} />
+          <Text size="sm" fw={500}>Level</Text>
+          <SegmentedControl aria-label="Level" value={level || 'ALL'} onChange={(v) => update({ level: v === 'ALL' ? '' : v })}
+            data={[{ value: 'ALL', label: 'All' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'SPECIES', label: 'Species' }, { value: 'BROAD', label: 'Broad' }]} />
         </div>
       </div>
       {list.isError ? <Alert color="red">{(list.error as Error).message}</Alert>

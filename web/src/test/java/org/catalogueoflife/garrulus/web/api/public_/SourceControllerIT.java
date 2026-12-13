@@ -34,17 +34,17 @@ class SourceControllerIT extends AbstractPostgresIT {
         HttpResponse.BodyHandlers.ofString());
   }
 
-  long source(String title, String tier, boolean active, String journalType) {
-    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, journal_type, subfields, taxgroups, "
+  long source(String title, String tier, boolean active, String level) {
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, level, subfields, taxgroups, "
         + "taxgroup_shares, codes, oa_model, country, works_per_year) VALUES (?, ?, 'MANUAL', ?, ?, '{Taxonomy}', "
         + "'{Insects}', '{\"Insects\":0.9}'::jsonb, '{ZOOLOGICAL}', 'DIAMOND', 'DE', 40) RETURNING id",
-        Long.class, title, tier, active, journalType);
+        Long.class, title, tier, active, level);
   }
 
   @Test
   void sourcesHidesCandidatesAndExcluded() throws Exception {
     long core = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
-    long broad = source("PLOS ONE", "FOLLOWED", true, "GENERAL");
+    long broad = source("PLOS ONE", "FOLLOWED", true, "BROAD");
     long cand = source("Candidate J", "CANDIDATE", true, "TAXONOMIC");
     long excl = source("Excluded J", "EXCLUDED", true, "TAXONOMIC");
     long inactive = source("Inactive J", "FOLLOWED", false, "TAXONOMIC");
@@ -54,7 +54,7 @@ class SourceControllerIT extends AbstractPostgresIT {
     assertThat(r.path("results").get(1).path("title").asString()).isEqualTo("Zootaxa");
     assertThat(r.path("results").get(1).path("taxgroups").get(0).asString()).isEqualTo("Insects");
     assertThat(JSON.readTree(get("/api/sources?tier=CANDIDATE").body()).path("total").asInt()).isEqualTo(2); // no tier parameter: ignored
-    assertThat(JSON.readTree(get("/api/sources?journalType=GENERAL").body()).path("total").asInt()).isEqualTo(1);
+    assertThat(JSON.readTree(get("/api/sources?level=broad").body()).path("total").asInt()).isEqualTo(1);
     assertThat(JSON.readTree(get("/api/sources?q=zoo").body()).path("total").asInt()).isEqualTo(1);
     assertThat(get("/api/sources/" + core).statusCode()).isEqualTo(200);
     assertThat(get("/api/sources/" + broad).statusCode()).isEqualTo(200);
@@ -74,7 +74,9 @@ class SourceControllerIT extends AbstractPostgresIT {
     jdbc.update("INSERT INTO work (doi, title, year, state, origin, source_id) VALUES ('10.1/c', 'cand', 2024, 'MATCHED', 'LIVE', ?)", s);
     JsonNode r = JSON.readTree(get("/api/sources/" + s).body());
     assertThat(r.path("title").asString()).isEqualTo("Zootaxa");
-    assertThat(r.path("journalType").asString()).isEqualTo("TAXONOMIC");
+    assertThat(r.path("level").asString()).isEqualTo("TAXONOMIC");
+    assertThat(r.has("tier")).isFalse();
+    assertThat(r.has("journalType")).isFalse();
     assertThat(r.path("oaModel").asString()).isEqualTo("DIAMOND");
     assertThat(r.path("taxgroupShares").path("Insects").asDouble()).isEqualTo(0.9);
     assertThat(r.path("worksPerYear").asInt()).isEqualTo(40);
@@ -83,6 +85,26 @@ class SourceControllerIT extends AbstractPostgresIT {
     assertThat(r.path("years").get(0).path("works").asInt()).isEqualTo(12);
     assertThat(r.path("recentWorks")).hasSize(10);
     assertThat(r.path("recentWorks").get(0).path("title").asString()).isEqualTo("Work 11");
+  }
+
+  @Test
+  void sourceItemCarriesLevel() throws Exception {
+    long t = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
+    long none = source("Nothing J", "FOLLOWED", true, "NONE");
+    long unmeasured = source("Unmeasured J", "FOLLOWED", true, null);
+    JsonNode list = JSON.readTree(get("/api/sources").body()).path("results");
+    for (JsonNode n : list) {
+      assertThat(n.has("tier")).isFalse();
+      assertThat(n.has("journalType")).isFalse();
+      assertThat(n.has("level")).isTrue();
+      assertThat(n.path("level").isNull() || n.path("level").asString().equals("TAXONOMIC")).isTrue();
+    }
+    assertThat(JSON.readTree(get("/api/sources/" + none).body()).path("level").isNull()).isTrue();
+    assertThat(JSON.readTree(get("/api/sources/" + unmeasured).body()).path("level").isNull()).isTrue();
+    assertThat(JSON.readTree(get("/api/sources?level=taxonomic").body()).path("total").asInt()).isEqualTo(1);
+    assertThat(JSON.readTree(get("/api/sources?level=none").body()).path("total").asInt()).isEqualTo(2);
+    assertThat(JSON.readTree(get("/api/sources?level=SPECIES").body()).path("total").asInt()).isZero();
+    assertThat(JSON.readTree(get("/api/sources/" + t).body()).path("level").asString()).isEqualTo("TAXONOMIC");
   }
 
   @Test

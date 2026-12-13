@@ -93,7 +93,7 @@ public class OpenAlexTeiRoute implements ContentRoute {
 
   @Override
   public boolean applies(Work w, @Nullable Source s) {
-    return enabled && apiKey != null && s != null && "FOLLOWED".equals(s.tier()) && "TAXONOMIC".equals(s.journalType()) && !"BACKFILL".equals(w.origin())
+    return enabled && apiKey != null && s != null && "FOLLOWED".equals(s.tier()) && "TAXONOMIC".equals(s.level()) && !"BACKFILL".equals(w.origin())
         && Boolean.TRUE.equals(w.openalexHasTei()) && w.openalexId() != null && !w.openalexId().isBlank();
   }
 

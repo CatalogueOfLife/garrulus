@@ -126,7 +126,7 @@ class SourceSeederTest {
     List<Source> out = cap.getAllValues();
     assertThat(out).extracting(Source::openalexId).containsExactly("S1", "S2", "S3");
     assertThat(out).extracting(Source::tier).containsExactly("FOLLOWED", "FOLLOWED", "CANDIDATE");
-    assertThat(out).extracting(Source::journalType).containsExactly("GENERAL", "GENERAL", "GENERAL");
+    assertThat(out).extracting(Source::level).containsOnlyNulls(); // the seeding never sets a level
     assertThat(out).allSatisfy(s -> {
       assertThat(s.origin()).isEqualTo("SEED_TOPIC");
       assertThat(s.tierSetBy()).isEqualTo("SEED");

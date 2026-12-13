@@ -32,7 +32,8 @@ class MapperIT extends AbstractPostgresIT {
     assertThat(s.taxgroups()).containsExactly("Aves");
     assertThat(s.adapterConfig()).contains("adapter");
     assertThat(s.taxgroupShares()).contains("Aves");
-    assertThat(s.nameDensity()).isEqualTo(0.25f);
+    assertThat(s.speciesPerWork()).isNull(); // an insert never writes the measured level or its figures
+    assertThat(s.level()).isNull();
     assertThat(s.worksPerYear()).isEqualTo(120);
     assertThat(s.created()).isNotNull();
     assertThat(s.lastHarvested()).isNull();

@@ -86,6 +86,27 @@ class FeedControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void feedFiltersByLevel() throws Exception {
+    long taxonomic = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, level) VALUES ('T', 'FOLLOWED', 'MANUAL', true, 'TAXONOMIC') RETURNING id", Long.class);
+    long species = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, level) VALUES ('S', 'FOLLOWED', 'MANUAL', true, 'SPECIES') RETURNING id", Long.class);
+    long unmeasured = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('U', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
+    String taxon = "FL" + SEQ.incrementAndGet();
+    long n = name("Cus dus");
+    long a = work("Taxonomic paper", LocalDate.now(ZoneOffset.UTC).minusDays(2), taxonomic);
+    long b = work("Species paper", LocalDate.now(ZoneOffset.UTC).minusDays(2), species);
+    long c = work("Unmeasured paper", LocalDate.now(ZoneOffset.UTC).minusDays(2), unmeasured);
+    for (long w : new long[] {a, b, c}) workName(w, n, taxon, true, false);
+
+    String all = get("/feeds/taxon/" + taxon + ".atom").body();
+    assertThat(all).contains("/work/" + a).contains("/work/" + b).contains("/work/" + c);
+    String onlySpecies = get("/feeds/taxon/" + taxon + ".atom?level=species").body();
+    assertThat(onlySpecies).contains("/work/" + b).doesNotContain("/work/" + a).doesNotContain("/work/" + c);
+    String two = get("/feeds/taxon/" + taxon + ".atom?level=TAXONOMIC&level=none").body();
+    assertThat(two).contains("/work/" + a).contains("/work/" + c).doesNotContain("/work/" + b);
+    assertThat(get("/feeds/taxon/" + taxon + ".atom?level=CORE").statusCode()).isEqualTo(400);
+  }
+
+  @Test
   void oldPaperNotInFeed() throws Exception {
     long src = source();
     String taxon = "FO" + SEQ.incrementAndGet();

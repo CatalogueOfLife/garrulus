@@ -31,7 +31,6 @@ public class SourceController {
   private static final Logger LOG = LoggerFactory.getLogger(SourceController.class);
   private static final Set<String> PUBLIC_TIERS = Set.of("FOLLOWED");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
-  private static final Set<String> JOURNAL_TYPES = Set.of("TAXONOMIC", "GENERAL");
   static final int RECENT = 10;
 
   private final SourceMapper sources;
@@ -51,20 +50,18 @@ public class SourceController {
 
   @GetMapping("/api/sources")
   public SourcePage list(@RequestParam(required = false) String q,
-      @RequestParam(required = false) String journalType,
+      @RequestParam(name = "level", required = false) List<String> level,
       @RequestParam(required = false) String publicationStatus, @RequestParam(defaultValue = "20") int limit,
       @RequestParam(defaultValue = "0") int offset) {
     WorkController.checkPaging(limit, offset);
-    if (journalType != null && !JOURNAL_TYPES.contains(journalType)) {
-      throw WorkController.bad("unknown journalType " + journalType);
-    }
+    List<String> levels = LevelParam.parse(level);
     if (publicationStatus != null && !STATUSES.contains(publicationStatus)) {
       throw WorkController.bad("unknown publicationStatus " + publicationStatus);
     }
     String term = q == null || q.isBlank() ? null : q.strip();
-    List<SourceItem> items = sources.listPublic(term, journalType, publicationStatus, limit, offset).stream()
+    List<SourceItem> items = sources.listPublic(term, levels, publicationStatus, limit, offset).stream()
         .map(this::item).toList();
-    return new SourcePage(sources.countPublic(term, journalType, publicationStatus), limit, offset, items);
+    return new SourcePage(sources.countPublic(term, levels, publicationStatus), limit, offset, items);
   }
 
   @GetMapping("/api/sources/{id}")
@@ -75,9 +72,9 @@ public class SourceController {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
     WorkFilter f = WorkFilter.builder().source(s.id()).build();
-    return new SourceDetail(s.id(), s.title(), s.publisher(), s.issnL(), s.tier(), s.journalType(), s.primarySubfield(),
-        nn(s.subfields()), nn(s.taxgroups()), shares(s), nn(s.codes()), s.oaModel(), s.country(), s.nameDensity(),
-        s.actRate(), s.worksPerYear(), s.publicationStatus(), s.ceasedReason(), s.lastIssueYear(), ref(sources, s),
+    return new SourceDetail(s.id(), s.title(), s.publisher(), s.issnL(), shownLevel(s), s.primarySubfield(),
+        nn(s.subfields()), nn(s.taxgroups()), shares(s), nn(s.codes()), s.oaModel(), s.country(), s.speciesPerWork(),
+        s.actShare(), s.worksPerYear(), s.publicationStatus(), s.ceasedReason(), s.lastIssueYear(), ref(sources, s),
         search.yearCounts(f), works.page(f, RECENT, 0, List.of()).results(), identifiers.source(s),
         statistics.sourceLanguages(s.id()), webHomepage(s.homepage()));
   }
@@ -104,9 +101,14 @@ public class SourceController {
   }
 
   private SourceItem item(Source s) {
-    return new SourceItem(s.id(), s.title(), s.publisher(), s.tier(), s.journalType(), s.primarySubfield(),
-        nn(s.subfields()), nn(s.taxgroups()), nn(s.codes()), s.oaModel(), s.country(), s.nameDensity(), s.actRate(),
+    return new SourceItem(s.id(), s.title(), s.publisher(), shownLevel(s), s.primarySubfield(),
+        nn(s.subfields()), nn(s.taxgroups()), nn(s.codes()), s.oaModel(), s.country(), s.speciesPerWork(), s.actShare(),
         s.worksPerYear(), s.publicationStatus(), s.ceasedReason(), s.lastIssueYear(), ref(sources, s));
+  }
+
+  /** The measured level as the API shows it: null when none was measured or it is {@code NONE}. */
+  static @Nullable String shownLevel(Source s) {
+    return s.level() == null || "NONE".equals(s.level()) ? null : s.level();
   }
 
   private static List<String> nn(List<String> l) {

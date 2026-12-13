@@ -276,7 +276,7 @@ public class SourceSeeder {
     String homepage = homepage(text(n, "homepage_url"));
     return new Source(null, id, issnL, issns, text(n, "display_name") == null ? id : text(n, "display_name"),
         text(n, "host_organization_name"), host(homepage), isOa, inDoaj, tier, origin, null, true,
-        List.of(), null, "GENERAL", null,
+        List.of(), null, null, null,
         null, null, oaModel(isOa, inDoaj, apcUsd), text(n, "country_code"), null, null, worksPerYear, null, null, null,
         null, tierSetBy, homepage);
   }

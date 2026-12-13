@@ -17,10 +17,10 @@ describe('SourcePage', () => {
     server.use(
       taxGroupHandler,
       http.get('/api/sources/7', () => HttpResponse.json({
-        id: 7, title: 'Zootaxa', publisher: 'Magnolia Press', tier: 'FOLLOWED', journalType: 'TAXONOMIC',
+        id: 7, title: 'Zootaxa', publisher: 'Magnolia Press', level: 'TAXONOMIC',
         primarySubfield: '1109', subfields: ['1109', '1105', '4242'],
         taxgroups: ['Insects', 'Animals'], taxgroupShares: { Animals: 0.12, Insects: 0.62 },
-        codes: ['ZOOLOGICAL'], oaModel: 'HYBRID', country: 'NZ', nameDensity: 4.2371, actRate: 0.31, worksPerYear: 1500,
+        codes: ['ZOOLOGICAL'], oaModel: 'HYBRID', country: 'NZ', speciesPerWork: 4.2371, actShare: 0.31, worksPerYear: 1500,
         years: [{ year: 2023, works: 1400 }, { year: 2024, works: 1500 }],
         recentWorks: [work(1, 'A recent paper')],
       })),
@@ -57,10 +57,10 @@ describe('SourcePage', () => {
     expect(document.title).toBe('Garrulus — Zootaxa');
   });
 
-  it('offers follow and feed only for sources the feeds serve', async () => {
-    const detail = (tier: string) => ({ id: 7, title: 'Zootaxa', tier, subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] });
-    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail('FOLLOWED'))));
-    const core = renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7');
+  it('offers follow and feed for a followed source', async () => {
+    const detail = () => ({ id: 7, title: 'Zootaxa', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] });
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail())));
+    renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7');
     expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
     const follow = await screen.findByRole('link', { name: 'Follow' });
     const feed = screen.getByRole('link', { name: 'Atom feed' });
@@ -70,14 +70,6 @@ describe('SourcePage', () => {
     expect(head).toContainElement(follow);
     expect(head).toContainElement(feed);
     expect(document.querySelector('aside')).not.toContainElement(follow);
-    core.unmount();
-
-    server.use(http.get('/api/sources/7', () => HttpResponse.json(detail('CANDIDATE'))));
-    renderSource();
-    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Follow' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Follow/ })).toBeNull();
-    expect(document.querySelector('a[href="/feeds/source/7.atom"]')).toBeNull();
   });
 
   it('unknownSourceIsFriendly', async () => {

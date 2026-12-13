@@ -25,7 +25,6 @@ import { disciplineLabel, useDisciplines } from '../disciplines';
 import { countryName } from '../countries';
 import { HomepageLink, homepageHost } from '../components/HomepageLink';
 
-const PUBLIC_TIERS = ['FOLLOWED'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
 export function SourcePage() {
@@ -64,8 +63,8 @@ export function SourcePage() {
   }
   if (!s) return <Loader size="sm" />;
 
-  // only the followed journals (FOLLOWED) have a feed and can be followed; the API lists no others, but be sure
-  const served = PUBLIC_TIERS.includes(s.tier);
+  // the API answers only for followed journals, which have a feed and can be followed
+  const served = true;
   const icon = (name: string) => groups.data?.find((g) => g.name === name)?.icon
     ?? `https://api.checklistbank.org/vocab/taxgroup/${encodeURIComponent(name)}/icon.svg`;
   const shares = Object.entries(s.taxgroupShares ?? {}).sort((a, b) => b[1] - a[1]);
@@ -74,12 +73,12 @@ export function SourcePage() {
 
   const cat: StatRow[] = [];
   if (s.codes.length) cat.push({ label: 'Nomenclatural codes', value: s.codes.map(sentence).join(', ') });
-  if (s.journalType) cat.push({ label: 'Journal type', value: sentence(s.journalType) });
+  if (s.level) cat.push({ label: 'Level', value: sentence(s.level) });
   if (s.oaModel) cat.push({ label: 'Open access', value: sentence(s.oaModel) });
   if (s.country) cat.push({ label: 'Country', value: <span title={s.country}>{countryName(s.country)}</span> });
   if (s.worksPerYear != null) cat.push({ label: 'Papers per year', value: Math.round(s.worksPerYear) });
-  if (s.nameDensity != null) cat.push({ label: 'Names per paper', value: Math.round(s.nameDensity * 10) / 10 });
-  if (s.actRate != null) cat.push({ label: 'Papers with acts', value: pct(s.actRate) });
+  if (s.speciesPerWork != null) cat.push({ label: 'Species per paper', value: Math.round(s.speciesPerWork * 10) / 10 });
+  if (s.actShare != null) cat.push({ label: 'Papers with acts', value: pct(s.actShare) });
 
   return (
     <article>

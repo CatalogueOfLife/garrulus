@@ -17,7 +17,7 @@ import { useDesign } from '../design';
 import front from '../ui/frontPage.module.css';
 import { usePageTitle } from '../usePageTitle';
 
-const FACETS: FacetName[] = ['code', 'taxgroup', 'journalType', 'hasActs', 'hasNames', 'language', 'mentionedIn'];
+const FACETS: FacetName[] = ['code', 'taxgroup', 'level', 'hasActs', 'hasNames', 'language', 'mentionedIn'];
 const PAGE_SIZE = 20;
 
 export function SearchPage() {

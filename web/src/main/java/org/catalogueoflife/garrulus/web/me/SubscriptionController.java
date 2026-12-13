@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.web.api.public_.MentionedInParam;
 import org.catalogueoflife.garrulus.web.api.public_.SourceController;
+import org.catalogueoflife.garrulus.web.api.public_.LevelParam;
 import org.catalogueoflife.garrulus.web.api.public_.WorkController;
 import org.catalogueoflife.garrulus.web.auth.CurrentUser;
 import org.jspecify.annotations.Nullable;
@@ -45,7 +46,7 @@ public class SubscriptionController {
   static final int MIN_YEAR = 1750;
   static final Set<String> TYPES = Set.of("TAXON", "SOURCE", "NAME", "TAXGROUP");
   static final Set<String> FILTER_KEYS =
-      Set.of("code", "taxgroup", "subfield", "journalType", "oa", "country");
+      Set.of("code", "taxgroup", "subfield", "level", "oa", "country");
   private static final Set<String> CREATE_KEYS = Set.of("type", "target", "label", "mainSubjectOnly", "newNamesOnly",
       "includeAbstractOnly", "includeReferences", "filters", "sinceYear", "mentionedIn");
   private static final Set<String> PATCH_KEYS = Set.of("label", "mainSubjectOnly", "newNamesOnly",
@@ -258,11 +259,14 @@ public class SubscriptionController {
       if (sv.isEmpty()) {
         throw bad("filter " + key + " is empty");
       }
+      if (key.equals("level")) {
+        // one level, any case; stored as TAXONOMIC, SPECIES, BROAD or none
+        sv = LevelParam.one(sv).isEmpty() ? LevelParam.NONE : LevelParam.one(sv);
+      }
       switch (key) {
         case "code" -> WorkController.requireOneOf(key, sv, WorkController.CODES);
         case "taxgroup" -> WorkController.requireOneOf(key, sv, WorkController.TAXGROUPS);
         case "oa" -> WorkController.requireOneOf(key, sv, WorkController.OA);
-        case "journalType" -> WorkController.requireOneOf(key, sv, WorkController.JOURNAL_TYPES);
         default -> { }
       }
       out.put(key, sv);
