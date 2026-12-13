@@ -7,7 +7,7 @@
 describing it (a measured level `TAXONOMIC` / `SPECIES` / `BROAD`, pinnable by an admin), and replace `journalType`,
 the public `tier` filter and every old proposal with the level.
 
-**Architecture:** Two migrations: V26 folds `CORE`/`BROAD` into `FOLLOWED`, V27 adds the level columns and drops
+**Architecture:** Three migrations: V26 folds `CORE`/`BROAD` into `FOLLOWED`, V27 adds the level columns, V28 drops
 `journal_type`, `name_density`, `act_rate`. The indexer is the only writer of measured levels: `CATEGORISE_SOURCES`
 from indexed works (title and abstract only), `SAMPLE_SOURCE` from samples. `web` reads them: a repeatable public
 `level` filter and facet, admin proposals computed in SQL from `source.level`, a pin through the admin PATCH.
@@ -34,7 +34,7 @@ vitest and msw.
 - Public `level` filter: exact levels, repeated values OR'ed, `none` = level `NONE` or null, facet counts those as `''`.
   No public `tier` or `journalType` parameter anywhere. No backward compatibility (site not advertised).
 - Labels shown to people: "Taxonomic", "Species", "Broad"; follow states "Followed", "Candidate", "Excluded".
-- Migrations V26 and V27; never edit V1 or older migrations. `web` validates the schema.
+- Migrations V26, V27 and V28; never edit V1 or older migrations. `web` validates the schema.
 - Commit on `main`, stage only the task's files; conventional messages as in `git log`; never mention Claude, no
   trailers. Never commit `eval/reports/OVERLAP/`, `frontend/vite.*.config.ts`, `.playwright-mcp`.
 - ITs in the sandbox: prefix Maven with `JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMPDIR"`; add `-o` when offline. One IT:
