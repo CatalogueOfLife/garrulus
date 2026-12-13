@@ -112,11 +112,6 @@ public class AdminSourceViews {
   public AdminSourceViews(SourceMapper sources, SourceSignalMapper signals, SourceSampleMapper samples,
       SourceRouteMapper routes, RegistrationMapper registrations, ClassificationRawMapper classifications,
       FeedDiscoveryMapper discoveries, SourceAliasMapper aliases,
-      @Value("${garrulus.admin.proposals.promote-act-rate:0.10}") float promoteActRate,
-      @Value("${garrulus.admin.proposals.promote-names:5}") float promoteNames,
-      @Value("${garrulus.admin.proposals.demote-core-act-rate:0.02}") float demoteCoreActRate,
-      @Value("${garrulus.admin.proposals.demote-core-names:1}") float demoteCoreNames,
-      @Value("${garrulus.admin.proposals.demote-broad-names:0.5}") float demoteBroadNames,
       @Value("${garrulus.admin.proposals.candidate-min-articles:5}") int candidateMinArticles,
       @Value("${garrulus.admin.proposals.candidate-core-names:3}") float candidateCoreNames,
       @Value("${garrulus.admin.proposals.candidate-core-act-share:0.05}") float candidateCoreActShare,
@@ -130,9 +125,9 @@ public class AdminSourceViews {
     this.routes = routes;
     this.registrations = registrations;
     this.classifications = classifications;
-    this.thresholds = new ProposalThresholds(promoteActRate, promoteNames, demoteCoreActRate, demoteCoreNames,
-        demoteBroadNames, candidateMinArticles, candidateCoreNames, candidateCoreActShare, candidateBroadNames,
-        candidateExcludeNames);
+    // one rule for candidates and followed journals (ProposalThresholds)
+    this.thresholds = new ProposalThresholds(candidateMinArticles, candidateCoreNames, candidateCoreActShare,
+        candidateBroadNames, candidateExcludeNames);
   }
 
   public ProposalThresholds thresholds() {
@@ -141,9 +136,9 @@ public class AdminSourceViews {
 
   public SampleStatsView sampleStats() {
     ProposalThresholds p = thresholds;
-    return new SampleStatsView(new CandidateThresholds(p.candidateMinArticles(), p.candidateCoreNames(),
-        p.candidateCoreActShare(), p.candidateBroadNames(), p.candidateExcludeNames()),
-        samples.stats(p.candidateMinArticles(), p.candidateCoreActShare()), sources.candidateProposals(p));
+    return new SampleStatsView(new CandidateThresholds(p.minArticles(), p.coreNames(),
+        p.coreActShare(), p.broadNames(), p.excludeNames()),
+        samples.stats(p.minArticles(), p.coreActShare()), sources.candidateProposals(p));
   }
 
   /** The list rows of these sources, in the order given. */

@@ -59,7 +59,7 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(sources.listHarvestable()).extracting(Source::id).doesNotContain(a);
   }
 
-  private static final ProposalThresholds P = new ProposalThresholds(0.1f, 5f, 0.02f, 1f, 0.5f);
+  private static final ProposalThresholds P = new ProposalThresholds(5, 5f, 0.10f, 2f, 0.2f);
 
   private static AdminSourceQuery q(String tier, Boolean active, String q) {
     return new AdminSourceQuery(tier, active, q, null, null, null, null, null, null, null, null, null, SiteQuery.of(q),

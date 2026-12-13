@@ -1076,9 +1076,10 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   the journals without a PENDING, VERIFIED or ACTIVE route of that layer, a BROKEN or PAUSED one counting as missing, and
   `homepage=true|false` those with or without a homepage: the page's "Without a working route" and "Has a homepage"). An item
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
-  number of registrations, and the proposals, which are shown and never applied: `proposal` (`PROMOTE` for a BROAD journal
-  with act rate >= 0.10 and >= 5 names per work, `DEMOTE` for a CORE one with act rate < 0.02 and < 1 name per work and for
-  a BROAD one with < 0.5; for a candidate, from its newest sample of at least 5 articles, `CORE` with >= 3 names per article
+  number of registrations, and the proposals, which are shown and never applied: `proposal` (one rule for all journals,
+  2026-12-13: for a followed journal from its name density and act rate (indexed works of the last 3 years), `PROMOTE` for a
+  BROAD one with >= 3 names per work or an act rate >= 0.05, `DEMOTE` for a CORE one with neither and for a BROAD one with
+  < 1 name per work and an act rate < 0.05; for a candidate, from its newest sample of at least 5 articles, `CORE` with >= 3 names per article
   or an act share >= 0.05 (one act in a sample of 20), else `BROAD` with >= 1, else `EXCLUDE` with < 0.1 and no act (properties
   `garrulus.admin.proposals.candidate-{min-articles,core-names,core-act-share,broad-names,exclude-names}`, set 2026-12-13
   from the random samples of followed journals, ADR-0009;
@@ -1095,8 +1096,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   changed when the filter no longer holds `expected` journals, 400 for an unknown filter key or tier, more than 5000 or no
   `expected`). Items and the detail carry `nameDensity` and `actRate` (the categorisation's names per work outside the
   references and share of works with an act, indexed works of the last 3 years, at least 20, else null), shown beside
-  the sample as the evidence of PROMOTE/DEMOTE; properties `garrulus.admin.proposals.{promote-act-rate,promote-names,demote-core-act-rate,
-  demote-core-names,demote-broad-names}`), `dormant` (the coverage check's proposal) and `revival` (a CEASED journal with dated signs of life: a BLR `lastSeen` or a REGISTERED
+  the sample as the evidence of PROMOTE/DEMOTE, which the `candidate-*` properties govern too), `dormant` (the coverage check's proposal) and `revival` (a CEASED journal with dated signs of life: a BLR `lastSeen` or a REGISTERED
   signal newer than the status change; an EXCLUDED one: a REGISTERED signal of the last 90 days; a signal's `last_seen`
   and PKP records are no evidence).
 - `GET /api/admin/sources/{id}` is the detail: signals (a `REGISTERED` one with the user's note and display name),

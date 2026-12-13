@@ -454,15 +454,16 @@
 
   <sql id="proposalExpr">
     CASE
-      WHEN s.tier = 'BROAD' AND s.act_rate &gt;= #{p.promoteActRate} AND s.name_density &gt;= #{p.promoteNames} THEN 'PROMOTE'
-      WHEN s.tier = 'CORE' AND s.act_rate &lt; #{p.demoteCoreActRate} AND s.name_density &lt; #{p.demoteCoreNames} THEN 'DEMOTE'
-      WHEN s.tier = 'BROAD' AND s.name_density &lt; #{p.demoteBroadNames} THEN 'DEMOTE'
+      <!-- a followed journal is held to the candidates' rule, on its indexed works (ProposalThresholds) -->
+      WHEN s.tier = 'BROAD' AND (s.name_density &gt;= #{p.coreNames} OR s.act_rate &gt;= #{p.coreActShare}) THEN 'PROMOTE'
+      WHEN s.tier = 'CORE' AND s.name_density &lt; #{p.coreNames} AND s.act_rate &lt; #{p.coreActShare} THEN 'DEMOTE'
+      WHEN s.tier = 'BROAD' AND s.name_density &lt; #{p.broadNames} AND s.act_rate &lt; #{p.coreActShare} THEN 'DEMOTE'
       WHEN s.tier = 'CANDIDATE' THEN (
         SELECT CASE
-          WHEN x.articles &lt; #{p.candidateMinArticles} THEN NULL
-          WHEN x.names_per_article &gt;= #{p.candidateCoreNames} OR x.act_share &gt;= #{p.candidateCoreActShare} THEN 'CORE'
-          WHEN x.names_per_article &gt;= #{p.candidateBroadNames} THEN 'BROAD'
-          WHEN x.names_per_article &lt; #{p.candidateExcludeNames} AND coalesce(x.act_share, 0) = 0 THEN 'EXCLUDE'
+          WHEN x.articles &lt; #{p.minArticles} THEN NULL
+          WHEN x.names_per_article &gt;= #{p.coreNames} OR x.act_share &gt;= #{p.coreActShare} THEN 'CORE'
+          WHEN x.names_per_article &gt;= #{p.broadNames} THEN 'BROAD'
+          WHEN x.names_per_article &lt; #{p.excludeNames} AND coalesce(x.act_share, 0) = 0 THEN 'EXCLUDE'
         END
         FROM source_sample x WHERE x.source_id = s.id ORDER BY x.sampled_at DESC, x.id DESC LIMIT 1)
     END

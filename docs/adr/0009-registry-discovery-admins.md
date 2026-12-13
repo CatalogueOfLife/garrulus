@@ -395,5 +395,13 @@ hundred worth following.
   transaction, after collecting the ids (a change moves journals out of the filter). The admin confirms the number shown,
   and the server refuses (409, nothing changed) when the filter holds another number by then, so a journal that entered
   the filter after the page was read is never changed unseen.
+- **One rule for followed journals (2026-12-13).** PROMOTE and DEMOTE had their own start values (PROMOTE a BROAD
+  journal with an act rate of 0.10 and 5 names per work; DEMOTE a CORE one under 0.02 and 1, a BROAD one under 0.5),
+  which flagged 53 and 132 journals. They now use the candidates' thresholds on the categorisation's figures: PROMOTE a
+  BROAD journal with 3 names per work or an act rate of 0.05, DEMOTE a CORE one with neither, and a BROAD one under 1
+  name per work without that act rate (the properties `promote-*` and `demote-*` are gone). The figures count every name
+  outside the references, full text included, where a sample counts a title and an abstract, so they run higher: on
+  2026-12-13 the rule would PROMOTE 471 of the 1,588 BROAD journals with figures, DEMOTE 29 of the 237 CORE ones and 365
+  BROAD ones; the admin decides, as for candidates.
 - **Evidence of PROMOTE and DEMOTE.** The list and detail carry the categorisation's `nameDensity` and `actRate`, which
   those proposals are made from, so a proposal on a journal without a sample is no longer unexplained.

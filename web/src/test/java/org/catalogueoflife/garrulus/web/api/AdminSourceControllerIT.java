@@ -645,11 +645,13 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void densityProposalsShown() throws Exception {
+    // the candidates' rule: CORE from 3 names per work or an act rate of 0.05, BROAD from 1
     long promote = harvested("S101", "Promote", "BROAD", 0.12f, 6f);
-    long demoteCore = harvested("S102", "DemoteCore", "CORE", 0.01f, 0.5f);
-    long demoteBroad = harvested("S103", "DemoteBroad", "BROAD", 0.2f, 0.4f);
-    long fine = harvested("S104", "Fine", "BROAD", 0.05f, 3f);
-    long coreFine = harvested("S105", "CoreFine", "CORE", 0.01f, 2f);
+    long promoteByActs = harvested("S107", "PromoteByActs", "BROAD", 0.05f, 0.5f);
+    long demoteCore = harvested("S102", "DemoteCore", "CORE", 0.04f, 2.9f);
+    long demoteBroad = harvested("S103", "DemoteBroad", "BROAD", 0.04f, 0.9f);
+    long fine = harvested("S104", "Fine", "BROAD", 0.04f, 2.9f);
+    long coreFine = harvested("S105", "CoreFine", "CORE", 0f, 3f);
     long unscored = harvested("S106", "Unscored", "CORE", null, null);
     JsonNode all = items("");
     assertThat(proposal(all, promote)).isEqualTo("PROMOTE");
@@ -660,13 +662,14 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         assertThat(n.path("actRate").asDouble()).isCloseTo(0.12, org.assertj.core.data.Offset.offset(1e-6));
       }
     }
+    assertThat(proposal(all, promoteByActs)).isEqualTo("PROMOTE");
     assertThat(proposal(all, demoteCore)).isEqualTo("DEMOTE");
     assertThat(proposal(all, demoteBroad)).isEqualTo("DEMOTE");
     assertThat(proposal(all, fine)).isNull();
     assertThat(proposal(all, coreFine)).isNull();
     assertThat(proposal(all, unscored)).isNull();
     assertThat(items("?proposal=true")).extracting(n -> n.path("id").asLong())
-        .containsExactlyInAnyOrder(promote, demoteCore, demoteBroad);
+        .containsExactlyInAnyOrder(promote, promoteByActs, demoteCore, demoteBroad);
     // shown, never applied
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, promote)).isEqualTo("BROAD");
   }
