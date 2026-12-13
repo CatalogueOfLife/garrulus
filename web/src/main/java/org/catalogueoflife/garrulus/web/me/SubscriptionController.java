@@ -45,7 +45,7 @@ public class SubscriptionController {
   static final int MIN_YEAR = 1750;
   static final Set<String> TYPES = Set.of("TAXON", "SOURCE", "NAME", "TAXGROUP");
   static final Set<String> FILTER_KEYS =
-      Set.of("code", "taxgroup", "subfield", "journalType", "tier", "oa", "country");
+      Set.of("code", "taxgroup", "subfield", "journalType", "oa", "country");
   private static final Set<String> CREATE_KEYS = Set.of("type", "target", "label", "mainSubjectOnly", "newNamesOnly",
       "includeAbstractOnly", "includeReferences", "filters", "sinceYear", "mentionedIn");
   private static final Set<String> PATCH_KEYS = Set.of("label", "mainSubjectOnly", "newNamesOnly",
@@ -261,7 +261,6 @@ public class SubscriptionController {
       switch (key) {
         case "code" -> WorkController.requireOneOf(key, sv, WorkController.CODES);
         case "taxgroup" -> WorkController.requireOneOf(key, sv, WorkController.TAXGROUPS);
-        case "tier" -> WorkController.requireOneOf(key, sv, WorkController.TIERS);
         case "oa" -> WorkController.requireOneOf(key, sv, WorkController.OA);
         case "journalType" -> WorkController.requireOneOf(key, sv, WorkController.JOURNAL_TYPES);
         default -> { }

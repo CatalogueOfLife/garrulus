@@ -67,8 +67,9 @@ abstract class AbstractBackfillIT extends AbstractPostgresIT {
   }
 
   long source(String openalexId, String tier) {
-    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin) VALUES (?, ?, ?, 'MANUAL') "
-        + "RETURNING id", Long.class, openalexId, "Journal " + openalexId, tier);
+    // TAXONOMIC: the journal type the paid OpenAlex TEI route is for until the journal levels
+    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, journal_type) "
+        + "VALUES (?, ?, ?, 'MANUAL', 'TAXONOMIC') RETURNING id", Long.class, openalexId, "Journal " + openalexId, tier);
   }
 
   /** Serves the manifest with these works files. */

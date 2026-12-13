@@ -68,20 +68,20 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void promotionEnqueuesOnboardingOnce() throws Exception {
+  void patchTierFollowed() throws Exception {
     long id = source("S1", "Zootaxa", "CANDIDATE", true, false);
-    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token");
+    HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
-    assertThat(JSON.readTree(r.body()).path("tier").asString()).isEqualTo("CORE");
+    assertThat(JSON.readTree(r.body()).path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(jdbc.queryForMap("SELECT tier, tier_set_by FROM source WHERE id = ?", id))
-        .containsEntry("tier", "CORE").containsEntry("tier_set_by", "ADMIN");
+        .containsEntry("tier", "FOLLOWED").containsEntry("tier_set_by", "ADMIN");
     assertThat(onboardTasks(id)).isEqualTo(1);
     var task = jdbc.queryForMap("SELECT payload::text AS p, priority FROM task WHERE dedup_key = ?", "onboard:" + id);
     assertThat(JSON.readTree((String) task.get("p")).path("sourceId").asLong()).isEqualTo(id);
     assertThat(((Number) task.get("priority")).intValue()).isEqualTo(2); // BACKFILL
 
     // promoting again while the task is still live does not add a second one
-    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token").statusCode())
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token").statusCode())
         .isEqualTo(200);
     assertThat(onboardTasks(id)).isEqualTo(1);
   }
@@ -91,8 +91,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     long done = source("S2", "A", "CANDIDATE", true, true);
     long inactive = source("S3", "B", "CANDIDATE", false, false);
     long demoted = source("S4", "C", "CANDIDATE", true, false);
-    call("PATCH", "/api/admin/sources/" + done, "{\"tier\":\"CORE\"}", "test-token");
-    call("PATCH", "/api/admin/sources/" + inactive, "{\"tier\":\"CORE\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + done, "{\"tier\":\"FOLLOWED\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + inactive, "{\"tier\":\"FOLLOWED\"}", "test-token");
     call("PATCH", "/api/admin/sources/" + demoted, "{\"tier\":\"EXCLUDED\",\"active\":false}", "test-token");
     // (the promotion of `done` queues its feed discovery: promotionEnqueuesAutoDiscovery)
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type <> 'DISCOVER_FEEDS'", Long.class)).isZero();
@@ -112,8 +112,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         + "(?, 'MAGTECH', '{\"site\":\"https://j.example.org\"}'::jsonb, 'BROKEN', 'DISCOVERED')", id);
     call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"EXCLUDED\"}", "test-token");
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'VERIFY_ROUTE'", String.class)).isEmpty();
-    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token");
-    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'VERIFY_ROUTE'", String.class))
         .containsExactly("verify-route:" + pending);
   }
@@ -126,21 +126,21 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   @Test
   void promotionEnqueuesAutoDiscovery() throws Exception {
     long id = source("S81", "Promoted", "CANDIDATE", true, false);
-    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token").statusCode())
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token").statusCode())
         .isEqualTo(200);
     // auto: the indexer runs it only with garrulus.discovery.feeds.enabled, which web cannot read
     assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + " true 2");
     // already followed: no new trigger (and the queued one is not doubled)
-    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token");
     call("PATCH", "/api/admin/sources/" + id, "{\"title\":\"Promoted again\"}", "test-token");
     assertThat(discoverFeeds()).hasSize(1);
 
     long excluded = source("S82", "Excluded", "CANDIDATE", true, false);
     long inactive = source("S83", "Inactive", "CANDIDATE", false, false);
     call("PATCH", "/api/admin/sources/" + excluded, "{\"tier\":\"EXCLUDED\"}", "test-token");
-    call("PATCH", "/api/admin/sources/" + inactive, "{\"tier\":\"CORE\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + inactive, "{\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(discoverFeeds()).hasSize(1);
-    // activating the inactive CORE journal makes it followed: that is a promotion too
+    // activating the inactive followed journal makes it followed: that is a promotion too
     call("PATCH", "/api/admin/sources/" + inactive, "{\"active\":true}", "test-token");
     assertThat(discoverFeeds()).containsExactly("discover-feeds:" + id + " true 2",
         "discover-feeds:" + inactive + " true 2");
@@ -148,7 +148,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void discoverNowEnqueues() throws Exception {
-    long id = source("S84", "Now", "CORE", true, true);
+    long id = source("S84", "Now", "FOLLOWED", true, true);
     HttpResponse<String> r = call("POST", "/api/admin/sources/" + id + "/discover-feeds", null, "test-token");
     assertThat(r.statusCode()).isEqualTo(202);
     long task = JSON.readTree(r.body()).path("id").asLong();
@@ -169,8 +169,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void detailShowsFeedDiscovery() throws Exception {
-    long id = source("S85", "Discovered", "CORE", true, true);
-    long none = source("S86", "Never", "CORE", true, true);
+    long id = source("S85", "Discovered", "FOLLOWED", true, true);
+    long none = source("S86", "Never", "FOLLOWED", true, true);
     jdbc.update("INSERT INTO source_feed_discovery (source_id, run_at, outcome, candidates) VALUES "
         + "(?, '2026-12-20T03:00:00Z', 'UNCONFIRMED', ?::jsonb)", id,
         "[{\"url\":\"https://j.example.org/feed\",\"origin\":\"page\",\"format\":\"RSS 2.0\",\"items\":4,"
@@ -189,8 +189,24 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void unknownSource404() throws Exception {
-    assertThat(call("PATCH", "/api/admin/sources/999999", "{\"tier\":\"CORE\"}", "test-token").statusCode())
+    assertThat(call("PATCH", "/api/admin/sources/999999", "{\"tier\":\"FOLLOWED\"}", "test-token").statusCode())
         .isEqualTo(404);
+  }
+
+  @Test
+  void oldTierValuesAre400() throws Exception {
+    long id = source("S4", "Old tiers", "CANDIDATE", true, false);
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token").statusCode())
+        .isEqualTo(400);
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token").statusCode())
+        .isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"BROAD\",\"expected\":1}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources", "{\"openalexId\":\"S1\",\"tier\":\"CORE\"}", "test-token")
+        .statusCode()).isEqualTo(400);
+    assertThat(call("GET", "/api/admin/sources?tier=CORE", null, "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("GET", "/api/admin/sources?proposal=PROMOTE", null, "test-token").statusCode()).isEqualTo(400);
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("CANDIDATE");
   }
 
   @Test
@@ -201,7 +217,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(call("PATCH", "/api/admin/sources/" + id, "{}", "test-token").statusCode()).isEqualTo(400);
     assertThat(call("POST", "/api/admin/sources", "{\"openalexId\":\"S1\",\"tier\":\"GOLD\"}", "test-token")
         .statusCode()).isEqualTo(400);
-    assertThat(call("POST", "/api/admin/sources", "{\"tier\":\"CORE\"}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources", "{\"tier\":\"FOLLOWED\"}", "test-token").statusCode()).isEqualTo(400);
     assertThat(call("GET", "/api/admin/sources?tier=GOLD", null, "test-token").statusCode()).isEqualTo(400);
     assertThat(call("GET", "/api/admin/sources?limit=501", null, "test-token").statusCode()).isEqualTo(400);
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("CANDIDATE");
@@ -213,7 +229,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(call("GET", "/api/admin/sources", null, null).statusCode()).isEqualTo(401);
     assertThat(call("GET", "/api/admin/sources", null, "wrong").statusCode()).isEqualTo(401);
     // without the header a write is a session write, which needs XSRF first (ADR-0006, amendment M6b)
-    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", null).statusCode()).isEqualTo(403);
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", null).statusCode()).isEqualTo(403);
     assertThat(call("POST", "/api/admin/sources", "{\"openalexId\":\"S7\"}", "wrong").statusCode()).isEqualTo(401);
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("CANDIDATE");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
@@ -221,9 +237,9 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void listFiltersAndPages() throws Exception {
-    source("S10", "Zootaxa", "CORE", true, true);
-    source("S11", "ZooKeys", "BROAD", true, false);
-    source("S12", "Other", "BROAD", false, false);
+    source("S10", "Zootaxa", "FOLLOWED", true, true);
+    source("S11", "ZooKeys", "FOLLOWED", true, false);
+    source("S12", "Other", "FOLLOWED", false, false);
     JsonNode page = JSON.readTree(call("GET", "/api/admin/sources", null, "test-token").body());
     assertThat(page.path("total").asInt()).isEqualTo(3);
     JsonNode all = page.path("items");
@@ -233,7 +249,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         "onboardedAt", "lastHarvested", "worksPerYear");
     assertThat(first.path("openalexId").asString()).isEqualTo("S10");
     assertThat(first.path("worksPerYear").asInt()).isEqualTo(120);
-    assertThat(JSON.readTree(call("GET", "/api/admin/sources?tier=BROAD&active=true&q=zoo", null, "test-token")
+    assertThat(JSON.readTree(call("GET", "/api/admin/sources?tier=FOLLOWED&active=true&q=zookeys", null, "test-token")
         .body()).path("items").size()).isEqualTo(1);
     JsonNode paged = JSON.readTree(call("GET", "/api/admin/sources?limit=2&offset=2", null, "test-token").body());
     assertThat(paged.path("items").size()).isEqualTo(1);
@@ -242,27 +258,27 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void addSourceEnqueuesAddSourceAndAnswers202() throws Exception {
-    HttpResponse<String> r = call("POST", "/api/admin/sources", "{\"openalexId\":\"S4210\",\"tier\":\"CORE\"}",
+    HttpResponse<String> r = call("POST", "/api/admin/sources", "{\"openalexId\":\"S4210\",\"tier\":\"FOLLOWED\"}",
         "test-token");
     assertThat(r.statusCode()).isEqualTo(202);
     var task = jdbc.queryForMap("SELECT payload::text AS p, dedup_key FROM task WHERE type = 'ADD_SOURCE'");
     JsonNode p = JSON.readTree((String) task.get("p"));
     assertThat(p.path("openalexId").asString()).isEqualTo("S4210");
-    assertThat(p.path("tier").asString()).isEqualTo("CORE");
+    assertThat(p.path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(task.get("dedup_key")).isEqualTo("add-source:S4210");
   }
 
   @Test
   void addByIssnAndTitleEnqueuesAddSource() throws Exception {
     HttpResponse<String> r = call("POST", "/api/admin/sources",
-        "{\"issn\":\"0253116x\",\"title\":\"  Linzer biologische   Beiträge \",\"tier\":\"CORE\"}", "test-token");
+        "{\"issn\":\"0253116x\",\"title\":\"  Linzer biologische   Beiträge \",\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(202);
     assertThat(JSON.readTree(r.body()).path("id").asLong()).isPositive();
     var task = jdbc.queryForMap("SELECT payload::text AS p, dedup_key FROM task WHERE type = 'ADD_SOURCE'");
     JsonNode p = JSON.readTree((String) task.get("p"));
     assertThat(p.path("issn").asString()).isEqualTo("0253-116X");
     assertThat(p.path("title").asString()).isEqualTo("Linzer biologische Beiträge");
-    assertThat(p.path("tier").asString()).isEqualTo("CORE");
+    assertThat(p.path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(p.has("openalexId")).isFalse();
     assertThat(task.get("dedup_key")).isEqualTo("add-source:issn:0253-116X");
   }
@@ -272,7 +288,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     long id = source(null, "Linzer biologische Beiträge", "CANDIDATE", true, false);
     jdbc.update("UPDATE source SET issns = '{0253-116X}' WHERE id = ?", id);
     HttpResponse<String> r = call("POST", "/api/admin/sources",
-        "{\"issn\":\"0253-116X\",\"title\":\"LBB\",\"tier\":\"CORE\"}", "test-token");
+        "{\"issn\":\"0253-116X\",\"title\":\"LBB\",\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(409);
     JsonNode b = JSON.readTree(r.body());
     assertThat(b.path("sourceId").asLong()).isEqualTo(id);
@@ -283,11 +299,11 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   @Test
   void addNeedsOneWayInAndAValidIssnAndTitle() throws Exception {
     String[] bad = {
-      "{\"issn\":\"0253-1160\",\"title\":\"Bad check digit\",\"tier\":\"CORE\"}",
-      "{\"issn\":\"0253-116X\",\"tier\":\"CORE\"}",
-      "{\"issn\":\"0253-116X\",\"title\":\"   \",\"tier\":\"CORE\"}",
-      "{\"issn\":\"0253-116X\",\"title\":\"" + "x".repeat(501) + "\",\"tier\":\"CORE\"}",
-      "{\"issn\":\"0253-116X\",\"title\":\"Both\",\"openalexId\":\"S1\",\"tier\":\"CORE\"}",
+      "{\"issn\":\"0253-1160\",\"title\":\"Bad check digit\",\"tier\":\"FOLLOWED\"}",
+      "{\"issn\":\"0253-116X\",\"tier\":\"FOLLOWED\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"   \",\"tier\":\"FOLLOWED\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"" + "x".repeat(501) + "\",\"tier\":\"FOLLOWED\"}",
+      "{\"issn\":\"0253-116X\",\"title\":\"Both\",\"openalexId\":\"S1\",\"tier\":\"FOLLOWED\"}",
       "{\"issn\":\"0253-116X\",\"title\":\"Excluded\",\"tier\":\"EXCLUDED\"}",
     };
     for (String body : bad) {
@@ -304,7 +320,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   @Test
   void addWithoutIssnQueuesAddSource() throws Exception {
     HttpResponse<String> r = call("POST", "/api/admin/sources",
-        "{\"title\":\"  Zoo   Taxa \",\"homepage\":\" https://www.mapress.com/zt/ \",\"tier\":\"CORE\","
+        "{\"title\":\"  Zoo   Taxa \",\"homepage\":\" https://www.mapress.com/zt/ \",\"tier\":\"FOLLOWED\","
             + "\"route\":{\"layer\":\"OAI\",\"config\":{\"base\":\"https://www.mapress.com/oai\"}}}",
         "test-token");
     assertThat(r.statusCode()).isEqualTo(202);
@@ -313,7 +329,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     JsonNode p = JSON.readTree((String) task.get("p"));
     assertThat(p.path("title").asString()).isEqualTo("Zoo Taxa");
     assertThat(p.path("homepage").asString()).isEqualTo("https://www.mapress.com/zt/");
-    assertThat(p.path("tier").asString()).isEqualTo("CORE");
+    assertThat(p.path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(p.path("route").path("layer").asString()).isEqualTo("OAI");
     assertThat(p.path("route").path("config").path("base").asString()).isEqualTo("https://www.mapress.com/oai");
     assertThat(p.has("issn")).isFalse();
@@ -333,17 +349,17 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   @Test
   void addWithoutIssnNeedsHomepage() throws Exception {
     String[] bad = {
-      "{\"title\":\"No homepage\",\"tier\":\"CORE\"}",
-      "{\"title\":\"Blank homepage\",\"homepage\":\"  \",\"tier\":\"CORE\"}",
-      "{\"title\":\"Private\",\"homepage\":\"http://intranet.example.org/\",\"tier\":\"CORE\"}",
-      "{\"title\":\"Not a URL\",\"homepage\":\"not a url\",\"tier\":\"CORE\"}",
-      "{\"title\":\"  \",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\"}",
+      "{\"title\":\"No homepage\",\"tier\":\"FOLLOWED\"}",
+      "{\"title\":\"Blank homepage\",\"homepage\":\"  \",\"tier\":\"FOLLOWED\"}",
+      "{\"title\":\"Private\",\"homepage\":\"http://intranet.example.org/\",\"tier\":\"FOLLOWED\"}",
+      "{\"title\":\"Not a URL\",\"homepage\":\"not a url\",\"tier\":\"FOLLOWED\"}",
+      "{\"title\":\"  \",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"FOLLOWED\"}",
       "{\"title\":\"Excluded\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"EXCLUDED\"}",
-      "{\"title\":\"Bad layer\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\","
+      "{\"title\":\"Bad layer\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"FOLLOWED\","
           + "\"route\":{\"layer\":\"NOPE\",\"config\":{}}}",
-      "{\"title\":\"Private route\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\","
+      "{\"title\":\"Private route\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"FOLLOWED\","
           + "\"route\":{\"layer\":\"OAI\",\"config\":{\"base\":\"http://intranet.example.org/oai\"}}}",
-      "{\"title\":\"Route without config\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"CORE\","
+      "{\"title\":\"Route without config\",\"homepage\":\"https://www.mapress.com/\",\"tier\":\"FOLLOWED\","
           + "\"route\":{\"layer\":\"OAI\"}}",
     };
     for (String body : bad) {
@@ -358,7 +374,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     jdbc.update("UPDATE source SET homepage = 'http://mapress.com/zt' WHERE id = ?", id);
     // same title key (case, punctuation) and the same host apart from www
     HttpResponse<String> r = call("POST", "/api/admin/sources",
-        "{\"title\":\"ZOO-TAXA.\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"CORE\"}", "test-token");
+        "{\"title\":\"ZOO-TAXA.\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(409);
     JsonNode b = JSON.readTree(r.body());
     assertThat(b.path("sourceId").asLong()).isEqualTo(id);
@@ -366,23 +382,23 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
     // another title on that host, or the title on another host, is a new journal
     assertThat(call("POST", "/api/admin/sources",
-        "{\"title\":\"Other Journal\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"CORE\"}",
+        "{\"title\":\"Other Journal\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"FOLLOWED\"}",
         "test-token").statusCode()).isEqualTo(202);
     assertThat(call("POST", "/api/admin/sources",
-        "{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.zoores.ac.cn/\",\"tier\":\"CORE\"}",
+        "{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.zoores.ac.cn/\",\"tier\":\"FOLLOWED\"}",
         "test-token").statusCode()).isEqualTo(202);
   }
 
   @Test
   void patchTitleIsTheAdminsAndSurvivesSeeding() throws Exception {
-    long id = source("S20", "0253-116X", "CORE", true, false);
+    long id = source("S20", "0253-116X", "FOLLOWED", true, false);
     HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
         "{\"title\":\" Linzer biologische Beiträge \"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
     assertThat(JSON.readTree(r.body()).path("title").asString()).isEqualTo("Linzer biologische Beiträge");
     assertThat(jdbc.queryForMap("SELECT title, title_set_by, tier FROM source WHERE id = ?", id))
         .containsEntry("title", "Linzer biologische Beiträge").containsEntry("title_set_by", "ADMIN")
-        .containsEntry("tier", "CORE");
+        .containsEntry("tier", "FOLLOWED");
     // the monthly seeding (upsertSeed) refreshes the metadata but keeps the admin's title
     jdbc.update("INSERT INTO source (openalex_id, title, origin) VALUES ('S20', 'OpenAlex title', 'SEED_TOPIC') "
         + "ON CONFLICT (openalex_id) DO UPDATE SET title = CASE WHEN source.title_set_by = 'ADMIN' THEN source.title "
@@ -395,11 +411,11 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void listSearchesTitleIssnAndOpenAlexId() throws Exception {
-    long lbb = source(null, "Linzer biologische Beiträge", "CORE", true, false);
+    long lbb = source(null, "Linzer biologische Beiträge", "FOLLOWED", true, false);
     jdbc.update("UPDATE source SET issns = '{0253-116X}' WHERE id = ?", lbb);
     long stapfia = source("S4393913985", "Stapfia", "CANDIDATE", true, false);
     jdbc.update("UPDATE source SET issn_l = '0252-192X', issns = '{0252-192X,2960-4087}' WHERE id = ?", stapfia);
-    source("S9", "Zootaxa", "CORE", true, false);
+    source("S9", "Zootaxa", "FOLLOWED", true, false);
     for (String[] c : new String[][] {
         {"linzer", String.valueOf(lbb)}, {"0253116x", String.valueOf(lbb)}, {"0253-116X", String.valueOf(lbb)},
         {"2960-4087", String.valueOf(stapfia)}, {"0252192X", String.valueOf(stapfia)},
@@ -413,8 +429,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void listSearchesHomepageAndRouteUrl() throws Exception {
-    long j1 = source("S31", "Journal One", "CORE", true, false);
-    long j2 = source("S32", "Journal Two", "CORE", true, false);
+    long j1 = source("S31", "Journal One", "FOLLOWED", true, false);
+    long j2 = source("S32", "Journal Two", "FOLLOWED", true, false);
     jdbc.update("UPDATE source SET homepage = 'https://www.ex.org/j1' WHERE id = ?", j1);
     jdbc.update("UPDATE source SET homepage = 'https://ex.org/j2' WHERE id = ?", j2);
     route(j1, "FEED", "ACTIVE", "{\"url\":\"https://feeds.ex.org/j1.rss\"}");
@@ -431,9 +447,9 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void listKeepsJournalsMissingAWorkingRouteOrAHomepage() throws Exception {
-    long feed = source("S41", "Gap Feed", "CORE", true, false);
-    long broken = source("S42", "Gap Broken", "CORE", true, false);
-    long none = source("S43", "Gap None", "CORE", true, false);
+    long feed = source("S41", "Gap Feed", "FOLLOWED", true, false);
+    long broken = source("S42", "Gap Broken", "FOLLOWED", true, false);
+    long none = source("S43", "Gap None", "FOLLOWED", true, false);
     jdbc.update("UPDATE source SET homepage = 'https://gap.ex/feed' WHERE id = ?", feed);
     route(feed, "FEED", "ACTIVE", "{\"url\":\"https://gap.ex/feed.rss\"}");
     route(broken, "FEED", "BROKEN", "{\"url\":\"https://gap.ex/broken.rss\"}");
@@ -461,8 +477,8 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void ceasingPausesRoutesAndNotesFollows() throws Exception {
-    long successor = source("S10", "New Journal", "CORE", true, true);
-    long id = source("S11", "Old Journal", "CORE", true, true);
+    long successor = source("S10", "New Journal", "FOLLOWED", true, true);
+    long id = source("S11", "Old Journal", "FOLLOWED", true, true);
     long active = route(id, "OAI", "ACTIVE", "{\"base\":\"https://a.example.org/oai\"}");
     long verified = route(id, "OAI", "VERIFIED", "{\"base\":\"https://b.example.org/oai\"}");
     long pending = route(id, "MAGTECH", "PENDING", "{\"site\":\"https://c.example.org\"}");
@@ -497,7 +513,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void ceasedNeedsReason() throws Exception {
-    long id = source("S12", "J", "CORE", true, true);
+    long id = source("S12", "J", "FOLLOWED", true, true);
     assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"publicationStatus\":\"CEASED\"}", "test-token")
         .statusCode()).isEqualTo(400);
     assertThat(call("PATCH", "/api/admin/sources/" + id,
@@ -516,7 +532,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void continuedByMustExistAndDiffer() throws Exception {
-    long id = source("S13", "J", "CORE", true, true);
+    long id = source("S13", "J", "FOLLOWED", true, true);
     String ceased = "{\"publicationStatus\":\"CEASED\",\"ceasedReason\":\"MERGED\",\"continuedBy\":";
     assertThat(call("PATCH", "/api/admin/sources/" + id, ceased + id + "}", "test-token").statusCode()).isEqualTo(400);
     assertThat(call("PATCH", "/api/admin/sources/" + id, ceased + "999999}", "test-token").statusCode()).isEqualTo(400);
@@ -526,7 +542,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void reactivationPutsRoutesBackToPendingAndVerifies() throws Exception {
-    long id = source("S14", "J", "CORE", true, true);
+    long id = source("S14", "J", "FOLLOWED", true, true);
     long active = route(id, "OAI", "ACTIVE", "{\"base\":\"https://a.example.org/oai\"}");
     long manual = route(id, "MAGTECH", "PAUSED", "{\"site\":\"https://c.example.org\"}"); // paused by an admin
     call("PATCH", "/api/admin/sources/" + id, "{\"publicationStatus\":\"CEASED\",\"ceasedReason\":\"STOPPED\"}",
@@ -549,7 +565,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void statusOnlyAndDismissOnlyPatchesAreValid() throws Exception {
-    long id = source("S15", "J", "CORE", true, true);
+    long id = source("S15", "J", "FOLLOWED", true, true);
     jdbc.update("UPDATE source SET dormant_since = current_date, dormant_evidence = '{}'::jsonb WHERE id = ?", id);
     assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"dismissDormant\":true}", "test-token").statusCode())
         .isEqualTo(200);
@@ -561,7 +577,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void patchToTheCurrentStatusChangesNothing() throws Exception {
-    long id = source("S16", "J", "CORE", true, true);
+    long id = source("S16", "J", "FOLLOWED", true, true);
     call("PATCH", "/api/admin/sources/" + id, "{\"publicationStatus\":\"ACTIVE\"}", "test-token");
     assertThat(jdbc.queryForMap("SELECT status_changed, status_set_by FROM source WHERE id = ?", id))
         .containsEntry("status_changed", null).containsEntry("status_set_by", null);
@@ -644,17 +660,17 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void densityProposalsShown() throws Exception {
-    // the candidates' rule: CORE from 3 names per work or an act rate of 0.05, BROAD from 1
-    long promote = harvested("S101", "Promote", "BROAD", 0.12f, 6f);
-    long promoteByActs = harvested("S107", "PromoteByActs", "BROAD", 0.05f, 0.5f);
-    long demoteCore = harvested("S102", "DemoteCore", "CORE", 0.04f, 2.9f);
-    long demoteBroad = harvested("S103", "DemoteBroad", "BROAD", 0.04f, 0.9f);
-    long fine = harvested("S104", "Fine", "BROAD", 0.04f, 2.9f);
-    long coreFine = harvested("S105", "CoreFine", "CORE", 0f, 3f);
-    long unscored = harvested("S106", "Unscored", "CORE", null, null);
+  void followedJournalsHaveNoProposalYet() throws Exception {
+    // no proposal for a followed journal until the journal levels replace the density rule
+    long promote = harvested("S101", "Promote", "FOLLOWED", 0.12f, 6f);
+    long promoteByActs = harvested("S107", "PromoteByActs", "FOLLOWED", 0.05f, 0.5f);
+    long demoteCore = harvested("S102", "DemoteCore", "FOLLOWED", 0.04f, 2.9f);
+    long demoteBroad = harvested("S103", "DemoteBroad", "FOLLOWED", 0.04f, 0.9f);
+    long fine = harvested("S104", "Fine", "FOLLOWED", 0.04f, 2.9f);
+    long coreFine = harvested("S105", "CoreFine", "FOLLOWED", 0f, 3f);
+    long unscored = harvested("S106", "Unscored", "FOLLOWED", null, null);
     JsonNode all = items("");
-    assertThat(proposal(all, promote)).isEqualTo("PROMOTE");
+    assertThat(proposal(all, promote)).isNull();
     for (JsonNode n : all) {
       if (n.path("id").asLong() == promote) {
         // the evidence of the proposal: the categorisation's figures
@@ -662,16 +678,15 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
         assertThat(n.path("actRate").asDouble()).isCloseTo(0.12, org.assertj.core.data.Offset.offset(1e-6));
       }
     }
-    assertThat(proposal(all, promoteByActs)).isEqualTo("PROMOTE");
-    assertThat(proposal(all, demoteCore)).isEqualTo("DEMOTE");
-    assertThat(proposal(all, demoteBroad)).isEqualTo("DEMOTE");
+    assertThat(proposal(all, promoteByActs)).isNull();
+    assertThat(proposal(all, demoteCore)).isNull();
+    assertThat(proposal(all, demoteBroad)).isNull();
     assertThat(proposal(all, fine)).isNull();
     assertThat(proposal(all, coreFine)).isNull();
     assertThat(proposal(all, unscored)).isNull();
-    assertThat(items("?proposal=true")).extracting(n -> n.path("id").asLong())
-        .containsExactlyInAnyOrder(promote, promoteByActs, demoteCore, demoteBroad);
+    assertThat(items("?proposal=true")).extracting(n -> n.path("id").asLong()).doesNotContain(promote, demoteCore);
     // shown, never applied
-    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, promote)).isEqualTo("BROAD");
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, promote)).isEqualTo("FOLLOWED");
   }
 
   @Test
@@ -679,14 +694,14 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     long strong = candidate("Strong", 0.5f, "DOAJ", "DE");
     long weak = candidate("Weak", 0.1f, "DOAJ", "DE");
     long middle = candidate("Middle", 0.3f, "DOAJ", "DE");
-    long core = harvested("S121", "Followed core", "CORE", null, null);
+    long core = harvested("S121", "Followed core", "FOLLOWED", null, null);
     jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share, "
         + "titles) VALUES (?, 'CROSSREF', 20, 20, 6, 0.3, '[{\"title\":\"A new <i>Aus</i>\",\"names\":3,\"act\":true}]'),"
         + " (?, 'CROSSREF', 10, 10, 0.05, 0, '[]'), (?, 'CROSSREF', 10, 10, 0.5, 0, '[]'),"
         + " (?, 'CROSSREF', 12, 12, 3, 0.25, '[]')", strong, weak, middle, core);
 
     JsonNode all = items("?tier=CANDIDATE");
-    assertThat(proposal(all, strong)).isEqualTo("CORE");
+    assertThat(proposal(all, strong)).isEqualTo("FOLLOW");
     assertThat(proposal(all, weak)).isEqualTo("EXCLUDE");
     assertThat(proposal(all, middle)).isNull();
     JsonNode titles = all.get(0).path("sample").path("titles");
@@ -707,10 +722,10 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     JsonNode stats = JSON.readTree(r.body());
     assertThat(stats.path("thresholds").path("broadNames").asDouble()).isEqualTo(1.0);
     assertThat(stats.path("thresholds").path("minArticles").asInt()).isEqualTo(5);
-    assertThat(stats.path("proposals").path("CORE").asLong()).isEqualTo(1);
+    assertThat(stats.path("proposals").path("FOLLOW").asLong()).isEqualTo(1);
     assertThat(stats.path("proposals").path("EXCLUDE").asLong()).isEqualTo(1);
     JsonNode tiers = stats.path("tiers");
-    assertThat(tiers.get(0).path("tier").asString()).isEqualTo("CORE");
+    assertThat(tiers.get(0).path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(tiers.get(0).path("sampled").asLong()).isEqualTo(1);
     assertThat(tiers.get(0).path("p50").asDouble()).isEqualTo(3.0);
     assertThat(tiers.get(0).path("withActs").asLong()).isEqualTo(1);
@@ -725,30 +740,30 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   void bulkTierChangesEveryJournalOfTheFilter() throws Exception {
     List<Long> broad = new java.util.ArrayList<>();
     for (int i = 0; i < 3; i++) broad.add(candidate("Bulk broad " + i, 0.3f, "DOAJ", "DE"));
-    long already = harvested("S131", "Bulk already broad", "BROAD", null, null);
+    long already = harvested("S131", "Bulk already broad", "FOLLOWED", null, null);
     long other = candidate("Bulk other", 0.3f, "DOAJ", "DE");
     for (long id : broad) {
       jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share) "
           + "VALUES (?, 'CROSSREF', 10, 10, 1.5, 0)", id);
     }
-    String filter = "{\"tier\":\"CANDIDATE\",\"proposal\":\"BROAD\",\"q\":\"Bulk\"}";
+    String filter = "{\"tier\":\"CANDIDATE\",\"proposal\":\"FOLLOW\",\"q\":\"Bulk\"}";
     // the total the admin saw no longer holds: nothing is changed
     HttpResponse<String> stale = call("POST", "/api/admin/sources/bulk-tier",
-        "{\"filter\":" + filter + ",\"tier\":\"BROAD\",\"expected\":2}", "test-token");
+        "{\"filter\":" + filter + ",\"tier\":\"FOLLOWED\",\"expected\":2}", "test-token");
     assertThat(stale.statusCode()).isEqualTo(409);
     assertThat(JSON.readTree(stale.body()).path("total").asLong()).isEqualTo(3);
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE tier = 'BROAD' AND title LIKE 'Bulk broad%'",
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE tier = 'FOLLOWED' AND title LIKE 'Bulk broad%'",
         Long.class)).isZero();
 
     HttpResponse<String> r = call("POST", "/api/admin/sources/bulk-tier",
-        "{\"filter\":" + filter + ",\"tier\":\"BROAD\",\"expected\":3}", "test-token");
+        "{\"filter\":" + filter + ",\"tier\":\"FOLLOWED\",\"expected\":3}", "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
     JsonNode body = JSON.readTree(r.body());
     assertThat(body.path("changed").asInt()).isEqualTo(3);
     assertThat(body.path("failed").size()).isZero();
     for (long id : broad) {
       assertThat(jdbc.queryForMap("SELECT tier, tier_set_by FROM source WHERE id = ?", id))
-          .containsEntry("tier", "BROAD").containsEntry("tier_set_by", "ADMIN");
+          .containsEntry("tier", "FOLLOWED").containsEntry("tier_set_by", "ADMIN");
       // promoted as a single PATCH does it: onboarding queued
       assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE dedup_key = ?", Long.class, "onboard:" + id))
           .isEqualTo(1);
@@ -757,18 +772,18 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
     // a journal already at the tier is left alone
     HttpResponse<String> same = call("POST", "/api/admin/sources/bulk-tier",
-        "{\"filter\":{\"q\":\"Bulk already\"},\"tier\":\"BROAD\",\"expected\":1}", "test-token");
+        "{\"filter\":{\"q\":\"Bulk already\"},\"tier\":\"FOLLOWED\",\"expected\":1}", "test-token");
     assertThat(JSON.readTree(same.body()).path("unchanged").asInt()).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT tier_set_by FROM source WHERE id = ?", String.class, already))
         .isNotEqualTo("ADMIN");
 
-    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{\"sort\":\"id\"},\"tier\":\"BROAD\","
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{\"sort\":\"id\"},\"tier\":\"FOLLOWED\","
         + "\"expected\":1}", "test-token").statusCode()).isEqualTo(400);
     assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"GOLD\",\"expected\":1}",
         "test-token").statusCode()).isEqualTo(400);
-    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"BROAD\"}", "test-token")
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"FOLLOWED\"}", "test-token")
         .statusCode()).isEqualTo(400);
-    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"BROAD\",\"expected\":1}",
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"FOLLOWED\",\"expected\":1}",
         null).statusCode()).isNotEqualTo(200);
   }
 
@@ -787,41 +802,41 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void dormantAndRevivalProposalsShown() throws Exception {
-    long dormant = harvested("S111", "Dormant", "CORE", 0.1f, 5f);
+    long dormant = harvested("S111", "Dormant", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET dormant_since = current_date, dormant_evidence = '{\"lastPublished\":\"2024-01-01\"}'"
         + "::jsonb WHERE id = ?", dormant);
-    long ceased = harvested("S112", "Ceased", "CORE", 0.1f, 5f);
+    long ceased = harvested("S112", "Ceased", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', status_set_by = 'ADMIN', "
         + "status_changed = now() - interval '30 days' WHERE id = ?", ceased);
     // a re-offer bumps last_seen but is no evidence; dated evidence newer than the status change is
     jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, first_seen, last_seen, detail) VALUES "
         + "(?, 'DOAJ', '', now() - interval '400 days', now(), '{}')", ceased);
-    long stale = harvested("S113", "StaleCeased", "CORE", 0.1f, 5f);
+    long stale = harvested("S113", "StaleCeased", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', status_changed = now() "
         + "- interval '30 days' WHERE id = ?", stale);
     jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, detail) VALUES "
         + "(?, 'BLR', '', ('{\"lastSeen\":\"' || (current_date - 90) || '\"}')::jsonb)", stale);
-    long revived = harvested("S114", "Revived", "CORE", 0.1f, 5f);
+    long revived = harvested("S114", "Revived", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', status_changed = now() "
         + "- interval '30 days' WHERE id = ?", revived);
     jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, detail) VALUES "
         + "(?, 'BLR', '', ('{\"lastSeen\":\"' || (current_date - 3) || '\"}')::jsonb)", revived);
 
     // a PKP signal alone is no dated evidence
-    long pkp = harvested("S115", "PkpOnly", "CORE", 0.1f, 5f);
+    long pkp = harvested("S115", "PkpOnly", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', status_changed = now() "
         + "- interval '30 days' WHERE id = ?", pkp);
     jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, detail) VALUES "
         + "(?, 'PKP_BEACON', '', '{\"records2025\":40}'::jsonb)", pkp);
     // malformed dates must not break the list
-    long bad = harvested("S116", "BadDate", "CORE", 0.1f, 5f);
+    long bad = harvested("S116", "BadDate", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', status_changed = now() "
         + "- interval '30 days' WHERE id = ?", bad);
     jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, detail) VALUES "
         + "(?, 'BLR', '', '{\"lastSeen\":\"garbage\"}'::jsonb), (?, 'BLR', 'b', '{\"lastSeen\":\"2026-02-31\"}'::jsonb),"
         + " (?, 'BLR', 'c', '{\"lastSeen\":7}'::jsonb)", bad, bad, bad);
     // a leap day is a real day
-    long leap = harvested("S120", "LeapDay", "CORE", 0.1f, 5f);
+    long leap = harvested("S120", "LeapDay", "FOLLOWED", 0.1f, 5f);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', status_changed = "
         + "'2023-06-01' WHERE id = ?", leap);
     jdbc.update("INSERT INTO source_signal (source_id, origin, signal_key, detail) VALUES "
@@ -952,11 +967,11 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   void acceptRegisteredJournalStartsOnboarding() throws Exception {
     long id = jdbc.queryForObject("INSERT INTO source (title, tier, origin, issn_l, issns) VALUES ('Crossref only', "
         + "'CANDIDATE', 'REGISTERED', '1234-5679', '{1234-5679}') RETURNING id", Long.class);
-    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"CORE\"}", "test-token").statusCode())
+    assertThat(call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token").statusCode())
         .isEqualTo(200);
     assertThat(onboardTasks(id)).isEqualTo(1);
     // the registration view shows the source's current tier
-    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("CORE");
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("FOLLOWED");
   }
 
   @Test
@@ -985,7 +1000,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void patchHomepage() throws Exception {
-    long id = source("S50", "Zootaxa", "CORE", true, true);
+    long id = source("S50", "Zootaxa", "FOLLOWED", true, true);
     HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
         "{\"homepage\":\" https://www.mapress.com/zootaxa/ \"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
@@ -1002,14 +1017,14 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     }
     // a patch of another field does not touch it
     call("PATCH", "/api/admin/sources/" + id, "{\"homepage\":\"https://www.mapress.com/zootaxa/\"}", "test-token");
-    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"BROAD\"}", "test-token");
+    call("PATCH", "/api/admin/sources/" + id, "{\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(jdbc.queryForObject("SELECT homepage FROM source WHERE id = ?", String.class, id))
         .isEqualTo("https://www.mapress.com/zootaxa/");
   }
 
   @Test
   void patchHomepageRejectsPrivateHost() throws Exception {
-    long id = source("S51", "Zootaxa", "CORE", true, true);
+    long id = source("S51", "Zootaxa", "FOLLOWED", true, true);
     for (String url : new String[] {"http://intranet.example.org/j", "http://rebind.example.org/j",
         "http://unknown.invalid/j", "ftp://www.mapress.com/j", "not a url", "http://127.0.0.1/"}) {
       HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"homepage\":\"" + url + "\"}", "test-token");
@@ -1021,7 +1036,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void addIssnsQueuesIdentify() throws Exception {
-    long id = source("S52", "Zootaxa", "CORE", true, true);
+    long id = source("S52", "Zootaxa", "FOLLOWED", true, true);
     jdbc.update("UPDATE source SET issn_l = '1175-5326', issns = '{1175-5326}' WHERE id = ?", id);
     HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
         "{\"addIssns\":[\"1175-5326\",\"eISSN 1175 5334\"]}", "test-token");
@@ -1051,7 +1066,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void addIssnHeldElsewhereIs409() throws Exception {
-    long id = source("S53", "Mine", "CORE", true, true);
+    long id = source("S53", "Mine", "FOLLOWED", true, true);
     long other = source("S54", "Linzer biologische Beiträge", "CANDIDATE", true, false);
     jdbc.update("UPDATE source SET issns = '{0253-116X}' WHERE id = ?", other);
     HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id,
@@ -1067,7 +1082,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void removeIssns() throws Exception {
-    long id = source("S55", "Zootaxa", "CORE", true, true);
+    long id = source("S55", "Zootaxa", "FOLLOWED", true, true);
     jdbc.update("UPDATE source SET issn_l = '1175-5326', issns = '{1175-5326,1175-5334}' WHERE id = ?", id);
     HttpResponse<String> r = call("PATCH", "/api/admin/sources/" + id, "{\"removeIssns\":[\"1175-5334\"]}", "test-token");
     assertThat(r.statusCode()).isEqualTo(200);
@@ -1094,7 +1109,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
 
   long titled(String title, String openalexId, String issns) {
     return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, openalex_id, issns, homepage) "
-        + "VALUES (?, 'CORE', 'MANUAL', true, ?, ?::text[], 'https://dup.example/' || ?) RETURNING id", Long.class,
+        + "VALUES (?, 'FOLLOWED', 'MANUAL', true, ?, ?::text[], 'https://dup.example/' || ?) RETURNING id", Long.class,
         title, openalexId, issns, title.hashCode());
   }
 
@@ -1289,7 +1304,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     jdbc.update("UPDATE source SET tier = 'EXCLUDED', publication_status = 'CEASED' WHERE id = ?", b);
     titled("Something Else Entirely", null, "{}");
     HttpResponse<String> r = call("POST", "/api/admin/sources",
-        "{\"issn\":\"0253116x\",\"title\":\"Similar Quarterly\",\"tier\":\"CORE\"}", "test-token");
+        "{\"issn\":\"0253116x\",\"title\":\"Similar Quarterly\",\"tier\":\"FOLLOWED\"}", "test-token");
     assertThat(r.statusCode()).isEqualTo(202);
     JsonNode j = JSON.readTree(r.body());
     assertThat(j.path("id").asLong()).isPositive();
@@ -1301,7 +1316,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
       }
     }
     JsonNode none = JSON.readTree(call("POST", "/api/admin/sources",
-        "{\"issn\":\"1234-5679\",\"title\":\"Nobody Has This Title\",\"tier\":\"CORE\"}", "test-token").body());
+        "{\"issn\":\"1234-5679\",\"title\":\"Nobody Has This Title\",\"tier\":\"FOLLOWED\"}", "test-token").body());
     assertThat(none.path("similar").isArray()).isTrue();
     assertThat(none.path("similar").size()).isZero();
   }
@@ -1310,13 +1325,13 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   @Test
   void similarJournalsAreListedBeforeTheAddIsQueued() throws Exception {
     jdbc.execute("CREATE FUNCTION test_add_source_race() RETURNS trigger AS $$ BEGIN IF NEW.type = 'ADD_SOURCE' THEN "
-        + "INSERT INTO source (title, tier, origin, active) VALUES ('Raced Quarterly', 'CORE', 'MANUAL', true); "
+        + "INSERT INTO source (title, tier, origin, active) VALUES ('Raced Quarterly', 'FOLLOWED', 'MANUAL', true); "
         + "END IF; RETURN NEW; END $$ LANGUAGE plpgsql");
     jdbc.execute("CREATE TRIGGER test_add_source_race AFTER INSERT ON task FOR EACH ROW "
         + "EXECUTE FUNCTION test_add_source_race()");
     try {
       HttpResponse<String> r = call("POST", "/api/admin/sources",
-          "{\"issn\":\"0253116x\",\"title\":\"Raced Quarterly\",\"tier\":\"CORE\"}", "test-token");
+          "{\"issn\":\"0253116x\",\"title\":\"Raced Quarterly\",\"tier\":\"FOLLOWED\"}", "test-token");
       assertThat(r.statusCode()).isEqualTo(202);
       assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE title = 'Raced Quarterly'", Long.class))
           .isEqualTo(1); // the race happened
@@ -1389,7 +1404,7 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     JsonNode first = null;
     for (JsonNode s : g.path("sources")) if (s.path("id").asLong() == a) first = s;
     assertThat(first.path("title").asString()).isEqualTo("Zoo Taxa Journal");
-    assertThat(first.path("tier").asString()).isEqualTo("CORE");
+    assertThat(first.path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(first.path("openalexId").asString()).isEqualTo("S11");
     assertThat(first.path("issns").get(0).asString()).isEqualTo("1111-1111");
     assertThat(first.path("homepage").asString()).startsWith("https://dup.example/");

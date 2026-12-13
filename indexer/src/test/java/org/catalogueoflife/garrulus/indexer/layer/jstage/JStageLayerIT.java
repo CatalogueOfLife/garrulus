@@ -89,7 +89,7 @@ class JStageLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM crawl_host");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at, active) "
-        + "VALUES ('1341-1160', 'Japanese Journal of systematic Entomology', 'CORE', 'MANUAL', now(), true) "
+        + "VALUES ('1341-1160', 'Japanese Journal of systematic Entomology', 'FOLLOWED', 'MANUAL', now(), true) "
         + "RETURNING id", Long.class);
   }
 

@@ -33,10 +33,10 @@ import tools.jackson.databind.JsonNode;
  * old journal is deleted and the survivor gains the identity it lacked ({@link SourceFold#fillIdentity}): it keeps its
  * title, tier, status, disciplines and curation. It also takes over the harvest state ({@link
  * SourceMapper#carryHarvestState}: onboarded, Crossref history, last harvest), and when it is followed (active, not
- * CEASED, CORE or BROAD) and still not onboarded afterwards, {@code ONBOARD_SOURCE} is queued as a promotion does.
+ * CEASED, FOLLOWED) and still not onboarded afterwards, {@code ONBOARD_SOURCE} is queued as a promotion does.
  * Journals that both have an OpenAlex id are merged too: the survivor keeps its id, the removed journal's id becomes
  * one of its aliases ({@code source_openalex_alias}; the removed journal's own aliases and its not-duplicate marks move
- * along, in {@link SourceFold#moveAll}), and when the survivor is followed (active, not CEASED, CORE or BROAD) and
+ * along, in {@link SourceFold#moveAll}), and when the survivor is followed (active, not CEASED, FOLLOWED) and
  * onboarded, {@code ONBOARD_SOURCE {"sourceId":kept,"alias":id}} reads the alias's last 120 days. A survivor that was
  * not onboarded before the merge stays so even when the removed journal was (that onboarding read the removed id, not
  * the kept one): it gets its normal onboarding, which reads its id and its aliases. The identity locks cover both journals'
@@ -188,7 +188,7 @@ public class MergeSourceHandler implements TaskHandler {
     return VerifyRouteHandler.followed(s);
   }
 
-  /** Followed (CORE or BROAD), active and not ceased: a journal that is onboarded and harvested. */
+  /** Followed, active and not ceased: a journal that is onboarded and harvested. */
   private static boolean harvestable(Source s) {
     return followed(s) && Boolean.TRUE.equals(s.active()) && !"CEASED".equals(s.publicationStatus());
   }

@@ -49,8 +49,8 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
   }
 
   private long source() {
-    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at) "
-        + "VALUES ('S199213172', 'ZooKeys', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+    return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at, journal_type) "
+        + "VALUES ('S199213172', 'ZooKeys', 'FOLLOWED', 'MANUAL', now(), 'TAXONOMIC') RETURNING id", Long.class);
   }
 
   private long work(long sourceId, String state, String textLevel) {
@@ -86,7 +86,7 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
   @Test
   void aWorkOfAnAliasSourceIsFiledUnderTheKeptJournal() {
     long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at) "
-        + "VALUES ('S555', 'Kept', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+        + "VALUES ('S555', 'Kept', 'FOLLOWED', 'MANUAL', now()) RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S199213172', ?)", kept);
     long id = jdbc.queryForObject("INSERT INTO work (doi, title, abstract, origin, state, text_level, first_seen_at) "
         + "VALUES (?, 'Aus bus', 'An abstract.', 'LIVE', 'CONTENT_RESOLVED', 'ABSTRACT_ONLY', now() - interval '3 days') "
@@ -115,18 +115,18 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
     assertThat(((Number) tasks.getFirst().get("priority")).intValue()).isEqualTo(TaskPriority.REPROCESS.code());
   }
 
-  /** Only a work the TEI route would take: CORE source, not BACKFILL, a key (the OpenAlex id comes with the record). */
+  /** Only a work the TEI route would take: followed taxonomic source, not BACKFILL, a key (the OpenAlex id comes with the record). */
   @Test
   void teiForAWorkTheRouteWouldNotTakeEnqueuesNothing() {
-    long broad = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at) "
-        + "VALUES ('S199213172', 'ZooKeys', 'BROAD', 'MANUAL', now()) RETURNING id", Long.class);
+    long broad = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at, journal_type) "
+        + "VALUES ('S199213172', 'ZooKeys', 'FOLLOWED', 'MANUAL', now(), 'GENERAL') RETURNING id", Long.class);
     work(broad, "CONTENT_RESOLVED", "ABSTRACT_ONLY");
     stubFor(get(urlPathEqualTo("/works/doi:" + DOI)).willReturn(okJson(openAlex(true))));
     run();
     assertThat(contentTasks()).isEmpty();
 
     jdbc.update("DELETE FROM work");
-    jdbc.update("UPDATE source SET tier = 'CORE'");
+    jdbc.update("UPDATE source SET journal_type = 'TAXONOMIC'");
     long id = work(broad, "CONTENT_RESOLVED", "ABSTRACT_ONLY");
     jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", id);
     run();

@@ -18,7 +18,7 @@ class MapperIT extends AbstractPostgresIT {
 
   private Source source(String openalexId, String title) {
     return new Source(0L, openalexId, "1234-5678", List.of("1234-5678", "8765-4321"), title, "Pensoft", "host",
-        true, true, "CORE", "MANUAL", "{\"adapter\": \"x\"}", true, List.of("sf1"), "sf1", "TAXONOMIC",
+        true, true, "FOLLOWED", "MANUAL", "{\"adapter\": \"x\"}", true, List.of("sf1"), "sf1", "TAXONOMIC",
         List.of("Aves"), "{\"Aves\": 0.5}", List.of("ICZN"), "DIAMOND", "BG", 0.25f, 0.5f, 120, null, null, null, null, "SEED");
   }
 

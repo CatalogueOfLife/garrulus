@@ -137,6 +137,6 @@ public class RouteLifecycle {
   }
 
   private static boolean wanted(Source s) {
-    return Boolean.TRUE.equals(s.active()) && ("CORE".equals(s.tier()) || "BROAD".equals(s.tier()));
+    return Boolean.TRUE.equals(s.active()) && "FOLLOWED".equals(s.tier());
   }
 }

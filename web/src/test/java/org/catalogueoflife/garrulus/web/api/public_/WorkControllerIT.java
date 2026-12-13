@@ -366,7 +366,7 @@ class WorkControllerIT extends AbstractPostgresIT {
 
   private long sourceWithDiscipline(String title, String code) {
     return jdbc.queryForObject("INSERT INTO source (title, tier, origin, subfields, primary_subfield) "
-        + "VALUES (?, 'CORE', 'MANUAL', ARRAY[?]::text[], ?) RETURNING id", Long.class, title, code, code);
+        + "VALUES (?, 'FOLLOWED', 'MANUAL', ARRAY[?]::text[], ?) RETURNING id", Long.class, title, code, code);
   }
 
   private long workOf(String doi, long source) {

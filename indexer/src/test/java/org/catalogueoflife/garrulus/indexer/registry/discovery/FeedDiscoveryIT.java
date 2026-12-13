@@ -158,13 +158,13 @@ class FeedDiscoveryIT extends AbstractPostgresIT {
   @Test
   void knownFollowedJournalOnlyGetsTheSignal(WireMockRuntimeInfo w) throws Exception {
     long id = jdbc.queryForObject("INSERT INTO source (title, issns, origin, tier, tier_set_by) "
-        + "VALUES ('Zootaxa', '{1175-5326}', 'SEED_TOPIC', 'CORE', 'SEED') RETURNING id", Long.class);
+        + "VALUES ('Zootaxa', '{1175-5326}', 'SEED_TOPIC', 'FOLLOWED', 'SEED') RETURNING id", Long.class);
     jdbc.update("INSERT INTO issn_link (issn, issn_l) VALUES ('1175-5326', '1175-5326') ON CONFLICT DO NOTHING");
     item("10.1/a", "zootaxa", "Zootaxa", "1175-5326", "2026-11-01T00:00:00Z");
     item("10.1/b", "zootaxa", "Zootaxa", "1175-5326", "2026-12-01T00:00:00Z");
     run(w);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
-    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("CORE");
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, id)).isEqualTo("FOLLOWED");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_signal WHERE source_id = ? AND origin = 'FEED'",
         Long.class, id)).isEqualTo(1);
   }

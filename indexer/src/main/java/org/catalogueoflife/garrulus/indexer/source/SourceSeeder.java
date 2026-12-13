@@ -48,7 +48,7 @@ public class SourceSeeder {
   /** The group-by page size of OpenAlex; a keyless client sees no more than one page. */
   private static final int PAGE = 200;
 
-  public record SeedReport(int core, int broad, int candidate, int skipped, boolean truncated) {
+  public record SeedReport(int followed, int candidate, int skipped, boolean truncated) {
   }
 
   private final OpenAlexClient client;
@@ -141,13 +141,13 @@ public class SourceSeeder {
       effTotals.merge(kept, totals.getOrDefault(alias, 0L), Long::sum);
     }
 
-    int core = 0, bro = 0, cand = 0, skipped = 0;
+    int followed = 0, cand = 0, skipped = 0;
     for (String id : all) {
       Source held = holders.get(id);
       boolean isAlias = held != null && !id.equals(held.openalexId());
       String tier = isAlias
-          ? tier(taxonomy.getOrDefault(id, 0L), broad.getOrDefault(id, 0L), totals.getOrDefault(id, 0L))
-          : tier(effTaxonomy.getOrDefault(id, 0L), effBroad.getOrDefault(id, 0L), effTotals.getOrDefault(id, 0L));
+          ? tierFor(taxonomy.getOrDefault(id, 0L), broad.getOrDefault(id, 0L), totals.getOrDefault(id, 0L))
+          : tierFor(effTaxonomy.getOrDefault(id, 0L), effBroad.getOrDefault(id, 0L), effTotals.getOrDefault(id, 0L));
       if (tier == null) {
         skipped++;
         continue;
@@ -198,16 +198,13 @@ public class SourceSeeder {
           verifyPendingRoutes(sourceId);
         }
       }
-      switch (tier) {
-        case "CORE" -> core++;
-        case "BROAD" -> bro++;
-        default -> cand++;
-      }
+      if ("FOLLOWED".equals(tier)) followed++;
+      else cand++;
     }
     int queued = enqueueOnboarding();
-    LOG.info("Seeded sources: {} core, {} broad, {} candidate, {} skipped{}; {} awaiting onboarding", core, bro, cand,
+    LOG.info("Seeded sources: {} followed, {} candidate, {} skipped{}; {} awaiting onboarding", followed, cand,
         skipped, truncated ? " (truncated)" : "", queued);
-    return new SeedReport(core, bro, cand, skipped, truncated);
+    return new SeedReport(followed, cand, skipped, truncated);
   }
 
   /** The seeding signal of an alias, under the alias id as signal key: the journal's own signal keeps its counts. */
@@ -218,7 +215,7 @@ public class SourceSeeder {
         .put("totalWorks", totals.getOrDefault(alias, 0L)).toString());
   }
 
-  /** One ONBOARD_SOURCE task per active CORE/BROAD source not yet onboarded; the dedup key keeps it to one. */
+  /** One ONBOARD_SOURCE task per active FOLLOWED source not yet onboarded; the dedup key keeps it to one. */
   int enqueueOnboarding() {
     List<Source> todo = sources.listToOnboard();
     for (Source s : todo) {
@@ -228,7 +225,7 @@ public class SourceSeeder {
   }
 
   /**
-   * A source just promoted to CORE or BROAD: the routes registration or discovery suggested are verified now, and its
+   * A source just promoted to FOLLOWED: the routes registration or discovery suggested are verified now, and its
    * feeds are discovered ({@code DISCOVER_FEEDS}, automatic: only with {@code garrulus.discovery.feeds.enabled}).
    */
   void verifyPendingRoutes(long sourceId) {
@@ -240,11 +237,11 @@ public class SourceSeeder {
     queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + sourceId + "}", TaskPriority.BACKFILL, "onboard:" + sourceId);
   }
 
-  /** CORE, BROAD, CANDIDATE or null (skipped). A journal without any article in the window has no share and is skipped. */
-  @Nullable String tier(long taxonomy, long broad, long total) {
+  /** FOLLOWED (a journal passing the taxonomy or the broad topic rule), CANDIDATE or null (skipped). A journal without any article in the window has no share and is skipped. */
+  @Nullable String tierFor(long taxonomy, long broad, long total) {
     if (total <= 0) return null;
-    if (taxonomy >= props.coreMinWorks() && (double) taxonomy / total >= props.coreMinShare()) return "CORE";
-    if (broad >= props.broadMinWorks() && (double) broad / total >= props.broadMinShare()) return "BROAD";
+    if (taxonomy >= props.coreMinWorks() && (double) taxonomy / total >= props.coreMinShare()) return "FOLLOWED";
+    if (broad >= props.broadMinWorks() && (double) broad / total >= props.broadMinShare()) return "FOLLOWED";
     if (broad >= props.candidateMinWorks()) return "CANDIDATE";
     return null;
   }
@@ -279,7 +276,7 @@ public class SourceSeeder {
     String homepage = homepage(text(n, "homepage_url"));
     return new Source(null, id, issnL, issns, text(n, "display_name") == null ? id : text(n, "display_name"),
         text(n, "host_organization_name"), host(homepage), isOa, inDoaj, tier, origin, null, true,
-        List.of(), null, "CORE".equals(tier) ? "TAXONOMIC" : "GENERAL", null,
+        List.of(), null, "GENERAL", null,
         null, null, oaModel(isOa, inDoaj, apcUsd), text(n, "country_code"), null, null, worksPerYear, null, null, null,
         null, tierSetBy, homepage);
   }

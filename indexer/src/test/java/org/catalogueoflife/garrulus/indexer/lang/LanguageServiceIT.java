@@ -229,7 +229,7 @@ class LanguageServiceIT extends AbstractPostgresIT {
   @Test
   void doajSingleLanguageUsedLast() {
     long source = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, languages) VALUES "
-        + "('1234-5678', 'J', 'CORE', 'MANUAL', '{pt}') RETURNING id", Long.class);
+        + "('1234-5678', 'J', 'FOLLOWED', 'MANUAL', '{pt}') RETURNING id", Long.class);
     long id = store("10.1000/j", "Some title", null, null, Layer.OAI, null);
     jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", source, id);
     languages.decide(id);

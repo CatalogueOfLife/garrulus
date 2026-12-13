@@ -78,7 +78,7 @@ class DataCiteLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at, active) "
-        + "VALUES ('0750-8069', 'Faunitaxys', 'CORE', 'MANUAL', now(), true) RETURNING id", Long.class);
+        + "VALUES ('0750-8069', 'Faunitaxys', 'FOLLOWED', 'MANUAL', now(), true) RETURNING id", Long.class);
   }
 
   private static PoliteHttp http() {

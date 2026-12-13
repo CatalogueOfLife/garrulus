@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 /**
  * {@code SAMPLE_FOLLOWED}, payload {@code {"limit":200}} (admin only, 1 to {@value #MAX_LIMIT}): the calibration sample
  * of the journals Garrulus already follows. Enqueues {@code SAMPLE_SOURCE} (key {@code sample:<id>:followed}) at the
- * task's own priority for up to {@code limit} active, not ceased CORE and BROAD journals chosen at random among those
+ * task's own priority for up to {@code limit} active, not ceased FOLLOWED journals chosen at random among those
  * without a sample of the last 365 days and without one queued. Their samples, read exactly as a candidate's, give the
  * figures the candidate proposals are measured against (the admin's sample statistics). No continuation: queue it
  * again for more.

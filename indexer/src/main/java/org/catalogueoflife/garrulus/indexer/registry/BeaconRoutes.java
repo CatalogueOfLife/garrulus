@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * The OAI route a PKP Beacon row names for a journal: inserted PENDING with origin DISCOVERED unless the source already
  * has an OAI route with that base URL and set (whatever its prefix or status). The caller decides about
- * {@code VERIFY_ROUTE}: only a followed (CORE or BROAD) source's route is verified at once.
+ * {@code VERIFY_ROUTE}: only a followed source's route is verified at once.
  */
 final class BeaconRoutes {
 

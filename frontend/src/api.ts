@@ -1,7 +1,7 @@
 // Typed client of the public Garrulus API; the types follow web/.../static/api/openapi.yaml.
 
 export type JournalType = 'TAXONOMIC' | 'GENERAL';
-export type Tier = 'CORE' | 'BROAD' | 'CANDIDATE' | 'EXCLUDED';
+export type Tier = 'FOLLOWED' | 'CANDIDATE' | 'EXCLUDED';
 export type OaModel = 'DIAMOND' | 'GOLD' | 'HYBRID' | 'CLOSED';
 export type FacetName = 'code' | 'taxgroup' | 'journalType' | 'year' | 'source' | 'hasActs' | 'hasNames' | 'language' | 'mentionedIn';
 
@@ -231,7 +231,7 @@ export interface SourceItem {
   lastIssueYear?: number | null;
   /** The followed journal that continues a ceased one; only when that journal is public. */
   continuedBy?: SourceRef | null;
-  tier: 'CORE' | 'BROAD';
+  tier: 'FOLLOWED';
   journalType?: JournalType | null;
   primarySubfield?: string | null;
   subfields: string[];
@@ -300,7 +300,7 @@ export type MentionedIn = 'TITLE' | 'ABSTRACT' | 'BODY';
 export const LIST_KEYS = ['mentionedIn', 'language'] as const;
 
 export const FILTER_KEYS: (Exclude<keyof WorkFilter, 'mentionedIn' | 'language'>)[] = [
-  'taxon', 'name', 'code', 'taxgroup', 'subfield', 'journalType', 'tier', 'oa', 'country', 'source',
+  'taxon', 'name', 'code', 'taxgroup', 'subfield', 'journalType', 'oa', 'country', 'source',
   'yearFrom', 'yearTo', 'hasActs', 'hasNames', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
 ];
 
@@ -371,7 +371,7 @@ export const searchNames = (q: string, limit = 10) =>
 export const getTaxonStats = (id: string) => getJson<TaxonStats>(`/api/taxa/${encodeURIComponent(id)}/stats`);
 export const getDisciplines = () => getJson<Discipline[]>('/api/vocab/discipline');
 export const getSource = (id: number | string) => getJson<SourceDetail>(`/api/sources/${encodeURIComponent(id)}`);
-export const listSources = (params: { q?: string; tier?: string; journalType?: string; limit?: number; offset?: number } = {}) => {
+export const listSources = (params: { q?: string; journalType?: string; limit?: number; offset?: number } = {}) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getJson<SourcePage>(`/api/sources?${p}`);
@@ -442,7 +442,7 @@ export interface MePatch {
   digestHour?: number;
 }
 export interface SubscriptionFilters {
-  code?: string; taxgroup?: string; subfield?: string; journalType?: string; tier?: string; oa?: string; country?: string;
+  code?: string; taxgroup?: string; subfield?: string; journalType?: string; oa?: string; country?: string;
 }
 export interface Subscription {
   id: number;
@@ -588,7 +588,7 @@ export interface RegistrationJournal {
   issns: string[];
   publisher?: string | null;
   country?: string | null;
-  tier: 'CORE' | 'BROAD' | 'CANDIDATE' | 'EXCLUDED';
+  tier: Tier;
   publicationStatus: PublicationStatus;
   routes: string[];
 }
@@ -636,14 +636,14 @@ export interface AdminSource {
   id: number; openalexId?: string | null; title: string; tier: Tier; active: boolean; worksPerYear?: number | null;
   issnL?: string | null; issns: string[]; origin: string; country?: string | null; publisher?: string | null;
   candidateScore?: number | null; publicationStatus: PublicationStatus; dormant: boolean; revival: boolean;
-  /** A tier proposal, never applied: PROMOTE or DEMOTE for a followed journal, CORE, BROAD or EXCLUDE for a sampled candidate. */
+  /** A tier proposal, never applied: FOLLOW or EXCLUDE for a sampled candidate. */
   proposal?: string | null; signalOrigins: string[]; sample?: AdminSample | null; routes: Record<string, number>;
   registrations: number; ceasedReason?: string | null; lastIssueYear?: number | null; continuedBy?: number | null;
   /** The journal's homepage URL (OpenAlex, DOAJ or an admin). */
   homepage?: string | null;
   /**
    * Names per work outside the references and the share of works with an act, from the nightly categorisation of its
-   * indexed works of the last 3 years (at least 20 of them, else absent): the evidence of a PROMOTE or DEMOTE proposal.
+   * indexed works of the last 3 years (at least 20 of them, else absent): the evidence the journal levels will use.
    */
   nameDensity?: number | null; actRate?: number | null;
 }
@@ -668,7 +668,7 @@ export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 
 export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutcome; candidates: LookupFeed[] }
 export interface AdminSourceFilter {
   tier?: string; origin?: string; country?: string; publicationStatus?: string; dormant?: boolean;
-  /** true: any tier proposal; false: none; or one value (PROMOTE, DEMOTE, CORE, BROAD, EXCLUDE). */
+  /** true: any tier proposal; false: none; or one value (FOLLOW, EXCLUDE). */
   registered?: boolean; proposal?: boolean | string; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
   /** A route layer: only journals without a PENDING, VERIFIED or ACTIVE route of it (BROKEN and PAUSED count as missing). */
   missingRoute?: string;
@@ -765,7 +765,7 @@ export function listAdminSources(f: AdminSourceFilter): Promise<{ total: number;
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/sources?${p}`);
 }
-/** One tier's newest samples of at least `minArticles` articles: names per article percentiles and how many reach the CORE act share. */
+/** One tier's newest samples of at least `minArticles` articles: names per article percentiles and how many reach the act share that proposes following. */
 export interface SampleTierStats {
   tier: string; journals: number; sampled: number; p10?: number | null; p25?: number | null; p50?: number | null;
   p75?: number | null; p90?: number | null; withActs: number;
@@ -773,7 +773,7 @@ export interface SampleTierStats {
 export interface SampleStats {
   thresholds: { minArticles: number; coreNames: number; coreActShare: number; broadNames: number; excludeNames: number };
   tiers: SampleTierStats[];
-  /** Active candidates by proposal (CORE, BROAD, EXCLUDE). */
+  /** Active candidates by proposal (FOLLOW, EXCLUDE). */
   proposals: Record<string, number>;
 }
 /** The calibration of the candidate proposals: followed journals' samples next to the candidates'. */

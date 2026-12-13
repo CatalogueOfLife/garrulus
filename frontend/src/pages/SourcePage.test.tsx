@@ -17,7 +17,7 @@ describe('SourcePage', () => {
     server.use(
       taxGroupHandler,
       http.get('/api/sources/7', () => HttpResponse.json({
-        id: 7, title: 'Zootaxa', publisher: 'Magnolia Press', tier: 'CORE', journalType: 'TAXONOMIC',
+        id: 7, title: 'Zootaxa', publisher: 'Magnolia Press', tier: 'FOLLOWED', journalType: 'TAXONOMIC',
         primarySubfield: '1109', subfields: ['1109', '1105', '4242'],
         taxgroups: ['Insects', 'Animals'], taxgroupShares: { Animals: 0.12, Insects: 0.62 },
         codes: ['ZOOLOGICAL'], oaModel: 'HYBRID', country: 'NZ', nameDensity: 4.2371, actRate: 0.31, worksPerYear: 1500,
@@ -29,7 +29,7 @@ describe('SourcePage', () => {
     expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
     expect(screen.getByText(/Magnolia Press/)).toBeInTheDocument();
     // no all-caps labels: API values in sentence case
-    expect(screen.getByText('Core')).toBeInTheDocument();
+    expect(screen.queryByText('Core')).toBeNull();
     const groups = screen.getByRole('region', { name: 'Taxonomic groups' });
     expect(await within(groups).findByText('62%')).toBeInTheDocument();
     expect(within(groups).getByText('12%')).toBeInTheDocument();
@@ -59,7 +59,7 @@ describe('SourcePage', () => {
 
   it('offers follow and feed only for sources the feeds serve', async () => {
     const detail = (tier: string) => ({ id: 7, title: 'Zootaxa', tier, subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] });
-    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail('CORE'))));
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail('FOLLOWED'))));
     const core = renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7');
     expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
     const follow = await screen.findByRole('link', { name: 'Follow' });
@@ -89,7 +89,7 @@ describe('SourcePage', () => {
 
   it('linksTheJournalWebsiteByItsDomain', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
-      id: 7, title: 'Zootaxa', tier: 'CORE', homepage: 'https://www.mapress.com/zt/index', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+      id: 7, title: 'Zootaxa', tier: 'FOLLOWED', homepage: 'https://www.mapress.com/zt/index', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
     })));
     renderSource();
     const link = await screen.findByRole('link', { name: 'Journal website: mapress.com' });
@@ -102,7 +102,7 @@ describe('SourcePage', () => {
 
   it('showsNoWebsiteLinkForANonWebAddress', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
-      id: 7, title: 'Zootaxa', tier: 'CORE', homepage: 'javascript:alert(1)', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+      id: 7, title: 'Zootaxa', tier: 'FOLLOWED', homepage: 'javascript:alert(1)', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
     })));
     renderSource();
     expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('SourcePage', () => {
 
   it('showsCeasedBadgeAndSuccessor', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
-      id: 7, title: 'Old Journal', tier: 'CORE', publicationStatus: 'CEASED', lastIssueYear: 2015,
+      id: 7, title: 'Old Journal', tier: 'FOLLOWED', publicationStatus: 'CEASED', lastIssueYear: 2015,
       continuedBy: { id: 9, title: 'New Journal' }, subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
     })));
     renderSource();
@@ -122,7 +122,7 @@ describe('SourcePage', () => {
   it('saysWhenTheDisciplineVocabularyIsMissing', async () => {
     server.use(taxGroupHandler,
       http.get('/api/vocab/discipline', () => new HttpResponse(null, { status: 500 })),
-      http.get('/api/sources/7', () => HttpResponse.json({ id: 7, title: 'Zootaxa', tier: 'CORE', subfields: ['1109'], taxgroups: [], codes: [], years: [], recentWorks: [] })));
+      http.get('/api/sources/7', () => HttpResponse.json({ id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: ['1109'], taxgroups: [], codes: [], years: [], recentWorks: [] })));
     renderSource();
     expect(await screen.findByText('1109')).toBeInTheDocument();
     expect(await screen.findByText('Discipline names are not available now; codes are shown.')).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe('SourcePage', () => {
 
   it('journalIdentifiersAndLanguages', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
-      id: 7, title: 'Zootaxa', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+      id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
       identifiers: [{ scheme: 'ISSN', label: 'ISSN', value: '1175-5326', url: 'https://portal.issn.org/resource/ISSN/1175-5326' }],
       languages: [{ language: 'en', year: 2025, works: 9 }, { language: 'zh', year: 2025, works: 2 }],
     })));
@@ -145,7 +145,7 @@ describe('SourcePage', () => {
     const seen: URLSearchParams[] = [];
     server.use(taxGroupHandler,
       http.get('/api/sources/7', () => HttpResponse.json({
-        id: 7, title: 'Zootaxa', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [work(1, 'Recent one')],
+        id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [work(1, 'Recent one')],
         languages: [{ language: 'en', year: 2025, works: 9 }, { language: '', year: 2025, works: 2 }],
       })),
       http.get('/api/works', ({ request }) => {
@@ -168,7 +168,7 @@ describe('SourcePage', () => {
     server.use(
       taxGroupHandler,
       http.get('/api/sources/7', () => HttpResponse.json({
-        id: 7, title: 'Zootaxa', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [work(1, 'Recent one')] })),
+        id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [work(1, 'Recent one')] })),
       http.get('/api/works', ({ request }) => {
         const q = new URL(request.url).searchParams;
         seen.push(q);
@@ -199,7 +199,7 @@ describe('SourcePage', () => {
 
   it('keepsFeedWithoutLanguageFilter', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
-      id: 7, title: 'Zootaxa', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] })));
+      id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] })));
     renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7?mentionedIn=ABSTRACT');
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/source/7.atom?mentionedIn=ABSTRACT');
     expect(screen.queryByText('Feeds and follows do not filter by language.')).toBeNull();
@@ -207,7 +207,7 @@ describe('SourcePage', () => {
 
   it('mergedJournalAddressIsReplaced', async () => {
     const survivor = () => HttpResponse.json({
-      id: 9, title: 'Survivor', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+      id: 9, title: 'Survivor', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
     });
     // the merged id answers the survivor; at the survivor's own address the same body comes back
     server.use(taxGroupHandler, http.get('/api/sources/7', survivor), http.get('/api/sources/9', survivor));

@@ -166,7 +166,8 @@ class SubscriptionControllerIT extends AbstractAuthIT {
     assertThat(create(b, head + "{\"code\":{\"a\":1}}}").statusCode()).isEqualTo(400);
     assertThat(create(b, head + "{\"code\":\"NOPE\"}}").statusCode()).isEqualTo(400);
     assertThat(create(b, head + "[]}").statusCode()).isEqualTo(400);
-    assertThat(create(b, head + "{\"subfield\":\"Taxonomy\",\"journalType\":\"TAXONOMIC\",\"tier\":\"CORE\","
+    assertThat(create(b, head + "{\"tier\":\"FOLLOWED\"}}").statusCode()).isEqualTo(400); // no longer a filter
+    assertThat(create(b, head + "{\"subfield\":\"Taxonomy\",\"journalType\":\"TAXONOMIC\","
         + "\"taxgroup\":\"Plants\",\"oa\":\"GOLD\",\"country\":\"DE\",\"code\":\"ZOOLOGICAL\"}}").statusCode()).isEqualTo(201);
   }
 
@@ -221,7 +222,7 @@ class SubscriptionControllerIT extends AbstractAuthIT {
   @Test
   void sourceFollowShowsCeased() throws Exception {
     Browser b = newUser();
-    long successor = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('New Journal', 'CORE', "
+    long successor = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('New Journal', 'FOLLOWED', "
         + "'MANUAL', true) RETURNING id", Long.class);
     long src = jdbc.queryForObject("INSERT INTO source (title, origin, publication_status, ceased_reason, "
         + "last_issue_year, continued_by) VALUES ('Old', 'MANUAL', 'CEASED', 'TITLE_CHANGE', 2019, ?) RETURNING id",

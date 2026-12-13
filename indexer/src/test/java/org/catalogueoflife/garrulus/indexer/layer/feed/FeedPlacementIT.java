@@ -40,7 +40,7 @@ class FeedPlacementIT extends AbstractPostgresIT {
   }
 
   private long followed(String title, String issnL, String issns) {
-    return source(title, issnL, issns, "CORE", "ACTIVE", true, true);
+    return source(title, issnL, issns, "FOLLOWED", "ACTIVE", true, true);
   }
 
   private static FeedItem item(String journal, String... issns) {
@@ -69,9 +69,9 @@ class FeedPlacementIT extends AbstractPostgresIT {
   void issnOfUnfollowedJournalIsNotFollowed() {
     long candidate = source("Candidate Journal", "0028-0836", "0028-0836", "CANDIDATE", "ACTIVE", true, false);
     long excluded = source("Excluded Journal", "0036-8075", "0036-8075", "EXCLUDED", "ACTIVE", true, true);
-    long ceased = source("Ceased Journal", "1476-4687", "1476-4687", "CORE", "CEASED", true, true);
-    long inactive = source("Inactive Journal", "1095-9203", "1095-9203", "CORE", "ACTIVE", false, true);
-    long notOnboarded = source("Fresh Journal", "0378-5955", "0378-5955", "CORE", "ACTIVE", true, false);
+    long ceased = source("Ceased Journal", "1476-4687", "1476-4687", "FOLLOWED", "CEASED", true, true);
+    long inactive = source("Inactive Journal", "1095-9203", "1095-9203", "FOLLOWED", "ACTIVE", false, true);
+    long notOnboarded = source("Fresh Journal", "0378-5955", "0378-5955", "FOLLOWED", "ACTIVE", true, false);
     followed("Zootaxa", ZOO, ZOO);
     assertThat(place(item("Zootaxa", "0028-0836"))).isEqualTo(new FeedPlacement.NotFollowed(candidate));
     assertThat(place(item(null, "0036-8075"))).isEqualTo(new FeedPlacement.NotFollowed(excluded));

@@ -100,13 +100,13 @@ class SourceSeederTest {
   @Test
   void seedKeepsFullHomepage() {
     tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
-    Source s = SourceSeeder.build(json.readTree(source("S1", "Taxon Journal", "")), "S1", "CORE", "SEED_TOPIC",
+    Source s = SourceSeeder.build(json.readTree(source("S1", "Taxon Journal", "")), "S1", "FOLLOWED", "SEED_TOPIC",
         "SEED", 33);
     assertThat(s.homepage()).isEqualTo("https://journal.example.org/about");
     assertThat(s.host()).isEqualTo("journal.example.org");
     // no homepage_url: none (the monthly upsert then keeps the stored one)
     assertThat(SourceSeeder.build(json.readTree("{\"id\":\"https://openalex.org/S2\",\"display_name\":\"X\"}"),
-        "S2", "CORE", "SEED_TOPIC", "SEED", null).homepage()).isNull();
+        "S2", "FOLLOWED", "SEED_TOPIC", "SEED", null).homepage()).isNull();
   }
 
   @Test
@@ -120,13 +120,13 @@ class SourceSeederTest {
 
     SourceSeeder.SeedReport report = seeder(w).seed();
 
-    assertThat(report).isEqualTo(new SourceSeeder.SeedReport(1, 1, 1, 1, false));
+    assertThat(report).isEqualTo(new SourceSeeder.SeedReport(2, 1, 1, false));
     ArgumentCaptor<Source> cap = ArgumentCaptor.forClass(Source.class);
     verify(sources, org.mockito.Mockito.times(3)).upsertSeed(cap.capture());
     List<Source> out = cap.getAllValues();
     assertThat(out).extracting(Source::openalexId).containsExactly("S1", "S2", "S3");
-    assertThat(out).extracting(Source::tier).containsExactly("CORE", "BROAD", "CANDIDATE");
-    assertThat(out).extracting(Source::journalType).containsExactly("TAXONOMIC", "GENERAL", "GENERAL");
+    assertThat(out).extracting(Source::tier).containsExactly("FOLLOWED", "FOLLOWED", "CANDIDATE");
+    assertThat(out).extracting(Source::journalType).containsExactly("GENERAL", "GENERAL", "GENERAL");
     assertThat(out).allSatisfy(s -> {
       assertThat(s.origin()).isEqualTo("SEED_TOPIC");
       assertThat(s.tierSetBy()).isEqualTo("SEED");
@@ -142,10 +142,20 @@ class SourceSeederTest {
   }
 
   @Test
+  void seedingFollowsCoreAndBroadJournals(WireMockRuntimeInfo w) {
+    SourceSeeder seeder = seeder(w);
+    assertThat(seeder.tierFor(20, 0, 50)).isEqualTo("FOLLOWED"); // the taxonomy rule: 20 works, 40%
+    assertThat(seeder.tierFor(0, 30, 50)).isEqualTo("FOLLOWED"); // the broad rule: 30 works, 60%
+    assertThat(seeder.tierFor(0, 10, 100)).isEqualTo("CANDIDATE");
+    assertThat(seeder.tierFor(0, 9, 100)).isNull();
+    assertThat(seeder.tierFor(5, 5, 0)).isNull();
+  }
+
+  @Test
   void zeroTotalIsSkippedNotDividedBy(WireMockRuntimeInfo w) {
     stubGroups(group("t", "S1", "50"), group("b", "S1", "50"), group("n"));
 
-    assertThat(seeder(w).seed()).isEqualTo(new SourceSeeder.SeedReport(0, 0, 0, 1, false));
+    assertThat(seeder(w).seed()).isEqualTo(new SourceSeeder.SeedReport(0, 0, 1, false));
     verify(sources, never()).upsertSeed(any());
   }
 
@@ -179,7 +189,7 @@ class SourceSeederTest {
   void buildStoresIssnsInTheLookupForm() {
     JsonNode node = tools.jackson.databind.json.JsonMapper.builder().build().readTree(
         "{\"issn_l\":\"0002-936x\",\"issn\":[\"0002-936x\",\"13132989\",\"1313-2989\"],\"display_name\":\"J\"}");
-    Source s = SourceSeeder.build(node, "S1", "CORE", "SEED_TOPIC", "SEED", null);
+    Source s = SourceSeeder.build(node, "S1", "FOLLOWED", "SEED_TOPIC", "SEED", null);
     assertThat(s.issnL()).isEqualTo("0002-936X");
     assertThat(s.issns()).containsExactly("0002-936X", "1313-2989");
   }
@@ -239,13 +249,13 @@ class SourceSeederTest {
     stubFor(get(urlPathEqualTo("/sources/S1")).willReturn(okJson(source("S1", "A", ""))));
     stubFor(get(urlPathEqualTo("/sources/S2")).willReturn(okJson(source("S2", "B", ""))));
     SourceSeeder seeder = seeder(w);
-    when(sources.findByOpenalexId("S1")).thenReturn(existing(1L, "S1", "BROAD", "SEED"));
+    when(sources.findByOpenalexId("S1")).thenReturn(existing(1L, "S1", "CANDIDATE", "SEED"));
     when(sources.findByOpenalexId("S2")).thenReturn(existing(2L, "S2", "EXCLUDED", "ADMIN"));
     when(sources.upsertSeed(any())).thenReturn(1L, 2L);
 
     seeder.seed();
 
-    verify(sources).setTier(1L, "CORE", true, "SEED");
+    verify(sources).setTier(1L, "FOLLOWED", true, "SEED");
     verify(sources, never()).setTier(eq(2L), anyString(), org.mockito.ArgumentMatchers.anyBoolean(), anyString());
   }
 
@@ -257,12 +267,12 @@ class SourceSeederTest {
     stubFor(get(urlPathEqualTo("/sources/S2")).willReturn(okJson(source("S2", "B", ""))));
     trigger = new org.catalogueoflife.garrulus.indexer.lookup.FeedDiscoveryTrigger(queue, true);
     SourceSeeder seeder = seeder(w);
-    // S1 was a candidate and is CORE now (a promotion); S2 was CORE already (a monthly re-seed)
+    // S1 was a candidate and is FOLLOWED now (a promotion); S2 was FOLLOWED already (a monthly re-seed)
     when(sources.findByOpenalexId("S1")).thenReturn(existing(1L, "S1", "CANDIDATE", "SEED"));
-    when(sources.findByOpenalexId("S2")).thenReturn(existing(2L, "S2", "CORE", "SEED"));
+    when(sources.findByOpenalexId("S2")).thenReturn(existing(2L, "S2", "FOLLOWED", "SEED"));
     when(sources.upsertSeed(any())).thenReturn(1L, 2L);
-    when(sources.get(1L)).thenReturn(existing(1L, "S1", "CORE", "SEED"));
-    when(sources.get(2L)).thenReturn(existing(2L, "S2", "CORE", "SEED"));
+    when(sources.get(1L)).thenReturn(existing(1L, "S1", "FOLLOWED", "SEED"));
+    when(sources.get(2L)).thenReturn(existing(2L, "S2", "FOLLOWED", "SEED"));
 
     seeder.seed();
 
@@ -278,7 +288,7 @@ class SourceSeederTest {
     SourceSeeder seeder = seeder(w);
     when(sources.findByOpenalexId("S1")).thenReturn(existing(1L, "S1", "CANDIDATE", "SEED"));
     when(sources.upsertSeed(any())).thenReturn(1L);
-    when(sources.get(1L)).thenReturn(existing(1L, "S1", "CORE", "SEED"));
+    when(sources.get(1L)).thenReturn(existing(1L, "S1", "FOLLOWED", "SEED"));
 
     seeder.seed();
 
@@ -330,7 +340,7 @@ class SourceSeederTest {
     SourceSeeder seeder = seeder(w);
     Source ceased = mock(Source.class);
     when(ceased.id()).thenReturn(1L);
-    when(ceased.tier()).thenReturn("BROAD");
+    when(ceased.tier()).thenReturn("FOLLOWED");
     when(ceased.tierSetBy()).thenReturn("SEED");
     when(ceased.active()).thenReturn(true);
     when(ceased.publicationStatus()).thenReturn("CEASED");
@@ -346,7 +356,7 @@ class SourceSeederTest {
   void onboardsEverySourceStillToOnboardOnce(WireMockRuntimeInfo w) {
     stubGroups(group("t"), group("b"), group("n"));
     SourceSeeder seeder = seeder(w);
-    when(sources.listToOnboard()).thenReturn(List.of(existing(7L, "S7", "CORE", "SEED")));
+    when(sources.listToOnboard()).thenReturn(List.of(existing(7L, "S7", "FOLLOWED", "SEED")));
 
     seeder.seed();
 

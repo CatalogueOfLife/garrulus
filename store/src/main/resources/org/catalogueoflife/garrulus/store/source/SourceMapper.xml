@@ -67,8 +67,7 @@
   </select>
 
   <sql id="publicWhere">
-    WHERE active AND tier IN ('CORE', 'BROAD')
-    <if test="tier != null"> AND tier = #{tier}</if>
+    WHERE active AND tier = 'FOLLOWED'
     <if test="journalType != null"> AND journal_type = #{journalType}</if>
     <if test="publicationStatus != null"> AND publication_status = #{publicationStatus}</if>
     <if test="q != null"> AND title ILIKE '%' || #{q} || '%'</if>
@@ -401,15 +400,15 @@
   </select>
 
   <select id="listHarvestable" resultMap="result">
-    SELECT * FROM source WHERE active AND tier IN ('CORE','BROAD') AND publication_status = 'ACTIVE' AND onboarded_at IS NOT NULL ORDER BY id
+    SELECT * FROM source WHERE active AND tier = 'FOLLOWED' AND publication_status = 'ACTIVE' AND onboarded_at IS NOT NULL ORDER BY id
   </select>
 
   <select id="listBackfillable" resultMap="result">
-    SELECT * FROM source WHERE active AND tier IN ('CORE','BROAD') ORDER BY id
+    SELECT * FROM source WHERE active AND tier = 'FOLLOWED' ORDER BY id
   </select>
 
   <select id="listToOnboard" resultMap="result">
-    SELECT * FROM source WHERE active AND tier IN ('CORE','BROAD') AND publication_status = 'ACTIVE' AND onboarded_at IS NULL ORDER BY id
+    SELECT * FROM source WHERE active AND tier = 'FOLLOWED' AND publication_status = 'ACTIVE' AND onboarded_at IS NULL ORDER BY id
   </select>
 
   <update id="setOnboarded">
@@ -454,15 +453,12 @@
 
   <sql id="proposalExpr">
     CASE
-      <!-- a followed journal is held to the candidates' rule, on its indexed works (ProposalThresholds) -->
-      WHEN s.tier = 'BROAD' AND (s.name_density &gt;= #{p.coreNames} OR s.act_rate &gt;= #{p.coreActShare}) THEN 'PROMOTE'
-      WHEN s.tier = 'CORE' AND s.name_density &lt; #{p.coreNames} AND s.act_rate &lt; #{p.coreActShare} THEN 'DEMOTE'
-      WHEN s.tier = 'BROAD' AND s.name_density &lt; #{p.broadNames} AND s.act_rate &lt; #{p.coreActShare} THEN 'DEMOTE'
+      <!-- only a candidate has a proposal until the journal levels (ProposalThresholds): FOLLOW or EXCLUDE from its newest sample -->
       WHEN s.tier = 'CANDIDATE' THEN (
         SELECT CASE
           WHEN x.articles &lt; #{p.minArticles} THEN NULL
-          WHEN x.names_per_article &gt;= #{p.coreNames} OR x.act_share &gt;= #{p.coreActShare} THEN 'CORE'
-          WHEN x.names_per_article &gt;= #{p.broadNames} THEN 'BROAD'
+          WHEN x.names_per_article &gt;= #{p.coreNames} OR x.act_share &gt;= #{p.coreActShare}
+            OR x.names_per_article &gt;= #{p.broadNames} THEN 'FOLLOW'
           WHEN x.names_per_article &lt; #{p.excludeNames} AND coalesce(x.act_share, 0) = 0 THEN 'EXCLUDE'
         END
         FROM source_sample x WHERE x.source_id = s.id ORDER BY x.sampled_at DESC, x.id DESC LIMIT 1)
@@ -660,7 +656,7 @@
       ) x
       GROUP BY x.last_pub
     ) l
-    WHERE s.active AND s.tier IN ('CORE','BROAD') AND s.publication_status = 'ACTIVE'
+    WHERE s.active AND s.tier = 'FOLLOWED' AND s.publication_status = 'ACTIVE'
     ORDER BY s.id
   </select>
 
@@ -677,7 +673,7 @@
   <update id="clearDormancyOfCeased" flushCache="true">
     UPDATE source SET dormant_since = NULL, dormant_evidence = NULL
     WHERE dormant_since IS NOT NULL
-      AND NOT (active AND tier IN ('CORE','BROAD') AND publication_status = 'ACTIVE')
+      AND NOT (active AND tier = 'FOLLOWED' AND publication_status = 'ACTIVE')
   </update>
 
 </mapper>

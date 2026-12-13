@@ -24,12 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
-/** The journals that are followed: active sources of tier CORE or BROAD. Candidates and excluded ones do not exist here. */
+/** The journals that are followed: active sources of tier FOLLOWED. Candidates and excluded ones do not exist here. */
 @RestController
 public class SourceController {
 
   private static final Logger LOG = LoggerFactory.getLogger(SourceController.class);
-  private static final Set<String> PUBLIC_TIERS = Set.of("CORE", "BROAD");
+  private static final Set<String> PUBLIC_TIERS = Set.of("FOLLOWED");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
   private static final Set<String> JOURNAL_TYPES = Set.of("TAXONOMIC", "GENERAL");
   static final int RECENT = 10;
@@ -50,14 +50,11 @@ public class SourceController {
   }
 
   @GetMapping("/api/sources")
-  public SourcePage list(@RequestParam(required = false) String q, @RequestParam(required = false) String tier,
+  public SourcePage list(@RequestParam(required = false) String q,
       @RequestParam(required = false) String journalType,
       @RequestParam(required = false) String publicationStatus, @RequestParam(defaultValue = "20") int limit,
       @RequestParam(defaultValue = "0") int offset) {
     WorkController.checkPaging(limit, offset);
-    if (tier != null && !PUBLIC_TIERS.contains(tier)) {
-      throw WorkController.bad("unknown tier " + tier);
-    }
     if (journalType != null && !JOURNAL_TYPES.contains(journalType)) {
       throw WorkController.bad("unknown journalType " + journalType);
     }
@@ -65,9 +62,9 @@ public class SourceController {
       throw WorkController.bad("unknown publicationStatus " + publicationStatus);
     }
     String term = q == null || q.isBlank() ? null : q.strip();
-    List<SourceItem> items = sources.listPublic(term, tier, journalType, publicationStatus, limit, offset).stream()
+    List<SourceItem> items = sources.listPublic(term, journalType, publicationStatus, limit, offset).stream()
         .map(this::item).toList();
-    return new SourcePage(sources.countPublic(term, tier, journalType, publicationStatus), limit, offset, items);
+    return new SourcePage(sources.countPublic(term, journalType, publicationStatus), limit, offset, items);
   }
 
   @GetMapping("/api/sources/{id}")

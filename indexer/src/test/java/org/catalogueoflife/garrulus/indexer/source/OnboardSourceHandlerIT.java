@@ -80,7 +80,7 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
 
   private long crossrefOnly(String issns) {
     return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, issn_l, issns) VALUES "
-        + "('Crossref only', 'CORE', 'REGISTERED', true, '1313-2989', ?::text[]) RETURNING id", Long.class, issns);
+        + "('Crossref only', 'FOLLOWED', 'REGISTERED', true, '1313-2989', ?::text[]) RETURNING id", Long.class, issns);
   }
 
   private void onboard(long sourceId) {
@@ -190,7 +190,7 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void journalWithoutIssnOrOpenAlexIdIsNotOnboarded() {
-    long id = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('No ISSN', 'CORE', "
+    long id = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('No ISSN', 'FOLLOWED', "
         + "'MANUAL', true) RETURNING id", Long.class);
     onboard(id);
     assertThat(count("SELECT count(*) FROM task")).isZero();
@@ -207,7 +207,7 @@ class OnboardSourceHandlerIT extends AbstractPostgresIT {
 
   private long openalexJournal(String openalexId, boolean onboarded) {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active, onboarded_at) VALUES "
-        + "(?, 'Journal ' || ?, 'CORE', 'MANUAL', true, " + (onboarded ? "'2026-01-01 12:00+00'" : "NULL")
+        + "(?, 'Journal ' || ?, 'FOLLOWED', 'MANUAL', true, " + (onboarded ? "'2026-01-01 12:00+00'" : "NULL")
         + ") RETURNING id", Long.class, openalexId, openalexId);
   }
 

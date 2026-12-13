@@ -64,7 +64,7 @@ class OaiLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
-        + "VALUES ('1234-5679', 'Fake Journal', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+        + "VALUES ('1234-5679', 'Fake Journal', 'FOLLOWED', 'MANUAL', now()) RETURNING id", Long.class);
   }
 
   private void route(WireMockRuntimeInfo w, boolean fullReadWeekly) {

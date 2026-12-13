@@ -35,9 +35,14 @@ class OpenAlexTeiRouteTest {
     return new OpenAlexTeiRoute(http(), budget, enabled, key, w.getHttpBaseUrl(), x -> false);
   }
 
+  /** A followed journal of type TAXONOMIC (the one the paid route is for until the journal levels). */
   private static Source source(String tier) {
-    return new Source(1L, null, null, null, "J", null, null, null, null, tier, null, null, true, null, null, null,
-        null, null, null, null, null, null, null, null, null, null, null, null, null);
+    return source(tier, "TAXONOMIC");
+  }
+
+  private static Source source(String tier, String journalType) {
+    return new Source(1L, null, null, null, "J", null, null, null, null, tier, null, null, true, null, null,
+        journalType, null, null, null, null, null, null, null, null, null, null, null, null, null);
   }
 
   private static Work work(String origin, boolean hasTei, String openalexId) {
@@ -54,18 +59,20 @@ class OpenAlexTeiRouteTest {
   void disabledSwitchNeverCalls(WireMockRuntimeInfo w) {
     stubTei();
     OpenAlexTeiRoute r = route(w, false, "k");
-    assertThat(r.applies(work("LIVE", true, "W123"), source("CORE"))).isFalse();
-    assertThat(r.fetch(work("LIVE", true, "W123"), source("CORE"))).isEmpty();
+    assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED"))).isFalse();
+    assertThat(r.fetch(work("LIVE", true, "W123"), source("FOLLOWED"))).isEmpty();
     verify(0, getRequestedFor(urlPathEqualTo(PATH)));
   }
 
   @Test
-  void broadTierNeverCalls(WireMockRuntimeInfo w) {
+  void generalJournalOrCandidateNeverCalls(WireMockRuntimeInfo w) {
     stubTei();
     OpenAlexTeiRoute r = route(w, true, "k");
-    assertThat(r.applies(work("LIVE", true, "W123"), source("BROAD"))).isFalse();
+    assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED", "GENERAL"))).isFalse();
+    assertThat(r.applies(work("LIVE", true, "W123"), source("CANDIDATE"))).isFalse();
     assertThat(r.applies(work("LIVE", true, "W123"), null)).isFalse();
-    assertThat(r.fetch(work("LIVE", true, "W123"), source("BROAD"))).isEmpty();
+    assertThat(r.applies(work("LIVE", true, "W123"), source("FOLLOWED"))).isTrue();
+    assertThat(r.fetch(work("LIVE", true, "W123"), source("FOLLOWED", "GENERAL"))).isEmpty();
     verify(0, getRequestedFor(urlPathEqualTo(PATH)));
   }
 
@@ -73,11 +80,11 @@ class OpenAlexTeiRouteTest {
   void backfillNeverCalls(WireMockRuntimeInfo w) {
     stubTei();
     OpenAlexTeiRoute r = route(w, true, "k");
-    assertThat(r.applies(work("BACKFILL", true, "W123"), source("CORE"))).isFalse();
-    assertThat(r.applies(work("LIVE", false, "W123"), source("CORE"))).isFalse();
-    assertThat(r.applies(work("LIVE", true, null), source("CORE"))).isFalse();
-    assertThat(route(w, true, null).applies(work("LIVE", true, "W123"), source("CORE"))).isFalse();
-    assertThat(r.fetch(work("BACKFILL", true, "W123"), source("CORE"))).isEmpty();
+    assertThat(r.applies(work("BACKFILL", true, "W123"), source("FOLLOWED"))).isFalse();
+    assertThat(r.applies(work("LIVE", false, "W123"), source("FOLLOWED"))).isFalse();
+    assertThat(r.applies(work("LIVE", true, null), source("FOLLOWED"))).isFalse();
+    assertThat(route(w, true, null).applies(work("LIVE", true, "W123"), source("FOLLOWED"))).isFalse();
+    assertThat(r.fetch(work("BACKFILL", true, "W123"), source("FOLLOWED"))).isEmpty();
     verify(0, getRequestedFor(urlPathEqualTo(PATH)));
   }
 
@@ -86,7 +93,7 @@ class OpenAlexTeiRouteTest {
     stubTei();
     usage.add("openalex", TODAY, 1, new BigDecimal("0.0001"), new BigDecimal("0.305"));
     OpenAlexTeiRoute r = route(w, true, "k");
-    assertThatThrownBy(() -> r.fetch(work("LIVE", true, "W123"), source("CORE")))
+    assertThatThrownBy(() -> r.fetch(work("LIVE", true, "W123"), source("FOLLOWED")))
         .isInstanceOf(BudgetExhaustedException.class);
     verify(0, getRequestedFor(urlPathEqualTo(PATH)));
   }
@@ -96,7 +103,7 @@ class OpenAlexTeiRouteTest {
     stubTei();
     OpenAlexTeiRoute r = route(w, true, "secret-key");
 
-    FetchedContent c = r.fetch(work("LIVE", true, "W123"), source("CORE")).orElseThrow();
+    FetchedContent c = r.fetch(work("LIVE", true, "W123"), source("FOLLOWED")).orElseThrow();
 
     assertThat(c.route()).isEqualTo("OPENALEX_TEI");
     assertThat(c.kind()).isEqualTo("TEI");
@@ -116,14 +123,14 @@ class OpenAlexTeiRouteTest {
   @Test
   void notFoundIsEmptyButRecorded(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(404)));
-    assertThat(route(w, true, "k").fetch(work("LIVE", true, "W123"), source("CORE"))).isEmpty();
+    assertThat(route(w, true, "k").fetch(work("LIVE", true, "W123"), source("FOLLOWED"))).isEmpty();
     assertThat(usage.get("openalex", TODAY).get("usd")).isEqualTo(new BigDecimal("0.01"));
   }
 
   @Test
   void nonTeiIsEmptyButRecorded(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withBody("<html><body>nope</body></html>")));
-    assertThat(route(w, true, "k").fetch(work("LIVE", true, "W123"), source("CORE"))).isEmpty();
+    assertThat(route(w, true, "k").fetch(work("LIVE", true, "W123"), source("FOLLOWED"))).isEmpty();
     assertThat(usage.get("openalex", TODAY).get("usd")).isEqualTo(new BigDecimal("0.01"));
   }
 
@@ -132,13 +139,13 @@ class OpenAlexTeiRouteTest {
     stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withBody(
         "<TEI xmlns=\"http://www.tei-c.org/ns/1.0\"><teiHeader><fileDesc><titleStmt><title>T</title></titleStmt>"
             + "</fileDesc></teiHeader><text><body/></text></TEI>")));
-    assertThat(route(w, true, "k").fetch(work("LIVE", true, "W123"), source("CORE"))).isEmpty();
+    assertThat(route(w, true, "k").fetch(work("LIVE", true, "W123"), source("FOLLOWED"))).isEmpty();
   }
 
   @Test
   void finalTooManyRequestsDefersSoon(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(429)));
-    assertThatThrownBy(() -> route(w, true, "k").fetch(work("LIVE", true, "W123"), source("CORE")))
+    assertThatThrownBy(() -> route(w, true, "k").fetch(work("LIVE", true, "W123"), source("FOLLOWED")))
         .isInstanceOf(BudgetExhaustedException.class);
   }
 }

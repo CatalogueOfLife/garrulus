@@ -6,25 +6,24 @@ import { renderApp } from '../test/render';
 import { server } from '../test/server';
 
 const item = (id: number, title: string, over = {}) => ({
-  id, title, tier: 'CORE', journalType: 'TAXONOMIC', subfields: [], taxgroups: [], codes: [], worksPerYear: 120, ...over,
+  id, title, tier: 'FOLLOWED', journalType: 'TAXONOMIC', subfields: [], taxgroups: [], codes: [], worksPerYear: 120, ...over,
 });
 
 describe('JournalsPage', () => {
   it('listsJournalsWithBadgesAndLinks', async () => {
     server.use(http.get('/api/sources', () => HttpResponse.json({
-      total: 2, limit: 50, offset: 0, results: [item(7, 'Zootaxa', { oaModel: 'DIAMOND' }), item(8, 'Nature', { tier: 'BROAD', journalType: 'GENERAL' })],
+      total: 2, limit: 50, offset: 0, results: [item(7, 'Zootaxa', { oaModel: 'DIAMOND' }), item(8, 'Nature', { journalType: 'GENERAL' })],
     })));
     renderApp(<JournalsPage />, '/journals');
     const link = await screen.findByRole('link', { name: 'Zootaxa' });
     expect(link).toHaveAttribute('href', '/source/7');
-    expect(screen.getAllByText(/Broad/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/General/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/120 papers a year/)).toHaveLength(2);
     expect(screen.getByText(/Diamond/)).toBeInTheDocument();
     expect(screen.queryByText(/DIAMOND/)).toBeNull();
   });
 
-  it('sendsTitleTierAndTypeFiltersAndPaging', async () => {
+  it('sendsTitleAndTypeFiltersAndPaging', async () => {
     const seen: string[] = [];
     server.use(http.get('/api/sources', ({ request }) => {
       seen.push(new URL(request.url).search);
@@ -35,13 +34,13 @@ describe('JournalsPage', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Title'), 'zoo');
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('q=zoo'));
-    await user.click(screen.getByLabelText('Broad'));
+    expect(screen.queryByLabelText('Tier')).toBeNull(); // every listed journal is followed
     await user.click(screen.getByLabelText('General'));
     await user.click(await screen.findByRole('button', { name: '2' }));
     await waitFor(() => expect(seen.at(-1)).toContain('offset=50'));
     const last = new URLSearchParams(seen.at(-1));
     expect(last.get('q')).toBe('zoo');
-    expect(last.get('tier')).toBe('BROAD');
+    expect(last.has('tier')).toBe(false);
     expect(last.get('journalType')).toBe('GENERAL');
     expect(last.get('limit')).toBe('50');
   });
@@ -52,10 +51,10 @@ describe('JournalsPage', () => {
       search = new URL(request.url).search;
       return HttpResponse.json({ total: 0, limit: 50, offset: 0, results: [] });
     }));
-    renderApp(<JournalsPage />, '/journals?q=bio&tier=CORE');
+    renderApp(<JournalsPage />, '/journals?q=bio&journalType=GENERAL');
     expect(await screen.findByText('No journals match.')).toBeInTheDocument();
     expect(search).toContain('q=bio');
-    expect(search).toContain('tier=CORE');
+    expect(search).toContain('journalType=GENERAL');
   });
 
   it('showsRegisterButtonAndCeasedBadge', async () => {

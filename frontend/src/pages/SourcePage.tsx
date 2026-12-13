@@ -25,7 +25,7 @@ import { disciplineLabel, useDisciplines } from '../disciplines';
 import { countryName } from '../countries';
 import { HomepageLink, homepageHost } from '../components/HomepageLink';
 
-const PUBLIC_TIERS = ['CORE', 'BROAD'];
+const PUBLIC_TIERS = ['FOLLOWED'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
 export function SourcePage() {
@@ -64,7 +64,7 @@ export function SourcePage() {
   }
   if (!s) return <Loader size="sm" />;
 
-  // only the followed journals (CORE, BROAD) have a feed and can be followed; the API lists no others, but be sure
+  // only the followed journals (FOLLOWED) have a feed and can be followed; the API lists no others, but be sure
   const served = PUBLIC_TIERS.includes(s.tier);
   const icon = (name: string) => groups.data?.find((g) => g.name === name)?.icon
     ?? `https://api.checklistbank.org/vocab/taxgroup/${encodeURIComponent(name)}/icon.svg`;
@@ -85,7 +85,7 @@ export function SourcePage() {
     <article>
       <DetailHead
         title={s.title}
-        parts={[sentence(s.tier), s.publisher, s.issnL && `ISSN-L ${s.issnL}`, homepageHost(s.homepage) && <HomepageLink url={s.homepage} />]}
+        parts={[s.publisher, s.issnL && `ISSN-L ${s.issnL}`, homepageHost(s.homepage) && <HomepageLink url={s.homepage} />]}
         actions={served && !language.length
           ? <FollowActions type="SOURCE" target={String(s.id)} label={s.title} feed={withMentionedIn(`/feeds/source/${s.id}.atom`, mentionedIn)} mentionedIn={mentionedIn} />
           : undefined}

@@ -203,7 +203,7 @@ class SiteLookupIT extends AbstractPostgresIT {
     feed("/index.php/bex" + GW + "rss", "application/rdf+xml", rss1(journal, 2));
     feed("/index.php/bex" + GW + "atom", "application/atom+xml", atom(journal, 2));
     stubFor(get("/robots.txt").willReturn(ok("User-agent: *\nAllow: /\n").withHeader("Content-Type", "text/plain")));
-    long bex = journal("Bulletin of Examples", "CORE", null, "1234-5679");
+    long bex = journal("Bulletin of Examples", "FOLLOWED", null, "1234-5679");
 
     long id = lookups.create(journal + "/index", journal + "/index", null);
     handler().handle(task(id));
@@ -222,7 +222,7 @@ class SiteLookupIT extends AbstractPostgresIT {
     JsonNode match = r.path("matches").get(0);
     assertThat(r.path("matches")).hasSize(1);
     assertThat(match.path("sourceId").asLong()).isEqualTo(bex);
-    assertThat(match.path("tier").asString()).isEqualTo("CORE");
+    assertThat(match.path("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(match.path("publicationStatus").asString()).isEqualTo("ACTIVE");
     assertThat(match.path("reasons").toString()).contains("\"issn\"", "\"title\"");
     assertThat(match.path("hasFeedRoute").asBoolean()).isFalse();
@@ -256,7 +256,7 @@ class SiteLookupIT extends AbstractPostgresIT {
     String journal = base(w) + "/index.php/bex";
     html("/index.php/bex/index", ojsPage(journal));
     feed("/index.php/bex" + GW + "rss", "application/rdf+xml", rss1(journal, 2));
-    long bex = journal("Bulletin of Examples", "CORE", null, "1234-5679");
+    long bex = journal("Bulletin of Examples", "FOLLOWED", null, "1234-5679");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES (?, 'FEED', ?::jsonb, "
         + "'ACTIVE', 'ADMIN')", bex, "{\"url\":\"" + journal + GW + "rss\"}");
     LookupReport r = lookup(journal + "/index");
@@ -286,21 +286,21 @@ class SiteLookupIT extends AbstractPostgresIT {
 
   @Test
   void sharedPlatformHostMatchesByPath(WireMockRuntimeInfo w) {
-    long a = journal("Journal A", "CORE", base(w) + "/journal/a");
-    long b = journal("Journal B", "BROAD", base(w) + "/journal/b/");
-    journal("Journal C", "CORE", base(w) + "/journal/c");
-    journal("Journal BB", "CORE", base(w) + "/journal/bb");
+    long a = journal("Journal A", "FOLLOWED", base(w) + "/journal/a");
+    long b = journal("Journal B", "FOLLOWED", base(w) + "/journal/b/");
+    journal("Journal C", "FOLLOWED", base(w) + "/journal/c");
+    journal("Journal BB", "FOLLOWED", base(w) + "/journal/bb");
     html("/journal/b/issue/current", plainPage("Current issue", ""));
     LookupReport r = lookup(base(w) + "/journal/b/issue/current");
     assertThat(r.matches()).extracting(LookupReport.MatchView::sourceId).containsExactly(b);
     assertThat(r.matches().getFirst().reasons()).containsExactly("homepage-path");
-    assertThat(r.matches().getFirst().tier()).isEqualTo("BROAD");
+    assertThat(r.matches().getFirst().tier()).isEqualTo("FOLLOWED");
     assertThat(a).isNotEqualTo(b);
   }
 
   @Test
   void feedDoisMatchJournal(WireMockRuntimeInfo w) {
-    long zeta = journal("Zeta", "CORE", null, "2345-6787");
+    long zeta = journal("Zeta", "FOLLOWED", null, "2345-6787");
     for (int i = 1; i <= 3; i++) work(zeta, "Invented article number " + i + " of the examplary journal", "10.9999/inv." + i);
     html("/", plainPage("A publisher", feedLink("/feed.xml")));
     feed("/feed.xml", "application/rss+xml", rss2(base(w), 4, true));
@@ -513,7 +513,7 @@ class SiteLookupIT extends AbstractPostgresIT {
 
   @Test
   void aNoEvidenceFeedIsRecommendedForAJournalWithoutWorks(WireMockRuntimeInfo w) {
-    long fresh = journal("Annals of Nowhere", "CORE", null, "1234-5679");
+    long fresh = journal("Annals of Nowhere", "FOLLOWED", null, "1234-5679");
     html("/", plainPage("Welcome", "<meta name=\"citation_issn\" content=\"1234-5679\">" + feedLink("/news.xml")));
     feed("/news.xml", "application/rss+xml", rss2(base(w), 3, false));
     LookupReport r = lookup(base(w) + "/");
@@ -526,7 +526,7 @@ class SiteLookupIT extends AbstractPostgresIT {
 
   @Test
   void aNoEvidenceFeedIsNotRecommendedForAJournalWithWorks(WireMockRuntimeInfo w) {
-    long old = journal("Annals of Nowhere", "CORE", null, "1234-5679");
+    long old = journal("Annals of Nowhere", "FOLLOWED", null, "1234-5679");
     work(old, "A paper that is in no feed at all", "10.9999/nowhere.1");
     html("/", plainPage("Welcome", "<meta name=\"citation_issn\" content=\"1234-5679\">" + feedLink("/news.xml")));
     feed("/news.xml", "application/rss+xml", rss2(base(w), 3, false));
@@ -587,7 +587,7 @@ class SiteLookupIT extends AbstractPostgresIT {
 
   @Test
   void aPublisherFeedIsNeverRecommended(WireMockRuntimeInfo w) {
-    long zeta = journal("Zeta", "CORE", null, "2345-6787");
+    long zeta = journal("Zeta", "FOLLOWED", null, "2345-6787");
     html("/", plainPage("Zeta", "<meta name=\"citation_issn\" content=\"2345-6787\">" + feedLink("/all.xml")));
     feed("/all.xml", "application/rss+xml", publisherFeed(base(w)));
     LookupReport r = lookup(base(w) + "/");

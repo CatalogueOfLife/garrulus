@@ -16,7 +16,7 @@ public interface FeedDiscoveryMapper {
   @Nullable FeedDiscovery get(@Param("sourceId") long sourceId);
 
   /**
-   * Followed journals (active, CORE or BROAD, not CEASED) with no FEED route in PENDING, VERIFIED or ACTIVE (a PAUSED
+   * Followed journals (active, FOLLOWED, not CEASED) with no FEED route in PENDING, VERIFIED or ACTIVE (a PAUSED
    * or BROKEN one does not count: discovery then refuses to add that URL again), with an id above {@code afterId}, in
    * id order.
    */

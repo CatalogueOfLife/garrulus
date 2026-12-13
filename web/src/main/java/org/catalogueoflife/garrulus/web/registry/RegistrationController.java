@@ -224,7 +224,7 @@ public class RegistrationController {
     if (j == null && "CEASED".equals(r.outcome())) return "CEASED";
     String tier = j != null ? j.tier() : r.tierAtIdentification();
     return switch (tier == null ? "CANDIDATE" : tier) {
-      case "CORE", "BROAD" -> "COVERED";
+      case "FOLLOWED" -> "COVERED";
       case "EXCLUDED" -> "DECLINED";
       default -> "CANDIDATE";
     };

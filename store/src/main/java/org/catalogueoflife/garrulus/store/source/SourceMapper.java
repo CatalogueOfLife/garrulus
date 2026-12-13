@@ -30,16 +30,16 @@ public interface SourceMapper {
    */
   List<Source> findByIssn(@Param("issn") String issn);
 
-  /** ACTIVE (not ceased), active CORE/BROAD sources that have been onboarded, ordered by id. */
+  /** ACTIVE (not ceased), active FOLLOWED sources that have been onboarded, ordered by id. */
   List<Source> listHarvestable();
 
   /**
-   * Active CORE/BROAD sources, onboarded or not, ordered by id: the journals the backfill imports. Includes ceased
+   * Active FOLLOWED sources, onboarded or not, ordered by id: the journals the backfill imports. Includes ceased
    * journals: the snapshot backfill reads a file, not the journal.
    */
   List<Source> listBackfillable();
 
-  /** ACTIVE (not ceased), active CORE/BROAD sources not yet onboarded, ordered by id. */
+  /** ACTIVE (not ceased), active FOLLOWED sources not yet onboarded, ordered by id. */
   List<Source> listToOnboard();
 
   int setOnboarded(@Param("id") long id, @Param("at") Instant at);
@@ -123,7 +123,7 @@ public interface SourceMapper {
 
   List<Map<String, Object>> flagRows(@Param("ids") List<Long> ids, @Param("p") ProposalThresholds p);
 
-  /** The active, not ceased candidates by proposal (CORE, BROAD, EXCLUDE; candidates without one are left out). */
+  /** The active, not ceased candidates by proposal (FOLLOW, EXCLUDE; candidates without one are left out). */
   default Map<String, Long> candidateProposals(ProposalThresholds p) {
     Map<String, Long> out = new java.util.LinkedHashMap<>();
     for (Map<String, Object> r : candidateProposalRows(p)) {
@@ -144,14 +144,14 @@ public interface SourceMapper {
   int releaseDisciplines(@Param("id") long id);
 
   /**
-   * Public listing: active CORE and BROAD sources only (ceased ones too), optional tier, journal type, publication
-   * status and title substring; by title.
+   * Public listing: active FOLLOWED sources only (ceased ones too), optional journal type, publication status and
+   * title substring; by title.
    */
-  List<Source> listPublic(@Param("q") @Nullable String q, @Param("tier") @Nullable String tier,
+  List<Source> listPublic(@Param("q") @Nullable String q,
       @Param("journalType") @Nullable String journalType, @Param("publicationStatus") @Nullable String publicationStatus,
       @Param("limit") int limit, @Param("offset") int offset);
 
-  long countPublic(@Param("q") @Nullable String q, @Param("tier") @Nullable String tier,
+  long countPublic(@Param("q") @Nullable String q,
       @Param("journalType") @Nullable String journalType, @Param("publicationStatus") @Nullable String publicationStatus);
 
   /** Rows tier, n. */
@@ -380,7 +380,7 @@ public interface SourceMapper {
   List<Long> ceasedAmong(@Param("ids") List<Long> ids);
 
   /**
-   * Per active CORE/BROAD source of ACTIVE publication status with works (one pass over its works, years outside 1000..2100 ignored): rows id, last_pub (the latest publication date, a work known by its year
+   * Per active FOLLOWED source of ACTIVE publication status with works (one pass over its works, years outside 1000..2100 ignored): rows id, last_pub (the latest publication date, a work known by its year
    * only counting from 31 December), recent (works published in the 3 years up to last_pub), dormant_since,
    * dormant_dismissed_at, doaj_discontinued and successor_issns.
    */
@@ -393,7 +393,7 @@ public interface SourceMapper {
   /** Dismisses a dormancy proposal: clears it and stamps dormant_dismissed_at, which hides it for a year. */
   int dismissDormant(@Param("id") long id);
 
-  /** Clears the dormancy proposal of every source that is no longer an active CORE/BROAD ACTIVE-status one; returns the count. */
+  /** Clears the dormancy proposal of every source that is no longer an active FOLLOWED ACTIVE-status one; returns the count. */
   int clearDormancyOfCeased();
 
   /** The languages of the journal (ISO 639-1 codes, from DOAJ); empty when none are known. */

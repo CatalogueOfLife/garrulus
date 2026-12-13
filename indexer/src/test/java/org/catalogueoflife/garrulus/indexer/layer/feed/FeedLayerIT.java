@@ -81,7 +81,7 @@ class FeedLayerIT extends AbstractPostgresIT {
 
   private long source(boolean onboarded) {
     return jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
-        + "VALUES ('1175-5326', 'Examplea Taxonomica', 'CORE', 'MANUAL', CASE WHEN ? THEN now() END) RETURNING id",
+        + "VALUES ('1175-5326', 'Examplea Taxonomica', 'FOLLOWED', 'MANUAL', CASE WHEN ? THEN now() END) RETURNING id",
         Long.class, onboarded);
   }
 
@@ -787,7 +787,7 @@ class FeedLayerIT extends AbstractPostgresIT {
   /** The followed Examplea Taxonomica (the test's own journal), Beta Zoologica, and the not followed Gamma Candidate. */
   private long[] publisherJournals() {
     jdbc.update("UPDATE source SET issns = ARRAY['1175-5326']::text[] WHERE id = ?", sourceId);
-    long beta = journal("Beta Zoologica", "0140-6736", "CORE", true);
+    long beta = journal("Beta Zoologica", "0140-6736", "FOLLOWED", true);
     long gamma = journal("Gamma Candidate", "0028-0836", "CANDIDATE", false);
     return new long[] {sourceId, beta, gamma};
   }

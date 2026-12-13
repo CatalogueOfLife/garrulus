@@ -207,7 +207,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
   void followedJournalGetsFeedDiscoveryOnlyWhenSwitchedOn(WireMockRuntimeInfo w) throws Exception {
     stubNothingKnown();
     long core = candidate(EJT);
-    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id = ?", core);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", core);
     long cand = candidate("1313-2989");
     OpenAlexBudget budget = new OpenAlexBudget(new FakeApiUsage(), new java.math.BigDecimal("1.00"),
         new java.math.BigDecimal("0.30"), clock);
@@ -265,7 +265,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'", Long.class)).isZero();
 
     // a followed journal's new Beacon route is verified at once
-    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id = ?", id);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", id);
     jdbc.update("DELETE FROM source_route WHERE source_id = ?", id);
     handler(w).handle(task(id));
     long routeId = routes.forSource(id).getFirst().id();
@@ -325,7 +325,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_E))
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     long holder = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active) "
-        + "VALUES (?, ?, ?::text[], 'Zootaxa', 'CORE', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
+        + "VALUES (?, ?, ?::text[], 'Zootaxa', 'FOLLOWED', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
         ZOOTAXA_P, "{" + ZOOTAXA_P + "}");
     long cand = candidate(ZOOTAXA_E);
     sources.setHomepageByAdmin(cand, "https://admin.example.org/zootaxa");
@@ -375,7 +375,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     stubFor(get(urlPathEqualTo("/doaj/search/journals/issn:" + ZOOTAXA_P)).willReturn(okJson(doajZootaxa())));
     long holder = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active) "
-        + "VALUES (?, ?, ?::text[], 'Zootaxa', 'CORE', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
+        + "VALUES (?, ?, ?::text[], 'Zootaxa', 'FOLLOWED', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
         ZOOTAXA_P, "{" + ZOOTAXA_P + "}");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, 'OAI', '{\"base\":\"https://mapress.example/oai\"}'::jsonb, 'ACTIVE', 'SEED')", holder);
@@ -409,7 +409,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     assertThat(sources.get(cand)).isNull();
     Source h = sources.get(holder);
     assertThat(h.issns()).containsExactly(ZOOTAXA_P, ZOOTAXA_E);
-    assertThat(h.tier()).isEqualTo("CORE");
+    assertThat(h.tier()).isEqualTo("FOLLOWED");
     assertThat(signals.forSource(holder)).extracting(SourceSignal::origin)
         .containsExactlyInAnyOrder("DOAJ", "PKP_BEACON");
     assertThat(signals.forSource(holder)).filteredOn(sig -> sig.origin().equals("DOAJ")).singleElement()
@@ -444,7 +444,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_E))
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     long holder = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin, active) "
-        + "VALUES (?, ?::text[], 'Zootaxa', 'CORE', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
+        + "VALUES (?, ?::text[], 'Zootaxa', 'FOLLOWED', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
         "{" + ZOOTAXA_P + "}");
     long withRoute = candidate(ZOOTAXA_E);
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin, last_ok) VALUES "
@@ -473,7 +473,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_E))
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     long holder = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin, active) "
-        + "VALUES (?, ?::text[], 'Zootaxa', 'CORE', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
+        + "VALUES (?, ?::text[], 'Zootaxa', 'FOLLOWED', 'SEED_TOPIC', true) RETURNING id", Long.class, ZOOTAXA_OA,
         "{" + ZOOTAXA_P + "}");
     long cand = candidate(ZOOTAXA_E);
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
@@ -492,12 +492,12 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     long younger = candidate(ZOOTAXA_P);
     signals.upsert(younger, "PKP_BEACON", "", "{}");
     Source stale = sources.get(younger); // read as a candidate by the fold ...
-    jdbc.update("UPDATE source SET tier = 'CORE', tier_set_by = 'ADMIN' WHERE id = ?", younger); // ... then promoted
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED', tier_set_by = 'ADMIN' WHERE id = ?", younger); // ... then promoted
 
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> tx.executeWithoutResult(
         st -> fold.foldPair(sources.get(older), stale, "test"))).isInstanceOf(IllegalStateException.class);
 
-    assertThat(sources.get(younger).tier()).isEqualTo("CORE");
+    assertThat(sources.get(younger).tier()).isEqualTo("FOLLOWED");
     assertThat(signals.forSource(younger)).extracting(SourceSignal::origin).containsExactly("PKP_BEACON");
   }
 
@@ -681,14 +681,14 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
         + "tier_at_identification) VALUES (?, 'ISSN', ?, 'IDENTIFIED', 'NEW_CANDIDATE', ?, 'CANDIDATE') RETURNING id",
         Long.class, user, ZOOTAXA_E, cand);
     long holder = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin, active, tier_set_by) "
-        + "VALUES (?, ?::text[], 'Zootaxa', 'CORE', 'MANUAL', true, 'ADMIN') RETURNING id", Long.class, ZOOTAXA_OA,
+        + "VALUES (?, ?::text[], 'Zootaxa', 'FOLLOWED', 'MANUAL', true, 'ADMIN') RETURNING id", Long.class, ZOOTAXA_OA,
         "{" + ZOOTAXA_P + "}");
 
     handler(w).handle(task(cand));
 
     assertThat(sources.get(cand)).isNull();
     Source h = sources.get(holder);
-    assertThat(h.tier()).isEqualTo("CORE");
+    assertThat(h.tier()).isEqualTo("FOLLOWED");
     assertThat(h.issns()).contains(ZOOTAXA_P, ZOOTAXA_E);
     assertThat(jdbc.queryForObject("SELECT source_id FROM source_registration WHERE id = ?", Long.class, reg))
         .isEqualTo(holder);
@@ -700,7 +700,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_E))
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     long ceased = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin, active, "
-        + "publication_status, ceased_reason) VALUES (?, ?::text[], 'Zootaxa', 'CORE', 'MANUAL', true, 'CEASED', "
+        + "publication_status, ceased_reason) VALUES (?, ?::text[], 'Zootaxa', 'FOLLOWED', 'MANUAL', true, 'CEASED', "
         + "'STOPPED') RETURNING id", Long.class, ZOOTAXA_OA, "{" + ZOOTAXA_P + "}");
     long cand = candidate(ZOOTAXA_E);
 
@@ -738,7 +738,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/openalex/sources/S5"))
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin) "
-        + "VALUES ('S5', '{}', 'Kept', 'BROAD', 'MANUAL') RETURNING id", Long.class);
+        + "VALUES ('S5', '{}', 'Kept', 'FOLLOWED', 'MANUAL') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", ZOOTAXA_OA, kept);
 
     Logger log = (Logger) LoggerFactory.getLogger(JournalCompletion.class);
@@ -771,7 +771,7 @@ class IdentifySourceHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/openalex/sources/issn:" + ZOOTAXA_P))
         .willReturn(okJson(DoajClientTest.fixture("openalex-source-issn.json"))));
     long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issns, title, tier, origin) "
-        + "VALUES ('S5', '{}', 'Kept', 'BROAD', 'MANUAL') RETURNING id", Long.class);
+        + "VALUES ('S5', '{}', 'Kept', 'FOLLOWED', 'MANUAL') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES (?, ?)", ZOOTAXA_OA, kept);
     long cand = candidate(ZOOTAXA_P); // found by its ISSN: OpenAlex names the alias of the kept journal
 

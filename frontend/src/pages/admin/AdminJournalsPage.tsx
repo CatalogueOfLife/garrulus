@@ -16,18 +16,17 @@ import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage, type JournalPrefi
 
 const PAGE = 50;
 const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
-const TIERS = ['CANDIDATE', 'CORE', 'BROAD', 'EXCLUDED'];
+const TIERS = ['CANDIDATE', 'FOLLOWED', 'EXCLUDED'];
 /** The URL value of the "any tier" choice: no tier filter (dormancy and revival proposals are not candidates). */
 const ANY_TIER = 'ANY';
-/** The tier proposal filter: `1` any proposal, else one value (a candidate's CORE, BROAD, EXCLUDE; a followed journal's PROMOTE, DEMOTE). */
+/** The tier proposal filter: `1` any proposal, else one value (a candidate's FOLLOW or EXCLUDE). */
 const PROPOSALS = [
   { value: '', label: 'Any' }, { value: '1', label: 'Any proposal' },
-  { value: 'CORE', label: 'Candidate: core' }, { value: 'BROAD', label: 'Candidate: broad' }, { value: 'EXCLUDE', label: 'Candidate: exclude' },
-  { value: 'PROMOTE', label: 'Followed: promote' }, { value: 'DEMOTE', label: 'Followed: demote' },
+  { value: 'FOLLOW', label: 'Candidate: follow' }, { value: 'EXCLUDE', label: 'Candidate: exclude' },
 ];
 /** The tiers the bulk action sets, with the button's label. */
 const BULK: { tier: Tier; label: string }[] = [
-  { tier: 'CORE', label: 'Make core' }, { tier: 'BROAD', label: 'Make broad' }, { tier: 'EXCLUDED', label: 'Exclude' },
+  { tier: 'FOLLOWED', label: 'Follow' }, { tier: 'EXCLUDED', label: 'Exclude' },
 ];
 
 const fmt = (n?: number | null, d = 1) => (n === null || n === undefined ? '–' : n.toFixed(d));
@@ -58,7 +57,7 @@ export const flagsOf = (s: AdminSource) => [
   s.proposal && { t: `${s.proposal.toLowerCase()} proposal`, red: false },
 ].filter(Boolean) as { t: string; red: boolean }[];
 
-/** The categorisation's figures of a journal's indexed works (last 3 years), the evidence of PROMOTE and DEMOTE; null without them. */
+/** The categorisation's figures of a journal's indexed works (last 3 years), the evidence the journal levels will use; null without them. */
 export function indexedFigures(s: Pick<AdminSource, 'nameDensity' | 'actRate'>): string | null {
   if (s.nameDensity == null) return null;
   return `${fmt(s.nameDensity)} names/work · acts ${fmt((s.actRate ?? 0) * 100, 0)}% (indexed works, last 3 years)`;
@@ -110,7 +109,7 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 /**
  * The calibration of the candidate proposals: per tier the names per article of the newest samples (percentiles) and
- * how many reach the CORE act share, the thresholds and the candidates by proposal. Read only when opened.
+ * how many reach the act share that proposes following, the thresholds and the candidates by proposal. Read only when opened.
  */
 function SampleCalibration() {
   const [open, setOpen] = useState(false);
@@ -125,9 +124,9 @@ function SampleCalibration() {
             return (
               <>
                 <p className={classes.muted}>
-                  Proposals for candidates with a sample of at least {t.minArticles} articles: core from {fmt(t.coreNames)} names
-                  per article or {pct(t.coreActShare)} of articles with an act, broad from {fmt(t.broadNames)}, exclude under {fmt(t.excludeNames)} without
-                  any act. Candidates now: core {q.data.proposals.CORE ?? 0}, broad {q.data.proposals.BROAD ?? 0}, exclude {q.data.proposals.EXCLUDE ?? 0}.
+                  Proposals for candidates with a sample of at least {t.minArticles} articles: follow from {fmt(t.broadNames)} names
+                  per article or {pct(t.coreActShare)} of articles with an act, exclude under {fmt(t.excludeNames)} without
+                  any act. Candidates now: follow {q.data.proposals.FOLLOW ?? 0}, exclude {q.data.proposals.EXCLUDE ?? 0}.
                 </p>
                 <div className={classes.tableWrap}>
                   <table className={classes.table}>
@@ -279,7 +278,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
   const [homepage, setHomepage] = useState(prefill?.by === 'site' ? prefill.homepage : '');
   const [layer, setLayer] = useState(prefill?.by === 'site' ? prefill.layer ?? '' : '');
   const [config, setConfig] = useState(prefill?.by === 'site' && prefill.config ? JSON.stringify(prefill.config) : '{}');
-  const [tier, setTier] = useState('CORE');
+  const [tier, setTier] = useState('FOLLOWED');
   const [result, setResult] = useState<ReactNode>(null);
   const [similar, setSimilar] = useState<DuplicateSource[]>([]);
   const asked = useRef(0);
@@ -344,7 +343,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
         ) : (
           <TextInput label="OpenAlex id" placeholder="S4393913985" value={openalexId} onChange={(e) => setOpenalexId(e.target.value)} w={260} />
         )}
-        <NativeSelect label="Tier" value={tier} onChange={(e) => setTier(e.target.value)} data={['CORE', 'BROAD', 'CANDIDATE']} />
+        <NativeSelect label="Tier" value={tier} onChange={(e) => setTier(e.target.value)} data={['FOLLOWED', 'CANDIDATE']} />
         <Button loading={add.isPending} disabled={!ready} onClick={submit}>Add</Button>
         <Button variant="subtle" onClick={() => { setOpen(false); setResult(null); }}>Close</Button>
       </div>
@@ -359,9 +358,9 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
       )}
       <p className={classes.muted}>
         {by === 'issn'
-          ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a CORE or BROAD journal without a route is onboarded through Crossref.'
+          ? 'For a journal OpenAlex does not have. Add its harvest route on the journal\'s page; a FOLLOWED journal without a route is onboarded through Crossref.'
           : by === 'site'
-            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is CORE or BROAD, and its onboarding pass onboards the journal.'
+            ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is FOLLOWED, and its onboarding pass onboards the journal.'
             : 'The journal is read from OpenAlex, with its ISSNs and title.'}
       </p>
       {by !== 'openalex' && similar.length > 0 && (
@@ -473,11 +472,9 @@ export function AdminJournalsPage() {
     if (k !== 'offset') n.delete('offset');
     return n;
   }, { replace: true });
-  /** A followed journal's proposal (PROMOTE, DEMOTE) is never a candidate's: the default candidate tier gives way to any tier. */
   const chooseProposal = (v: string) => setParams((old) => {
     const n = new URLSearchParams(old);
     if (v) n.set('proposal', v); else n.delete('proposal');
-    if ((v === 'PROMOTE' || v === 'DEMOTE') && tierOf(n) === 'CANDIDATE') n.set('tier', ANY_TIER);
     n.delete('offset');
     return n;
   }, { replace: true });

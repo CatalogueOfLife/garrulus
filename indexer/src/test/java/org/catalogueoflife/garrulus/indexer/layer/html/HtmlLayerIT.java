@@ -105,7 +105,7 @@ class HtmlLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM crawl_host");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
-        + "VALUES ('1175-5326', 'Examplea Taxonomica', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+        + "VALUES ('1175-5326', 'Examplea Taxonomica', 'FOLLOWED', 'MANUAL', now()) RETURNING id", Long.class);
   }
 
   // ---- the synthetic site and its adapter ----

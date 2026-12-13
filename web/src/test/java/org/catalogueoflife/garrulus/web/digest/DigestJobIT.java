@@ -44,7 +44,7 @@ class DigestJobIT extends AbstractAuthIT {
   }
 
   long work(String title) {
-    long source = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Zootaxa', 'CORE', "
+    long source = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Zootaxa', 'FOLLOWED', "
         + "'MANUAL', true) RETURNING id", Long.class);
     return jdbc.queryForObject("INSERT INTO work (doi, title, publication_date, year, state, origin, text_level, "
         + "source_id, first_indexed_at) VALUES (?, ?, current_date, 2026, 'INDEXED', 'LIVE', 'ABSTRACT_ONLY', ?, now()) "
@@ -261,7 +261,7 @@ class DigestJobIT extends AbstractAuthIT {
     String email = address();
     long u = user(email, "DAILY", ago(24 * 30));
     long s = subscription(u, "Carabidae");
-    long journal = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Old Journal', 'CORE', "
+    long journal = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Old Journal', 'FOLLOWED', "
         + "'MANUAL', true) RETURNING id", Long.class);
     jdbc.update("INSERT INTO subscription (user_id, type, target, label) VALUES (?, 'SOURCE', ?, 'Old Journal')", u,
         String.valueOf(journal));

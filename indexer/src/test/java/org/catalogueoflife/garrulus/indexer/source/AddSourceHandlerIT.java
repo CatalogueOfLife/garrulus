@@ -34,13 +34,13 @@ class AddSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void handlerCreatesJournalAndPendingRouteAndVerifies() {
-    add.handle(task("{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.mapress.com/zt/\",\"tier\":\"CORE\",\"route\":"
+    add.handle(task("{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.mapress.com/zt/\",\"tier\":\"FOLLOWED\",\"route\":"
         + OAI + "}"));
 
     Map<String, Object> s = jdbc.queryForMap("SELECT * FROM source");
     assertThat(s).containsEntry("title", "Zoo Taxa").containsEntry("title_set_by", "ADMIN")
         .containsEntry("homepage", "https://www.mapress.com/zt/").containsEntry("homepage_set_by", "ADMIN")
-        .containsEntry("tier", "CORE").containsEntry("tier_set_by", "ADMIN").containsEntry("origin", "MANUAL")
+        .containsEntry("tier", "FOLLOWED").containsEntry("tier_set_by", "ADMIN").containsEntry("origin", "MANUAL")
         .containsEntry("active", true).containsEntry("publication_status", "ACTIVE");
     assertThat(s.get("openalex_id")).isNull();
     assertThat(s.get("issn_l")).isNull();
@@ -71,7 +71,7 @@ class AddSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void journalWithoutARoute() {
-    add.handle(task("{\"title\":\"Zoores\",\"homepage\":\"https://www.zoores.ac.cn/\",\"tier\":\"BROAD\",\"route\":null}"));
+    add.handle(task("{\"title\":\"Zoores\",\"homepage\":\"https://www.zoores.ac.cn/\",\"tier\":\"FOLLOWED\",\"route\":null}"));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
@@ -80,19 +80,19 @@ class AddSourceHandlerIT extends AbstractPostgresIT {
   @Test
   void aDuplicateIsLeftAlone() {
     jdbc.update("INSERT INTO source (title, homepage, origin) VALUES ('Zoo Taxa', 'http://mapress.com/zt', 'MANUAL')");
-    add.handle(task("{\"title\":\"ZOO TAXA\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"CORE\",\"route\":"
+    add.handle(task("{\"title\":\"ZOO TAXA\",\"homepage\":\"https://www.mapress.com/other\",\"tier\":\"FOLLOWED\",\"route\":"
         + OAI + "}"));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class)).isZero();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
     // a second run of the same task is the same
-    add.handle(task("{\"title\":\"Zoo Taxa\",\"homepage\":\"http://mapress.com/zt\",\"tier\":\"CORE\"}"));
+    add.handle(task("{\"title\":\"Zoo Taxa\",\"homepage\":\"http://mapress.com/zt\",\"tier\":\"FOLLOWED\"}"));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
   }
 
   @Test
   void aSecondRunOfTheSameTaskAddsNothing() {
-    String p = "{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.mapress.com/zt/\",\"tier\":\"CORE\",\"route\":" + OAI + "}";
+    String p = "{\"title\":\"Zoo Taxa\",\"homepage\":\"https://www.mapress.com/zt/\",\"tier\":\"FOLLOWED\",\"route\":" + OAI + "}";
     add.handle(task(p));
     add.handle(task(p));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
@@ -102,8 +102,8 @@ class AddSourceHandlerIT extends AbstractPostgresIT {
   @Test
   void badPayloadFails() {
     for (String p : List.of("{\"title\":\"X\",\"homepage\":\"https://a.example.org/\",\"tier\":\"EXCLUDED\"}",
-        "{\"title\":\" \",\"homepage\":\"https://a.example.org/\",\"tier\":\"CORE\"}",
-        "{\"title\":\"X\",\"homepage\":\"\",\"tier\":\"CORE\"}")) {
+        "{\"title\":\" \",\"homepage\":\"https://a.example.org/\",\"tier\":\"FOLLOWED\"}",
+        "{\"title\":\"X\",\"homepage\":\"\",\"tier\":\"FOLLOWED\"}")) {
       org.assertj.core.api.Assertions.assertThatThrownBy(() -> add.handle(task(p)))
           .isInstanceOf(IllegalArgumentException.class);
     }

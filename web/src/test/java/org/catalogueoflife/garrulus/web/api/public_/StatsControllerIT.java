@@ -48,7 +48,7 @@ class StatsControllerIT extends AbstractPostgresIT {
 
   @Test
   void perYearAndTaxgroup() throws Exception {
-    long de = jdbc.queryForObject("INSERT INTO source (title, tier, origin, country) VALUES ('J', 'CORE', 'MANUAL', 'DE') RETURNING id", Long.class);
+    long de = jdbc.queryForObject("INSERT INTO source (title, tier, origin, country) VALUES ('J', 'FOLLOWED', 'MANUAL', 'DE') RETURNING id", Long.class);
     work("10.1/a", "INDEXED", 2025, "zh", "{Insects,Animals}", "{ZOOLOGICAL}", de);
     work("10.1/b", "INDEXED", 2025, "zh", "{Plants}", "{BOTANICAL}", de);
     work("10.1/c", "INDEXED", 2025, "en", "{Insects,Animals}", "{ZOOLOGICAL}", null);

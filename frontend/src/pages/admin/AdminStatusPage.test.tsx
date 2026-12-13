@@ -14,7 +14,7 @@ describe('AdminStatusPage', () => {
   });
   it('rendersTaskCounts', async () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
-      tasks: { FIND_NAMES: { QUEUED: 17, DONE: 4 } }, works: { INDEXED: { FULL: 3 } }, sources: { CORE: 5 },
+      tasks: { FIND_NAMES: { QUEUED: 17, DONE: 4 } }, works: { INDEXED: { FULL: 3 } }, sources: { FOLLOWED: 5 },
       apiUsage: [{ service: 'openalex', calls: 12 }], harvestRuns: [], xrReleases: [{ key: 1, alias: 'XR' }],
       backfillRuns: [], finderRollouts: [],
     })));

@@ -95,7 +95,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
 
   private long source(String openalexId, boolean isOnboarded) {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active, onboarded_at) "
-        + "VALUES (?, '1313-2989', '{1313-2989,1313-2970}', 'ZooKeys', 'CORE', 'MANUAL', true, "
+        + "VALUES (?, '1313-2989', '{1313-2989,1313-2970}', 'ZooKeys', 'FOLLOWED', 'MANUAL', true, "
         + "CASE WHEN ? THEN now() END) RETURNING id", Long.class, openalexId, isOnboarded);
   }
 
@@ -443,7 +443,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     }
     verify(0, anyRequestedFor(anyUrl()));
     // promoted: verified
-    jdbc.update("UPDATE source SET tier = 'BROAD' WHERE id = ?", candidate);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", candidate);
     long id = routes.forSource(candidate).getFirst().id();
     handler(w).handle(task(id));
     verify(moreThanOrExactly(1), anyRequestedFor(anyUrl()));
@@ -463,7 +463,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   void routeOfSourceWithoutOpenalexIdAwaitsItsOwnOnboardingPass(WireMockRuntimeInfo w) throws Exception {
     stubOai();
     long noOpenalex = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, active) "
-        + "VALUES ('1234-5679', 'Long tail', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('1234-5679', 'Long tail', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     long id = route(noOpenalex, "OAI", oai(w, null));
     handler(w).handle(task(id));
     assertThat(routes.get(id).status()).isEqualTo("VERIFIED");
@@ -477,10 +477,10 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   void aJournalWithoutOpenalexIdThatLosesItsLastRouteIsOnboardedAgain(WireMockRuntimeInfo w) throws Exception {
     stubOai();
     long lone = jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
-        + "VALUES ('1234-5679', '{1234-5679}', 'Long tail', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('1234-5679', '{1234-5679}', 'Long tail', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     long loneRoute = route(lone, "OAI", oai(w, "phytokeys")); // the set is missing: BROKEN
     long two = jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
-        + "VALUES ('1313-2989', '{1313-2989}', 'Two routes', 'BROAD', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('1313-2989', '{1313-2989}', 'Two routes', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     long twoBroken = route(two, "OAI", oai(w, "phytokeys"));
     route(two, "MAGTECH", "{\"site\":\"" + w.getHttpBaseUrl() + "\",\"issn\":\"1005-0094\"}"); // still PENDING
 
@@ -592,7 +592,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
 
   private long unonboarded() {
     return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
-        + "VALUES ('1313-2989', '{1313-2989}', 'Long tail', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('1313-2989', '{1313-2989}', 'Long tail', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
   }
 
   /** A feed of n invented items with DOIs 10.9999/inv.1 to n. */
@@ -626,7 +626,7 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     serveFeed(fixture("pensoft-rss2.xml"));
     // no works yet: nothing to compare with; and an OpenAlex id does not make a feed ACTIVE before the onboarding pass
     long s = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active) "
-        + "VALUES ('S777', '1234-5679', '{1234-5679}', 'Other', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('S777', '1234-5679', '{1234-5679}', 'Other', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     long id = feedRoute(w, s);
     handler(w).handle(task(id));
     assertThat(routes.get(id).status()).isEqualTo("VERIFIED");

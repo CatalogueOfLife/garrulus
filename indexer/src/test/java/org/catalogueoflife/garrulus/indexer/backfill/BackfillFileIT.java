@@ -39,7 +39,7 @@ class BackfillFileIT extends AbstractBackfillIT {
 
   @Test
   void truncatedFileFailsAndRetryIsIdempotent() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     List<String> lines = new ArrayList<>();
     for (int i = 0; i < N; i++) lines.add(record("W" + i, "S1", 2005 + i % 20, i % 2 == 0 ? "article" : "review"));
     byte[] whole = gzip(lines);
@@ -80,7 +80,7 @@ class BackfillFileIT extends AbstractBackfillIT {
 
   @Test
   void backfillFilesAnAliasWorkUnderItsJournal() throws Exception {
-    long kept = source("S1", "CORE");
+    long kept = source("S1", "FOLLOWED");
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S2', ?)", kept);
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article"), record("W2", "S2", 2021, "article"),
         record("W3", "S3", 2021, "article"))));
@@ -95,7 +95,7 @@ class BackfillFileIT extends AbstractBackfillIT {
 
   @Test
   void backfillWritesCandidates() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article").replaceFirst("\\}$",
         ",\"locations\":[{\"pdf_url\":\"https://pub.example/w1.pdf\",\"license\":\"cc-by\","
             + "\"source\":{\"type\":\"journal\"}},{\"pdf_url\":null,\"landing_page_url\":\"https://pub.example/w1\"}]}"),
@@ -112,7 +112,7 @@ class BackfillFileIT extends AbstractBackfillIT {
 
   @Test
   void placeholderRecordsAreNotKept() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article"),
         record("W2", "S1", 2025, "article").replace("Title of W2 &amp; more", "Title Pending 20154"))));
     Task t = fileTask();
@@ -128,7 +128,7 @@ class BackfillFileIT extends AbstractBackfillIT {
 
   @Test
   void backfilledOpenAlexLanguageIsEvidenceAndSurvivesNaming() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     serve(FILE, gzip(List.of(record("W1", "S1", 2020, "article").replaceFirst("\\}$", ",\"language\":\"de\"}"))));
     Task t = fileTask();
     files.handle(t);
@@ -148,7 +148,7 @@ class BackfillFileIT extends AbstractBackfillIT {
 
   @Test
   void unavailableFileIsDeferredAsOutage() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     stubFor(get(urlPathEqualTo("/" + FILE)).willReturn(aResponse().withStatus(503)));
 
     Task t = fileTask();

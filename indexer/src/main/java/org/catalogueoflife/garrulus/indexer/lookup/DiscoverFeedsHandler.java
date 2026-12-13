@@ -38,8 +38,8 @@ import tools.jackson.databind.JsonNode;
  * without a fetch while {@code garrulus.discovery.feeds.enabled} is false (the default). A task an admin queued
  * ({@code auto} false: "Discover now", the sweep {@code DISCOVER_FEEDS_ALL}) runs regardless.
  *
- * <p><b>Skipped</b> (DONE, nothing fetched, no outcome written): a journal that is gone (folded), not active, not CORE
- * or BROAD, CEASED, or that has a FEED route in PENDING, VERIFIED or ACTIVE.
+ * <p><b>Skipped</b> (DONE, nothing fetched, no outcome written): a journal that is gone (folded), not active, not
+ * FOLLOWED, CEASED, or that has a FEED route in PENDING, VERIFIED or ACTIVE.
  *
  * <p><b>Outcome</b>, written to {@code source_feed_discovery} with the lookup's feeds as candidates:
  * <ul>
@@ -147,9 +147,9 @@ public class DiscoverFeedsHandler implements TaskHandler {
     return "discover-feeds:" + sourceId + ":now";
   }
 
-  /** Active, CORE or BROAD and not CEASED: a journal discovery is for (its routes aside). */
+  /** Active, FOLLOWED and not CEASED: a journal discovery is for (its routes aside). */
   public static boolean followed(@Nullable Source s) {
-    return s != null && Boolean.TRUE.equals(s.active()) && ("CORE".equals(s.tier()) || "BROAD".equals(s.tier()))
+    return s != null && Boolean.TRUE.equals(s.active()) && "FOLLOWED".equals(s.tier())
         && !"CEASED".equals(s.publicationStatus());
   }
 
@@ -169,7 +169,7 @@ public class DiscoverFeedsHandler implements TaskHandler {
       return;
     }
     if (!followed(s)) {
-      LOG.info("{}: source {} ({}) is not followed (active, CORE or BROAD, not ceased): skipped", TYPE, id, s.title());
+      LOG.info("{}: source {} ({}) is not followed (active, FOLLOWED, not ceased): skipped", TYPE, id, s.title());
       return;
     }
     List<SourceRoute> own = routes.forSource(id);

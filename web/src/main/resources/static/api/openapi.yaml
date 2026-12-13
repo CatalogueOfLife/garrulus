@@ -59,7 +59,6 @@ paths:
         - {name: subfield, in: query, description: "A discipline code (see /api/vocab/discipline); a retired code is resolved to its replacement.", schema: {type: string}}
         - {name: discipline, in: query, description: "Alias of subfield; 400 when both are given and differ.", schema: {type: string}}
         - {name: journalType, in: query, schema: {type: string, enum: [TAXONOMIC, GENERAL]}}
-        - {name: tier, in: query, schema: {type: string, enum: [CORE, BROAD, CANDIDATE, EXCLUDED]}}
         - {name: oa, in: query, schema: {type: string, enum: [DIAMOND, GOLD, HYBRID, CLOSED]}}
         - {name: country, in: query, schema: {type: string}}
         - {name: source, in: query, description: "A journal id; the id of a merged journal filters by its survivor.", schema: {type: integer, format: int64}}
@@ -198,11 +197,10 @@ paths:
   /api/sources:
     get:
       tags: [sources]
-      summary: The followed journals (active CORE and BROAD sources)
+      summary: The followed journals (active FOLLOWED sources)
       operationId: listSources
       parameters:
         - {name: q, in: query, description: "Case-insensitive title substring.", schema: {type: string}}
-        - {name: tier, in: query, schema: {type: string, enum: [CORE, BROAD]}}
         - {name: journalType, in: query, schema: {type: string, enum: [TAXONOMIC, GENERAL]}}
         - name: publicationStatus
           in: query
@@ -465,7 +463,7 @@ paths:
         type is TAXON (target: a COL taxon id of 1 to 50 characters), SOURCE (a source id), NAME (a name_string id) or
         TAXGROUP (a TaxGroup name). Omitted options take the defaults of the type: mainSubjectOnly true for TAXON and
         TAXGROUP, false for NAME and SOURCE; newNamesOnly false; includeAbstractOnly true; includeReferences false.
-        filters takes single values for code, taxgroup, subfield, journalType, tier, oa and country. sinceYear (1750 to
+        filters takes single values for code, taxgroup, subfield, journalType, oa and country. sinceYear (1750 to
         this year) starts the alerts in that year; without it the rolling window of the last 90 days applies. At most
         100 subscriptions per user (409 {error: limit}); a second one for the same type and target is 409
         {error: exists, id}. Needs the X-XSRF-TOKEN header.
@@ -678,7 +676,6 @@ components:
         taxgroup: {type: string}
         subfield: {type: string}
         journalType: {type: string}
-        tier: {type: string}
         oa: {type: string}
         country: {type: string}
     Subscription:
@@ -1044,7 +1041,7 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/SourceRef"}
             - {type: "null"}
-        tier: {type: string, enum: [CORE, BROAD]}
+        tier: {type: string, enum: [FOLLOWED]}
         journalType: {type: [string, "null"], enum: [TAXONOMIC, GENERAL, null]}
         primarySubfield: {type: [string, "null"]}
         subfields: {type: array, items: {type: string}}
@@ -1125,7 +1122,7 @@ components:
         status:
           type: string
           enum: [IDENTIFYING, COVERED, CANDIDATE, DECLINED, CEASED, NOT_IDENTIFIED, WITHDRAWN]
-          description: "Read from the journal's current tier: COVERED (harvested: CORE or BROAD), CANDIDATE (waits for
+          description: "Read from the journal's current tier: COVERED (harvested: FOLLOWED), CANDIDATE (waits for
             an editor), DECLINED (will not be harvested), CEASED (no longer published)."
         journal:
           oneOf:
@@ -1142,7 +1139,7 @@ components:
         issns: {type: array, items: {type: string}}
         publisher: {type: [string, "null"]}
         country: {type: [string, "null"]}
-        tier: {type: string, enum: [CORE, BROAD, CANDIDATE, EXCLUDED]}
+        tier: {type: string, enum: [FOLLOWED, CANDIDATE, EXCLUDED]}
         publicationStatus: {type: string, enum: [ACTIVE, CEASED]}
         routes:
           type: array

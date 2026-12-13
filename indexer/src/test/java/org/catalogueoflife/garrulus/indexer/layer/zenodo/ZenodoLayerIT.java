@@ -80,7 +80,7 @@ class ZenodoLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at, active) "
-        + "VALUES ('1759-0116', 'ZooNova', 'CORE', 'MANUAL', now(), true) RETURNING id", Long.class);
+        + "VALUES ('1759-0116', 'ZooNova', 'FOLLOWED', 'MANUAL', now(), true) RETURNING id", Long.class);
   }
 
   private static PoliteHttp http() {

@@ -87,7 +87,7 @@ function useFacts(sides: MergeSide[]): Map<number, { routes?: Record<string, num
   return facts;
 }
 
-const FOLLOWED = ['CORE', 'BROAD'];
+const FOLLOWED = ['FOLLOWED'];
 const countText = (c: Count | undefined) => (c === undefined || c === 'pending' ? 'counting…' : c === 'unknown' ? 'unknown' : c);
 
 /** Warnings that never block: the removed journal looks like the better one to keep, or the kept one is not harvested. */

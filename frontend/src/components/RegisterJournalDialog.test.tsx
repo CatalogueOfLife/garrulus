@@ -8,7 +8,7 @@ import { server } from '../test/server';
 
 const reg = (over: object = {}) => ({
   id: 9, kind: 'ISSN', input: '1175-5326', state: 'IDENTIFIED', outcome: 'EXISTING', status: 'COVERED', created: '2026-11-20T10:00:00Z',
-  journal: { id: 7, title: 'Zootaxa', issns: ['1175-5326', '1175-5334'], publisher: 'Magnolia Press', tier: 'CORE', publicationStatus: 'ACTIVE', routes: [] },
+  journal: { id: 7, title: 'Zootaxa', issns: ['1175-5326', '1175-5334'], publisher: 'Magnolia Press', tier: 'FOLLOWED', publicationStatus: 'ACTIVE', routes: [] },
   ...over,
 });
 

@@ -232,7 +232,8 @@ class ReprocessNamesIT extends AbstractPostgresIT {
   }
 
   private long source(String tier) {
-    return jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('J', ?, 'MANUAL') RETURNING id",
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, journal_type) VALUES ('J', ?, 'MANUAL', 'TAXONOMIC') "
+        + "RETURNING id",
         Long.class, tier);
   }
 
@@ -249,8 +250,8 @@ class ReprocessNamesIT extends AbstractPostgresIT {
   }
 
   /**
-   * Europe PMC (and a paid OpenAlex TEI route, which goes first) against WireMock. The OpenAlex route would apply: CORE
-   * source, LIVE work with TEI, switch on and a key.
+   * Europe PMC (and a paid OpenAlex TEI route, which goes first) against WireMock. The OpenAlex route would apply: followed
+   * taxonomic source, LIVE work with TEI, switch on and a key.
    */
   private ResolveContentHandler routes(WireMockRuntimeInfo w, boolean withPaid) {
     String base = w.getHttpBaseUrl();
@@ -285,7 +286,7 @@ class ReprocessNamesIT extends AbstractPostgresIT {
    * text is gone from the blob store and the spool.
    */
   private long indexedFullTextWorkWithTextGone(WireMockRuntimeInfo w) throws Exception {
-    long src = source("CORE");
+    long src = source("FOLLOWED");
     long id = jdbc.queryForObject("INSERT INTO work (doi, openalex_id, openalex_has_tei, source_id, title, abstract, "
         + "license, origin) VALUES (?, 'W123', true, ?, 'T', 'An abstract.', 'cc-by', 'LIVE') RETURNING id",
         Long.class, DOI, src);
@@ -465,8 +466,8 @@ class ReprocessNamesIT extends AbstractPostgresIT {
   @Test
   void batchesAndFilters() throws Exception {
     long run = index.finderRunId(new FinderRun(null, "stub", "1", "cfg1", null));
-    long s1 = source("CORE");
-    long s2 = source("CORE");
+    long s1 = source("FOLLOWED");
+    long s2 = source("FOLLOWED");
     long a = seenWork(run, s1, 2020);
     long b = seenWork(run, s2, 2020);
     long c = seenWork(run, s1, 2021);
@@ -524,7 +525,7 @@ class ReprocessNamesIT extends AbstractPostgresIT {
   @Test
   void ceasedJournalWorksAreReprocessed() throws Exception {
     long run = index.finderRunId(new FinderRun(null, "stub", "1", "cfg1", null));
-    long ceased = source("CORE");
+    long ceased = source("FOLLOWED");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", ceased);
     long w = seenWork(run, ceased, 2015);
     reprocess.handle(task(ReprocessNamesHandler.TYPE, "{\"all\":true}"));

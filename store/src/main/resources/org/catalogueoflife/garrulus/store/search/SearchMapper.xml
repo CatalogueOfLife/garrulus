@@ -115,7 +115,6 @@
     <if test="f.taxgroupNone"> AND w.taxgroups = '{}'::text[]</if>
     <if test="f.subfield != null"> AND s.subfields @&gt; ARRAY[#{f.subfield}]::text[]</if>
     <if test="f.journalType != null"> AND s.journal_type = #{f.journalType}</if>
-    <if test="f.tier != null"> AND s.tier = #{f.tier}</if>
     <if test="f.oa != null"> AND s.oa_model = #{f.oa}</if>
     <if test="f.country != null"> AND s.country = #{f.country}</if>
     <if test="f.source != null"> AND w.source_id = #{f.source}</if>

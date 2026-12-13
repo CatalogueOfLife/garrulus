@@ -68,7 +68,7 @@ describe('AccountPage', () => {
       http.get('/api/me', () => HttpResponse.json(meBody)),
       http.get('/api/me/registrations', () => HttpResponse.json([
         { id: 2, kind: 'ISSN', input: '1175-5326', state: 'IDENTIFIED', status: 'COVERED', created: '2026-11-19T10:00:00Z',
-          journal: { id: 7, title: 'Zootaxa', issns: ['1175-5326'], tier: 'CORE', publicationStatus: 'ACTIVE', routes: [] } },
+          journal: { id: 7, title: 'Zootaxa', issns: ['1175-5326'], tier: 'FOLLOWED', publicationStatus: 'ACTIVE', routes: [] } },
         { id: 1, kind: 'URL', input: 'https://example.org/j', state: 'NOT_IDENTIFIED', status: 'NOT_IDENTIFIED', reason: 'PAGE_UNREACHABLE', created: '2026-11-18T10:00:00Z', journal: null },
       ])),
     );

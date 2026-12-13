@@ -85,7 +85,7 @@ class TaskQueueSpreadIT extends AbstractPostgresIT {
 
   @Test
   void worksWithoutDoiAreGroupedByJournal() {
-    long src = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin) VALUES (?, 'J', 'CORE', 'MANUAL') RETURNING id",
+    long src = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin) VALUES (?, 'J', 'FOLLOWED', 'MANUAL') RETURNING id",
         Long.class, "S-spread-" + UUID.randomUUID());
     long s1 = content(work(null, src), TaskPriority.BACKFILL);
     long s2 = content(work(null, src), TaskPriority.BACKFILL);

@@ -38,7 +38,7 @@ public class RegistrationIdentifier {
 
   private static final Logger LOG = LoggerFactory.getLogger(RegistrationIdentifier.class);
   static final String ORIGIN = "REGISTERED";
-  private static final List<String> TIER_ORDER = List.of("CORE", "BROAD", "CANDIDATE", "EXCLUDED");
+  private static final List<String> TIER_ORDER = List.of("FOLLOWED", "CANDIDATE", "EXCLUDED");
 
   private final RegistrationMapper registrations;
   private final RegistrationResolver resolver;

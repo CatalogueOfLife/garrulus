@@ -37,7 +37,7 @@ class FeedCheckTest {
   }
 
   private static Source journal(long id, String title, String... issns) {
-    return new Source(id, null, issns[0], List.of(issns), title, null, null, null, null, "CORE", "MANUAL", null, true,
+    return new Source(id, null, issns[0], List.of(issns), title, null, null, null, null, "FOLLOWED", "MANUAL", null, true,
         List.of(), null, null, List.of(), null, List.of(), null, null, null, null, null, null, null, null, null, null);
   }
 

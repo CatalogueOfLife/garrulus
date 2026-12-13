@@ -20,7 +20,6 @@ public record WorkFilter(
     @Nullable String taxgroup,
     @Nullable String subfield,
     @Nullable String journalType,
-    @Nullable String tier,
     @Nullable String oa,
     @Nullable String country,
     @Nullable Long source,
@@ -51,7 +50,7 @@ public record WorkFilter(
 
   /** The same filter with other parts (an empty list: anywhere). */
   public WorkFilter withMentionedIn(List<String> parts) {
-    return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo,
+    return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, oa, country, source, yearFrom, yearTo,
         hasActs, hasNames, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
   }
 
@@ -86,7 +85,6 @@ public record WorkFilter(
     private @Nullable String taxgroup;
     private @Nullable String subfield;
     private @Nullable String journalType;
-    private @Nullable String tier;
     private @Nullable String oa;
     private @Nullable String country;
     private @Nullable Long source;
@@ -129,11 +127,6 @@ public record WorkFilter(
 
     public Builder journalType(@Nullable String v) {
       this.journalType = v;
-      return this;
-    }
-
-    public Builder tier(@Nullable String v) {
-      this.tier = v;
       return this;
     }
 
@@ -212,7 +205,7 @@ public record WorkFilter(
     }
 
     public WorkFilter build() {
-      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, tier, oa, country, source, yearFrom, yearTo, hasActs, hasNames, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
+      return new WorkFilter(taxon, name, code, taxgroup, subfield, journalType, oa, country, source, yearFrom, yearTo, hasActs, hasNames, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
           null);
     }
   }

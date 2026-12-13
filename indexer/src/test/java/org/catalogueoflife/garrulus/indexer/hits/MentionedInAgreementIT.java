@@ -32,7 +32,7 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source");
     jdbc.execute("TRUNCATE name_string CASCADE"); // also what other ITs left referring to it (shared database, run order differs by OS)
-    source = jdbc.queryForObject("INSERT INTO source (title, origin, tier, active) VALUES ('J', 'MANUAL', 'CORE', true) RETURNING id", Long.class);
+    source = jdbc.queryForObject("INSERT INTO source (title, origin, tier, active) VALUES ('J', 'MANUAL', 'FOLLOWED', true) RETURNING id", Long.class);
     workIds.clear();
     workNames.clear();
     // 0: Mammalia in the title, Coleoptera only in the body

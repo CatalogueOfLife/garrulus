@@ -66,10 +66,10 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void sourcesWithFewerThan20IndexedWorksKeepSeededValues() throws Exception {
-    long few = source("BROAD");
+    long few = source("FOLLOWED");
     for (int i = 0; i < 19; i++) work(few, year, true, "INDEXED");
     work(few, year, true, "MATCHED"); // not indexed
-    long old = source("BROAD");
+    long old = source("FOLLOWED");
     for (int i = 0; i < 25; i++) work(old, year - 3, true, "INDEXED"); // outside the window
     run();
     for (long id : List.of(few, old)) {
@@ -79,7 +79,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
       assertThat(r.get("codes").toString()).contains("ICN");
     }
     // window edge: year - 2 counts
-    long edge = source("BROAD");
+    long edge = source("FOLLOWED");
     for (int i = 0; i < 20; i++) work(edge, year - 2, false, i % 2 == 0 ? "INDEXED" : "NOTIFIED");
     run();
     assertThat(((Number) row(edge).get("name_density")).doubleValue()).isZero();
@@ -87,7 +87,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void groupsAt20PercentOrMoreAreKept() throws Exception {
-    long s = source("BROAD");
+    long s = source("FOLLOWED");
     long w = 0;
     for (int i = 0; i < 20; i++) w = work(s, year, false, "INDEXED");
     long first = jdbc.queryForObject("SELECT min(id) FROM work WHERE source_id = ?", Long.class, s);
@@ -105,7 +105,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void codesAt20PercentOrMore() throws Exception {
-    long s = source("BROAD");
+    long s = source("FOLLOWED");
     for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED");
     long first = jdbc.queryForObject("SELECT min(id) FROM work WHERE source_id = ?", Long.class, s);
     for (int i = 0; i < 70; i++) wn(first, false, true, "ICZN", "Aves");
@@ -117,22 +117,22 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void actRate10PercentMakesTaxonomic() throws Exception {
-    long a = source("BROAD"); // 2 of 20 = 0.10
+    long a = source("FOLLOWED"); // 2 of 20 = 0.10
     for (int i = 0; i < 20; i++) work(a, year, i < 2, "INDEXED");
-    long b = source("BROAD"); // 1 of 20
+    long b = source("FOLLOWED"); // 1 of 20
     for (int i = 0; i < 20; i++) work(b, year, i < 1, "INDEXED");
-    long c = source("CORE"); // no acts but CORE
+    long c = source("FOLLOWED"); // no acts: the tier no longer implies a taxonomic journal
     for (int i = 0; i < 20; i++) work(c, year, false, "INDEXED");
     run();
     assertThat(row(a).get("journal_type")).isEqualTo("TAXONOMIC");
     assertThat(((Number) row(a).get("act_rate")).doubleValue()).isEqualTo(0.10, org.assertj.core.data.Offset.offset(1e-6));
     assertThat(row(b).get("journal_type")).isEqualTo("GENERAL");
-    assertThat(row(c).get("journal_type")).isEqualTo("TAXONOMIC");
+    assertThat(row(c).get("journal_type")).isEqualTo("GENERAL");
   }
 
   @Test
   void nameDensityIsMeanDistinctNonReferenceNamesPerWork() throws Exception {
-    long s = source("BROAD");
+    long s = source("FOLLOWED");
     for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED");
     List<Long> ids = jdbc.queryForList("SELECT id FROM work WHERE source_id = ? ORDER BY id", Long.class, s);
     for (int i = 0; i < 6; i++) wn(ids.get(0), false, false, null, null);
@@ -144,7 +144,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void crosswalkChangeRederivesWithoutExternalCall() throws Exception {
-    long s = source("BROAD");
+    long s = source("FOLLOWED");
     jdbc.update("INSERT INTO source_classification_raw (source_id, scheme, code, share, rank) VALUES (?, 'DOAJ_LCC', "
         + "'QL1-991', NULL, 0)", s);
     run();
@@ -165,7 +165,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void adminSetDisciplinesSurviveRecompute() throws Exception {
-    long s = source("BROAD");
+    long s = source("FOLLOWED");
     jdbc.update("UPDATE source SET subfields = '{2404}', primary_subfield = '2404', discipline_source = 'ADMIN', "
         + "discipline_set_by = 'ADMIN' WHERE id = ?", s);
     jdbc.update("INSERT INTO source_classification_raw (source_id, scheme, code, share, rank) VALUES (?, "
@@ -210,7 +210,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
 
   @Test
   void unchangedDisciplinesLeaveModifiedAlone() throws Exception {
-    long s = source("BROAD");
+    long s = source("FOLLOWED");
     jdbc.update("INSERT INTO source_classification_raw (source_id, scheme, code, share, rank) VALUES (?, 'DOAJ_LCC', "
         + "'QL1-991', NULL, 0)", s);
     run();

@@ -63,7 +63,7 @@ class SampleSchedulerIT extends AbstractPostgresIT {
     long inactive = candidate("inactive", 0.99f);
     jdbc.update("UPDATE source SET active = false WHERE id = ?", inactive);
     long core = candidate("core", 0.99f);
-    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id = ?", core);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", core);
 
     List<Long> due = samples.dueForSampling(NOW.minus(java.time.Duration.ofDays(365)), 100);
 
@@ -79,8 +79,8 @@ class SampleSchedulerIT extends AbstractPostgresIT {
     long sampled = candidate("core sampled", null);
     long ceased = candidate("core ceased", null);
     long cand = candidate("candidate", 0.9f);
-    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id IN (?, ?, ?)", core, sampled, ceased);
-    jdbc.update("UPDATE source SET tier = 'BROAD' WHERE id = ?", broad);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id IN (?, ?, ?)", core, sampled, ceased);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", broad);
     jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", ceased);
     sample(sampled, "10 days");
     var handler = new SampleFollowedHandler(samples, queue, Clock.fixed(NOW, ZoneOffset.UTC));

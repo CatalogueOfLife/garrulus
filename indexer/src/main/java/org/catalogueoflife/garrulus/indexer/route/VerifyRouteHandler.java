@@ -158,16 +158,16 @@ public class VerifyRouteHandler implements TaskHandler {
     queue.enqueue(TYPE, "{\"routeId\":" + routeId + "}", priority, "verify-route:" + routeId);
   }
 
-  /** Route origins whose routes are fetched only once their journal is followed (CORE or BROAD). */
+  /** Route origins whose routes are fetched only once their journal is followed (FOLLOWED). */
   static final Set<String> FOUND = Set.of("REGISTERED", "DISCOVERED");
 
-  /** True for a CORE or BROAD source: the only ones whose found routes are verified and harvested. */
+  /** True for a FOLLOWED source: the only ones whose found routes are verified and harvested. */
   public static boolean followed(@Nullable Source s) {
-    return s != null && ("CORE".equals(s.tier()) || "BROAD".equals(s.tier()));
+    return s != null && "FOLLOWED".equals(s.tier());
   }
 
   /**
-   * Enqueues {@code VERIFY_ROUTE} for every PENDING route of a source that was just promoted to CORE or BROAD: the
+   * Enqueues {@code VERIFY_ROUTE} for every PENDING route of a source that was just promoted to FOLLOWED: the
    * routes registration and discovery suggested wait for that. Returns the count.
    */
   public static int enqueuePending(SourceRouteMapper routes, TaskQueue queue, long sourceId, TaskPriority priority) {

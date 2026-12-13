@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
  * foldable candidates the younger (higher id) folds into the older. When neither may fold, both stay apart with a WARN,
  * like {@code MERGE_WORKS} refuses works with different DOIs. A fold moves the loser's ISSNs, OpenAlex id (deleted
  * first, then set: the column is unique), signals, routes, raw classifications, samples, registrations, follows, lookup identifiers (ON CONFLICT DO NOTHING) and
- * languages (a union) to the survivor and deletes it, leaving a redirect from its id to the survivor; when the survivor is CORE or BROAD, its PENDING routes (the moved ones among them) get
+ * languages (a union) to the survivor and deletes it, leaving a redirect from its id to the survivor; when the survivor is FOLLOWED, its PENDING routes (the moved ones among them) get
  * {@code VERIFY_ROUTE}.
  */
 @Component

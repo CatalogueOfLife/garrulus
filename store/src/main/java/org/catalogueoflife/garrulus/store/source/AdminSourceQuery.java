@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * URL it names. {@code missingRoute} (a route layer such as {@code FEED}) keeps the journals without a working route of
  * that layer (none PENDING, VERIFIED or ACTIVE: a BROKEN or PAUSED one counts as missing); {@code homepage} selects
  * the journals with (true) or without (false) a homepage. {@code proposalIs} keeps the journals with that proposal
- * ({@code PROMOTE}, {@code DEMOTE}; for a candidate {@code CORE}, {@code BROAD} or {@code EXCLUDE}).
+ * (for a candidate {@code FOLLOW} or {@code EXCLUDE}).
  */
 public record AdminSourceQuery(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
     @Nullable String origin, @Nullable String country, @Nullable String publicationStatus,

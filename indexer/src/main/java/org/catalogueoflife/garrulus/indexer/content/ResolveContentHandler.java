@@ -49,7 +49,7 @@ import tools.jackson.databind.JsonNode;
  * work's pending index, if it has one), FIND_NAMES is enqueued at this task's priority and run_after. A DISCOVERED work
  * ends in CONTENT_RESOLVED with its text level; a later state, INDEXED above all, is kept and only the text level
  * changes, so a listed work stays listed while its full text is named.
- * A work that is only an abstract, from a CORE or BROAD source, not of origin BACKFILL and published within the last 90
+ * A work that is only an abstract, from a FOLLOWED source, not of origin BACKFILL and published within the last 90
  * days (or undated), is looked at again 7, 30 and 90 days after it was first seen (dedup key
  * {@code content:<workId>:recheck:<k>}). The rules are checked again after each re-check, so a work that no longer
  * qualifies is resolved once more and then left alone.
@@ -289,7 +289,7 @@ public class ResolveContentHandler implements TaskHandler {
   }
 
   private void scheduleRecheck(Task task, Work work, Source source) {
-    if (source == null || !("CORE".equals(source.tier()) || "BROAD".equals(source.tier()))) return;
+    if (source == null || !"FOLLOWED".equals(source.tier())) return;
     if (work.firstSeenAt() == null || "BACKFILL".equals(work.origin())) return;
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     if (work.publicationDate() != null && work.publicationDate().isBefore(today.minusDays(RECHECK_MAX_AGE_DAYS))) {

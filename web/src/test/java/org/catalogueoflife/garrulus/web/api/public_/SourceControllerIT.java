@@ -43,20 +43,19 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void sourcesHidesCandidatesAndExcluded() throws Exception {
-    long core = source("Zootaxa", "CORE", true, "TAXONOMIC");
-    long broad = source("PLOS ONE", "BROAD", true, "GENERAL");
+    long core = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
+    long broad = source("PLOS ONE", "FOLLOWED", true, "GENERAL");
     long cand = source("Candidate J", "CANDIDATE", true, "TAXONOMIC");
     long excl = source("Excluded J", "EXCLUDED", true, "TAXONOMIC");
-    long inactive = source("Inactive J", "CORE", false, "TAXONOMIC");
+    long inactive = source("Inactive J", "FOLLOWED", false, "TAXONOMIC");
     JsonNode r = JSON.readTree(get("/api/sources").body());
     assertThat(r.path("total").asInt()).isEqualTo(2);
     assertThat(r.path("results").get(0).path("title").asString()).isEqualTo("PLOS ONE");
     assertThat(r.path("results").get(1).path("title").asString()).isEqualTo("Zootaxa");
     assertThat(r.path("results").get(1).path("taxgroups").get(0).asString()).isEqualTo("Insects");
-    assertThat(JSON.readTree(get("/api/sources?tier=CORE").body()).path("total").asInt()).isEqualTo(1);
+    assertThat(JSON.readTree(get("/api/sources?tier=CANDIDATE").body()).path("total").asInt()).isEqualTo(2); // no tier parameter: ignored
     assertThat(JSON.readTree(get("/api/sources?journalType=GENERAL").body()).path("total").asInt()).isEqualTo(1);
     assertThat(JSON.readTree(get("/api/sources?q=zoo").body()).path("total").asInt()).isEqualTo(1);
-    assertThat(get("/api/sources?tier=CANDIDATE").statusCode()).isEqualTo(400);
     assertThat(get("/api/sources/" + core).statusCode()).isEqualTo(200);
     assertThat(get("/api/sources/" + broad).statusCode()).isEqualTo(200);
     assertThat(get("/api/sources/" + cand).statusCode()).isEqualTo(404);
@@ -66,7 +65,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void sourceDetailHasCategorisationAndTenRecentWorks() throws Exception {
-    long s = source("Zootaxa", "CORE", true, "TAXONOMIC");
+    long s = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
     for (int i = 0; i < 12; i++) {
       jdbc.update("INSERT INTO work (doi, title, year, publication_date, state, origin, source_id, text_level) "
           + "VALUES (?, ?, 2024, ?::date, 'INDEXED', 'LIVE', ?, 'ABSTRACT_ONLY')",
@@ -88,7 +87,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void detailCarriesAnHttpHomepageOnly() throws Exception {
-    long s = source("Zootaxa", "CORE", true, "TAXONOMIC");
+    long s = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
     jdbc.update("UPDATE source SET homepage = 'https://www.mapress.com/zt' WHERE id = ?", s);
     assertThat(JSON.readTree(get("/api/sources/" + s).body()).path("homepage").asString()).isEqualTo("https://www.mapress.com/zt");
     for (String bad : new String[] {"javascript:alert(1)", "ftp://example.org/x", "www.example.org", "https://"}) {
@@ -101,8 +100,8 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void ceasedFieldsAndFilter() throws Exception {
-    long successor = source("New Journal", "CORE", true, "TAXONOMIC");
-    long ceased = source("Old Journal", "CORE", true, "TAXONOMIC");
+    long successor = source("New Journal", "FOLLOWED", true, "TAXONOMIC");
+    long ceased = source("Old Journal", "FOLLOWED", true, "TAXONOMIC");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'TITLE_CHANGE', last_issue_year = 2019, "
         + "continued_by = ? WHERE id = ?", successor, ceased);
     JsonNode d = JSON.readTree(get("/api/sources/" + ceased).body());
@@ -131,7 +130,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void ceasedWorksStayListed() throws Exception {
-    long ceased = source("Old Journal", "CORE", true, "TAXONOMIC");
+    long ceased = source("Old Journal", "FOLLOWED", true, "TAXONOMIC");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', last_issue_year = 2019 "
         + "WHERE id = ?", ceased);
     jdbc.update("INSERT INTO work (doi, title, year, publication_date, state, origin, source_id, text_level) "
@@ -145,7 +144,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void journalIdentifiers() throws Exception {
-    long s = source("Phytotaxa", "CORE", true, "TAXONOMIC");
+    long s = source("Phytotaxa", "FOLLOWED", true, "TAXONOMIC");
     jdbc.update("UPDATE source SET issns = '{1179-3155,1179-3163}', issn_l = '1179-3155', openalex_id = 'S123' WHERE id = ?", s);
     jdbc.update("INSERT INTO source_identifier (source_id, scheme, value, origin) VALUES (?, 'IPNI_PUB', '20011462-1', 'T')", s);
     jdbc.update("INSERT INTO source_identifier (source_id, scheme, value, origin) VALUES (?, 'BPH', '999', 'T')", s);
@@ -166,8 +165,8 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void detailLanguages() throws Exception {
-    long s = source("Zootaxa", "CORE", true, "TAXONOMIC");
-    long other = source("Other", "CORE", true, "TAXONOMIC");
+    long s = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
+    long other = source("Other", "FOLLOWED", true, "TAXONOMIC");
     for (String[] w : new String[][] {{"a", "2024", "zh", "INDEXED"}, {"b", "2024", "zh", "INDEXED"},
         {"c", "2025", null, "INDEXED"}, {"d", "2025", "en", "NAMES_FOUND"}}) {
       jdbc.update("INSERT INTO work (doi, title, year, state, origin, language, source_id) VALUES (?, 't', ?, ?, 'LIVE', ?, ?)",
@@ -185,7 +184,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void removedSourceAnswersSurvivor() throws Exception {
-    long survivor = source("Merged Journal", "CORE", true, "TAXONOMIC");
+    long survivor = source("Merged Journal", "FOLLOWED", true, "TAXONOMIC");
     long gone = 910_000_301L;
     jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (?, ?)", gone, survivor);
     jdbc.update("INSERT INTO work (doi, title, year, publication_date, state, origin, source_id, text_level) "
@@ -206,7 +205,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @Test
   void removedSourceChainAnswersLastSurvivor() throws Exception {
-    long c = source("Chain End", "CORE", true, "TAXONOMIC");
+    long c = source("Chain End", "FOLLOWED", true, "TAXONOMIC");
     long a = 910_000_311L;
     long b = 910_000_312L;
     // the merge keeps the table flat: A was repointed to C when B was merged into C

@@ -11,7 +11,7 @@ import { server } from '../../test/server';
 const FEED = 'https://www.example-journal.org/index.php/bex/gateway/plugin/WebFeedGatewayPlugin/rss';
 const result = (over = {}) => ({
   page: { finalUrl: 'https://www.example-journal.org/', title: 'Bulletin of Examples', issns: ['1234-5679'], kind: 'OJS' },
-  matches: [{ sourceId: 7, title: 'Bulletin of Examples', tier: 'CORE', publicationStatus: 'ACTIVE',
+  matches: [{ sourceId: 7, title: 'Bulletin of Examples', tier: 'FOLLOWED', publicationStatus: 'ACTIVE',
     reasons: ['issn', 'homepage-host', 'feed-dois'], doiHits: 18, hasFeedRoute: false, routeUrls: [] }],
   feeds: [
     { url: FEED, origin: 'gateway', format: 'RSS 1.0', items: 20, doiShare: 1, abstractShare: 0.95, newest: '2026-12-01',

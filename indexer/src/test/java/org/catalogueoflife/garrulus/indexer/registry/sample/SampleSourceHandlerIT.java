@@ -426,7 +426,7 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     stubClb();
     stubCrossref(6, 3);
     long id = candidate("S10", ISSN);
-    sources.setTier(id, "BROAD", true, "ADMIN");
+    sources.setTier(id, "FOLLOWED", true, "ADMIN");
 
     handler(w).handle(task(id));
 

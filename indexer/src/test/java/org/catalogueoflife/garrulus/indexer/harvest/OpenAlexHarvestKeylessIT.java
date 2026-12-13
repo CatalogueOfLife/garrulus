@@ -45,7 +45,7 @@ class OpenAlexHarvestKeylessIT extends AbstractPostgresIT {
   @Test
   void cappedBatchIsRecordedOnTheRun() throws Exception {
     jdbc.update("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at) "
-        + "VALUES ('S805', 'J', 'CORE', 'MANUAL', now())");
+        + "VALUES ('S805', 'J', 'FOLLOWED', 'MANUAL', now())");
     StringBuilder body = new StringBuilder("{\"meta\":{\"count\":50000},\"results\":[");
     for (int i = 0; i < 200; i++) {
       body.append(i > 0 ? "," : "").append("{\"id\":\"https://openalex.org/W").append(i)

@@ -281,7 +281,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
   @Test
   void recheckScheduledForCoreAbstractOnly() throws Exception {
     Instant first = Instant.now().minus(Duration.ofDays(10));
-    long id = work(source("CORE"), "T", "A", null, first);
+    long id = work(source("FOLLOWED"), "T", "A", null, first);
     handler.handle(task(id));
     var rows = jdbc.queryForList("SELECT payload::text p, dedup_key, priority, run_after FROM task WHERE type = 'RESOLVE_CONTENT'");
     assertThat(rows).hasSize(1);
@@ -297,7 +297,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT'")).isEqualTo(1);
 
     // a work first seen today is re-checked at +7 days
-    long fresh = work(source("BROAD"), "T", "A", null, Instant.now());
+    long fresh = work(source("FOLLOWED"), "T", "A", null, Instant.now());
     handler.handle(task(fresh));
     assertThat(jdbc.queryForObject("SELECT dedup_key FROM task WHERE dedup_key LIKE ?", String.class,
         "content:" + fresh + ":%")).isEqualTo("content:" + fresh + ":recheck:1");
@@ -307,8 +307,8 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
   void noRecheckOutsideTheRules() throws Exception {
     handler.handle(task(work(source("CANDIDATE"), "T", "A", null, Instant.now())));
     handler.handle(task(work(null, "T", "A", null, Instant.now())));
-    handler.handle(task(work(source("CORE"), "T", "A", null, Instant.now().minus(Duration.ofDays(91)))));
-    handler.handle(task(work(source("CORE"), "T", "A", null, Instant.now().minus(Duration.ofDays(90)).minusSeconds(5))));
+    handler.handle(task(work(source("FOLLOWED"), "T", "A", null, Instant.now().minus(Duration.ofDays(91)))));
+    handler.handle(task(work(source("FOLLOWED"), "T", "A", null, Instant.now().minus(Duration.ofDays(90)).minusSeconds(5))));
     assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT'")).isZero();
   }
 
@@ -319,7 +319,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
 
   @Test
   void noRecheckForBackfillOrOldPublications() throws Exception {
-    long src = source("CORE");
+    long src = source("FOLLOWED");
     long backfill = work(src, "T", "A", null, Instant.now());
     jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", backfill);
     long old = work(src, "T", "A", null, Instant.now());
@@ -341,7 +341,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
   @Test
   void aRecheckOfAWorkThatNoLongerQualifiesResolvesOnceAndSchedulesNothing() throws Exception {
     // queued while the work qualified; by the time it runs, the publication is older than 90 days
-    long id = work(source("CORE"), "T", "A", null, Instant.now().minus(Duration.ofDays(10)));
+    long id = work(source("FOLLOWED"), "T", "A", null, Instant.now().minus(Duration.ofDays(10)));
     jdbc.update("UPDATE work SET publication_date = ? WHERE id = ?", utcToday().minusDays(100), id);
     handler.handle(new Task(1, "RESOLVE_CONTENT", "{\"workId\":" + id + ",\"recheck\":1}", TaskPriority.LIVE, null,
         1, Instant.now(), null, null, null, "content:" + id + ":recheck:1", null));
@@ -352,7 +352,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
 
   @Test
   void noTitleNoAbstractIsNoText() throws Exception {
-    long id = work(source("CORE"), null, null, null, Instant.now());
+    long id = work(source("FOLLOWED"), null, null, null, Instant.now());
     handler.handle(task(id));
     Work w = works.get(id);
     assertThat(w.state()).isEqualTo("CONTENT_RESOLVED");
@@ -373,7 +373,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
       throw new AssertionError("a later route must not run after a win");
     })), works, sources, contents, blobs, policy, spool, index, queue, tx, Clock.systemUTC());
 
-    long id = work(source("CORE"), "T", "A", "cc-by", Instant.now());
+    long id = work(source("FOLLOWED"), "T", "A", "cc-by", Instant.now());
     h.handle(task(id));
     assertThat(works.get(id).textLevel()).isEqualTo("FULLTEXT");
     var rows = contents.listByWork(id);
@@ -392,7 +392,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     ContentRoute good = route("PMC", w -> Optional.of(new FetchedContent("PMC", "JATS",
         "<article/>".getBytes(StandardCharsets.UTF_8), doc, "cc-by", "https://example.org/x", true)));
     ContentRoute flaky = route("PMC", w -> { throw new IllegalStateException("flaky"); });
-    long id = work(source("CORE"), "T", "A", "cc-by", Instant.now());
+    long id = work(source("FOLLOWED"), "T", "A", "cc-by", Instant.now());
     new ResolveContentHandler(List.of(good), works, sources, contents, blobs, policy, spool, index, queue, tx, Clock.systemUTC())
         .handle(task(id));
     assertThat(works.get(id).textLevel()).isEqualTo("FULLTEXT");
@@ -588,7 +588,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
         .willReturn(aResponse().withBody(fixture("scielo/crossref-work-S1984-46702025000100400.json"))));
     stubFor(get(urlPathEqualTo("/api/v1/article/"))
         .willReturn(aResponse().withBody(fixture("scielo/article-S1984-46702025000100400.json"))));
-    long src = jdbc.queryForObject("INSERT INTO source (title, tier, origin, issns) VALUES ('Linguas', 'CORE', 'MANUAL', "
+    long src = jdbc.queryForObject("INSERT INTO source (title, tier, origin, issns) VALUES ('Linguas', 'FOLLOWED', 'MANUAL', "
         + "ARRAY['1984-4670']) RETURNING id", Long.class);
     long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, title, abstract, abstract_source, year, "
         + "publication_date, origin) VALUES ('10.1590/s1984-4689.v42.e24044', ?, 'Filogenia e taxonomia', "
@@ -616,7 +616,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
   @Test
   void aSpentBudgetOfTheTeiRouteDefersATeiRun() throws Exception {
     ContentRoute tei = route("OPENALEX_TEI", x -> { throw new BudgetExhaustedException(Instant.parse("2030-01-02T00:05:00Z")); });
-    long id = work(source("CORE"), "T", "A", "cc-by", Instant.now());
+    long id = work(source("FOLLOWED"), "T", "A", "cc-by", Instant.now());
     var h = withTopUps(List.of(tei));
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> h.handle(new Task(1, "RESOLVE_CONTENT",
         "{\"workId\":" + id + ",\"tei\":true}", TaskPriority.LIVE, null, 1, Instant.now(), null, null, null, "x",
@@ -630,7 +630,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
   @Test
   void noTextWorkIsRecheckedWhenATopUpWasDown(WireMockRuntimeInfo w) throws Exception {
     stubFor(get(urlPathEqualTo("/rest/search")).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "0")));
-    long src = source("CORE");
+    long src = source("FOLLOWED");
     long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, origin, first_seen_at) VALUES ('10.1234/nt.1', ?, "
         + "'LIVE', now()) RETURNING id", Long.class, src);
 
@@ -658,7 +658,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
         throw new BudgetExhaustedException("SPRINGER_META", Instant.now().plus(java.time.Duration.ofHours(3)));
       }
     };
-    long src = source("CORE");
+    long src = source("FOLLOWED");
     long id = jdbc.queryForObject("INSERT INTO work (doi, source_id, origin, first_seen_at) VALUES ('10.1234/nt.2', ?, "
         + "'LIVE', now()) RETURNING id", Long.class, src);
 
@@ -673,7 +673,7 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
   @Test
   void aTeiRunSkipsAWorkThatHasFullTextNow() throws Exception {
     ContentRoute tei = route("OPENALEX_TEI", x -> { throw new AssertionError("must not run"); });
-    long id = work(source("CORE"), "T", "A", "cc-by", Instant.now());
+    long id = work(source("FOLLOWED"), "T", "A", "cc-by", Instant.now());
     jdbc.update("UPDATE work SET text_level = 'FULLTEXT', state = 'INDEXED' WHERE id = ?", id);
     withTopUps(List.of(tei)).handle(new Task(1, "RESOLVE_CONTENT", "{\"workId\":" + id + ",\"tei\":true}",
         TaskPriority.REPROCESS, null, 1, Instant.now(), null, null, null, "x", null));

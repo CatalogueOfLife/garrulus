@@ -45,7 +45,7 @@ class FeedControllerIT extends AbstractPostgresIT {
   }
 
   long source() {
-    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Zootaxa', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+    return jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Zootaxa', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
   }
 
   long name(String name) {

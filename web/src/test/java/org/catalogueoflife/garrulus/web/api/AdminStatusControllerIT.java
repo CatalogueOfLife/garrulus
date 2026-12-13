@@ -44,7 +44,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
   @Test
   void reportsCounts() throws Exception {
     jdbc.update("INSERT INTO source (openalex_id, title, origin, tier) VALUES "
-        + "('S1','a','MANUAL','CORE'), ('S2','b','MANUAL','CORE'), ('S3','c','MANUAL','BROAD')");
+        + "('S1','a','MANUAL','FOLLOWED'), ('S2','b','MANUAL','FOLLOWED'), ('S3','c','MANUAL','FOLLOWED')");
     jdbc.update("INSERT INTO work (doi, origin, state, text_level) VALUES "
         + "('10.1/a','LIVE','CONTENT_RESOLVED','FULLTEXT'), ('10.1/b','LIVE','CONTENT_RESOLVED','FULLTEXT'), "
         + "('10.1/c','LIVE','CONTENT_RESOLVED','ABSTRACT_ONLY'), ('10.1/d','LIVE','DISCOVERED', NULL)");
@@ -66,8 +66,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/works/CONTENT_RESOLVED/FULLTEXT").asLong()).isEqualTo(2);
     assertThat(s.at("/works/CONTENT_RESOLVED/ABSTRACT_ONLY").asLong()).isEqualTo(1);
     assertThat(s.at("/works/DISCOVERED/NONE").asLong()).isEqualTo(1);
-    assertThat(s.at("/sources/CORE").asLong()).isEqualTo(2);
-    assertThat(s.at("/sources/BROAD").asLong()).isEqualTo(1);
+    assertThat(s.at("/sources/FOLLOWED").asLong()).isEqualTo(3);
     assertThat(s.path("apiUsage").size()).isEqualTo(1); // today only
     assertThat(s.at("/apiUsage/0/service").asString()).isEqualTo("openalex");
     assertThat(s.at("/apiUsage/0/calls").asLong()).isEqualTo(12);
@@ -218,7 +217,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM layer_health");
     jdbc.update("DELETE FROM source_route");
     long cn = jdbc.queryForObject("INSERT INTO source (openalex_id, title, origin, tier, country) "
-        + "VALUES ('SC','c','MANUAL','CORE','CN') RETURNING id", Long.class);
+        + "VALUES ('SC','c','MANUAL','FOLLOWED','CN') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, 'MAGTECH', '{\"a\":1}', 'ACTIVE', 'SEED'), (?, 'MAGTECH', '{\"a\":2}', 'BROKEN', 'SEED'), "
         + "(?, 'OAI', '{}', 'ACTIVE', 'SEED')", cn, cn, cn);

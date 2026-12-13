@@ -25,8 +25,8 @@ describe('AdminJournalPage', () => {
       return HttpResponse.json(detail().source);
     }));
     page();
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Accept as CORE' }));
-    await waitFor(() => expect(body).toEqual({ tier: 'CORE', active: true }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Follow' }));
+    await waitFor(() => expect(body).toEqual({ tier: 'FOLLOWED', active: true }));
     expect(xsrf).toBe('tok123');
   });
   it('rendersHarvestedTextAsText', async () => {
@@ -248,13 +248,13 @@ describe('AdminJournalPage', () => {
       source: { ...detail().source, tier, issns: [], issnL: null, openalexId: null, ...over }, routes });
     const route = (status: string) => ({ id: 1, layer: 'OAI', config: { base: 'https://j.example.org/oai' }, status, origin: 'ADMIN', created: '2026-01-01T00:00:00Z' });
     const alert = /Nothing will be harvested: this journal has no ISSN, no OpenAlex id and no route/;
-    useDetail(bare('CORE'));
+    useDetail(bare('FOLLOWED'));
     const first = page();
     expect(await screen.findByText(alert)).toBeInTheDocument();
     first.unmount();
     // a usable route, an ISSN, an OpenAlex id or a candidate tier: no warning
-    for (const d of [bare('BROAD', [route('PENDING')]), bare('CORE', [route('ACTIVE')]), bare('CORE', [], { issns: ['1234-5678'] }),
-      bare('CORE', [], { openalexId: 'S1' }), bare('CANDIDATE')]) {
+    for (const d of [bare('FOLLOWED', [route('PENDING')]), bare('FOLLOWED', [route('ACTIVE')]), bare('FOLLOWED', [], { issns: ['1234-5678'] }),
+      bare('FOLLOWED', [], { openalexId: 'S1' }), bare('CANDIDATE')]) {
       useDetail(d);
       const r = page();
       await screen.findByRole('heading', { name: 'Routes' });
@@ -262,14 +262,14 @@ describe('AdminJournalPage', () => {
       r.unmount();
     }
     // a BROKEN route does not count
-    useDetail(bare('CORE', [route('BROKEN')]));
+    useDetail(bare('FOLLOWED', [route('BROKEN')]));
     page();
     expect(await screen.findByText(alert)).toBeInTheDocument();
   });
   it('showsDiscoveryOutcomeAndAddsCandidate', async () => {
     const feed = 'https://j.example.org/feed';
     useDetail(detail({
-      source: { ...detail().source, tier: 'CORE', active: true },
+      source: { ...detail().source, tier: 'FOLLOWED', active: true },
       routes: [{ id: 7, layer: 'FEED', status: 'PAUSED', origin: 'ADMIN', config: { url: 'https://j.example.org/old' } }],
       feedDiscovery: {
         runAt: '2026-12-20T03:00:00Z', outcome: 'UNCONFIRMED',
@@ -303,7 +303,7 @@ describe('AdminJournalPage', () => {
   it('aPublisherFeedCandidateCannotBeAdded', async () => {
     const pub = 'https://j.example.org/all.rss';
     useDetail(detail({
-      source: { ...detail().source, tier: 'CORE', active: true },
+      source: { ...detail().source, tier: 'FOLLOWED', active: true },
       feedDiscovery: {
         runAt: '2026-12-20T03:00:00Z', outcome: 'UNCONFIRMED',
         candidates: [
@@ -343,14 +343,14 @@ describe('AdminJournalPage aliases', () => {
 describe('AdminJournalPage merge', () => {
   // the intermediate ids of a typed number (4, 40, 404) are unknown journals; a test's own handlers win
   beforeEach(() => { server.use(http.get('/api/admin/sources/:id', () => HttpResponse.json({ error: 'not found' }, { status: 404 }))); });
-  const other = { id: 9, title: 'Revista X (older record)', tier: 'CORE', active: true, issns: ['8765-4321'], origin: 'MANUAL', openalexId: 'S99',
+  const other = { id: 9, title: 'Revista X (older record)', tier: 'FOLLOWED', active: true, issns: ['8765-4321'], origin: 'MANUAL', openalexId: 'S99',
     publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes: {}, registrations: 0 };
   const dup = (id: number, title: string, works: number, over = {}) => ({ id, title, tier: 'CANDIDATE', publicationStatus: 'ACTIVE', issns: [], openalexId: null, homepage: null, works, ...over });
   const useSearch = () => server.use(
     http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [other] })),
     http.get('/api/admin/sources/duplicates', ({ request }) => {
       const t = new URL(request.url).searchParams.get('title') ?? '';
-      return HttpResponse.json(t.startsWith('Revista <b>X') ? [{ titleKey: 'revistax', sources: [dup(5, 'Revista <b>X</b>', 12, { issns: ['1234-5678'] }), dup(9, 'Revista X (older record)', 340, { tier: 'CORE', openalexId: 'S99', issns: ['8765-4321'] })] }] : []);
+      return HttpResponse.json(t.startsWith('Revista <b>X') ? [{ titleKey: 'revistax', sources: [dup(5, 'Revista <b>X</b>', 12, { issns: ['1234-5678'] }), dup(9, 'Revista X (older record)', 340, { tier: 'FOLLOWED', openalexId: 'S99', issns: ['8765-4321'] })] }] : []);
     }),
   );
 
@@ -380,7 +380,7 @@ describe('AdminJournalPage merge', () => {
     expect(kept).toHaveTextContent('Revista X (older record)');
     expect(kept).toHaveTextContent('8765-4321');
     expect(kept).toHaveTextContent('S99');
-    expect(kept).toHaveTextContent('CORE');
+    expect(kept).toHaveTextContent('FOLLOWED');
     await waitFor(() => expect(removed).toHaveTextContent('12'));
     expect(kept).toHaveTextContent('340');
     expect(within(dialog).getByText(/cannot be undone/)).toBeInTheDocument();
@@ -462,7 +462,7 @@ describe('AdminJournalPage merge', () => {
     return { user, dialog: await screen.findByRole('dialog') };
   };
   const removedWith = (over: Record<string, unknown>) => { const d = detail(); return { ...d, source: { ...d.source, ...over } }; };
-  const keptLike = (over: Record<string, unknown>) => ({ ...other, issns: ['1234-5678'], openalexId: 'S99', tier: 'CORE', ...over });
+  const keptLike = (over: Record<string, unknown>) => ({ ...other, issns: ['1234-5678'], openalexId: 'S99', tier: 'FOLLOWED', ...over });
 
   it('mergeDialogExplainsAlias', async () => {
     const { dialog } = await openDialog(keptLike({}), removedWith({ openalexId: 'S5' }));
@@ -496,24 +496,24 @@ describe('AdminJournalPage merge', () => {
   });
 
   it('warnsWhenTheRemovedJournalIsFollowedAndTheKeptOneIsNot', async () => {
-    const { dialog } = await openDialog(keptLike({ tier: 'CANDIDATE' }), removedWith({ tier: 'CORE' }));
+    const { dialog } = await openDialog(keptLike({ tier: 'CANDIDATE' }), removedWith({ tier: 'FOLLOWED' }));
     expect(await within(dialog).findByText(/The kept journal is CANDIDATE: it will not be harvested or shown publicly\. Promote it first\./)).toBeInTheDocument();
     expect(within(dialog).queryByText(/identifiers the kept one lacks/)).toBeNull();
   });
 
   it('warnsWhenTheKeptJournalIsInactiveOrCeased', async () => {
-    const inactive = await openDialog(keptLike({ active: false }), removedWith({ tier: 'BROAD' }));
+    const inactive = await openDialog(keptLike({ active: false }), removedWith({ tier: 'FOLLOWED' }));
     expect(await within(inactive.dialog).findByText(/The kept journal is inactive.*Activate it or change its status first\./)).toBeInTheDocument();
     expect(within(inactive.dialog).queryByText(/Promote it first/)).toBeNull();
   });
 
   it('warnsWhenTheKeptJournalIsCeased', async () => {
-    const { dialog } = await openDialog(keptLike({ publicationStatus: 'CEASED' }), removedWith({ tier: 'CORE' }));
+    const { dialog } = await openDialog(keptLike({ publicationStatus: 'CEASED' }), removedWith({ tier: 'FOLLOWED' }));
     expect(await within(dialog).findByText(/The kept journal is CEASED.*Activate it or change its status first\./)).toBeInTheDocument();
   });
 
   it('showsNoWarningInTheNormalCase', async () => {
-    const { dialog } = await openDialog(keptLike({}), removedWith({ tier: 'CORE' }));
+    const { dialog } = await openDialog(keptLike({}), removedWith({ tier: 'FOLLOWED' }));
     expect(await within(dialog).findByRole('group', { name: 'Kept' })).toHaveTextContent('S99');
     expect(within(dialog).queryByText(/identifiers the kept one lacks/)).toBeNull();
     expect(within(dialog).queryByText(/The kept journal is/)).toBeNull();
@@ -535,8 +535,8 @@ describe('AdminJournalPage merge', () => {
   });
 
   describe('continued by', () => {
-    const old = (over = {}) => detail({ source: { ...detail().source, tier: 'CORE', active: true, issns: ['1234-5678', '2982-5164'], ...over } });
-    const succ = (over = {}) => ({ ...other, tier: 'BROAD', issns: ['2982-5164', '2982-6799'], ...over });
+    const old = (over = {}) => detail({ source: { ...detail().source, tier: 'FOLLOWED', active: true, issns: ['1234-5678', '2982-5164'], ...over } });
+    const succ = (over = {}) => ({ ...other, tier: 'FOLLOWED', issns: ['2982-5164', '2982-6799'], ...over });
     const open = async (d = old(), s = succ()) => {
       useDetail(d);
       server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [s] })));
@@ -584,9 +584,9 @@ describe('AdminJournalPage merge', () => {
       const { user, bodies } = await open(old(), succ({ tier: 'CANDIDATE' }));
       await user.click(screen.getByRole('button', { name: 'Continued by…' }));
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByRole('checkbox', { name: /Make the successor CORE/ })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: /Make the successor FOLLOWED/ })).toBeChecked();
       await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
-      await waitFor(() => expect(bodies['9']).toEqual([{ tier: 'CORE' }]));
+      await waitFor(() => expect(bodies['9']).toEqual([{ tier: 'FOLLOWED' }]));
       expect(bodies['5']).toHaveLength(1);
     });
 

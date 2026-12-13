@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The mails about registrations, one instance via ShedLock:
  * <ul>
  *   <li>{@link #decisions()} ({@code garrulus.registrations.mail-cron}): a registration identified while its journal
- *   was a CANDIDATE whose source is now CORE or BROAD (ACCEPTED) or EXCLUDED (DECLINED) gets its decision recorded and
+ *   was a CANDIDATE whose source is now FOLLOWED (ACCEPTED) or EXCLUDED (DECLINED) gets its decision recorded and
  *   one mail to the user's verified address; without one the mail is logged as suppressed. At most once: the decision
  *   is recorded when it is claimed, a failed send is not retried, a later tier change sends nothing. Withdrawn
  *   registrations and those of journals covered or ceased at registration never mail.</li>

@@ -84,7 +84,7 @@ class RegistryDeadlockTest {
   @Test
   void addSourceOfAnAliasDeadlockDefersWithoutAttempt() {
     SourceMapper sources = mock(SourceMapper.class);
-    Source kept = new Source(7L, "S1", null, List.of("1175-5326"), "T", null, null, null, null, "BROAD", "MANUAL",
+    Source kept = new Source(7L, "S1", null, List.of("1175-5326"), "T", null, null, null, null, "FOLLOWED", "MANUAL",
         null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "ADMIN");
     when(sources.findByOpenalexId("S2")).thenReturn(kept); // S2 is an alias of the kept journal S1
     when(sources.get(7L)).thenReturn(kept);
@@ -94,7 +94,7 @@ class RegistryDeadlockTest {
     org.catalogueoflife.garrulus.indexer.source.AddSourceHandler h =
         new org.catalogueoflife.garrulus.indexer.source.AddSourceHandler(null, sources, null, null, null, null, tx,
             null, null, mock(IdentityLocks.class), CLOCK);
-    Task task = new Task(1, "ADD_SOURCE", "{\"openalexId\":\"S2\",\"tier\":\"CORE\"}", TaskPriority.LIVE,
+    Task task = new Task(1, "ADD_SOURCE", "{\"openalexId\":\"S2\",\"tier\":\"FOLLOWED\"}", TaskPriority.LIVE,
         TaskState.RUNNING, 1, null, null, null, null, null, null);
 
     assertThatThrownBy(() -> h.handle(task)).isInstanceOfSatisfying(ServiceOutageException.class,

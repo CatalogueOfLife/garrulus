@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A user's journal registration as the API shows it. {@code status} is derived when it is read, from the state and the
  * current tier and publication status of the source the registration points at (which follows a fold): IDENTIFYING,
- * COVERED (CORE or BROAD), CANDIDATE, DECLINED (EXCLUDED), CEASED, NOT_IDENTIFIED or WITHDRAWN.
+ * COVERED (FOLLOWED), CANDIDATE, DECLINED (EXCLUDED), CEASED, NOT_IDENTIFIED or WITHDRAWN.
  */
 public record RegistrationDto(long id, String kind, String input, @Nullable String note, String state,
     @Nullable String outcome, @Nullable String reason, String status, @Nullable JournalDto journal, Instant created,

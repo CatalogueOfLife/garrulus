@@ -26,7 +26,7 @@ const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
  * default "Has scientific names" (switching it off counts).
  */
 export function activeFilterCount(f: WorkFilter): number {
-  const on = [f.taxon, f.taxgroup, f.code, f.journalType, f.hasActs, !namedOnly(f), f.subfield, f.tier, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
+  const on = [f.taxon, f.taxgroup, f.code, f.journalType, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
   return on.filter(Boolean).length;
 }
 
@@ -167,15 +167,6 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
           {disciplineOptions(disciplines.data, filter.subfield).map((o) => <option key={o.value} value={o.value} title={o.value || undefined}>{o.label}</option>)}
         </NativeSelect>
         {disciplines.isError ? <Text size="sm" c="dimmed">Discipline names are not available now; codes are shown.</Text> : null}
-      </Field>
-
-      <Field title="Journal tier">
-        <NativeSelect
-          aria-label="Journal tier"
-          value={filter.tier ?? ''}
-          data={[{ value: '', label: 'Any' }, { value: 'CORE', label: 'Core' }, { value: 'BROAD', label: 'Broad' }]}
-          onChange={(e) => onChange({ tier: e.currentTarget.value || undefined, offset: undefined })}
-        />
       </Field>
 
       <Field title="Open access">

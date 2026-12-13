@@ -67,7 +67,7 @@ function RoutesSection({ d }: { d: AdminSourceDetail }) {
   };
   const s = d.source;
   const usable = d.routes.some((r) => ['PENDING', 'VERIFIED', 'ACTIVE'].includes(r.status));
-  const nothingToHarvest = (s.tier === 'CORE' || s.tier === 'BROAD') && !s.openalexId && !s.issnL && s.issns.length === 0 && !usable;
+  const nothingToHarvest = s.tier === 'FOLLOWED' && !s.openalexId && !s.issnL && s.issns.length === 0 && !usable;
   return (
     <Section title="Routes">
       {nothingToHarvest && <Alert color="orange">Nothing will be harvested: this journal has no ISSN, no OpenAlex id and no route. Add a route or an ISSN.</Alert>}
@@ -412,8 +412,7 @@ export function AdminJournalPage() {
           {indexedFigures(s) && <p>{indexedFigures(s)}</p>}
           {s.proposal && <p>Proposal: {s.proposal.toLowerCase()}. Nothing is applied until you act below.</p>}
           <div className={classes.actions}>
-            <Button loading={patchM.isPending} onClick={() => patch({ tier: 'CORE', active: true })}>Accept as CORE</Button>
-            <Button loading={patchM.isPending} onClick={() => patch({ tier: 'BROAD', active: true })}>Accept as BROAD</Button>
+            <Button loading={patchM.isPending} onClick={() => patch({ tier: 'FOLLOWED', active: true })}>Follow</Button>
             <ConfirmButton question="Exclude this journal?" confirmLabel="Yes, decline" color="red" onConfirm={() => patch({ tier: 'EXCLUDED' })}>Decline</ConfirmButton>
             <Button variant="outline" loading={sampleM.isPending} onClick={() => sampleM.mutate()}>Sample now</Button>
           </div>

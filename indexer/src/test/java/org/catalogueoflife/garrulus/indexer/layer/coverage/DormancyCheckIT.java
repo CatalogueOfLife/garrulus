@@ -34,7 +34,7 @@ class DormancyCheckIT extends AbstractPostgresIT {
 
   long source() {
     return jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
-        + "VALUES ('1234-5679', 'J', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+        + "VALUES ('1234-5679', 'J', 'FOLLOWED', 'MANUAL', now()) RETURNING id", Long.class);
   }
 
   void work(long source, LocalDate published) {

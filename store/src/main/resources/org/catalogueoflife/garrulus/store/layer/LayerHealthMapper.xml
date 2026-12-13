@@ -80,7 +80,7 @@
   <select id="missesBySource" resultType="map">
     WITH served AS (
       <if test="routeLayer == null">
-        SELECT id AS source_id FROM source WHERE active AND tier IN ('CORE','BROAD') AND publication_status = 'ACTIVE' AND onboarded_at IS NOT NULL
+        SELECT id AS source_id FROM source WHERE active AND tier = 'FOLLOWED' AND publication_status = 'ACTIVE' AND onboarded_at IS NOT NULL
         <if test="layer == 'OPENALEX'">AND openalex_id IS NOT NULL</if>
         <if test="layer == 'CROSSREF'">AND (issn_l IS NOT NULL OR cardinality(issns) &gt; 0)</if>
       </if>

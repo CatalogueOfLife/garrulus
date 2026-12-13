@@ -62,7 +62,7 @@ function Result({ r, onDone, onWithdraw, busy, error }: { r: Registration; onDon
         {j?.issns.length ? <Text size="sm" c="dimmed">ISSN {j.issns.join(', ')}</Text> : null}
         {j?.publisher ? <Text size="sm" c="dimmed">{j.publisher}</Text> : null}
         <Text size="sm" mt={4}>{STATUS_TEXT[r.status]}</Text>
-        {j && (j.tier === 'CORE' || j.tier === 'BROAD') ? (
+        {j && j.tier === 'FOLLOWED' ? (
           <Anchor component={Link} to={`/source/${j.id}`} size="sm">Open the journal</Anchor>
         ) : null}
       </div>

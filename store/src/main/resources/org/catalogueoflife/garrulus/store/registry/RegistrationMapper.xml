@@ -130,7 +130,7 @@
       SELECT r.id, CASE WHEN s.tier = 'EXCLUDED' THEN 'DECLINED' ELSE 'ACCEPTED' END AS decision
       FROM source_registration r JOIN source s ON s.id = r.source_id
       WHERE r.state = 'IDENTIFIED' AND r.tier_at_identification = 'CANDIDATE' AND r.decision IS NULL
-        AND s.tier IN ('CORE','BROAD','EXCLUDED')
+        AND s.tier IN ('FOLLOWED','EXCLUDED')
       ORDER BY r.id LIMIT #{limit}
       FOR UPDATE OF r SKIP LOCKED)
     UPDATE source_registration r SET decision = due.decision, decision_at = now()

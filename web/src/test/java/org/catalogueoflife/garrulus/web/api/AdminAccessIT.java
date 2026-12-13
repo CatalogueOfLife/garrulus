@@ -126,9 +126,9 @@ class AdminAccessIT extends AbstractAuthIT {
       assertThat(b.json("GET", "/api/admin/status", null, Map.of()).statusCode()).isEqualTo(403);
       assertThat(b.json("GET", "/api/admin/sources", null, Map.of()).statusCode()).isEqualTo(403);
       assertThat(b.json("GET", patchPath() + "/routes", null, Map.of()).statusCode()).isEqualTo(403);
-      assertThat(b.json("PATCH", patchPath(), "{\"tier\":\"CORE\"}", xsrf).statusCode()).isEqualTo(403);
+      assertThat(b.json("PATCH", patchPath(), "{\"tier\":\"FOLLOWED\"}", xsrf).statusCode()).isEqualTo(403);
       assertThat(b.json("POST", "/api/admin/tasks", TASK, xsrf).statusCode()).isEqualTo(403);
-      assertThat(b.json("POST", "/api/admin/sources", "{\"openalexId\":\"S1\",\"tier\":\"CORE\"}", xsrf)
+      assertThat(b.json("POST", "/api/admin/sources", "{\"openalexId\":\"S1\",\"tier\":\"FOLLOWED\"}", xsrf)
           .statusCode()).isEqualTo(403);
       assertThat(b.json("POST", "/api/admin/digests/run", "{\"userId\":1}", xsrf).statusCode()).isEqualTo(403);
     }
@@ -148,14 +148,14 @@ class AdminAccessIT extends AbstractAuthIT {
   @Test
   void adminSessionWriteNeedsXsrf() throws Exception {
     Browser admin = signedInAsAdmin(listedUser(null));
-    assertThat(admin.json("PATCH", patchPath(), "{\"tier\":\"BROAD\",\"active\":false}", Map.of()).statusCode())
+    assertThat(admin.json("PATCH", patchPath(), "{\"tier\":\"FOLLOWED\",\"active\":false}", Map.of()).statusCode())
         .isEqualTo(403);
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, source))
         .isEqualTo("CANDIDATE");
-    assertThat(admin.json("PATCH", patchPath(), "{\"tier\":\"BROAD\",\"active\":false}", xsrf(admin)).statusCode())
+    assertThat(admin.json("PATCH", patchPath(), "{\"tier\":\"FOLLOWED\",\"active\":false}", xsrf(admin)).statusCode())
         .isEqualTo(200);
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, source))
-        .isEqualTo("BROAD");
+        .isEqualTo("FOLLOWED");
   }
 
   @Test
@@ -192,7 +192,7 @@ class AdminAccessIT extends AbstractAuthIT {
       assertThat(me.statusCode()).isEqualTo(200);
       assertThat(me.body()).contains("\"admin\":false");
       assertThat(sameSession.json("GET", "/api/admin/status", null, Map.of()).statusCode()).isEqualTo(403);
-      assertThat(sameSession.json("PATCH", patchPath(), "{\"tier\":\"CORE\"}", xsrf(sameSession)).statusCode())
+      assertThat(sameSession.json("PATCH", patchPath(), "{\"tier\":\"FOLLOWED\"}", xsrf(sameSession)).statusCode())
           .isEqualTo(403);
       assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, source))
           .isEqualTo("CANDIDATE");

@@ -39,7 +39,7 @@ public interface SourceRouteMapper {
       @Param("limit") int limit);
 
   /**
-   * VERIFIED routes of active CORE/BROAD sources with no QUEUED or RUNNING {@code HARVEST_<layer>} task of their own
+   * VERIFIED routes of active FOLLOWED sources with no QUEUED or RUNNING {@code HARVEST_<layer>} task of their own
    * (an onboarding pass already under way) and no onboarding pass that went DEAD since the route was last verified,
    * oldest first: the routes the nightly rollout starts.
    */

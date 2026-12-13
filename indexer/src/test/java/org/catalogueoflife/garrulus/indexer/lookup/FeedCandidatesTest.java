@@ -29,7 +29,7 @@ class FeedCandidatesTest {
   }
 
   static Source journal(long id, @Nullable String homepage, String... issns) {
-    return new Source(id, null, null, List.of(issns), "Journal " + id, null, null, null, null, "CORE", "MANUAL", null,
+    return new Source(id, null, null, List.of(issns), "Journal " + id, null, null, null, null, "FOLLOWED", "MANUAL", null,
         true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, homepage);
   }
 

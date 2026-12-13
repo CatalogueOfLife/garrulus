@@ -38,7 +38,7 @@ class AdminRegistrationControllerIT extends AbstractPostgresIT {
 
   @Test
   void listsByState() throws Exception {
-    long source = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Zeta Journal', 'CORE', "
+    long source = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Zeta Journal', 'FOLLOWED', "
         + "'REGISTERED') RETURNING id", Long.class);
     long user = jdbc.queryForObject("INSERT INTO app_user (email, display_name) VALUES ('t12r@example.org', 'Grace') "
         + "RETURNING id", Long.class);
@@ -67,7 +67,7 @@ class AdminRegistrationControllerIT extends AbstractPostgresIT {
     assertThat(v.path("sourceTitle").asString()).isEqualTo("Zeta Journal");
     assertThat(v.path("userDisplayName").asString()).isEqualTo("Grace");
     // the CURRENT tier of the source, not the one at identification
-    assertThat(v.path("sourceTier").asString()).isEqualTo("CORE");
+    assertThat(v.path("sourceTier").asString()).isEqualTo("FOLLOWED");
     assertThat(v.path("sourcePublicationStatus").asString()).isEqualTo("ACTIVE");
 
     JsonNode failed = JSON.readTree(get("/api/admin/registrations?state=NOT_IDENTIFIED", "test-token").body());

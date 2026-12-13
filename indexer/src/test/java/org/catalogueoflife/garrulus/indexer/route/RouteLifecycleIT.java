@@ -140,7 +140,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void rolloutTakesTwentyPerNight() {
-    long wanted = source("S1", "CORE", true);
+    long wanted = source("S1", "FOLLOWED", true);
     long candidate = source("S2", "CANDIDATE", false);
     long unwanted = route(candidate, "VERIFIED", "{\"base\":\"https://x.example.org/oai\",\"n\":0}");
     long first = 0;
@@ -173,8 +173,8 @@ class RouteLifecycleIT extends AbstractPostgresIT {
   @Test
   void onboardingPassEndsActiveAndBackfillsJournalsWithoutOpenalexId(WireMockRuntimeInfo w) throws Exception {
     stubOai();
-    long longTail = source(null, "CORE", false);
-    long known = source("S3", "CORE", true);
+    long longTail = source(null, "FOLLOWED", false);
+    long known = source("S3", "FOLLOWED", true);
     long a = oaiRoute(w, longTail, "VERIFIED", "/oai");
     long b = oaiRoute(w, known, "VERIFIED", "/oai");
     new RouteRolloutScheduler(routes, queue, clock, env(true)).rollout();
@@ -206,7 +206,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void rolloutAndBackfillIgnorePublisherFeeds() throws Exception {
-    long followed = source("S1", "CORE", true);
+    long followed = source("S1", "FOLLOWED", true);
     long publisher = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(NULL, 'FEED', '{\"url\":\"https://p.example.org/rss\",\"scope\":\"multi\"}'::jsonb, 'VERIFIED', 'ADMIN') "
         + "RETURNING id", Long.class);
@@ -225,7 +225,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void routeBackfillTaskEnqueuesForAnySource() throws Exception {
-    long known = source("S4", "CORE", true);
+    long known = source("S4", "FOLLOWED", true);
     long active = route(known, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
     long paused = route(known, "PAUSED", "{\"base\":\"https://y.example.org/oai\"}");
     backfill.handle(new Task(0, RouteBackfill.TYPE, "{\"sourceId\":" + known + "}", TaskPriority.LIVE,
@@ -237,7 +237,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void noRecrawlOfTheCrossrefHistoryAndNoParallelRouteBackfill() throws Exception {
-    long longTail = source(null, "CORE", true);
+    long longTail = source(null, "FOLLOWED", true);
     long route = route(longTail, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
     LocalDate from = LocalDate.of(2000, 1, 1);
     // a continuation of the route's backfill is still queued, and the Crossref history was read before
@@ -276,7 +276,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("from-pub-date:2011-01-01"))
         .willReturn(aResponse().withBody(crossrefPage(List.of(
             crossrefItem("10.3897/longtail.1", "Carabus in 2011", 2011, 5, 20))))));
-    long longTail = source(null, "CORE", true);
+    long longTail = source(null, "FOLLOWED", true);
     long route = oaiRoute(w, longTail, "ACTIVE", "/oai");
     backfill.enqueue(longTail);
     drain("HARVEST_OAI", oaiHandler());
@@ -340,7 +340,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void ceasedJournalIsNotBackfilled() throws Exception {
-    long known = source("S5", "CORE", true);
+    long known = source("S5", "FOLLOWED", true);
     route(known, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", known);
     backfill.handle(new Task(0, RouteBackfill.TYPE, "{\"sourceId\":" + known + "}", TaskPriority.LIVE,
@@ -350,7 +350,7 @@ class RouteLifecycleIT extends AbstractPostgresIT {
 
   @Test
   void routeBackfillEndsDoneForAMergedJournal() throws Exception {
-    long survivor = source("S6", "CORE", true);
+    long survivor = source("S6", "FOLLOWED", true);
     route(survivor, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
     long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
     backfill.handle(new Task(0, RouteBackfill.TYPE, "{\"sourceId\":" + gone + "}", TaskPriority.LIVE,

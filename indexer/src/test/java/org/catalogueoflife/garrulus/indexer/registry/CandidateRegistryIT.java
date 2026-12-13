@@ -62,7 +62,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   @Test
   void anOfferOfAnAliasIdIsTheKeptJournal() {
     long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin) VALUES ('S4001', 'Kept', "
-        + "'BROAD', 'MANUAL') RETURNING id", Long.class);
+        + "'FOLLOWED', 'MANUAL') RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S4002', ?)", kept);
 
     CandidateRegistry.Offer o = registry.offer(new Candidate("PLAZI", "x", List.of(), "Kept again", null, null, "S4002",
@@ -114,15 +114,15 @@ class CandidateRegistryIT extends AbstractPostgresIT {
     long id = sources.insertCandidate(new Source(null, null, null, List.of(PRINT), "Existing", null, null, null, null,
         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
         null, null));
-    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id = ?", id);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", id);
     jdbc.update("DELETE FROM task");
     CandidateRegistry.Offer o = registry.offer(cand("BLR", "blr", List.of(PRINT, "0002-936X"), "Other title"),
         TaskPriority.BACKFILL);
     assertThat(o.created()).isFalse();
     assertThat(o.sourceId()).isEqualTo(id);
-    assertThat(o.tier()).isEqualTo("CORE");
+    assertThat(o.tier()).isEqualTo("FOLLOWED");
     Source s = sources.get(id);
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.title()).isEqualTo("Existing");
     assertThat(s.issns()).containsExactly(PRINT); // self-declared ISSNs are a signal, not identity
     assertThat(signals.forSource(id)).hasSize(1);
@@ -136,7 +136,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
     long id = sources.insertCandidate(new Source(null, null, null, List.of(PRINT), "Existing", null, null, null, null,
         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
         null, null));
-    jdbc.update("UPDATE source SET tier = 'CORE' WHERE id = ?", id);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", id);
     CandidateRegistry.Offer o = registry.offer(cand("DOAJ", "doaj", List.of(PRINT, "0002-936X"), "Other title"),
         TaskPriority.BACKFILL);
     assertThat(o.sourceId()).isEqualTo(id);
@@ -147,10 +147,10 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   @Test
   void beaconIssnsNeverWidenOrFoldAFollowedJournal() {
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Zootaxa', 'MANUAL', "
-        + "'CORE', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
+        + "'FOLLOWED', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
     CandidateRegistry.Offer other = registry.offer(cand("BLR", "blr", List.of(ONLINE), "Another journal"),
         TaskPriority.BACKFILL);
-    // one OJS row typed with the CORE journal's ISSN and another journal's (and the 0000-0000 placeholder)
+    // one OJS row typed with the followed journal's ISSN and another journal's (and the 0000-0000 placeholder)
     CandidateRegistry.Offer o = registry.offer(cand("PKP_BEACON", "", List.of(PRINT, ONLINE, "0000-0000"), "Mixed"),
         TaskPriority.BACKFILL);
     assertThat(o.sourceId()).isEqualTo(core);
@@ -200,7 +200,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   @Test
   void beaconRouteReachesAFollowedJournalOnce() {
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Followed', 'MANUAL', "
-        + "'CORE', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
+        + "'FOLLOWED', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
     registry.offer(beacon(List.of(PRINT), "https://ojs.example.org/index.php/j/oai", "j"), TaskPriority.BACKFILL);
     registry.offer(beacon(List.of(PRINT), "https://ojs.example.org/index.php/j/oai", "j"), TaskPriority.BACKFILL);
     assertThat(routes.forSource(core)).singleElement().satisfies(r -> {
@@ -227,7 +227,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   @Test
   void beaconRouteIsNotAddedNextToAnOaiRouteWithTheSameBaseAndSet() {
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Followed', 'MANUAL', "
-        + "'CORE', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
+        + "'FOLLOWED', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES (?, 'OAI', "
         + "'{\"base\":\"https://ojs.example.org/oai\",\"set\":\"j\",\"prefix\":\"jats\"}', 'ACTIVE', 'ADMIN')", core);
     registry.offer(beacon(List.of(PRINT), "https://ojs.example.org/oai", "j"), TaskPriority.BACKFILL);
@@ -238,7 +238,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   @Test
   void registeredRouteHintNeverReachesAFollowedJournal() {
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Followed', 'MANUAL', "
-        + "'CORE', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
+        + "'FOLLOWED', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
     registry.offer(cand("REGISTERED", "9", List.of(PRINT), "Page"), TaskPriority.LIVE);
     assertThat(routes.forSource(core)).isEmpty();
     assertThat(tasks("VERIFY_ROUTE")).isZero();
@@ -249,14 +249,14 @@ class CandidateRegistryIT extends AbstractPostgresIT {
     CandidateRegistry.Offer older = registry.offer(new Candidate("BLR", "", List.of(ONLINE), "Zootaxa", null, null, null,
         "{}", List.of(), null), TaskPriority.BACKFILL);
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by, issns) VALUES ('Zootaxa', "
-        + "'MANUAL', 'CORE', 'ADMIN', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
+        + "'MANUAL', 'FOLLOWED', 'ADMIN', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
     assertThat(core).isGreaterThan(older.sourceId());
 
     CandidateRegistry.Offer o = registry.offer(evidence("DOAJ", "", List.of(PRINT, ONLINE), "Zootaxa"),
         TaskPriority.BACKFILL);
 
     assertThat(o.sourceId()).isEqualTo(core);
-    assertThat(o.tier()).isEqualTo("CORE");
+    assertThat(o.tier()).isEqualTo("FOLLOWED");
     assertThat(sources.get(older.sourceId())).isNull();
     assertThat(sources.get(core).issns()).containsExactly(PRINT, ONLINE);
     assertThat(signals.forSource(core)).extracting(org.catalogueoflife.garrulus.store.registry.SourceSignal::origin)
@@ -290,7 +290,7 @@ class CandidateRegistryIT extends AbstractPostgresIT {
   @Test
   void foldOntoAFollowedJournalVerifiesTheMovedRoutes() {
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Zootaxa', 'MANUAL', "
-        + "'CORE', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
+        + "'FOLLOWED', ?::text[]) RETURNING id", Long.class, "{" + PRINT + "}");
     CandidateRegistry.Offer e = registry.offer(cand("PKP_BEACON", "pkp", List.of(ONLINE), "Zootaxa"),
         TaskPriority.BACKFILL);
     long route = routes.forSource(e.sourceId()).getFirst().id();

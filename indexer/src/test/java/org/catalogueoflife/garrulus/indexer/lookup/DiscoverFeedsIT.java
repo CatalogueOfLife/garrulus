@@ -230,7 +230,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void feedWithEvidenceBecomesActiveRouteForOnboardedJournal(WireMockRuntimeInfo w) {
     ojsSite(w);
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     for (int i = 1; i <= 5; i++) work(id, title(i), "10.9999/bex." + i);
     discover(id);
 
@@ -256,7 +256,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   void unonboardedJournalGetsVerifiedRoute(WireMockRuntimeInfo w) {
     ojsSite(w);
     // no works: the feed's title is the journal's (positive evidence)
-    long id = journal("Bulletin of Examples", "BROAD", base(w) + "/index.php/bex", false, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", false, "1234-5679");
     discover(id);
     List<SourceRoute> added = feedRoutes(id);
     assertThat(added).hasSize(1);
@@ -270,7 +270,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   void noEvidenceIsUnconfirmedWithoutRoute(WireMockRuntimeInfo w) {
     html("/", plainPage("Welcome", feedLink("/news.xml")));
     feed("/news.xml", news(base(w), 4));
-    long id = journal("Annals of Nowhere", "CORE", base(w) + "/", false, "1234-5679");
+    long id = journal("Annals of Nowhere", "FOLLOWED", base(w) + "/", false, "1234-5679");
     discover(id);
     assertThat(feedRoutes(id)).isEmpty();
     FeedDiscovery d = discoveries.get(id);
@@ -286,7 +286,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
     html("/", plainPage("Society of Examples", "<meta name=\"generator\" content=\"WordPress 6.4.2\">"
         + feedLink(base(w) + "/feed/")));
     feed("/feed/", news(base(w), 6));
-    long id = journal("Annals of Nowhere", "CORE", base(w) + "/", true, "1234-5679");
+    long id = journal("Annals of Nowhere", "FOLLOWED", base(w) + "/", true, "1234-5679");
     for (int i = 1; i <= 5; i++) work(id, "A paper on invented moths number " + i, "10.9999/now." + i);
     discover(id);
     assertThat(feedRoutes(id)).isEmpty();
@@ -299,9 +299,9 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   void existingRouteOfAnyStatusIsNeverReAdded(WireMockRuntimeInfo w) {
     ojsSite(w);
     String rss = base(w) + "/index.php/bex" + GW + "rss";
-    long paused = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long paused = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     route(paused, rss, "PAUSED");
-    long broken = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long broken = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     // the same URL in another written form (trailing slash): the normal form decides
     route(broken, rss + "/", "BROKEN");
 
@@ -319,7 +319,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void autoTaskWithSwitchOffFetchesNothing(WireMockRuntimeInfo w) {
     ojsSite(w);
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     handler(false).handle(task(id, true));
     verify(0, anyRequestedFor(anyUrl()));
     assertThat(discoveries.get(id)).isNull();
@@ -333,7 +333,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void manualTaskRunsWithSwitchOff(WireMockRuntimeInfo w) {
     ojsSite(w);
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     handler(false).handle(task(id, false));
     assertThat(discoveries.get(id).outcome()).isEqualTo("ROUTE_ADDED");
     assertThat(feedRoutes(id)).hasSize(1);
@@ -342,7 +342,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void uncheckedTemplateNotUsed(WireMockRuntimeInfo w) {
     feed("/issn/1234-5679/rss", rss1(base(w) + "/j", 3));
-    long id = journal("Bulletin of Examples", "CORE", null, true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", null, true, "1234-5679");
     String row = "127.0.0.1\t" + base(w) + "/issn/{issn}/rss\t";
 
     handler(false, FeedTemplates.parse(row + "\tby ISSN\n"), ExcludedHosts.of("zobodat.at")).handle(task(id, false));
@@ -363,7 +363,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   void aJournalWithoutHomepageGetsNoFixedHostTemplate(WireMockRuntimeInfo w) {
     // R15: a checked Wiley-style row by ISSN is not asked for a journal without a homepage
     feed("/issn/1234-5679/rss", rss1(base(w) + "/j", 3));
-    long id = journal("Bulletin of Examples", "CORE", null, true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", null, true, "1234-5679");
     String row = "127.0.0.1\t" + base(w) + "/issn/{issn}/rss\t2026-12-01\tby ISSN\n";
     handler(false, FeedTemplates.parse(row), ExcludedHosts.of("zobodat.at")).handle(task(id, false));
     verify(0, anyRequestedFor(anyUrl()));
@@ -380,7 +380,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   void homepageRefusedIsRefused(WireMockRuntimeInfo w) {
     ojsSite(w);
     robots("User-agent: *\nDisallow: /index.php/\n");
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     discover(id);
     assertThat(discoveries.get(id).outcome()).isEqualTo("REFUSED");
     assertThat(feedRoutes(id)).isEmpty();
@@ -396,7 +396,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void excludedHostNeverFetched(WireMockRuntimeInfo w) {
     ojsSite(w);
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     // a checked template on the same host is not fetched either
     String row = "127.0.0.1\t" + base(w) + "/issn/{issn}/rss\t2026-12-01\tby ISSN\n";
     handler(false, FeedTemplates.parse(row), ExcludedHosts.of("127.0.0.1")).handle(task(id, false));
@@ -410,11 +410,11 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
     ojsSite(w);
     String home = base(w) + "/index.php/bex";
     long candidate = journal("Bulletin of Examples", "CANDIDATE", home, false, "1234-5679");
-    long inactive = journal("Bulletin of Examples", "CORE", home, true, "1234-5679");
+    long inactive = journal("Bulletin of Examples", "FOLLOWED", home, true, "1234-5679");
     jdbc.update("UPDATE source SET active = false WHERE id = ?", inactive);
-    long ceased = journal("Bulletin of Examples", "CORE", home, true, "1234-5679");
+    long ceased = journal("Bulletin of Examples", "FOLLOWED", home, true, "1234-5679");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", ceased);
-    long hasFeed = journal("Bulletin of Examples", "CORE", home, true, "1234-5679");
+    long hasFeed = journal("Bulletin of Examples", "FOLLOWED", home, true, "1234-5679");
     route(hasFeed, home + GW + "atom", "VERIFIED");
     for (long id : List.of(candidate, inactive, ceased, hasFeed)) {
       discover(id);
@@ -428,7 +428,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void homepageOutageDefersWithoutOutcome(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo("/index.php/bex")).willReturn(aResponse().withStatus(503)));
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     assertThatThrownBy(() -> discover(id)).isInstanceOf(ServiceOutageException.class);
     assertThat(discoveries.get(id)).isNull();
 
@@ -444,7 +444,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   void aFeedThatIsDownIsRecordedAndTheOutcomeStands(WireMockRuntimeInfo w) {
     html("/", plainPage("Welcome", feedLink("/feed.xml")));
     stubFor(get(urlPathEqualTo("/feed.xml")).willReturn(aResponse().withStatus(503)));
-    long id = journal("Annals of Nowhere", "CORE", base(w) + "/", true, "1234-5679");
+    long id = journal("Annals of Nowhere", "FOLLOWED", base(w) + "/", true, "1234-5679");
     discover(id);
     FeedDiscovery d = discoveries.get(id);
     assertThat(d.outcome()).isEqualTo("NO_FEED");
@@ -453,11 +453,11 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
 
   @Test
   void sweepEnqueuesBatchesAndContinues() {
-    long a = journal("A", "CORE", null, true);
-    long b = journal("B", "BROAD", null, false);
-    long c = journal("C", "CORE", null, true);
+    long a = journal("A", "FOLLOWED", null, true);
+    long b = journal("B", "FOLLOWED", null, false);
+    long c = journal("C", "FOLLOWED", null, true);
     journal("D", "CANDIDATE", null, false);
-    long withFeed = journal("E", "CORE", null, true);
+    long withFeed = journal("E", "FOLLOWED", null, true);
     route(withFeed, "https://e.example.org/feed", "ACTIVE");
     DiscoverFeedsAllHandler sweep = new DiscoverFeedsAllHandler(discoveries, queue);
 
@@ -487,8 +487,8 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
 
   @Test
   void sweepQueuedAtReprocessKeepsThatPriority() {
-    long a = journal("A", "CORE", null, true);
-    long b = journal("B", "CORE", null, true);
+    long a = journal("A", "FOLLOWED", null, true);
+    long b = journal("B", "FOLLOWED", null, true);
     new DiscoverFeedsAllHandler(discoveries, queue).handle(new Task(0, DiscoverFeedsAllHandler.TYPE,
         "{\"afterId\":0,\"batch\":1}", TaskPriority.REPROCESS, TaskState.RUNNING, 1, null, null, null, null, null, null));
     assertThat(discoverTasks()).containsExactly(manual(a));
@@ -503,7 +503,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
 
   @Test
   void sweepIsNeverSwallowedByAQueuedAutomaticTask() {
-    long a = journal("A", "CORE", null, true);
+    long a = journal("A", "FOLLOWED", null, true);
     // a promotion in web while discovery was switched off: an automatic task waits in the queue
     long auto = DiscoverFeedsHandler.enqueue(queue, a, true, TaskPriority.BACKFILL);
     new DiscoverFeedsAllHandler(discoveries, queue).handle(new Task(0, DiscoverFeedsAllHandler.TYPE,
@@ -517,7 +517,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void aHomepageDownForThreeDaysEndsNoFeed(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo("/index.php/bex")).willReturn(aResponse().withStatus(503)));
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     Task young = new Task(0, DiscoverFeedsHandler.TYPE, "{\"sourceId\":" + id + ",\"auto\":false}",
         TaskPriority.BACKFILL, TaskState.RUNNING, 1, null, null, null, null, null,
         clock.instant().minus(Duration.ofDays(2)));
@@ -535,7 +535,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
   @Test
   void aFeedRouteAddedDuringTheFetchesIsRespected(WireMockRuntimeInfo w) {
     ojsSite(w);
-    long id = journal("Bulletin of Examples", "CORE", base(w) + "/index.php/bex", true, "1234-5679");
+    long id = journal("Bulletin of Examples", "FOLLOWED", base(w) + "/index.php/bex", true, "1234-5679");
     // the second read of the journal's routes (just before the insert) finds the route an admin added meanwhile
     SourceRouteMapper racing = org.mockito.Mockito.mock(SourceRouteMapper.class,
         org.mockito.AdditionalAnswers.delegatesTo(routes));
@@ -563,7 +563,7 @@ class DiscoverFeedsIT extends AbstractPostgresIT {
 
   @Test
   void discoverFeedsEndsDoneForAMergedJournal() {
-    long survivor = journal("Survivor", "CORE", "https://survivor.example.org/", true, "1111-1119");
+    long survivor = journal("Survivor", "FOLLOWED", "https://survivor.example.org/", true, "1111-1119");
     long gone = org.catalogueoflife.garrulus.indexer.source.MergedSourceFixture.mergedInto(jdbc, survivor);
     discover(gone);
     assertThat(discoveries.get(gone)).isNull();

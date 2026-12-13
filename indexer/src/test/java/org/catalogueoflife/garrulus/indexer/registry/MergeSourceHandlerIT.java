@@ -112,8 +112,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void mergeMovesWorksRoutesFollowsAndRedirects() {
-    long from = source("Old name", "CORE", null, "1111-1119");
-    long into = source("New name", "CORE", null, "2222-2227");
+    long from = source("Old name", "FOLLOWED", null, "1111-1119");
+    long into = source("New name", "FOLLOWED", null, "2222-2227");
     work(from, "10.1/a");
     work(from, "10.1/b");
     work(into, "10.1/c");
@@ -125,7 +125,7 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     long reg = jdbc.queryForObject("INSERT INTO source_registration (user_id, kind, input, state, source_id) VALUES "
         + "(?, 'ISSN', '1111-1119', 'IDENTIFIED', ?) RETURNING id", Long.class, user, from);
     follow(user, from);
-    long third = source("Third", "CORE", null, "3333-3335");
+    long third = source("Third", "FOLLOWED", null, "3333-3335");
     jdbc.update("UPDATE source SET continued_by = ? WHERE id = ?", from, third);
 
     handler.handle(task(from, into));
@@ -146,8 +146,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void followerOfBothKeepsOneFollow() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long both = user("both");
     long onlyFrom = user("onlyfrom");
     follow(both, from);
@@ -162,9 +162,9 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aGoneTargetWithARedirectIsFollowedToItsSurvivor() {
-    long a = source("A", "CORE", null, "1111-1119");
-    long b = source("B", "CORE", null, "2222-2227");
-    long c = source("C", "CORE", null, "3333-3335");
+    long a = source("A", "FOLLOWED", null, "1111-1119");
+    long b = source("B", "FOLLOWED", null, "2222-2227");
+    long c = source("C", "FOLLOWED", null, "3333-3335");
     long w = work(a, "10.1/a");
 
     handler.handle(task(b, c)); // B runs first
@@ -178,9 +178,9 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aGoneTargetsSurvivorGetsTheAliasAndStillRunsEveryRefusal() {
-    long a = source("A", "CORE", "S1", "1111-1119");
-    long b = source("B", "CORE", null, "2222-2227");
-    long c = source("C", "CORE", "S2", "3333-3335");
+    long a = source("A", "FOLLOWED", "S1", "1111-1119");
+    long b = source("B", "FOLLOWED", null, "2222-2227");
+    long c = source("C", "FOLLOWED", "S2", "3333-3335");
     handler.handle(task(b, c));
 
     handler.handle(task(a, b)); // resolves to C: both have OpenAlex ids, S1 becomes an alias of C
@@ -194,8 +194,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void followUpsAreQueuedInTheMergeTransaction() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long w = work(from, "10.1/a");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, 'OAI', '{\"base\":\"https://x.test/oai\"}'::jsonb, 'PENDING', 'ADMIN')", from);
@@ -214,8 +214,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aPrivateFeedTokenOfTheRemovedFollowSurvivesOnTheKeptFollow() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long both = user("both");
     long onlyFrom = user("onlyfrom");
     follow(both, from);
@@ -237,8 +237,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void theKeptFollowsOwnTokenWins() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long both = user("both");
     follow(both, from);
     follow(both, into);
@@ -253,8 +253,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void survivorKeepsTitleTierAndStatus() {
-    long from = source("From title", "CORE", null, "1111-1119");
-    long into = source("Into title", "BROAD", null, "2222-2227");
+    long from = source("From title", "FOLLOWED", null, "1111-1119");
+    long into = source("Into title", "FOLLOWED", null, "2222-2227");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED', "
         + "discipline_set_by = 'ADMIN', tier_set_by = 'ADMIN' WHERE id = ?", into);
 
@@ -262,7 +262,7 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
     Source s = sources.get(into);
     assertThat(s.title()).isEqualTo("Into title");
-    assertThat(s.tier()).isEqualTo("BROAD");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.publicationStatus()).isEqualTo("CEASED");
     assertThat(s.disciplineSetBy()).isEqualTo("ADMIN");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
@@ -270,10 +270,10 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void identityFillsOnlyGaps() {
-    long from = source("From title", "CORE", "S100", "1111-1119");
+    long from = source("From title", "FOLLOWED", "S100", "1111-1119");
     jdbc.update("UPDATE source SET publisher = 'From publisher', country = 'NZ', host = 'from-host' WHERE id = ?",
         from);
-    long into = source("Into title", "CORE", null, "2222-2227");
+    long into = source("Into title", "FOLLOWED", null, "2222-2227");
     jdbc.update("UPDATE source SET publisher = 'Into publisher' WHERE id = ?", into);
 
     handler.handle(task(from, into));
@@ -288,8 +288,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aPlaceholderTitleOfTheSurvivorIsReplaced() {
-    long from = source("A real title", "CORE", null, "1175-5326");
-    long into = source("1175-5334", "CORE", null, "1175-5334");
+    long from = source("A real title", "FOLLOWED", null, "1175-5326");
+    long into = source("1175-5334", "FOLLOWED", null, "1175-5334");
 
     handler.handle(task(from, into));
 
@@ -298,8 +298,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void adminRemovedIssnNotBroughtBack() {
-    long from = source("From", "CORE", null, "1111-1119", "4444-4443");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119", "4444-4443");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     jdbc.update("UPDATE source SET issns_removed_by_admin = '{4444-4443}' WHERE id = ?", into);
 
     handler.handle(task(from, into));
@@ -318,8 +318,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void mergesTwoOpenalexJournals() {
-    long from = source("From", "CORE", "S1", "1111-1119");
-    long into = source("Into", "CORE", "S2", "2222-2227");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
+    long into = source("Into", "FOLLOWED", "S2", "2222-2227");
     onboarded(into);
     long w = work(from, "10.1/a");
 
@@ -340,8 +340,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void mergeCarriesTheRemovedJournalsAliases() {
-    long from = source("From", "CORE", "S1", "1111-1119");
-    long into = source("Into", "CORE", "S2", "2222-2227");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
+    long into = source("Into", "FOLLOWED", "S2", "2222-2227");
     onboarded(into);
     aliases.add("S9", from);
 
@@ -354,8 +354,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void removedIdMovesWhenKeptHasNone() {
-    long from = source("From", "CORE", "S1", "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     onboarded(into);
 
     handler.handle(task(from, into));
@@ -367,22 +367,22 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void noAliasPassForAnUnfollowedKeptJournal() {
-    long from = source("From", "CORE", "S1", "1111-1119");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
     long candidate = source("Candidate", "CANDIDATE", "S2", "2222-2227");
     onboarded(candidate);
     handler.handle(task(from, candidate));
     assertThat(aliases.forSource(candidate)).containsExactly("S1");
     assertThat(aliasPasses()).isEmpty();
 
-    long other = source("Other", "CORE", "S3", "3333-3335");
-    long ceased = source("Ceased", "CORE", "S4", "4444-4443");
+    long other = source("Other", "FOLLOWED", "S3", "3333-3335");
+    long ceased = source("Ceased", "FOLLOWED", "S4", "4444-4443");
     onboarded(ceased);
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", ceased);
     handler.handle(task(other, ceased));
     assertThat(aliases.forSource(ceased)).containsExactly("S3");
 
-    long third = source("Third", "CORE", "S5", "5555-5556");
-    long inactive = source("Inactive", "CORE", "S6", "6666-6668");
+    long third = source("Third", "FOLLOWED", "S5", "5555-5556");
+    long inactive = source("Inactive", "FOLLOWED", "S6", "6666-6668");
     onboarded(inactive);
     jdbc.update("UPDATE source SET active = false WHERE id = ?", inactive);
     handler.handle(task(third, inactive));
@@ -392,8 +392,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aKeptJournalNotYetOnboardedGetsItsNormalOnboardingNotAnAliasPass() {
-    long from = source("From", "CORE", "S1", "1111-1119");
-    long into = source("Into", "CORE", "S2", "2222-2227");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
+    long into = source("Into", "FOLLOWED", "S2", "2222-2227");
 
     handler.handle(task(from, into));
 
@@ -405,11 +405,11 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void anOnboardedRemovedJournalDoesNotOnboardAnUnonboardedKeptOne() {
-    long from = source("From", "CORE", "S1", "1111-1119");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
     onboarded(from);
     jdbc.update("UPDATE source SET crossref_history_at = '2026-02-01 12:00+00', last_harvested = '2026-06-01 12:00+00' "
         + "WHERE id = ?", from);
-    long into = source("Into", "CORE", "S2", "2222-2227");
+    long into = source("Into", "FOLLOWED", "S2", "2222-2227");
 
     handler.handle(task(from, into));
 
@@ -425,7 +425,7 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void anOnboardedRemovedJournalStillOnboardsTheKeptIdOfACandidateAtPromotion() {
-    long from = source("From", "CORE", "S1", "1111-1119");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
     onboarded(from);
     long candidate = source("Candidate", "CANDIDATE", "S2", "2222-2227");
 
@@ -437,10 +437,10 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void mergeMovesDistinctMarks() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
-    long c = source("C", "CORE", null, "3333-3335");
-    long d = source("D", "CORE", null, "4444-4443");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
+    long c = source("C", "FOLLOWED", null, "3333-3335");
+    long d = source("D", "FOLLOWED", null, "4444-4443");
     distinct.mark(List.of(from, c));
     distinct.mark(List.of(from, into)); // the pair of the two merged journals disappears
     distinct.mark(List.of(into, d));
@@ -455,8 +455,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void theLocksCoverBothJournalsKeysAndAliasesInBothRounds() {
-    long from = source("From", "CORE", "S1", "1111-1119");
-    long into = source("Into", "CORE", "S2", "2222-2227");
+    long from = source("From", "FOLLOWED", "S1", "1111-1119");
+    long into = source("Into", "FOLLOWED", "S2", "2222-2227");
     aliases.add("S8", from);
     aliases.add("S9", into);
     IdentityLocks spy = Mockito.spy(locks);
@@ -474,8 +474,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void alreadyMergedIsDone() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     handler.handle(task(from, into));
 
     handler.handle(task(from, into)); // from is gone: DONE, nothing changes
@@ -488,9 +488,9 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void chainedMergesRedirectToTheLastSurvivor() {
-    long a = source("A", "CORE", null, "1111-1119");
-    long b = source("B", "CORE", null, "2222-2227");
-    long c = source("C", "CORE", null, "3333-3335");
+    long a = source("A", "FOLLOWED", null, "1111-1119");
+    long b = source("B", "FOLLOWED", null, "2222-2227");
+    long c = source("C", "FOLLOWED", null, "3333-3335");
 
     handler.handle(task(a, b));
     handler.handle(task(b, c));
@@ -501,10 +501,10 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void pendingRoutesVerifiedForFollowedSurvivor() {
-    long from = source("From", "CORE", null, "1111-1119");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, 'OAI', '{\"base\":\"https://x.test/oai\"}'::jsonb, 'PENDING', 'ADMIN')", from);
-    long into = source("Into", "CORE", null, "2222-2227");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long candidate = source("Candidate", "CANDIDATE", null, "3333-3335");
 
     handler.handle(task(from, into));
@@ -519,8 +519,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void gainedIssnQueuesIdentify() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
 
     handler.handle(task(from, into));
 
@@ -530,8 +530,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void noGainedIssnNoIdentify() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "1111-1119", "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "1111-1119", "2222-2227");
     jdbc.update("UPDATE source SET issns = '{2222-2227}' WHERE id = ?", from); // nothing the survivor lacks
 
     handler.handle(task(from, into));
@@ -542,8 +542,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aLostDeadlockDefersWithoutAttempt() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     IdentityLocks failing = Mockito.mock(IdentityLocks.class);
     Mockito.when(failing.lock(Mockito.anyList(), Mockito.anyList()))
         .thenThrow(new RuntimeException(new SQLException("deadlock detected", "40P01")));
@@ -559,10 +559,10 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void onboardedLoserMakesSurvivorOnboarded() {
-    long from = source("From", "CORE", "S154771817", "1111-1119");
+    long from = source("From", "FOLLOWED", "S154771817", "1111-1119");
     jdbc.update("UPDATE source SET onboarded_at = '2026-01-01 12:00+00', crossref_history_at = '2026-02-01 12:00+00', "
         + "last_harvested = '2026-06-01 12:00+00' WHERE id = ?", from);
-    long into = source("Into", "CORE", null, "2222-2227");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     jdbc.update("UPDATE source SET last_harvested = '2026-05-01 12:00+00' WHERE id = ?", into);
 
     handler.handle(task(from, into));
@@ -579,8 +579,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void followedUnonboardedSurvivorGetsOnboarding() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
 
     handler.handle(task(from, into));
 
@@ -590,13 +590,13 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void unfollowedOrCeasedSurvivorGetsNoOnboarding() {
-    long from = source("From", "CORE", null, "1111-1119");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
     long candidate = source("Candidate", "CANDIDATE", null, "2222-2227");
     handler.handle(task(from, candidate));
     assertThat(tasks("ONBOARD_SOURCE")).isZero();
 
-    long other = source("Other", "CORE", null, "3333-3335");
-    long ceased = source("Ceased", "CORE", null, "4444-4443");
+    long other = source("Other", "FOLLOWED", null, "3333-3335");
+    long ceased = source("Ceased", "FOLLOWED", null, "4444-4443");
     jdbc.update("UPDATE source SET publication_status = 'CEASED', ceased_reason = 'STOPPED' WHERE id = ?", ceased);
     handler.handle(task(other, ceased));
     assertThat(tasks("ONBOARD_SOURCE")).isZero();
@@ -614,8 +614,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aDeadlockAtTheSecondLockRoundRollsBackAndDefers() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long w = work(from, "10.1/a");
     IdentityLocks spy = Mockito.spy(locks);
     Mockito.doCallRealMethod().doThrow(new RuntimeException(new SQLException("deadlock detected", "40P01")))
@@ -629,8 +629,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
 
   @Test
   void aDeadlockAfterTheWorksMovedRollsBackAndDefers() {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     long w = work(from, "10.1/a");
     SourceFold spy = Mockito.spy(fold);
     Mockito.doThrow(new RuntimeException(new SQLException("deadlock detected", "40P01"))).when(spy)
@@ -663,8 +663,8 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
    */
   @Test
   void concurrentFoldWaitsForTheMerge() throws Exception {
-    long from = source("From", "CORE", null, "1111-1119");
-    long into = source("Into", "CORE", null, "2222-2227");
+    long from = source("From", "FOLLOWED", null, "1111-1119");
+    long into = source("Into", "FOLLOWED", null, "2222-2227");
     work(from, "10.1/a");
     long candidate = source("Candidate", "CANDIDATE", null, "2222-2227"); // shares the survivor's ISSN
     pool = Executors.newFixedThreadPool(2);

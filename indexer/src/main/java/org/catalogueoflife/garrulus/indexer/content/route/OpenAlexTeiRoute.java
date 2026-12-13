@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
 /**
  * Route {@code OPENALEX_TEI}: the GROBID TEI that OpenAlex holds for a work, from {@code content.openalex.org} at
  * $0.01 per download. It is the only paid route, so it applies only when the switch
- * {@code garrulus.openalex.content.enabled} is on, an API key is set, the source is CORE tier, the work is not a
+ * {@code garrulus.openalex.content.enabled} is on, an API key is set, the source is FOLLOWED and of journal type TAXONOMIC, the work is not a
  * BACKFILL work, OpenAlex says it has TEI and the work has an OpenAlex id. {@link OpenAlexBudget#check} runs before the
  * request (it leaves {@code content.reserve-usd} to the harvest) and {@link OpenAlexBudget#record} after it, also for a
  * 404 or a body that is not TEI. The licence is the work's own. The API key is never logged.
@@ -93,7 +93,7 @@ public class OpenAlexTeiRoute implements ContentRoute {
 
   @Override
   public boolean applies(Work w, @Nullable Source s) {
-    return enabled && apiKey != null && s != null && "CORE".equals(s.tier()) && !"BACKFILL".equals(w.origin())
+    return enabled && apiKey != null && s != null && "FOLLOWED".equals(s.tier()) && "TAXONOMIC".equals(s.journalType()) && !"BACKFILL".equals(w.origin())
         && Boolean.TRUE.equals(w.openalexHasTei()) && w.openalexId() != null && !w.openalexId().isBlank();
   }
 

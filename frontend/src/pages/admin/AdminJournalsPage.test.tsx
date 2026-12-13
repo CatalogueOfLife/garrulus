@@ -13,7 +13,7 @@ const item = (id: number, title: string, over = {}) => ({
 });
 
 describe('AdminJournalsPage', () => {
-  const quietDetail = (id: number) => ({ source: { id, title: 'Zoo', tier: 'CORE', active: true, issns: [], origin: 'DOAJ',
+  const quietDetail = (id: number) => ({ source: { id, title: 'Zoo', tier: 'FOLLOWED', active: true, issns: [], origin: 'DOAJ',
     publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes: {}, registrations: 0 }, signals: [], samples: [],
     routes: [], registrations: [], disciplines: [], disciplineSetBy: 'DERIVED' });
   // defaults, so a test that does not care about them prints no unhandled-request warning (a test's own handlers win)
@@ -28,13 +28,13 @@ describe('AdminJournalsPage', () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/admin/sources', ({ request }) => {
       seen.push(new URL(request.url).searchParams);
-      return HttpResponse.json({ total: 2, items: [item(1, 'Revista A', { candidateScore: 0.9, proposal: 'PROMOTE' }), item(2, 'Revista B', { dormant: true })] });
+      return HttpResponse.json({ total: 2, items: [item(1, 'Revista A', { candidateScore: 0.9, proposal: 'FOLLOW' }), item(2, 'Revista B', { dormant: true })] });
     }));
     renderApp(<AdminJournalsPage />, '/admin/journals');
     expect(await screen.findByRole('link', { name: 'Revista A' })).toHaveAttribute('href', '/admin/journals/1');
     expect(seen[0].get('tier')).toBe('CANDIDATE');
     expect(seen[0].get('sort')).toBe('score');
-    expect(screen.getByText('promote proposal')).toBeInTheDocument();
+    expect(screen.getByText('follow proposal')).toBeInTheDocument();
     expect(screen.getByText('dormant', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getAllByText(/4\.2 names\/article/)).toHaveLength(2);
     expect(screen.getAllByText('OAI:1')).toHaveLength(2);
@@ -52,25 +52,25 @@ describe('AdminJournalsPage', () => {
     await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('EXCLUDE'));
     await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Any proposal');
     await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('true'));
-    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Followed: promote');
-    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('PROMOTE'));
-    expect(seen.at(-1)?.has('tier')).toBe(false); // the default candidate tier gives way
+    await user.selectOptions(screen.getByLabelText('Tier proposal'), 'Candidate: follow');
+    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('FOLLOW'));
+    expect(seen.at(-1)?.get('tier')).toBe('CANDIDATE');
   });
   it('showsTheSampleTitles', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [item(1, 'Revista A', {
-      proposal: 'CORE',
+      proposal: 'FOLLOW',
       sample: { sampledAt: '2026-11-01T00:00:00Z', articles: 10, withAbstract: 9, namesPerArticle: 4.2, actShare: 0.1, taxgroups: {},
         titles: [{ title: 'A new species of Aus', names: 3, act: true }, { title: 'Editorial', names: 0, act: false }] },
     })] })));
     renderApp(<AdminJournalsPage />, '/admin/journals');
-    expect(await screen.findByText('core proposal')).toBeInTheDocument();
+    expect(await screen.findByText('follow proposal')).toBeInTheDocument();
     expect(screen.queryByText('A new species of Aus')).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: '2 titles' }));
     const item1 = screen.getByText('A new species of Aus').closest('li')!;
     expect(item1).toHaveTextContent('3 names · act');
     expect(screen.getByText('Editorial').closest('li')).toHaveTextContent('0 names');
   });
-  it('setsTheTierOfTheTickedJournals', async () => {
+  it('followsTickedRows', async () => {
     const patched: { id: string; body: unknown }[] = [];
     server.use(
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 3, items: [item(1, 'Revista A'), item(2, 'Revista B'), item(3, 'Revista C')] })),
@@ -84,11 +84,11 @@ describe('AdminJournalsPage', () => {
     await user.click(await screen.findByLabelText('Select Revista A'));
     await user.click(screen.getByLabelText('Select Revista B'));
     expect(screen.getByText('2 selected')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Make broad' }));
+    await user.click(screen.getByRole('button', { name: 'Follow' }));
     expect(patched).toHaveLength(0); // asks first
-    await user.click(screen.getByRole('button', { name: 'Set to BROAD' }));
-    expect(await screen.findByText('2 journals set to BROAD.')).toBeInTheDocument();
-    expect(patched).toEqual([{ id: '1', body: { tier: 'BROAD' } }, { id: '2', body: { tier: 'BROAD' } }]);
+    await user.click(screen.getByRole('button', { name: 'Set to FOLLOWED' }));
+    expect(await screen.findByText('2 journals set to FOLLOWED.')).toBeInTheDocument();
+    expect(patched).toEqual([{ id: '1', body: { tier: 'FOLLOWED' } }, { id: '2', body: { tier: 'FOLLOWED' } }]);
     expect(screen.queryByText('2 selected')).toBeNull();
     // all on the page, one fails
     await user.click(screen.getByLabelText('Select all on this page'));
@@ -106,7 +106,7 @@ describe('AdminJournalsPage', () => {
     const posted: unknown[] = [];
     let stale = false;
     server.use(
-      http.get('/api/admin/sources', () => HttpResponse.json({ total: 1200, items: [item(1, 'Revista A', { proposal: 'BROAD' })] })),
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 1200, items: [item(1, 'Revista A', { proposal: 'FOLLOW' })] })),
       http.post('/api/admin/sources/bulk-tier', async ({ request }) => {
         posted.push(await request.json());
         return !stale
@@ -114,18 +114,18 @@ describe('AdminJournalsPage', () => {
           : HttpResponse.json({ total: 1201 }, { status: 409 });
       }),
     );
-    renderApp(<AdminJournalsPage />, '/admin/journals?proposal=BROAD');
+    renderApp(<AdminJournalsPage />, '/admin/journals?proposal=FOLLOW');
     const user = userEvent.setup();
     expect(await screen.findByText('All 1200 journals of this filter:')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Make broad' }));
+    await user.click(screen.getByRole('button', { name: 'Follow' }));
     expect(posted).toHaveLength(0); // asks first, naming the number
-    await user.click(screen.getByRole('button', { name: 'Set all 1200 to BROAD' }));
-    expect(await screen.findByText(/1199 journals set to BROAD; 1 failed: Revista G: no source 7/)).toBeInTheDocument();
-    expect(posted[0]).toEqual({ filter: { tier: 'CANDIDATE', proposal: 'BROAD' }, tier: 'BROAD', expected: 1200 });
+    await user.click(screen.getByRole('button', { name: 'Set all 1200 to FOLLOWED' }));
+    expect(await screen.findByText(/1199 journals set to FOLLOWED; 1 failed: Revista G: no source 7/)).toBeInTheDocument();
+    expect(posted[0]).toEqual({ filter: { tier: 'CANDIDATE', proposal: 'FOLLOW' }, tier: 'FOLLOWED', expected: 1200 });
     // the filter changed meanwhile: nothing is changed and the admin is told
     stale = true;
-    await user.click(screen.getByRole('button', { name: 'Make broad' }));
-    await user.click(screen.getByRole('button', { name: 'Set all 1200 to BROAD' }));
+    await user.click(screen.getByRole('button', { name: 'Follow' }));
+    await user.click(screen.getByRole('button', { name: 'Set all 1200 to FOLLOWED' }));
     expect(await screen.findByText(/Nothing changed: the filter now holds 1201 journals/)).toBeInTheDocument();
     // ticking rows hides it: the bulk action is then the ticked rows'
     await user.click(screen.getByLabelText('Select Revista A'));
@@ -133,8 +133,8 @@ describe('AdminJournalsPage', () => {
   });
   it('showsTheIndexedFiguresOfAFollowedJournal', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [
-      item(1, 'Zoo', { tier: 'BROAD', sample: null, proposal: 'PROMOTE', nameDensity: 6.13, actRate: 0.149 })] })));
-    renderApp(<AdminJournalsPage />, '/admin/journals?tier=BROAD');
+      item(1, 'Zoo', { tier: 'FOLLOWED', sample: null, nameDensity: 6.13, actRate: 0.149 })] })));
+    renderApp(<AdminJournalsPage />, '/admin/journals?tier=FOLLOWED');
     expect(await screen.findByText('6.1 names/work · acts 15% (indexed works, last 3 years)')).toBeInTheDocument();
     expect(screen.queryByText('no sample')).toBeNull();
   });
@@ -143,17 +143,17 @@ describe('AdminJournalsPage', () => {
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
       http.get('/api/admin/sources/sample-stats', () => HttpResponse.json({
         thresholds: { minArticles: 5, coreNames: 5, coreActShare: 0.1, broadNames: 2, excludeNames: 0.2 },
-        tiers: [{ tier: 'CORE', journals: 1037, sampled: 236, p10: 0.2, p25: 0.65, p50: 1.45, p75: 3.05, p90: 4.67, withActs: 40 },
+        tiers: [{ tier: 'FOLLOWED', journals: 1037, sampled: 236, p10: 0.2, p25: 0.65, p50: 1.45, p75: 3.05, p90: 4.67, withActs: 40 },
           { tier: 'CANDIDATE', journals: 7560, sampled: 2400, p10: 0.05, p25: 0.2, p50: 0.65, p75: 1.4, p90: 2.3, withActs: 30 }],
-        proposals: { CORE: 36, BROAD: 300, EXCLUDE: 900 },
+        proposals: { FOLLOW: 336, EXCLUDE: 900 },
       })),
     );
     renderApp(<AdminJournalsPage />, '/admin/journals');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Sample calibration' }));
-    const core = (await screen.findByRole('cell', { name: 'CORE' })).closest('tr')!;
+    const core = (await screen.findByRole('cell', { name: 'FOLLOWED' })).closest('tr')!;
     expect(within(core).getByText('1.45')).toBeInTheDocument();
     expect(within(core).getByText('236')).toBeInTheDocument();
-    expect(screen.getByText(/broad from 2\.0, exclude under 0\.2/)).toHaveTextContent('Candidates now: core 36, broad 300, exclude 900.');
+    expect(screen.getByText(/follow from 2\.0 names/)).toHaveTextContent('Candidates now: follow 336, exclude 900.');
   });
   it('filtersByOrigin', async () => {
     const seen: string[] = [];
@@ -188,7 +188,7 @@ describe('AdminJournalsPage', () => {
       seen.push(new URL(request.url).searchParams);
       return HttpResponse.json({ total: 0, items: [] });
     }));
-    renderApp(<AdminJournalsPage />, '/admin/journals?tier=CORE');
+    renderApp(<AdminJournalsPage />, '/admin/journals?tier=FOLLOWED');
     await waitFor(() => expect(seen).toHaveLength(1));
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText('Without a working route'), 'FEED');
@@ -196,7 +196,7 @@ describe('AdminJournalsPage', () => {
     await user.selectOptions(screen.getByLabelText('Has a homepage'), 'No');
     await waitFor(() => expect(seen.at(-1)?.get('homepage')).toBe('false'));
     expect(seen.at(-1)?.get('missingRoute')).toBe('FEED');
-    expect(seen.at(-1)?.get('tier')).toBe('CORE');
+    expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED');
     await user.selectOptions(screen.getByLabelText('Has a homepage'), 'Yes');
     await waitFor(() => expect(seen.at(-1)?.get('homepage')).toBe('true'));
   });
@@ -231,7 +231,7 @@ describe('AdminJournalsPage', () => {
     await user.type(screen.getByLabelText('ISSN'), '0253-116X');
     await user.type(screen.getByLabelText('Title', { selector: 'input' }), 'Linzer biologische Beiträge');
     await user.click(add);
-    await waitFor(() => expect(body).toEqual({ issn: '0253-116X', title: 'Linzer biologische Beiträge', tier: 'CORE' }));
+    await waitFor(() => expect(body).toEqual({ issn: '0253-116X', title: 'Linzer biologische Beiträge', tier: 'FOLLOWED' }));
     expect(await screen.findByText(/Queued\. The journal is listed once the indexer has added it/)).toBeInTheDocument();
     expect(screen.getByLabelText('Search')).toHaveValue('0253-116X');
   });
@@ -256,9 +256,9 @@ describe('AdminJournalsPage', () => {
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('OpenAlex id'));
     await user.type(form.getByRole('textbox', { name: 'OpenAlex id' }), 'S4393913985');
-    await user.selectOptions(form.getByLabelText('Tier'), 'BROAD');
+    await user.selectOptions(form.getByLabelText('Tier'), 'CANDIDATE');
     await user.click(form.getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(body).toEqual({ openalexId: 'S4393913985', tier: 'BROAD' }));
+    await waitFor(() => expect(body).toEqual({ openalexId: 'S4393913985', tier: 'CANDIDATE' }));
   });
   it('addsJournalWithoutIssn', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
@@ -278,7 +278,7 @@ describe('AdminJournalsPage', () => {
     expect(add).toBeEnabled();
     // without a route layer the route is left out
     await user.click(add);
-    await waitFor(() => expect(body).toEqual({ title: 'Zoo Taxa', homepage: 'https://www.mapress.com/zt/', tier: 'CORE', route: null }));
+    await waitFor(() => expect(body).toEqual({ title: 'Zoo Taxa', homepage: 'https://www.mapress.com/zt/', tier: 'FOLLOWED', route: null }));
     expect(await screen.findByText(/Queued\. The journal is listed once the indexer has added it/)).toBeInTheDocument();
     expect(screen.getByLabelText('Search')).toHaveValue('Zoo Taxa');
 
@@ -292,7 +292,7 @@ describe('AdminJournalsPage', () => {
     await user.paste('{"base":"https://www.zoores.ac.cn/oai"}');
     await user.click(form.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(body).toEqual({
-      title: 'Zoores', homepage: 'https://www.zoores.ac.cn/', tier: 'CORE',
+      title: 'Zoores', homepage: 'https://www.zoores.ac.cn/', tier: 'FOLLOWED',
       route: { layer: 'OAI', config: { base: 'https://www.zoores.ac.cn/oai' } },
     }));
   });
@@ -334,7 +334,7 @@ describe('AdminJournalsPage', () => {
     server.use(
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
       http.get('/api/admin/sources/duplicates', () => HttpResponse.json([{ titleKey: 'zootaxa', sources: [
-        dup(3, 'Zootaxa', 5, { issns: ['1175-5326'] }), dup(8, 'Zootaxa.', 90, { tier: 'CORE', openalexId: 'S77' }),
+        dup(3, 'Zootaxa', 5, { issns: ['1175-5326'] }), dup(8, 'Zootaxa.', 90, { tier: 'FOLLOWED', openalexId: 'S77' }),
       ] }])),
     );
     let body: unknown; let url = '';
@@ -531,7 +531,7 @@ describe('AdminJournalsPage', () => {
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),
       http.post('/api/admin/sources', async ({ request }) => {
         body = await request.json();
-        return HttpResponse.json({ id: 4, similar: [{ id: 3, title: 'Zootaxa', tier: 'CORE' }, { id: 8, title: 'Zootaxa.', tier: 'CANDIDATE' }] }, { status: 202 });
+        return HttpResponse.json({ id: 4, similar: [{ id: 3, title: 'Zootaxa', tier: 'FOLLOWED' }, { id: 8, title: 'Zootaxa.', tier: 'CANDIDATE' }] }, { status: 202 });
       }),
     );
     renderApp(<AdminJournalsPage />, '/admin/journals');
@@ -541,7 +541,7 @@ describe('AdminJournalsPage', () => {
     await user.type(form.getByLabelText('ISSN'), '1175-5326');
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
     await user.click(form.getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(body).toEqual({ issn: '1175-5326', title: 'Zootaxa', tier: 'CORE' }));
+    await waitFor(() => expect(body).toEqual({ issn: '1175-5326', title: 'Zootaxa', tier: 'FOLLOWED' }));
     expect(await form.findByText(/Queued\. Journals with the same title/)).toBeInTheDocument();
     expect(form.getByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/admin/journals/3');
     expect(form.getByRole('link', { name: 'Zootaxa.' })).toHaveAttribute('href', '/admin/journals/8');
@@ -594,7 +594,7 @@ describe('AdminJournalsPage', () => {
     expect(within(dialog).getByRole('group', { name: 'Kept' })).toHaveTextContent('Works: unknown');
   });
   it('theDialogShowsTheRoutesOfEachJournalFromItsDetail', async () => {
-    const detail = (id: number, routes: Record<string, number>) => ({ source: { id, title: 'Zoo', tier: 'CORE', active: true, issns: [], origin: 'DOAJ',
+    const detail = (id: number, routes: Record<string, number>) => ({ source: { id, title: 'Zoo', tier: 'FOLLOWED', active: true, issns: [], origin: 'DOAJ',
       publicationStatus: 'ACTIVE', dormant: false, revival: false, signalOrigins: [], routes, registrations: 0 }, signals: [], samples: [], routes: [],
       registrations: [], disciplines: [], disciplineSetBy: 'DERIVED' });
     server.use(

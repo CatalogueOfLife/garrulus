@@ -42,7 +42,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM work"); // other ITs of this context leave works behind
     jdbc.update("DELETE FROM source");
     source = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
-        + "VALUES ('S1', 'Zootaxa', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('S1', 'Zootaxa', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
   }
 
   HttpResponse<String> call(String method, String path, @Nullable String body, @Nullable String token)
@@ -96,7 +96,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
         .isEqualTo("ACTIVE");
     assertThat(call("PATCH", path, "{\"status\":\"BROKEN\"}", "test-token").statusCode()).isEqualTo(400);
     long other = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
-        + "VALUES ('S2', 'Other', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('S2', 'Other', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     assertThat(call("PATCH", "/api/admin/sources/" + other + "/routes/" + id, "{\"status\":\"PAUSED\"}",
         "test-token").statusCode()).isEqualTo(404);
   }
@@ -133,7 +133,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
   @Test
   void allRoutesListedNewestFirstWithTheirJournal() throws Exception {
     long lbb = jdbc.queryForObject("INSERT INTO source (title, issns, tier, origin, active) "
-        + "VALUES ('Linzer biologische Beiträge', '{0253-116X}', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('Linzer biologische Beiträge', '{0253-116X}', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     long zt = route(source, "OAI", "ACTIVE", "{\"base\":\"https://www.mapress.com/zt/oai\"}");
     long broken = route(source, "MAGTECH", "BROKEN", "{\"site\":\"https://j.example.org\",\"issn\":\"1234-5678\"}");
     long jku = route(lbb, "OAI", "PENDING", "{\"base\":\"https://epub.jku.at/oai\",\"set\":\"obvulilbb\"}");
@@ -144,7 +144,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(first.path("id").asLong()).isEqualTo(jku);
     assertThat(first.path("sourceId").asLong()).isEqualTo(lbb);
     assertThat(first.path("sourceTitle").asString()).isEqualTo("Linzer biologische Beiträge");
-    assertThat(first.path("sourceTier").asString()).isEqualTo("CORE");
+    assertThat(first.path("sourceTier").asString()).isEqualTo("FOLLOWED");
     assertThat(first.path("sourcePublicationStatus").asString()).isEqualTo("ACTIVE");
     assertThat(first.path("config").path("set").asString()).isEqualTo("obvulilbb");
     assertThat(first.path("status").asString()).isEqualTo("PENDING");
@@ -181,7 +181,7 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(1);
     // the route must belong to the journal named
     long other = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
-        + "VALUES ('S2', 'Other', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('S2', 'Other', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     assertThat(call("POST", "/api/admin/sources/" + other + "/routes/" + broken + "/verify", null, "test-token")
         .statusCode()).isEqualTo(404);
     assertThat(call("POST", path, null, "wrong").statusCode()).isEqualTo(401);

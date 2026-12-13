@@ -44,7 +44,7 @@ class SourceFoldIT extends AbstractPostgresIT {
   /** A journal merged into the candidate earlier leaves a redirect; the fold of that candidate keeps it alive. */
   @Test
   void redirectsOfAFoldedSurvivorFollowIt() {
-    long holder = source("Holder", "CORE", "1175-5326");
+    long holder = source("Holder", "FOLLOWED", "1175-5326");
     long candidate = source("Candidate", "CANDIDATE", "1175-5326");
     long merged = source("Merged earlier", "CANDIDATE", "1175-5334");
     sources.addRedirect(merged, candidate);
@@ -61,7 +61,7 @@ class SourceFoldIT extends AbstractPostgresIT {
   /** The id of a folded candidate resolves to the survivor, as a merged journal's does. */
   @Test
   void aFoldedCandidatesIdRedirectsToTheSurvivor() {
-    long holder = source("Holder", "CORE", "1175-5326");
+    long holder = source("Holder", "FOLLOWED", "1175-5326");
     long candidate = source("Candidate", "CANDIDATE", "1175-5326");
 
     tx.execute(st -> fold.foldPair(sources.get(holder), sources.get(candidate), "test"));
@@ -73,9 +73,9 @@ class SourceFoldIT extends AbstractPostgresIT {
   /** The folded candidate's aliases and not-duplicate marks belong to the survivor afterwards. */
   @Test
   void foldMovesAliasesAndDistinctMarks() {
-    long holder = source("Holder", "CORE", "1175-5326");
+    long holder = source("Holder", "FOLLOWED", "1175-5326");
     long candidate = source("Candidate", "CANDIDATE", "1175-5326");
-    long other = source("Other", "CORE", "1175-5334");
+    long other = source("Other", "FOLLOWED", "1175-5334");
     aliases.add("S7", candidate);
     distinct.mark(List.of(candidate, other));
 

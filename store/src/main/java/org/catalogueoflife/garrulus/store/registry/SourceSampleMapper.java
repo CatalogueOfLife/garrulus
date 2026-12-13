@@ -34,16 +34,16 @@ public interface SourceSampleMapper {
   List<Long> dueForSampling(@Param("sampledBefore") Instant sampledBefore, @Param("limit") int limit);
 
   /**
-   * Up to {@code limit} ids of active, not ceased CORE and BROAD journals, in random order, without a sample newer than
+   * Up to {@code limit} ids of active, not ceased FOLLOWED journals, in random order, without a sample newer than
    * {@code sampledBefore} and without a QUEUED or RUNNING SAMPLE_SOURCE task: the calibration sample of followed
    * journals ({@code SAMPLE_FOLLOWED}).
    */
   List<Long> followedDueForSampling(@Param("sampledBefore") Instant sampledBefore, @Param("limit") int limit);
 
   /**
-   * Per tier (CANDIDATE, CORE, BROAD; active, not ceased journals): the figures of the newest samples that read at least
+   * Per tier (CANDIDATE, FOLLOWED; active, not ceased journals): the figures of the newest samples that read at least
    * {@code minArticles} articles ({@link SampleStats}); {@code withActs} counts those with an act share of at least
-   * {@code actShare}. Ordered CORE, BROAD, CANDIDATE.
+   * {@code actShare}. Ordered FOLLOWED, CANDIDATE.
    */
   List<SampleStats> stats(@Param("minArticles") int minArticles, @Param("actShare") float actShare);
 }

@@ -6,9 +6,9 @@
 #
 # GARRULUS_URL (the web app, no trailing slash) and ADMIN_TOKEN come from the environment only; nothing is stored here.
 #   (1) journals with an ISSN: skipped when Garrulus already holds one of their ISSNs (a search, and a 409 on the
-#       POST), else POST /api/admin/sources {"issn","title","tier":"CORE"}; the journal is added by the indexer
+#       POST), else POST /api/admin/sources {"issn","title","tier":"FOLLOWED"}; the journal is added by the indexer
 #       (ADD_SOURCE) and identified, which takes a moment.
-#   (2) journals without an ISSN, each with its route: POST /api/admin/sources {"title","homepage","tier":"CORE",
+#   (2) journals without an ISSN, each with its route: POST /api/admin/sources {"title","homepage","tier":"FOLLOWED",
 #       "route":{"layer","config"}}; a 409 means it is known.
 #   (3) SEED_ROUTES: adds the routes of routes-seed.tsv to the journals it finds by ISSN (idempotent). Journals added
 #       in (1) exist only once the indexer has run their ADD_SOURCE tasks: when SEED_ROUTES ran before that, run it
@@ -137,7 +137,7 @@ for entry in "${issn_journals[@]}"; do
     echo "known: $title ($issns)"
     continue
   fi
-  call POST "api/admin/sources" "{\"issn\":\"${list[0]}\",\"title\":\"$(js "$title")\",\"tier\":\"CORE\"}"
+  call POST "api/admin/sources" "{\"issn\":\"${list[0]}\",\"title\":\"$(js "$title")\",\"tier\":\"FOLLOWED\"}"
   if [ "$status" = 409 ]; then
     echo "known: $title ($issns)"
   elif ! $dry; then
@@ -163,7 +163,7 @@ no_issn_journals=(
 for entry in "${no_issn_journals[@]}"; do
   IFS='|' read -r title homepage layer config <<<"$entry"
   call POST "api/admin/sources" \
-    "{\"title\":\"$(js "$title")\",\"homepage\":\"$(js "$homepage")\",\"tier\":\"CORE\",\"route\":{\"layer\":\"$layer\",\"config\":$config}}"
+    "{\"title\":\"$(js "$title")\",\"homepage\":\"$(js "$homepage")\",\"tier\":\"FOLLOWED\",\"route\":{\"layer\":\"$layer\",\"config\":$config}}"
   if [ "$status" = 409 ]; then echo "known: $title"; fi
 done
 

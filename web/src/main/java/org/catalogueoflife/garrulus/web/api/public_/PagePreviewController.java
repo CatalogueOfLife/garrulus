@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PagePreviewController {
 
   private static final Logger LOG = LoggerFactory.getLogger(PagePreviewController.class);
-  private static final Set<String> PUBLIC_TIERS = Set.of("CORE", "BROAD");
+  private static final Set<String> PUBLIC_TIERS = Set.of("FOLLOWED");
   private static final Pattern TAXON_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
   private static final int DESCRIPTION_LENGTH = 200;
 

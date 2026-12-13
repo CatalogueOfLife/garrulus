@@ -83,7 +83,7 @@ public class HitMatcher {
     JsonNode f = FinderJson.mapper().readTree(s.filters());
     if (f == null || !f.isObject() || f.isEmpty()) return null;
     return WorkFilter.builder().code(text(f, "code")).taxgroup(text(f, "taxgroup")).subfield(text(f, "subfield"))
-        .journalType(text(f, "journalType")).tier(text(f, "tier")).oa(text(f, "oa")).country(text(f, "country")).build();
+        .journalType(text(f, "journalType")).oa(text(f, "oa")).country(text(f, "country")).build();
   }
 
   private static String text(JsonNode f, String key) {

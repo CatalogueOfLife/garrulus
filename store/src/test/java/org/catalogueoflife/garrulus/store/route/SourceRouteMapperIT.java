@@ -22,7 +22,7 @@ class SourceRouteMapperIT extends AbstractPostgresIT {
 
   private long source(String oa) {
     return sources.upsertSeed(new Source(null, oa, "1111-2222", List.of("1111-2222"), "T", "Pub", "host", true, true,
-        "CORE", "SEED_TOPIC", "{}", true, List.of("sf"), "sf", null, List.of(), "{}", List.of(), "GOLD", "DE", null,
+        "FOLLOWED", "SEED_TOPIC", "{}", true, List.of("sf"), "sf", null, List.of(), "{}", List.of(), "GOLD", "DE", null,
         null, 50, null, null, null, null, "SEED"));
   }
 

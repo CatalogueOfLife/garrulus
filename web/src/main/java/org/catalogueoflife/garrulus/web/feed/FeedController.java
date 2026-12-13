@@ -48,7 +48,7 @@ public class FeedController {
 
   static final int LIMIT = 50;
   static final MediaType ATOM = MediaType.parseMediaType("application/atom+xml;charset=UTF-8");
-  private static final Set<String> PUBLIC_TIERS = Set.of("CORE", "BROAD");
+  private static final Set<String> PUBLIC_TIERS = Set.of("FOLLOWED");
 
   private final SearchMapper search;
   private final SourceMapper sources;

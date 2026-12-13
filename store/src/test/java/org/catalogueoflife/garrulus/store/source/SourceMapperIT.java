@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.store.source;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +26,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   void upsertSeedNeverChangesAdminTier() {
     long id = sources.upsertSeed(source("S-admin", "Old", "CANDIDATE"));
     assertThat(sources.setTier(id, "EXCLUDED", false, "ADMIN")).isEqualTo(1);
-    long again = sources.upsertSeed(source("S-admin", "New", "CORE"));
+    long again = sources.upsertSeed(source("S-admin", "New", "FOLLOWED"));
     assertThat(again).isEqualTo(id);
     Source s = sources.findByOpenalexId("S-admin");
     assertThat(s.tier()).isEqualTo("EXCLUDED");
@@ -36,11 +37,21 @@ class SourceMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void coreTierRefused() {
+    for (String old : List.of("CORE", "BROAD")) {
+      assertThatThrownBy(() -> jdbc.update("INSERT INTO source (title, tier, origin) VALUES ('Old', ?, 'MANUAL')", old))
+          .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+    long id = sources.upsertSeed(source("S-followed", "Followed", "FOLLOWED"));
+    assertThat(sources.get(id).tier()).isEqualTo("FOLLOWED");
+  }
+
+  @Test
   void reSeedReplacesIssnsWithOpenAlexsList() {
     long id = sources.upsertSeed(new Source(null, "S-drop", null, List.of("1313-2989", "1175-5326"), "A", null, null, null,
-        null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null, null,
+        null, "FOLLOWED", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null, null,
         null, null, null, null, null, "SEED"));
-    sources.upsertSeed(new Source(null, "S-drop", null, List.of("1313-2989"), "A", null, null, null, null, "CORE",
+    sources.upsertSeed(new Source(null, "S-drop", null, List.of("1313-2989"), "A", null, null, null, null, "FOLLOWED",
         "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null, null, null, null,
         null, null, null, "SEED"));
     assertThat(sources.get(id).issns()).containsExactly("1313-2989");
@@ -48,8 +59,8 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void listHarvestableNeedsOnboarding() {
-    long a = sources.upsertSeed(source("S-h-a", "A", "CORE"));
-    long b = sources.upsertSeed(source("S-h-b", "B", "CORE"));
+    long a = sources.upsertSeed(source("S-h-a", "A", "FOLLOWED"));
+    long b = sources.upsertSeed(source("S-h-b", "B", "FOLLOWED"));
     assertThat(sources.setOnboarded(a, Instant.now())).isEqualTo(1);
     assertThat(sources.listHarvestable()).extracting(Source::id).contains(a).doesNotContain(b);
     assertThat(sources.listToOnboard()).extracting(Source::id).contains(b).doesNotContain(a);
@@ -94,7 +105,7 @@ class SourceMapperIT extends AbstractPostgresIT {
     sample(resampled, 10, 0.1f, 0f);
     var flags = sources.adminFlags(List.of(core, acts, broad, middle, weak, weakAct, few, none, resampled), P).stream()
         .collect(java.util.stream.Collectors.toMap(AdminSourceFlags::id, f -> String.valueOf(f.proposal())));
-    assertThat(flags).containsEntry(core, "CORE").containsEntry(acts, "CORE").containsEntry(broad, "BROAD")
+    assertThat(flags).containsEntry(core, "FOLLOW").containsEntry(acts, "FOLLOW").containsEntry(broad, "FOLLOW")
         .containsEntry(middle, "null").containsEntry(weak, "EXCLUDE").containsEntry(weakAct, "null")
         .containsEntry(few, "null").containsEntry(none, "null").containsEntry(resampled, "EXCLUDE");
     var query = new AdminSourceQuery("CANDIDATE", null, "Proposalcand", null, null, null, null, null, null, null, null,
@@ -109,16 +120,16 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void listFiltersAndPages() {
-    long a = sources.upsertSeed(source("S-l-a", "Zootaxa listing", "CORE"));
-    long b = sources.upsertSeed(source("S-l-b", "ZooKeys listing", "BROAD"));
-    sources.setTier(b, "BROAD", false, "ADMIN");
-    assertThat(sources.adminList(q("CORE", null, "zootaxa LISTING"), P, 10, 0)).extracting(Source::id).containsExactly(a);
+    long a = sources.upsertSeed(source("S-l-a", "Zootaxa listing", "FOLLOWED"));
+    long b = sources.upsertSeed(source("S-l-b", "ZooKeys listing", "FOLLOWED"));
+    sources.setTier(b, "FOLLOWED", false, "ADMIN");
+    assertThat(sources.adminList(q("FOLLOWED", null, "zootaxa LISTING"), P, 10, 0)).extracting(Source::id).containsExactly(a);
     assertThat(sources.adminList(q(null, false, "listing"), P, 10, 0)).extracting(Source::id).containsExactly(b);
     assertThat(sources.adminList(q(null, null, "listing"), P, 1, 0)).hasSize(1);
     assertThat(sources.adminList(q(null, null, "listing"), P, 1, 1)).hasSize(1);
     assertThat(sources.adminList(q(null, null, "%"), P, 10, 0)).isEmpty();
     assertThat(sources.countByTier()).anySatisfy(r -> {
-      assertThat(r).containsEntry("tier", "CORE");
+      assertThat(r).containsEntry("tier", "FOLLOWED");
       assertThat(((Number) r.get("n")).longValue()).isGreaterThanOrEqualTo(1);
     });
   }
@@ -177,13 +188,13 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void insertManualAndFindByTitleKeyAndHost() {
-    long id = sources.insertManual(new Source(null, null, null, null, "The Zoo-Taxa", null, null, null, null, "CORE",
+    long id = sources.insertManual(new Source(null, null, null, null, "The Zoo-Taxa", null, null, null, null, "FOLLOWED",
         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
         null, "https://WWW.Mapress.com/zt/"));
     var row = jdbc.queryForMap("SELECT * FROM source WHERE id = ?", id);
     assertThat(row).containsEntry("title", "The Zoo-Taxa").containsEntry("title_set_by", "ADMIN")
         .containsEntry("homepage", "https://WWW.Mapress.com/zt/").containsEntry("homepage_set_by", "ADMIN")
-        .containsEntry("tier", "CORE").containsEntry("tier_set_by", "ADMIN").containsEntry("origin", "MANUAL")
+        .containsEntry("tier", "FOLLOWED").containsEntry("tier_set_by", "ADMIN").containsEntry("origin", "MANUAL")
         .containsEntry("active", true);
     assertThat(row.get("openalex_id")).isNull();
     assertThat(sources.listByHomepageHost("mapress.com")).extracting(Source::id).containsExactly(id);
@@ -198,7 +209,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void findByIssnMatchesLinkingAndOtherIssns() {
     long a = sources.upsertSeed(new Source(null, "S-issn-a", "5555-666X", List.of("5555-666X", "7777-8888"), "A",
-        "Pub", "host", true, true, "CORE", "SEED_TOPIC", "{}", true, List.of("sf"), "sf", null, List.of(), "{}",
+        "Pub", "host", true, true, "FOLLOWED", "SEED_TOPIC", "{}", true, List.of("sf"), "sf", null, List.of(), "{}",
         List.of(), "GOLD", "DE", null, null, 50, null, null, null, null, "SEED"));
     assertThat(sources.findByIssn("5555-666X")).extracting(Source::id).containsExactly(a);
     assertThat(sources.findByIssn("5555-666x")).extracting(Source::id).containsExactly(a);
@@ -243,7 +254,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void foldDeletesOnlyAFoldableCandidate() {
     long promoted = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by) VALUES ('Promoted', "
-        + "'DOAJ', 'CORE', 'ADMIN') RETURNING id", Long.class);
+        + "'DOAJ', 'FOLLOWED', 'ADMIN') RETURNING id", Long.class);
     long curated = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by) VALUES ('Curated', "
         + "'DOAJ', 'CANDIDATE', 'ADMIN') RETURNING id", Long.class);
     // an admin promoted it after the fold read it as a candidate: the delete finds nothing (SourceFold then throws and
@@ -279,7 +290,7 @@ class SourceMapperIT extends AbstractPostgresIT {
         Long.class);
     long excluded = jdbc.queryForObject("INSERT INTO source (title, origin, tier, active) VALUES ('Nope', 'MANUAL', "
         + "'EXCLUDED', false) RETURNING id", Long.class);
-    long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier) VALUES ('Yes', 'MANUAL', 'CORE') "
+    long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier) VALUES ('Yes', 'MANUAL', 'FOLLOWED') "
         + "RETURNING id", Long.class);
     long a = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('A', 'DOAJ') RETURNING id", Long.class);
     long b = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('B', 'DOAJ') RETURNING id", Long.class);
@@ -317,7 +328,7 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void homepageRoundTripAndAdminWins() {
-    long id = sources.upsertSeed(source("S-home", "A", "CORE"));
+    long id = sources.upsertSeed(source("S-home", "A", "FOLLOWED"));
     assertThat(sources.get(id).homepage()).isNull();
     assertThat(sources.setHomepageIfUnset(id, "https://a.example/j")).isEqualTo(1);
     assertThat(sources.get(id).homepage()).isEqualTo("https://a.example/j");
@@ -325,21 +336,21 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(sources.setHomepageIfUnset(id, "https://b.example/j")).isEqualTo(0);
     assertThat(sources.get(id).homepage()).isEqualTo("https://a.example/j");
     // the seeding refreshes a seeded homepage
-    sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://c.example/j"));
+    sources.upsertSeed(withHomepage(source("S-home", "A", "FOLLOWED"), "https://c.example/j"));
     assertThat(sources.get(id).homepage()).isEqualTo("https://c.example/j");
     // a seed row without a homepage keeps the stored one
-    sources.upsertSeed(source("S-home", "A", "CORE"));
+    sources.upsertSeed(source("S-home", "A", "FOLLOWED"));
     assertThat(sources.get(id).homepage()).isEqualTo("https://c.example/j");
     // an admin's wins over the seeding and over setHomepageIfUnset
     assertThat(sources.setHomepageByAdmin(id, "https://admin.example/j")).isEqualTo(1);
-    sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://d.example/j"));
+    sources.upsertSeed(withHomepage(source("S-home", "A", "FOLLOWED"), "https://d.example/j"));
     assertThat(sources.setHomepageIfUnset(id, "https://e.example/j")).isEqualTo(0);
     assertThat(sources.get(id).homepage()).isEqualTo("https://admin.example/j");
     assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, id))
         .isEqualTo("ADMIN");
     // clearing by the admin leaves the row admin-owned and empty
     assertThat(sources.setHomepageByAdmin(id, null)).isEqualTo(1);
-    sources.upsertSeed(withHomepage(source("S-home", "A", "CORE"), "https://f.example/j"));
+    sources.upsertSeed(withHomepage(source("S-home", "A", "FOLLOWED"), "https://f.example/j"));
     assertThat(sources.get(id).homepage()).isNull();
   }
 
@@ -355,7 +366,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void addAndRemoveIssnsNormalised() {
     long id = sources.upsertSeed(new Source(null, "S-issn", "1111-2222", List.of("1111-2222"), "T", null, null, null,
-        null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null,
+        null, "FOLLOWED", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null,
         null, null, null, null, null, null, "SEED"));
     assertThat(sources.addIssns(id, List.of("1234-567x", "1111-2222", "1234-567X"))).isEqualTo(1);
     assertThat(sources.get(id).issns()).containsExactlyInAnyOrder("1111-2222", "1234-567X");
@@ -379,14 +390,14 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void seedingKeepsAnAdminsIssnsAndNeverReAddsARemovedOne() {
     long id = sources.upsertSeed(new Source(null, "S-adm", "1111-2222", List.of("1111-2222", "3333-4444"), "T", null,
-        null, null, null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null,
+        null, null, null, "FOLLOWED", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null,
         null, null, null, null, null, null, null, null, "SEED"));
     sources.addIssns(id, List.of("5555-6666"));
     sources.removeIssns(id, List.of("3333-4444", "1111-2222")); // the ISSN-L goes too
     assertThat(sources.get(id).issnL()).isNull();
     // the seeding brings what OpenAlex has: the removed ones again, not the admin's addition
     sources.upsertSeed(new Source(null, "S-adm", "1111-2222", List.of("1111-2222", "3333-4444", "7777-8888"), "T",
-        null, null, null, null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(),
+        null, null, null, null, "FOLLOWED", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(),
         null, null, null, null, null, null, null, null, null, "SEED"));
     Source s = sources.get(id);
     assertThat(s.issns()).containsExactly("5555-6666", "7777-8888");
@@ -406,7 +417,7 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void identityWriteRespectsTheAdminsIssns() {
     long id = sources.upsertSeed(new Source(null, "S-adm2", "1111-2222", List.of("1111-2222"), "T", null, null, null,
-        null, "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null,
+        null, "FOLLOWED", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null,
         null, null, null, null, null, null, "SEED"));
     sources.removeIssns(id, List.of("1111-2222", "3333-4444"));
     sources.addIssns(id, List.of("5555-6666"));
@@ -425,7 +436,7 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void foldCarriesTheAdminsIssnsAndHomepage() {
-    long keep = sources.upsertSeed(source("S-keep", "Keep", "CORE"));
+    long keep = sources.upsertSeed(source("S-keep", "Keep", "FOLLOWED"));
     long dup = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Dup', 'MANUAL') RETURNING id", Long.class);
     jdbc.update("UPDATE source SET issns_added_by_admin = '{1000-0001,1000-0002}', "
         + "issns_removed_by_admin = '{1000-0003,1000-0004,1111-2222}', issns = '{1000-0001,1000-0002}' WHERE id = ?", dup);
@@ -448,7 +459,7 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void foldNeverStripsTheSurvivorsOwnIssns() {
-    long keep = sources.upsertSeed(source("S-own", "Own", "CORE")); // holds 1111-2222 as its ISSN and ISSN-L
+    long keep = sources.upsertSeed(source("S-own", "Own", "FOLLOWED")); // holds 1111-2222 as its ISSN and ISSN-L
     long dup = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('Dup', 'MANUAL') RETURNING id", Long.class);
     // an admin took 1111-2222 off the candidate (wrongly given to it there): no verdict on the survivor's own ISSN
     jdbc.update("UPDATE source SET issns_removed_by_admin = '{1111-2222}' WHERE id = ?", dup);
@@ -462,26 +473,26 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void foldCarriesAHomepageOnlyWhereItBelongs() {
     // a non-admin homepage fills an empty one
-    long a = sources.upsertSeed(source("S-ha", "A", "CORE"));
+    long a = sources.upsertSeed(source("S-ha", "A", "FOLLOWED"));
     long da = sources.insertCandidate(source("S-x", "DA", "CANDIDATE"));
     sources.setHomepageIfUnset(da, "https://seeded.example/j");
     foldInto(da, a);
     assertThat(sources.get(a).homepage()).isEqualTo("https://seeded.example/j");
     assertThat(jdbc.queryForObject("SELECT homepage_set_by FROM source WHERE id = ?", String.class, a)).isNull();
     // ... but not one the survivor has, and not over an admin's
-    long b = sources.upsertSeed(source("S-hb", "B", "CORE"));
+    long b = sources.upsertSeed(source("S-hb", "B", "FOLLOWED"));
     sources.setHomepageByAdmin(b, "https://mine.example/j");
     long db = sources.insertCandidate(source("S-y", "DB", "CANDIDATE"));
     sources.setHomepageIfUnset(db, "https://other.example/j");
     foldInto(db, b);
     assertThat(sources.get(b).homepage()).isEqualTo("https://mine.example/j");
-    long c = sources.upsertSeed(withHomepage(source("S-hc", "C", "CORE"), "https://c-seeded.example/j"));
+    long c = sources.upsertSeed(withHomepage(source("S-hc", "C", "FOLLOWED"), "https://c-seeded.example/j"));
     long dc = sources.insertCandidate(source("S-z", "DC", "CANDIDATE"));
     sources.setHomepageIfUnset(dc, "https://other2.example/j");
     foldInto(dc, c);
     assertThat(sources.get(c).homepage()).isEqualTo("https://c-seeded.example/j");
     // an admin's emptied homepage on the loser empties the survivor's seeded one: the admin decided
-    long d = sources.upsertSeed(withHomepage(source("S-hd", "D", "CORE"), "https://d-seeded.example/j"));
+    long d = sources.upsertSeed(withHomepage(source("S-hd", "D", "FOLLOWED"), "https://d-seeded.example/j"));
     long dd = sources.insertCandidate(source("S-w", "DD", "CANDIDATE"));
     sources.setHomepageByAdmin(dd, null);
     foldInto(dd, d);
@@ -501,9 +512,9 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void moveWorksMovesAll() {
-    long from = insertSource("Merge from", "CORE");
-    long to = insertSource("Merge to", "CORE");
-    long other = insertSource("Merge other", "CORE");
+    long from = insertSource("Merge from", "FOLLOWED");
+    long to = insertSource("Merge to", "FOLLOWED");
+    long other = insertSource("Merge other", "FOLLOWED");
     long w1 = insertWork(from, "w1");
     long w2 = insertWork(from, "w2");
     long w3 = insertWork(to, "w3");
@@ -522,9 +533,9 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void deleteMergedDeletesAFollowedJournal() {
     long core = jdbc.queryForObject("INSERT INTO source (title, origin, tier, tier_set_by, discipline_set_by) VALUES "
-        + "('Followed', 'MANUAL', 'CORE', 'ADMIN', 'ADMIN') RETURNING id", Long.class);
+        + "('Followed', 'MANUAL', 'FOLLOWED', 'ADMIN', 'ADMIN') RETURNING id", Long.class);
     long candidate = insertSource("Cand", "CANDIDATE");
-    long keep = insertSource("Keeper", "CORE");
+    long keep = insertSource("Keeper", "FOLLOWED");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, origin) VALUES (?, 'FEED', "
         + "'{\"url\":\"https://merge.example/f\"}'::jsonb, 'ADMIN')", core);
     assertThat(sources.deleteMerged(core)).isEqualTo(1);
@@ -538,7 +549,7 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void deleteMergedFailsWhileAWorkStillPointsAtTheJournal() {
-    long from = insertSource("Still has works", "CORE");
+    long from = insertSource("Still has works", "FOLLOWED");
     long w = insertWork(from, "late work");
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.deleteMerged(from))
         .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
@@ -548,8 +559,8 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void redirectChainCollapses() {
-    long b = insertSource("Redirect B", "CORE");
-    long c = insertSource("Redirect C", "CORE");
+    long b = insertSource("Redirect B", "FOLLOWED");
+    long c = insertSource("Redirect C", "FOLLOWED");
     long a = 900_000_001L; // removed: no row any more
     sources.addRedirect(a, b);
     assertThat(sources.redirectOf(a)).isEqualTo(b);
@@ -564,7 +575,7 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void aRedirectGoesWithItsTargetAndNeverPointsAtItself() {
-    long to = insertSource("Redirect target", "CORE");
+    long to = insertSource("Redirect target", "FOLLOWED");
     assertThat(sources.redirectOf(910_000_001L)).isNull();
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.addRedirect(to, to))
         .isInstanceOf(IllegalArgumentException.class);
@@ -582,14 +593,14 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void listTitlesGivesTheLightRecordAndCountWorksCountsTheAskedOnes() {
     long a = jdbc.queryForObject("INSERT INTO source (title, origin, tier, host, homepage, openalex_id, issns, "
-        + "publication_status) VALUES ('Titles A', 'MANUAL', 'CORE', 'h.example', 'https://h.example/a', 'S-titles-a', "
+        + "publication_status) VALUES ('Titles A', 'MANUAL', 'FOLLOWED', 'h.example', 'https://h.example/a', 'S-titles-a', "
         + "'{1111-1111,2222-2222}', 'CEASED') RETURNING id", Long.class);
     long b = insertSource("Titles B", "CANDIDATE");
     insertWork(a, "t1");
     insertWork(a, "t2");
     List<SourceTitle> all = sources.listTitles();
     SourceTitle ta = all.stream().filter(t -> t.id() == a).findFirst().orElseThrow();
-    assertThat(ta).isEqualTo(new SourceTitle(a, "Titles A", "CORE", "h.example", "CEASED", List.of("1111-1111", "2222-2222"),
+    assertThat(ta).isEqualTo(new SourceTitle(a, "Titles A", "FOLLOWED", "h.example", "CEASED", List.of("1111-1111", "2222-2222"),
         "S-titles-a", "https://h.example/a"));
     SourceTitle tb = all.stream().filter(t -> t.id() == b).findFirst().orElseThrow();
     assertThat(sources.countWorks(List.of(a, b))).containsExactlyInAnyOrder(new SourceWorkCount(a, 2));
@@ -601,7 +612,7 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void adminSearchFindsAnAlias() {
-    long id = sources.upsertSeed(source("S-q-keep", "Alias search keeper", "CORE"));
+    long id = sources.upsertSeed(source("S-q-keep", "Alias search keeper", "FOLLOWED"));
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S9876543', ?)", id);
     assertThat(sources.adminList(q(null, null, "S9876543"), P, 10, 0)).extracting(Source::id).containsExactly(id);
     assertThat(sources.adminList(q(null, null, "https://openalex.org/s9876543"), P, 10, 0)).extracting(Source::id)
@@ -611,8 +622,8 @@ class SourceMapperIT extends AbstractPostgresIT {
 
   @Test
   void findByOpenalexIdPrefersTheSourceItself() {
-    long id = sources.upsertSeed(source("S-q-own", "Own id", "CORE"));
-    long other = sources.upsertSeed(source("S-q-other", "Other", "CORE"));
+    long id = sources.upsertSeed(source("S-q-own", "Own id", "FOLLOWED"));
+    long other = sources.upsertSeed(source("S-q-other", "Other", "FOLLOWED"));
     assertThat(sources.findByOpenalexId("S-q-own").id()).isEqualTo(id);
     // the same id also held as an alias of another journal (no constraint forbids it: writers check): the source wins
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S-q-own', ?)", other);

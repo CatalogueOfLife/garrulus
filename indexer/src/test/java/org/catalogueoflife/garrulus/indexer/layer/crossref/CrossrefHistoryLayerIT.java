@@ -61,7 +61,7 @@ class CrossrefHistoryLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
-        + "VALUES ('1313-2989', '{1313-2989,1313-2970}', 'J', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('1313-2989', '{1313-2989,1313-2970}', 'J', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     runId = runs.start("CROSSREF_BACKFILL", FROM, UNTIL);
   }
 
@@ -148,7 +148,7 @@ class CrossrefHistoryLayerIT extends AbstractPostgresIT {
   @Test
   void aSourceWithoutIssnsIsOneEmptyPage(WireMockRuntimeInfo w) {
     long none = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) "
-        + "VALUES ('No ISSN', 'CORE', 'MANUAL', true) RETURNING id", Long.class);
+        + "VALUES ('No ISSN', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
     LayerPage p = layer(w).page(job(none, UNTIL), null);
     assertThat(p.works()).isEmpty();
     assertThat(p.nextPosition()).isNull();

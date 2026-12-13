@@ -13,7 +13,7 @@
 
   <!-- followed journals without a live feed route -->
   <sql id="followedWithoutFeed">
-    s.active AND s.tier IN ('CORE', 'BROAD') AND s.publication_status &lt;&gt; 'CEASED'
+    s.active AND s.tier = 'FOLLOWED' AND s.publication_status &lt;&gt; 'CEASED'
     AND NOT EXISTS (SELECT 1 FROM source_route r WHERE r.source_id = s.id AND r.layer = 'FEED'
                     AND r.status IN ('PENDING', 'VERIFIED', 'ACTIVE'))
   </sql>

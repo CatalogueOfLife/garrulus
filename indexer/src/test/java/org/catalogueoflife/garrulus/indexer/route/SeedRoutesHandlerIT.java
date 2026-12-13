@@ -30,7 +30,7 @@ class SeedRoutesHandlerIT extends AbstractPostgresIT {
 
   private long source(String title, String issnL, String issns) {
     return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) "
-        + "VALUES (?, ?::text[], ?, 'CORE', 'MANUAL', true) RETURNING id", Long.class, issnL, issns, title);
+        + "VALUES (?, ?::text[], ?, 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class, issnL, issns, title);
   }
 
   private static Task task() {

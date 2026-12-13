@@ -66,7 +66,7 @@ public interface RegistrationMapper {
   int reassign(@Param("from") long from, @Param("to") long to);
 
   /**
-   * Sets {@code decision} (ACCEPTED for a CORE or BROAD source, DECLINED for an EXCLUDED one) and {@code decision_at}
+   * Sets {@code decision} (ACCEPTED for a FOLLOWED source, DECLINED for an EXCLUDED one) and {@code decision_at}
    * on up to {@code limit} identified registrations whose tier at identification was CANDIDATE and that have no
    * decision yet (oldest first, skipping locked rows), and returns them. WITHDRAWN registrations are never claimed.
    */

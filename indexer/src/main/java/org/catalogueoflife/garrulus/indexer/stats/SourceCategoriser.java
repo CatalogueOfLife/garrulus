@@ -56,7 +56,7 @@ public class SourceCategoriser implements TaskHandler {
       double works = ((Number) b.get("works")).doubleValue();
       float actRate = (float) (((Number) b.get("acts")).doubleValue() / works);
       float density = (float) (((Number) b.get("names")).doubleValue() / works);
-      boolean taxonomic = actRate >= TAXONOMIC_ACT_RATE || "CORE".equals(b.get("tier"));
+      boolean taxonomic = actRate >= TAXONOMIC_ACT_RATE;
       List<Map.Entry<String, Double>> g = focus(groups.get(id));
       List<Map.Entry<String, Double>> c = focus(codes.get(id));
       StringBuilder json = new StringBuilder("{");

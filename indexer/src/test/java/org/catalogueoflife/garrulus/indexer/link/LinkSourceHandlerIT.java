@@ -42,7 +42,7 @@ class LinkSourceHandlerIT extends AbstractPostgresIT {
 
   private long source(String status, String issnL, String openalex) {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, active, "
-        + "publication_status) VALUES (?, ?, ARRAY[?]::text[], 'J', 'CORE', 'SEED_TOPIC', true, ?) RETURNING id",
+        + "publication_status) VALUES (?, ?, ARRAY[?]::text[], 'J', 'FOLLOWED', 'SEED_TOPIC', true, ?) RETURNING id",
         Long.class, openalex, issnL, issnL, status);
   }
 

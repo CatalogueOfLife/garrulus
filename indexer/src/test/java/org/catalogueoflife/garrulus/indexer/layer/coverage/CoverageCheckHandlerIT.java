@@ -48,7 +48,7 @@ class CoverageCheckHandlerIT extends AbstractPostgresIT {
 
   long src(String oa, String country) {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, title, origin, tier, country, onboarded_at) "
-        + "VALUES (?, ?, 't', 'MANUAL', 'CORE', ?, now()) RETURNING id", Long.class, oa,
+        + "VALUES (?, ?, 't', 'MANUAL', 'FOLLOWED', ?, now()) RETURNING id", Long.class, oa,
         oa == null ? null : "1234-" + oa.substring(1).repeat(4).substring(0, 4), country);
   }
 

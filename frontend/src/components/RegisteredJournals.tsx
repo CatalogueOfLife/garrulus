@@ -21,7 +21,7 @@ export function RegisteredJournals() {
             {list.data.map((r) => {
               const j = r.journal;
               const title = j?.title ?? null;
-              const public_ = j && (j.tier === 'CORE' || j.tier === 'BROAD');
+              const public_ = j && j.tier === 'FOLLOWED';
               return (
                 <li key={r.id}>
                   <div className={styles.rowLine}>

@@ -26,7 +26,7 @@ function Row({ s }: { s: SourceItem }) {
         <Anchor component={Link} to={`/source/${s.id}`} underline="hover" className={styles.rowTitle}>{s.title}</Anchor>
         {s.worksPerYear != null ? <span className={styles.rowCount}>{s.worksPerYear} papers a year</span> : null}
       </div>
-      <p className={styles.rowMeta}>{[sentence(s.tier), sentence(s.journalType), sentence(s.oaModel), s.publisher, ...facts].filter(Boolean).join(' · ')}</p>
+      <p className={styles.rowMeta}>{[sentence(s.journalType), sentence(s.oaModel), s.publisher, ...facts].filter(Boolean).join(' · ')}</p>
       <CeasedBadge status={s.publicationStatus} lastIssueYear={s.lastIssueYear} continuedBy={s.continuedBy} />
     </li>
   );
@@ -36,7 +36,6 @@ export function JournalsPage() {
   usePageTitle('Journals');
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  const tier = params.get('tier') ?? '';
   const journalType = params.get('journalType') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const me = useMe();
@@ -55,8 +54,8 @@ export function JournalsPage() {
   }, [debounced]);
 
   const list = useQuery({
-    queryKey: ['journals', q, tier, journalType, page],
-    queryFn: () => listSources({ q, tier, journalType, limit: LIMIT, offset: (page - 1) * LIMIT }),
+    queryKey: ['journals', q, journalType, page],
+    queryFn: () => listSources({ q, journalType, limit: LIMIT, offset: (page - 1) * LIMIT }),
     placeholderData: (prev) => prev,
   });
   const pages = list.data ? Math.ceil(list.data.total / LIMIT) : 0;
@@ -69,11 +68,6 @@ export function JournalsPage() {
       </div>
       <div className={styles.filters}>
         <TextInput label="Title" placeholder="Search journals" value={text} onChange={(e) => setText(e.currentTarget.value)} />
-        <div>
-          <Text size="sm" fw={500}>Tier</Text>
-          <SegmentedControl aria-label="Tier" value={tier || 'ALL'} onChange={(v) => update({ tier: v === 'ALL' ? '' : v })}
-            data={[{ value: 'ALL', label: 'All' }, { value: 'CORE', label: 'Core' }, { value: 'BROAD', label: 'Broad' }]} />
-        </div>
         <div>
           <Text size="sm" fw={500}>Type</Text>
           <SegmentedControl aria-label="Type" value={journalType || 'ALL'} onChange={(v) => update({ journalType: v === 'ALL' ? '' : v })}

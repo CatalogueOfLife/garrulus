@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class OpenalexSourceIdsTest {
 
   private static Source source(long id, String openalexId) {
-    return new Source(id, openalexId, null, List.of(), "Journal " + id, null, null, null, null, "CORE", "MANUAL", null,
+    return new Source(id, openalexId, null, List.of(), "Journal " + id, null, null, null, null, "FOLLOWED", "MANUAL", null,
         true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
   }
 

@@ -105,7 +105,7 @@ public class OnboardSourceHandler implements TaskHandler {
     }
     String alias = WorksPager.text(p, "alias");
     if ((alias == null && source.onboardedAt() != null) || !Boolean.TRUE.equals(source.active())
-        || !("CORE".equals(source.tier()) || "BROAD".equals(source.tier()))) {
+        || !"FOLLOWED".equals(source.tier())) {
       return; // already done, or no longer wanted
     }
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));

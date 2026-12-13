@@ -25,7 +25,7 @@ class RegistryMappersIT extends AbstractPostgresIT {
 
   private long coreSource(String oa) {
     return sources.upsertSeed(new Source(null, oa, "1111-2222", List.of("1111-2222"), "T", "Pub", "host", true, true,
-        "CORE", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null, null,
+        "FOLLOWED", "SEED_TOPIC", "{}", true, List.of(), null, null, List.of(), "{}", List.of(), null, null, null, null,
         null, null, null, null, null, "SEED"));
   }
 
@@ -66,7 +66,7 @@ class RegistryMappersIT extends AbstractPostgresIT {
 
   @Test
   void statsPerTierCountOnlySamplesOfEnoughArticles() {
-    SampleStats before = tier("CORE");
+    SampleStats before = tier("FOLLOWED");
     long a = coreSource("S-stats-a");
     long b = coreSource("S-stats-b");
     long c = coreSource("S-stats-c");
@@ -75,12 +75,12 @@ class RegistryMappersIT extends AbstractPostgresIT {
     samples.insert(sample(c, 20, 9f, 0f, "[]"));
     jdbc.update("UPDATE source_sample SET sampled_at = now() - interval '1 day' WHERE source_id = ?", c);
     samples.insert(sample(c, 3, 9f, 0f, "[]")); // the newest sample counts, and it is too small
-    SampleStats after = tier("CORE");
+    SampleStats after = tier("FOLLOWED");
     assertThat(after.journals()).isEqualTo(before.journals() + 3);
     assertThat(after.sampled()).isEqualTo(before.sampled() + 1);
     assertThat(after.withActs()).isEqualTo(before.withActs() + 1);
     assertThat(after.p50()).isNotNull();
-    assertThat(samples.stats(5, 0.1f)).extracting(SampleStats::tier).containsSubsequence("CORE", "CANDIDATE");
+    assertThat(samples.stats(5, 0.1f)).extracting(SampleStats::tier).containsSubsequence("FOLLOWED", "CANDIDATE");
   }
 
   @Test

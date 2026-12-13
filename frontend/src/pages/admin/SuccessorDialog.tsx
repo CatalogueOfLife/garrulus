@@ -11,7 +11,7 @@ export const MIN_YEAR = 1800;
 export const yearProblem = (n: number | undefined) =>
   n !== undefined && (!Number.isInteger(n) || n < MIN_YEAR || n > new Date().getUTCFullYear());
 
-const FOLLOWED = ['CORE', 'BROAD'];
+const FOLLOWED = ['FOLLOWED'];
 /** The two reasons that name a successor, in words. */
 const REASONS = [
   { value: 'TITLE_CHANGE', label: 'Continued under a new title' },

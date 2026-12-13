@@ -70,7 +70,7 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
 
   private long source() {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, onboarded_at) "
-        + "VALUES ('S199213172', '1313-2970', ARRAY['1313-2970','1313-2989'], 'ZooKeys', 'CORE', 'MANUAL', now()) "
+        + "VALUES ('S199213172', '1313-2970', ARRAY['1313-2970','1313-2989'], 'ZooKeys', 'FOLLOWED', 'MANUAL', now()) "
         + "RETURNING id", Long.class);
   }
 
@@ -176,7 +176,7 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
     queue.enqueue("HARVEST_CROSSREF", "{\"date\":\"" + d + "\",\"batch\":0,\"ids\":[\"1313-2970\"]}",
         TaskPriority.LIVE, null);
     jdbc.update("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, onboarded_at) "
-        + "VALUES ('S2', '0000-0001', ARRAY['0000-0001'], 'New', 'CORE', 'MANUAL', now())");
+        + "VALUES ('S2', '0000-0001', ARRAY['0000-0001'], 'New', 'FOLLOWED', 'MANUAL', now())");
     Task t = queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1).getFirst();
     crossref.handle(t);
     verify(1, getRequestedFor(urlPathEqualTo("/works"))
@@ -308,7 +308,7 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
     long src = source();
     // a journal that kept S555 and took S777 (the id of a journal merged into it) as an alias
     long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, "
-        + "onboarded_at) VALUES ('S555', '9999-0001', ARRAY['9999-0001'], 'Kept', 'CORE', 'MANUAL', now()) "
+        + "onboarded_at) VALUES ('S555', '9999-0001', ARRAY['9999-0001'], 'Kept', 'FOLLOWED', 'MANUAL', now()) "
         + "RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S777', ?)", kept);
     stubCrossref();
@@ -602,14 +602,14 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
   void sourceInsertedBeforeTheBoundaryMidRunNeitherSkipsNorRepeats() throws Exception {
     jdbc.update("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, onboarded_at) "
         + "SELECT 'S' || i, '1' || lpad(i::text, 3, '0') || '-0001', ARRAY['1' || lpad(i::text, 3, '0') || '-0001'], "
-        + "'J' || i, 'CORE', 'MANUAL', now() FROM generate_series(1, 45) i");
+        + "'J' || i, 'FOLLOWED', 'MANUAL', now() FROM generate_series(1, 45) i");
     stubFor(get(urlPathEqualTo("/works")).willReturn(okJson(fixture("works-empty.json"))));
     String d = LocalDate.now(ZoneOffset.UTC).minusDays(1).toString();
     queue.enqueue("HARVEST_CROSSREF", "{\"date\":\"" + d + "\"}", TaskPriority.LIVE, null);
     crossref.handle(queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1).getFirst()); // 1001..1040
     // a source that sorts before everything, while the run is between two batches
     jdbc.update("INSERT INTO source (openalex_id, issn_l, issns, title, tier, origin, onboarded_at) "
-        + "VALUES ('S0', '0000-0001', ARRAY['0000-0001'], 'New', 'CORE', 'MANUAL', now())");
+        + "VALUES ('S0', '0000-0001', ARRAY['0000-0001'], 'New', 'FOLLOWED', 'MANUAL', now())");
     crossref.handle(queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1).getFirst());
     assertThat(queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1)).isEmpty();
     verify(2, getRequestedFor(urlPathEqualTo("/works")));
@@ -641,7 +641,7 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
   void continuationAfterAJournalCeasedRestartsTheBatchWithTheTrimmedFilter() throws Exception {
     source();
     long b = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at, publication_status, "
-        + "ceased_reason) VALUES ('2222-2222', 'Gone', 'CORE', 'MANUAL', now(), 'CEASED', 'STOPPED') RETURNING id",
+        + "ceased_reason) VALUES ('2222-2222', 'Gone', 'FOLLOWED', 'MANUAL', now(), 'CEASED', 'STOPPED') RETURNING id",
         Long.class);
     assertThat(b).isPositive();
     // the cursor c2 belongs to the old filter and would be refused

@@ -70,8 +70,8 @@ public class AdminSourceController {
   /** The longest homepage an admin may give. */
   static final int MAX_URL = 2000;
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE", "EXCLUDED");
-  private static final Set<String> ADD_TIERS = Set.of("CORE", "BROAD", "CANDIDATE");
+  private static final Set<String> TIERS = Set.of("FOLLOWED", "CANDIDATE", "EXCLUDED");
+  private static final Set<String> ADD_TIERS = Set.of("FOLLOWED", "CANDIDATE");
   private static final Pattern OPENALEX_ID = Pattern.compile("S\\d+");
   /** The indexer's feed discovery task ({@code DiscoverFeedsHandler}). */
   static final String DISCOVER_FEEDS = "DISCOVER_FEEDS";
@@ -124,8 +124,8 @@ public class AdminSourceController {
   private final TaskQueue queue;
   private final AdminAccess access;
   private static final Set<String> SORTS = Set.of("score", "title", "id");
-  /** The proposal values the list filters by: a followed journal's, then a candidate's. */
-  private static final List<String> PROPOSALS = List.of("PROMOTE", "DEMOTE", "CORE", "BROAD", "EXCLUDE");
+  /** The proposal values the list filters by: a candidate's. */
+  private static final List<String> PROPOSALS = List.of("FOLLOW", "EXCLUDE");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
   /** The filters "Apply to all" takes: the admin list's query parameters without sort and paging. */
   private static final Set<String> BULK_FILTERS = Set.of("tier", "active", "q", "origin", "country",
@@ -455,7 +455,7 @@ public class AdminSourceController {
   }
 
   /**
-   * An admin asks for a fresh sample of a candidate (or of a CORE or BROAD journal, for calibration) now, whatever the
+   * An admin asks for a fresh sample of a candidate (or of a FOLLOWED journal, for calibration) now, whatever the
    * age of the last one; the indexer skips an EXCLUDED or ceased journal.
    */
   @PostMapping("/api/admin/sources/{id}/sample")
@@ -539,11 +539,11 @@ public class AdminSourceController {
     Source updated = sources.get(id);
     boolean ceased = "CEASED".equals(updated.publicationStatus());
     if (updated.onboardedAt() == null && Boolean.TRUE.equals(updated.active()) && !ceased
-        && (tier.equals("CORE") || tier.equals("BROAD"))) {
+        && tier.equals("FOLLOWED")) {
       // same task and dedup key as the seeder, so that it is queued at most once
       queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
     }
-    if (!ceased && (tier.equals("CORE") || tier.equals("BROAD"))) {
+    if (!ceased && tier.equals("FOLLOWED")) {
       // the routes registration and discovery suggested are fetched only once an admin promoted the journal
       for (SourceRoute r : routes.forSource(id)) {
         if (r.status().equals("PENDING")) {
@@ -560,9 +560,9 @@ public class AdminSourceController {
     return ResponseEntity.ok(views.view(updated));
   }
 
-  /** Active, CORE or BROAD and not CEASED. */
+  /** Active, FOLLOWED and not CEASED. */
   private static boolean followed(@Nullable Source s) {
-    return s != null && Boolean.TRUE.equals(s.active()) && ("CORE".equals(s.tier()) || "BROAD".equals(s.tier()))
+    return s != null && Boolean.TRUE.equals(s.active()) && "FOLLOWED".equals(s.tier())
         && !"CEASED".equals(s.publicationStatus());
   }
 
@@ -652,7 +652,7 @@ public class AdminSourceController {
       @RequestBody AddRequest req) {
     access.check(given);
     if (req.tier() == null || !ADD_TIERS.contains(req.tier())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tier must be CORE, BROAD or CANDIDATE");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tier must be FOLLOWED or CANDIDATE");
     }
     boolean byIssn = req.issn() != null && !req.issn().isBlank();
     boolean byOpenalex = req.openalexId() != null && !req.openalexId().isBlank();

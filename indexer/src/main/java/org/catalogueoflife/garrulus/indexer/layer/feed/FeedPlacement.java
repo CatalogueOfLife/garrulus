@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * journal has wins; only journals at that very key are ambiguous. One instance serves one feed page
  * ({@link #forRun}): it reads the harvestable journals once and remembers each ISSN it looked up. Not thread-safe.
  *
- * <p>Harvestable is what {@link SourceMapper#listHarvestable()} returns (active, onboarded CORE/BROAD, not CEASED);
+ * <p>Harvestable is what {@link SourceMapper#listHarvestable()} returns (active, onboarded FOLLOWED, not CEASED);
  * an item is stored only on such a journal, as in every layer. Title keys are compared against harvestable journals
  * only: the name of a known journal that is not followed, without an ISSN, is {@link Unknown} (the registry folds the
  * offer into that journal by ISSN once Crossref has resolved it).

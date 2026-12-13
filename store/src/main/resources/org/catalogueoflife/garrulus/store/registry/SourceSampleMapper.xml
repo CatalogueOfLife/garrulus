@@ -92,7 +92,7 @@
 
   <select id="followedDueForSampling" resultType="long">
     SELECT s.id FROM source s
-    WHERE s.tier IN ('CORE', 'BROAD') AND s.active AND s.publication_status &lt;&gt; 'CEASED'
+    WHERE s.tier = 'FOLLOWED' AND s.active AND s.publication_status &lt;&gt; 'CEASED'
       AND NOT EXISTS (SELECT 1 FROM source_sample x WHERE x.source_id = s.id AND x.sampled_at &gt; #{sampledBefore})
       AND NOT EXISTS (SELECT 1 FROM task t WHERE t.type = 'SAMPLE_SOURCE' AND t.state IN ('QUEUED', 'RUNNING')
                       AND t.payload ->> 'sourceId' = s.id::text)
@@ -115,9 +115,9 @@
       percentile_cont(0.90) WITHIN GROUP (ORDER BY e.names_per_article) AS p90,
       count(*) FILTER (WHERE e.act_share &gt;= #{actShare}) AS with_acts
     FROM source s LEFT JOIN enough e ON e.source_id = s.id
-    WHERE s.tier IN ('CANDIDATE', 'CORE', 'BROAD') AND s.active AND s.publication_status &lt;&gt; 'CEASED'
+    WHERE s.tier IN ('CANDIDATE', 'FOLLOWED') AND s.active AND s.publication_status &lt;&gt; 'CEASED'
     GROUP BY s.tier
-    ORDER BY array_position(ARRAY['CORE', 'BROAD', 'CANDIDATE'], s.tier)
+    ORDER BY array_position(ARRAY['FOLLOWED', 'CANDIDATE'], s.tier)
   </select>
 
 </mapper>

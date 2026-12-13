@@ -55,7 +55,7 @@ class EuropePmcLayerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, onboarded_at, active) "
-        + "VALUES ('1313-2989', '{1313-2989,1313-2970}', 'ZooKeys', 'CORE', 'MANUAL', now(), true) RETURNING id",
+        + "VALUES ('1313-2989', '{1313-2989,1313-2970}', 'ZooKeys', 'FOLLOWED', 'MANUAL', now(), true) RETURNING id",
         Long.class);
   }
 
@@ -139,7 +139,7 @@ class EuropePmcLayerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/rest/search")).withQueryParam("query", containing("0000-0000"))
         .willReturn(aResponse().withBody(EuropePmcSearchClientTest.fixture("search-core-empty.json"))));
     long miss = jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, onboarded_at, active) "
-        + "VALUES ('0000-0000', '{0000-0000}', 'Nothing', 'CORE', 'MANUAL', now(), true) RETURNING id", Long.class);
+        + "VALUES ('0000-0000', '{0000-0000}', 'Nothing', 'FOLLOWED', 'MANUAL', now(), true) RETURNING id", Long.class);
     var p = probe(w, new MockEnvironment());
     Task all = new Task(0, ProbeEuropePmcHandler.TYPE, "{}", TaskPriority.LIVE, TaskState.RUNNING, 1, null, null, null, null,
         null, null);
@@ -180,7 +180,7 @@ class EuropePmcLayerIT extends AbstractPostgresIT {
   void probeGoesOnAfterOneBadSource(WireMockRuntimeInfo w) throws Exception {
     // the first source (lower id) gets a 400, the one after it still gets its route
     long bad = jdbc.queryForObject("INSERT INTO source (id, issn_l, issns, title, tier, origin, onboarded_at, active) "
-        + "VALUES (?, '0000-0019', '{0000-0019}', 'Bad', 'CORE', 'MANUAL', now(), true) RETURNING id", Long.class,
+        + "VALUES (?, '0000-0019', '{0000-0019}', 'Bad', 'FOLLOWED', 'MANUAL', now(), true) RETURNING id", Long.class,
         sourceId - 1000);
     stubFor(get(urlPathEqualTo("/rest/search")).withQueryParam("query", containing("0000-0019"))
         .willReturn(aResponse().withStatus(400)));

@@ -45,7 +45,7 @@ public final class RouteTestSupport {
   public static org.catalogueoflife.garrulus.store.source.Source source(long id, String country,
       String... issns) {
     return new org.catalogueoflife.garrulus.store.source.Source(id, null, null, java.util.List.of(issns), "J", null,
-        null, null, null, "CORE", "MANUAL", null, true, null, null, null, null, null, null, null, country, null, null,
+        null, null, null, "FOLLOWED", "MANUAL", null, true, null, null, null, null, null, null, null, country, null, null,
         null, null, null, null, null, null);
   }
 }

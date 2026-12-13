@@ -47,24 +47,24 @@ class FeedDiscoveryMapperIT extends AbstractPostgresIT {
 
   @Test
   void upsertAndDue() {
-    long followed = source("S-fd-1", "CORE");
-    long broad = source("S-fd-2", "BROAD");
+    long followed = source("S-fd-1", "FOLLOWED");
+    long broad = source("S-fd-2", "FOLLOWED");
     long candidate = source("S-fd-3", "CANDIDATE");
-    long inactive = source("S-fd-4", "CORE");
+    long inactive = source("S-fd-4", "FOLLOWED");
     jdbc.update("UPDATE source SET active = false WHERE id = ?", inactive);
-    long ceased = source("S-fd-5", "CORE");
+    long ceased = source("S-fd-5", "FOLLOWED");
     jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", ceased);
-    long pending = source("S-fd-6", "CORE");
+    long pending = source("S-fd-6", "FOLLOWED");
     route(pending, "FEED", "https://a/feed", "PENDING");
-    long verified = source("S-fd-7", "CORE");
+    long verified = source("S-fd-7", "FOLLOWED");
     route(verified, "FEED", "https://b/feed", "VERIFIED");
-    long active = source("S-fd-8", "CORE");
+    long active = source("S-fd-8", "FOLLOWED");
     route(active, "FEED", "https://c/feed", "ACTIVE");
-    long paused = source("S-fd-9", "CORE");
+    long paused = source("S-fd-9", "FOLLOWED");
     route(paused, "FEED", "https://d/feed", "PAUSED");
-    long broken = source("S-fd-10", "BROAD");
+    long broken = source("S-fd-10", "FOLLOWED");
     route(broken, "FEED", "https://e/feed", "BROKEN");
-    long otherLayer = source("S-fd-11", "CORE");
+    long otherLayer = source("S-fd-11", "FOLLOWED");
     route(otherLayer, "OAI", "https://f/oai", "ACTIVE");
 
     // followed, not ceased, without a feed route in PENDING/VERIFIED/ACTIVE (a PAUSED or BROKEN one does not count)
@@ -115,14 +115,14 @@ class FeedDiscoveryMapperIT extends AbstractPostgresIT {
 
   @Test
   void dueForMonthlyIgnoresJournalsWithoutRow() {
-    long a = source("S-fd-20", "CORE");
+    long a = source("S-fd-20", "FOLLOWED");
     assertThat(discoveries.followedWithoutFeedRoute(0, 100)).contains(a);
     assertThat(discoveries.dueForMonthly(Instant.now(), Instant.now(), 100)).doesNotContain(a);
   }
 
   @Test
   void rowGoesWithTheSource() {
-    long a = source("S-fd-30", "CORE");
+    long a = source("S-fd-30", "FOLLOWED");
     discoveries.upsert(a, Instant.now(), "NO_FEED", "[]");
     jdbc.update("DELETE FROM source WHERE id = ?", a);
     assertThat(discoveries.get(a)).isNull();

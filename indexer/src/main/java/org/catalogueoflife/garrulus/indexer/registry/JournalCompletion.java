@@ -49,7 +49,7 @@ import tools.jackson.databind.JsonNode;
  *   only while DOAJ is switched off) and the raw subfields and topics; a spent budget skips the step;</li>
  *   <li>DOAJ (switch {@code garrulus.discovery.doaj.enabled}): its print and electronic ISSN, membership, LCC
  *   subjects, a discontinued date and successor ISSNs, the country when there is none;</li>
- *   <li>the PKP Beacon rows of its ISSNs: an OAI route hint (PENDING; {@code VERIFY_ROUTE} at once for a CORE or BROAD
+ *   <li>the PKP Beacon rows of its ISSNs: an OAI route hint (PENDING; {@code VERIFY_ROUTE} at once for a FOLLOWED
  *   source, after the promotion for a candidate) unless the source has an OAI route with that base and set;</li>
  *   <li>a Europe PMC probe ({@code PROBE_EUROPEPMC}), the derived disciplines and {@code LINK_SOURCE} (the identifier
  *   lookups) of the source that holds the journal at the end.</li>

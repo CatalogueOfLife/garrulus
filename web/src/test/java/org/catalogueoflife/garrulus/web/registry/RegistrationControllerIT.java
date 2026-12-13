@@ -225,14 +225,14 @@ class RegistrationControllerIT extends AbstractAuthIT {
     long ceased = body(register(b, "{\"issn\":\"1313-2989\"}")).get("id").asLong();
     long waiting = body(register(b, "{\"issn\":\"1313-2970\"}")).get("id").asLong();
     long failed = body(register(b, "{\"url\":\"http://10.0.0.1/\"}")).get("id").asLong();
-    long core = source("CORE", "ACTIVE");
+    long core = source("FOLLOWED", "ACTIVE");
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES (?, 'OAI', "
         + "'{\"base\":\"https://www.mapress.com/zt/oai\"}', 'ACTIVE', 'ADMIN')", core);
-    identified(covered, core, "EXISTING", "CORE");
-    // a candidate that an admin promoted, or that was folded into a CORE source, reads as covered now
+    identified(covered, core, "EXISTING", "FOLLOWED");
+    // a candidate that an admin promoted, or that was folded into a followed source, reads as covered now
     identified(accepted, core, "NEW_CANDIDATE", "CANDIDATE");
     identified(declined, source("EXCLUDED", "ACTIVE"), "NEW_CANDIDATE", "CANDIDATE");
-    identified(ceased, source("CORE", "CEASED"), "CEASED", "CORE");
+    identified(ceased, source("FOLLOWED", "CEASED"), "CEASED", "FOLLOWED");
     identified(waiting, source("CANDIDATE", "ACTIVE"), "NEW_CANDIDATE", "CANDIDATE");
     jdbc.update("UPDATE source_registration SET state = 'NOT_IDENTIFIED', reason = 'ADDRESS_NOT_PUBLIC', "
         + "identified_at = now() WHERE id = ?", failed);
@@ -258,7 +258,7 @@ class RegistrationControllerIT extends AbstractAuthIT {
     assertThat(j.get("issns").toString()).isEqualTo("[\"1175-5326\",\"1175-5334\"]");
     assertThat(j.get("publisher").asString()).isEqualTo("Magnolia Press");
     assertThat(j.get("country").asString()).isEqualTo("NZ");
-    assertThat(j.get("tier").asString()).isEqualTo("CORE");
+    assertThat(j.get("tier").asString()).isEqualTo("FOLLOWED");
     assertThat(j.get("publicationStatus").asString()).isEqualTo("ACTIVE");
     assertThat(j.get("routes").toString()).isEqualTo("[\"OAI\"]");
     assertThat(byId.get(covered).get("identifiedAt").isNull()).isFalse();

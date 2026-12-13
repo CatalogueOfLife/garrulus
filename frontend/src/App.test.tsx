@@ -31,7 +31,7 @@ describe('App', () => {
   it('shows the design a link asks for on any page and takes the parameter out of the address', async () => {
     server.use(signedOut, xrHandler, taxGroupHandler, http.get('/api/works', () => HttpResponse.json(emptyPage)),
       http.get('/api/sources/5', () => HttpResponse.json({
-        id: 5, title: 'Zootaxa', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+        id: 5, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
       })));
     renderApp(<App />, '/source/5?design=newspaper');
     expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
@@ -41,7 +41,7 @@ describe('App', () => {
 
   it('routes /source/:id to the journal page', async () => {
     server.use(signedOut, xrHandler, taxGroupHandler, http.get('/api/sources/5', () => HttpResponse.json({
-      id: 5, title: 'Zootaxa', tier: 'CORE', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
+      id: 5, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [],
     })));
     renderApp(<App />, '/source/5');
     expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();

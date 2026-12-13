@@ -39,8 +39,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code BACKFILL_FILE}, payload {@code {"runId":r,"idx":i,"records":n}} ({@code records} optional): streams one works file of the OpenAlex snapshot
- * ({@link SnapshotClient#stream}) and keeps a record when its {@code primary_location.source.id} is an active CORE or
- * BROAD source (onboarded or not; the map is read once per task), its {@code publication_year} lies in the run's years
+ * ({@link SnapshotClient#stream}) and keeps a record when its {@code primary_location.source.id} is an active
+ * FOLLOWED source (onboarded or not; the map is read once per task), its {@code publication_year} lies in the run's years
  * and its {@code type} is {@code article} or {@code review}, unless its title is a placeholder ({@link TitleText#isPlaceholder}).
  * A kept record is mapped like a harvested one
  * ({@link OpenAlexWorks#parse}, origin BACKFILL) and inserted only when the work is new ({@link WorkUpsert#insertIfNew} (layer OPENALEX):

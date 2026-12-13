@@ -203,13 +203,13 @@ class RegistrationResolverIT extends AbstractPostgresIT {
 
   @Test
   void coveredJournalReportsCovered(WireMockRuntimeInfo w) {
-    long core = existing("CORE", "ACTIVE", "1175-5326", "1175-5334");
+    long core = existing("FOLLOWED", "ACTIVE", "1175-5326", "1175-5334");
     long before = sourceCount();
     long id = register("ISSN", "1175-5334");
     SourceRegistration r = identify(w, id);
     assertThat(r.state()).isEqualTo("IDENTIFIED");
     assertThat(r.outcome()).isEqualTo("EXISTING");
-    assertThat(r.tierAtIdentification()).isEqualTo("CORE");
+    assertThat(r.tierAtIdentification()).isEqualTo("FOLLOWED");
     assertThat(r.sourceId()).isEqualTo(core);
     assertThat(sourceCount()).isEqualTo(before);
     assertThat(signals.forSource(core)).extracting(SourceSignal::origin, SourceSignal::signalKey)
@@ -219,12 +219,12 @@ class RegistrationResolverIT extends AbstractPostgresIT {
 
   @Test
   void ceasedJournalReportsCeased(WireMockRuntimeInfo w) {
-    long ceased = existing("BROAD", "CEASED", "1638-9387");
+    long ceased = existing("FOLLOWED", "CEASED", "1638-9387");
     SourceRegistration r = identify(w, register("ISSN", "1638-9387"));
     assertThat(r.state()).isEqualTo("IDENTIFIED");
     assertThat(r.outcome()).isEqualTo("CEASED");
     assertThat(r.sourceId()).isEqualTo(ceased);
-    assertThat(r.tierAtIdentification()).isEqualTo("BROAD");
+    assertThat(r.tierAtIdentification()).isEqualTo("FOLLOWED");
   }
 
   @Test
@@ -389,7 +389,7 @@ class RegistrationResolverIT extends AbstractPostgresIT {
 
   @Test
   void pageListingOtherJournalsChangesNoIdentity(WireMockRuntimeInfo w) {
-    long core = existing("CORE", "ACTIVE", "1175-5326");
+    long core = existing("FOLLOWED", "ACTIVE", "1175-5326");
     long candidate = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('Other', 'DOAJ', 'CANDIDATE', "
         + "'{2118-9773}') RETURNING id", Long.class);
     long before = sourceCount();
@@ -401,7 +401,7 @@ class RegistrationResolverIT extends AbstractPostgresIT {
     assertThat(r.state()).isEqualTo("IDENTIFIED");
     assertThat(r.outcome()).isEqualTo("EXISTING");
     assertThat(r.sourceId()).isEqualTo(core); // the best match: the journal Garrulus follows
-    assertThat(r.tierAtIdentification()).isEqualTo("CORE");
+    assertThat(r.tierAtIdentification()).isEqualTo("FOLLOWED");
     // only the signal: nothing widened, nothing folded, nothing created
     assertThat(sources.get(core).issns()).containsExactly("1175-5326");
     assertThat(sources.get(candidate).issns()).containsExactly("2118-9773");

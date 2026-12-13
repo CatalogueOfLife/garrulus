@@ -51,7 +51,7 @@ class JournalMatcherTest {
   }
 
   private Source journal(long id, String title, @Nullable String homepage, String... issns) {
-    Source s = new Source(id, null, null, List.of(issns), title, null, null, null, null, "CORE", "MANUAL", null, true,
+    Source s = new Source(id, null, null, List.of(issns), title, null, null, null, null, "FOLLOWED", "MANUAL", null, true,
         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, homepage);
     byId.put(id, s);
     return s;

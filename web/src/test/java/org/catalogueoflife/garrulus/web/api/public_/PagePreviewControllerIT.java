@@ -26,7 +26,7 @@ class PagePreviewControllerIT extends AbstractPostgresIT {
 
   @Test
   void workPageCarriesItsOwnPreview() throws Exception {
-    long s = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Preview Journal', 'CORE', 'MANUAL') "
+    long s = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Preview Journal', 'FOLLOWED', 'MANUAL') "
         + "RETURNING id", Long.class);
     long w = jdbc.queryForObject("INSERT INTO work (doi, title, abstract, year, state, origin, text_level, authors, source_id) "
         + "VALUES ('10.1/preview', 'A <i>Carabus</i> revision', 'We revise the genus.', 2026, 'INDEXED', 'LIVE', "
@@ -63,7 +63,7 @@ class PagePreviewControllerIT extends AbstractPostgresIT {
 
   @Test
   void removedSourcePageIsTheSurvivorsPreview() throws Exception {
-    long s = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Survivor Journal', 'CORE', 'MANUAL') "
+    long s = jdbc.queryForObject("INSERT INTO source (title, tier, origin) VALUES ('Survivor Journal', 'FOLLOWED', 'MANUAL') "
         + "RETURNING id", Long.class);
     jdbc.update("INSERT INTO source_redirect (from_id, to_id) VALUES (910000501, ?)", s);
     try {

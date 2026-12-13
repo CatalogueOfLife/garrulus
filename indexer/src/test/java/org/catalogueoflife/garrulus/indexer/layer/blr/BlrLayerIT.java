@@ -80,7 +80,7 @@ class BlrLayerIT extends AbstractPostgresIT {
 
   private long source(String issn, String title) {
     return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, onboarded_at, active) "
-        + "VALUES (?, ARRAY[?], ?, 'CORE', 'MANUAL', now(), true) RETURNING id", Long.class, issn, issn, title);
+        + "VALUES (?, ARRAY[?], ?, 'FOLLOWED', 'MANUAL', now(), true) RETURNING id", Long.class, issn, issn, title);
   }
 
   private void stubZenodo(String body) {

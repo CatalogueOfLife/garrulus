@@ -6,7 +6,7 @@ import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
 
 const item = (id: number, over = {}) => ({
-  id, sourceId: 40 + id, sourceTitle: `Journal ${id}`, sourceTier: 'CORE', sourceActive: true, sourcePublicationStatus: 'ACTIVE',
+  id, sourceId: 40 + id, sourceTitle: `Journal ${id}`, sourceTier: 'FOLLOWED', sourceActive: true, sourcePublicationStatus: 'ACTIVE',
   layer: 'OAI', config: { base: 'https://epub.jku.at/oai', set: 'obvulilbb', prefix: 'oai_dc' }, status: 'ACTIVE', origin: 'ADMIN',
   lastOk: '2026-12-01T05:00:00Z', created: '2026-11-01T00:00:00Z', ...over,
 });

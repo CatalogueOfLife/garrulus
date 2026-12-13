@@ -69,15 +69,15 @@ class FillHomepagesHandlerIT extends AbstractPostgresIT {
 
   @Test
   void openAlexThenWikidataThenRoutesForEveryTier() throws Exception {
-    long zootaxa = source("Zootaxa", "CORE", "S1", "1175-5326");
+    long zootaxa = source("Zootaxa", "FOLLOWED", "S1", "1175-5326");
     long noOaHomepage = source("Bulletin", "CANDIDATE", "S2", "1234-5679");
     long noOaId = source("Baltic Journal of Coleopterology", "CANDIDATE", null, "1407-8619");
     long viaRoute = source("Belgian Journal", "EXCLUDED", null);
     jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
         + "(?, 'OAI', '{\"base\":\"https://journals.example.org/index.php/bje/oai\"}'::jsonb, 'ACTIVE', 'ADMIN')", viaRoute);
-    long admin = source("Emptied by an admin", "CORE", "S3");
+    long admin = source("Emptied by an admin", "FOLLOWED", "S3");
     jdbc.update("UPDATE source SET homepage_set_by = 'ADMIN' WHERE id = ?", admin);
-    long known = source("Known", "CORE", "S4");
+    long known = source("Known", "FOLLOWED", "S4");
     jdbc.update("UPDATE source SET homepage = 'https://known.example.org/' WHERE id = ?", known);
 
     API.stubFor(get(urlPathEqualTo("/sources")).willReturn(aResponse().withHeader("Content-Type", "application/json")

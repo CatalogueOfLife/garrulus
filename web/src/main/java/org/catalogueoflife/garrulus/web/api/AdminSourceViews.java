@@ -35,8 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What the admin endpoints show of a journal: the list row ({@link SourceView}) and the detail
- * ({@link SourceAdminDetail}). The proposals are computed at read time and never applied: a name-density PROMOTE or
- * DEMOTE from the nightly categorisation, a CORE, BROAD or EXCLUDE for a candidate from its newest sample (thresholds
+ * ({@link SourceAdminDetail}). The proposals are computed at read time and never applied: a FOLLOW or EXCLUDE for a candidate from its newest sample (thresholds
  * {@code garrulus.admin.proposals.*}, start values), a dormancy proposal the coverage check wrote, and a revival
  * proposal for a ceased or excluded journal with dated signs of life. {@link #sampleStats} is the calibration: how the
  * samples of followed journals compare with the candidates'.
@@ -60,7 +59,7 @@ public class AdminSourceViews {
   /**
    * A journal in the admin list and detail. {@code nameDensity} (names per work outside the references) and
    * {@code actRate} (the share of works with an act) come from the nightly categorisation of its indexed works of the
-   * last 3 years, at least 20 of them, else null: the evidence of a PROMOTE or DEMOTE proposal.
+   * last 3 years, at least 20 of them, else null: the evidence the journal levels will use.
    */
   public record SourceView(long id, @Nullable String openalexId, String title, String tier, boolean active,
       @Nullable Instant onboardedAt, @Nullable Instant lastHarvested, @Nullable Integer worksPerYear,
@@ -76,7 +75,7 @@ public class AdminSourceViews {
 
   /**
    * The calibration of the candidate proposals: the thresholds, per tier the figures of the newest samples of at least
-   * {@code minArticles} articles ({@code withActs}: an act share of at least the CORE one), and the candidates by
+   * {@code minArticles} articles ({@code withActs}: an act share of at least the one that proposes following), and the candidates by
    * proposal.
    */
   public record SampleStatsView(CandidateThresholds thresholds, List<SampleStats> tiers, Map<String, Long> proposals) {}

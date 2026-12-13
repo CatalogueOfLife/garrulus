@@ -70,7 +70,7 @@ public class SampleSourceHandler implements TaskHandler {
   static final int MAX_MATCHED_NAMES = 60;
   static final int TOP_GROUPS = 5;
   /** The tiers that are sampled: candidates, and followed journals for calibration. */
-  static final Set<String> TIERS = Set.of("CANDIDATE", "CORE", "BROAD");
+  static final Set<String> TIERS = Set.of("CANDIDATE", "FOLLOWED");
   /** A stored title is cut to this many characters. */
   static final int MAX_TITLE = 300;
   private static final Logger LOG = LoggerFactory.getLogger(SampleSourceHandler.class);

@@ -108,7 +108,7 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source");
     sourceId = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at) "
-        + "VALUES ('1234-5679', 'Fake Journal', 'CORE', 'MANUAL', now()) RETURNING id", Long.class);
+        + "VALUES ('1234-5679', 'Fake Journal', 'FOLLOWED', 'MANUAL', now()) RETURNING id", Long.class);
     routeId = jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) "
         + "VALUES (?, 'OAI', '{\"baseUrl\":\"https://journal.example.org/oai\"}', 'ACTIVE', 'SEED') RETURNING id",
         Long.class, sourceId);
@@ -369,7 +369,7 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
   @Test
   void ceasedIdsAreTakenOutOfAJobOfSeveralSources() throws Exception {
     long other = jdbc.queryForObject("INSERT INTO source (issn_l, title, tier, origin, onboarded_at, "
-        + "publication_status, ceased_reason) VALUES ('2345-6789', 'Gone', 'CORE', 'MANUAL', now(), 'CEASED', 'STOPPED') "
+        + "publication_status, ceased_reason) VALUES ('2345-6789', 'Gone', 'FOLLOWED', 'MANUAL', now(), 'CEASED', 'STOPPED') "
         + "RETURNING id", Long.class);
     queue.enqueue(handler.type(), LayerHarvestHandler.firstPayload("blr", null, List.of(other, sourceId), from(), null,
         LayerMode.LIVE), TaskPriority.LIVE, "several");

@@ -31,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * {@code HARVEST_OPENALEX}, payload {@code {"window":"LIVE"|"SWEEP","from":"YYYY-MM-DD","batch":i,"cursor":…,"page":n,
  * "ids":[OpenAlex source id…],"runId":n}} (all but the window are optional on the first task). Works through the
- * onboarded CORE/BROAD sources in batches of 50 OpenAlex ids, a journal's own id and its aliases
+ * onboarded FOLLOWED sources in batches of 50 OpenAlex ids, a journal's own id and its aliases
  * ({@link OpenalexSourceIds}; a journal is never split between batches, so a batch holds fewer than 50 journals when
  * some have aliases). {@code ids} fix the batch on its first page and {@code end}
  * is the id of its last source; the next batch is the first sources with a greater id ({@code after}), so a source

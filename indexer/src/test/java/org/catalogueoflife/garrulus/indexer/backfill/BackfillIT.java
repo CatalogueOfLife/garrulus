@@ -39,10 +39,10 @@ class BackfillIT extends AbstractBackfillIT {
   @Autowired WorkMapper works;
   @Autowired ResolveContentHandler content;
 
-  /** S1 CORE and S2 BROAD (active), S3 CANDIDATE; one file with the six records of the brief. */
+  /** S1 and S2 followed (active), S3 CANDIDATE; one file with the six records of the brief. */
   private void sixRecords() {
-    source("S1", "CORE");
-    source("S2", "BROAD");
+    source("S1", "FOLLOWED");
+    source("S2", "FOLLOWED");
     source("S3", "CANDIDATE");
     manifest(file(FILE, 6));
     serve(FILE, List.of(
@@ -96,7 +96,7 @@ class BackfillIT extends AbstractBackfillIT {
 
   @Test
   void existingWorkUntouched() throws Exception {
-    long s1 = source("S1", "CORE");
+    long s1 = source("S1", "FOLLOWED");
     Instant firstSeen = Instant.now().minus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
     long live = jdbc.queryForObject("INSERT INTO work (doi, source_id, title, origin, first_seen_at) "
         + "VALUES ('10.5555/w1', ?, 'Live title', 'LIVE', ?) RETURNING id", Long.class, s1, Timestamp.from(firstSeen));
@@ -178,7 +178,7 @@ class BackfillIT extends AbstractBackfillIT {
 
   @Test
   void recordCountOtherThanTheManifestsIsLogged(CapturedOutput out) throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     manifest(file(FILE, 7));
     serve(FILE, List.of(record("W1", "S1", 2005, "article"), record("W2", "S1", 2005, "article")));
 
@@ -191,7 +191,7 @@ class BackfillIT extends AbstractBackfillIT {
 
   @Test
   void fromYearNeverBeforeTheFirstYear() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     String path = "data/jsonl/works/updated_date=2026-01-01/part_0000.gz";
     manifest(file(path, 1));
     serve(path, List.of(record("W-old", "S1", 2020, "article")));
@@ -202,7 +202,7 @@ class BackfillIT extends AbstractBackfillIT {
 
   @Test
   void sliceTakesOnlyGivenFiles() throws Exception {
-    source("S1", "CORE");
+    source("S1", "FOLLOWED");
     String[] paths = new String[4];
     SnapshotFixtures.Entry[] entries = new SnapshotFixtures.Entry[4];
     for (int i = 0; i < 4; i++) {
@@ -249,7 +249,7 @@ class BackfillIT extends AbstractBackfillIT {
 
   @Test
   void backfillWorkNeverUsesOpenAlexContent() throws Exception {
-    long s1 = source("S1", "CORE");
+    long s1 = source("S1", "FOLLOWED");
     manifest(file(FILE, 1));
     serve(FILE, List.of(record("W1", "S1", 2005, "article", true)));
     // the free routes find nothing: Europe PMC knows neither work, so PMC has no PMCID to fetch
@@ -268,7 +268,7 @@ class BackfillIT extends AbstractBackfillIT {
     verify(0, getRequestedFor(urlPathMatching("/works/.*\\.grobid-xml")));
     assertThat(works.get(w1.id()).state()).isEqualTo("CONTENT_RESOLVED");
 
-    // the control: a LIVE work of the same CORE source with TEI does fetch it
+    // the control: a LIVE work of the same followed taxonomic source with TEI does fetch it
     long live = jdbc.queryForObject("INSERT INTO work (openalex_id, doi, source_id, title, abstract, origin, "
         + "openalex_has_tei) VALUES ('WL', '10.5555/wl', ?, 'T', 'An abstract.', 'LIVE', true) RETURNING id", Long.class,
         s1);

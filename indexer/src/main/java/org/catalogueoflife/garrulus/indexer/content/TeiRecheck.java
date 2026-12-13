@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 /**
  * Queues the re-resolve of a resolved work whose {@code openalex_has_tei} just turned true
  * ({@link WorkUpsert.UpsertResult#teiAppeared()}), key {@code content:<id>:tei}, payload {@code "tei":true}. It does so
- * only when the TEI route would apply ({@link OpenAlexTeiRoute#applies}: CORE source, not BACKFILL, OpenAlex id, key,
+ * only when the TEI route would apply ({@link OpenAlexTeiRoute#applies}: FOLLOWED source of journal type TAXONOMIC, not BACKFILL, OpenAlex id, key,
  * switch on), at REPROCESS priority so fresh LIVE works get the day's OpenAlex budget first, and at most
  * {@code garrulus.content.tei-recheck-per-day} (200) a UTC day, counted in {@code api_usage} (service
  * {@code TEI_RECHECK}). Over the cap a re-resolve is not dropped: it is queued for the first later day with room (00:10

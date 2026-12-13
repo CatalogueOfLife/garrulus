@@ -66,7 +66,7 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
 
   private long source(String openalexId, boolean onboarded) {
     return jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, onboarded_at) "
-        + "VALUES (?, ?, 'CORE', 'MANUAL', " + (onboarded ? "now()" : "NULL") + ") RETURNING id", Long.class,
+        + "VALUES (?, ?, 'FOLLOWED', 'MANUAL', " + (onboarded ? "now()" : "NULL") + ") RETURNING id", Long.class,
         openalexId, "Journal " + openalexId);
   }
 

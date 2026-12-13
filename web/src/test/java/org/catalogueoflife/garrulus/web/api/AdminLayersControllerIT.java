@@ -47,7 +47,7 @@ class AdminLayersControllerIT extends AbstractPostgresIT {
         + "(current_date, 'OAI', 'BR', 12, 3), (current_date, 'OAI', '', 2, 1), (current_date, 'CROSSREF', 'BR', 5, 0), "
         + "(current_date - 1, 'OAI', 'BR', 99, 99)");
     // 205 journals with misses: only the 200 with the most are listed
-    jdbc.update("INSERT INTO source (title, tier, origin, country) SELECT 'J' || g, 'CORE', 'MANUAL', "
+    jdbc.update("INSERT INTO source (title, tier, origin, country) SELECT 'J' || g, 'FOLLOWED', 'MANUAL', "
         + "CASE WHEN g = 205 THEN 'BR' END FROM generate_series(1, 205) g");
     jdbc.update("INSERT INTO source_layer_coverage (source_id, layer, sightings_28d, misses) "
         + "SELECT id, 'OAI', 10, (substr(title, 2))::int FROM source");

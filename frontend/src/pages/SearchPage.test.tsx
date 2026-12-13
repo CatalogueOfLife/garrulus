@@ -149,7 +149,7 @@ describe('SearchPage in design Archive', () => {
     expect(activeFilterCount({})).toBe(0);
     expect(activeFilterCount({ q: 'x', offset: '20', limit: '20' })).toBe(0);
     expect(activeFilterCount({ taxon: 'T1', taxgroup: 'Insects', code: 'ZOOLOGICAL', journalType: 'TAXONOMIC', hasActs: 'true',
-      subfield: '1109', tier: 'CORE', oa: 'GOLD', yearFrom: '2000', yearTo: '2010' })).toBe(9);
+      subfield: '1109', oa: 'GOLD', yearFrom: '2000', yearTo: '2010' })).toBe(8);
   });
 
   it('offersASkipLinkPastTheFiltersAsTheFirstStopAfterTheHeader', async () => {

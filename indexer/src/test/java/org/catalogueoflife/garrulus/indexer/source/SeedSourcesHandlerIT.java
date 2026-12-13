@@ -94,8 +94,8 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
 
     Source core = sources.findByOpenalexId("S901");
     Source broad = sources.findByOpenalexId("S902");
-    assertThat(core.tier()).isEqualTo("CORE");
-    assertThat(broad.tier()).isEqualTo("BROAD");
+    assertThat(core.tier()).isEqualTo("FOLLOWED");
+    assertThat(broad.tier()).isEqualTo("FOLLOWED");
     assertThat(core.origin()).isEqualTo("SEED_TOPIC");
     assertThat(core.tierSetBy()).isEqualTo("SEED");
     assertThat(onboardTasks()).isEqualTo(2);
@@ -107,7 +107,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     assertThat(sources.findByOpenalexId("S902").tier()).isEqualTo("EXCLUDED");
     assertThat(sources.findByOpenalexId("S902").tierSetBy()).isEqualTo("ADMIN");
     assertThat(sources.findByOpenalexId("S902").active()).isFalse();
-    assertThat(sources.findByOpenalexId("S901").tier()).isEqualTo("CORE");
+    assertThat(sources.findByOpenalexId("S901").tier()).isEqualTo("FOLLOWED");
     // the queued onboarding is not duplicated by the second run
     assertThat(onboardTasks()).isEqualTo(2);
     List<String> payloads = jdbc.queryForList(
@@ -122,12 +122,12 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/sources/S903"))
         .willReturn(okJson(SourceSeederTest.source("S903", "Added Journal", ""))));
 
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}"));
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"FOLLOWED\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"FOLLOWED\"}"));
 
     Source s = sources.findByOpenalexId("S903");
     assertThat(s.origin()).isEqualTo("MANUAL");
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
     assertThat(s.active()).isTrue();
     assertThat(onboardTasks()).isEqualTo(1);
@@ -142,14 +142,14 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   @Test
   void addByIssnCreatesTheJournalWithTheAdminsTitleAndTier() throws Exception {
     add.handle(task("ADD_SOURCE", "{\"issn\":\"0253-116X\",\"title\":\"Linzer biologische Beiträge\","
-        + "\"tier\":\"CORE\"}"));
+        + "\"tier\":\"FOLLOWED\"}"));
 
     Source s = sources.findByIssn("0253-116X").getFirst();
     assertThat(s.title()).isEqualTo("Linzer biologische Beiträge");
     assertThat(sources.titleSetBy(s.id())).isEqualTo("ADMIN");
     assertThat(s.openalexId()).isNull();
     assertThat(s.origin()).isEqualTo("MANUAL");
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
     assertThat(s.active()).isTrue();
     assertThat(jdbc.queryForList("SELECT origin || ':' || signal_key FROM source_signal WHERE source_id = ?",
@@ -159,7 +159,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
 
     // again (a retried task): still one journal, one identification, one onboarding
     add.handle(task("ADD_SOURCE", "{\"issn\":\"0253-116X\",\"title\":\"Linzer biologische Beiträge\","
-        + "\"tier\":\"CORE\"}"));
+        + "\"tier\":\"FOLLOWED\"}"));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(2);
   }
@@ -171,13 +171,13 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     long placeholder = jdbc.queryForObject("INSERT INTO source (title, origin, tier, issns) VALUES ('0253-116X', "
         + "'REGISTERED', 'CANDIDATE', '{0253-116X}') RETURNING id", Long.class);
 
-    add.handle(task("ADD_SOURCE", "{\"issn\":\"0252-192X\",\"title\":\"Stapfia (Linz)\",\"tier\":\"BROAD\"}"));
+    add.handle(task("ADD_SOURCE", "{\"issn\":\"0252-192X\",\"title\":\"Stapfia (Linz)\",\"tier\":\"FOLLOWED\"}"));
     add.handle(task("ADD_SOURCE", "{\"issn\":\"0253116x\",\"title\":\"Linzer biologische Beiträge\","
         + "\"tier\":\"CANDIDATE\"}"));
 
     assertThat(sources.get(known).title()).isEqualTo("Stapfia");
     assertThat(sources.titleSetBy(known)).isNull();
-    assertThat(sources.get(known).tier()).isEqualTo("BROAD");
+    assertThat(sources.get(known).tier()).isEqualTo("FOLLOWED");
     assertThat(sources.get(placeholder).title()).isEqualTo("Linzer biologische Beiträge");
     assertThat(sources.titleSetBy(placeholder)).isEqualTo("ADMIN");
     assertThat(sources.get(placeholder).tierSetBy()).isEqualTo("ADMIN");
@@ -189,10 +189,10 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   void seedingKeepsAnAdminsTitle(WireMockRuntimeInfo w) throws Exception {
     stubFor(get(urlPathEqualTo("/sources/S903"))
         .willReturn(okJson(SourceSeederTest.source("S903", "Added Journal", ""))));
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"FOLLOWED\"}"));
     long id = sources.findByOpenalexId("S903").id();
     sources.setTitleByAdmin(id, "The Admin's Title");
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}")); // upsertSeed again
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"FOLLOWED\"}")); // upsertSeed again
     assertThat(sources.get(id).title()).isEqualTo("The Admin's Title");
   }
 
@@ -211,12 +211,12 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
         + "RETURNING id", Long.class, user, cand);
     stubFor(get(urlPathEqualTo("/sources/S906")).willReturn(okJson(zootaxa("S906"))));
 
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S906\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S906\",\"tier\":\"FOLLOWED\"}"));
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     Source s = sources.findByOpenalexId("S906");
     assertThat(s.id()).isEqualTo(cand);
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
     assertThat(s.issns()).containsExactly("1175-5326", "1175-5334");
     assertThat(jdbc.queryForObject("SELECT source_id FROM source_registration WHERE id = ?", Long.class, reg))
@@ -231,12 +231,12 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
         + "'CANDIDATE', '{1175-5334}') RETURNING id", Long.class);
     stubFor(get(urlPathEqualTo("/sources/S907")).willReturn(okJson(zootaxa("S907"))));
 
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S907\",\"tier\":\"BROAD\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S907\",\"tier\":\"FOLLOWED\"}"));
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     assertThat(sources.get(online)).isNull();
     assertThat(sources.get(print).openalexId()).isEqualTo("S907");
-    assertThat(sources.get(print).tier()).isEqualTo("BROAD");
+    assertThat(sources.get(print).tier()).isEqualTo("FOLLOWED");
   }
 
   @Test
@@ -257,7 +257,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     assertThat(sources.get(cand).openalexId()).isEqualTo("S908");
-    assertThat(sources.get(cand).tier()).isEqualTo("CORE");
+    assertThat(sources.get(cand).tier()).isEqualTo("FOLLOWED");
     assertThat(sources.get(other)).isNull();
   }
 
@@ -282,7 +282,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
         .willReturn(okJson(SourceSeederTest.source("S903", "Added Journal", ""))));
     add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CANDIDATE\"}"));
     assertThat(verifyTasks()).isEmpty();
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S903\",\"tier\":\"FOLLOWED\"}"));
     long route = jdbc.queryForObject("SELECT id FROM source_route WHERE source_id = ?", Long.class, added);
     assertThat(verifyTasks()).containsExactly("verify-route:" + route);
 
@@ -291,7 +291,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     long seeded = registeredCandidate("S901");
     stubRegistry();
     seed.handle(task("SEED_SOURCES", "{}"));
-    assertThat(sources.get(seeded).tier()).isEqualTo("CORE");
+    assertThat(sources.get(seeded).tier()).isEqualTo("FOLLOWED");
     long route2 = jdbc.queryForObject("SELECT id FROM source_route WHERE source_id = ?", Long.class, seeded);
     assertThat(verifyTasks()).containsExactly("verify-route:" + route2);
   }
@@ -299,7 +299,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   /** A followed journal that kept S900 and took S901 (a merged journal's OpenAlex id) as an alias. */
   private long keptJournalWithAlias() {
     long kept = jdbc.queryForObject("INSERT INTO source (openalex_id, issn_l, issns, title, tier, tier_set_by, origin, onboarded_at) "
-        + "VALUES ('S900', '2222-2222', '{2222-2222}', 'Kept Journal', 'BROAD', 'ADMIN', 'MANUAL', now()) RETURNING id",
+        + "VALUES ('S900', '2222-2222', '{2222-2222}', 'Kept Journal', 'FOLLOWED', 'ADMIN', 'MANUAL', now()) RETURNING id",
         Long.class);
     jdbc.update("INSERT INTO source_openalex_alias (openalex_id, source_id) VALUES ('S901', ?)", kept);
     return kept;
@@ -308,7 +308,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   @Test
   void seedingAnAliasOnlyAddsItsSignal(WireMockRuntimeInfo w) throws Exception {
     long kept = keptJournalWithAlias();
-    stubRegistry(); // S901 would be a CORE journal, S902 a BROAD one
+    stubRegistry(); // S901 would be followed by the taxonomy rule, S902 by the broad one
 
     seed.handle(task("SEED_SOURCES", "{}"));
 
@@ -316,7 +316,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     assertThat(sources.findByOpenalexId("S901").id()).isEqualTo(kept);
     Source s = sources.get(kept);
     assertThat(s.title()).isEqualTo("Kept Journal");
-    assertThat(s.tier()).isEqualTo("BROAD");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
     assertThat(s.openalexId()).isEqualTo("S900");
     assertThat(s.issns()).containsExactly("2222-2222");
@@ -325,7 +325,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT detail->>'taxonomyWorks' FROM source_signal WHERE source_id = ?",
         String.class, kept)).isEqualTo("50");
     verify(0, getRequestedFor(urlPathEqualTo("/sources/S901"))); // the removed source is not even read
-    assertThat(sources.findByOpenalexId("S902").tier()).isEqualTo("BROAD"); // the others are seeded as ever
+    assertThat(sources.findByOpenalexId("S902").tier()).isEqualTo("FOLLOWED"); // the others are seeded as ever
     assertThat(onboardTasks()).isEqualTo(1); // S902 only
   }
 
@@ -354,7 +354,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
 
   private void assertKeptJournalIsCore(long kept) {
     Source s = sources.get(kept);
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("SEED");
     assertThat(s.openalexId()).isEqualTo("S900");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1); // the alias is no row
@@ -369,7 +369,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   @Test
   void seedingTiersAJournalFromItsOwnAndItsAliasesCounts(WireMockRuntimeInfo w) throws Exception {
     long kept = seedTieredKeptJournal();
-    stubSplitJournal(true, true); // own counts alone: CANDIDATE; with the alias: CORE
+    stubSplitJournal(true, true); // own counts alone: CANDIDATE; with the alias: FOLLOWED
 
     seed.handle(task("SEED_SOURCES", "{}"));
 
@@ -391,12 +391,12 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   @Test
   void aKeptJournalTheRunDidNotSeeIsTieredFromItsAliases(WireMockRuntimeInfo w) throws Exception {
     long kept = seedTieredKeptJournal();
-    jdbc.update("UPDATE source SET tier = 'BROAD' WHERE id = ?", kept);
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", kept);
     stubSplitJournal(true, false); // S900 has no articles in the window at all: S901's counts decide
 
     seed.handle(task("SEED_SOURCES", "{}"));
 
-    assertThat(sources.get(kept).tier()).isEqualTo("CORE");
+    assertThat(sources.get(kept).tier()).isEqualTo("FOLLOWED");
     assertThat(sources.get(kept).tierSetBy()).isEqualTo("SEED");
     // the journal's own signal is not written with counts the run did not see (zeros): only the alias's signal is
     assertThat(jdbc.queryForList("SELECT signal_key FROM source_signal WHERE source_id = ? ORDER BY signal_key",
@@ -446,11 +446,11 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     AddSourceHandler racing = new AddSourceHandler(client, blindOnce("S901"), seeder, disciplines, upsert, registry,
         tx, routes, signals, locks, clock);
 
-    racing.handle(task("ADD_SOURCE", "{\"openalexId\":\"S901\",\"tier\":\"CORE\"}"));
+    racing.handle(task("ADD_SOURCE", "{\"openalexId\":\"S901\",\"tier\":\"FOLLOWED\"}"));
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     Source s = sources.get(kept);
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
     assertThat(s.title()).isEqualTo("Kept Journal");
     assertThat(jdbc.queryForList("SELECT dedup_key FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
@@ -459,12 +459,12 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
 
   @Test
   void anAdminTierOfAJournalWithAliasesIsLeftAlone(WireMockRuntimeInfo w) throws Exception {
-    long kept = keptJournalWithAlias(); // BROAD, tier_set_by ADMIN
+    long kept = keptJournalWithAlias(); // followed, tier_set_by ADMIN
     stubSplitJournal(true, true);
 
     seed.handle(task("SEED_SOURCES", "{}"));
 
-    assertThat(sources.get(kept).tier()).isEqualTo("BROAD");
+    assertThat(sources.get(kept).tier()).isEqualTo("FOLLOWED");
     assertThat(sources.get(kept).tierSetBy()).isEqualTo("ADMIN");
   }
 
@@ -473,11 +473,11 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     long kept = keptJournalWithAlias();
     jdbc.update("UPDATE source SET tier = 'CANDIDATE', tier_set_by = 'SEED' WHERE id = ?", kept);
 
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S901\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S901\",\"tier\":\"FOLLOWED\"}"));
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(1);
     Source s = sources.get(kept);
-    assertThat(s.tier()).isEqualTo("CORE");
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
     assertThat(s.tierSetBy()).isEqualTo("ADMIN");
     assertThat(s.title()).isEqualTo("Kept Journal");
     assertThat(s.openalexId()).isEqualTo("S900");
@@ -502,7 +502,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
   @Test
   void disciplinesAreDerivedOnAddAndSurviveReseedAndAdminSetting(WireMockRuntimeInfo w) throws Exception {
     stubFor(get(urlPathEqualTo("/sources/S905")).willReturn(okJson(withTopics())));
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S905\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S905\",\"tier\":\"FOLLOWED\"}"));
     long id = sources.findByOpenalexId("S905").id();
     // a fresh source ends with the disciplines derived from its raw classification
     assertThat(subfields(id)).isEqualTo("1109,1103");
@@ -514,15 +514,15 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
     // upsertSeed on conflict leaves subfields alone
     jdbc.update("UPDATE source SET subfields = '{2404}' WHERE id = ?", id);
     JsonNode node = tools.jackson.databind.json.JsonMapper.builder().build().readTree(withTopics());
-    sources.upsertSeed(SourceSeeder.build(node, "S905", "CORE", "MANUAL", "ADMIN", null));
+    sources.upsertSeed(SourceSeeder.build(node, "S905", "FOLLOWED", "MANUAL", "ADMIN", null));
     assertThat(subfields(id)).isEqualTo("2404");
 
     // an admin sets the disciplines: neither the re-seed nor applyOpenAlex changes them
     jdbc.update("UPDATE source SET subfields = '{1105}', primary_subfield = '1105', discipline_source = 'ADMIN', "
         + "discipline_set_by = 'ADMIN' WHERE id = ?", id);
-    sources.upsertSeed(SourceSeeder.build(node, "S905", "CORE", "MANUAL", "ADMIN", null));
+    sources.upsertSeed(SourceSeeder.build(node, "S905", "FOLLOWED", "MANUAL", "ADMIN", null));
     disciplines.applyOpenAlex(id, node);
-    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S905\",\"tier\":\"CORE\"}"));
+    add.handle(task("ADD_SOURCE", "{\"openalexId\":\"S905\",\"tier\":\"FOLLOWED\"}"));
     assertThat(subfields(id)).isEqualTo("1105");
     assertThat(jdbc.queryForObject("SELECT discipline_source FROM source WHERE id = ?", String.class, id))
         .isEqualTo("ADMIN");

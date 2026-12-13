@@ -46,7 +46,7 @@ class RegistrationMailJobIT extends AbstractAuthIT {
   }
 
   @Test
-  void acceptedMailsOnce() throws Exception {
+  void registrationAcceptedWhenCandidateFollowed() throws Exception {
     long u = emailUser("ada@reg-mail.test", null);
     long src = source("Acta <i>Zoologica</i>", "CANDIDATE");
     long reg = registration(u, "https://acta.example.org/?a=<b>", src, "CANDIDATE", "IDENTIFIED");
@@ -54,7 +54,7 @@ class RegistrationMailJobIT extends AbstractAuthIT {
     assertThat(mail.sent()).isEmpty(); // still a candidate
     assertThat(decision(reg)).isNull();
 
-    tier(src, "BROAD");
+    tier(src, "FOLLOWED");
     job.decisions();
     job.decisions();
     List<MimeMessage> sent = mail.to("ada@reg-mail.test");
@@ -94,12 +94,12 @@ class RegistrationMailJobIT extends AbstractAuthIT {
   @Test
   void coveredAtRegistrationNeverMails() {
     long u = emailUser("cy@reg-mail.test", null);
-    long core = source("Zootaxa", "CORE");
-    long covered = registration(u, "1175-5326", core, "CORE", "IDENTIFIED");
+    long core = source("Zootaxa", "FOLLOWED");
+    long covered = registration(u, "1175-5326", core, "FOLLOWED", "IDENTIFIED");
     // withdrawn before the decision: no mail either
     long src = source("Withdrawn Journal", "CANDIDATE");
     long withdrawn = registration(u, "1234-5679", src, "CANDIDATE", "WITHDRAWN");
-    tier(src, "CORE");
+    tier(src, "FOLLOWED");
     job.decisions();
     assertThat(mail.sent()).isEmpty();
     assertThat(decision(covered)).isNull();
@@ -109,7 +109,7 @@ class RegistrationMailJobIT extends AbstractAuthIT {
     long noAddress = orcidUser(orcid());
     long src2 = source("Quiet Journal", "CANDIDATE");
     long quiet = registration(noAddress, "1175-5326", src2, "CANDIDATE", "IDENTIFIED");
-    tier(src2, "CORE");
+    tier(src2, "FOLLOWED");
     job.decisions();
     assertThat(mail.sent()).isEmpty();
     assertThat(decision(quiet)).isEqualTo("ACCEPTED");
@@ -127,8 +127,8 @@ class RegistrationMailJobIT extends AbstractAuthIT {
     registration(u, "https://acta.example.org/", a, "CANDIDATE", "IDENTIFIED");
     registration(u, "1175-5326", b, "CANDIDATE", "IDENTIFIED");
     registration(u, "1234-5679", decided, "CANDIDATE", "IDENTIFIED");
-    tier(decided, "CORE"); // no longer waiting
-    registration(u, "1175-5334", source("Covered", "CORE"), "CORE", "IDENTIFIED");
+    tier(decided, "FOLLOWED"); // no longer waiting
+    registration(u, "1175-5334", source("Covered", "FOLLOWED"), "FOLLOWED", "IDENTIFIED");
     job.adminNote();
     job.adminNote();
     List<Map<String, Object>> rows = notices();

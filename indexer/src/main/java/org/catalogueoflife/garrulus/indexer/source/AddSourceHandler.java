@@ -29,9 +29,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@code ADD_SOURCE}, payload {@code {"openalexId":"S…","tier":"CORE|BROAD|CANDIDATE"}}: an admin adds a journal. The row
- * gets origin MANUAL and the admin's tier ({@code tier_set_by} ADMIN, so seeding never changes it again); CORE and
- * BROAD sources are queued for onboarding. Written through {@link SeedUpsert}: a candidate the registry already holds
+ * {@code ADD_SOURCE}, payload {@code {"openalexId":"S…","tier":"FOLLOWED|CANDIDATE"}}: an admin adds a journal. The row
+ * gets origin MANUAL and the admin's tier ({@code tier_set_by} ADMIN, so seeding never changes it again); FOLLOWED
+ * sources are queued for onboarding. Written through {@link SeedUpsert}: a candidate the registry already holds
  * for the journal is adopted, and any other duplicate folds into it. An OpenAlex id that is an alias of a journal (a
  * journal merged into it) gives the admin's tier to that journal; the removed source is not read.
  *
@@ -45,7 +45,7 @@ import tools.jackson.databind.JsonNode;
  * null}} (read by the missing {@code issn} and {@code openalexId}): inserted directly (the registry needs a key), with the
  * admin's title, homepage and tier, a MANUAL signal, and the route PENDING with origin ADMIN. A journal with the same
  * title key and homepage host is left alone. Nothing is identified or onboarded (no keys; no ISSN for a Crossref pass):
- * a CORE or BROAD journal's route is verified at once, and its onboarding pass onboards it; a CANDIDATE's route waits
+ * a FOLLOWED journal's route is verified at once, and its onboarding pass onboards it; a CANDIDATE's route waits
  * for the promotion.
  */
 @Component
@@ -53,7 +53,7 @@ public class AddSourceHandler implements TaskHandler {
 
   public static final String TYPE = "ADD_SOURCE";
   private static final Logger LOG = LoggerFactory.getLogger(AddSourceHandler.class);
-  private static final Set<String> TIERS = Set.of("CORE", "BROAD", "CANDIDATE");
+  private static final Set<String> TIERS = Set.of("FOLLOWED", "CANDIDATE");
 
   private final OpenAlexClient client;
   private final SourceMapper sources;
@@ -102,7 +102,7 @@ public class AddSourceHandler implements TaskHandler {
     }
     String id = SourceSeeder.bareId(payload.path("openalexId").asString(""));
     if (id.isEmpty() || !TIERS.contains(tier)) {
-      throw new IllegalArgumentException("ADD_SOURCE needs openalexId and a tier of CORE, BROAD or CANDIDATE: "
+      throw new IllegalArgumentException("ADD_SOURCE needs openalexId and a tier of FOLLOWED or CANDIDATE: "
           + task.payload());
     }
     Source viaAlias = sources.findByOpenalexId(id);
@@ -125,7 +125,7 @@ public class AddSourceHandler implements TaskHandler {
     if (!"CANDIDATE".equals(tier)) {
       seeder.enqueueOnboarding(sourceId);
     }
-    if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(sourceId);
+    if (tier.equals("FOLLOWED")) seeder.verifyPendingRoutes(sourceId);
   }
 
   /**
@@ -148,14 +148,14 @@ public class AddSourceHandler implements TaskHandler {
       throw e;
     }
     if (!"CANDIDATE".equals(tier)) seeder.enqueueOnboarding(keptId);
-    if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(keptId);
+    if (tier.equals("FOLLOWED")) seeder.verifyPendingRoutes(keptId);
   }
 
   private void addByIssn(JsonNode payload, String tier, Task task) {
     String issn = Issn.normalise(payload.path("issn").asString(""));
     String title = payload.path("title").asString("").strip();
     if (issn == null || title.isEmpty() || !TIERS.contains(tier)) {
-      throw new IllegalArgumentException("ADD_SOURCE needs a valid issn, a title and a tier of CORE, BROAD or "
+      throw new IllegalArgumentException("ADD_SOURCE needs a valid issn, a title and a tier of FOLLOWED or "
           + "CANDIDATE: " + task.payload());
     }
     // one transaction: the IDENTIFY_SOURCE the offer queues for a new journal runs only after the admin's tier is
@@ -171,7 +171,7 @@ public class AddSourceHandler implements TaskHandler {
       return s.id();
     });
     if (!"CANDIDATE".equals(tier)) seeder.enqueueOnboarding(sourceId);
-    if (tier.equals("CORE") || tier.equals("BROAD")) seeder.verifyPendingRoutes(sourceId);
+    if (tier.equals("FOLLOWED")) seeder.verifyPendingRoutes(sourceId);
   }
 
   private void addWithoutIssn(JsonNode payload, String tier, Task task) {
@@ -184,7 +184,7 @@ public class AddSourceHandler implements TaskHandler {
     if (titleKey == null || host == null || !TIERS.contains(tier) || (hasRoute
         && (!route.path("layer").isString() || route.path("layer").asString().isBlank()
             || !route.path("config").isObject()))) {
-      throw new IllegalArgumentException("ADD_SOURCE needs a title, a homepage with a host, a tier of CORE, BROAD or "
+      throw new IllegalArgumentException("ADD_SOURCE needs a title, a homepage with a host, a tier of FOLLOWED or "
           + "CANDIDATE and a route with layer and config, or none: " + task.payload());
     }
     Long sourceId = tx.execute(status -> {
