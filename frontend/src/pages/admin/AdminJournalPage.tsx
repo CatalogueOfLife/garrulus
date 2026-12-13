@@ -18,6 +18,7 @@ import { MergeDialog, sideOfSource, type MergeSide } from './MergeDialog';
 import { MIN_YEAR, SuccessorDialog, yearProblem } from './SuccessorDialog';
 import { RouteActions } from './RouteActions';
 import { countryName } from '../../countries';
+import { tierLabel, tierWord } from '../../ui/tierLabel';
 
 const when = (s?: string | null) => (s ? s.slice(0, 10) : '–');
 /** The reasons the server accepts (SourceStatusService), in words. */
@@ -329,7 +330,7 @@ function MergeSection({ d }: { d: AdminSourceDetail }) {
           {options.map((o) => (
             <label key={o.id} style={{ display: 'block' }}>
               <input type="radio" name="merge-target" checked={target?.id === o.id} onChange={() => setTarget(o)} />{' '}
-              {o.title} <span className={classes.muted}>(id {o.id}, {o.tier}{o.issns.length ? `, ${o.issns.join(' ')}` : ''})</span>
+              {o.title} <span className={classes.muted}>(id {o.id}, {tierWord(o.tier)}{o.issns.length ? `, ${o.issns.join(' ')}` : ''})</span>
             </label>
           ))}
         </fieldset>
@@ -396,7 +397,7 @@ export function AdminJournalPage() {
           <Title key={s.title} title={s.title} save={(t) => patch({ title: t })} busy={patchM.isPending} />
           <p>
             {[s.issns.join(', '), s.publisher, s.country && `${countryName(s.country)} (${s.country})`].filter(Boolean).join(' · ')}<br />
-            Tier {s.tier}{s.active ? '' : ' (inactive)'} · status {s.publicationStatus} · origin {s.origin}
+            Tier {tierLabel(s.tier)}{s.active ? '' : ' (inactive)'} · status {s.publicationStatus} · origin {s.origin}
             {s.candidateScore != null && ` · score ${s.candidateScore.toFixed(2)}`}
           </p>
           {d.aliases && d.aliases.length > 0 && (

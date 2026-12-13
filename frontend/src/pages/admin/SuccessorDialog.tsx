@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { ApiError, patchAdminSource, type AdminSource } from '../../api';
 import classes from './admin.module.css';
 import { errMessage } from './adminUi';
+import { tierLabel, tierWord } from '../../ui/tierLabel';
 
 /** The server's bounds for the last issue year (SourceStatusService). */
 export const MIN_YEAR = 1800;
@@ -24,7 +25,7 @@ function Card({ label, s }: { label: string; s: AdminSource }) {
       <h3 style={{ margin: 0 }}>{label}</h3>
       <p><Link to={`/admin/journals/${s.id}`}><strong>{s.title}</strong></Link> <span className={classes.muted}>(id {s.id})</span></p>
       <p className={classes.muted} style={{ margin: 0 }}>
-        {s.tier}{s.active ? '' : ' (inactive)'} · {s.publicationStatus} · ISSNs {s.issns.length ? s.issns.join(', ') : 'none'}
+        {tierLabel(s.tier)}{s.active ? '' : ' (inactive)'} · {s.publicationStatus} · ISSNs {s.issns.length ? s.issns.join(', ') : 'none'}
       </p>
     </div>
   );
@@ -86,11 +87,11 @@ export function SuccessorDialog({ old, successor, reason: reason0, lastIssueYear
       )}
       {canPromote && (
         <Checkbox mt="sm" checked={promote} onChange={(e) => setPromote(e.currentTarget.checked)}
-          label={`Make the successor ${old.tier} (it is ${successor.tier}, so it is not harvested)`} />
+          label={`Make the successor ${tierWord(old.tier)} (it is ${tierWord(successor.tier)}, so it is not harvested)`} />
       )}
       {unharvested && (
         <Alert color="orange" mt="sm">
-          The successor is {successor.publicationStatus === 'CEASED' ? 'CEASED' : !successor.active ? 'inactive' : successor.tier}: it
+          The successor is {successor.publicationStatus === 'CEASED' ? 'CEASED' : !successor.active ? 'inactive' : tierWord(successor.tier)}: it
           is not harvested. Change that on its page.
         </Alert>
       )}

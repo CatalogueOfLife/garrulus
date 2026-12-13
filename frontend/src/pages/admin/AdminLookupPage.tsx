@@ -10,6 +10,7 @@ import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, SafeUrl, errMessage, holderText, type JournalPrefill } from './adminUi';
+import { tierLabel } from '../../ui/tierLabel';
 
 export const POLL_MS = 1000;
 /** A lookup that runs longer than this (its own deadline is 90 s) is not waited for any more. */
@@ -20,7 +21,7 @@ const REASONS: Record<string, string> = {
   'route-url': 'route URL', title: 'title',
 };
 const reasonText = (m: LookupMatch) => m.reasons.map((r) => (r === 'feed-dois' ? `${m.doiHits} feed DOIs` : REASONS[r] ?? r)).join(' · ');
-const tierText = (m: LookupMatch) => [m.tier, m.publicationStatus === 'CEASED' ? 'ceased' : null].filter(Boolean).join(', ');
+const tierText = (m: LookupMatch) => [m.tier ? tierLabel(m.tier) : null, m.publicationStatus === 'CEASED' ? 'ceased' : null].filter(Boolean).join(', ');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 const belongsText = (b: FeedBelongs | undefined) => (b === 'YES' ? 'belongs ✓' : b === 'NO' ? 'belongs ✗' : 'no evidence');

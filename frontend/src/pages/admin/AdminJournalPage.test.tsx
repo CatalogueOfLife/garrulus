@@ -380,7 +380,7 @@ describe('AdminJournalPage merge', () => {
     expect(kept).toHaveTextContent('Revista X (older record)');
     expect(kept).toHaveTextContent('8765-4321');
     expect(kept).toHaveTextContent('S99');
-    expect(kept).toHaveTextContent('FOLLOWED');
+    expect(kept).toHaveTextContent("Followed");
     await waitFor(() => expect(removed).toHaveTextContent('12'));
     expect(kept).toHaveTextContent('340');
     expect(within(dialog).getByText(/cannot be undone/)).toBeInTheDocument();
@@ -497,7 +497,7 @@ describe('AdminJournalPage merge', () => {
 
   it('warnsWhenTheRemovedJournalIsFollowedAndTheKeptOneIsNot', async () => {
     const { dialog } = await openDialog(keptLike({ tier: 'CANDIDATE' }), removedWith({ tier: 'FOLLOWED' }));
-    expect(await within(dialog).findByText(/The kept journal is CANDIDATE: it will not be harvested or shown publicly\. Promote it first\./)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/The kept journal is candidate: it will not be harvested or shown publicly\. Promote it first\./)).toBeInTheDocument();
     expect(within(dialog).queryByText(/identifiers the kept one lacks/)).toBeNull();
   });
 
@@ -584,7 +584,7 @@ describe('AdminJournalPage merge', () => {
       const { user, bodies } = await open(old(), succ({ tier: 'CANDIDATE' }));
       await user.click(screen.getByRole('button', { name: 'Continued by…' }));
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByRole('checkbox', { name: /Make the successor FOLLOWED/ })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: /Make the successor followed/ })).toBeChecked();
       await user.click(within(dialog).getByRole('button', { name: 'Mark as continued' }));
       await waitFor(() => expect(bodies['9']).toEqual([{ tier: 'FOLLOWED' }]));
       expect(bodies['5']).toHaveLength(1);

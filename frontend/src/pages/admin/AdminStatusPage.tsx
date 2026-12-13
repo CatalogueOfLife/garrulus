@@ -10,6 +10,7 @@ import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, errMessage } from './adminUi';
 import { ServicesSection } from './ServicesSection';
+import { tierLabel } from '../../ui/tierLabel';
 
 type Nested = Record<string, Record<string, number>>;
 
@@ -252,7 +253,7 @@ export function AdminStatusPage() {
             </section>
             {q.data.pdf && <PdfStore pdf={q.data.pdf} />}
             <NestedTable title="Works by state and text level" data={q.data.works} />
-            <RowsTable title="Sources by tier" rows={[q.data.sources]} />
+            <RowsTable title="Sources by tier" rows={[Object.fromEntries(Object.entries(q.data.sources).map(([k, v]) => [tierLabel(k), v]))]} />
             <RowsTable title="API usage today" rows={q.data.apiUsage} />
             <RowsTable title="Last runs" rows={q.data.harvestRuns} />
             <RowsTable title="XR releases" rows={q.data.xrReleases} />

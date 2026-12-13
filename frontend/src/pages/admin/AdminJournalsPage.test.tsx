@@ -86,16 +86,16 @@ describe('AdminJournalsPage', () => {
     expect(screen.getByText('2 selected')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Follow' }));
     expect(patched).toHaveLength(0); // asks first
-    await user.click(screen.getByRole('button', { name: 'Set to FOLLOWED' }));
-    expect(await screen.findByText('2 journals set to FOLLOWED.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Set to Followed' }));
+    expect(await screen.findByText('2 journals set to Followed.')).toBeInTheDocument();
     expect(patched).toEqual([{ id: '1', body: { tier: 'FOLLOWED' } }, { id: '2', body: { tier: 'FOLLOWED' } }]);
     expect(screen.queryByText('2 selected')).toBeNull();
     // all on the page, one fails
     await user.click(screen.getByLabelText('Select all on this page'));
     expect(screen.getByText('3 selected')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Exclude' }));
-    await user.click(screen.getByRole('button', { name: 'Set to EXCLUDED' }));
-    expect(await screen.findByText(/2 set to EXCLUDED; 1 failed: Revista C/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Set to Excluded' }));
+    expect(await screen.findByText(/2 set to Excluded; 1 failed: Revista C/)).toBeInTheDocument();
     // a selection does not survive a change of filter
     await user.click(screen.getByLabelText('Select Revista A'));
     expect(screen.getByText('1 selected')).toBeInTheDocument();
@@ -119,13 +119,13 @@ describe('AdminJournalsPage', () => {
     expect(await screen.findByText('All 1200 journals of this filter:')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Follow' }));
     expect(posted).toHaveLength(0); // asks first, naming the number
-    await user.click(screen.getByRole('button', { name: 'Set all 1200 to FOLLOWED' }));
-    expect(await screen.findByText(/1199 journals set to FOLLOWED; 1 failed: Revista G: no source 7/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Set all 1200 to Followed' }));
+    expect(await screen.findByText(/1199 journals set to Followed; 1 failed: Revista G: no source 7/)).toBeInTheDocument();
     expect(posted[0]).toEqual({ filter: { tier: 'CANDIDATE', proposal: 'FOLLOW' }, tier: 'FOLLOWED', expected: 1200 });
     // the filter changed meanwhile: nothing is changed and the admin is told
     stale = true;
     await user.click(screen.getByRole('button', { name: 'Follow' }));
-    await user.click(screen.getByRole('button', { name: 'Set all 1200 to FOLLOWED' }));
+    await user.click(screen.getByRole('button', { name: 'Set all 1200 to Followed' }));
     expect(await screen.findByText(/Nothing changed: the filter now holds 1201 journals/)).toBeInTheDocument();
     // ticking rows hides it: the bulk action is then the ticked rows'
     await user.click(screen.getByLabelText('Select Revista A'));
@@ -150,7 +150,7 @@ describe('AdminJournalsPage', () => {
     );
     renderApp(<AdminJournalsPage />, '/admin/journals');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Sample calibration' }));
-    const core = (await screen.findByRole('cell', { name: 'FOLLOWED' })).closest('tr')!;
+    const core = (await screen.findByRole('cell', { name: 'Followed' })).closest('tr')!;
     expect(within(core).getByText('1.45')).toBeInTheDocument();
     expect(within(core).getByText('236')).toBeInTheDocument();
     expect(screen.getByText(/follow from 2\.0 names/)).toHaveTextContent('Candidates now: follow 336, exclude 900.');
@@ -256,7 +256,7 @@ describe('AdminJournalsPage', () => {
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('OpenAlex id'));
     await user.type(form.getByRole('textbox', { name: 'OpenAlex id' }), 'S4393913985');
-    await user.selectOptions(form.getByLabelText('Tier'), 'CANDIDATE');
+    await user.selectOptions(form.getByLabelText('Tier'), 'Candidate');
     await user.click(form.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(body).toEqual({ openalexId: 'S4393913985', tier: 'CANDIDATE' }));
   });

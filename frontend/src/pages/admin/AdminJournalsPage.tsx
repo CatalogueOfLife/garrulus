@@ -13,6 +13,7 @@ import classes from './admin.module.css';
 import { LookupBox } from './LookupBox';
 import { MergeDialog, sideOfDuplicate, type MergeSide } from './MergeDialog';
 import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage, type JournalPrefill } from './adminUi';
+import { tierLabel, tierWord } from '../../ui/tierLabel';
 
 const PAGE = 50;
 const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
@@ -134,7 +135,7 @@ function SampleCalibration() {
                       <th className={classes.num}>p10</th><th className={classes.num}>p25</th><th className={classes.num}>Median</th>
                       <th className={classes.num}>p75</th><th className={classes.num}>p90</th><th className={classes.num}>Acts ≥ {pct(t.coreActShare)}</th></tr></thead>
                     <tbody>{q.data.tiers.map((x) => (
-                      <tr key={x.tier}><td>{x.tier}</td><td className={classes.num}>{x.journals}</td><td className={classes.num}>{x.sampled}</td>
+                      <tr key={x.tier}><td>{tierLabel(x.tier)}</td><td className={classes.num}>{x.journals}</td><td className={classes.num}>{x.sampled}</td>
                         <td className={classes.num}>{fmt(x.p10, 2)}</td><td className={classes.num}>{fmt(x.p25, 2)}</td><td className={classes.num}>{fmt(x.p50, 2)}</td>
                         <td className={classes.num}>{fmt(x.p75, 2)}</td><td className={classes.num}>{fmt(x.p90, 2)}</td><td className={classes.num}>{x.withActs}</td></tr>
                     ))}</tbody>
@@ -171,8 +172,8 @@ function BulkTier({ selected, onDone }: { selected: Map<number, string>; onDone:
     setProgress(null);
     const done = ids.length - failed.length;
     setResult(failed.length === 0
-      ? <Alert>{done} {done === 1 ? 'journal' : 'journals'} set to {tier}.</Alert>
-      : <Alert color="red">{done} set to {tier}; {failed.length} failed: {failed.join('; ')}</Alert>);
+      ? <Alert>{done} {done === 1 ? 'journal' : 'journals'} set to {tierLabel(tier)}.</Alert>
+      : <Alert color="red">{done} set to {tierLabel(tier)}; {failed.length} failed: {failed.join('; ')}</Alert>);
     client.invalidateQueries({ queryKey: ['admin', 'sources'] });
     client.invalidateQueries({ queryKey: ['admin', 'sample-stats'] });
     onDone();
@@ -188,10 +189,10 @@ function BulkTier({ selected, onDone }: { selected: Map<number, string>; onDone:
       </Group>
       {asking && (
         <Alert color="orange" mt="sm">
-          Set {selected.size} {selected.size === 1 ? 'journal' : 'journals'} to {asking}?{' '}
+          Set {selected.size} {selected.size === 1 ? 'journal' : 'journals'} to {tierLabel(asking)}?{' '}
           {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
           <Group mt="xs">
-            <Button onClick={() => apply(asking)}>Set to {asking}</Button>
+            <Button onClick={() => apply(asking)}>Set to {tierLabel(asking)}</Button>
             <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
           </Group>
         </Alert>
@@ -219,7 +220,7 @@ function BulkAll({ filter, total }: { filter: AdminSourceFilter; total: number }
     setBusy(true);
     try {
       const r = await bulkTierAdminSources(filter, tier, total);
-      const set = `${r.changed} ${r.changed === 1 ? 'journal' : 'journals'} set to ${tier}`;
+      const set = `${r.changed} ${r.changed === 1 ? 'journal' : 'journals'} set to ${tierLabel(tier)}`;
       const same = r.unchanged > 0 ? `; ${r.unchanged} already were` : '';
       setResult(r.failed.length === 0
         ? <Alert mt="sm">{set}{same}.</Alert>
@@ -246,10 +247,10 @@ function BulkAll({ filter, total }: { filter: AdminSourceFilter; total: number }
       </Group>
       {asking && (
         <Alert color="orange" mt="sm">
-          Set all {total} {total === 1 ? 'journal' : 'journals'} of this filter, on every page, to {asking}?{' '}
+          Set all {total} {total === 1 ? 'journal' : 'journals'} of this filter, on every page, to {tierLabel(asking)}?{' '}
           {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
           <Group mt="xs">
-            <Button onClick={() => apply(asking)}>Set all {total} to {asking}</Button>
+            <Button onClick={() => apply(asking)}>Set all {total} to {tierLabel(asking)}</Button>
             <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
           </Group>
         </Alert>
@@ -260,7 +261,7 @@ function BulkAll({ filter, total }: { filter: AdminSourceFilter; total: number }
 }
 
 const similarLinks = (js: { id: number; title: string; tier: string; issns?: string[] }[]) => js.map((x, i) => (
-  <span key={x.id}>{i > 0 && ', '}<Link to={`/admin/journals/${x.id}`}>{x.title}</Link> ({x.tier.toLowerCase()}{x.issns?.length ? `, ${x.issns.join(' ')}` : ''})</span>
+  <span key={x.id}>{i > 0 && ', '}<Link to={`/admin/journals/${x.id}`}>{x.title}</Link> ({tierWord(x.tier)}{x.issns?.length ? `, ${x.issns.join(' ')}` : ''})</span>
 ));
 
 /**
@@ -343,7 +344,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
         ) : (
           <TextInput label="OpenAlex id" placeholder="S4393913985" value={openalexId} onChange={(e) => setOpenalexId(e.target.value)} w={260} />
         )}
-        <NativeSelect label="Tier" value={tier} onChange={(e) => setTier(e.target.value)} data={['FOLLOWED', 'CANDIDATE']} />
+        <NativeSelect label="Tier" value={tier} onChange={(e) => setTier(e.target.value)} data={[{ value: 'FOLLOWED', label: tierLabel('FOLLOWED') }, { value: 'CANDIDATE', label: tierLabel('CANDIDATE') }]} />
         <Button loading={add.isPending} disabled={!ready} onClick={submit}>Add</Button>
         <Button variant="subtle" onClick={() => { setOpen(false); setResult(null); }}>Close</Button>
       </div>
@@ -400,7 +401,7 @@ function DuplicateGroupView({ g, dismissed, onMerge, onDismiss, busy }: {
             <tr key={x.id}>
               <td><input type="radio" name={`keep-${g.titleKey}`} aria-label={`Keep ${x.title} (id ${x.id})`} checked={kept === x.id} onChange={() => setKept(x.id)} /></td>
               <td><Link to={`/admin/journals/${x.id}`}>{x.title}</Link></td>
-              <td>{x.tier}</td><td>{x.publicationStatus}</td>
+              <td>{tierLabel(x.tier)}</td><td>{x.publicationStatus}</td>
               <td>{x.issns.join(', ')}</td><td>{x.openalexId ?? ''}</td><td className={classes.num}>{x.works}</td>
               <td>{!dismissed && x.id !== keptSource.id && (
                 <Button size="xs" variant="outline" aria-label={`Merge ${x.title} (${x.id}) into ${keptSource.title} (${keptSource.id})`} onClick={() => onMerge(sideOfDuplicate(x), sideOfDuplicate(keptSource))}>Merge…</Button>
@@ -503,7 +504,7 @@ export function AdminJournalsPage() {
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
           onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
         <NativeSelect label="Tier" value={tierOf(params)} onChange={(e) => set('tier', e.target.value)}
-          data={[...TIERS, { value: ANY_TIER, label: 'Any' }]} />
+          data={[...TIERS.map((t) => ({ value: t, label: tierLabel(t) })), { value: ANY_TIER, label: 'Any' }]} />
         <NativeSelect label="Origin" value={f.origin ?? ''} onChange={(e) => set('origin', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...ORIGINS]} />
         <TextInput label="Country" value={country} maxLength={2} w={90}

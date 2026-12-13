@@ -7,6 +7,7 @@ import {
 } from '../../api';
 import classes from './admin.module.css';
 import { errMessage } from './adminUi';
+import { tierLabel, tierWord } from '../../ui/tierLabel';
 
 /**
  * What the confirmation shows of a journal; `works`, `routes` (by status) and `active` may be unknown: the duplicates
@@ -99,7 +100,7 @@ export function mergeWarnings(from: MergeSide, into: MergeSide, intoActive: bool
     out.push('The removed journal has identifiers the kept one lacks (OpenAlex id / ISSNs). Usually keep the journal with identifiers.');
   }
   if (FOLLOWED.includes(from.tier)) {
-    const why = !FOLLOWED.includes(into.tier) ? into.tier : into.publicationStatus === 'CEASED' ? 'CEASED' : intoActive === false ? 'inactive' : null;
+    const why = !FOLLOWED.includes(into.tier) ? tierWord(into.tier) : into.publicationStatus === 'CEASED' ? 'CEASED' : intoActive === false ? 'inactive' : null;
     if (why) {
       const fix = FOLLOWED.includes(into.tier) ? 'Activate it or change its status first.' : 'Promote it first.';
       out.push(`The kept journal is ${why}: it will not be harvested or shown publicly. ${fix}`);
@@ -110,7 +111,7 @@ export function mergeWarnings(from: MergeSide, into: MergeSide, intoActive: bool
 
 function Card({ label, side, works, routes }: { label: 'Removed' | 'Kept'; side: MergeSide; works?: Count; routes: ReactNode }) {
   const rows: [string, ReactNode][] = [
-    ['Tier', side.tier], ['Status', side.publicationStatus],
+    ['Tier', tierLabel(side.tier)], ['Status', side.publicationStatus],
     ['ISSNs', side.issns.length ? side.issns.join(', ') : 'none'],
     ['OpenAlex id', side.openalexId ?? 'none'], ['Works', countText(works)], ['Routes', routes],
   ];

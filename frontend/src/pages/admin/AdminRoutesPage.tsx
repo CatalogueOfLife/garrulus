@@ -10,6 +10,7 @@ import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
 import { RouteActions } from './RouteActions';
+import { tierLabel } from '../../ui/tierLabel';
 
 const PAGE = 50;
 const STATUSES = ['PENDING', 'VERIFIED', 'ACTIVE', 'PAUSED', 'BROKEN'];
@@ -39,7 +40,7 @@ function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: st
         {r.sourceId == null ? <em>publisher feed</em> : (
           <>
             <Link to={`/admin/journals/${r.sourceId}`}>{r.sourceTitle}</Link>
-            <div className={classes.muted}>{r.sourceTier}{r.sourceActive ? '' : ', inactive'}{r.sourcePublicationStatus === 'CEASED' ? ', ceased' : ''}</div>
+            <div className={classes.muted}>{tierLabel(r.sourceTier ?? "")}{r.sourceActive ? '' : ', inactive'}{r.sourcePublicationStatus === 'CEASED' ? ', ceased' : ''}</div>
           </>
         )}
       </td>
