@@ -16,6 +16,15 @@
   border-bottom: 4px solid var(--gr-ink);
 }
 
+/* the wordmark, and on a narrow screen the burger and the account at its right */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gr-space-3);
+  min-width: 0;
+}
+
 .compact .head {
   padding-top: var(--gr-space-4);
   padding-bottom: 8px;
@@ -82,6 +91,28 @@
   line-height: var(--gr-type-ui-line);
 }
 
+/* the burger and the account beside the wordmark (narrow screens only) */
+.tools {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--gr-space-3);
+  min-width: 0;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-weight: var(--gr-ui-weight);
+  font-size: var(--gr-type-ui-size);
+  line-height: var(--gr-type-ui-line);
+}
+
+/* a long name is cut rather than pushing the wordmark */
+.tools .barLink {
+  max-width: 8em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* a plain link in the bar: the account ("Sign in", or the name that opens its menu) */
 .barLink {
   padding: 0;
@@ -111,6 +142,10 @@
   .head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .top {
+    align-self: stretch;
   }
 
   .tag {

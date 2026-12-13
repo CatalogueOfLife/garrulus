@@ -55,6 +55,24 @@ describe('PageHeader in design Newspaper', () => {
     expect(screen.queryByText(/Names in the literature/)).toBeNull();
     expect(screen.queryByText(mastheadDate())).toBeNull();
   });
+  it('onAPhoneTheMenuAndAccountStandBesideTheWordmark', async () => {
+    const wide = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...wide(query), matches: query.includes('max-width: 47.99em') })) as typeof window.matchMedia;
+    try {
+      renderApp(<PageHeader variant="big" journals={210} works={47049} />, '/');
+      const tools = await screen.findByTestId('masthead-tools');
+      const heading = screen.getByRole('heading', { level: 1, name: 'Garrulus' });
+      // the wordmark and the tools share the top row
+      expect(heading.parentElement).toContainElement(tools);
+      expect(tools).toContainElement(screen.getByRole('button', { name: 'Menu' }));
+      expect(tools).toContainElement(await screen.findByRole('link', { name: 'Sign in' }));
+      // the bar below holds only the date line
+      expect(screen.getByText(mastheadDate()).closest('header')).not.toBeNull();
+      expect(tools).not.toContainElement(screen.getByText(mastheadDate()));
+    } finally {
+      window.matchMedia = wide;
+    }
+  });
   it('marksTheCurrentPlaceInRed', () => {
     renderApp(<PageHeader variant="compact" />, '/journals');
     const link = screen.getByRole('link', { name: 'Journals' });

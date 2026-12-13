@@ -1,4 +1,4 @@
-import { Burger, Group, Menu } from '@mantine/core';
+import { Burger, Group, Menu, type MenuProps } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useMe } from '../auth/useMe';
@@ -16,7 +16,10 @@ const current = { textDecorationLine: 'underline', textDecorationColor: 'var(--g
 const isActive = (to: string, path: string) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`));
 
 /** The three site links: inline from the sm breakpoint up, a burger menu below. */
-export function SiteMenu() {
+export function SiteMenu({ menuPosition = 'bottom-start' }: {
+  /** Where the burger's menu opens: bottom-end when the burger stands at the right edge. */
+  menuPosition?: MenuProps['position'];
+} = {}) {
   const [opened, { toggle, close }] = useDisclosure(false);
   const { pathname } = useLocation();
   const me = useMe();
@@ -39,7 +42,7 @@ export function SiteMenu() {
           </NavLink>
         ))}
       </Group>
-      <Menu opened={opened} onChange={(o) => (o ? toggle() : close())} position="bottom-start">
+      <Menu opened={opened} onChange={(o) => (o ? toggle() : close())} position={menuPosition}>
         <Menu.Target>
           <Burger opened={opened} onClick={toggle} size="sm" ml="sm" hiddenFrom="sm" aria-label="Menu" />
         </Menu.Target>

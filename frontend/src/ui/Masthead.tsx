@@ -1,3 +1,4 @@
+import { useMediaQuery } from '@mantine/hooks';
 import { Link } from 'react-router-dom';
 import { AccountMenu } from '../components/AccountMenu';
 import { SiteMenu } from '../components/SiteMenu';
@@ -15,9 +16,14 @@ export function mastheadTagline(journals?: number): string {
     : `Names in the literature of biodiversity science, read every day from ${journals.toLocaleString('en')} journals`;
 }
 
+/** Below Mantine's sm breakpoint the site links are a burger (SiteMenu). */
+const NARROW = '(max-width: 47.99em)';
+
 /**
  * Design Newspaper's header: the mark and the wordmark, the tagline beside them on the front page, a heavy rule, and the
- * bar of site links and account; the front page adds the date and the number of works on the right, in red.
+ * bar of site links and account; the front page adds the date and the number of works on the right, in red. On a narrow
+ * screen the burger and the account stand at the right of the wordmark, so the bar holds only the date line (and is left
+ * out on the other pages).
  */
 export function Masthead({ variant, journals, works }: {
   variant: 'big' | 'compact';
@@ -28,27 +34,39 @@ export function Masthead({ variant, journals, works }: {
 }) {
   const big = variant === 'big';
   const Word = big ? 'h1' : 'div';
+  const narrow = useMediaQuery(NARROW) ?? false;
+  const stat = big ? (
+    <p className={styles.stat}>
+      <span>{mastheadDate()}</span>
+      {works !== undefined ? <span>{works.toLocaleString('en')} works</span> : null}
+    </p>
+  ) : null;
   return (
     <header className={`${styles.masthead} ${big ? '' : styles.compact}`}>
       <div className={styles.head}>
-        <Word className={styles.word}>
-          <Link to="/">
-            <Mark />
-            <span>Garrulus</span>
-          </Link>
-        </Word>
+        <div className={styles.top}>
+          <Word className={styles.word}>
+            <Link to="/">
+              <Mark />
+              <span>Garrulus</span>
+            </Link>
+          </Word>
+          {narrow ? (
+            <div className={styles.tools} data-testid="masthead-tools">
+              <SiteMenu menuPosition="bottom-end" />
+              <AccountMenu />
+            </div>
+          ) : null}
+        </div>
         {big ? <p className={styles.tag}>{mastheadTagline(journals)}</p> : null}
       </div>
-      <div className={styles.bar}>
-        <SiteMenu />
-        <AccountMenu />
-        {big ? (
-          <p className={styles.stat}>
-            <span>{mastheadDate()}</span>
-            {works !== undefined ? <span>{works.toLocaleString('en')} works</span> : null}
-          </p>
-        ) : null}
-      </div>
+      {narrow ? (stat ? <div className={styles.bar}>{stat}</div> : null) : (
+        <div className={styles.bar}>
+          <SiteMenu />
+          <AccountMenu />
+          {stat}
+        </div>
+      )}
     </header>
   );
 }
