@@ -438,3 +438,15 @@ Spec `docs/superpowers/specs/2026-12-13-journal-levels-design.md`. The text abov
 - **Sampling.** The nightly `SampleScheduler` also samples followed journals under 20 indexed works, after the registered
   candidates; `SAMPLE_FOLLOWED` takes `"tier":"FOLLOWED"|"CANDIDATE"`; a sample without a species count counts as missing,
   one with no articles never does.
+
+## Amendment (2026-12-14): Broad on names of any rank
+
+The first levels counted only species-level names for `BROAD` (0.2 per work). That dropped journals that name genera and
+families but few species, above all palaeontology, where most names are genera. Markus chose to go back to the earlier
+measure: `BROAD` is at least 0.1 names of any rank but OTU per work (`garrulus.levels.broad-names`, 0.1), in the title or
+abstract outside the references, the same places as the species count. `TAXONOMIC` (acts in at least 5% of works) and
+`SPECIES` (at least 1.0 species-level name per work) are unchanged and still checked first. The index figure is
+`source.names_per_work` (V30); a sample already stored `names_per_article`. So that the change reaches journals measured
+from a sample without sampling them again, `CATEGORISE_SOURCES` now also works out every `SAMPLE`-based level from that
+journal's newest usable sample (enough articles, both figures), after the index levels. A pinned level stays; its figures
+are updated.

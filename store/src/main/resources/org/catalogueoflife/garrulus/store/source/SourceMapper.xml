@@ -53,6 +53,7 @@
       <arg column="level_basis" javaType="string"/>
       <arg column="level_works" javaType="int"/>
       <arg column="level_measured_at" javaType="java.time.Instant"/>
+      <arg column="names_per_work" javaType="float"/>
     </constructor>
   </resultMap>
 
@@ -601,11 +602,12 @@
   </select>
 
   <!-- species-level names (binomial, trinomial, abbreviated) outside the references, in the title or abstract, one per
-       name string and work; and the works with an act in the title or abstract (not work.has_acts, which counts the
-       body too): the same two figures a sample gives -->
+       name string and work; the same for names of any kind but OTU (genera, families: BROAD); and the works with an act in the title or abstract (not work.has_acts, which counts the
+       body too): the same figures a sample gives -->
   <select id="levelBase" resultType="org.catalogueoflife.garrulus.store.source.LevelBase">
     SELECT s.id AS sourceId, count(*)::int AS works,
            COALESCE(sum(sp.n), 0)::float8 / count(*) AS speciesPerWork,
+           COALESCE(sum(an.n), 0)::float8 / count(*) AS namesPerWork,
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM mention m WHERE m.work_id = w.id AND m.act_type IS NOT NULL
                                           AND m.block_type IN ('TITLE', 'ABSTRACT')))::float8 / count(*) AS actShare
     FROM source s
@@ -615,10 +617,25 @@
                WHERE (wn.in_title OR wn.in_abstract) AND NOT wn.only_reference
                  AND ns.kind IN ('BINOMIAL', 'TRINOMIAL', 'ABBREVIATED')
                GROUP BY wn.work_id) sp ON sp.work_id = w.id
+    LEFT JOIN (SELECT wn.work_id, count(*) AS n
+               FROM work_name wn JOIN name_string ns ON ns.id = wn.name_string_id
+               WHERE (wn.in_title OR wn.in_abstract) AND NOT wn.only_reference
+                 AND ns.kind IS DISTINCT FROM 'OTU'
+               GROUP BY wn.work_id) an ON an.work_id = w.id
     WHERE s.tier = 'FOLLOWED'
     GROUP BY s.id
     HAVING count(*) &gt;= #{minWorks}
     ORDER BY s.id
+  </select>
+
+  <!-- the newest usable sample (enough articles, both figures) of each journal whose level comes from a sample -->
+  <select id="sampleLevelBase" resultType="org.catalogueoflife.garrulus.store.source.SampleLevelBase">
+    SELECT DISTINCT ON (ss.source_id) ss.source_id AS sourceId, ss.articles, ss.species_per_article AS speciesPerArticle,
+           ss.names_per_article AS namesPerArticle, COALESCE(ss.act_share, 0) AS actShare
+    FROM source_sample ss JOIN source s ON s.id = ss.source_id
+    WHERE s.level_basis = 'SAMPLE' AND ss.articles &gt;= #{minArticles}
+      AND ss.species_per_article IS NOT NULL AND ss.names_per_article IS NOT NULL
+    ORDER BY ss.source_id, ss.sampled_at DESC, ss.id DESC
   </select>
 
   <select id="countRecentIndexed" resultType="int">
@@ -628,7 +645,7 @@
 
   <update id="writeLevel" flushCache="true">
     UPDATE source SET level = CASE WHEN level_set_by = 'MEASURED' THEN #{level}::text ELSE level END,
-      species_per_work = #{speciesPerWork}, act_share = #{actShare}, level_works = #{works},
+      species_per_work = #{speciesPerWork}, names_per_work = #{namesPerWork}, act_share = #{actShare}, level_works = #{works},
       level_basis = #{basis}, level_measured_at = now(), modified = now()
     WHERE id = #{id}
   </update>

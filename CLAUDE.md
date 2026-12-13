@@ -919,16 +919,18 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   this document). `source.level` describes a journal and is measured, never set by the follow state: `TAXONOMIC`,
   `SPECIES`, `BROAD`, `NONE` or null (never measured). Rules, the first met wins: `TAXONOMIC` acts in at least 5% of works
   (`garrulus.levels.taxonomic-act-share`, 0.05); `SPECIES` at least 1.0 species-level name per work (`species-names`);
-  `BROAD` at least 0.2 (`broad-names`); else `NONE`. Thresholds compare as floats (1 act in 20 works meets 0.05, and a figure
+  `BROAD` at least 0.1 names of any rank but OTU per work (`broad-names`; genera and families count, so a fossil journal is
+  BROAD; 2026-12-14, was 0.2 species-level names); else `NONE`. Thresholds compare as floats (1 act in 20 works meets 0.05, and a figure
   read back from the column gives the same level). `LevelProperties` is the one reader of `garrulus.levels.*`
   (env `GARRULUS_LEVELS_*`, five rows in the README; `min-works` 20, `min-articles` 5); `web` reads `min-articles` and
   `taxonomic-act-share` (same defaults) for the calibration. They replace `garrulus.admin.proposals.candidate-*`.
-  - Figures: names count when `BINOMIAL`, `TRINOMIAL` or `ABBREVIATED` (`name_string.kind`, the `NameKind` name; uninomials,
-    `INFRAGENERIC` and `OTU` do not), once per work (distinct name string in the index, distinct text in a sample), and only in
+  - Figures: species-level names count when `BINOMIAL`, `TRINOMIAL` or `ABBREVIATED` (`name_string.kind`, the `NameKind` name;
+    uninomials, `INFRAGENERIC` and `OTU` do not), names of any rank when not `OTU` (V30 `source.names_per_work`, the sample's
+    `names_per_article`), both once per work (distinct name string in the index, distinct text in a sample), and only in
     the title or abstract outside the references (`work_name.in_title OR in_abstract`, not `only_reference`); an act counts when a
     mention with an act type stands in a `TITLE` or `ABSTRACT` block (not `work.has_acts`, which also counts the body). So the
     index and a sample measure the same thing. Stored on `source`: `level`, `level_set_by` (`MEASURED` default, `ADMIN`),
-    `level_measured_at`, `species_per_work`, `act_share`, `level_works` (works or articles counted), `level_basis` (`INDEX` or
+    `level_measured_at`, `species_per_work`, `names_per_work`, `act_share`, `level_works` (works or articles counted), `level_basis` (`INDEX` or
     `SAMPLE`); `source_sample.species_per_article`. V28 dropped `journal_type`, `name_density`, `act_rate` and the
     `TAXONOMIC_ACT_RATE` rule (a journal is no longer TAXONOMIC because its tier was CORE).
   - Writers (`SourceMapper.writeLevel`, the level `CASE` runs only while `level_set_by = 'MEASURED'`; a pinned journal still gets
@@ -936,7 +938,10 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     `INDEX` levels for every followed journal with at least `min-works` `INDEXED` works of the last 3 years (`levelBase`;
     CEASED ones too); `SAMPLE_SOURCE` writes a `SAMPLE` level from a new sample of at least `min-articles` articles (act share =
     share of articles with an act) for any candidate and for a followed journal with fewer than `min-works` such works; a smaller
-    sample leaves the level, and a sample of a 20-work journal never overwrites its index level. Not measured: `level` stays as it
+    sample leaves the level, and a sample of a 20-work journal never overwrites its index level. After the index levels,
+    `CATEGORISE_SOURCES` also works out every `SAMPLE`-based level again from that journal's newest usable sample (at least
+    `min-articles` articles, both figures; `sampleLevelBase`), so a threshold change reaches them the next night without
+    sampling again. Not measured: `level` stays as it
     was (null for a journal never measured). Leaving or never entering FOLLOWED keeps the level (a candidate's is its proposal,
     an excluded one's history); a pin stays whatever the follow state.
   - Pinning (admin): PATCH `{"level":"TAXONOMIC|SPECIES|BROAD|NONE"}` (any case; sets `level_set_by` ADMIN) and

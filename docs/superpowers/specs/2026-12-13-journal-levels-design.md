@@ -6,6 +6,10 @@ and `{"tier":"CANDIDATE","limit":5000}` at BACKFILL.
 
 Was: approved in conversation with Markus on 2026-12-13, written up for planning.
 
+Superseded in part (2026-12-14): `BROAD` now counts names of any rank but OTU, at least 0.1 per work, not species-level
+names; see `docs/superpowers/specs/2026-12-14-history-last-and-broad-names-design.md` and the ADR-0009 amendment of that
+day.
+
 ## Why
 
 Garrulus has two classifications of a journal that mean nearly the same thing:

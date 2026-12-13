@@ -513,7 +513,7 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
   }
 
   private Map<String, Object> level(long id) {
-    return jdbc.queryForMap("SELECT level, level_set_by, level_basis, level_works, species_per_work, act_share, "
+    return jdbc.queryForMap("SELECT level, level_set_by, level_basis, level_works, species_per_work, names_per_work, act_share, "
         + "level_measured_at FROM source WHERE id = ?", id);
   }
 
@@ -557,6 +557,9 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     assertThat(l.get("level")).isEqualTo("TAXONOMIC"); // half of the articles have an act
     assertThat(l.get("level_basis")).isEqualTo("SAMPLE");
     assertThat(l.get("level_works")).isEqualTo(6);
+    // the sample's names of any rank per article are the journal's names per work
+    assertThat(((Number) l.get("names_per_work")).floatValue()).isEqualTo(jdbc.queryForObject(
+        "SELECT names_per_article FROM source_sample WHERE source_id = ? ORDER BY id DESC LIMIT 1", Float.class, id));
     assertThat(((Number) l.get("act_share")).doubleValue()).isEqualTo(0.5);
   }
 

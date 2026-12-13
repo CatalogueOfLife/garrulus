@@ -155,14 +155,15 @@ public class SampleSourceHandler implements TaskHandler {
     boolean candidate = "CANDIDATE".equals(s.tier());
     // a followed journal with enough indexed works is measured by the index: its sample is calibration only
     boolean measure = row.articles() >= levels.minArticles() && row.speciesPerArticle() != null
+        && row.namesPerArticle() != null
         && (candidate || sources.countRecentIndexed(id, LocalDate.now(clock.withZone(ZoneOffset.UTC)).getYear() - 2)
             < levels.minWorks());
     tx.executeWithoutResult(status -> {
       samples.insert(row);
       if (candidate) scorer.rescore(id);
       if (measure) {
-        sources.writeLevel(id, levels.level(row.speciesPerArticle(), row.actShare()), row.speciesPerArticle(),
-            row.actShare(), row.articles(), "SAMPLE");
+        sources.writeLevel(id, levels.level(row.speciesPerArticle(), row.namesPerArticle(), row.actShare()),
+            row.speciesPerArticle(), row.namesPerArticle(), row.actShare(), row.articles(), "SAMPLE");
       }
     });
     LOG.info("Sampled source {} ({}): route {}, {} articles, {} names ({} species) per article{}", id, s.title(),

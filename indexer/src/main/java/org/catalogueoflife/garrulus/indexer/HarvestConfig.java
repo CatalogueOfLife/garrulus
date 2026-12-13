@@ -233,7 +233,7 @@ public class HarvestConfig {
   LevelProperties levelProperties(
       @Value("${garrulus.levels.taxonomic-act-share:0.05}") float taxonomicActShare,
       @Value("${garrulus.levels.species-names:1.0}") float speciesNames,
-      @Value("${garrulus.levels.broad-names:0.2}") float broadNames,
+      @Value("${garrulus.levels.broad-names:0.1}") float broadNames,
       @Value("${garrulus.levels.min-works:20}") int minWorks,
       @Value("${garrulus.levels.min-articles:5}") int minArticles) {
     return new LevelProperties(taxonomicActShare, speciesNames, broadNames, minWorks, minArticles);

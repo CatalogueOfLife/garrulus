@@ -209,10 +209,18 @@ public interface SourceMapper {
   /**
    * The figures of every FOLLOWED journal with at least {@code minWorks} indexed (INDEXED or NOTIFIED) works of year
    * {@code fromYear} or later, ordered by id ({@link LevelBase}): species-level names per work (distinct names of kind
-   * BINOMIAL, TRINOMIAL or ABBREVIATED outside the references, in the title or abstract) and the share of works with an
-   * act (a mention with an act type in a TITLE or ABSTRACT block).
+   * BINOMIAL, TRINOMIAL or ABBREVIATED outside the references, in the title or abstract), names of any rank per work
+   * (the same, any kind but OTU) and the share of works with an act (a mention with an act type in a TITLE or ABSTRACT
+   * block).
    */
   List<LevelBase> levelBase(@Param("fromYear") int fromYear, @Param("minWorks") int minWorks);
+
+  /**
+   * For every journal whose level comes from a sample ({@code level_basis} SAMPLE): its newest sample with at least
+   * {@code minArticles} articles and both species and names per article, so a threshold change can be applied without
+   * sampling again.
+   */
+  List<SampleLevelBase> sampleLevelBase(@Param("minArticles") int minArticles);
 
   /** The indexed (INDEXED or NOTIFIED) works of the source of year {@code fromYear} or later. */
   int countRecentIndexed(@Param("sourceId") long sourceId, @Param("fromYear") int fromYear);
@@ -222,7 +230,7 @@ public interface SourceMapper {
    * the level only while {@code level_set_by} is MEASURED (an admin's pin stays). Returns 1 for a known source.
    */
   int writeLevel(@Param("id") long id, @Param("level") String level, @Param("speciesPerWork") float speciesPerWork,
-      @Param("actShare") float actShare, @Param("works") int works, @Param("basis") String basis);
+      @Param("namesPerWork") float namesPerWork, @Param("actShare") float actShare, @Param("works") int works, @Param("basis") String basis);
 
   /** Sources with this linking ISSN, ordered by id. */
   List<Source> findByIssnL(@Param("issnL") String issnL);

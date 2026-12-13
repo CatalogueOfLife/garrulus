@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.source.LevelBase;
+import org.catalogueoflife.garrulus.store.source.SampleLevelBase;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.slf4j.Logger;
@@ -73,11 +74,20 @@ public class SourceCategoriser implements TaskHandler {
     }
     int measured = 0;
     for (LevelBase b : sources.levelBase(fromYear, levels.minWorks())) {
-      sources.writeLevel(b.sourceId(), levels.level(b.speciesPerWork(), b.actShare()), (float) b.speciesPerWork(),
-          (float) b.actShare(), b.works(), "INDEX");
+      sources.writeLevel(b.sourceId(), levels.level(b.speciesPerWork(), b.namesPerWork(), b.actShare()),
+          (float) b.speciesPerWork(), (float) b.namesPerWork(), (float) b.actShare(), b.works(), "INDEX");
       measured++;
     }
-    LOG.info("Categorised {} sources, measured the level of {} followed journals", n, measured);
+    // after the index levels, so a journal measured from the index just now is no longer SAMPLE-based: the levels taken
+    // from samples are worked out again from their stored figures, so a threshold change reaches them tonight too
+    int resampled = 0;
+    for (SampleLevelBase b : sources.sampleLevelBase(levels.minArticles())) {
+      sources.writeLevel(b.sourceId(), levels.level(b.speciesPerArticle(), b.namesPerArticle(), b.actShare()),
+          b.speciesPerArticle(), b.namesPerArticle(), b.actShare(), b.articles(), "SAMPLE");
+      resampled++;
+    }
+    LOG.info("Categorised {} sources, measured the level of {} followed journals from the index and of {} journals "
+        + "from their samples", n, measured, resampled);
     // the crosswalk, the raw classifications and the taxonomic focus just written: derive the disciplines again
     disciplines.applyAll();
   }

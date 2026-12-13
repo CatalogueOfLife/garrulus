@@ -185,11 +185,11 @@ garrulus:
     # the level of a followed journal, measured nightly by CATEGORISE_SOURCES from its indexed works of the last 3 years
     # (title and abstract only), or by SAMPLE_SOURCE from its newest sample; checked top down, the first rule met wins:
     # TAXONOMIC with acts in at least taxonomic-act-share of the works, SPECIES at species-names or more species-level
-    # names (binomial, trinomial, abbreviated) per work, BROAD at broad-names or more, else NONE. min-works indexed works
+    # names (binomial, trinomial, abbreviated) per work, BROAD at broad-names or more names of any rank but OTU, else NONE. min-works indexed works
     # measure a journal from the index, fewer (and every candidate) from a sample of at least min-articles articles
     taxonomic-act-share: ${GARRULUS_LEVELS_TAXONOMIC_ACT_SHARE:0.05}
     species-names: ${GARRULUS_LEVELS_SPECIES_NAMES:1.0}
-    broad-names: ${GARRULUS_LEVELS_BROAD_NAMES:0.2}
+    broad-names: ${GARRULUS_LEVELS_BROAD_NAMES:0.1}
     min-works: ${GARRULUS_LEVELS_MIN_WORKS:20}
     min-articles: ${GARRULUS_LEVELS_MIN_ARTICLES:5}
   lookup:

@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.indexer.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -64,7 +65,7 @@ class SourceCategoriserIT extends AbstractPostgresIT {
   }
 
   private Map<String, Object> level(long id) {
-    return jdbc.queryForMap("SELECT level, level_set_by, level_basis, level_works, species_per_work, act_share, "
+    return jdbc.queryForMap("SELECT level, level_set_by, level_basis, level_works, species_per_work, names_per_work, act_share, "
         + "level_measured_at FROM source WHERE id = ?", id);
   }
 
@@ -160,9 +161,11 @@ class SourceCategoriserIT extends AbstractPostgresIT {
   @Test
   void levelsFollowTheThresholds() throws Exception {
     long species = source("FOLLOWED"); // 1 species per work, no acts
-    long broad = source("FOLLOWED"); // 0.2
-    long none = source("FOLLOWED"); // 0.15
-    for (long s : List.of(species, broad, none)) for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED");
+    long broad = source("FOLLOWED"); // 0.2 species, so 0.2 names of any rank
+    long genera = source("FOLLOWED"); // no species, 0.1 genus names per work
+    long none = source("FOLLOWED"); // 0.05 names
+    long otus = source("FOLLOWED"); // OTUs only: no names
+    for (long s : List.of(species, broad, genera, none, otus)) for (int i = 0; i < 20; i++) work(s, year, false, "INDEXED");
     for (int i = 0; i < 20; i++) {
       wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
           species, i), "ABBREVIATED", true, false);
@@ -171,14 +174,59 @@ class SourceCategoriserIT extends AbstractPostgresIT {
       wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
           broad, i), "BINOMIAL", false, true);
     }
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
       wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
-          none, i), "BINOMIAL", false, true);
+          genera, i), "UNINOMIAL", true, false);
+    }
+    wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id LIMIT 1", Long.class, none),
+        "BINOMIAL", false, true);
+    for (int i = 0; i < 5; i++) {
+      wnKind(jdbc.queryForObject("SELECT id FROM work WHERE source_id = ? ORDER BY id OFFSET ? LIMIT 1", Long.class,
+          otus, i), "OTU", false, true);
     }
     run();
     assertThat(level(species).get("level")).isEqualTo("SPECIES");
     assertThat(level(broad).get("level")).isEqualTo("BROAD");
+    assertThat(level(genera).get("level")).isEqualTo("BROAD");
+    assertThat(((Number) level(genera).get("names_per_work")).doubleValue()).isEqualTo(0.1, within(1e-6));
     assertThat(level(none).get("level")).isEqualTo("NONE");
+    assertThat(level(otus).get("level")).isEqualTo("NONE");
+  }
+
+  private void sample(long source, int articles, float species, float names, float acts) {
+    jdbc.update("INSERT INTO source_sample (source_id, articles, with_abstract, names_per_article, species_per_article, "
+        + "act_share) VALUES (?, ?, ?, ?, ?, ?)", source, articles, articles, names, species, acts);
+  }
+
+  @Test
+  void sampleLevelsAreDerivedAgain() throws Exception {
+    // the levels stored from samples are worked out again from the samples' figures: names of any rank under 0.1 per
+    // article is NONE, a journal naming genera (0.5 names, no species) is BROAD
+    long none = source("CANDIDATE");
+    long fossils = source("CANDIDATE");
+    jdbc.update("UPDATE source SET level = 'BROAD', level_basis = 'SAMPLE' WHERE id = ?", none);
+    jdbc.update("UPDATE source SET level = 'NONE', level_basis = 'SAMPLE' WHERE id = ?", fossils);
+    sample(none, 10, 0.05f, 0.05f, 0f);
+    sample(fossils, 10, 0.0f, 0.5f, 0f);
+    run();
+    Map<String, Object> l = level(none);
+    assertThat(l.get("level")).isEqualTo("NONE");
+    assertThat(l.get("level_basis")).isEqualTo("SAMPLE");
+    assertThat(l.get("level_works")).isEqualTo(10);
+    assertThat(((Number) l.get("names_per_work")).floatValue()).isEqualTo(0.05f);
+    assertThat(level(fossils).get("level")).isEqualTo("BROAD");
+  }
+
+  @Test
+  void pinnedSampleLevelKeptFiguresUpdated() throws Exception {
+    long s = source("CANDIDATE");
+    jdbc.update("UPDATE source SET level = 'BROAD', level_set_by = 'ADMIN', level_basis = 'SAMPLE' WHERE id = ?", s);
+    sample(s, 8, 0.0f, 0.0f, 0f);
+    run();
+    Map<String, Object> l = level(s);
+    assertThat(l.get("level")).isEqualTo("BROAD");
+    assertThat(((Number) l.get("names_per_work")).floatValue()).isZero();
+    assertThat(l.get("level_works")).isEqualTo(8);
   }
 
   @Test

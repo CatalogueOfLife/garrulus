@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Mirrors the {@code source} table columns; id, created and modified are ignored on insert. {@code level}
  * ({@code TAXONOMIC}, {@code SPECIES}, {@code BROAD}, {@code NONE} or null: never measured) and the figures it was
- * measured from ({@code speciesPerWork}, {@code actShare}, {@code levelWorks}, {@code levelBasis},
+ * measured from ({@code speciesPerWork}, {@code namesPerWork} (any rank but OTU), {@code actShare}, {@code levelWorks}, {@code levelBasis},
  * {@code levelMeasuredAt}) are written by the indexer's measurement only, never by an insert or {@code update}.
  */
 public record Source(
@@ -59,7 +59,8 @@ public record Source(
     String levelSetBy,
     String levelBasis,
     Integer levelWorks,
-    Instant levelMeasuredAt) {
+    Instant levelMeasuredAt,
+    Float namesPerWork) {
 
   /** The 29 original columns; the registry columns take their defaults (ACTIVE, DERIVED, no successors, no homepage). */
   public Source(Long id, String openalexId, String issnL, List<String> issns, String title, String publisher,
@@ -71,7 +72,7 @@ public record Source(
     this(id, openalexId, issnL, issns, title, publisher, host, isOa, inDoaj, tier, origin, adapterConfig, active,
         subfields, primarySubfield, level, taxgroups, taxgroupShares, codes, oaModel, country, speciesPerWork,
         actShare, worksPerYear, lastHarvested, created, modified, onboardedAt, tierSetBy, "ACTIVE", null, null, null,
-        null, null, null, null, null, null, null, null, "DERIVED", null, List.of(), null, "MEASURED", null, null, null);
+        null, null, null, null, null, null, null, null, "DERIVED", null, List.of(), null, "MEASURED", null, null, null, null);
   }
 
   /** The 29 original columns and the homepage; the registry columns take their defaults. */
@@ -84,6 +85,6 @@ public record Source(
     this(id, openalexId, issnL, issns, title, publisher, host, isOa, inDoaj, tier, origin, adapterConfig, active,
         subfields, primarySubfield, level, taxgroups, taxgroupShares, codes, oaModel, country, speciesPerWork,
         actShare, worksPerYear, lastHarvested, created, modified, onboardedAt, tierSetBy, "ACTIVE", null, null, null,
-        null, null, null, null, null, null, null, null, "DERIVED", null, List.of(), homepage, "MEASURED", null, null, null);
+        null, null, null, null, null, null, null, null, "DERIVED", null, List.of(), homepage, "MEASURED", null, null, null, null);
   }
 }

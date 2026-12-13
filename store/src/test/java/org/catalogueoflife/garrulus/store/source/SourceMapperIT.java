@@ -140,6 +140,8 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(b).isNotNull();
     assertThat(b.works()).isEqualTo(4);
     assertThat(b.speciesPerWork()).isEqualTo(1.0); // 3 + 0 + 1 + 0 over 4 works
+    // names of any rank but OTU: work 0 has five (the infrageneric and the uninomial count), work 2 one
+    assertThat(b.namesPerWork()).isEqualTo(1.5);
     assertThat(b.actShare()).isEqualTo(0.25);
     assertThat(levelBaseOf(s, year - 2, 5)).isNull(); // fewer works than asked
     assertThat(sources.countRecentIndexed(s, year - 2)).isEqualTo(4);
@@ -162,12 +164,13 @@ class SourceMapperIT extends AbstractPostgresIT {
   @Test
   void writeLevelWritesFiguresAlwaysAndLevelOnlyWhenNotPinned() {
     long s = levelSource("FOLLOWED");
-    assertThat(sources.writeLevel(s, "BROAD", 0.3f, 0.01f, 25, "INDEX")).isEqualTo(1);
-    var row = jdbc.queryForMap("SELECT level, level_set_by, species_per_work, act_share, level_works, level_basis, "
+    assertThat(sources.writeLevel(s, "BROAD", 0.3f, 0.4f, 0.01f, 25, "INDEX")).isEqualTo(1);
+    var row = jdbc.queryForMap("SELECT level, level_set_by, species_per_work, names_per_work, act_share, level_works, level_basis, "
         + "level_measured_at FROM source WHERE id = ?", s);
     assertThat(row.get("level")).isEqualTo("BROAD");
     assertThat(row.get("level_set_by")).isEqualTo("MEASURED");
     assertThat(((Number) row.get("species_per_work")).floatValue()).isEqualTo(0.3f);
+    assertThat(((Number) row.get("names_per_work")).floatValue()).isEqualTo(0.4f);
     assertThat(((Number) row.get("act_share")).floatValue()).isEqualTo(0.01f);
     assertThat(row.get("level_works")).isEqualTo(25);
     assertThat(row.get("level_basis")).isEqualTo("INDEX");
@@ -177,7 +180,7 @@ class SourceMapperIT extends AbstractPostgresIT {
         + "'1 day' WHERE id = ?", s);
     java.sql.Timestamp before = jdbc.queryForObject("SELECT level_measured_at FROM source WHERE id = ?",
         java.sql.Timestamp.class, s);
-    assertThat(sources.writeLevel(s, "NONE", 0.05f, 0f, 6, "SAMPLE")).isEqualTo(1);
+    assertThat(sources.writeLevel(s, "NONE", 0.05f, 0.06f, 0f, 6, "SAMPLE")).isEqualTo(1);
     row = jdbc.queryForMap("SELECT level, level_set_by, species_per_work, level_works, level_basis, level_measured_at "
         + "FROM source WHERE id = ?", s);
     assertThat(row.get("level")).isEqualTo("SPECIES"); // pinned
@@ -186,6 +189,37 @@ class SourceMapperIT extends AbstractPostgresIT {
     assertThat(row.get("level_works")).isEqualTo(6);
     assertThat(row.get("level_basis")).isEqualTo("SAMPLE");
     assertThat((java.sql.Timestamp) row.get("level_measured_at")).isAfter(before);
+  }
+
+  private void levelSample(long source, String age, int articles, Float species, Float names, Float acts) {
+    jdbc.update("INSERT INTO source_sample (source_id, sampled_at, articles, with_abstract, names_per_article, "
+        + "species_per_article, act_share) VALUES (?, now() - ?::interval, ?, ?, ?, ?, ?)", source, age, articles,
+        articles, names, species, acts);
+  }
+
+  @Test
+  void sampleLevelBaseTakesTheNewestUsableSampleOfSampleMeasuredJournals() {
+    long measured = levelSource("CANDIDATE");
+    jdbc.update("UPDATE source SET level = 'BROAD', level_basis = 'SAMPLE' WHERE id = ?", measured);
+    levelSample(measured, "3 days", 10, 0.5f, 0.8f, 0.1f);
+    levelSample(measured, "2 days", 12, 0.4f, 0.05f, 0f);
+    levelSample(measured, "1 day", 3, 2.0f, 3.0f, 0f); // newest, but too small
+    long indexed = levelSource("FOLLOWED");
+    jdbc.update("UPDATE source SET level = 'SPECIES', level_basis = 'INDEX' WHERE id = ?", indexed);
+    levelSample(indexed, "1 day", 20, 0.1f, 0.1f, 0f);
+    long old = levelSource("CANDIDATE");
+    jdbc.update("UPDATE source SET level = 'NONE', level_basis = 'SAMPLE' WHERE id = ?", old);
+    levelSample(old, "1 day", 20, null, 0.3f, 0f); // taken before levels: no species count
+
+    var rows = sources.sampleLevelBase(5).stream()
+        .filter(r -> r.sourceId() == measured || r.sourceId() == indexed || r.sourceId() == old).toList();
+    assertThat(rows).hasSize(1);
+    SampleLevelBase r = rows.getFirst();
+    assertThat(r.sourceId()).isEqualTo(measured);
+    assertThat(r.articles()).isEqualTo(12);
+    assertThat(r.speciesPerArticle()).isEqualTo(0.4f);
+    assertThat(r.namesPerArticle()).isEqualTo(0.05f);
+    assertThat(r.actShare()).isEqualTo(0f);
   }
 
   private static AdminSourceQuery q(String tier, Boolean active, String q) {
@@ -498,7 +532,7 @@ class SourceMapperIT extends AbstractPostgresIT {
         s.level(), s.taxgroups(), s.taxgroupShares(), s.codes(), s.oaModel(), s.country(), s.speciesPerWork(),
         s.actShare(), s.worksPerYear(), s.lastHarvested(), s.created(), s.modified(), s.onboardedAt(), s.tierSetBy(),
         "ACTIVE", null, null, null, null, null, null, null, null, null, null, null, "DERIVED", null, List.of(),
-        homepage, "MEASURED", null, null, null);
+        homepage, "MEASURED", null, null, null, null);
   }
 
   @Test
