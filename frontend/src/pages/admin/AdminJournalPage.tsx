@@ -436,7 +436,10 @@ export function AdminJournalPage() {
           {s.proposal && <p>Proposal: {s.proposal.toLowerCase()}. Nothing is applied until you act below.</p>}
           <div className={classes.actions}>
             <Button loading={patchM.isPending} onClick={() => patch({ tier: 'FOLLOWED', active: true })}>Follow</Button>
-            {s.tier !== 'CANDIDATE' && <Button variant="outline" loading={patchM.isPending} onClick={() => patch({ tier: 'CANDIDATE' })}>Make candidate</Button>}
+            {s.tier !== 'CANDIDATE' && (
+              <ConfirmButton variant="outline" question="Stop following this journal? A candidate is sampled but not harvested." confirmLabel="Yes, make candidate"
+                loading={patchM.isPending} onConfirm={() => patch({ tier: 'CANDIDATE' })}>Make candidate</ConfirmButton>
+            )}
             <ConfirmButton question="Exclude this journal?" confirmLabel="Yes, decline" color="red" onConfirm={() => patch({ tier: 'EXCLUDED' })}>Decline</ConfirmButton>
             <Button variant="outline" loading={sampleM.isPending} onClick={() => sampleM.mutate()}>Sample now</Button>
           </div>

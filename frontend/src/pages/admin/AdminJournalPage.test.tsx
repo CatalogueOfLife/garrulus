@@ -49,6 +49,19 @@ describe('AdminJournalPage', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, decline' }));
     await waitFor(() => expect(body).toEqual({ tier: 'EXCLUDED' }));
   });
+  it('makeCandidateAsksFirst', async () => {
+    useDetail(detail({ source: { ...detail().source, tier: 'FOLLOWED', active: true } }));
+    let calls = 0; let body: unknown;
+    server.use(http.patch('/api/admin/sources/5', async ({ request }) => { calls++; body = await request.json(); return HttpResponse.json(detail().source); }));
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Make candidate' }));
+    expect(calls).toBe(0);
+    expect(screen.getByText(/A candidate is sampled but not harvested/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yes, make candidate' }));
+    await waitFor(() => expect(body).toEqual({ tier: 'CANDIDATE' }));
+    expect(calls).toBe(1);
+  });
   it('ceaseFormRequiresReason', async () => {
     useDetail();
     let body: unknown;

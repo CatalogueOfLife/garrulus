@@ -52,10 +52,11 @@ export function AboutPage() {
 
       <h2 id="levels">Journal levels</h2>
       <p>
-        Each journal followed by Garrulus has a level, measured every night from the titles and abstracts of its papers of
-        the last three years. <b>Taxonomic</b> journals publish nomenclatural acts (new names, combinations) in at least 5%
+        A followed journal gets a level once enough of its papers have been read, measured every night from the titles and
+        abstracts of its papers of the last three years; a journal with few papers in Garrulus is measured from a sample
+        of its newest articles. <b>Taxonomic</b> journals publish nomenclatural acts (new names, combinations) in at least 5%
         of their papers. <b>Species</b> journals name on average at least one species per paper. <b>Broad</b> journals name
-        a species in at least one paper in five.
+        on average at least one species for every five papers.
       </p>
 
       <h2>Name pages and taxon pages</h2>

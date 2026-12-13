@@ -947,10 +947,14 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     resolved again. The follow check stays because a candidate's level is only a proposal.
   - Public: a repeatable `level` filter and facet on `/api/works`, `/api/sources`, the public feeds and a follow's filters (see
     "Public API"); `tier` and `journalType` are gone there (a follow filter with either key is a 400).
-  - **After the deploy**, each step only with Markus's go-ahead (no level exists until they run; empty level filters for a day or
-    two are accepted): `CATEGORISE_SOURCES {}` once (index levels at once), then `SAMPLE_FOLLOWED {"tier":"FOLLOWED","limit":5000}`
-    and `{"tier":"CANDIDATE","limit":5000}` at `BACKFILL` (the old samples have no species count; some fall through to
-    OpenAlex, so its daily budget applies). The nightly `SampleScheduler` continues from there.
+  - **After the deploy** levels appear without a hand step: the nightly `REBUILD_STATS` (04:30 UTC, not behind the harvest
+    switch) chains `CATEGORISE_SOURCES`, which fills the index-based levels on the first night, and the nightly `SampleScheduler`
+    (behind the harvest switch and `GARRULUS_CANDIDATES_SAMPLING_ENABLED`) re-samples journals whose newest sample has no
+    species count, up to `sample-per-night` (200; candidates first, then small followed journals; some fall through to
+    OpenAlex, so its daily budget applies). The hand steps only speed this up, each only with Markus's go-ahead:
+    `CATEGORISE_SOURCES {}` brings the first night forward, then `SAMPLE_FOLLOWED {"tier":"FOLLOWED","limit":5000}` and
+    `{"tier":"CANDIDATE","limit":5000}` at `BACKFILL`. To hold the re-sampling back until he agrees, set
+    `GARRULUS_CANDIDATES_SAMPLING_ENABLED=false`. Empty level filters for the first day or two are accepted.
 - `indexer` identifier lookups (M6c; `LINK_WORK`, `LINK_SOURCE`): `garrulus.links.enabled` (master) and
   `garrulus.links.<name>.enabled` (default true) for `crossref openalex europepmc biodiversitypmc zenodo-blr plazi
   wikidata ipni crossref-journal bhl-doi`. Behind the harvest switch: `GARRULUS_LINKS_SOURCE_CRON` (`0 45 1 2 * *`,

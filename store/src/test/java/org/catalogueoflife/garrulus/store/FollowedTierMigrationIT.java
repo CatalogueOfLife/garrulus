@@ -42,6 +42,11 @@ class FollowedTierMigrationIT extends AbstractPostgresIT {
           + "SELECT id, 'URL', 'b', 'CANDIDATE' FROM app_user");
       st.execute("INSERT INTO subscription (user_id, type, target, filters) "
           + "SELECT id, 'TAXON', 'T1', '{\"tier\":\"CORE\",\"oa\":\"GOLD\"}'::jsonb FROM app_user");
+      st.execute("INSERT INTO task (type, payload, priority, state) VALUES "
+          + "('ADD_SOURCE', '{\"issn\":\"1\",\"tier\":\"CORE\"}', 0, 'QUEUED'), "
+          + "('ADD_SOURCE', '{\"issn\":\"2\",\"tier\":\"BROAD\"}', 0, 'RUNNING'), "
+          + "('ADD_SOURCE', '{\"issn\":\"3\",\"tier\":\"CANDIDATE\"}', 0, 'QUEUED'), "
+          + "('ADD_SOURCE', '{\"issn\":\"4\",\"tier\":\"CORE\"}', 0, 'DONE')");
     }
 
     flyway("26").migrate();
@@ -60,6 +65,11 @@ class FollowedTierMigrationIT extends AbstractPostgresIT {
       var filters = st.executeQuery("SELECT filters::text FROM subscription");
       filters.next();
       assertThat(filters.getString(1)).isEqualTo("{\"oa\": \"GOLD\"}");
+      var tasks = st.executeQuery("SELECT payload->>'issn', payload->>'tier' FROM task ORDER BY 1");
+      var tt = new java.util.TreeMap<String, String>();
+      while (tasks.next()) tt.put(tasks.getString(1), tasks.getString(2));
+      assertThat(tt).containsEntry("1", "FOLLOWED").containsEntry("2", "FOLLOWED")
+          .containsEntry("3", "CANDIDATE").containsEntry("4", "CORE");
       assertThatThrownBy(() -> st.execute("INSERT INTO source (title, origin, tier) VALUES ('Old', 'MANUAL', 'CORE')"))
           .hasMessageContaining("source_tier_check");
     }

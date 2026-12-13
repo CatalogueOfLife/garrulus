@@ -32,7 +32,9 @@ describe('AboutPage', () => {
     expect(text).toMatch(/Broad/);
     expect(text).toMatch(/at least 5% of their papers/);
     expect(text).toMatch(/at least one species per paper/);
-    expect(text).toMatch(/one paper in five/);
+    expect(text).toMatch(/at least one species for every five papers/);
+    expect(text).not.toMatch(/one paper in five/);
+    expect(text).toMatch(/once enough of its papers have been read/);
     expect(text).toMatch(/last three years/);
   });
 
