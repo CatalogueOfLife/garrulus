@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { SourcePage } from './SourcePage';
-import { server, work, taxGroupHandler, emptyPage } from '../test/server';
+import { server, work, taxGroupHandler, emptyPage, signedOut } from '../test/server';
 import { renderApp } from '../test/render';
 
 function renderSource() {
@@ -85,6 +85,30 @@ describe('SourcePage', () => {
     expect(head).toContainElement(follow);
     expect(head).toContainElement(feed);
     expect(document.querySelector('aside')).not.toContainElement(follow);
+  });
+
+  it('adminSeesTheAdminLink', async () => {
+    const detail = () => ({ id: 7, title: 'Zootaxa', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] });
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail())),
+      http.get('/api/me', () => HttpResponse.json({ id: 1, displayName: 'Admin', admin: true })));
+    renderSource();
+    expect(await screen.findByRole('link', { name: 'Admin page' })).toHaveAttribute('href', '/admin/journals/7');
+  });
+
+  it('othersSeeNoAdminLink', async () => {
+    const detail = () => ({ id: 7, title: 'Zootaxa', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] });
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail())),
+      http.get('/api/me', () => HttpResponse.json({ id: 2, displayName: 'Reader' })));
+    const first = renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7');
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument(); // signed in: me has loaded
+    expect(screen.queryByRole('link', { name: 'Admin page' })).toBeNull();
+    first.unmount();
+
+    server.use(signedOut);
+    renderSource();
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin page' })).toBeNull();
   });
 
   it('unknownSourceIsFriendly', async () => {

@@ -25,6 +25,7 @@ import { usePageTitle } from '../usePageTitle';
 import { disciplineLabel, useDisciplines } from '../disciplines';
 import { countryName } from '../countries';
 import { HomepageLink, homepageHost } from '../components/HomepageLink';
+import { useMe } from '../auth/useMe';
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
@@ -44,6 +45,7 @@ export function SourcePage() {
     queryKey: ['source-works', id, mentionedIn, language],
     queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language }, ['mentionedIn']),
   });
+  const me = useMe();
   const source = useQuery({ queryKey: ['source', id], queryFn: () => getSource(id) });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
   const disciplines = useDisciplines();
@@ -92,6 +94,10 @@ export function SourcePage() {
       {language.length ? <Text size="sm" c="dimmed">Feeds and follows do not filter by language.</Text> : null}
 
       <IdentifierLinks identifiers={s.identifiers} />
+
+      {me.data?.admin ? (
+        <p className={classes.more}><Link to={`/admin/journals/${s.id}`}>Admin page</Link></p>
+      ) : null}
 
       <CeasedBadge status={s.publicationStatus} lastIssueYear={s.lastIssueYear} continuedBy={s.continuedBy} />
 
