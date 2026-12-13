@@ -561,7 +561,7 @@ public class AdminSourceController {
     if (updated.onboardedAt() == null && Boolean.TRUE.equals(updated.active()) && !ceased
         && tier.equals("FOLLOWED")) {
       // same task and dedup key as the seeder, so that it is queued at most once
-      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
+      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND, "onboard:" + id);
     }
     if (!ceased && tier.equals("FOLLOWED")) {
       // the routes registration and discovery suggested are fetched only once an admin promoted the journal
@@ -574,7 +574,7 @@ public class AdminSourceController {
     if (!wasFollowed && followed(updated)) {
       // a promotion: the journal's feeds are discovered. Automatic: the indexer runs it only while
       // garrulus.discovery.feeds.enabled is true (web cannot read that switch); a queued one is not doubled
-      queue.enqueue(DISCOVER_FEEDS, "{\"sourceId\":" + id + ",\"auto\":true}", TaskPriority.BACKFILL,
+      queue.enqueue(DISCOVER_FEEDS, "{\"sourceId\":" + id + ",\"auto\":true}", TaskPriority.BACKGROUND,
           "discover-feeds:" + id);
     }
     return ResponseEntity.ok(views.view(updated));

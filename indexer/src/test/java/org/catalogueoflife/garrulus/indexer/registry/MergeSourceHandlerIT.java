@@ -335,7 +335,7 @@ class MergeSourceHandlerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForList("SELECT payload::text FROM task WHERE type = 'ONBOARD_SOURCE'", String.class))
         .hasSize(1).first().asString().contains("\"sourceId\": " + into).contains("\"alias\": \"S1\"");
     assertThat(jdbc.queryForMap("SELECT dedup_key, priority FROM task WHERE type = 'ONBOARD_SOURCE'"))
-        .containsEntry("dedup_key", "onboard-alias:S1").containsEntry("priority", TaskPriority.BACKFILL.code());
+        .containsEntry("dedup_key", "onboard-alias:S1").containsEntry("priority", TaskPriority.BACKGROUND.code());
   }
 
   @Test

@@ -202,7 +202,7 @@ class LinkWorkHandlerIT extends AbstractPostgresIT {
     match(w, gate);
     assertThat(linkTasks()).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT priority FROM task WHERE type = 'LINK_WORK'", Integer.class))
-        .isEqualTo(TaskPriority.BACKFILL.code());
+        .isEqualTo(TaskPriority.BACKGROUND.code());
     jdbc.update("UPDATE task SET state = 'DONE' WHERE type = 'LINK_WORK'"); // the key no longer holds a second one off
     matchAgain(w, gate); // the work is indexed again (a reprocess)
     assertThat(linkTasks()).isEqualTo(1);

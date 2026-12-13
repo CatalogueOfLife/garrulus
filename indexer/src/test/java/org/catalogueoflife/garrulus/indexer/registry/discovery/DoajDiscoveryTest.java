@@ -31,7 +31,7 @@ class DoajDiscoveryTest {
     var d = new DoajDiscovery(new DoajClient(EuropePmcSearchClientTest.http(), w.getHttpBaseUrl() + "/api/v4"), registry,
         "QL1-991");
     String next = d.page(FinderJson.mapper().readTree("{\"origin\":\"DOAJ\"}"));
-    Mockito.verify(registry, times(3)).offer(any(), org.mockito.ArgumentMatchers.eq(TaskPriority.BACKFILL));
+    Mockito.verify(registry, times(3)).offer(any(), org.mockito.ArgumentMatchers.eq(TaskPriority.BACKGROUND));
     assertThat(next).contains("\"page\":2"); // total 155: the chain continues
   }
 

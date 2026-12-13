@@ -121,7 +121,7 @@ public class JournalCompletion {
     ProbeEuropePmcHandler.enqueue(queue, id);
     disciplines.apply(id);
     // the identifier lookups run for the source that holds the journal now (a fold may have changed the id), once a month
-    LinkSourceHandler.enqueue(queue, id, TaskPriority.BACKFILL, "link:s" + id + ":" + YearMonth.now(clock.withZone(ZoneOffset.UTC)));
+    LinkSourceHandler.enqueue(queue, id, TaskPriority.BACKGROUND, "link:s" + id + ":" + YearMonth.now(clock.withZone(ZoneOffset.UTC)));
     return id;
   }
 

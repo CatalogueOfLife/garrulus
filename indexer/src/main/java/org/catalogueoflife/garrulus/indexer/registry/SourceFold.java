@@ -113,7 +113,7 @@ public class SourceFold {
     fillIdentity(loser, survivor); // after the delete: the OpenAlex id is unique
     if (VerifyRouteHandler.followed(survivor)) {
       // the candidate's routes now belong to a followed journal: verify them as a promotion would
-      VerifyRouteHandler.enqueuePending(routes, queue, survivor.id(), TaskPriority.BACKFILL);
+      VerifyRouteHandler.enqueuePending(routes, queue, survivor.id(), TaskPriority.BACKGROUND);
     }
     LOG.info("Folded source {} ({}) into source {} ({}) by {}: {} signals, {} identifiers, {} aliases, {} "
         + "not-duplicate marks and {} other rows moved", loser.id(), loser.title(), survivor.id(), survivor.title(),

@@ -114,7 +114,7 @@ class SeedSourcesHandlerIT extends AbstractPostgresIT {
         "SELECT payload::text FROM task WHERE type = 'ONBOARD_SOURCE' ORDER BY id", String.class);
     assertThat(payloads).hasSize(2).allMatch(p -> p.replace(" ", "").matches("\\{\"sourceId\":\\d+}"));
     assertThat(jdbc.queryForObject("SELECT priority FROM task WHERE type = 'ONBOARD_SOURCE' LIMIT 1", Integer.class))
-        .isEqualTo(TaskPriority.BACKFILL.code());
+        .isEqualTo(TaskPriority.BACKGROUND.code());
   }
 
   @Test

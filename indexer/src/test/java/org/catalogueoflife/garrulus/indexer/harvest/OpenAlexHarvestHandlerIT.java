@@ -254,7 +254,7 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
     long id = source("S807", false);
     stubFor(get(urlPathEqualTo("/works")).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "0")));
 
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND, "onboard:" + id);
     Instant before = Instant.now();
     assertThat(step()).isTrue();
     assertThat(step()).isFalse();
@@ -294,7 +294,7 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM work")).isZero();
     assertThat(runs.recent(1).getFirst().state()).isEqualTo("DONE");
 
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND, "onboard:" + id);
     assertThat(drain()).isEqualTo(2);
     assertThat(count("SELECT count(*) FROM work WHERE origin = 'ONBOARDING' AND source_id = " + id)).isEqualTo(3);
     assertThat(count("SELECT count(*) FROM source WHERE id = " + id + " AND onboarded_at IS NOT NULL")).isEqualTo(1);
@@ -308,23 +308,23 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
 
     // an onboarded source is not imported again
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND, "onboard:" + id);
     drain();
     verify(4, getRequestedFor(urlPathEqualTo("/works")));
   }
 
   @Test
-  void onboardingWorksGetBackfillPriority() throws Exception {
+  void onboardingWorksGetBackgroundPriority() throws Exception {
     long id = source("S803", false);
     stubTwoPages("S803");
 
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND, "onboard:" + id);
     drain();
     assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT'")).isEqualTo(3);
     assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT' AND priority = "
-        + TaskPriority.BACKFILL.code())).isEqualTo(3);
+        + TaskPriority.BACKGROUND.code())).isEqualTo(3);
     assertThat(count("SELECT count(*) FROM task WHERE type = 'ONBOARD_SOURCE' AND priority = "
-        + TaskPriority.BACKFILL.code())).isEqualTo(1);
+        + TaskPriority.BACKGROUND.code())).isEqualTo(1);
     assertThat(count("SELECT count(*) FROM task WHERE type = 'ONBOARD_SOURCE' AND priority = "
         + TaskPriority.REPROCESS.code())).isEqualTo(1);
     // once onboarded, the journal is looked up in Europe PMC for a route
@@ -381,7 +381,7 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
     // onboarding: the continuation is REPROCESS, above the BACKFILL works it creates
     long id = source("S841", false);
     stubTwoPages("S841");
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL, "onboard:" + id);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND, "onboard:" + id);
     assertThat(step()).isTrue();
     assertThat(count("SELECT count(*) FROM task WHERE state = 'QUEUED' AND type = 'ONBOARD_SOURCE' AND priority = "
         + TaskPriority.REPROCESS.code())).isEqualTo(1);
@@ -574,7 +574,7 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
         ceased, notYet);
     stubTwoPages("S801");
     queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\"}", TaskPriority.LIVE, null);
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + notYet + "}", TaskPriority.BACKFILL, "onboard:" + notYet);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + notYet + "}", TaskPriority.BACKGROUND, "onboard:" + notYet);
     drain();
 
     verify(0, getRequestedFor(urlPathEqualTo("/works")).withQueryParam("filter", containing("S802")));

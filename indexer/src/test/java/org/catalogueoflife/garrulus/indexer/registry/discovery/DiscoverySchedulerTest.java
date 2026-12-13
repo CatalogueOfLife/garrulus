@@ -34,7 +34,7 @@ class DiscoverySchedulerTest {
     env.setProperty("garrulus.harvest.enabled", "true");
     scheduler.monthly();
     for (String o : new String[] {"DOAJ", "PKP_BEACON", "PLAZI", "COL_REFERENCES", "BLR", "FEED"}) {
-      verify(queue).enqueue("DISCOVER_SOURCES", "{\"origin\":\"" + o + "\"}", TaskPriority.BACKFILL,
+      verify(queue).enqueue("DISCOVER_SOURCES", "{\"origin\":\"" + o + "\"}", TaskPriority.BACKGROUND,
           "discover:" + o + ":2026-12");
     }
     verify(queue, never()).enqueue(eq("REFRESH_ISSNL"), anyString(), any(), anyString()); // ISSN-L defaults off
@@ -46,7 +46,7 @@ class DiscoverySchedulerTest {
     env.setProperty("garrulus.harvest.enabled", "true");
     env.setProperty("garrulus.discovery.issnl.enabled", "true");
     scheduler.monthly();
-    verify(queue).enqueue("REFRESH_ISSNL", "{}", TaskPriority.BACKFILL, "issnl:2026-12");
+    verify(queue).enqueue("REFRESH_ISSNL", "{}", TaskPriority.BACKGROUND, "issnl:2026-12");
   }
 
   @Test

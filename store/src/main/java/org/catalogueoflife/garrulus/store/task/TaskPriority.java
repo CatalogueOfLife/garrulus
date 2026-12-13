@@ -1,8 +1,12 @@
 package org.catalogueoflife.garrulus.store.task;
 
-/** Lower code runs first. */
+/**
+ * Lower code runs first. {@code BACKGROUND} is the upkeep (onboarding, route checks, feed discovery, sampling, discovery
+ * offers, lookups and translations of live works); {@code BACKFILL} only the history (the snapshot backfill, route
+ * backfills, the Crossref history), which runs when nothing else waits (2026-12-14, ADR-0007 amendment).
+ */
 public enum TaskPriority {
-  LIVE(0), REPROCESS(1), BACKFILL(2);
+  LIVE(0), REPROCESS(1), BACKGROUND(2), BACKFILL(3);
 
   private final int code;
 

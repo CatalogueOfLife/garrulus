@@ -87,7 +87,7 @@ function UnmappedLicences({ rows }: { rows: UnmappedLicence[] }) {
   );
 }
 
-const PRIORITIES = ['LIVE', 'REPROCESS', 'BACKFILL'];
+const PRIORITIES = ['LIVE', 'REPROCESS', 'BACKGROUND', 'BACKFILL'];
 
 /** Seconds as "0.7 s", "12 s", "3.5 min", "2.1 h". */
 export function seconds(s: number | null | undefined): string {

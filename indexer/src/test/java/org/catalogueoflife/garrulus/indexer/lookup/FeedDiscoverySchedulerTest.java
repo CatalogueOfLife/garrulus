@@ -45,9 +45,9 @@ class FeedDiscoverySchedulerTest {
     env.setProperty("garrulus.harvest.enabled", "true");
     scheduler.monthly();
     verify(discoveries).dueForMonthly(NOW.minus(Duration.ofDays(90)), NOW.minus(Duration.ofDays(180)), 5000);
-    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":7,\"auto\":true}", TaskPriority.BACKFILL,
+    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":7,\"auto\":true}", TaskPriority.BACKGROUND,
         "discover-feeds:7");
-    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":3,\"auto\":true}", TaskPriority.BACKFILL,
+    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":3,\"auto\":true}", TaskPriority.BACKGROUND,
         "discover-feeds:3");
     verifyNoMoreInteractions(queue);
   }

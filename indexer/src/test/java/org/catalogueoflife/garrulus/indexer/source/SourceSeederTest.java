@@ -276,7 +276,7 @@ class SourceSeederTest {
 
     seeder.seed();
 
-    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":1,\"auto\":true}", TaskPriority.BACKFILL,
+    verify(queue).enqueue("DISCOVER_FEEDS", "{\"sourceId\":1,\"auto\":true}", TaskPriority.BACKGROUND,
         "discover-feeds:1");
     verify(queue, never()).enqueue(eq("DISCOVER_FEEDS"), eq("{\"sourceId\":2,\"auto\":true}"), any(), anyString());
   }
@@ -360,7 +360,7 @@ class SourceSeederTest {
 
     seeder.seed();
 
-    verify(queue).enqueue("ONBOARD_SOURCE", "{\"sourceId\":7}", TaskPriority.BACKFILL, "onboard:7");
+    verify(queue).enqueue("ONBOARD_SOURCE", "{\"sourceId\":7}", TaskPriority.BACKGROUND, "onboard:7");
   }
 
   private static Source existing(long id, String oaId, String tier, String by) {

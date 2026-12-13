@@ -380,7 +380,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     candidate feed is its problem. The routes are re-read before the insert. `DISCOVER_FEEDS_ALL {"afterId":0,"batch":200}`
     (admin; `batch` at most 5000) enqueues `DISCOVER_FEEDS` (`auto` false) for the next batch of followed journals without
     a feed route in id order and continues itself per batch (key `discover-feeds-all:<last id>`) while batches come back
-    full, both at the sweep task's own priority (queue it at `REPROCESS` to run ahead of a snapshot backfill's `BACKFILL`
+    full, both at the sweep task's own priority (at `BACKGROUND` it runs ahead of a snapshot backfill's `BACKFILL`
     tasks; the `DISCOVER_FEEDS` type limit keeps it to two at a time). An OJS announcement feed link
     (`AnnouncementFeedGatewayPlugin`, the journal's news) is a candidate only as the article feed of the same format. Keys: automatic `discover-feeds:<id>`, the sweep `discover-feeds:<id>:manual`, "Discover now"
     `discover-feeds:<id>:now` (R14: a click never waits behind the sweep's BACKFILL task; a journal may then be discovered
@@ -772,7 +772,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   `GARRULUS_DISCOVERY_ISSNL_ENABLED=true` (monthly with discovery; once by hand with `REFRESH_ISSNL {}` after the switch). Without the table the `CandidateRegistry` still works and matches by plain ISSN, then OpenAlex id.
 - `indexer` `DISCOVER_SOURCES` (`{"origin":"DOAJ"|"PKP_BEACON"|"PLAZI"|"COL_REFERENCES"|"BLR"|"FEED",…position}`, M6b Tasks 7 and 8; continuation key
   `discover:<origin>:<sha12 of the payload>` at the task's priority; offers to the `CandidateRegistry` go in at
-  `BACKFILL`): nothing is harvested, a discovered journal is a `CANDIDATE` until an admin promotes it. Each origin's switch
+  `BACKGROUND`): nothing is harvested, a discovered journal is a `CANDIDATE` until an admin promotes it. Each origin's switch
   `garrulus.discovery.<origin, lower case, hyphens>.enabled` (default true) is read on every run: a disabled origin
   ends DONE with an INFO and no call. An outage defers the task without an attempt. **DOAJ**: one page of 100 per task
   over `garrulus.discovery.doaj.lcc-codes` (env `GARRULUS_DISCOVERY_DOAJ_LCC_CODES`, comma-separated, blank =
@@ -787,7 +787,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   zoolog, taxonom, entomolog, botan, mycolog, fauna, flora, natural history, museum, ... museu, museo), none of
   `….exclude` (blank = museolog, museum studies, veterinar, medic, pharmac), endpoint not unresponsive, and
   `records2025 >= 5` or a last OAI response within 365 days (a zero count alone never excludes: Zootaxa reports 0).
-- `indexer` discovery from titles and BLR (M6b Task 8), all offers at `BACKFILL`, a signal per journal (`signal_key` empty,
+- `indexer` discovery from titles and BLR (M6b Task 8), all offers at `BACKGROUND`, a signal per journal (`signal_key` empty,
   or the title key for a journal found through a title). **Titles** (Plazi, COL references) are kept in `discovery_title`
   (`origin`, `title_key` = `JournalTitleKey`, `refs`, `datasets`, `detail`, `resolved_issns`, `resolved_at`) and phase 2
   (`{"origin","resolve":true,"after":key}`, 100 rows per task) asks Crossref `/journals?query=` (5 items) and takes the
@@ -823,7 +823,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   task queued. Due: no sample of the last 365 days, or a newest sample that has articles but no `species_per_article`
   (taken before levels, so it counts as missing; a sample with no articles at all is never due again for that): the
   calibration and the level of journals the index cannot measure (ADR-0009 amendments 2026-12-12 and 2026-12-13). Queue it
-  at `REPROCESS` or `BACKFILL`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years wins (at most 20, newest
+  at `BACKGROUND` (ahead of the history) or `REPROCESS`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years wins (at most 20, newest
   first; with none the route with most articles is kept): Crossref by ISSN (`filter=issn:…,from-pub-date:…,type:journal-article`,
   `sort=published&order=desc`), an OAI route of the source (status VERIFIED or ACTIVE: **an unverified (or BROKEN, PAUSED) route's host is
   never fetched**; at most 3 pages from 2 years ago), Europe PMC by ISSN (`FIRST_PDATE`, `P_PDATE_D desc`), OpenAlex by source id
@@ -953,7 +953,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     species count, up to `sample-per-night` (200; candidates first, then small followed journals; some fall through to
     OpenAlex, so its daily budget applies). The hand steps only speed this up, each only with Markus's go-ahead:
     `CATEGORISE_SOURCES {}` brings the first night forward, then `SAMPLE_FOLLOWED {"tier":"FOLLOWED","limit":5000}` and
-    `{"tier":"CANDIDATE","limit":5000}` at `BACKFILL`. To hold the re-sampling back until he agrees, set
+    `{"tier":"CANDIDATE","limit":5000}` at `BACKGROUND`. To hold the re-sampling back until he agrees, set
     `GARRULUS_CANDIDATES_SAMPLING_ENABLED=false`. Empty level filters for the first day or two are accepted.
 - `indexer` identifier lookups (M6c; `LINK_WORK`, `LINK_SOURCE`): `garrulus.links.enabled` (master) and
   `garrulus.links.<name>.enabled` (default true) for `crossref openalex europepmc biodiversitypmc zenodo-blr plazi
@@ -1039,7 +1039,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
 - Index task types (M3): `FIND_NAMES` (`workId`) → `MATCH_NAMES` (`workId`) → the work is `INDEXED`; `XR_CHECK` (`{}`),
   `REBUILD_STATS`, `CATEGORISE_SOURCES`, `EVALUATE_HITS` (`workId`; enqueued after a work is `INDEXED` and by `RESCORE_SALIENCE` for works with a new main subject: writes `hit` rows for matching subscriptions once per subscription, work and kind; `NOTIFIED` is unused), `RESCORE_SALIENCE` (`{"afterId":0,"batch":500,"all":false}`: recomputes salience, main subject and the work's codes/taxgroups/has_acts from stored mentions and the current ubiquity, placements untouched, continues per batch at REPROCESS; targeted at works with a name whose ubiquity penalty moved by more than 0.05 since `name_ubiquity.scored_share`, `REBUILD_STATS` enqueues it when there is one; admin `{"all":true}` rescores everything, e.g. after changing salience properties), the one-off admin `CLEAN_TITLES` (`{"afterId":0,"batch":1000}`: runs `TitleText.clean`, which the harvest applies to every incoming title (entities decoded, markup stripped, whitespace collapsed), over the stored work titles in id order, continues per batch at REPROCESS, writes only changed titles; a named work whose document changes with its title gets `FIND_NAMES` at REPROCESS) and the admin-only `FIND_PENDING` (`{"limit":n}`, default 100), which enqueues
   `FIND_NAMES` for up to n `CONTENT_RESOLVED` works the finder never saw, highest work id first. The queue runs by
-  priority (`LIVE`, `REPROCESS`, `BACKFILL`), then `run_after`, then id. A follow-up (`RESOLVE_CONTENT` → `FIND_NAMES` →
+  priority (`LIVE`, `REPROCESS`, `BACKGROUND`, `BACKFILL`), then `run_after`, then id. `BACKFILL` (code 3, V29) is only the history: the snapshot backfill (`BACKFILL_FILE` and the content chains of its works), route backfills and the Crossref history (`RouteBackfill`), BLR in backfill mode and the content of any work of origin `BACKFILL`; every other background job (onboarding, route checks, feed discovery, sampling, discovery offers, identifier lookups, title translation) queues at `BACKGROUND` (code 2), so it never waits behind the history (2026-12-14, ADR-0007 amendment "History last"). A follow-up (`RESOLVE_CONTENT` → `FIND_NAMES` →
   `MATCH_NAMES`, `REBUILD_STATS` → `CATEGORISE_SOURCES`) inherits the priority and the `run_after` of its task, so it
   takes its parent's place in the queue: depth first, a work goes all the way to `INDEXED` before the peers queued
   after it start.
@@ -1077,13 +1077,13 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
     A deploy (restart) during a backfill can use up attempts of the files being read; re-run the same `BACKFILL` to
     revive files that ended DEAD.
 - `LINK_WORK` / `LINK_SOURCE` (M6c): `{"workId"}`/`{"sourceId"}`, `{"ids":[…]}` (at most 5000) or
-  `{"afterId":0,"batch":…,"schemes":[…]}` (continues per batch). `LINK_WORK` is enqueued at `BACKFILL` when a work is
+  `{"afterId":0,"batch":…,"schemes":[…]}` (continues per batch). `LINK_WORK` is enqueued at `BACKGROUND` when a work is
   indexed the first time, except for works of origin `BACKFILL` (snapshot backfill, route backfills, the Crossref
   history, any layer's records older than the live window) and while no work lookup is on; the daily sweep catches
   those up (listed works without any `link_attempt` row, cursor `job_cursor` `link-untried:W`, within
   `retry-per-day`; a work no lookup applies to gets a marker row, lookup `none`). `LINK_SOURCE` after a journal's
   completion and monthly. A miss is asked again after 30 and 180 days, then never. `LINK_WORK {"afterId":0}` at
-  `BACKFILL` is an optional speed-up (after the M6c deploy or the full backfill); a new lookup back-fills with
+  `BACKGROUND` is an optional speed-up (after the M6c deploy or the full backfill); a new lookup back-fills with
   `{"afterId":0,"schemes":[…]}`.
 - `TRANSLATE_TITLE` (M6c): `{"workId":n,"force":false}` or `{"all":true,"afterId":0,"batch":500,"force":false}` (non-Latin
   scripts first, continues per batch). Enqueued when a named work's language is not English and it has no English title;
@@ -1178,7 +1178,7 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   its routes without a request (`RouteHomepage`: Magtech `site`, HTML `base` or the adapter's default, the journal of an
   OJS OAI base `…/index.php/<j>/oai` or OJS feed `…/index.php/<j>/gateway/plugin/…`; not BROKEN routes, not OJS's `index`).
   The monthly Wikidata journal lookup (`LINK_SOURCE`) also writes P856 as the homepage of a journal without one. Both
-  write through `setHomepageIfUnset`, never over an admin's. Queue it with `"priority":"BACKFILL"`.
+  write through `setHomepageIfUnset`, never over an admin's. Queue it with `"priority":"BACKGROUND"`.
 - `POST /api/admin/sources/{id}/sample` (202) queues `SAMPLE_SOURCE` with `"force":true`, key
   `sample:<id>:manual:<yyyy-mm-dd>` (a candidate or followed journal; the indexer skips EXCLUDED and CEASED ones).
 - Merging journals (2026-12-11, ADR-0009 amendment, V18 `source_redirect`): `POST /api/admin/sources/{id}/merge` with `{"into":n}`

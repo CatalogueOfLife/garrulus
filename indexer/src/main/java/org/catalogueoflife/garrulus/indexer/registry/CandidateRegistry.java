@@ -126,7 +126,7 @@ public class CandidateRegistry {
       if (!hint.layer().equals("OAI")) continue;
       Long routeId = BeaconRoutes.add(routes, s.id(), hint.configJson());
       if (routeId == null) continue;
-      if (VerifyRouteHandler.followed(s)) VerifyRouteHandler.enqueue(queue, routeId, TaskPriority.BACKFILL);
+      if (VerifyRouteHandler.followed(s)) VerifyRouteHandler.enqueue(queue, routeId, TaskPriority.BACKGROUND);
       LOG.info("Source {}: OAI route {} from the PKP Beacon", s.id(), routeId);
     }
   }

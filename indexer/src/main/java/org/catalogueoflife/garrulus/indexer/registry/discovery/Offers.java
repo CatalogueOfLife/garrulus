@@ -29,7 +29,7 @@ final class Offers {
 
   void offer(Candidate c) {
     try {
-      if (registry.offer(c, TaskPriority.BACKFILL) != null) {
+      if (registry.offer(c, TaskPriority.BACKGROUND) != null) {
         offered++;
       } else {
         rejected++; // no valid ISSN and no OpenAlex id (the registry logged it)

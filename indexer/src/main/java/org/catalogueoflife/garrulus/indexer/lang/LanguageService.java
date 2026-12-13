@@ -133,7 +133,7 @@ public class LanguageService {
         || lookups.triedSince(w.id(), translationDropped(translationModel), Instant.EPOCH)) {
       return;
     }
-    queue.enqueue(TRANSLATE_TITLE, "{\"workId\":" + w.id() + "}", TaskPriority.BACKFILL, "translate:" + w.id());
+    queue.enqueue(TRANSLATE_TITLE, "{\"workId\":" + w.id() + "}", TaskPriority.BACKGROUND, "translate:" + w.id());
   }
 
   /** {@link #detectFromWork(Work, List)} without the title's names. */

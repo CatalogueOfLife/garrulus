@@ -62,7 +62,7 @@ public class SampleScheduler {
     List<Long> due = samples.dueForSampling(clock.instant().minus(RESAMPLE_AFTER), fromYear, levels.minWorks(),
         perNight);
     for (long id : due) {
-      queue.enqueue(SampleSourceHandler.TYPE, "{\"sourceId\":" + id + "}", TaskPriority.BACKFILL,
+      queue.enqueue(SampleSourceHandler.TYPE, "{\"sourceId\":" + id + "}", TaskPriority.BACKGROUND,
           "sample:" + id + ":" + today);
     }
     LOG.info("Journal sampling {}: {} SAMPLE_SOURCE tasks enqueued", today, due.size());

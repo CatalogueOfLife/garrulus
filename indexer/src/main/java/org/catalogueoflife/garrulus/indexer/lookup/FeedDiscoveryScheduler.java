@@ -52,7 +52,7 @@ public class FeedDiscoveryScheduler {
     List<Long> due = discoveries.dueForMonthly(now.minus(Duration.ofDays(RETRY_DAYS)),
         now.minus(Duration.ofDays(REFUSED_DAYS)), LIMIT);
     for (long id : due) {
-      DiscoverFeedsHandler.enqueue(queue, id, true, TaskPriority.BACKFILL);
+      DiscoverFeedsHandler.enqueue(queue, id, true, TaskPriority.BACKGROUND);
     }
     LOG.info("Monthly feed discovery: {} DISCOVER_FEEDS enqueued", due.size());
   }

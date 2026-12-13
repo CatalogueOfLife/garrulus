@@ -142,7 +142,7 @@ public class OnboardSourceHandler implements TaskHandler {
         + ",type:article|review";
     WorksPager.Outcome out;
     try {
-      out = pager.page(filter, cursor, page, idMap, "ONBOARDING", TaskPriority.BACKFILL);
+      out = pager.page(filter, cursor, page, idMap, "ONBOARDING", TaskPriority.BACKGROUND);
     } catch (BudgetExhaustedException e) {
       Instant retryAt = e.retryAt();
       LOG.info("OpenAlex budget spent; onboarding of source {} resumes at {}", sourceId, retryAt);
@@ -186,7 +186,7 @@ public class OnboardSourceHandler implements TaskHandler {
         for (String a : aliases.forSource(sourceId)) {
           if (!frozen.contains(a)) {
             LOG.info("Onboarding of source {}: alias {} came during the pass, read on its own", sourceId, a);
-            queue.enqueue(TYPE, payload(sourceId, a, null, today.minusDays(DAYS), null, 1), TaskPriority.BACKFILL,
+            queue.enqueue(TYPE, payload(sourceId, a, null, today.minusDays(DAYS), null, 1), TaskPriority.BACKGROUND,
                 "onboard-alias:" + a);
           }
         }

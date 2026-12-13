@@ -45,13 +45,13 @@ public class DiscoveryScheduler {
     YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
     int n = 0;
     if (env.getProperty("garrulus.discovery.issnl.enabled", Boolean.class, false)) {
-      queue.enqueue(IssnlRefreshHandler.TYPE, "{}", TaskPriority.BACKFILL, "issnl:" + month);
+      queue.enqueue(IssnlRefreshHandler.TYPE, "{}", TaskPriority.BACKGROUND, "issnl:" + month);
       n++;
     }
     for (String origin : ORIGINS) {
       if (!env.getProperty(DiscoverSourcesHandler.property(origin) + ".enabled", Boolean.class, true)) continue;
       String payload = DiscoverSourcesHandler.start(origin);
-      queue.enqueue(DiscoverSourcesHandler.TYPE, payload, TaskPriority.BACKFILL, "discover:" + origin + ":" + month);
+      queue.enqueue(DiscoverSourcesHandler.TYPE, payload, TaskPriority.BACKGROUND, "discover:" + origin + ":" + month);
       n++;
     }
     LOG.info("Monthly discovery {}: {} tasks enqueued", month, n);

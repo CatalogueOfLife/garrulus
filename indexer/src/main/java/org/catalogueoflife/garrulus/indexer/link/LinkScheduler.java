@@ -70,7 +70,7 @@ public class LinkScheduler {
   public void sources() {
     if (!on()) return;
     YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
-    queue.enqueue(LinkSourceHandler.TYPE, "{\"afterId\":0}", TaskPriority.BACKFILL, "link-sources:" + month);
+    queue.enqueue(LinkSourceHandler.TYPE, "{\"afterId\":0}", TaskPriority.BACKGROUND, "link-sources:" + month);
   }
 
   @Scheduled(cron = "${garrulus.links.retry-cron:0 15 6 * * *}", zone = "UTC")
@@ -101,7 +101,7 @@ public class LinkScheduler {
       List<Long> due = attempts.dueIds(key, clock.instant(), after, limit, names);
       if (due.isEmpty()) break;
       String payload = "{\"ids\":[" + due.stream().map(String::valueOf).collect(Collectors.joining(",")) + "]}";
-      queue.enqueue(type, payload, TaskPriority.BACKFILL, "link-due:" + key + ":" + day + ":" + page);
+      queue.enqueue(type, payload, TaskPriority.BACKGROUND, "link-due:" + key + ":" + day + ":" + page);
       queued += due.size();
       after = due.get(due.size() - 1);
       if (due.size() < limit) break;
@@ -123,7 +123,7 @@ public class LinkScheduler {
       List<Long> ids = attempts.untriedWorks(after, limit);
       if (!ids.isEmpty()) {
         String payload = "{\"ids\":[" + ids.stream().map(String::valueOf).collect(Collectors.joining(",")) + "]}";
-        queue.enqueue(type, payload, TaskPriority.BACKFILL, "link-untried:" + day + ":" + ids.get(0));
+        queue.enqueue(type, payload, TaskPriority.BACKGROUND, "link-untried:" + day + ":" + ids.get(0));
         queued += ids.size();
         after = ids.get(ids.size() - 1);
       }

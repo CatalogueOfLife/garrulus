@@ -27,7 +27,7 @@ public class FeedDiscoveryTrigger {
   /** Queues discovery for a journal that just became followed, or was just identified; true when queued. */
   public boolean followed(@Nullable Source s) {
     if (!enabled || !DiscoverFeedsHandler.followed(s)) return false;
-    DiscoverFeedsHandler.enqueue(queue, s.id(), true, TaskPriority.BACKFILL);
+    DiscoverFeedsHandler.enqueue(queue, s.id(), true, TaskPriority.BACKGROUND);
     return true;
   }
 }

@@ -168,7 +168,7 @@ public class MergeSourceHandler implements TaskHandler {
     boolean harvestable = harvestable(after);
     if (harvestable && after.onboardedAt() == null) {
       // same task and dedup key as a promotion and the seeder: queued at most once
-      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + "}", TaskPriority.BACKFILL,
+      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + after.id() + "}", TaskPriority.BACKGROUND,
           "onboard:" + after.id());
     }
     if (alias != null && survivor.onboardedAt() != null && harvestable) {
@@ -176,7 +176,7 @@ public class MergeSourceHandler implements TaskHandler {
       Map<String, Object> payload = WorksPager.map();
       payload.put("sourceId", after.id());
       payload.put("alias", alias);
-      queue.enqueue("ONBOARD_SOURCE", WorksPager.json(payload), TaskPriority.BACKFILL, "onboard-alias:" + alias);
+      queue.enqueue("ONBOARD_SOURCE", WorksPager.json(payload), TaskPriority.BACKGROUND, "onboard-alias:" + alias);
     }
     if (gained) {
       queue.enqueue(CandidateRegistry.IDENTIFY_TYPE, "{\"sourceId\":" + after.id() + "}", priority,

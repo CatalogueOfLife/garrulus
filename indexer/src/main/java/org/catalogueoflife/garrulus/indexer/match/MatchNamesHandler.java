@@ -118,7 +118,7 @@ public class MatchNamesHandler implements TaskHandler {
       case INDEXED -> { }
     }
     if (link) {
-      LinkWorkHandler.enqueue(queue, workId, TaskPriority.BACKFILL, "link:w" + workId);
+      LinkWorkHandler.enqueue(queue, workId, TaskPriority.BACKGROUND, "link:w" + workId);
     }
     // hit evaluation follows the indexing and takes this task's place in the queue
     queue.enqueue("EVALUATE_HITS", "{\"workId\":" + workId + "}", task.priority(), null, task.runAfter());

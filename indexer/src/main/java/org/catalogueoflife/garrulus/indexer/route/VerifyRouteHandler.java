@@ -196,7 +196,7 @@ public class VerifyRouteHandler implements TaskHandler {
     }
     LOG.info("Source {} ({}) lost its last usable route before onboarding: ONBOARD_SOURCE again", owner.id(),
         owner.title());
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + owner.id() + "}", TaskPriority.BACKFILL, "onboard:" + owner.id());
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + owner.id() + "}", TaskPriority.BACKGROUND, "onboard:" + owner.id());
   }
 
   @Override

@@ -223,3 +223,18 @@ pre-match and `MATCH_NAMES` are not held up by a step.
   to `DEAD` (re-run `BACKFILL` to revive it). A clean shutdown mid-file can use an attempt.
 - **Prune scans.** The presence check for a followed high taxon uses the GIN index on `taxon_path`; its cost at 5M works is
   untested. The `unplacedWorkIds` ranges rely on `placed_release` only holding `xr_release` keys.
+
+## Amendment: history last (2026-12-14)
+
+`BACKFILL` was the lowest of three priorities but held two kinds of work: the history (the snapshot backfill and the
+content chains of its works, route backfills, the Crossref history) and small upkeep (onboarding a journal just
+followed, route checks, feed discovery, sampling, discovery offers, identifier lookups and title translations of live
+works). The queue orders by priority, then `run_after`, so upkeep queued today waited behind every older history task:
+on 2026-12-13, 1.5 million history tasks held back 154 onboardings and the level sampling for weeks.
+
+Decision (Markus): history last. A fourth priority `BACKGROUND` (code 2) takes all upkeep; `BACKFILL` becomes code 3
+and holds only the history: `BACKFILL_FILE`, the content of snapshot works, `RouteBackfill`'s layer jobs and Crossref
+history, BLR in backfill mode, and any content task of a work of origin `BACKFILL` (`LayerWriter`, the Crossref
+harvest). V29 moved the queued and running history of code 2 to 3 (types `BACKFILL`, `BACKFILL_FILE`, layer jobs whose
+payload `mode` is `BACKFILL`, tasks of a work of origin `BACKFILL`); finished rows keep code 2. Rejected: moving upkeep
+to `REPROCESS`, where it would wait behind a finder rollout or an XR replacement.

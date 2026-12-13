@@ -193,7 +193,7 @@ public class SourceSeeder {
         // a monthly re-seed of a followed journal verifies its pending routes; a journal that became followed (new, or
         // promoted from candidate) is also given feed discovery
         if (existing != null && VerifyRouteHandler.followed(existing)) {
-          VerifyRouteHandler.enqueuePending(routes, queue, sourceId, TaskPriority.BACKFILL);
+          VerifyRouteHandler.enqueuePending(routes, queue, sourceId, TaskPriority.BACKGROUND);
         } else {
           verifyPendingRoutes(sourceId);
         }
@@ -229,12 +229,12 @@ public class SourceSeeder {
    * feeds are discovered ({@code DISCOVER_FEEDS}, automatic: only with {@code garrulus.discovery.feeds.enabled}).
    */
   void verifyPendingRoutes(long sourceId) {
-    VerifyRouteHandler.enqueuePending(routes, queue, sourceId, TaskPriority.BACKFILL);
+    VerifyRouteHandler.enqueuePending(routes, queue, sourceId, TaskPriority.BACKGROUND);
     if (feedDiscovery != null) feedDiscovery.followed(sources.get(sourceId));
   }
 
   void enqueueOnboarding(long sourceId) {
-    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + sourceId + "}", TaskPriority.BACKFILL, "onboard:" + sourceId);
+    queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + sourceId + "}", TaskPriority.BACKGROUND, "onboard:" + sourceId);
   }
 
   /** FOLLOWED (a journal passing the taxonomy or the broad topic rule), CANDIDATE or null (skipped). A journal without any article in the window has no share and is skipped. */

@@ -37,14 +37,14 @@ class SampleSchedulerTest {
   }
 
   @Test
-  void rescoresThenEnqueuesTheDueCandidatesAtBackfill() {
+  void rescoresThenEnqueuesTheDueCandidatesAtBackground() {
     env.setProperty("garrulus.harvest.enabled", "true");
     when(samples.dueForSampling(any(), anyInt(), anyInt(), anyInt())).thenReturn(List.of(7L, 3L));
     scheduler.nightly();
     verify(scorer).rescoreAll();
     verify(samples).dueForSampling(NOW.minus(java.time.Duration.ofDays(365)), 2024, 20, 200);
-    verify(queue).enqueue("SAMPLE_SOURCE", "{\"sourceId\":7}", TaskPriority.BACKFILL, "sample:7:2026-12-01");
-    verify(queue).enqueue("SAMPLE_SOURCE", "{\"sourceId\":3}", TaskPriority.BACKFILL, "sample:3:2026-12-01");
+    verify(queue).enqueue("SAMPLE_SOURCE", "{\"sourceId\":7}", TaskPriority.BACKGROUND, "sample:7:2026-12-01");
+    verify(queue).enqueue("SAMPLE_SOURCE", "{\"sourceId\":3}", TaskPriority.BACKGROUND, "sample:3:2026-12-01");
   }
 
   @Test

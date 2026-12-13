@@ -103,7 +103,7 @@ describe('AdminStatusPage', () => {
       http.get('/api/admin/status', () => HttpResponse.json({
         tasks: { RESOLVE_CONTENT: { QUEUED: 4 } }, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [],
         backfillRuns: [], finderRollouts: [],
-        taskFlow: { RESOLVE_CONTENT: { due: { LIVE: 2, BACKFILL: 1234 }, waiting: 77, doneLastHour: 600, doneLastDay: 9000,
+        taskFlow: { RESOLVE_CONTENT: { due: { LIVE: 2, BACKGROUND: 56, BACKFILL: 1234 }, waiting: 77, doneLastHour: 600, doneLastDay: 9000,
           medianSeconds: 0.68, p90Seconds: 9.4, oldestDue: new Date(Date.now() - 90_000).toISOString() } },
       })),
       http.get('/api/admin/http', () => HttpResponse.json({
@@ -117,6 +117,8 @@ describe('AdminStatusPage', () => {
     renderApp(<AdminStatusPage />, '/admin/status');
     expect(await screen.findByRole('heading', { name: 'Task flow' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '1,234' })).toHaveAttribute('href', '/admin/tasks?type=RESOLVE_CONTENT&state=QUEUED');
+    expect(screen.getByRole('columnheader', { name: 'Due BACKGROUND' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '56' })).toBeInTheDocument();
     expect(screen.getByText('9,000')).toBeInTheDocument();
     expect(screen.getByText('0.7 s')).toBeInTheDocument();
     expect(screen.getByText('9.4 s')).toBeInTheDocument();
