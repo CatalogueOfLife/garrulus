@@ -57,13 +57,18 @@ public class AdminSourceViews {
     }
   }
 
+  /**
+   * A journal in the admin list and detail. {@code nameDensity} (names per work outside the references) and
+   * {@code actRate} (the share of works with an act) come from the nightly categorisation of its indexed works of the
+   * last 3 years, at least 20 of them, else null: the evidence of a PROMOTE or DEMOTE proposal.
+   */
   public record SourceView(long id, @Nullable String openalexId, String title, String tier, boolean active,
       @Nullable Instant onboardedAt, @Nullable Instant lastHarvested, @Nullable Integer worksPerYear,
       @Nullable String issnL, List<String> issns, String origin, @Nullable String country,
       @Nullable String publisher, @Nullable Float candidateScore, String publicationStatus, boolean dormant,
       boolean revival, @Nullable String proposal, List<String> signalOrigins, @Nullable SampleView sample,
       Map<String, Long> routes, int registrations, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
-      @Nullable Long continuedBy, @Nullable String homepage) {}
+      @Nullable Long continuedBy, @Nullable String homepage, @Nullable Float nameDensity, @Nullable Float actRate) {}
 
   /** The candidate thresholds in force, as the sample statistics show them. */
   public record CandidateThresholds(int minArticles, float coreNames, float coreActShare, float broadNames,
@@ -161,7 +166,7 @@ public class AdminSourceViews {
         f != null && f.dormant(), f != null && f.revival(), f == null ? null : f.proposal(),
         f == null ? List.of() : f.signalOrigins(), sample == null ? null : SampleView.of(sample),
         f == null ? Collections.emptyMap() : f.routes(), f == null ? 0 : f.registrations(), s.ceasedReason(),
-        s.lastIssueYear(), s.continuedBy(), s.homepage());
+        s.lastIssueYear(), s.continuedBy(), s.homepage(), s.nameDensity(), s.actRate());
   }
 
   public SourceAdminDetail detail(Source s) {

@@ -13,7 +13,7 @@ import { NotFound, retryUnlessNotFound } from '../../ui/NotFound';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { CONFIG_EXAMPLE, OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
-import { SampleTitles, flagsOf } from './AdminJournalsPage';
+import { SampleTitles, flagsOf, indexedFigures } from './AdminJournalsPage';
 import { MergeDialog, sideOfSource, type MergeSide } from './MergeDialog';
 import { MIN_YEAR, SuccessorDialog, yearProblem } from './SuccessorDialog';
 import { RouteActions } from './RouteActions';
@@ -409,6 +409,7 @@ export function AdminJournalPage() {
             </p>
           )}
           <p>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</p>
+          {indexedFigures(s) && <p>{indexedFigures(s)}</p>}
           {s.proposal && <p>Proposal: {s.proposal.toLowerCase()}. Nothing is applied until you act below.</p>}
           <div className={classes.actions}>
             <Button loading={patchM.isPending} onClick={() => patch({ tier: 'CORE', active: true })}>Accept as CORE</Button>

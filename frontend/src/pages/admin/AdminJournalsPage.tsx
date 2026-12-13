@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, Switch,
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  ApiError, addAdminSource, dismissAdminDuplicates, findAdminDuplicates, getAdminSampleStats, listAdminDuplicates, listAdminSources,
+  ApiError, addAdminSource, bulkTierAdminSources, dismissAdminDuplicates, findAdminDuplicates, getAdminSampleStats, listAdminDuplicates, listAdminSources,
   patchAdminSource, undismissAdminDuplicates,
   type AdminSource, type AdminSourceFilter, type DuplicateGroup, type DuplicateSource, type Tier,
 } from '../../api';
@@ -58,6 +58,12 @@ export const flagsOf = (s: AdminSource) => [
   s.proposal && { t: `${s.proposal.toLowerCase()} proposal`, red: false },
 ].filter(Boolean) as { t: string; red: boolean }[];
 
+/** The categorisation's figures of a journal's indexed works (last 3 years), the evidence of PROMOTE and DEMOTE; null without them. */
+export function indexedFigures(s: Pick<AdminSource, 'nameDensity' | 'actRate'>): string | null {
+  if (s.nameDensity == null) return null;
+  return `${fmt(s.nameDensity)} names/work · acts ${fmt((s.actRate ?? 0) * 100, 0)}% (indexed works, last 3 years)`;
+}
+
 /** A sample's article titles, newest first: each with the names the finder found and whether it found an act. */
 export function SampleTitles({ titles }: { titles: { title: string; names: number; act: boolean }[] }) {
   return (
@@ -86,8 +92,10 @@ function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onS
         <td>{s.origin}</td>
         <td>{s.signalOrigins.map((o) => <span key={o} className={classes.chip}>{o}</span>)}</td>
         <td>
-          {sm ? `${fmt(sm.namesPerArticle)} names/article · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}` : <span className={classes.muted}>no sample</span>}
+          {sm ? `${fmt(sm.namesPerArticle)} names/article · acts ${fmt((sm.actShare ?? 0) * 100, 0)}%${top ? ` · ${top}` : ''}`
+            : indexedFigures(s) ? null : <span className={classes.muted}>no sample</span>}
           {titles.length > 0 && <>{' '}<Button variant="subtle" size="compact-xs" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide titles' : `${titles.length} titles`}</Button></>}
+          {indexedFigures(s) && <div className={sm ? classes.muted : undefined}>{indexedFigures(s)}</div>}
         </td>
         <td>{Object.entries(s.routes).map(([k, n]) => <span key={k} className={classes.chip}>{k}:{n}</span>)}</td>
         <td className={classes.num}>{fmt(s.candidateScore, 2)}</td>
@@ -185,6 +193,64 @@ function BulkTier({ selected, onDone }: { selected: Map<number, string>; onDone:
           {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
           <Group mt="xs">
             <Button onClick={() => apply(asking)}>Set to {asking}</Button>
+            <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
+          </Group>
+        </Alert>
+      )}
+      {result}
+    </div>
+  );
+}
+
+/** The most journals "Apply to all" changes at once (the server's limit). */
+const MAX_BULK = 5000;
+
+/**
+ * "Apply to all": the tier change of every journal of the filter, on all pages. Asks first, naming the number; the
+ * server refuses when the filter no longer holds that number (journals changed meanwhile) and changes nothing.
+ */
+function BulkAll({ filter, total }: { filter: AdminSourceFilter; total: number }) {
+  const client = useQueryClient();
+  const [asking, setAsking] = useState<Tier | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ReactNode>(null);
+  const apply = async (tier: Tier) => {
+    setAsking(null);
+    setResult(null);
+    setBusy(true);
+    try {
+      const r = await bulkTierAdminSources(filter, tier, total);
+      const set = `${r.changed} ${r.changed === 1 ? 'journal' : 'journals'} set to ${tier}`;
+      const same = r.unchanged > 0 ? `; ${r.unchanged} already were` : '';
+      setResult(r.failed.length === 0
+        ? <Alert mt="sm">{set}{same}.</Alert>
+        : <Alert color="red" mt="sm">{set}{same}; {r.failed.length} failed: {r.failed.map((x) => `${x.title}: ${x.error}`).join('; ')}</Alert>);
+    } catch (e) {
+      const now = e instanceof ApiError && e.status === 409 ? (e.body as { total?: number } | undefined)?.total : undefined;
+      setResult(<Alert color="red" mt="sm">{now !== undefined
+        ? `Nothing changed: the filter now holds ${now} journals, not ${total}. Check the list and try again.`
+        : errMessage(e)}</Alert>);
+    } finally {
+      setBusy(false);
+      client.invalidateQueries({ queryKey: ['admin', 'sources'] });
+      client.invalidateQueries({ queryKey: ['admin', 'sample-stats'] });
+    }
+  };
+  if (total === 0) return result;
+  if (total > MAX_BULK) return <p className={classes.muted}>Narrow the filter to {MAX_BULK} journals or fewer to change them all at once.</p>;
+  return (
+    <div>
+      <Group mt="sm">
+        <span>All {total} {total === 1 ? 'journal' : 'journals'} of this filter:</span>
+        {BULK.map((b) => <Button key={b.tier} variant="outline" disabled={busy} onClick={() => setAsking(b.tier)}>{b.label}</Button>)}
+        {busy && <span>Setting {total} journals…</span>}
+      </Group>
+      {asking && (
+        <Alert color="orange" mt="sm">
+          Set all {total} {total === 1 ? 'journal' : 'journals'} of this filter, on every page, to {asking}?{' '}
+          {asking === 'EXCLUDED' ? 'Excluded journals are neither sampled nor harvested.' : 'A followed journal is onboarded and harvested.'}
+          <Group mt="xs">
+            <Button onClick={() => apply(asking)}>Set all {total} to {asking}</Button>
             <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
           </Group>
         </Alert>
@@ -460,6 +526,7 @@ export function AdminJournalsPage() {
           <>
             <p>{q.data.total} journals</p>
             <BulkTier selected={selected} onDone={() => setSelected(new Map())} />
+            {selected.size === 0 && <BulkAll filter={f} total={q.data.total} />}
             <div className={classes.tableWrap}>
               <table className={classes.table}>
                 <thead><tr>

@@ -1088,7 +1088,14 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   the p10/p25/p50/p75/p90 of names per article of newest samples of at least `candidate-min-articles`, `withActs` at the
   CORE act share, the thresholds and the candidates by proposal; the Journals page's "Sample calibration", "Tier proposal"
   filter, per-row sample titles and ticked rows with "Make core", "Make broad", "Exclude": one PATCH each after a
-  confirmation); properties `garrulus.admin.proposals.{promote-act-rate,promote-names,demote-core-act-rate,
+  confirmation; with no row ticked the same buttons act on all journals of the filter, every page: `POST
+  /api/admin/sources/bulk-tier` `{"filter":{<the list's query parameters as strings, no sort or paging>},"tier","expected"}`
+  sets the tier on each in a transaction of its own as the PATCH does (onboarding, route verification, feed discovery),
+  skips those already at it and answers `{"changed","unchanged","failed":[{id,title,error}]}`; 409 `{"total"}` and nothing
+  changed when the filter no longer holds `expected` journals, 400 for an unknown filter key or tier, more than 5000 or no
+  `expected`). Items and the detail carry `nameDensity` and `actRate` (the categorisation's names per work outside the
+  references and share of works with an act, indexed works of the last 3 years, at least 20, else null), shown beside
+  the sample as the evidence of PROMOTE/DEMOTE; properties `garrulus.admin.proposals.{promote-act-rate,promote-names,demote-core-act-rate,
   demote-core-names,demote-broad-names}`), `dormant` (the coverage check's proposal) and `revival` (a CEASED journal with dated signs of life: a BLR `lastSeen` or a REGISTERED
   signal newer than the status change; an EXCLUDED one: a REGISTERED signal of the last 90 days; a signal's `last_seen`
   and PKP records are no evidence).

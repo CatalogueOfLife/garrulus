@@ -389,3 +389,11 @@ hundred worth following.
   show the articles of another journal behind an ISSN (a humanities journal with 40% beetle acts) at a glance.
 - **Bulk triage.** The Journals page ticks rows (or a whole page) and sets their tier (CORE, BROAD, EXCLUDED) after one
   confirmation, one `PATCH` per journal in turn, so a promotion onboards as a single one does; failures are listed.
+- **All of a filter (2026-12-13).** A filter of 1,000 candidates proposed BROAD should not take 20 pages of ticking:
+  with no row ticked, "Make core", "Make broad" and "Exclude" act on every journal of the filter (`POST
+  /api/admin/sources/bulk-tier`, at most 5000). The server applies the PATCH's tier change to each journal in its own
+  transaction, after collecting the ids (a change moves journals out of the filter). The admin confirms the number shown,
+  and the server refuses (409, nothing changed) when the filter holds another number by then, so a journal that entered
+  the filter after the page was read is never changed unseen.
+- **Evidence of PROMOTE and DEMOTE.** The list and detail carry the categorisation's `nameDensity` and `actRate`, which
+  those proposals are made from, so a proposal on a journal without a sample is no longer unexplained.

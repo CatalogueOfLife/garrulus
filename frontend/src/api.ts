@@ -641,6 +641,11 @@ export interface AdminSource {
   registrations: number; ceasedReason?: string | null; lastIssueYear?: number | null; continuedBy?: number | null;
   /** The journal's homepage URL (OpenAlex, DOAJ or an admin). */
   homepage?: string | null;
+  /**
+   * Names per work outside the references and the share of works with an act, from the nightly categorisation of its
+   * indexed works of the last 3 years (at least 20 of them, else absent): the evidence of a PROMOTE or DEMOTE proposal.
+   */
+  nameDensity?: number | null; actRate?: number | null;
 }
 export interface AdminSignal { origin: string; firstSeen: string; lastSeen: string; detail: Record<string, unknown> }
 export interface AdminRegistration {
@@ -797,6 +802,19 @@ export const findAdminDuplicates = (title: string) =>
  */
 export const mergeAdminSource = (id: number, into: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/merge`, { into });
 export const patchAdminSource = (id: number, p: AdminPatch) => send<AdminSource>('PATCH', `/api/admin/sources/${id}`, p);
+/** What "Apply to all" did; `failed` names the journals the server could not change and why. */
+export interface BulkTierResult { changed: number; unchanged: number; failed: { id: number; title: string; error: string }[] }
+/**
+ * Sets `tier` on every journal of the admin list's filter (without paging and sort), each as a PATCH does it. `expected`
+ * is the total shown: a filter that now holds another number answers 409 `{total}` and changes nothing. At most 5000.
+ */
+export function bulkTierAdminSources(f: AdminSourceFilter, tier: Tier, expected: number): Promise<BulkTierResult> {
+  const filter: Record<string, string> = {};
+  for (const [k, v] of Object.entries(f)) {
+    if (v !== undefined && v !== '' && k !== 'limit' && k !== 'offset' && k !== 'sort') filter[k] = String(v);
+  }
+  return send<BulkTierResult>('POST', '/api/admin/sources/bulk-tier', { filter, tier, expected });
+}
 export const sampleAdminSource = (id: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/sample`);
 /** Queues feed discovery for the journal now (202), whatever the automatic switch says. */
 export const discoverAdminFeeds = (id: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/discover-feeds`);

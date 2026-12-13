@@ -653,6 +653,13 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     long unscored = harvested("S106", "Unscored", "CORE", null, null);
     JsonNode all = items("");
     assertThat(proposal(all, promote)).isEqualTo("PROMOTE");
+    for (JsonNode n : all) {
+      if (n.path("id").asLong() == promote) {
+        // the evidence of the proposal: the categorisation's figures
+        assertThat(n.path("nameDensity").asDouble()).isEqualTo(6.0);
+        assertThat(n.path("actRate").asDouble()).isCloseTo(0.12, org.assertj.core.data.Offset.offset(1e-6));
+      }
+    }
     assertThat(proposal(all, demoteCore)).isEqualTo("DEMOTE");
     assertThat(proposal(all, demoteBroad)).isEqualTo("DEMOTE");
     assertThat(proposal(all, fine)).isNull();
@@ -709,6 +716,57 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(cand.path("sampled").asLong()).isEqualTo(3);
     assertThat(cand.path("p50").asDouble()).isEqualTo(0.5);
     assertThat(call("GET", "/api/admin/sources/sample-stats", null, null).statusCode()).isNotEqualTo(200);
+  }
+
+  @Test
+  void bulkTierChangesEveryJournalOfTheFilter() throws Exception {
+    List<Long> broad = new java.util.ArrayList<>();
+    for (int i = 0; i < 3; i++) broad.add(candidate("Bulk broad " + i, 0.3f, "DOAJ", "DE"));
+    long already = harvested("S131", "Bulk already broad", "BROAD", null, null);
+    long other = candidate("Bulk other", 0.3f, "DOAJ", "DE");
+    for (long id : broad) {
+      jdbc.update("INSERT INTO source_sample (source_id, route, articles, with_abstract, names_per_article, act_share) "
+          + "VALUES (?, 'CROSSREF', 10, 10, 1.5, 0)", id);
+    }
+    String filter = "{\"tier\":\"CANDIDATE\",\"proposal\":\"BROAD\",\"q\":\"Bulk\"}";
+    // the total the admin saw no longer holds: nothing is changed
+    HttpResponse<String> stale = call("POST", "/api/admin/sources/bulk-tier",
+        "{\"filter\":" + filter + ",\"tier\":\"BROAD\",\"expected\":2}", "test-token");
+    assertThat(stale.statusCode()).isEqualTo(409);
+    assertThat(JSON.readTree(stale.body()).path("total").asLong()).isEqualTo(3);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE tier = 'BROAD' AND title LIKE 'Bulk broad%'",
+        Long.class)).isZero();
+
+    HttpResponse<String> r = call("POST", "/api/admin/sources/bulk-tier",
+        "{\"filter\":" + filter + ",\"tier\":\"BROAD\",\"expected\":3}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode body = JSON.readTree(r.body());
+    assertThat(body.path("changed").asInt()).isEqualTo(3);
+    assertThat(body.path("failed").size()).isZero();
+    for (long id : broad) {
+      assertThat(jdbc.queryForMap("SELECT tier, tier_set_by FROM source WHERE id = ?", id))
+          .containsEntry("tier", "BROAD").containsEntry("tier_set_by", "ADMIN");
+      // promoted as a single PATCH does it: onboarding queued
+      assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE dedup_key = ?", Long.class, "onboard:" + id))
+          .isEqualTo(1);
+    }
+    assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, other)).isEqualTo("CANDIDATE");
+
+    // a journal already at the tier is left alone
+    HttpResponse<String> same = call("POST", "/api/admin/sources/bulk-tier",
+        "{\"filter\":{\"q\":\"Bulk already\"},\"tier\":\"BROAD\",\"expected\":1}", "test-token");
+    assertThat(JSON.readTree(same.body()).path("unchanged").asInt()).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT tier_set_by FROM source WHERE id = ?", String.class, already))
+        .isNotEqualTo("ADMIN");
+
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{\"sort\":\"id\"},\"tier\":\"BROAD\","
+        + "\"expected\":1}", "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"GOLD\",\"expected\":1}",
+        "test-token").statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"BROAD\"}", "test-token")
+        .statusCode()).isEqualTo(400);
+    assertThat(call("POST", "/api/admin/sources/bulk-tier", "{\"filter\":{},\"tier\":\"BROAD\",\"expected\":1}",
+        null).statusCode()).isNotEqualTo(200);
   }
 
   long harvested(String oa, String title, String tier, Float actRate, Float nameDensity) {

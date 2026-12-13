@@ -102,6 +102,42 @@ describe('AdminJournalsPage', () => {
     await user.selectOptions(screen.getByLabelText('Origin'), 'PLAZI');
     await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
   });
+  it('setsTheTierOfEveryJournalOfTheFilter', async () => {
+    const posted: unknown[] = [];
+    let stale = false;
+    server.use(
+      http.get('/api/admin/sources', () => HttpResponse.json({ total: 1200, items: [item(1, 'Revista A', { proposal: 'BROAD' })] })),
+      http.post('/api/admin/sources/bulk-tier', async ({ request }) => {
+        posted.push(await request.json());
+        return !stale
+          ? HttpResponse.json({ changed: 1199, unchanged: 0, failed: [{ id: 7, title: 'Revista G', error: 'no source 7' }] })
+          : HttpResponse.json({ total: 1201 }, { status: 409 });
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals?proposal=BROAD');
+    const user = userEvent.setup();
+    expect(await screen.findByText('All 1200 journals of this filter:')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make broad' }));
+    expect(posted).toHaveLength(0); // asks first, naming the number
+    await user.click(screen.getByRole('button', { name: 'Set all 1200 to BROAD' }));
+    expect(await screen.findByText(/1199 journals set to BROAD; 1 failed: Revista G: no source 7/)).toBeInTheDocument();
+    expect(posted[0]).toEqual({ filter: { tier: 'CANDIDATE', proposal: 'BROAD' }, tier: 'BROAD', expected: 1200 });
+    // the filter changed meanwhile: nothing is changed and the admin is told
+    stale = true;
+    await user.click(screen.getByRole('button', { name: 'Make broad' }));
+    await user.click(screen.getByRole('button', { name: 'Set all 1200 to BROAD' }));
+    expect(await screen.findByText(/Nothing changed: the filter now holds 1201 journals/)).toBeInTheDocument();
+    // ticking rows hides it: the bulk action is then the ticked rows'
+    await user.click(screen.getByLabelText('Select Revista A'));
+    expect(screen.queryByText(/of this filter:/)).toBeNull();
+  });
+  it('showsTheIndexedFiguresOfAFollowedJournal', async () => {
+    server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [
+      item(1, 'Zoo', { tier: 'BROAD', sample: null, proposal: 'PROMOTE', nameDensity: 6.13, actRate: 0.149 })] })));
+    renderApp(<AdminJournalsPage />, '/admin/journals?tier=BROAD');
+    expect(await screen.findByText('6.1 names/work · acts 15% (indexed works, last 3 years)')).toBeInTheDocument();
+    expect(screen.queryByText('no sample')).toBeNull();
+  });
   it('showsTheSampleCalibration', async () => {
     server.use(
       http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })),

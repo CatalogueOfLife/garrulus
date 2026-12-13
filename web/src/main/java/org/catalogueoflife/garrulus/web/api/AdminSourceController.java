@@ -37,6 +37,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -89,6 +90,12 @@ public class AdminSourceController {
       @Nullable String title, @Nullable JsonNode homepage, @Nullable List<String> addIssns,
       @Nullable List<String> removeIssns) {}
 
+  /** "Apply to all": the admin list's filter (its query parameters), the tier to set and the total the admin saw. */
+  public record BulkTierRequest(@Nullable Map<String, String> filter, @Nullable String tier, @Nullable Long expected) {}
+
+  /** What "Apply to all" did: journals changed, journals already at the tier, and the ones that failed with why. */
+  public record BulkTierResult(int changed, int unchanged, List<Map<String, Object>> failed) {}
+
   /** The listing: the total of the filter and one page. */
   public record SourcePage(long total, List<SourceView> items) {}
 
@@ -120,6 +127,10 @@ public class AdminSourceController {
   /** The proposal values the list filters by: a followed journal's, then a candidate's. */
   private static final List<String> PROPOSALS = List.of("PROMOTE", "DEMOTE", "CORE", "BROAD", "EXCLUDE");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
+  /** The filters "Apply to all" takes: the admin list's query parameters without sort and paging. */
+  private static final Set<String> BULK_FILTERS = Set.of("tier", "active", "q", "origin", "country",
+      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage");
+  static final int MAX_BULK = 5000;
 
   private final SourceStatusService status;
   private final SourceDisciplineService disciplines;
@@ -128,10 +139,13 @@ public class AdminSourceController {
   private final RouteConfigCheck urlCheck;
   private final IssnLinkMapper links;
   private final SourceDistinctMapper distinct;
+  private final TransactionTemplate tx;
 
   public AdminSourceController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue, AdminAccess access,
       SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock,
-      ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links, SourceDistinctMapper distinct) {
+      ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links, SourceDistinctMapper distinct,
+      TransactionTemplate tx) {
+    this.tx = tx;
     this.links = links;
     this.distinct = distinct;
     this.urlCheck = new RouteConfigCheck(resolver.getIfAvailable(() -> PublicHost.DNS));
@@ -164,6 +178,20 @@ public class AdminSourceController {
       @RequestParam(defaultValue = "100") int limit,
       @RequestParam(defaultValue = "0") int offset) {
     access.check(given);
+    if (limit < 1 || limit > MAX_LIMIT || offset < 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
+    }
+    AdminSourceQuery f = query(tier, active, q, origin, country, publicationStatus, dormant, registered, proposal,
+        revival, missingRoute, homepage, sort);
+    return new SourcePage(sources.adminCount(f, views.thresholds()),
+        views.views(sources.adminList(f, views.thresholds(), limit, offset)));
+  }
+
+  /** The admin list's filter, checked: a 400 for an unknown tier, status, layer, sort or proposal value. */
+  private AdminSourceQuery query(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
+      @Nullable String origin, @Nullable String country, @Nullable String publicationStatus, @Nullable Boolean dormant,
+      @Nullable Boolean registered, @Nullable String proposal, @Nullable Boolean revival, @Nullable String missingRoute,
+      @Nullable Boolean homepage, @Nullable String sort) {
     if (tier != null && !TIERS.contains(tier)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown tier " + tier);
     }
@@ -184,15 +212,89 @@ public class AdminSourceController {
     if (wanted != null && anyProposal == null && !PROPOSALS.contains(wanted)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "proposal is true, false or one of " + PROPOSALS);
     }
-    if (limit < 1 || limit > MAX_LIMIT || offset < 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
-    }
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
-    AdminSourceQuery f = new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
+    return new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
         : country.strip(), publicationStatus, dormant, registered, anyProposal, revival, missingRoute, homepage,
         SiteQuery.of(q), order, anyProposal == null ? wanted : null);
-    return new SourcePage(sources.adminCount(f, views.thresholds()),
-        views.views(sources.adminList(f, views.thresholds(), limit, offset)));
+  }
+
+  /**
+   * "Apply to all": sets {@code tier} on every journal the admin list's {@code filter} holds (its query parameters
+   * as strings: tier, active, q, origin, country, publicationStatus, dormant, registered, proposal, revival,
+   * missingRoute, homepage), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
+   * transaction of its own, so a promotion onboards and verifies routes as a single one does. {@code expected} is the
+   * total the admin saw: when the filter now holds another number the answer is 409 {@code {"total"}} and nothing is
+   * changed. At most {@value #MAX_BULK} journals; a journal already at the tier is left alone; a failing one is
+   * reported and the others go on.
+   */
+  @PostMapping("/api/admin/sources/bulk-tier")
+  public ResponseEntity<Object> bulkTier(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestBody BulkTierRequest req) {
+    access.check(given);
+    if (req.tier() == null || !TIERS.contains(req.tier())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tier must be one of " + new java.util.TreeSet<>(TIERS));
+    }
+    if (req.expected() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expected (the total shown) is required");
+    }
+    Map<String, String> m = req.filter() == null ? Map.of() : req.filter();
+    for (String k : m.keySet()) {
+      if (!BULK_FILTERS.contains(k)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown filter " + k);
+      }
+    }
+    AdminSourceQuery f = query(text(m, "tier"), bool(m, "active"), text(m, "q"), text(m, "origin"),
+        text(m, "country"), text(m, "publicationStatus"), bool(m, "dormant"), bool(m, "registered"),
+        text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), "id");
+    long total = sources.adminCount(f, views.thresholds());
+    if (total != req.expected()) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("total", total));
+    }
+    if (total > MAX_BULK) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "at most " + MAX_BULK + " journals at once");
+    }
+    // every id first: a tier change moves journals out of the filter while it is being read
+    List<Source> all = new ArrayList<>();
+    for (int off = 0; off < total; off += MAX_LIMIT) {
+      List<Source> page = sources.adminList(f, views.thresholds(), MAX_LIMIT, off);
+      all.addAll(page);
+      if (page.size() < MAX_LIMIT) break;
+    }
+    int changed = 0, unchanged = 0;
+    List<Map<String, Object>> failed = new ArrayList<>();
+    PatchRequest patch = new PatchRequest(req.tier(), null, null, null, null, null, null, null, null, null, null,
+        null, null);
+    for (Source s : all) {
+      if (req.tier().equals(s.tier())) {
+        unchanged++;
+        continue;
+      }
+      try {
+        tx.executeWithoutResult(t -> patch(given, s.id(), patch));
+        changed++;
+      } catch (RuntimeException e) {
+        String reason = e instanceof ResponseStatusException r && r.getReason() != null ? r.getReason()
+            : String.valueOf(e.getMessage());
+        failed.add(Map.of("id", s.id(), "title", s.title(), "error", reason));
+      }
+    }
+    return ResponseEntity.ok(new BulkTierResult(changed, unchanged, failed));
+  }
+
+  private static @Nullable String text(Map<String, String> m, String key) {
+    String v = m.get(key);
+    return v == null || v.isBlank() ? null : v.strip();
+  }
+
+  /** A boolean as Spring reads a request parameter: true/false, 1/0, yes/no, on/off in any case; blank is none. */
+  private static @Nullable Boolean bool(Map<String, String> m, String key) {
+    String v = text(m, key);
+    if (v == null) return null;
+    String u = v.toLowerCase(java.util.Locale.ROOT);
+    if (Set.of("true", "1", "yes", "on").contains(u)) return Boolean.TRUE;
+    if (Set.of("false", "0", "no", "off").contains(u)) return Boolean.FALSE;
+    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, key + " is true or false");
   }
 
   /**
