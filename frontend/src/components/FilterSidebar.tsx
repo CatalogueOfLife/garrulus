@@ -3,6 +3,7 @@ import { Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import { ALL_WORKS, namedOnly, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type FacetCount, type FacetName, type TaxGroup, type WorkFilter } from '../api';
 import { TaxGroupIcon } from './TaxGroupIcon';
 import { TaxonPicker } from './TaxonPicker';
+import { TaxonTreeFacet } from './TaxonTreeFacet';
 import { MentionedInFacet } from './MentionedInFacet';
 import { languageName } from '../languages';
 import { disciplineOptions, resolveDiscipline, useDisciplines } from '../disciplines';
@@ -103,6 +104,19 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** The filters the taxon tree's nightly figures can follow: besides the focus itself only years or one journal. */
+const TREE_KEYS = new Set(['taxon', 'hasNames', 'offset', 'limit', 'source', 'yearFrom', 'yearTo']);
+
+/** The scope of the taxon tree for these filters (a year range or a journal), null when another filter is set. */
+export function treeScope(f: WorkFilter): { source?: string; yearFrom?: string; yearTo?: string } | null {
+  for (const [k, v] of Object.entries(f)) {
+    if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) continue;
+    if (!TREE_KEYS.has(k)) return null;
+  }
+  if (f.source && (f.yearFrom || f.yearTo)) return null;
+  return { source: f.source, yearFrom: f.yearFrom, yearTo: f.yearTo };
+}
+
 export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange }: Props) {
   const disciplines = useDisciplines();
   const codeCounts = counts(facets.code);
@@ -112,6 +126,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
   const nameCounts = counts(facets.hasNames);
   const groups = useMemo(() => orderGroups(taxGroups), [taxGroups]);
   const codes = Array.from(new Set([...CODES, ...codeCounts.keys()]));
+  const scope = treeScope(filter);
   const set = (key: keyof WorkFilter) => (v?: string) => onChange({ [key]: v, offset: undefined });
 
   return (
@@ -125,6 +140,10 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
           onClear={() => onChange({ taxon: undefined, offset: undefined }, { taxonLabel: null })}
         />
       </Field>
+      {scope
+        ? <TaxonTreeFacet focus={filter.taxon} {...scope}
+            onFocus={(id, label) => onChange({ taxon: id, offset: undefined }, { taxonLabel: id ? label : null })} />
+        : <Text size="xs" c="dimmed" mt={4}>The taxon tree shows without filters other than years or a journal.</Text>}
 
       {/* two toggles: named works are the default (no hasNames), switching it off lists all works */}
       <FacetGroup title="Names"

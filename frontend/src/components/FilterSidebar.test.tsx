@@ -1,6 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import userEvent from '@testing-library/user-event';
-import { activeFilterCount, FilterSidebar } from './FilterSidebar';
+import { activeFilterCount, FilterSidebar, treeScope } from './FilterSidebar';
 import { renderApp } from '../test/render';
 import { server, taxGroups, xrHandler } from '../test/server';
 
@@ -25,6 +26,44 @@ describe('FilterSidebar', () => {
     expect(screen.getByRole('button', { name: 'Botanical 3' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Taxonomic 9' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Has nomenclatural acts 4' })).toBeInTheDocument();
+  });
+
+  it('theTaxonTreeFollowsAYearOrAJournalOnly', () => {
+    expect(treeScope({})).toEqual({});
+    expect(treeScope({ taxon: 'O', hasNames: 'all', offset: '20', yearFrom: '2025', yearTo: '2025' }))
+      .toEqual({ yearFrom: '2025', yearTo: '2025' });
+    expect(treeScope({ source: '7', mentionedIn: [], language: [] })).toEqual({ source: '7' });
+    expect(treeScope({ source: '7', yearFrom: '2025' })).toBeNull();
+    expect(treeScope({ taxgroup: 'Insects' })).toBeNull();
+    expect(treeScope({ level: ['TAXONOMIC'] })).toBeNull();
+  });
+
+  it('theTaxonTreeSetsTheTaxonFilter', async () => {
+    server.use(xrHandler);
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/stats/taxa', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }],
+        children: [{ id: 'F1', name: 'Araneidae', rank: 'family', works: 4 }], childrenTotal: 1 });
+    }));
+    const onChange = vi.fn();
+    renderApp(<FilterSidebar filter={{ yearFrom: '2025', yearTo: '2025' }} taxGroups={taxGroups} onChange={onChange} facets={{}} />);
+    const tree = await screen.findByRole('list', { name: 'Taxa' });
+    expect(seen[0].get('yearFrom')).toBe('2025');
+    await userEvent.setup().click(within(tree).getByRole('button', { name: /Araneidae/ }));
+    expect(onChange).toHaveBeenCalledWith({ taxon: 'F1', offset: undefined }, { taxonLabel: 'Araneidae' });
+  });
+
+  it('otherFiltersHideTheTaxonTree', async () => {
+    server.use(xrHandler);
+    let asked = false;
+    server.use(http.get('/api/stats/taxa', () => {
+      asked = true;
+      return HttpResponse.json({ path: [], children: [], childrenTotal: 0 });
+    }));
+    renderApp(<FilterSidebar filter={{ taxgroup: 'Insects' }} taxGroups={taxGroups} onChange={noop} facets={{}} />);
+    expect(screen.getByText('The taxon tree shows without filters other than years or a journal.')).toBeInTheDocument();
+    await waitFor(() => expect(asked).toBe(false));
   });
 
   it('namesComeRightAfterTheTaxonField', () => {

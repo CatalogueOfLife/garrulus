@@ -13,6 +13,7 @@ import { YearBars } from '../components/YearBars';
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { MentionedInFacet } from '../components/MentionedInFacet';
 import { FacetGroup } from '../ui/FacetGroup';
+import { TaxonTreeFacet } from '../components/TaxonTreeFacet';
 import { WorkList } from '../components/WorkList';
 import { DetailHead } from '../ui/DetailHead';
 import { NotFound, isNotFound } from '../ui/NotFound';
@@ -46,7 +47,9 @@ export function SourcePage() {
   // the "Show papers" toggles and a year picked in the chart: none of them is known to feeds and follows
   const flags = SHOW.filter((f) => params.get(f.key) === 'true').map((f) => f.key);
   const year = Number(params.get('year')) || undefined;
-  const noFollow = language.length > 0 || flags.length > 0 || year !== undefined;
+  // the taxon opened in the journal's taxon tree
+  const taxon = params.get('taxon') || undefined;
+  const noFollow = language.length > 0 || flags.length > 0 || year !== undefined || taxon !== undefined;
   const filtered = mentionedIn.length > 0 || noFollow;
   const setParam = (key: string, v: string | undefined) => setParams((p) => {
     const n = new URLSearchParams(p);
@@ -62,11 +65,12 @@ export function SourcePage() {
   const flagFilter = Object.fromEntries(flags.map((k) => [k, 'true']));
   const yearFilter = year ? { yearFrom: String(year), yearTo: String(year) } : {};
   const works = useQuery({
-    queryKey: ['source-works', id, mentionedIn, language, flags, year],
-    queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn']),
+    queryKey: ['source-works', id, mentionedIn, language, flags, year, taxon],
+    queryFn: () => searchWorks({ source: id, limit: '10', taxon, mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn']),
   });
   // the search page knows the acts and the years, not the species filter (it lists named works anyway)
   const allLink = new URLSearchParams({ source: id });
+  if (taxon) allLink.set('taxon', taxon);
   mentionedIn.forEach((m) => allLink.append('mentionedIn', m));
   language.forEach((l) => allLink.append('language', l));
   if (flags.includes('hasActs')) allLink.set('hasActs', 'true');
@@ -175,6 +179,9 @@ export function SourcePage() {
               onSelect={(_, row) => setParam(row, flags.includes(row as ShowKey) ? undefined : 'true')}
               items={SHOW.map((f) => ({ value: f.key, label: f.label }))} />
           </div>
+
+          <TaxonTreeFacet side source={id} focus={taxon} onFocus={(t) => setParam('taxon', t)}
+            note="Papers of this journal naming each taxon, all years." />
 
           <Section title="Taxonomic groups">
             {shown.length ? (

@@ -102,6 +102,38 @@
   color: var(--gr-ink);
 }
 
+/* the taxon tree to drill into (TaxonTreeFacet): the path on one line with the focus's count at the right */
+.treePath {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gr-space-3);
+  padding: 3px 0;
+}
+
+/* a taxon of that path, or "Show all", as a button that reads as text */
+.treeStep {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* a child of the focus: a facet row (count at the right), in the tree's type rather than the facets' */
+.tree .treeChild {
+  font-family: inherit;
+  font-stretch: inherit;
+  font-size: var(--gr-type-ui-size);
+}
+
+.treeStep:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
 /* a main subject: an asterisk right after the name (and its act markers) */
 .mainMark {
   margin-left: 1px;

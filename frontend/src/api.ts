@@ -157,6 +157,11 @@ export interface ProvenanceLayer {
 /** Where a work came from; abstract and fulltext name a source that is no layer (a top-up, a content route). */
 export interface Provenance { layers: ProvenanceLayer[]; abstract?: string | null; fulltext?: string | null }
 export interface LanguageYear { language: string; year: number; works: number }
+
+/** A taxon of the taxon tree; `id` null is the shared root "All", `works` null where it has none in scope. */
+export interface TaxonCount { id: string | null; name: string; rank: string | null; works: number | null }
+/** `/api/stats/taxa`: the path from the lowest common root to the focus, and the focus's children (most papers first). */
+export interface TaxonTree { path: TaxonCount[]; children: TaxonCount[]; childrenTotal: number }
 export interface WorkDetail {
   id: number;
   identifiers?: IdentifierLink[];
@@ -374,6 +379,12 @@ export const getWork = (id: number | string) => getJson<WorkDetail>(`/api/works/
 export const getName = (id: number | string) => getJson<NameFull>(`/api/names/${encodeURIComponent(id)}`);
 export const searchNames = (q: string, limit = 10) =>
   getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`);
+export function getTaxonTree(q: { taxon?: string; source?: string; yearFrom?: string; yearTo?: string; all?: boolean }) {
+  const p = new URLSearchParams();
+  for (const k of ['taxon', 'source', 'yearFrom', 'yearTo'] as const) if (q[k]) p.set(k, q[k]!);
+  if (q.all) p.set('all', 'true');
+  return getJson<TaxonTree>(`/api/stats/taxa?${p}`);
+}
 export const getTaxonStats = (id: string) => getJson<TaxonStats>(`/api/taxa/${encodeURIComponent(id)}/stats`);
 export const getDisciplines = () => getJson<Discipline[]>('/api/vocab/discipline');
 export const getSource = (id: number | string) => getJson<SourceDetail>(`/api/sources/${encodeURIComponent(id)}`);

@@ -42,4 +42,6 @@ export const meBody = {
 };
 
 // defaults: signed out and the taxgroup list, which pages with a Follow button ask for
-export const server = setupServer(signedOut, taxGroupHandler, disciplineHandler);
+// the taxon tree before a test asks for one: no taxa (nothing shows)
+export const taxonTreeHandler = http.get('/api/stats/taxa', () => HttpResponse.json({ path: [], children: [], childrenTotal: 0 }));
+export const server = setupServer(signedOut, taxGroupHandler, disciplineHandler, taxonTreeHandler);

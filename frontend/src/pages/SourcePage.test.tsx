@@ -271,6 +271,46 @@ describe('SourcePage', () => {
     await waitFor(() => expect(seen.at(-1)!.has('yearFrom')).toBe(false));
   });
 
+  it('theJournalsTaxonTreeFiltersItsPapers', async () => {
+    const works: URLSearchParams[] = [];
+    const trees: URLSearchParams[] = [];
+    server.use(
+      taxGroupHandler,
+      http.get('/api/sources/7', () => HttpResponse.json({
+        id: 7, title: 'Arachnologische Mitteilungen', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [],
+        years: [{ year: 2025, works: 8 }], recentWorks: [work(1, 'Recent one')] })),
+      http.get('/api/stats/taxa', ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        trees.push(q);
+        return HttpResponse.json(q.get('taxon')
+          ? { path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }, { id: 'F1', name: 'Araneidae', rank: 'family', works: 4 }],
+            children: [], childrenTotal: 0 }
+          : { path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }],
+            children: [{ id: 'F1', name: 'Araneidae', rank: 'family', works: 4 }], childrenTotal: 1 });
+      }),
+      http.get('/api/works', ({ request }) => {
+        works.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ ...emptyPage, total: 4, results: [work(2, 'An orb weaver')], facets: {} });
+      }),
+    );
+    renderSource();
+    const tree = await screen.findByRole('list', { name: 'Taxa' });
+    // the journal's tree over all its years, whatever else is selected
+    expect(trees[0].get('source')).toBe('7');
+    expect(trees[0].has('yearFrom')).toBe(false);
+    expect(screen.getByText('Papers of this journal naming each taxon, all years.')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(tree).getByRole('button', { name: /Araneidae/ }));
+    expect(await screen.findByText('An orb weaver')).toBeInTheDocument();
+    expect(works.at(-1)!.get('taxon')).toBe('F1');
+    expect(screen.getByTestId('location')).toHaveTextContent('taxon=F1');
+    expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'All papers of this journal' })).toHaveAttribute('href', '/?source=7&taxon=F1');
+    // the root clears it again
+    await user.click(within(screen.getByRole('list', { name: 'Taxa' })).getByRole('button', { name: 'Araneae' }));
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('taxon='));
+  });
+
   it('keepsFeedWithoutLanguageFilter', async () => {
     server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json({
       id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] })));
