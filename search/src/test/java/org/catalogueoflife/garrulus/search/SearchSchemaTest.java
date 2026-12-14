@@ -1,0 +1,49 @@
+package org.catalogueoflife.garrulus.search;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.HexFormat;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class SearchSchemaTest {
+
+  /** SHA-256 of works-index.json. Recompute with {@code shasum -a 256 search/src/main/resources/org/catalogueoflife/garrulus/search/works-index.json}. */
+  static final String PINNED_HASH = "890aa5d7c45011736f7944a28c95b4ab4f3f5881f5b447129696403f55f53f45";
+
+  @Test
+  void definitionIsPinned() throws Exception {
+    byte[] bytes;
+    try (InputStream in = SearchSchema.indexDefinition()) {
+      bytes = in.readAllBytes();
+    }
+    String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    assertThat(hash)
+        .as("the index definition changed: bump SearchSchema.VERSION if web's queries depend on the change "
+            + "(two-step deploy: indexer first), else update the hash and queue SEARCH_REBUILD after the deploy")
+        .isEqualTo(PINNED_HASH);
+    assertThat(SearchSchema.VERSION).isEqualTo(1);
+    JsonNode meta = JsonMapper.builder().build().readTree(bytes).path("mappings").path("_meta");
+    assertThat(meta.path("schemaVersion").asInt(-1)).isEqualTo(SearchSchema.VERSION);
+  }
+
+  @Test
+  void names() {
+    assertThat(SearchSchema.alias("garrulus-works")).isEqualTo("garrulus-works-v1");
+    assertThat(SearchSchema.newIndexName("garrulus-works", Instant.parse("2026-12-14T15:30:00Z")))
+        .isEqualTo("garrulus-works-v1-20261214-153000");
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v1-20261214-153000")).isTrue();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v1")).isTrue();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-worksx-1")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "clbprod")).isFalse();
+    assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-v12-20261214-153000")).isEqualTo(12);
+    assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-v3")).isEqualTo(3);
+    assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-scale-1")).isEqualTo(-1);
+    assertThat(SearchSchema.versionOf("garrulus-works", "clbprod")).isEqualTo(-1);
+  }
+}

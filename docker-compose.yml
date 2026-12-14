@@ -1,6 +1,6 @@
 # Local helper services for Garrulus.
 #
-#   docker compose up -d db                   # what the apps need day to day
+#   docker compose up -d db es                # what the apps need day to day (database and work search)
 #
 # gnfinder is not here: it runs natively in development and production (see CLAUDE.md, "gnfinder"), and only the
 # integration test GnfinderClientIT runs it in docker, built from docker/gnfinder.
@@ -29,6 +29,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  es:
+    # the work search (garrulus.search.es-urls, default http://localhost:9200); the version of the CoL cluster
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes:
+      - es9:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   grobid:
     image: grobid/grobid:0.9.1-crf
@@ -62,6 +79,7 @@ services:
 
 volumes:
   pg19:
+  es9:
   ls:
     # Created under the earlier project name "nametracker": keep its annotations.
     name: nametracker_ls

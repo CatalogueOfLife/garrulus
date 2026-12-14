@@ -1,0 +1,67 @@
+{
+  "settings": {
+    "index": {
+      "number_of_shards": 5,
+      "number_of_replicas": 0,
+      "refresh_interval": "-1",
+      "codec": "best_compression",
+      "max_result_window": 10100,
+      "mapping": {
+        "nested_objects": {
+          "limit": 100000
+        }
+      },
+      "max_terms_count": 100000
+    },
+    "analysis": {
+      "analyzer": {
+        "garrulus_text": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_source": {
+      "enabled": false
+    },
+    "_meta": {
+      "schemaVersion": 1
+    },
+    "properties": {
+      "id": {"type": "long"},
+      "source": {"type": "keyword"},
+      "year": {"type": "integer"},
+      "listDate": {"type": "date"},
+      "feedDate": {"type": "date"},
+      "publicationDate": {"type": "date", "doc_values": false},
+      "firstSeen": {"type": "date", "doc_values": false},
+      "codes": {"type": "keyword"},
+      "taxgroups": {"type": "keyword"},
+      "language": {"type": "keyword"},
+      "identifiers": {"type": "keyword", "doc_values": false},
+      "actTypes": {"type": "keyword"},
+      "refNames": {"type": "keyword", "doc_values": false},
+      "hasActs": {"type": "boolean"},
+      "hasNames": {"type": "boolean"},
+      "text": {"type": "text", "analyzer": "garrulus_text", "norms": false},
+      "names": {
+        "type": "nested",
+        "properties": {
+          "name": {"type": "keyword", "doc_values": false},
+          "path": {"type": "keyword", "doc_values": false},
+          "group": {"type": "keyword", "doc_values": false},
+          "main": {"type": "boolean", "doc_values": false},
+          "title": {"type": "boolean", "doc_values": false},
+          "abstract": {"type": "boolean", "doc_values": false},
+          "body": {"type": "boolean", "doc_values": false},
+          "species": {"type": "boolean", "doc_values": false},
+          "acts": {"type": "keyword", "doc_values": false}
+        }
+      }
+    }
+  }
+}

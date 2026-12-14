@@ -32,6 +32,11 @@ management:
         include: health,info
 
 garrulus:
+  search:
+    # Elasticsearch, shared with web: set the same hosts and prefix for both apps. The clients connect lazily
+    es-urls: ${GARRULUS_SEARCH_ES_URLS:http://localhost:9200}
+    # prefix of the aliases and indices Garrulus owns (it touches no other index)
+    index: ${GARRULUS_SEARCH_INDEX:garrulus-works}
   indexer:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;

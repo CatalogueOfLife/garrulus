@@ -103,6 +103,8 @@ Read by more than one app.
 | `FINDER_DICTIONARY` | `garrulus.finder.dictionary` (indexer), `finder.dictionary` (finder-service) | blank | The COL dictionary file (`dictionary-<key>.bin`). In the indexer it builds the name finder in process when no finder service is set; required by the finder service. |
 | `GNFINDER_URL` | `garrulus.finder.gnfinder-url` (indexer), `finder.gnfinder-url` (finder-service) | blank | Address of gnfinder; blank means `http://localhost:8778`. |
 | `FINDER_CONFIG` | `garrulus.finder.config` (indexer), `finder.config` (finder-service) | blank | A JSON file of finder pipeline overrides, merged into the defaults (changes the finder's config hash). |
+| `GARRULUS_SEARCH_ES_URLS` | `garrulus.search.es-urls` | `http://localhost:9200` | Elasticsearch hosts of the work search, comma-separated `http://host:port`. Set the same for both apps. |
+| `GARRULUS_SEARCH_INDEX` | `garrulus.search.index` | `garrulus-works` | Prefix of the work search's aliases and indices; Garrulus touches no other index. Set the same for both apps. |
 
 ### web
 
@@ -124,6 +126,7 @@ Read by more than one app.
 | `GARRULUS_WEB_CORS_ORIGINS` | `garrulus.web.cors-origins` | `https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://preview.catalogueoflife.org` | Origins allowed to call `/api/taxa/**` from a browser (GET only). |
 | `GARRULUS_WEB_SPA_INDEX` | `garrulus.web.spa-index` | blank | Path of the deployed SPA `index.html`; with it, work, name, taxon and journal pages get link previews (blank = off). |
 | `GARRULUS_WEB_FRONT_COUNTS_TTL` | `garrulus.web.front-counts-ttl` | `10m` | How long the front page's total and facets are kept in memory (`0` = not kept). |
+| `GARRULUS_SEARCH_TIMEOUT` | `garrulus.search.timeout` | `2s` | Socket timeout of a work search; slower than that is a 503 (the connect timeout is 1 s). |
 
 ### indexer: tasks
 

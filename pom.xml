@@ -31,6 +31,7 @@
     <module>finder-core</module>
     <module>finder-service</module>
     <module>store</module>
+    <module>search</module>
     <module>indexer</module>
     <module>web</module>
     <module>eval</module>
@@ -42,6 +43,9 @@
     <shedlock.version>7.11.0</shedlock.version>
     <clb.version>1.7.1-SNAPSHOT</clb.version>
     <fastutil.version>8.5.18</fastutil.version>
+    <!-- the CoL cluster runs ES 9.3: a client must not be newer than the server's minor. Boot 4.1.0 manages a newer one;
+         its BOM reads this property for elasticsearch-java and elasticsearch-rest5-client -->
+    <elasticsearch-client.version>9.3.0</elasticsearch-client.version>
   </properties>
 
   <!-- The CLB modules and the name parser pair they are built with come from the backend's BOM. -->
@@ -78,6 +82,17 @@
         <groupId>org.catalogueoflife</groupId>
         <artifactId>garrulus-store</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.catalogueoflife</groupId>
+        <artifactId>garrulus-search</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.catalogueoflife</groupId>
+        <artifactId>garrulus-search</artifactId>
+        <version>${project.version}</version>
+        <type>test-jar</type>
       </dependency>
       <dependency>
         <groupId>org.catalogueoflife</groupId>
