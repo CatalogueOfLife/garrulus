@@ -15,6 +15,11 @@ on the day seen. Add a row (or a work id to an existing one) whenever one turns 
    SPECIES, so the front page's species-level preference (`isSpeciesLevel`) counts them as species.
 3. **An abbreviation expanded to the wrong genus.** "S. aureus" (*Staphylococcus*) became "Scopus aureus", "M. musculus"
    (*Mus*) became "Multiplex musculus": the document's only genus starting with that letter was a false hit of pattern 1.
+4. **An author's surname read as a genus.** A surname that is also a COL genus, in the authorship right after a name or
+   in a citation: "Daidalotarsonemus annonae Sousa, Lofego, and Gondim Jr." gave the dolphin genus *Sousa*; "Sousa da
+   Silva" gave "Sousa da". The author lexicon cannot help: it leaves out every word that is an accepted COL uninomial
+   (`build-lexicon`), so the evidence must come from the position (after a binomial, followed by a comma, "et al.", "&",
+   a year or another surname).
 
 ## Cases
 
@@ -32,9 +37,15 @@ on the day seen. Add a row (or a work id to an existing one) whenever one turns 
 | Scopus aureus | 191991 | ABBREVIATED | 3 | *Staphylococcus aureus* ("S. aureus") | 4 | 0 | | 2026-12-11 |
 | Xenium | 190672 | UNINOMIAL | 1 | 10x Genomics spatial platform | 17 | 10 | 2221298 | 2026-12-11 |
 | Xenium data | 650169 | BINOMIAL | 2 | "Xenium data" (also Xenium codes, color, gene, human) | 3 | 0 | | 2026-12-11 |
+| Sousa | 12207 | UNINOMIAL | 4 | the author Sousa ("Daidalotarsonemus annonae Sousa, Lofego, and Gondim Jr.") | 84 | 17 | 100843 | 2026-12-14 |
+| Sousa da | 10320222 | BINOMIAL | 4 | "Sousa da Silva" | 8 | 0 | 2380564 | 2026-12-14 |
+| Sousa doi | 1241867 | BINOMIAL | 2 | a citation "Sousa … doi" | 3 | 0 | 201857 | 2026-12-14 |
+| Sousa cerevisiae | 1012627 | BINOMIAL | 3 | *Saccharomyces cerevisiae* ("S. cerevisiae") | 2 | 0 | 2349222 | 2026-12-14 |
+| Sousaampereiramopseudomonas aeruginosa | 10745952 | BINOMIAL | – | run-together text (author names and *Pseudomonas aeruginosa*) | 1 | 0 | 2412035 | 2026-12-14 |
 | Fraxinus showing | 8299199 | BINOMIAL | 2 | bad span: genus plus the next word | 1 | 1 | 2221303 | 2026-12-11 |
 
-Real uses exist: *Scopus umbretta* (647966, 11 works) is the hamerkop. A fix must keep the genus where the context is
+Real uses exist: *Scopus umbretta* (647966, 11 works) is the hamerkop; *Sousa chinensis* (152253, 109 works), *S. plumbea*,
+*S. sahulensis* and *S. teuszii* are humpback dolphins, so a lone "Sousa" in a cetacean paper is often right. A fix must keep the genus where the context is
 zoological and the name is not followed by a database or method word; it is evidence for the judge, not a stop list.
 
 ## Ideas for M7 (not decided)
