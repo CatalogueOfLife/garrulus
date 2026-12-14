@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.search.SearchStateMapper">
+
+  <resultMap id="outbox" type="org.catalogueoflife.garrulus.store.search.OutboxRow">
+    <constructor>
+      <arg column="seq" javaType="_long"/>
+      <arg column="work_id" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="index" type="org.catalogueoflife.garrulus.store.search.SearchIndexRow">
+    <constructor>
+      <arg column="name" javaType="string"/>
+      <arg column="schema_version" javaType="_int"/>
+      <arg column="state" javaType="string"/>
+      <arg column="created" javaType="java.time.Instant"/>
+      <arg column="start_seq" javaType="_long"/>
+      <arg column="cursor_seq" javaType="_long"/>
+      <arg column="built_until_id" javaType="_long"/>
+      <arg column="docs" javaType="_long"/>
+      <arg column="swapped_at" javaType="java.time.Instant"/>
+      <arg column="synced_at" javaType="java.time.Instant"/>
+      <arg column="last_error" javaType="string"/>
+      <arg column="task_key" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="reader" type="org.catalogueoflife.garrulus.store.search.SearchReaderRow">
+    <constructor>
+      <arg column="version" javaType="_int"/>
+      <arg column="seen_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="failure" type="org.catalogueoflife.garrulus.store.search.SearchFailureRow">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="index_name" javaType="string"/>
+      <arg column="error" javaType="string"/>
+      <arg column="at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="indexColumns">name, schema_version, state, created, start_seq, cursor_seq, built_until_id, docs, swapped_at,
+    synced_at, last_error, task_key</sql>
+
+  <select id="lastSeq" resultType="_long">
+    SELECT coalesce(max(seq), 0) FROM search_outbox
+  </select>
+
+  <select id="outboxAfter" resultMap="outbox">
+    SELECT seq, work_id FROM search_outbox WHERE seq &gt; #{seq} ORDER BY seq LIMIT #{limit}
+  </select>
+
+  <select id="outboxCountAfter" resultType="_long">
+    SELECT count(*) FROM search_outbox WHERE seq &gt; #{seq}
+  </select>
+
+  <select id="oldestAfter" resultType="java.time.Instant">
+    SELECT min(queued) FROM search_outbox WHERE seq &gt; #{seq}
+  </select>
+
+  <delete id="purgeOutbox">
+    DELETE FROM search_outbox WHERE seq &lt;= #{belowOrEqual}
+  </delete>
+
+  <insert id="insertIndex">
+    INSERT INTO search_index (name, schema_version, state, start_seq, cursor_seq, task_key)
+    VALUES (#{name}, #{version}, 'BUILDING', #{startSeq}, #{startSeq}, #{taskKey})
+  </insert>
+
+  <select id="live" resultMap="index">
+    SELECT <include refid="indexColumns"/> FROM search_index
+    WHERE schema_version = #{version} AND state = 'LIVE'
+    ORDER BY created DESC LIMIT 1
+  </select>
+
+  <select id="building" resultMap="index">
+    SELECT <include refid="indexColumns"/> FROM search_index WHERE state = 'BUILDING' ORDER BY created DESC LIMIT 1
+  </select>
+
+  <select id="byState" resultMap="index">
+    SELECT <include refid="indexColumns"/> FROM search_index WHERE state = #{state} ORDER BY created, name
+  </select>
+
+  <select id="byName" resultMap="index">
+    SELECT <include refid="indexColumns"/> FROM search_index WHERE name = #{name}
+  </select>
+
+  <update id="setCursor">
+    UPDATE search_index SET cursor_seq = #{seq}, synced_at = now() WHERE name = #{name}
+  </update>
+
+  <update id="setProgress">
+    UPDATE search_index SET built_until_id = #{builtUntilId}, docs = #{docs}, task_key = #{taskKey} WHERE name = #{name}
+  </update>
+
+  <update id="setState">
+    UPDATE search_index SET state = #{state}, last_error = #{error} WHERE name = #{name}
+  </update>
+
+  <update id="markSwapped">
+    UPDATE search_index SET swapped_at = now() WHERE name = #{name}
+  </update>
+
+  <update id="setSyncError">
+    UPDATE search_index SET last_error = #{error} WHERE name = #{name}
+  </update>
+
+  <insert id="seen">
+    INSERT INTO search_reader (version, seen_at) VALUES (#{version}, now())
+    ON CONFLICT (version) DO UPDATE SET seen_at = excluded.seen_at
+  </insert>
+
+  <select id="readers" resultMap="reader">
+    SELECT version, seen_at FROM search_reader ORDER BY version
+  </select>
+
+  <insert id="recordFailure">
+    INSERT INTO search_failure (work_id, index_name, error) VALUES (#{workId}, #{index}, #{error})
+    ON CONFLICT (work_id) DO UPDATE SET index_name = excluded.index_name, error = excluded.error, at = now()
+  </insert>
+
+  <delete id="clearFailures">
+    DELETE FROM search_failure WHERE
+    <choose>
+      <when test="workIds.isEmpty()">false</when>
+      <otherwise>work_id IN <foreach collection="workIds" item="id" open="(" separator="," close=")">#{id}</foreach></otherwise>
+    </choose>
+  </delete>
+
+  <select id="failures" resultMap="failure">
+    SELECT work_id, index_name, error, at FROM search_failure ORDER BY at DESC, work_id LIMIT #{limit}
+  </select>
+</mapper>
