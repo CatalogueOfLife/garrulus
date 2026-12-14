@@ -225,7 +225,50 @@ describe('SourcePage', () => {
     // feeds and follows do not filter by language: hidden while a language is selected
     expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
-    expect(screen.getByText('Feeds and follows do not filter by language.')).toBeInTheDocument();
+    expect(screen.getByText('Feeds and follows do not use these filters.')).toBeInTheDocument();
+  });
+
+  it('filtersThePapersByNamesActsSpeciesAndYear', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      taxGroupHandler,
+      http.get('/api/sources/7', () => HttpResponse.json({
+        id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [],
+        years: [{ year: 2024, works: 3 }, { year: 2025, works: 8 }], recentWorks: [work(1, 'Recent one')] })),
+      http.get('/api/works', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ ...emptyPage, total: 42, results: [work(2, 'Filtered one')], facets: {} });
+      }),
+    );
+    renderSource();
+    expect(await screen.findByText('Recent one')).toBeInTheDocument();
+    const user = userEvent.setup();
+    const show = screen.getByRole('list', { name: 'Show papers' });
+    await user.click(within(show).getByRole('button', { name: 'Naming species' }));
+    expect(await screen.findByText('Filtered one')).toBeInTheDocument();
+    expect(seen.at(-1)!.get('hasSpecies')).toBe('true');
+    await user.click(within(show).getByRole('button', { name: 'With nomenclatural acts' }));
+    await user.click(within(show).getByRole('button', { name: 'With scientific names' }));
+    await waitFor(() => expect(seen.at(-1)!.get('hasNames')).toBe('true'));
+    expect(seen.at(-1)!.get('hasActs')).toBe('true');
+    expect(seen.at(-1)!.get('hasSpecies')).toBe('true');
+    expect(within(show).getByRole('button', { name: 'Naming species' })).toHaveAttribute('aria-current', 'true');
+    // a year bar filters by its year; the address keeps it
+    await user.click(screen.getByRole('button', { name: '2025: 8 papers' }));
+    await waitFor(() => expect(seen.at(-1)!.get('yearFrom')).toBe('2025'));
+    expect(seen.at(-1)!.get('yearTo')).toBe('2025');
+    expect(seen.at(-1)!.get('source')).toBe('7');
+    expect(screen.getByTestId('location')).toHaveTextContent('year=2025');
+    expect(screen.getByText(/42 papers/)).toBeInTheDocument();
+    // feeds and follows know none of these filters
+    expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
+    expect(screen.getByText('Feeds and follows do not use these filters.')).toBeInTheDocument();
+    // the link to all papers carries what the search page knows
+    expect(screen.getByRole('link', { name: 'All papers of this journal' }))
+      .toHaveAttribute('href', '/?source=7&hasActs=true&yearFrom=2025&yearTo=2025');
+    // a second click on the year clears it
+    await user.click(screen.getByRole('button', { name: '2025: 8 papers' }));
+    await waitFor(() => expect(seen.at(-1)!.has('yearFrom')).toBe(false));
   });
 
   it('keepsFeedWithoutLanguageFilter', async () => {
@@ -233,7 +276,7 @@ describe('SourcePage', () => {
       id: 7, title: 'Zootaxa', tier: 'FOLLOWED', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [] })));
     renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7?mentionedIn=ABSTRACT');
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/source/7.atom?mentionedIn=ABSTRACT');
-    expect(screen.queryByText('Feeds and follows do not filter by language.')).toBeNull();
+    expect(screen.queryByText('Feeds and follows do not use these filters.')).toBeNull();
   });
 
   it('mergedJournalAddressIsReplaced', async () => {

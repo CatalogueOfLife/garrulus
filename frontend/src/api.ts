@@ -287,6 +287,8 @@ export interface WorkFilter {
    * default, so its address leaves this out for them and says `all` for every work ({@link withNamedDefault}).
    */
   hasNames?: string;
+  /** `true`: works naming a species or below in the title or abstract (as the journal levels count). */
+  hasSpecies?: string;
   actType?: string;
   mainSubjectOnly?: string;
   q?: string;
@@ -305,7 +307,7 @@ export const LIST_KEYS = ['mentionedIn', 'language', 'level'] as const;
 
 export const FILTER_KEYS: (Exclude<keyof WorkFilter, 'mentionedIn' | 'language' | 'level'>)[] = [
   'taxon', 'name', 'code', 'taxgroup', 'subfield', 'oa', 'country', 'source',
-  'yearFrom', 'yearTo', 'hasActs', 'hasNames', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
+  'yearFrom', 'yearTo', 'hasActs', 'hasNames', 'hasSpecies', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
 ];
 
 /** The value of `hasNames` in the search page's address that lists every work, named or not. */

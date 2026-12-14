@@ -1381,7 +1381,9 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 ## Public API (`web`, no token)
 
 `/api/works` (filters `taxon`, `name`, `code`, `taxgroup`, `subfield`, repeatable `level`, `oa`, `country`, `source`,
-`yearFrom`, `yearTo`, `hasActs`, `hasNames`, `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
+`yearFrom`, `yearTo`, `hasActs`, `hasNames`, `hasSpecies` (a species-level name in title or abstract outside the
+references, as the journal levels count; the journal page's "Show papers" toggles and its clickable year chart use it with
+`hasNames`, `hasActs` and the year, 2026-12-14), `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
 `offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions (`partFlag` in `SearchMapper.xml`) repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
 to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not followed) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),

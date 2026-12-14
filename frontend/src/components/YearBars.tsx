@@ -42,9 +42,12 @@ const papers = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`;
 
 /**
  * One bar per year with a y axis (grid, "Papers") and year labels; hover or focus shows the count at once. Bars are ink;
- * those within `range` (the selected years) carry `gr-current` and are red.
+ * those within `range` (the selected years) carry `gr-current` and are red. With `onSelect` every bar is a button: a click
+ * (or Enter, Space) selects its year, a click on a selected year clears it (`undefined`).
  */
-export function YearBars({ years, range }: { years: YearCount[]; range?: { from?: number; to?: number } }) {
+export function YearBars({ years, range, onSelect }: {
+  years: YearCount[]; range?: { from?: number; to?: number }; onSelect?: (year: number | undefined) => void;
+}) {
   const [active, setActive] = useState<number | null>(null);
   if (years.length === 0) return <Text c="dimmed" size="sm">No papers yet.</Text>;
   const byYear = new Map(years.map((y) => [y.year, y.works]));
@@ -81,11 +84,16 @@ export function YearBars({ years, range }: { years: YearCount[]; range?: { from?
           const h = y.works > 0 ? Math.max(MIN_BAR, Math.round((y.works / top) * PLOT_H)) : 0;
           const selected = range !== undefined && (range.from !== undefined || range.to !== undefined)
             && y.year >= (range.from ?? -Infinity) && y.year <= (range.to ?? Infinity);
+          const pick = onSelect ? () => onSelect(selected && range?.from === range?.to ? undefined : y.year) : undefined;
           return (
             <g key={y.year}>
               <rect x={M.left + i * slot} y={M.top} width={slot} height={PLOT_H} fill="transparent"
+                style={pick ? { cursor: 'pointer' } : undefined} onClick={pick}
                 onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} />
               <rect data-testid="year-bar" aria-label={`${y.year}: ${papers(y.works)}`} tabIndex={0}
+                role={pick ? 'button' : undefined} aria-pressed={pick ? selected : undefined}
+                style={pick ? { cursor: 'pointer' } : undefined} onClick={pick}
+                onKeyDown={pick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } : undefined}
                 x={x} y={M.top + PLOT_H - h} width={bw} height={h}
                 className={selected ? 'gr-bar gr-current' : 'gr-bar'}
                 onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
@@ -98,6 +106,7 @@ export function YearBars({ years, range }: { years: YearCount[]; range?: { from?
           );
         })}
       </svg>
+      {onSelect ? <Text size="xs" c="dimmed" mt={4}>Click a year to show its papers; click it again for all years.</Text> : null}
     </div>
   );
 }

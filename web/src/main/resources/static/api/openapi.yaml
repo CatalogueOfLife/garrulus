@@ -66,6 +66,7 @@ paths:
         - {name: yearTo, in: query, schema: {type: integer}}
         - {name: hasActs, in: query, schema: {type: boolean}}
         - {name: hasNames, in: query, description: "true: only works with a scientific name to show (a main-subject name outside the references); false: only works without one. Absent: every work (the web app sends true by default).", schema: {type: boolean}}
+        - {name: hasSpecies, in: query, description: "true: only works naming a species or below (a binomial, trinomial or abbreviated name) in the title or abstract outside the references, the names the journal levels count; false: only works without one.", schema: {type: boolean}}
         - {name: actType, in: query, schema: {type: string}}
         - {name: mainSubjectOnly, in: query, schema: {type: boolean, default: false}}
         - {name: q, in: query, description: "Full-text query over title and abstract.", schema: {type: string}}

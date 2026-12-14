@@ -124,6 +124,11 @@
     <if test="f.hasActs != null"> AND COALESCE(w.has_acts, false) = #{f.hasActs}</if>
     <!-- a plain predicate, so the named list matches work_list_date_named_idx (V24) -->
     <if test="f.hasNames != null"> AND w.has_names = #{f.hasNames}</if>
+    <!-- a species-level name in the title or abstract outside the references: what the journal levels count -->
+    <if test="f.hasSpecies != null"> AND <if test="!f.hasSpecies">NOT</if> EXISTS (SELECT 1 FROM work_name sp
+      JOIN name_string spn ON spn.id = sp.name_string_id
+      WHERE sp.work_id = w.id AND (sp.in_title OR sp.in_abstract) AND NOT sp.only_reference
+        AND spn.kind IN ('BINOMIAL', 'TRINOMIAL', 'ABBREVIATED'))</if>
     <if test="f.actType != null"> AND EXISTS (SELECT 1 FROM mention m WHERE m.work_id = w.id AND m.act_type = #{f.actType})</if>
     <if test="f.identifier != null"> AND EXISTS (SELECT 1 FROM work_identifier wi WHERE wi.work_id = w.id
       AND wi.scheme = #{f.identifier.scheme} AND wi.value = #{f.identifier.value})</if>

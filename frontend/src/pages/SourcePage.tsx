@@ -12,6 +12,7 @@ import { TaxGroupIcon } from '../components/TaxGroupIcon';
 import { YearBars } from '../components/YearBars';
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { MentionedInFacet } from '../components/MentionedInFacet';
+import { FacetGroup } from '../ui/FacetGroup';
 import { WorkList } from '../components/WorkList';
 import { DetailHead } from '../ui/DetailHead';
 import { NotFound, isNotFound } from '../ui/NotFound';
@@ -29,22 +30,47 @@ import { useMe } from '../auth/useMe';
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
+type ShowKey = 'hasNames' | 'hasActs' | 'hasSpecies';
+/** The journal page's own toggles: works with a scientific name, with acts, naming a species or below (as the levels count). */
+const SHOW: { key: ShowKey; label: string }[] = [
+  { key: 'hasNames', label: 'With scientific names' },
+  { key: 'hasActs', label: 'With nomenclatural acts' },
+  { key: 'hasSpecies', label: 'Naming species' },
+];
+
 export function SourcePage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const mentionedIn = params.getAll('mentionedIn').filter(Boolean);
   const language = params.getAll('language').filter(Boolean);
-  const filtered = mentionedIn.length > 0 || language.length > 0;
+  // the "Show papers" toggles and a year picked in the chart: none of them is known to feeds and follows
+  const flags = SHOW.filter((f) => params.get(f.key) === 'true').map((f) => f.key);
+  const year = Number(params.get('year')) || undefined;
+  const noFollow = language.length > 0 || flags.length > 0 || year !== undefined;
+  const filtered = mentionedIn.length > 0 || noFollow;
+  const setParam = (key: string, v: string | undefined) => setParams((p) => {
+    const n = new URLSearchParams(p);
+    if (v === undefined) n.delete(key); else n.set(key, v);
+    return n;
+  });
   const setList = (key: 'mentionedIn' | 'language', v: string[]) => setParams((p) => {
     const n = new URLSearchParams(p);
     n.delete(key);
     v.forEach((x) => n.append(key, x));
     return n;
   });
+  const flagFilter = Object.fromEntries(flags.map((k) => [k, 'true']));
+  const yearFilter = year ? { yearFrom: String(year), yearTo: String(year) } : {};
   const works = useQuery({
-    queryKey: ['source-works', id, mentionedIn, language],
-    queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language }, ['mentionedIn']),
+    queryKey: ['source-works', id, mentionedIn, language, flags, year],
+    queryFn: () => searchWorks({ source: id, limit: '10', mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn']),
   });
+  // the search page knows the acts and the years, not the species filter (it lists named works anyway)
+  const allLink = new URLSearchParams({ source: id });
+  mentionedIn.forEach((m) => allLink.append('mentionedIn', m));
+  language.forEach((l) => allLink.append('language', l));
+  if (flags.includes('hasActs')) allLink.set('hasActs', 'true');
+  if (year) { allLink.set('yearFrom', String(year)); allLink.set('yearTo', String(year)); }
   const me = useMe();
   const source = useQuery({ queryKey: ['source', id], queryFn: () => getSource(id) });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
@@ -86,12 +112,12 @@ export function SourcePage() {
       <DetailHead
         title={s.title}
         parts={[s.publisher, s.issnL && `ISSN-L ${s.issnL}`, homepageHost(s.homepage) && <HomepageLink url={s.homepage} />]}
-        actions={!language.length
+        actions={!noFollow
           ? <FollowActions type="SOURCE" target={String(s.id)} label={s.title} feed={withMentionedIn(`/feeds/source/${s.id}.atom`, mentionedIn)} mentionedIn={mentionedIn} />
           : undefined}
       />
 
-      {language.length ? <Text size="sm" c="dimmed">Feeds and follows do not filter by language.</Text> : null}
+      {noFollow ? <Text size="sm" c="dimmed">Feeds and follows do not use these filters.</Text> : null}
 
       <IdentifierLinks identifiers={s.identifiers} />
 
@@ -108,10 +134,14 @@ export function SourcePage() {
               const list = filtered ? works.data?.results : s.recentWorks;
               if (filtered && works.isError) return <Alert color="red">{(works.error as Error).message}</Alert>;
               if (!list) return <Loader size="sm" />;
-              return list.length ? <WorkList works={list} /> : <Text c="dimmed">No papers yet.</Text>;
+              const total = filtered && works.data ? <Text size="sm" c="dimmed" mb="xs">
+                {works.data.total.toLocaleString('en')} {works.data.total === 1 ? 'paper' : 'papers'}{year ? ` of ${year}` : ''}
+              </Text> : null;
+              return list.length ? <>{total}<WorkList works={list} /></>
+                : <Text c="dimmed">{filtered ? 'No papers match these filters.' : 'No papers yet.'}</Text>;
             })()}
             <p className={classes.more}>
-              <Link to={`/?source=${encodeURIComponent(id)}${[...mentionedIn.map((m) => `&mentionedIn=${m}`), ...language.map((l) => `&language=${l}`)].join('')}`}>All papers of this journal</Link>
+              <Link to={`/?${allLink}`}>All papers of this journal</Link>
             </p>
           </Section>
         </div>
@@ -136,8 +166,15 @@ export function SourcePage() {
           </Section>
 
           <Section title="Papers per year">
-            <YearBars years={s.years} />
+            <YearBars years={s.years} range={year ? { from: year, to: year } : undefined}
+              onSelect={(y) => setParam('year', y === undefined ? undefined : String(y))} />
           </Section>
+
+          <div className={list.sideFacet}>
+            <FacetGroup title="Show papers" current={flags}
+              onSelect={(_, row) => setParam(row, flags.includes(row as ShowKey) ? undefined : 'true')}
+              items={SHOW.map((f) => ({ value: f.key, label: f.label }))} />
+          </div>
 
           <Section title="Taxonomic groups">
             {shown.length ? (

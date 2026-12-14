@@ -511,6 +511,24 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void hasSpeciesSelectsWorksNamingASpecies() throws Exception {
+    long species = work("10.1/species", "Species");
+    long genus = work("10.1/genus", "Genus");
+    long sp = jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES ('Aus bus', 'BINOMIAL') RETURNING id", Long.class);
+    long ge = jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES ('Aus', 'UNINOMIAL') RETURNING id", Long.class);
+    for (long[] wn : new long[][] {{species, sp}, {genus, ge}}) {
+      jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, in_heading, "
+          + "only_reference, best_snippet, placement_method, salience, main_subject) "
+          + "VALUES (?, ?, 1, 0, true, false, false, false, 's', 'MATCH', 0.5, true)", wn[0], wn[1]);
+    }
+    JsonNode r = JSON.readTree(get("/api/works?hasSpecies=true").body());
+    assertThat(r.path("total").asLong()).isEqualTo(1);
+    assertThat(r.path("results").get(0).path("id").asLong()).isEqualTo(species);
+    JsonNode none = JSON.readTree(get("/api/works?hasSpecies=false").body());
+    assertThat(none.path("results").get(0).path("id").asLong()).isEqualTo(genus);
+  }
+
+  @Test
   void identifierSearchFindsByPmcid() throws Exception {
     long a = work("10.1/a", "A");
     long b = work("10.1/b", "B");

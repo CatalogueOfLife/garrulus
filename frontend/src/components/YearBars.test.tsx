@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { YearBars, labelIndices, niceTicks } from './YearBars';
 import { renderApp } from '../test/render';
@@ -52,6 +53,25 @@ describe('YearBars', () => {
     renderApp(<YearBars years={[{ year: 2024, works: 2 }, { year: 2025, works: 8 }, { year: 2026, works: 4 }]} range={{ from: 2025, to: 2026 }} />);
     const bars = screen.getAllByTestId('year-bar');
     expect(bars.map((b) => b.classList.contains('gr-current'))).toEqual([false, true, true]);
+  });
+  it('aClickOnABarSelectsItsYearAndASecondClickClearsIt', async () => {
+    const picked: (number | undefined)[] = [];
+    const years = [{ year: 2024, works: 2 }, { year: 2025, works: 8 }];
+    const view = renderApp(<YearBars years={years} onSelect={(y) => picked.push(y)} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '2025: 8 papers' }));
+    expect(picked).toEqual([2025]);
+    view.unmount();
+    renderApp(<YearBars years={years} range={{ from: 2025, to: 2025 }} onSelect={(y) => picked.push(y)} />);
+    const bar = screen.getByRole('button', { name: '2025: 8 papers' });
+    expect(bar).toHaveAttribute('aria-pressed', 'true');
+    bar.focus();
+    await user.keyboard('{Enter}');
+    expect(picked).toEqual([2025, undefined]);
+  });
+  it('barsAreNoButtonsWithoutOnSelect', () => {
+    renderApp(<YearBars years={[{ year: 2024, works: 2 }]} />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
   it('marksNoBarWithoutARange', () => {
     renderApp(<YearBars years={[{ year: 2024, works: 2 }, { year: 2025, works: 8 }]} />);

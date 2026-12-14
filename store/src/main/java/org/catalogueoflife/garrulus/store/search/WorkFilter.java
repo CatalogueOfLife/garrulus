@@ -9,7 +9,9 @@ import org.jspecify.annotations.Nullable;
  * usage id and matches works that name it or any descendant (via work_name.taxon_path); {@code name} is a name_string
  * id; {@code taxgroup} is hierarchical because work.taxgroups already holds the ancestor groups, {@code taxgroupNone}
  * selects the works whose main subjects have no group (work.taxgroups empty); {@code hasNames} selects works with
- * (true) or without (false) a main-subject name outside the references (work.has_names); {@code identifier}
+ * (true) or without (false) a main-subject name outside the references (work.has_names); {@code hasSpecies} selects
+ * works with (true) or without (false) a species-level name (binomial, trinomial, abbreviated) in the title or abstract
+ * outside the references, the names the journal levels count; {@code identifier}
  * is a normalised external identifier the work holds (work_identifier). Build it with {@link #builder()}: new filters
  * add a setter, not a constructor argument at every call site.
  */
@@ -27,6 +29,7 @@ public record WorkFilter(
     @Nullable Integer yearTo,
     @Nullable Boolean hasActs,
     @Nullable Boolean hasNames,
+    @Nullable Boolean hasSpecies,
     @Nullable String actType,
     boolean mainSubjectOnly,
     @Nullable String q,
@@ -52,7 +55,7 @@ public record WorkFilter(
   /** The same filter with other parts (an empty list: anywhere). */
   public WorkFilter withMentionedIn(List<String> parts) {
     return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo,
-        hasActs, hasNames, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
+        hasActs, hasNames, hasSpecies, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
   }
 
   /**
@@ -98,6 +101,7 @@ public record WorkFilter(
     private @Nullable Integer yearTo;
     private @Nullable Boolean hasActs;
     private @Nullable Boolean hasNames;
+    private @Nullable Boolean hasSpecies;
     private @Nullable String actType;
     private boolean mainSubjectOnly;
     private @Nullable String q;
@@ -176,6 +180,12 @@ public record WorkFilter(
       return this;
     }
 
+    /** Works with (true) or without (false) a species-level name in the title or abstract outside the references. */
+    public Builder hasSpecies(@Nullable Boolean v) {
+      this.hasSpecies = v;
+      return this;
+    }
+
     public Builder actType(@Nullable String v) {
       this.actType = v;
       return this;
@@ -215,7 +225,7 @@ public record WorkFilter(
     }
 
     public WorkFilter build() {
-      return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo, hasActs, hasNames, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
+      return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo, hasActs, hasNames, hasSpecies, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
           null);
     }
   }

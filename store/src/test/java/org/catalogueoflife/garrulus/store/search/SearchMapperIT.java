@@ -378,6 +378,37 @@ class SearchMapperIT extends AbstractPostgresIT {
     assertThat(searchPlan(WorkFilter.NAMED)).contains("work_list_date_named_idx").doesNotContain("Sort Key");
   }
 
+  /** A name of a kind (BINOMIAL, UNINOMIAL, ...) in the given parts of the work. */
+  void kindName(long work, String kind, boolean title, boolean abs, boolean onlyRef) {
+    long ns = jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES (?, ?) RETURNING id",
+        Long.class, "Kind " + SEQ.incrementAndGet(), kind);
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, "
+        + "in_heading, only_reference, best_snippet, placement_method, salience, main_subject) "
+        + "VALUES (?, ?, 1, 1, ?, ?, false, ?, 's', 'MATCH', 0.5, false)", work, ns, title, abs, onlyRef);
+  }
+
+  @Test
+  void hasSpeciesCountsSpeciesLevelNamesInTitleOrAbstractAsTheLevelsDo() {
+    long binomialTitle = indexed("2026-01-06", "binomial in the title", new String[] {});
+    kindName(binomialTitle, "BINOMIAL", true, false, false);
+    long trinomialAbstract = indexed("2026-01-05", "trinomial in the abstract", new String[] {});
+    kindName(trinomialAbstract, "TRINOMIAL", false, true, false);
+    long abbreviated = indexed("2026-01-04", "abbreviated", new String[] {});
+    kindName(abbreviated, "ABBREVIATED", false, true, false);
+    long genus = indexed("2026-01-03", "a genus only", new String[] {});
+    kindName(genus, "UNINOMIAL", true, false, false);
+    long body = indexed("2026-01-02", "a species in the body only", new String[] {});
+    kindName(body, "BINOMIAL", false, false, false);
+    long reference = indexed("2026-01-01", "a species in a reference", new String[] {});
+    kindName(reference, "BINOMIAL", true, false, true);
+    long none = indexed("2025-12-31", "no names", new String[] {});
+    assertThat(ids(WorkFilter.builder().hasSpecies(true).build()))
+        .containsExactly(binomialTitle, trinomialAbstract, abbreviated);
+    assertThat(ids(WorkFilter.builder().hasSpecies(false).build())).containsExactly(genus, body, reference, none);
+    assertThat(search.count(WorkFilter.builder().hasSpecies(true).build())).isEqualTo(3);
+    assertThat(WorkFilter.builder().hasNames(true).hasSpecies(true).build().listIndexed()).isFalse();
+  }
+
   @Test
   void hasNamesFilterAndFacetReadTheWorkFlag() {
     long named = indexed("2026-01-03", "named", new String[] {});

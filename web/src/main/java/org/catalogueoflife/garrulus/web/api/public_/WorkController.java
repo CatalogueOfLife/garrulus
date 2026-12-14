@@ -124,6 +124,7 @@ public class WorkController {
       @RequestParam(required = false) @Nullable Integer yearTo,
       @RequestParam(required = false) @Nullable Boolean hasActs,
       @RequestParam(required = false) @Nullable Boolean hasNames,
+      @RequestParam(required = false) @Nullable Boolean hasSpecies,
       @RequestParam(required = false) @Nullable String actType,
       @RequestParam(defaultValue = "false") boolean mainSubjectOnly,
       @RequestParam(required = false) @Nullable String q,
@@ -148,7 +149,7 @@ public class WorkController {
     WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
         .subfield(discipline(subfield, discipline)).level(LevelParam.parse(level)).oa(oa)
         .country(blankToNull(country)).source(source == null ? null : sources.survivorOrSelf(source))
-        .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs).hasNames(hasNames)
+        .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs).hasNames(hasNames).hasSpecies(hasSpecies)
         .actType(blankToNull(actType)).mainSubjectOnly(mainSubjectOnly).q(blankToNull(q))
         .identifier(identifiers.parseWorkFilter(identifier)).mentionedIn(MentionedInParam.parse(mentionedIn))
         .languages(LanguageParam.parse(language)).build();
