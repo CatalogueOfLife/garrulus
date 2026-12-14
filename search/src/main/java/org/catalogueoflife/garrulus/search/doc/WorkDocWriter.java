@@ -31,7 +31,12 @@ public class WorkDocWriter {
    * (deleting a document that is not there is no failure). With {@code requireAlias} the target must be an alias
    * (a request to a missing one is refused item by item instead of creating an index of that name).
    *
-   * @throws SearchUnavailableException when the request as a whole fails: unreachable, a timeout, 429 or a 5xx
+   * Items Elasticsearch refuses for the document itself (a 4xx such as the nested-objects limit) are returned in
+   * {@code rejected}; they will be refused again.
+   *
+   * @throws SearchUnavailableException when the request fails as a whole (unreachable, a timeout, 429 or a 5xx) or
+   *     an item fails for a reason that a later try can cure: status 429 or 5xx (thread pool full, shard not started)
+   *     or a missing index or alias. Nothing is lost by sending the whole batch again.
    */
   public WriteResult write(ElasticsearchClient client, String target, Collection<Long> ids, Map<Long, WorkDoc> docs,
       boolean requireAlias) {
@@ -56,12 +61,22 @@ public class WorkDocWriter {
       throw new SearchUnavailableException("search is unavailable: " + e.getMessage(), e);
     }
 
+    return summarise(response.items());
+  }
+
+  /** Counts the items of a bulk answer; the classification of failures is described on {@link #write}. */
+  static WriteResult summarise(List<BulkResponseItem> items) {
     int indexed = 0;
     int deleted = 0;
     Map<Long, String> rejected = new LinkedHashMap<>();
-    for (BulkResponseItem item : response.items()) {
+    for (BulkResponseItem item : items) {
       boolean delete = item.operationType() == OperationType.Delete;
       if (item.error() != null) {
+        if (unavailable(item)) {
+          // every operation is a full index or delete, so the caller can send the whole batch again
+          throw new SearchUnavailableException("search is unavailable: " + item.error().type() + " (status "
+              + item.status() + ") for work " + item.id() + ": " + reason(item));
+        }
         rejected.put(Long.valueOf(item.id()), reason(item));
       } else if (delete) {
         if ("deleted".equals(item.result())) deleted++;
@@ -70,6 +85,11 @@ public class WorkDocWriter {
       }
     }
     return new WriteResult(indexed, deleted, rejected);
+  }
+
+  /** Back-pressure (429), a server error (5xx) or a missing index or alias: retrying the batch can succeed. */
+  private static boolean unavailable(BulkResponseItem item) {
+    return item.status() == 429 || item.status() >= 500 || "index_not_found_exception".equals(item.error().type());
   }
 
   private static String reason(BulkResponseItem item) {

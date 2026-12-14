@@ -33,8 +33,12 @@ final class DocFixtures {
   }
 
   static void mention(JdbcTemplate jdbc, long work, long name, String actType) {
+    mention(jdbc, work, name, actType, "TITLE");
+  }
+
+  static void mention(JdbcTemplate jdbc, long work, long name, String actType, String blockType) {
     jdbc.update("INSERT INTO mention (work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, "
-        + "confidence, snippet, act_type) VALUES (?, ?, 'b', 'TITLE', 0, 1, 'v', 1, 's', ?)", work, name, actType);
+        + "confidence, snippet, act_type) VALUES (?, ?, 'b', ?, 0, 1, 'v', 1, 's', ?)", work, name, blockType, actType);
   }
 
   static void identifier(JdbcTemplate jdbc, long work, String scheme, String value) {

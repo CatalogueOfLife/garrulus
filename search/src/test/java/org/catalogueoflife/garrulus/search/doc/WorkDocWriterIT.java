@@ -91,13 +91,14 @@ class WorkDocWriterIT extends AbstractSearchIT {
   }
 
   @Test
-  void requireAliasRefusesAnIndexNameThatIsNoAlias() throws IOException {
-    var result = writer.write(client, index, List.of(1L), Map.of(1L, doc(1, 1)), true);
-    assertThat(result.indexed()).isZero();
-    assertThat(result.rejected()).containsOnlyKeys(1L);
-    var missing = writer.write(client, props.index() + "-v1-missing", List.of(1L), Map.of(1L, doc(1, 1)), true);
-    assertThat(missing.rejected()).containsOnlyKeys(1L);
-    assertThat(client.indices().exists(e -> e.index(props.index() + "-v1-missing")).value()).isFalse();
+  void aMissingAliasMakesTheWriteUnavailable() throws IOException {
+    // an index of that name is no alias, and a name that does not exist would be created without require_alias
+    assertThatThrownBy(() -> writer.write(client, index, List.of(1L), Map.of(1L, doc(1, 1)), true))
+        .isInstanceOf(SearchUnavailableException.class);
+    String missing = props.index() + "-v1-missing";
+    assertThatThrownBy(() -> writer.write(client, missing, List.of(1L), Map.of(1L, doc(1, 1)), true))
+        .isInstanceOf(SearchUnavailableException.class);
+    assertThat(client.indices().exists(e -> e.index(missing)).value()).isFalse();
   }
 
   @Test

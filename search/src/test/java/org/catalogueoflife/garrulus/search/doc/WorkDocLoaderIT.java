@@ -36,6 +36,8 @@ class WorkDocLoaderIT extends AbstractSearchIT {
     DocFixtures.mention(jdbc, work, titleName, "SP_NOV");
     DocFixtures.mention(jdbc, work, titleName, "SP_NOV");
     DocFixtures.mention(jdbc, work, abstractName, null);
+    // an act type cited in the references counts too: the act filters read all mentions
+    DocFixtures.mention(jdbc, work, refName, "COMB_NOV", "REFERENCE");
     DocFixtures.identifier(jdbc, work, "DOI", "10.1/x");
     DocFixtures.identifier(jdbc, work, "ZENODO", "77");
     jdbc.update("UPDATE work SET has_acts = true, has_names = true WHERE id = ?", work);
@@ -60,7 +62,7 @@ class WorkDocLoaderIT extends AbstractSearchIT {
     assertThat(doc.hasNames()).isTrue();
     assertThat(doc.language()).isNull();
     assertThat(doc.identifiers()).containsExactlyInAnyOrder("DOI:10.1/x", "ZENODO:77");
-    assertThat(doc.actTypes()).containsExactly("SP_NOV");
+    assertThat(doc.actTypes()).containsExactly("COMB_NOV", "SP_NOV");
 
     assertThat(doc.refNames()).containsExactly(Long.toString(refName));
     assertThat(doc.names()).extracting(WorkDocNames::name)

@@ -7,9 +7,12 @@ import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import java.net.URI;
 import java.time.Duration;
 import org.apache.hc.core5.util.Timeout;
+import org.catalogueoflife.garrulus.search.doc.WorkDocLoader;
+import org.catalogueoflife.garrulus.search.doc.WorkDocWriter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
  * The Elasticsearch clients. They connect lazily: nothing here contacts Elasticsearch at start, so an app starts
@@ -18,6 +21,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 @EnableConfigurationProperties(SearchProperties.class)
+@Import({WorkDocLoader.class, WorkDocWriter.class})
 public class SearchConfig {
 
   static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(1);
