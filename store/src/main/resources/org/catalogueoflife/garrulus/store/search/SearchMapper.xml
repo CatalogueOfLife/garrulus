@@ -104,6 +104,20 @@
     </trim>
   </sql>
 
+  <!-- hasActs with a taxon, name or group (f.actTarget()): the act must be on a name of it (under the taxon, the name
+       itself, a main subject of the group) that meets the other name conditions (main subject, part), outside the
+       references, in a work whose acts are its own (has_acts leaves out acts cited in references). A follow's "new
+       names only" and the taxon tree (StatsMapper act_works) count the same. Without a target an act anywhere counts. -->
+  <sql id="actsOnNames">
+    (COALESCE(w.has_acts, false) AND EXISTS (SELECT 1 FROM work_name wn WHERE wn.work_id = w.id AND NOT wn.only_reference
+      AND cardinality(wn.act_types) &gt; 0
+      <if test="f.taxon != null"> AND wn.taxon_path @&gt; ARRAY[#{f.taxon}]::text[]</if>
+      <if test="f.name != null"> AND wn.name_string_id = #{f.name}</if>
+      <if test="f.taxon == null and f.name == null"> AND wn.main_subject AND wn.taxgroup IN
+        <foreach collection="f.taxgroupMembers" item="g" open="(" separator="," close=")">#{g}</foreach></if>
+      <if test="f.mainSubjectOnly"> AND wn.main_subject</if><include refid="mentionedIn"/>))
+  </sql>
+
   <!-- The one filter shared by search, count and facet. Parameter object is "f". The mentionedIn facet repeats its
        name-row conditions in "partFlag": change both together. -->
   <sql id="where">
@@ -121,7 +135,8 @@
     <if test="f.source != null"> AND w.source_id = #{f.source}</if>
     <if test="f.yearFrom != null"> <![CDATA[ AND w.year >= #{f.yearFrom} ]]></if>
     <if test="f.yearTo != null"> <![CDATA[ AND w.year <= #{f.yearTo} ]]></if>
-    <if test="f.hasActs != null"> AND COALESCE(w.has_acts, false) = #{f.hasActs}</if>
+    <if test="f.hasActs != null and !f.actTarget()"> AND COALESCE(w.has_acts, false) = #{f.hasActs}</if>
+    <if test="f.hasActs != null and f.actTarget()"> AND <if test="!f.hasActs">NOT </if><include refid="actsOnNames"/></if>
     <!-- a plain predicate, so the named list matches work_list_date_named_idx (V24) -->
     <if test="f.hasNames != null"> AND w.has_names = #{f.hasNames}</if>
     <!-- a species-level name in the title or abstract outside the references: what the journal levels count -->
@@ -245,6 +260,7 @@
         <when test="facet == 'year'">w.year::text</when>
         <when test="facet == 'source'">w.source_id::text</when>
         <when test="facet == 'language'">COALESCE(w.language, '')</when>
+        <when test="facet == 'hasActs' and f.actTarget()">CASE WHEN <include refid="actsOnNames"/> THEN 'true' ELSE 'false' END</when>
         <when test="facet == 'hasNames'">CASE WHEN w.has_names THEN 'true' ELSE 'false' END</when>
         <otherwise>CASE WHEN COALESCE(w.has_acts, false) THEN 'true' ELSE 'false' END</otherwise>
       </choose>

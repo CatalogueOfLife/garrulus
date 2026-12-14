@@ -45,6 +45,7 @@ class SearchMapperIT extends AbstractPostgresIT {
     Builder code(String v) { code = v; return this; }
     Builder level(String... v) { level = List.of(v); return this; }
     Builder main() { mainSubjectOnly = true; return this; }
+    Builder acts(Boolean v) { hasActs = v; return this; }
 
     WorkFilter build() {
       return WorkFilter.builder().taxon(taxon).code(code).taxgroup(taxgroup).level(level).source(source)
@@ -272,6 +273,49 @@ class SearchMapperIT extends AbstractPostgresIT {
     assertThat(search.count(filter(x -> x.level("")))).isEqualTo(3);
     assertThat(search.facet(filter(x -> x), "level")).containsExactlyInAnyOrder(new FacetCount("TAXONOMIC", 1),
         new FacetCount("SPECIES", 1), new FacetCount("BROAD", 1), new FacetCount("", 3));
+  }
+
+  /** A name row with acts (empty for none), its taxgroup and main-subject flag; returns its name string id. */
+  long actName(long work, String taxonId, String taxgroup, boolean main, String... acts) {
+    long ns = jdbc.queryForObject("INSERT INTO name_string (name, kind) VALUES (?, 'SCIENTIFIC') RETURNING id",
+        Long.class, "Act name " + SEQ.incrementAndGet());
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, "
+        + "in_heading, only_reference, best_snippet, placement_method, usage_id, taxon_path, salience, main_subject, "
+        + "taxgroup, act_types) VALUES (?, ?, 1, 1, false, false, false, false, 's', 'MATCH', ?, ?, 0.5, ?, ?, ?)",
+        work, ns, taxonId, new String[] {taxonId, "ROOT"}, main, taxgroup, acts);
+    return ns;
+  }
+
+  @Test
+  void withATaxonNameOrGroupHasActsMeansAnActOnANameOfIt() {
+    // a new mite species that names its host plant: the act is the mite's, not the plant's
+    long mite = indexed("2026-01-01", "mite", new String[] {"Coleoptera", "Insects", "Animals", "Plants"});
+    jdbc.update("UPDATE work SET has_acts = true WHERE id = ?", mite);
+    long miteNs = actName(mite, "MITE", "Coleoptera", true, "SP_NOV");
+    long plantNs = actName(mite, "PLANT", "Plants", true);
+    long plain = indexed("2026-01-02", "plant", new String[] {"Plants"});
+    actName(plain, "PLANT", "Plants", true);
+    // a name with an act in a work whose acts are not its own (cited only): no act paper
+    long cited = indexed("2026-01-03", "cited", new String[] {});
+    actName(cited, "MITE", null, false, "SP_NOV");
+
+    assertThat(ids(filter(x -> x.taxon("MITE").acts(true)))).containsExactly(mite);
+    assertThat(ids(filter(x -> x.taxon("PLANT").acts(true)))).isEmpty();
+    assertThat(ids(filter(x -> x.taxon("PLANT").acts(false)))).containsExactlyInAnyOrder(mite, plain);
+    assertThat(ids(filter(x -> x.taxon("MITE").acts(false)))).containsExactly(cited);
+    // the act must be on a name that meets the other name conditions: here a main subject
+    assertThat(ids(filter(x -> x.taxon("ROOT").main().acts(true)))).containsExactly(mite);
+    assertThat(ids(WorkFilter.builder().name(miteNs).hasActs(true).build())).containsExactly(mite);
+    assertThat(ids(WorkFilter.builder().name(plantNs).hasActs(true).build())).isEmpty();
+    // a group: an act on a main subject of the group (Coleoptera is one of the insects)
+    assertThat(ids(filter(x -> x.taxgroup("Insects").acts(true)))).containsExactly(mite);
+    assertThat(ids(filter(x -> x.taxgroup("Plants").acts(true)))).isEmpty();
+    // without a taxon, name or group an act anywhere in the work counts, as before
+    assertThat(ids(filter(x -> x.acts(true)))).containsExactly(mite);
+    // the facet splits the taxon's works the same way
+    assertThat(search.facet(filter(x -> x.taxon("PLANT")), "hasActs")).containsExactly(new FacetCount("false", 2));
+    assertThat(search.facet(filter(x -> x.taxon("MITE")), "hasActs"))
+        .containsExactlyInAnyOrder(new FacetCount("true", 1), new FacetCount("false", 1));
   }
 
   @Test

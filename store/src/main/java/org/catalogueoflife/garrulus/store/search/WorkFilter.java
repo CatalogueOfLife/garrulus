@@ -68,6 +68,14 @@ public record WorkFilter(
   }
 
   /** Whether the filter selects works of journals without a level. */
+  /**
+   * Whether {@code hasActs} asks for an act on a name of the filter's target (a name under the taxon, the name, a main
+   * subject of the group) rather than anywhere in the work, as a follow's "new names only" does.
+   */
+  public boolean actTarget() {
+    return taxon != null || name != null || taxgroup != null;
+  }
+
   public boolean levelNone() {
     return level.contains("");
   }

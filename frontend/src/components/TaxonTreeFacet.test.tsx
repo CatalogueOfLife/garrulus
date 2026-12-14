@@ -34,6 +34,17 @@ describe('TaxonTreeFacet', () => {
     expect(picked).toEqual(['G1', undefined]);
   });
 
+  it('withActsCountsOnlyPapersWithAnActOnANameOfEachTaxon', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/stats/taxa', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ rootId: 'O', path: [t('O', 'Araneae', 'order', 2)], children: [], childrenTotal: 0 });
+    }));
+    renderApp(<TaxonTreeFacet acts onFocus={() => {}} />);
+    await screen.findByRole('list', { name: 'Taxa' });
+    expect(seen[0].get('hasActs')).toBe('true');
+  });
+
   it('aFocusAboveTheRootGoesToTheTaxonClickedNotToTheRoot', async () => {
     server.use(http.get('/api/stats/taxa', () => HttpResponse.json({ rootId: 'O',
       path: [t('K', 'Animalia', 'kingdom', 9), t('P', 'Arthropoda', 'phylum', 9)], children: [t('C', 'Arachnida', 'class', 9)],

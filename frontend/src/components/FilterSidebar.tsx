@@ -105,16 +105,19 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The filters the taxon tree's nightly figures can follow: besides the focus itself only years or one journal. */
-const TREE_KEYS = new Set(['taxon', 'hasNames', 'offset', 'limit', 'source', 'yearFrom', 'yearTo']);
+const TREE_KEYS = new Set(['taxon', 'hasNames', 'hasActs', 'offset', 'limit', 'source', 'yearFrom', 'yearTo']);
 
-/** The scope of the taxon tree for these filters (a year range or a journal), null when another filter is set. */
-export function treeScope(f: WorkFilter): { source?: string; yearFrom?: string; yearTo?: string } | null {
+/**
+ * The scope of the taxon tree for these filters (a year range or a journal, and papers with acts), null when another
+ * filter is set. The tree counts papers with an act on a name of each taxon, so it has no count of papers without acts.
+ */
+export function treeScope(f: WorkFilter): { source?: string; yearFrom?: string; yearTo?: string; acts?: boolean } | null {
   for (const [k, v] of Object.entries(f)) {
     if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) continue;
     if (!TREE_KEYS.has(k)) return null;
   }
-  if ((f.source && (f.yearFrom || f.yearTo)) || f.hasNames === 'false') return null;
-  return { source: f.source, yearFrom: f.yearFrom, yearTo: f.yearTo };
+  if ((f.source && (f.yearFrom || f.yearTo)) || f.hasNames === 'false' || f.hasActs === 'false') return null;
+  return { source: f.source, yearFrom: f.yearFrom, yearTo: f.yearTo, ...(f.hasActs === 'true' ? { acts: true } : {}) };
 }
 
 export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange }: Props) {
@@ -143,7 +146,7 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
       {scope
         ? <TaxonTreeFacet focus={filter.taxon} {...scope}
             onFocus={(id, label) => onChange({ taxon: id, offset: undefined }, { taxonLabel: id ? label : null })} />
-        : <Text size="xs" c="dimmed" mt={4}>The taxon tree shows without filters other than years or a journal.</Text>}
+        : <Text size="xs" c="dimmed" mt={4}>The taxon tree shows without filters other than years, a journal or acts.</Text>}
 
       {/* two toggles: named works are the default (no hasNames), switching it off lists all works */}
       <FacetGroup title="Names"

@@ -27,7 +27,10 @@
   <update id="rebuildTaxonStats">
     WITH fresh AS MATERIALIZED (
       SELECT t.taxon_id, w.year, count(DISTINCT wn.work_id)::int AS works,
-             (count(DISTINCT wn.work_id) FILTER (WHERE wn.main_subject))::int AS main_subject_works
+             (count(DISTINCT wn.work_id) FILTER (WHERE wn.main_subject))::int AS main_subject_works,
+             <!-- an act on this name, in a work whose acts are its own (has_acts leaves out acts cited in references):
+                  the works filter hasActs with a taxon (SearchMapper "actsOnNames") counts the same -->
+             (count(DISTINCT wn.work_id) FILTER (WHERE w.has_acts AND cardinality(wn.act_types) &gt; 0))::int AS act_works
       FROM work_name wn
       JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
       CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
@@ -35,9 +38,10 @@
       GROUP BY t.taxon_id, w.year),
     del AS (DELETE FROM taxon_stats s WHERE NOT EXISTS
       (SELECT 1 FROM fresh f WHERE f.taxon_id = s.taxon_id AND f.year = s.year))
-    INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works)
-    SELECT taxon_id, year, works, main_subject_works FROM fresh
-    ON CONFLICT (taxon_id, year) DO UPDATE SET works = excluded.works, main_subject_works = excluded.main_subject_works
+    INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works, act_works)
+    SELECT taxon_id, year, works, main_subject_works, act_works FROM fresh
+    ON CONFLICT (taxon_id, year) DO UPDATE SET works = excluded.works, main_subject_works = excluded.main_subject_works,
+      act_works = excluded.act_works
   </update>
 
   <update id="rebuildTaxonNodes">
@@ -65,7 +69,8 @@
 
   <update id="rebuildSourceTaxonStats">
     WITH fresh AS MATERIALIZED (
-      SELECT w.source_id, t.taxon_id, count(DISTINCT wn.work_id)::int AS works
+      SELECT w.source_id, t.taxon_id, count(DISTINCT wn.work_id)::int AS works,
+             (count(DISTINCT wn.work_id) FILTER (WHERE w.has_acts AND cardinality(wn.act_types) &gt; 0))::int AS act_works
       FROM work_name wn
       JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.source_id IS NOT NULL
       CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
@@ -73,10 +78,10 @@
       GROUP BY w.source_id, t.taxon_id),
     del AS (DELETE FROM source_taxon_stats s WHERE NOT EXISTS
       (SELECT 1 FROM fresh f WHERE f.source_id = s.source_id AND f.taxon_id = s.taxon_id))
-    INSERT INTO source_taxon_stats (source_id, taxon_id, works)
-    SELECT source_id, taxon_id, works FROM fresh
-    ON CONFLICT (source_id, taxon_id) DO UPDATE SET works = excluded.works
-      WHERE source_taxon_stats.works &lt;&gt; excluded.works
+    INSERT INTO source_taxon_stats (source_id, taxon_id, works, act_works)
+    SELECT source_id, taxon_id, works, act_works FROM fresh
+    ON CONFLICT (source_id, taxon_id) DO UPDATE SET works = excluded.works, act_works = excluded.act_works
+      WHERE (source_taxon_stats.works, source_taxon_stats.act_works) IS DISTINCT FROM (excluded.works, excluded.act_works)
   </update>
 
   <resultMap id="languageYear" type="org.catalogueoflife.garrulus.store.lang.LanguageYear">

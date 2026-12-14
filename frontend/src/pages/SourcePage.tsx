@@ -180,8 +180,10 @@ export function SourcePage() {
               items={SHOW.map((f) => ({ value: f.key, label: f.label }))} />
           </div>
 
-          <TaxonTreeFacet side source={id} focus={taxon} onFocus={(t) => setParam('taxon', t)}
-            note="Papers of this journal naming each taxon, all years." />
+          <TaxonTreeFacet side source={id} focus={taxon} acts={flags.includes('hasActs')} onFocus={(t) => setParam('taxon', t)}
+            note={flags.includes('hasActs')
+              ? 'Papers of this journal with a nomenclatural act on a name of each taxon, all years.'
+              : 'Papers of this journal naming each taxon, all years.'} />
 
           <Section title="Taxonomic groups">
             {shown.length ? (

@@ -39,17 +39,21 @@ public class TaxonTreeController {
   public TaxonTree taxa(@RequestParam(required = false) @Nullable String taxon,
       @RequestParam(required = false) @Nullable Long source,
       @RequestParam(required = false) @Nullable Integer yearFrom, @RequestParam(required = false) @Nullable Integer yearTo,
-      @RequestParam(defaultValue = "false") boolean all) {
+      @RequestParam(required = false) @Nullable Boolean hasActs, @RequestParam(defaultValue = "false") boolean all) {
     if (source != null && (yearFrom != null || yearTo != null)) {
       throw WorkController.bad("a journal's tree covers all years: give source or years, not both");
     }
+    if (Boolean.FALSE.equals(hasActs)) {
+      throw WorkController.bad("the tree counts papers with acts (hasActs=true) or all papers, not those without acts");
+    }
+    boolean acts = Boolean.TRUE.equals(hasActs);
     String focus = taxon == null || taxon.isBlank() ? null : taxon.strip();
-    List<TaxonCount> focusPath = focus == null ? List.of() : tree.path(focus, source, yearFrom, yearTo);
+    List<TaxonCount> focusPath = focus == null ? List.of() : tree.path(focus, source, yearFrom, yearTo, acts);
     if (focus != null && focusPath.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "unknown taxon " + focus);
     }
     // the lowest common root and its children
-    List<TaxonCount> kids = tree.children(null, source, yearFrom, yearTo);
+    List<TaxonCount> kids = tree.children(null, source, yearFrom, yearTo, acts);
     TaxonCount root;
     if (kids.isEmpty()) {
       return new TaxonTree(null, List.of(), List.of(), 0);
@@ -57,10 +61,10 @@ public class TaxonTreeController {
       root = new TaxonCount(null, "All", null, null);
     } else {
       root = kids.getFirst();
-      kids = tree.children(root.id(), source, yearFrom, yearTo);
+      kids = tree.children(root.id(), source, yearFrom, yearTo, acts);
       for (int depth = 0; depth < MAX_DEPTH && kids.size() == 1 && Objects.equals(kids.getFirst().works(), root.works()); depth++) {
         root = kids.getFirst();
-        kids = tree.children(root.id(), source, yearFrom, yearTo);
+        kids = tree.children(root.id(), source, yearFrom, yearTo, acts);
       }
     }
     List<TaxonCount> path = new ArrayList<>();
@@ -81,7 +85,7 @@ public class TaxonTreeController {
         path.addAll(at < 0 ? focusPath : focusPath.subList(at, focusPath.size()));
       }
       if (!focus.equals(root.id())) {
-        kids = tree.children(focus, source, yearFrom, yearTo);
+        kids = tree.children(focus, source, yearFrom, yearTo, acts);
       }
     }
     int total = kids.size();

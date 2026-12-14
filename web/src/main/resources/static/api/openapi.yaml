@@ -64,7 +64,7 @@ paths:
         - {name: source, in: query, description: "A journal id; the id of a merged journal filters by its survivor.", schema: {type: integer, format: int64}}
         - {name: yearFrom, in: query, schema: {type: integer}}
         - {name: yearTo, in: query, schema: {type: integer}}
-        - {name: hasActs, in: query, schema: {type: boolean}}
+        - {name: hasActs, in: query, description: "true: only works with a nomenclatural act of their own; with taxon, name or taxgroup the act must be on a name of it (under the taxon, the name itself, a main subject of the group) that meets the other name conditions. false: the other works.", schema: {type: boolean}}
         - {name: hasNames, in: query, description: "true: only works with a scientific name to show (a main-subject name outside the references); false: only works without one. Absent: every work (the web app sends true by default).", schema: {type: boolean}}
         - {name: hasSpecies, in: query, description: "true: only works naming a species or below (a binomial, trinomial or abbreviated name) in the title or abstract outside the references, the names the journal levels count; false: only works without one.", schema: {type: boolean}}
         - {name: actType, in: query, schema: {type: string}}
@@ -210,6 +210,7 @@ paths:
         - {name: source, in: query, description: "A journal id: that journal's tree over all years. Not together with years (400).", schema: {type: integer, format: int64}}
         - {name: yearFrom, in: query, schema: {type: integer}}
         - {name: yearTo, in: query, schema: {type: integer}}
+        - {name: hasActs, in: query, description: "true: count only papers with a nomenclatural act on a name under each taxon (as /api/works with taxon and hasActs=true). false is a 400.", schema: {type: boolean}}
         - {name: all, in: query, description: "Every child; else the first 20 by works.", schema: {type: boolean, default: false}}
       responses:
         "200":

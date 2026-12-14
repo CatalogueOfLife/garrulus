@@ -38,6 +38,9 @@ describe('FilterSidebar', () => {
     // works without names have no taxa
     expect(treeScope({ hasNames: 'false' })).toBeNull();
     expect(treeScope({ level: ['TAXONOMIC'] })).toBeNull();
+    // with acts the tree counts papers with an act on a name of each taxon; it has no count of papers without
+    expect(treeScope({ hasActs: 'true', yearFrom: '2025' })).toEqual({ yearFrom: '2025', acts: true });
+    expect(treeScope({ hasActs: 'false' })).toBeNull();
   });
 
   it('theTaxonTreeSetsTheTaxonFilter', async () => {
@@ -64,7 +67,7 @@ describe('FilterSidebar', () => {
       return HttpResponse.json({ path: [], children: [], childrenTotal: 0 });
     }));
     renderApp(<FilterSidebar filter={{ taxgroup: 'Insects' }} taxGroups={taxGroups} onChange={noop} facets={{}} />);
-    expect(screen.getByText('The taxon tree shows without filters other than years or a journal.')).toBeInTheDocument();
+    expect(screen.getByText('The taxon tree shows without filters other than years, a journal or acts.')).toBeInTheDocument();
     await waitFor(() => expect(asked).toBe(false));
   });
 

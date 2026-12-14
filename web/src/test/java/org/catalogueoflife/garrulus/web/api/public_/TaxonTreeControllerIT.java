@@ -139,6 +139,29 @@ class TaxonTreeControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void hasActsCountsOnlyPapersWithAnActOnANameUnderEachTaxon() throws Exception {
+    spiders();
+    // acts only on Salticidae, in 2025: the tree opens down at it
+    for (String id : List.of("K", "P", "C", "O", "F2")) {
+      jdbc.update("UPDATE taxon_stats SET act_works = 2 WHERE taxon_id = ? AND year = 2025", id);
+    }
+    JsonNode t = tree("?hasActs=true");
+    assertThat(ids(t.path("path"))).containsExactly("F2");
+    assertThat(t.path("path").get(0).path("works").asLong()).isEqualTo(2);
+    assertThat(tree("?hasActs=true&yearTo=2024").path("path").isEmpty()).isTrue();
+    // the focus keeps its path, counted with acts
+    JsonNode f = tree("?hasActs=true&taxon=F1");
+    assertThat(ids(f.path("path"))).containsExactly("K", "P", "C", "O", "F1");
+    assertThat(f.path("path").get(4).path("works").asLong()).isZero();
+    long src = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('J', 'MANUAL') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO source_taxon_stats (source_id, taxon_id, works, act_works) VALUES (?, 'K', 3, 1), (?, 'P', 3, 0)",
+        src, src);
+    assertThat(ids(tree("?hasActs=true&source=" + src).path("path"))).containsExactly("K");
+    // the tree has no count of papers without acts
+    assertThat(get("/api/stats/taxa?hasActs=false").statusCode()).isEqualTo(400);
+  }
+
+  @Test
   void unknownTaxonIs404AndNoTaxaIsEmpty() throws Exception {
     JsonNode empty = tree("");
     assertThat(empty.path("path").isEmpty()).isTrue();

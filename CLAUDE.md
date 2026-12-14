@@ -1381,19 +1381,25 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 ## Public API (`web`, no token)
 
 `/api/works` (filters `taxon`, `name`, `code`, `taxgroup`, `subfield`, repeatable `level`, `oa`, `country`, `source`,
-`yearFrom`, `yearTo`, `hasActs`, `hasNames`, `hasSpecies` (a species-level name in title or abstract outside the
+`yearFrom`, `yearTo`, `hasActs` (an act of the work's own, `work.has_acts`; with `taxon`, `name` or `taxgroup` the act
+must be on a name of it, under the taxon, the name itself or a main subject of the group, that meets the other name
+conditions (`mainSubjectOnly`, `mentionedIn`) outside the references, `actsOnNames` in `SearchMapper.xml`, also its facet,
+the feeds and `/api/taxa/{colId}/works`: what a follow's "new names only" and the tree's `act_works` count, so a new mite
+that names its host plant is no act paper of the plant; decided 2026-12-14), `hasNames`, `hasSpecies` (a species-level name in title or abstract outside the
 references, as the journal levels count; the journal page's "Show papers" toggles and its clickable year chart use it with
 `hasNames`, `hasActs` and the year, 2026-12-14), `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
 `offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions (`partFlag` in `SearchMapper.xml`) repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
 to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not followed) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
 `/api/stats/taxa` (the taxon tree, 2026-12-14, spec `docs/superpowers/specs/2026-12-14-taxon-tree-design.md`: `taxon`
-= focus, `source` (a journal, all years) or `yearFrom`/`yearTo`, not both (400), `all`; answers the path from the lowest
+= focus, `source` (a journal, all years) or `yearFrom`/`yearTo`, not both (400), `hasActs=true` (counts `act_works`, V32:
+papers with an act on a name under each taxon; `false` is a 400), `all`; answers the path from the lowest
 common root to the focus and the focus's children, first 20 by works; several top taxa share a root "All" with null id
 and count; an unknown focus is 404; read only from `taxon_node` and `source_taxon_stats` (V31, rebuilt by the nightly
 `REBUILD_STATS` with `taxon_stats`, from the current release's `name_match` classifications, synonyms no nodes) and
 `taxon_stats`, never counted live; the SPA's "Taxa" tree in the search sidebar shows only while the other filters are at
-most years or one journal (`treeScope`), the journal page's always shows the journal over all years; a click sets the
+most years, one journal and `hasActs=true` (`treeScope`), the journal page's always shows the journal over all years and
+follows its "With nomenclatural acts" toggle; a click sets the
 `taxon` filter), `/api/stats/languages` (works per language and year, `taxgroup/code/country/yearFrom/yearTo`; read from `language_stats`, as are a taxon's and a source's `languages` from `taxon_language_stats` and a live per-source count; `REBUILD_STATS` fills them), repeatable `language` filter and facet on works (`none` = undecided; the facet shows undecided as `''`), `taxgroup=none` for works none of whose main subjects has a group (the taxgroup facet counts them as `''`; the UI's "Unknown", which offers no feed or follow), `/api/vocab/taxgroup`, `/api/vocab/discipline` (`discipline` is an alias of the `subfield` filter; a retired code resolves to
 its replacement). `level` (`LevelParam`; works, `/api/sources`, the four feeds as `?level=`): repeatable, any case, an exact match on the
 journal's measured level, values OR-ed (`level=TAXONOMIC&level=SPECIES` is both, not "SPECIES or better"); `none` (the empty

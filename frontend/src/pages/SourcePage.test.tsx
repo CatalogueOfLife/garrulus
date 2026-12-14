@@ -309,6 +309,12 @@ describe('SourcePage', () => {
     // the root clears it again
     await user.click(within(screen.getByRole('list', { name: 'Taxa' })).getByRole('button', { name: 'Araneae' }));
     await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('taxon='));
+    expect(trees.every((q) => !q.has('hasActs'))).toBe(true);
+    // "With nomenclatural acts" switches the tree to papers with an act on a name of each taxon
+    await user.click(screen.getByRole('button', { name: /With nomenclatural acts/ }));
+    await waitFor(() => expect(trees.at(-1)!.get('hasActs')).toBe('true'));
+    expect(screen.getByText('Papers of this journal with a nomenclatural act on a name of each taxon, all years.'))
+      .toBeInTheDocument();
   });
 
   it('keepsFeedWithoutLanguageFilter', async () => {

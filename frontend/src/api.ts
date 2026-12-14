@@ -379,9 +379,11 @@ export const getWork = (id: number | string) => getJson<WorkDetail>(`/api/works/
 export const getName = (id: number | string) => getJson<NameFull>(`/api/names/${encodeURIComponent(id)}`);
 export const searchNames = (q: string, limit = 10) =>
   getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`);
-export function getTaxonTree(q: { taxon?: string; source?: string; yearFrom?: string; yearTo?: string; all?: boolean }) {
+export function getTaxonTree(q: { taxon?: string; source?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }) {
   const p = new URLSearchParams();
   for (const k of ['taxon', 'source', 'yearFrom', 'yearTo'] as const) if (q[k]) p.set(k, q[k]!);
+  // papers with an act on a name of each taxon (the works filter hasActs with a taxon counts the same)
+  if (q.acts) p.set('hasActs', 'true');
   if (q.all) p.set('all', 'true');
   return getJson<TaxonTree>(`/api/stats/taxa?${p}`);
 }

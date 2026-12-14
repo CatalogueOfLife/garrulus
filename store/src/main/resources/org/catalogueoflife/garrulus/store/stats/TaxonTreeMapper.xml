@@ -11,11 +11,13 @@
     </constructor>
   </resultMap>
 
-  <!-- the works of node n in scope: a journal (all years) or the years in range -->
+  <!-- the works of node n in scope: a journal (all years) or the years in range; with acts only those with an act on a
+       name under n -->
+  <sql id="col"><choose><when test="acts">act_works</when><otherwise>works</otherwise></choose></sql>
   <sql id="works">
     <choose>
-      <when test="source != null">(SELECT s.works::bigint FROM source_taxon_stats s WHERE s.source_id = #{source} AND s.taxon_id = n.id)</when>
-      <otherwise>(SELECT sum(t.works)::bigint FROM taxon_stats t WHERE t.taxon_id = n.id
+      <when test="source != null">(SELECT s.<include refid="col"/>::bigint FROM source_taxon_stats s WHERE s.source_id = #{source} AND s.taxon_id = n.id)</when>
+      <otherwise>(SELECT sum(t.<include refid="col"/>)::bigint FROM taxon_stats t WHERE t.taxon_id = n.id
         <if test="yearFrom != null"> AND t.year &gt;= #{yearFrom}</if><if test="yearTo != null"> AND t.year &lt;= #{yearTo}</if>)</otherwise>
     </choose>
   </sql>

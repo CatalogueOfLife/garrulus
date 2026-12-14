@@ -55,6 +55,58 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
         + "VALUES (?, ?, 1, 1, false, false, false, ?, 's', 'MATCH', ?, ?, 0.5, false)", work, ns, onlyRef, path[0], path);
   }
 
+  /** A name with acts outside the references. */
+  void actName(long work, long ns, String... path) {
+    jdbc.update("INSERT INTO work_name (work_id, name_string_id, mention_count, body_count, in_title, in_abstract, in_heading, "
+        + "only_reference, best_snippet, placement_method, usage_id, taxon_path, salience, main_subject, act_types) "
+        + "VALUES (?, ?, 1, 1, false, false, false, false, 's', 'MATCH', ?, ?, 0.5, false, '{SP_NOV}')", work, ns, path[0], path);
+  }
+
+  void ownActs(long work) {
+    jdbc.update("UPDATE work SET has_acts = true WHERE id = ?", work);
+  }
+
+  @Test
+  void actsCountOnlyWhereTheActIsOnANameUnderTheTaxon() {
+    long mite = nameString("Araneus novus");
+    match(mite, 2, "S", "Araneus novus", "species", "accepted", CLS);
+    long plant = nameString("Annona squamosa");
+    match(plant, 2, "P", "Annona squamosa", "species", "accepted",
+        "[{\"id\":\"PG\",\"name\":\"Annona\",\"rank\":\"genus\"},{\"id\":\"PL\",\"name\":\"Plantae\",\"rank\":\"kingdom\"}]");
+    long journal = source();
+    // a new spider that names its host plant: the act is the spider's
+    long described = work(2025, journal);
+    ownActs(described);
+    actName(described, mite, "S", "G", "F", "O", "K");
+    name(described, plant, false, "P", "PG", "PL");
+    // an act on a name of a work whose acts are not its own (cited only) counts nowhere
+    long cited = work(2025, journal);
+    actName(cited, mite, "S", "G", "F", "O", "K");
+    rebuild();
+    assertThat(tree.children(null, null, null, null, false)).containsExactly(
+        new TaxonCount("K", "Animalia", "kingdom", 2L), new TaxonCount("PL", "Plantae", "kingdom", 1L));
+    assertThat(tree.children(null, null, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+    assertThat(tree.children(null, null, 2025, 2025, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+    assertThat(tree.children(null, journal, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+    assertThat(tree.path("G", journal, null, null, true)).extracting(TaxonCount::works).containsExactly(1L, 1L, 1L, 1L);
+    assertThat(tree.path("PG", null, null, null, true)).extracting(TaxonCount::works).containsExactly(0L, 0L);
+  }
+
+  @Test
+  void anActFoundLaterIsCountedAtTheNextRebuild() {
+    long sp = nameString("Araneus diadematus");
+    match(sp, 2, "S", "Araneus diadematus", "species", "accepted", CLS);
+    long journal = source();
+    long w = work(2025, journal);
+    actName(w, sp, "S", "G", "F", "O", "K");
+    rebuild();
+    assertThat(tree.children(null, journal, null, null, true)).isEmpty();
+    ownActs(w);
+    rebuild();
+    assertThat(tree.children(null, journal, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+    assertThat(tree.children(null, null, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+  }
+
   void rebuild() {
     stats.rebuildTaxonNodes();
     stats.rebuildTaxonStats();
@@ -90,10 +142,10 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
     // a name in the references only counts nowhere
     name(w3, sp, true, "S", "G", "F", "O", "K");
     rebuild();
-    assertThat(tree.children(null, null, null, null)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 2L));
-    assertThat(tree.children("F", null, 2025, 2025)).containsExactly(new TaxonCount("G", "Araneus", "genus", 1L));
-    assertThat(tree.children("F", null, 2026, null)).isEmpty();
-    assertThat(tree.children("S", null, null, null)).isEmpty();
+    assertThat(tree.children(null, null, null, null, false)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 2L));
+    assertThat(tree.children("F", null, 2025, 2025, false)).containsExactly(new TaxonCount("G", "Araneus", "genus", 1L));
+    assertThat(tree.children("F", null, 2026, null, false)).isEmpty();
+    assertThat(tree.children("S", null, null, null, false)).isEmpty();
   }
 
   @Test
@@ -106,9 +158,9 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
     name(work(2025, journal), sp, false, "S", "G", "F", "O", "K");
     name(work(2025, other), sp, false, "S", "G", "F", "O", "K");
     rebuild();
-    assertThat(tree.children("O", journal, null, null)).containsExactly(new TaxonCount("F", "Araneidae", "family", 2L));
-    assertThat(tree.children("O", other, null, null)).containsExactly(new TaxonCount("F", "Araneidae", "family", 1L));
-    assertThat(tree.children("O", null, null, null)).containsExactly(new TaxonCount("F", "Araneidae", "family", 3L));
+    assertThat(tree.children("O", journal, null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 2L));
+    assertThat(tree.children("O", other, null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 1L));
+    assertThat(tree.children("O", null, null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 3L));
   }
 
   @Test
@@ -134,11 +186,11 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
     long journal = source();
     name(work(2024, journal), sp, false, "S", "G", "F", "O", "K");
     rebuild();
-    List<TaxonCount> path = tree.path("G", journal, null, null);
+    List<TaxonCount> path = tree.path("G", journal, null, null, false);
     assertThat(path).extracting(TaxonCount::id).containsExactly("K", "O", "F", "G");
     assertThat(path).extracting(TaxonCount::works).containsOnly(1L);
-    assertThat(tree.path("NOPE", null, null, null)).isEmpty();
+    assertThat(tree.path("NOPE", null, null, null, false)).isEmpty();
     // a taxon without papers here keeps its place with no count
-    assertThat(tree.path("G", null, 2030, null)).extracting(TaxonCount::works).containsOnly((Long) null);
+    assertThat(tree.path("G", null, 2030, null, false)).extracting(TaxonCount::works).containsOnly((Long) null);
   }
 }
