@@ -45,6 +45,21 @@ class ServiceCatalogTest {
     assertThat(es.unknownHostIsOutage()).isFalse();
   }
 
+  @Test
+  void elasticsearchIsHeldShortByTheApplicationYml() throws java.io.IOException {
+    MockEnvironment env = env();
+    var loader = new org.springframework.boot.env.YamlPropertySourceLoader();
+    for (var source : loader.load("application", new org.springframework.core.io.ClassPathResource("application.yml"))) {
+      env.getPropertySources().addLast(source);
+    }
+    Service es = find(ServiceCatalog.build(env), "ELASTICSEARCH");
+    assertThat(es.hold()).isEqualTo(Duration.ofSeconds(30));
+    assertThat(find(ServiceCatalog.build(env), "CROSSREF").hold()).isEqualTo(Duration.ofMinutes(10));
+    List<String> ignored = new java.util.ArrayList<>();
+    ServiceCatalog.holds(env, ignored);
+    assertThat(ignored).isEmpty();
+  }
+
   static List<String> ids(List<Service> services) {
     return services.stream().map(Service::id).toList();
   }

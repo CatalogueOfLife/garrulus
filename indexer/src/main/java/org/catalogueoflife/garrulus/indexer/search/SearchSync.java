@@ -44,7 +44,8 @@ import org.springframework.stereotype.Component;
  * the whole tick, so it never interleaves with the rebuild's swap. Without a LIVE row of this version it does nothing
  * (the rows stay for the build that comes). Nothing escapes it: a failure leaves the cursor where it was, is stored as
  * the index's {@code last_error} (cleared by the next batch that works) and logged at most once a minute, and an
- * Elasticsearch failure is reported to the service register ({@code ELASTICSEARCH}), whose hold then pauses the sync.
+ * outage (not a 429 or a 500: {@link SearchOutcome}) is reported to the service register ({@code ELASTICSEARCH}), whose
+ * short hold ({@code garrulus.services.elasticsearch.hold}, 30s) then pauses the sync.
  *
  * <p><b>For the rebuild's catch-up:</b> {@link #syncBatch} is one step on any index row: it reads the batch after the
  * row's cursor, writes it to {@code target} (the alias for the LIVE index, the physical index name of a BUILDING one),
@@ -159,8 +160,13 @@ public class SearchSync {
     try (Permit permit = register.acquire(SERVICE)) {
       try {
         result = writer.write(client, target, ids, docs, requireAlias);
-      } catch (SearchUnavailableException e) {
-        permit.failed(message(e));
+      } catch (RuntimeException e) {
+        // only an outage is a failure of the service; a 429, a plain 500 or a refused request is an answer
+        switch (SearchOutcome.of(e)) {
+          case OUTAGE -> permit.failed(message(e));
+          case ANSWERED -> permit.ok();
+          case NONE -> { }
+        }
         throw e;
       }
       permit.ok();

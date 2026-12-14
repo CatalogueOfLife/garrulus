@@ -1,11 +1,17 @@
 package org.catalogueoflife.garrulus.indexer.search;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.json.jackson.Jackson3JsonpMapper;
 import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;
@@ -44,6 +50,7 @@ import org.springframework.test.context.TestPropertySource;
  * The outbox reaches the live index: a real Elasticsearch and Postgres, the sync called directly. The scheduler of the
  * application context (interval 1h) ticks once at start, before any LIVE row exists, and never again.
  */
+@WireMockTest
 @TestPropertySource(properties = {"garrulus.search.sync-enabled=true", "garrulus.search.sync-interval=1h",
     "garrulus.search.sync-batch=10"})
 class SearchSyncIT extends AbstractPostgresIT {
@@ -187,8 +194,8 @@ class SearchSyncIT extends AbstractPostgresIT {
         Rest5Client.builder(List.of(URI.create("http://127.0.0.1:9"))).build(), new Jackson3JsonpMapper()));
     URI base = URI.create("http://127.0.0.1:9");
     Service service = new Service("ELASTICSEARCH", "Elasticsearch", base, Set.of(Service.authority(base)),
-        URI.create("http://127.0.0.1:9/_cluster/health"), Duration.ofMinutes(10), false);
-    ServiceRegister register = new ServiceRegister(List.of(service), 1, false, clock, ServiceListener.NONE);
+        URI.create("http://127.0.0.1:9/_cluster/health"), Duration.ofSeconds(30), false);
+    ServiceRegister register = new ServiceRegister(List.of(service), 1, true, clock, ServiceListener.NONE);
     SearchSync broken = new SearchSync(state, loader, writer, dead, props, new SearchWriteLock(), register, clock);
 
     assertThat(broken.tick()).isZero(); // nothing escapes
@@ -197,11 +204,62 @@ class SearchSyncIT extends AbstractPostgresIT {
     assertThat(register.state("ELASTICSEARCH").state()).isEqualTo("DOWN");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM search_outbox WHERE work_id = ?", Integer.class,
         works.getLast())).isEqualTo(1);
+    // within the hold the register refuses the request: the same, and still nothing escapes
+    assertThat(broken.tick()).isZero();
+    assertThat(row().cursor()).isEqualTo(before.cursor());
+    assertThat(row().lastError()).contains("down");
 
     // the next tick against the real index succeeds, clears the error and moves on
     assertThat(sync.tick()).isEqualTo(1);
     assertThat(row().lastError()).isNull();
     assertThat(row().cursor()).isNotEqualTo(before.cursor());
+  }
+
+  private static final String BULK_ERROR = "{\"error\":{\"root_cause\":[{\"type\":\"%1$s\",\"reason\":\"r\"}],"
+      + "\"type\":\"%1$s\",\"reason\":\"r\"},\"status\":%2$d}";
+
+  /**
+   * Ticks once against a fake Elasticsearch that answers every bulk with the given status and body, with a register
+   * that would hold the service down at the first failure; returns the state the register is left in, after checking
+   * that the cursor stayed and the error was stored.
+   */
+  private String stateAfterBulkAnswer(WireMockRuntimeInfo w, int status, String body) {
+    stubFor(post(urlPathMatching(".*_bulk")).willReturn(aResponse().withStatus(status)
+        .withHeader("X-Elastic-Product", "Elasticsearch").withHeader("Content-Type", "application/json")
+        .withBody(body)));
+    work("Answered badly");
+    SearchIndexRow before = row();
+    ElasticsearchClient fake = new ElasticsearchClient(new Rest5ClientTransport(
+        Rest5Client.builder(List.of(URI.create(w.getHttpBaseUrl()))).build(), new Jackson3JsonpMapper()));
+    URI base = URI.create(w.getHttpBaseUrl());
+    Service service = new Service("ELASTICSEARCH", "Elasticsearch", base, Set.of(Service.authority(base)),
+        URI.create(w.getHttpBaseUrl() + "/_cluster/health"), Duration.ofSeconds(30), false);
+    ServiceRegister register = new ServiceRegister(List.of(service), 1, true, clock, ServiceListener.NONE);
+    SearchSync sync = new SearchSync(state, loader, writer, fake, props, new SearchWriteLock(), register, clock);
+    assertThat(sync.tick()).isZero();
+    assertThat(row().cursor()).isEqualTo(before.cursor());
+    assertThat(row().lastError()).isNotBlank();
+    return register.state("ELASTICSEARCH").state();
+  }
+
+  @Test
+  void backPressureAndServerErrorsAreAnswersNotOutages(WireMockRuntimeInfo w) {
+    assertThat(stateAfterBulkAnswer(w, 429, BULK_ERROR.formatted("es_rejected_execution_exception", 429)))
+        .isEqualTo("UP");
+    assertThat(stateAfterBulkAnswer(w, 500, BULK_ERROR.formatted("exception", 500))).isEqualTo("UP");
+    // a bulk answered 200 whose item is refused with 429
+    assertThat(stateAfterBulkAnswer(w, 200, "{\"took\":1,\"errors\":true,\"items\":[{\"index\":{\"_index\":\"x\","
+        + "\"_id\":\"1\",\"status\":429,\"error\":{\"type\":\"es_rejected_execution_exception\",\"reason\":\"r\"}}}]}"))
+        .isEqualTo("UP");
+    // a request Elasticsearch refuses as a whole with a 4xx is rethrown, and is an answer too
+    assertThat(stateAfterBulkAnswer(w, 400, BULK_ERROR.formatted("illegal_argument_exception", 400)))
+        .isEqualTo("UP");
+  }
+
+  @Test
+  void aGatewayOrUnavailableAnswerIsAnOutage(WireMockRuntimeInfo w) {
+    assertThat(stateAfterBulkAnswer(w, 503, BULK_ERROR.formatted("unavailable_shards_exception", 503)))
+        .isEqualTo("DOWN");
   }
 
   @Test

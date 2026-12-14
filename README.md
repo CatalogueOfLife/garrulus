@@ -153,6 +153,7 @@ Read by more than one app.
 | `GARRULUS_SERVICES_FAILURES` | `garrulus.services.failures` | `3` | Failures in a row (502, 503 or 504, or no connection; a 500 is an answer) that mark a service down. |
 | `GARRULUS_SERVICES_FAIL_FAST` | `garrulus.services.fail-fast` | `true` | Refuse requests to a service held down; `false` still keeps and shows the states. |
 | `GARRULUS_SERVICES_TEST_POLL` | `garrulus.services.test-poll` | `5s` | How often the indexer looks for "Test now" requests of the admin Status page. |
+| `GARRULUS_SERVICES_ELASTICSEARCH_HOLD` | `garrulus.services.elasticsearch.hold` | `30s` | The hold of Elasticsearch (the work search) after it failed: short, because the search sync tries again on the next tick. |
 
 ### indexer: OpenAlex and Crossref
 

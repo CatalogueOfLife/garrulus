@@ -179,6 +179,10 @@ garrulus:
     fail-fast: ${GARRULUS_SERVICES_FAIL_FAST:true}
     # how often the indexer looks for "Test now" requests of the admin Status page
     test-poll: ${GARRULUS_SERVICES_TEST_POLL:5s}
+    # Elasticsearch is the indexer's own cluster and the search sync tries again on the next tick: a short hold, so a
+    # blip of seconds does not leave the search stale for the 10 minutes of the default
+    elasticsearch:
+      hold: ${GARRULUS_SERVICES_ELASTICSEARCH_HOLD:30s}
   crawl:
     # journal sites (not a configured service, not OAI-PMH) obey robots.txt (agent token garrulus, read once a day per
     # site) and its Crawl-delay (capped at 60 s); without one a site gets at least min-delay between requests, unless
