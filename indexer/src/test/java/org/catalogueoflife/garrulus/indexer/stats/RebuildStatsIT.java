@@ -38,6 +38,8 @@ class RebuildStatsIT extends AbstractPostgresIT {
   @BeforeEach
   void clean() {
     jdbc.update("DELETE FROM taxon_stats");
+    jdbc.update("DELETE FROM taxon_node");
+    jdbc.update("DELETE FROM source_taxon_stats");
     jdbc.update("DELETE FROM taxon_language_stats");
     jdbc.update("DELETE FROM language_stats");
     jdbc.update("DELETE FROM name_ubiquity");
@@ -46,6 +48,13 @@ class RebuildStatsIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM name_match");
     jdbc.execute("TRUNCATE name_string CASCADE"); // also what other ITs left referring to it (shared database, run order differs by OS)
     jdbc.update("DELETE FROM task");
+  }
+
+  /** The tree test's release must not stay current for the ITs that share the database. */
+  @org.junit.jupiter.api.AfterEach
+  void dropTreeRelease() {
+    jdbc.update("DELETE FROM name_match WHERE release_key = 999001");
+    jdbc.update("DELETE FROM xr_release WHERE key = 999001");
   }
 
   private long work(int y, String state) {
@@ -182,12 +191,23 @@ class RebuildStatsIT extends AbstractPostgresIT {
   @Test
   void handlerRebuildsAndEnqueuesCategorise() {
     long n = name("Apis mellifera");
-    wn(work(year, "INDEXED"), n, false, true, "T1");
+    long w = work(year, "INDEXED");
+    wn(w, n, false, true, "T1");
+    long src = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('J', 'MANUAL') RETURNING id", Long.class);
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", src, w);
+    jdbc.update("INSERT INTO xr_release (key, alias, current, state) VALUES (999001, 'tree', true, 'CURRENT') ON CONFLICT DO NOTHING");
+    jdbc.update("INSERT INTO name_match (name_string_id, hint_key, release_key, match_type, usage_id, usage_name, usage_status, "
+        + "classification) SELECT ?, '', key, 'exact', 'T1', 'Apis mellifera', 'accepted', "
+        + "'[{\"id\":\"G1\",\"name\":\"Apis\",\"rank\":\"genus\"}]'::jsonb FROM xr_release WHERE current", n);
     Instant runAfter = Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     handler.handle(new Task(1, "REBUILD_STATS", "{}", TaskPriority.LIVE, null, 0, runAfter, null, null, null, null,
         null));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM taxon_stats", Integer.class)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM name_ubiquity", Integer.class)).isEqualTo(1);
+    // the taxon tree's tables are rebuilt with the statistics
+    assertThat(jdbc.queryForList("SELECT id FROM taxon_node ORDER BY id", String.class)).containsExactly("G1", "T1");
+    assertThat(jdbc.queryForObject("SELECT works FROM source_taxon_stats WHERE source_id = ? AND taxon_id = 'T1'",
+        Integer.class, src)).isEqualTo(1);
     String date = LocalDate.now(clock.withZone(ZoneOffset.UTC)).toString();
     var t = jdbc.queryForMap("SELECT priority, run_after FROM task WHERE type = 'CATEGORISE_SOURCES' AND dedup_key = ?",
         "categorise:" + date);

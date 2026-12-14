@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.stats.TaxonTreeMapper">
+
+  <resultMap id="count" type="org.catalogueoflife.garrulus.store.stats.TaxonCount">
+    <constructor>
+      <arg column="id" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="rank" javaType="string"/>
+      <arg column="works" javaType="long"/>
+    </constructor>
+  </resultMap>
+
+  <!-- the works of node n in scope: a journal (all years) or the years in range -->
+  <sql id="works">
+    <choose>
+      <when test="source != null">(SELECT s.works::bigint FROM source_taxon_stats s WHERE s.source_id = #{source} AND s.taxon_id = n.id)</when>
+      <otherwise>(SELECT sum(t.works)::bigint FROM taxon_stats t WHERE t.taxon_id = n.id
+        <if test="yearFrom != null"> AND t.year &gt;= #{yearFrom}</if><if test="yearTo != null"> AND t.year &lt;= #{yearTo}</if>)</otherwise>
+    </choose>
+  </sql>
+
+  <select id="children" resultMap="count">
+    SELECT n.id, n.name, n.rank, c.works
+    FROM taxon_node n CROSS JOIN LATERAL (SELECT <include refid="works"/> AS works) c
+    WHERE <choose><when test="parent != null">n.parent_id = #{parent}</when><otherwise>n.parent_id IS NULL</otherwise></choose>
+      AND c.works &gt; 0
+    ORDER BY c.works DESC, n.name, n.id
+  </select>
+
+  <select id="path" resultMap="count">
+    WITH RECURSIVE up AS (
+      SELECT id, parent_id, name, rank, 0 AS depth FROM taxon_node WHERE id = #{id}
+      UNION ALL
+      SELECT p.id, p.parent_id, p.name, p.rank, up.depth + 1 FROM taxon_node p JOIN up ON p.id = up.parent_id
+      WHERE up.depth &lt; 100)
+    SELECT n.id, n.name, n.rank, <include refid="works"/> AS works FROM up n ORDER BY n.depth DESC
+  </select>
+</mapper>

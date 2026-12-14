@@ -24,6 +24,18 @@ public interface StatsMapper {
   int rebuildTaxonStats();
 
   /**
+   * Replaces {@code taxon_node}: every taxon of the current release's matches (their classifications and accepted
+   * usages; synonyms are no nodes) with its parent, name and rank. Returns the rows written.
+   */
+  int rebuildTaxonNodes();
+
+  /**
+   * Replaces {@code source_taxon_stats}: per (journal, taxon) the indexed works of the journal with a non-reference
+   * name under the taxon, all years (works without a year too). Returns the rows written.
+   */
+  int rebuildSourceTaxonStats();
+
+  /**
    * The number of names whose ubiquity penalty factor min(1, share / full) differs by more than {@code threshold}
    * from the one of {@code scored_share} (null counts as 0). A name that left {@code name_ubiquity} stays there with
    * share 0 until it is marked scored, so it counts as changed too.

@@ -40,6 +40,42 @@
     ON CONFLICT (taxon_id, year) DO UPDATE SET works = excluded.works, main_subject_works = excluded.main_subject_works
   </update>
 
+  <update id="rebuildTaxonNodes">
+    WITH els AS (
+      -- a classification runs from the parent up to the top: the element after each one is its parent
+      SELECT e.value->>'id' AS id, nm.classification->(e.ord::int)->>'id' AS parent_id,
+             e.value->>'name' AS name, e.value->>'rank' AS rank
+      FROM name_match nm JOIN xr_release r ON r.key = nm.release_key AND r.current
+      CROSS JOIN LATERAL jsonb_array_elements(nm.classification) WITH ORDINALITY AS e(value, ord)
+      UNION ALL
+      SELECT nm.usage_id, nm.classification->0->>'id', nm.usage_name, nm.usage_rank
+      FROM name_match nm JOIN xr_release r ON r.key = nm.release_key AND r.current
+      WHERE nm.usage_id IS NOT NULL AND nm.usage_name IS NOT NULL
+        AND coalesce(nm.usage_status, '') NOT ILIKE '%synonym%' AND coalesce(nm.usage_status, '') NOT ILIKE 'misapplied'),
+    fresh AS MATERIALIZED (
+      SELECT DISTINCT ON (id) id, parent_id, name, rank FROM els
+      WHERE id IS NOT NULL AND name IS NOT NULL ORDER BY id, parent_id NULLS LAST),
+    del AS (DELETE FROM taxon_node t WHERE NOT EXISTS (SELECT 1 FROM fresh f WHERE f.id = t.id))
+    INSERT INTO taxon_node (id, parent_id, name, rank)
+    SELECT id, parent_id, name, rank FROM fresh
+    ON CONFLICT (id) DO UPDATE SET parent_id = excluded.parent_id, name = excluded.name, rank = excluded.rank
+  </update>
+
+  <update id="rebuildSourceTaxonStats">
+    WITH fresh AS MATERIALIZED (
+      SELECT w.source_id, t.taxon_id, count(DISTINCT wn.work_id)::int AS works
+      FROM work_name wn
+      JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.source_id IS NOT NULL
+      CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
+      WHERE NOT wn.only_reference
+      GROUP BY w.source_id, t.taxon_id),
+    del AS (DELETE FROM source_taxon_stats s WHERE NOT EXISTS
+      (SELECT 1 FROM fresh f WHERE f.source_id = s.source_id AND f.taxon_id = s.taxon_id))
+    INSERT INTO source_taxon_stats (source_id, taxon_id, works)
+    SELECT source_id, taxon_id, works FROM fresh
+    ON CONFLICT (source_id, taxon_id) DO UPDATE SET works = excluded.works
+  </update>
+
   <resultMap id="languageYear" type="org.catalogueoflife.garrulus.store.lang.LanguageYear">
     <constructor>
       <arg column="language" javaType="string"/>

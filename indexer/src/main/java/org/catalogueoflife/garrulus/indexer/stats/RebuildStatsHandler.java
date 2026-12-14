@@ -53,11 +53,11 @@ public class RebuildStatsHandler implements TaskHandler {
   public void handle(Task task) {
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     int ubiquity = stats.rebuildUbiquity(today.getYear() - 4);
-    // the three public statistics change together: a reader never sees one rebuilt and another not
+    // the public statistics and the taxon tree change together: a reader never sees one rebuilt and another not
     int[] rows = tx.execute(s -> new int[] {stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(),
-        stats.rebuildLanguageStats()});
-    LOG.info("Rebuilt name_ubiquity ({} rows), taxon_stats ({}), taxon_language_stats ({}) and language_stats ({})",
-        ubiquity, rows[0], rows[1], rows[2]);
+        stats.rebuildLanguageStats(), stats.rebuildTaxonNodes(), stats.rebuildSourceTaxonStats()});
+    LOG.info("Rebuilt name_ubiquity ({} rows), taxon_stats ({}), taxon_language_stats ({}), language_stats ({}), "
+        + "taxon_node ({}) and source_taxon_stats ({})", ubiquity, rows[0], rows[1], rows[2], rows[3], rows[4]);
     // the ubiquity feeds salience: rescore the works with a name whose penalty moved since it was last scored
     if (stats.changedUbiquityCount(props.ubiquityFullShare(), RescoreHandler.CHANGE_THRESHOLD) > 0) {
       queue.enqueue("RESCORE_SALIENCE", "{\"afterId\":0}", TaskPriority.REPROCESS, "rescore:changed:" + today,
