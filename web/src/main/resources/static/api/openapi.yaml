@@ -195,6 +195,30 @@ paths:
             application/json:
               schema: {type: array, items: {$ref: "#/components/schemas/LanguageYear"}}
         "400": {$ref: "#/components/responses/BadRequest"}
+  /api/stats/taxa:
+    get:
+      tags: [stats]
+      summary: The COL taxa of the listed works as a tree to drill into, from the nightly statistics
+      description: >-
+        A work counts for a taxon when it names it or a taxon below it outside the references. The counts cover all
+        listed works or a year range, or one journal over all years; nothing else filters them. The tree opens at the
+        lowest common root (from the top down while a taxon has a single child holding all its works); several top
+        taxa share a root named "All" without id or count. Synonyms are no taxa of the tree. As of the last REBUILD_STATS.
+      operationId: taxonTree
+      parameters:
+        - {name: taxon, in: query, description: "The focus: a COL taxon id. `path` runs from the root to it (from the top when it is not below the root) and `children` are its own. Absent: the root.", schema: {type: string}}
+        - {name: source, in: query, description: "A journal id: that journal's tree over all years. Not together with years (400).", schema: {type: integer, format: int64}}
+        - {name: yearFrom, in: query, schema: {type: integer}}
+        - {name: yearTo, in: query, schema: {type: integer}}
+        - {name: all, in: query, description: "Every child; else the first 20 by works.", schema: {type: boolean, default: false}}
+      responses:
+        "200":
+          description: The path from the root to the focus and the focus's children with works, most first. Empty lists when no taxon has works in scope.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaxonTree"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/sources:
     get:
       tags: [sources]
@@ -940,6 +964,19 @@ components:
         kind: {type: string, enum: [ORIGINAL, PARALLEL, MACHINE], description: "MACHINE is shown as a machine translation."}
         text: {type: string}
         model: {type: [string, "null"]}
+    TaxonCount:
+      type: object
+      properties:
+        id: {type: string, nullable: true, description: "COL taxon id; null for the root All."}
+        name: {type: string}
+        rank: {type: string, nullable: true}
+        works: {type: integer, format: int64, nullable: true, description: "Works in scope; null where none (and for All)."}
+    TaxonTree:
+      type: object
+      properties:
+        path: {type: array, items: {$ref: "#/components/schemas/TaxonCount"}}
+        children: {type: array, items: {$ref: "#/components/schemas/TaxonCount"}}
+        childrenTotal: {type: integer}
     LanguageYear:
       type: object
       required: [language, year, works]
