@@ -7,23 +7,31 @@
 -- Every change to what a listed work's search document shows queues the work here, by triggers, so no writer has to
 -- remember it. The indexer's SearchSync reads rows after its cursor, indexes the works once each and purges the rows
 -- every index has passed.
--- queued is only for the lag the admin page shows (SearchStateMapper.oldestAfter).
+--
+-- A position is (xid, seq), read in that order and only below the xmin of the reader's snapshot: seq alone would skip a
+-- row whose transaction commits after one with a higher seq was read. Every row below the bound comes from a finished
+-- transaction, so nothing appears below a cursor later; a long writing transaction delays the sync by its length.
+-- queued is for the lag the admin page shows (SearchStateMapper.oldestAfter).
 CREATE TABLE search_outbox (
   seq bigserial PRIMARY KEY,
   work_id bigint NOT NULL,
+  xid xid8 NOT NULL DEFAULT pg_current_xact_id(),
   queued timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX search_outbox_xid_idx ON search_outbox (xid, seq);
 
 -- One row per Elasticsearch index Garrulus built (name = the index, behind the alias): BUILDING while SEARCH_REBUILD
--- fills it from start_seq on (built_until_id is its progress through the work ids), LIVE when the alias points at it
--- (one per schema_version), RETIRED once replaced, FAILED when its build gave up. cursor_seq is how far its outbox
--- sync has read.
+-- fills it from start (an outbox position) on (built_until_id is its progress through the work ids), LIVE when the
+-- alias points at it (one per schema_version), RETIRED once replaced, FAILED when its build gave up. cursor is how far
+-- its outbox sync has read. The xids are the xid8 values as bigint.
 CREATE TABLE search_index (
   name text PRIMARY KEY,
   schema_version int NOT NULL,
   state text NOT NULL CHECK (state IN ('BUILDING', 'LIVE', 'RETIRED', 'FAILED')),
   created timestamptz NOT NULL DEFAULT now(),
+  start_xid bigint NOT NULL,
   start_seq bigint NOT NULL,
+  cursor_xid bigint NOT NULL,
   cursor_seq bigint NOT NULL,
   built_until_id bigint NOT NULL DEFAULT 0,
   docs bigint NOT NULL DEFAULT 0,

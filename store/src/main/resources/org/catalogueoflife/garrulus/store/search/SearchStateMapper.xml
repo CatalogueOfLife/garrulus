@@ -2,8 +2,30 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.catalogueoflife.garrulus.store.search.SearchStateMapper">
 
+  <resultMap id="pos" type="org.catalogueoflife.garrulus.store.search.OutboxPos">
+    <constructor>
+      <arg column="xid" javaType="_long"/>
+      <arg column="seq" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="startPos" type="org.catalogueoflife.garrulus.store.search.OutboxPos">
+    <constructor>
+      <arg column="start_xid" javaType="_long"/>
+      <arg column="start_seq" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="cursorPos" type="org.catalogueoflife.garrulus.store.search.OutboxPos">
+    <constructor>
+      <arg column="cursor_xid" javaType="_long"/>
+      <arg column="cursor_seq" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="outbox" type="org.catalogueoflife.garrulus.store.search.OutboxRow">
     <constructor>
+      <arg column="xid" javaType="_long"/>
       <arg column="seq" javaType="_long"/>
       <arg column="work_id" javaType="_long"/>
     </constructor>
@@ -15,8 +37,8 @@
       <arg column="schema_version" javaType="_int"/>
       <arg column="state" javaType="string"/>
       <arg column="created" javaType="java.time.Instant"/>
-      <arg column="start_seq" javaType="_long"/>
-      <arg column="cursor_seq" javaType="_long"/>
+      <arg resultMap="startPos" javaType="org.catalogueoflife.garrulus.store.search.OutboxPos"/>
+      <arg resultMap="cursorPos" javaType="org.catalogueoflife.garrulus.store.search.OutboxPos"/>
       <arg column="built_until_id" javaType="_long"/>
       <arg column="docs" javaType="_long"/>
       <arg column="swapped_at" javaType="java.time.Instant"/>
@@ -42,32 +64,35 @@
     </constructor>
   </resultMap>
 
-  <sql id="indexColumns">name, schema_version, state, created, start_seq, cursor_seq, built_until_id, docs, swapped_at,
+  <sql id="indexColumns">name, schema_version, state, created, start_xid, start_seq, cursor_xid, cursor_seq, built_until_id, docs, swapped_at,
     synced_at, last_error, task_key</sql>
 
-  <select id="lastSeq" resultType="_long">
-    SELECT coalesce(max(seq), 0) FROM search_outbox
+  <select id="safePosition" resultMap="pos">
+    SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS xid, 0::bigint AS seq
   </select>
 
   <select id="outboxAfter" resultMap="outbox">
-    SELECT seq, work_id FROM search_outbox WHERE seq &gt; #{seq} ORDER BY seq LIMIT #{limit}
+    SELECT xid::text::bigint AS xid, seq, work_id FROM search_outbox
+    WHERE (xid, seq) &gt; (#{after.xid}::text::xid8, #{after.seq})
+      AND xid &lt; pg_snapshot_xmin(pg_current_snapshot())
+    ORDER BY xid, seq LIMIT #{limit}
   </select>
 
   <select id="outboxCountAfter" resultType="_long">
-    SELECT count(*) FROM search_outbox WHERE seq &gt; #{seq}
+    SELECT count(*) FROM search_outbox WHERE (xid, seq) &gt; (#{after.xid}::text::xid8, #{after.seq})
   </select>
 
   <select id="oldestAfter" resultType="java.time.Instant">
-    SELECT min(queued) FROM search_outbox WHERE seq &gt; #{seq}
+    SELECT min(queued) FROM search_outbox WHERE (xid, seq) &gt; (#{after.xid}::text::xid8, #{after.seq})
   </select>
 
   <delete id="purgeOutbox">
-    DELETE FROM search_outbox WHERE seq &lt;= #{belowOrEqual}
+    DELETE FROM search_outbox WHERE (xid, seq) &lt;= (#{upTo.xid}::text::xid8, #{upTo.seq})
   </delete>
 
   <insert id="insertIndex">
-    INSERT INTO search_index (name, schema_version, state, start_seq, cursor_seq, task_key)
-    VALUES (#{name}, #{version}, 'BUILDING', #{startSeq}, #{startSeq}, #{taskKey})
+    INSERT INTO search_index (name, schema_version, state, start_xid, start_seq, cursor_xid, cursor_seq, task_key)
+    VALUES (#{name}, #{version}, 'BUILDING', #{start.xid}, #{start.seq}, #{start.xid}, #{start.seq}, #{taskKey})
   </insert>
 
   <select id="live" resultMap="index">
@@ -89,7 +114,7 @@
   </select>
 
   <update id="setCursor">
-    UPDATE search_index SET cursor_seq = #{seq}, synced_at = now() WHERE name = #{name}
+    UPDATE search_index SET cursor_xid = #{pos.xid}, cursor_seq = #{pos.seq}, synced_at = now() WHERE name = #{name}
   </update>
 
   <update id="setProgress">

@@ -2,7 +2,10 @@ package org.catalogueoflife.garrulus.store.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.catalogueoflife.garrulus.store.AbstractPostgresIT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class SearchStateMapperIT extends AbstractPostgresIT {
+
+  private static final AtomicInteger SEQ = new AtomicInteger();
 
   @Autowired SearchStateMapper state;
   @Autowired JdbcTemplate jdbc;
@@ -19,33 +24,87 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     jdbc.execute("TRUNCATE search_index, search_reader, search_failure");
   }
 
-  private long queue(int n) {
-    long last = 0;
+  private void queue(int n) {
     for (int i = 0; i < n; i++) {
-      last = jdbc.queryForObject("INSERT INTO search_outbox (work_id) VALUES (?) RETURNING seq", Long.class, 1000L + i);
+      jdbc.update("INSERT INTO search_outbox (work_id) VALUES (?)", 1000L + i);
     }
-    return last;
   }
 
   @Test
   void outbox() {
-    long before = state.lastSeq();
+    OutboxPos before = state.safePosition();
     assertThat(state.oldestAfter(before)).isNull();
     assertThat(state.outboxCountAfter(before)).isZero();
-    long last = queue(5);
-    assertThat(state.lastSeq()).isEqualTo(last);
+    queue(5);
     assertThat(state.outboxCountAfter(before)).isEqualTo(5);
     assertThat(state.oldestAfter(before)).isNotNull();
 
     List<OutboxRow> page = state.outboxAfter(before, 3);
     assertThat(page).hasSize(3);
     assertThat(page).extracting(OutboxRow::workId).containsExactly(1000L, 1001L, 1002L);
-    assertThat(page.get(0).seq()).isGreaterThan(before);
-    assertThat(state.outboxAfter(page.get(2).seq(), 10)).extracting(OutboxRow::workId).containsExactly(1003L, 1004L);
+    assertThat(page.get(0).xid()).isGreaterThanOrEqualTo(before.xid());
+    assertThat(state.outboxAfter(page.get(2).pos(), 10)).extracting(OutboxRow::workId).containsExactly(1003L, 1004L);
 
-    assertThat(state.purgeOutbox(page.get(2).seq())).isGreaterThanOrEqualTo(3);
+    assertThat(state.purgeOutbox(page.get(2).pos())).isGreaterThanOrEqualTo(3);
     assertThat(state.outboxCountAfter(before)).isEqualTo(2);
     assertThat(state.outboxAfter(before, 10)).extracting(OutboxRow::workId).containsExactly(1003L, 1004L);
+  }
+
+  private long listedWork(Connection c) throws SQLException {
+    try (var st = c.prepareStatement(
+        "INSERT INTO work (doi, title, state, origin) VALUES (?, 't', 'INDEXED', 'LIVE') RETURNING id")) {
+      st.setString(1, "10.9/gap" + SEQ.incrementAndGet());
+      try (var rs = st.executeQuery()) {
+        rs.next();
+        return rs.getLong(1);
+      }
+    }
+  }
+
+  private List<Long> workIds(List<OutboxRow> rows) {
+    return rows.stream().map(OutboxRow::workId).toList();
+  }
+
+  /** A commits after B though it queued first: B's row must not be read while A is open, and A's must not be lost. */
+  @Test
+  void lateCommitIsNotSkipped() throws SQLException {
+    OutboxPos pos = state.safePosition();
+    try (Connection a = jdbc.getDataSource().getConnection(); Connection b = jdbc.getDataSource().getConnection()) {
+      a.setAutoCommit(false);
+      b.setAutoCommit(false);
+      long wa = listedWork(a);
+      long wb = listedWork(b);
+      b.commit();
+      assertThat(workIds(state.outboxAfter(pos, 100))).as("while A is open").isEmpty();
+
+      a.commit();
+      List<OutboxRow> rows = state.outboxAfter(pos, 100);
+      assertThat(workIds(rows)).containsExactly(wa, wb);
+      assertThat(state.outboxAfter(rows.get(rows.size() - 1).pos(), 100)).isEmpty();
+    }
+  }
+
+  /** B has the lower xid but its row has the higher seq; A (higher xid, lower seq) stays open while B is read. */
+  @Test
+  void lateCommitWithLowerXidOrder() throws SQLException {
+    OutboxPos pos = state.safePosition();
+    try (Connection a = jdbc.getDataSource().getConnection(); Connection b = jdbc.getDataSource().getConnection()) {
+      a.setAutoCommit(false);
+      b.setAutoCommit(false);
+      try (var st = b.createStatement()) {
+        st.execute("SELECT pg_current_xact_id()"); // B takes its xid first
+      }
+      long wa = listedWork(a); // A queues first: the lower seq, the higher xid
+      long wb = listedWork(b);
+      b.commit();
+
+      List<OutboxRow> rows = state.outboxAfter(pos, 100);
+      assertThat(workIds(rows)).as("B only, while A is open").containsExactly(wb);
+      OutboxPos cursor = rows.get(0).pos();
+
+      a.commit();
+      assertThat(workIds(state.outboxAfter(cursor, 100))).containsExactly(wa);
+    }
   }
 
   @Test
@@ -54,13 +113,13 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     assertThat(state.building()).isNull();
     assertThat(state.byName("works-v3-a")).isNull();
 
-    state.insertIndex("works-v3-a", 3, 41L, "task-1");
+    state.insertIndex("works-v3-a", 3, new OutboxPos(12L, 41L), "task-1");
     SearchIndexRow row = state.byName("works-v3-a");
     assertThat(row.name()).isEqualTo("works-v3-a");
     assertThat(row.schemaVersion()).isEqualTo(3);
     assertThat(row.state()).isEqualTo("BUILDING");
-    assertThat(row.startSeq()).isEqualTo(41L);
-    assertThat(row.cursorSeq()).isEqualTo(41L);
+    assertThat(row.start()).isEqualTo(new OutboxPos(12L, 41L));
+    assertThat(row.cursor()).isEqualTo(new OutboxPos(12L, 41L));
     assertThat(row.builtUntilId()).isZero();
     assertThat(row.docs()).isZero();
     assertThat(row.created()).isNotNull();
@@ -77,8 +136,9 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     assertThat(row.docs()).isEqualTo(480L);
     assertThat(row.taskKey()).isEqualTo("task-2");
 
-    state.setCursor("works-v3-a", 77L);
-    assertThat(state.byName("works-v3-a").cursorSeq()).isEqualTo(77L);
+    state.setCursor("works-v3-a", new OutboxPos(13L, 77L));
+    assertThat(state.byName("works-v3-a").cursor()).isEqualTo(new OutboxPos(13L, 77L));
+    assertThat(state.byName("works-v3-a").start()).isEqualTo(new OutboxPos(12L, 41L));
     assertThat(state.byName("works-v3-a").syncedAt()).isNotNull();
 
     state.setSyncError("works-v3-a", "boom");
@@ -94,7 +154,7 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     assertThat(row.swappedAt()).isNotNull();
     assertThat(state.live(4)).isNull();
 
-    state.insertIndex("works-v3-b", 3, 80L, "task-3");
+    state.insertIndex("works-v3-b", 3, new OutboxPos(14L, 80L), "task-3");
     state.setState("works-v3-b", "FAILED", "no luck");
     assertThat(state.byName("works-v3-b").lastError()).isEqualTo("no luck");
     assertThat(state.byState("FAILED")).extracting(SearchIndexRow::name).containsExactly("works-v3-b");

@@ -11,22 +11,30 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface SearchStateMapper {
 
-  /** The newest outbox position, 0 for an empty outbox. */
-  long lastSeq();
+  /**
+   * The position before every row of a transaction still running now: rows of finished transactions are at or below
+   * it, nothing that is not yet committed is. A build that starts from it misses no change.
+   */
+  OutboxPos safePosition();
 
-  /** Up to {@code limit} outbox rows after {@code seq}, oldest first; the same work may be in several of them. */
-  List<OutboxRow> outboxAfter(@Param("seq") long seq, @Param("limit") int limit);
+  /**
+   * Up to {@code limit} outbox rows after {@code after} in (xid, seq) order, only those of transactions that have
+   * finished (xid below the xmin of the statement's snapshot), so nothing can appear below the position of the last
+   * row returned. The same work may be in several rows. A long writing transaction holds the rows after it back.
+   */
+  List<OutboxRow> outboxAfter(@Param("after") OutboxPos after, @Param("limit") int limit);
 
-  long outboxCountAfter(@Param("seq") long seq);
+  /** All rows after the position, committed or not (a lag figure). */
+  long outboxCountAfter(@Param("after") OutboxPos after);
 
-  /** When the oldest row after {@code seq} was queued (the outbox lag is now minus this); null without rows. */
-  @Nullable Instant oldestAfter(@Param("seq") long seq);
+  /** When the oldest row after the position was queued (the outbox lag is now minus this); null without rows. */
+  @Nullable Instant oldestAfter(@Param("after") OutboxPos after);
 
-  /** Deletes the rows up to and including {@code belowOrEqual}. */
-  int purgeOutbox(@Param("belowOrEqual") long belowOrEqual);
+  /** Deletes the rows up to and including the position. */
+  int purgeOutbox(@Param("upTo") OutboxPos upTo);
 
-  /** A new BUILDING index whose outbox cursor starts at {@code startSeq}. */
-  void insertIndex(@Param("name") String name, @Param("version") int version, @Param("startSeq") long startSeq,
+  /** A new BUILDING index whose build starts, and whose outbox cursor stands, at {@code start}. */
+  void insertIndex(@Param("name") String name, @Param("version") int version, @Param("start") OutboxPos start,
       @Param("taskKey") @Nullable String taskKey);
 
   /** The LIVE index of the schema version. */
@@ -40,7 +48,7 @@ public interface SearchStateMapper {
   @Nullable SearchIndexRow byName(@Param("name") String name);
 
   /** Moves the outbox cursor of the index and notes the sync time. */
-  void setCursor(@Param("name") String name, @Param("seq") long seq);
+  void setCursor(@Param("name") String name, @Param("pos") OutboxPos pos);
 
   void setProgress(@Param("name") String name, @Param("builtUntilId") long builtUntilId, @Param("docs") long docs,
       @Param("taskKey") @Nullable String taskKey);
