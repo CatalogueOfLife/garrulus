@@ -431,7 +431,8 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
     List<Long> expected = oracle(f);
     SoftAssertions soft = new SoftAssertions();
 
-    // every facet in one request (with mentionedIn: the post_filter form when the filter has parts)
+    // every facet in one request: with mentionedIn the query is the union of the filter and its three part filters,
+    // the filter the post_filter, the other facets in a filter aggregation of it
     var page = search.page(f, 100, 0, WorkSearch.FACETS);
     soft.assertThat(page.ids()).as("ids").isEqualTo(expected);
     soft.assertThat(page.total()).as("total").isEqualTo(expected.size());
@@ -440,7 +441,7 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
       soft.assertThat(page.facets().get(facet)).as("facet " + facet).isEqualTo(facets.get(facet));
     }
 
-    // without the mentionedIn facet: the plain form
+    // without the mentionedIn facet the query is the filter itself, the facets top-level: another request shape
     List<String> others = WorkSearch.FACETS.stream().filter(x -> !x.equals("mentionedIn")).toList();
     var plain = search.page(f, 100, 0, others);
     soft.assertThat(plain.ids()).as("ids, plain").isEqualTo(expected);

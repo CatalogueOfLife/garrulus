@@ -31,7 +31,6 @@ final class Facets {
   private static final List<String> LEVELS = List.of("TAXONOMIC", "SPECIES", "BROAD");
   /** The bucket key of the facet value {@code ''} (works of a journal without a measured level, or of none). */
   private static final String NO_LEVEL = "NONE";
-  private static final String PART_BUCKETS = "parts";
 
   private final FilterQueries queries;
   private final JournalFacts facts;
@@ -60,22 +59,30 @@ final class Facets {
         buckets.put(NO_LEVEL, FilterQueries.not(queries.sourceIn(queries.measuredIds())));
         yield filters(buckets);
       }
-      // each part counts the works the filter with that part alone lists, whatever the request's own parts: over the
-      // whole index (global), so the count is exactly that filter's total
+      // each part counts the works the filter with that part alone lists, whatever the request's own parts; it runs
+      // over the union of the four filters (WorkSearch.page), which holds every bucket, so each count is exact
       case "mentionedIn" -> {
         Map<String, Query> buckets = new LinkedHashMap<>();
-        for (String p : PARTS) buckets.put(p, queries.of(f.withMentionedIn(List.of(p))));
-        Aggregation parts = filters(buckets);
-        yield Aggregation.of(a -> a.global(g -> g).aggregations(PART_BUCKETS, parts));
+        for (String p : PARTS) buckets.put(p, partQuery(f, p));
+        yield filters(buckets);
       }
       default -> throw new IllegalArgumentException("unknown facet " + facet);
     };
   }
 
+  /** The filter with this part alone, as its own mentionedIn: what the facet's bucket of the part counts. */
+  Query partQuery(WorkFilter f, String part) {
+    return queries.of(f.withMentionedIn(List.of(part)));
+  }
+
+  static List<String> parts() {
+    return PARTS;
+  }
+
   /** The facet's counts from its aggregation in the response. */
   List<FacetCount> read(String facet, Aggregate a) {
     if (facet.equals("mentionedIn")) {
-      Map<String, FiltersBucket> buckets = a.global().aggregations().get(PART_BUCKETS).filters().buckets().keyed();
+      Map<String, FiltersBucket> buckets = a.filters().buckets().keyed();
       return PARTS.stream().map(p -> new FacetCount(p, buckets.get(p).docCount())).toList();
     }
     List<FacetCount> counts = new ArrayList<>();

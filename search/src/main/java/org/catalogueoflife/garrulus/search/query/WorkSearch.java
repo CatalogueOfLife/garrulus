@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -53,6 +54,9 @@ public class WorkSearch {
   private static final int ALL_YEARS = 1000;
   private static final int ALL_LANGUAGES = 1000;
   private static final String DAY_FORMAT = "strict_date_optional_time";
+  private static final String MENTIONED_IN = "mentionedIn";
+  /** The aggregation of the filter's works that holds the other facets when {@code mentionedIn} is asked. */
+  private static final String FILTERED = "_filtered";
 
   public record SearchResult(long total, List<Long> ids, Map<String, List<FacetCount>> facets) {}
 
@@ -83,14 +87,63 @@ public class WorkSearch {
    * @throws IllegalArgumentException for a facet not in {@link #FACETS}
    */
   public SearchResult page(WorkFilter f, int limit, int offset, List<String> facetNames) {
+    LinkedHashSet<String> asked = asked(facetNames);
+    SearchResponse<Void> resp = search(pageRequest(f, limit, offset, asked));
+    Map<String, List<FacetCount>> out = new LinkedHashMap<>();
+    if (asked.contains(MENTIONED_IN)) {
+      for (String facet : asked) {
+        Aggregate a = facet.equals(MENTIONED_IN) ? aggregate(resp, facet)
+            : aggregate(resp, FILTERED).filter().aggregations().get(facet);
+        out.put(facet, facets.read(facet, a));
+      }
+    } else {
+      for (String facet : asked) out.put(facet, facets.read(facet, aggregate(resp, facet)));
+    }
+    long total = resp.hits().total() == null ? 0 : resp.hits().total().value();
+    return new SearchResult(total, ids(resp), out);
+  }
+
+  private static LinkedHashSet<String> asked(List<String> facetNames) {
     LinkedHashSet<String> asked = new LinkedHashSet<>(facetNames);
     for (String facet : asked) {
       if (!FACETS.contains(facet)) throw new IllegalArgumentException("unknown facet " + facet);
     }
+    return asked;
+  }
+
+  /**
+   * The request of a page. Without the {@code mentionedIn} facet the query is the filter and the facets count its works.
+   * With it, the query is the union of the filter and its three part filters: the bucket of a part counts the works of
+   * the filter with that part alone, which need not be works of the filter ({@code hasActs=false} with a taxon excludes
+   * an act on a name of it anywhere, the part filter only one in that part), and so reads only works the query reaches,
+   * never the whole index. The filter then goes to {@code post_filter} (hits and total) and to one {@code filter}
+   * aggregation holding the other facets.
+   */
+  SearchRequest pageRequest(WorkFilter f, int limit, int offset, Collection<String> asked) {
+    Query filter = queries.of(f);
     Map<String, Aggregation> aggs = new LinkedHashMap<>();
-    for (String facet : asked) aggs.put(facet, facets.aggregation(facet, f));
-    SearchRequest req = SearchRequest.of(s -> s.index(target)
-        .query(queries.of(f))
+    Query query;
+    Query postFilter;
+    if (asked.contains(MENTIONED_IN)) {
+      List<Query> union = new ArrayList<>();
+      union.add(filter);
+      for (String p : Facets.parts()) union.add(facets.partQuery(f, p));
+      query = Query.of(q -> q.bool(b -> b.filter(FilterQueries.or(union))));
+      postFilter = filter;
+      Map<String, Aggregation> others = new LinkedHashMap<>();
+      for (String facet : asked) {
+        if (!facet.equals(MENTIONED_IN)) others.put(facet, facets.aggregation(facet, f));
+      }
+      if (!others.isEmpty()) aggs.put(FILTERED, Aggregation.of(a -> a.filter(filter).aggregations(others)));
+      aggs.put(MENTIONED_IN, facets.aggregation(MENTIONED_IN, f));
+    } else {
+      query = filter;
+      postFilter = null;
+      for (String facet : asked) aggs.put(facet, facets.aggregation(facet, f));
+    }
+    return SearchRequest.of(s -> s.index(target)
+        .query(query)
+        .postFilter(postFilter)
         .aggregations(aggs)
         .sort(listOrder())
         .from(offset)
@@ -98,11 +151,6 @@ public class WorkSearch {
         .trackTotalHits(t -> t.enabled(true))
         .allowPartialSearchResults(false)
         .source(x -> x.fetch(false)));
-    SearchResponse<Void> resp = search(req);
-    Map<String, List<FacetCount>> out = new LinkedHashMap<>();
-    for (String facet : asked) out.put(facet, facets.read(facet, aggregate(resp, facet)));
-    long total = resp.hits().total() == null ? 0 : resp.hits().total().value();
-    return new SearchResult(total, ids(resp), out);
   }
 
   /** Listed works per publication year (without a year left out), ascending: the journal page's chart. */
