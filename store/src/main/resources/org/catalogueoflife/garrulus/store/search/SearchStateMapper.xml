@@ -25,7 +25,7 @@
 
   <resultMap id="outbox" type="org.catalogueoflife.garrulus.store.search.OutboxRow">
     <constructor>
-      <arg column="xid" javaType="_long"/>
+      <arg column="xid_n" javaType="_long"/>
       <arg column="seq" javaType="_long"/>
       <arg column="work_id" javaType="_long"/>
     </constructor>
@@ -72,7 +72,8 @@
   </select>
 
   <select id="outboxAfter" resultMap="outbox">
-    SELECT xid::text::bigint AS xid, seq, work_id FROM search_outbox
+    <!-- xid_n, not xid: an output name wins over the column in ORDER BY, which would sort on the cast and miss the index -->
+    SELECT xid::text::bigint AS xid_n, seq, work_id FROM search_outbox
     WHERE (xid, seq) &gt; (#{after.xid}::text::xid8, #{after.seq})
       AND xid &lt; pg_snapshot_xmin(pg_current_snapshot())
     ORDER BY xid, seq LIMIT #{limit}

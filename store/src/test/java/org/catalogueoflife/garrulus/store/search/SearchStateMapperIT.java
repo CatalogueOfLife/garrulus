@@ -18,6 +18,7 @@ class SearchStateMapperIT extends AbstractPostgresIT {
 
   @Autowired SearchStateMapper state;
   @Autowired JdbcTemplate jdbc;
+  @Autowired org.apache.ibatis.session.SqlSessionFactory sessions;
 
   @BeforeEach
   void clean() {
@@ -48,6 +49,41 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     assertThat(state.purgeOutbox(page.get(2).pos())).isGreaterThanOrEqualTo(3);
     assertThat(state.outboxCountAfter(before)).isEqualTo(2);
     assertThat(state.outboxAfter(before, 10)).extracting(OutboxRow::workId).containsExactly(1003L, 1004L);
+  }
+
+  /** The read must walk search_outbox_xid_idx in order, not sort the rows after the cursor (a big backlog, each page). */
+  @Test
+  void outboxReadUsesItsIndex() {
+    queue(300);
+    jdbc.execute("ANALYZE search_outbox");
+    var params = new java.util.HashMap<String, Object>();
+    params.put("after", new OutboxPos(0, 0));
+    params.put("limit", 100);
+    var bound = sessions.getConfiguration()
+        .getMappedStatement("org.catalogueoflife.garrulus.store.search.SearchStateMapper.outboxAfter")
+        .getBoundSql(params);
+    var meta = sessions.getConfiguration().newMetaObject(params);
+    String sql = bound.getSql();
+    for (var m : bound.getParameterMappings()) {
+      sql = sql.replaceFirst("\\?", String.valueOf(meta.getValue(m.getProperty())));
+    }
+    String explain = "EXPLAIN " + sql;
+    String plan = jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>) con -> {
+      boolean auto = con.getAutoCommit();
+      con.setAutoCommit(false);
+      try (var st = con.createStatement()) {
+        st.execute("SET LOCAL enable_seqscan = off");
+        StringBuilder out = new StringBuilder();
+        try (var rs = st.executeQuery(explain)) {
+          while (rs.next()) out.append(rs.getString(1)).append('\n');
+        }
+        return out.toString();
+      } finally {
+        con.rollback();
+        con.setAutoCommit(auto);
+      }
+    });
+    assertThat(plan).contains("search_outbox_xid_idx").doesNotContain("Sort");
   }
 
   private long listedWork(Connection c) throws SQLException {
