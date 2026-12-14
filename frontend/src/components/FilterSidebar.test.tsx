@@ -35,6 +35,8 @@ describe('FilterSidebar', () => {
     expect(treeScope({ source: '7', mentionedIn: [], language: [] })).toEqual({ source: '7' });
     expect(treeScope({ source: '7', yearFrom: '2025' })).toBeNull();
     expect(treeScope({ taxgroup: 'Insects' })).toBeNull();
+    // works without names have no taxa
+    expect(treeScope({ hasNames: 'false' })).toBeNull();
     expect(treeScope({ level: ['TAXONOMIC'] })).toBeNull();
   });
 

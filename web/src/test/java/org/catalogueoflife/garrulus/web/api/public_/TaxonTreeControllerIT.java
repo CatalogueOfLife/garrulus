@@ -95,8 +95,10 @@ class TaxonTreeControllerIT extends AbstractPostgresIT {
     JsonNode leaf = tree("?taxon=G1");
     assertThat(ids(leaf.path("path"))).containsExactly("O", "F1", "G1");
     assertThat(leaf.path("children").isEmpty()).isTrue();
-    // a focus above the common root runs from the top
-    assertThat(ids(tree("?taxon=P").path("path"))).containsExactly("K", "P");
+    // a focus above the common root runs from the top; the answer names the root, which clears the focus
+    JsonNode above = tree("?taxon=P");
+    assertThat(ids(above.path("path"))).containsExactly("K", "P");
+    assertThat(above.path("rootId").asString()).isEqualTo("O");
   }
 
   @Test
@@ -117,6 +119,7 @@ class TaxonTreeControllerIT extends AbstractPostgresIT {
     assertThat(ids(t.path("path"))).containsExactly("null");
     assertThat(t.path("path").get(0).path("name").asString()).isEqualTo("All");
     assertThat(t.path("path").get(0).path("works").isNull()).isTrue();
+    assertThat(t.path("rootId").isNull()).isTrue();
     assertThat(ids(t.path("children"))).containsExactly("K", "PL");
     assertThat(ids(tree("?taxon=O").path("path"))).containsExactly("null", "K", "P", "C", "O");
   }

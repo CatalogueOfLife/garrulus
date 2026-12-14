@@ -283,9 +283,9 @@ describe('SourcePage', () => {
         const q = new URL(request.url).searchParams;
         trees.push(q);
         return HttpResponse.json(q.get('taxon')
-          ? { path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }, { id: 'F1', name: 'Araneidae', rank: 'family', works: 4 }],
+          ? { rootId: 'O', path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }, { id: 'F1', name: 'Araneidae', rank: 'family', works: 4 }],
             children: [], childrenTotal: 0 }
-          : { path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }],
+          : { rootId: 'O', path: [{ id: 'O', name: 'Araneae', rank: 'order', works: 9 }],
             children: [{ id: 'F1', name: 'Araneidae', rank: 'family', works: 4 }], childrenTotal: 1 });
       }),
       http.get('/api/works', ({ request }) => {

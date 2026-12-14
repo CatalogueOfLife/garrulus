@@ -113,7 +113,7 @@ export function treeScope(f: WorkFilter): { source?: string; yearFrom?: string; 
     if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) continue;
     if (!TREE_KEYS.has(k)) return null;
   }
-  if (f.source && (f.yearFrom || f.yearTo)) return null;
+  if ((f.source && (f.yearFrom || f.yearTo)) || f.hasNames === 'false') return null;
   return { source: f.source, yearFrom: f.yearFrom, yearTo: f.yearTo };
 }
 

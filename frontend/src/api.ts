@@ -161,7 +161,7 @@ export interface LanguageYear { language: string; year: number; works: number }
 /** A taxon of the taxon tree; `id` null is the shared root "All", `works` null where it has none in scope. */
 export interface TaxonCount { id: string | null; name: string; rank: string | null; works: number | null }
 /** `/api/stats/taxa`: the path from the lowest common root to the focus, and the focus's children (most papers first). */
-export interface TaxonTree { path: TaxonCount[]; children: TaxonCount[]; childrenTotal: number }
+export interface TaxonTree { rootId: string | null; path: TaxonCount[]; children: TaxonCount[]; childrenTotal: number }
 export interface WorkDetail {
   id: number;
   identifiers?: IdentifierLink[];

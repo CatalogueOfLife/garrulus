@@ -112,6 +112,22 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void journalCountsHoldNoForeignKeyThatWouldLockJournalsDuringTheRebuild() {
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM information_schema.table_constraints "
+        + "WHERE table_name = 'source_taxon_stats' AND constraint_type = 'FOREIGN KEY'", Integer.class)).isZero();
+  }
+
+  @Test
+  void anUnchangedRebuildWritesNothing() {
+    long sp = nameString("Araneus diadematus");
+    match(sp, 2, "S", "Araneus diadematus", "species", "accepted", CLS);
+    name(work(2024, source()), sp, false, "S", "G", "F", "O", "K");
+    rebuild();
+    assertThat(stats.rebuildTaxonNodes()).isZero();
+    assertThat(stats.rebuildSourceTaxonStats()).isZero();
+  }
+
+  @Test
   void pathRunsFromTheTopToTheTaxon() {
     long sp = nameString("Araneus diadematus");
     match(sp, 2, "S", "Araneus diadematus", "species", "accepted", CLS);

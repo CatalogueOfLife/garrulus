@@ -18,7 +18,7 @@ function Name({ t }: { t: TaxonCount }) {
  * The COL taxa of the works in scope (all works, a year range or one journal; the nightly figures of `/api/stats/taxa`)
  * as a tree to drill into, in the style of a work's name tree. Only the path from the lowest common root to the focus
  * shows, on one line, and the focus's children below it, each with its number of papers. A child opens it, a taxon on
- * the path goes back up to it, the first one clears the focus (`onFocus(undefined)`). Nothing shows without taxa.
+ * the path goes back up to it, the root (or "All") clears the focus (`onFocus(undefined)`). Nothing shows without taxa.
  */
 export function TaxonTreeFacet({ focus, source, yearFrom, yearTo, onFocus, note, side = false }: {
   focus?: string;
@@ -52,7 +52,7 @@ export function TaxonTreeFacet({ focus, source, yearFrom, yearTo, onFocus, note,
     return frame(
       <section className={list.facet}>
         {head}
-        <Text size="sm" c="dimmed">{missing ? 'No papers of this taxon here.' : (q.error as Error).message}</Text>
+        <Text size="sm" c="dimmed">{missing ? 'This taxon has no place in the tree (a synonym or not placed).' : (q.error as Error).message}</Text>
         {focus ? <button type="button" className={work.treeStep} onClick={() => onFocus(undefined)}>Show all taxa</button> : null}
       </section>
     );
@@ -76,7 +76,7 @@ export function TaxonTreeFacet({ focus, source, yearFrom, yearTo, onFocus, note,
                       ? <span className={work.treeName} aria-current="true"><Name t={t} /></span>
                       : (
                         <button type="button" className={`${work.treeStep} ${work.treeTaxon}`}
-                          onClick={() => (i === 0 ? onFocus(undefined) : onFocus(t.id ?? undefined, t.name))}>
+                          onClick={() => (t.id === null || t.id === tree.rootId ? onFocus(undefined) : onFocus(t.id, t.name))}>
                           <Name t={t} />
                         </button>
                       )}

@@ -967,13 +967,14 @@ components:
     TaxonCount:
       type: object
       properties:
-        id: {type: string, nullable: true, description: "COL taxon id; null for the root All."}
+        id: {type: [string, "null"], description: "COL taxon id; null for the root All."}
         name: {type: string}
-        rank: {type: string, nullable: true}
-        works: {type: integer, format: int64, nullable: true, description: "Works in scope; null where none (and for All)."}
+        rank: {type: [string, "null"]}
+        works: {type: [integer, "null"], format: int64, description: "Works in scope; null where none (and for All)."}
     TaxonTree:
       type: object
       properties:
+        rootId: {type: [string, "null"], description: "The lowest common root, which stands for no focus; null for All or an empty tree."}
         path: {type: array, items: {$ref: "#/components/schemas/TaxonCount"}}
         children: {type: array, items: {$ref: "#/components/schemas/TaxonCount"}}
         childrenTotal: {type: integer}

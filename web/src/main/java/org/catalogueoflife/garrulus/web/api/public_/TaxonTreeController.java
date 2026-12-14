@@ -25,7 +25,8 @@ public class TaxonTreeController {
   static final int CHILDREN = 20;
   private static final int MAX_DEPTH = 100;
 
-  public record TaxonTree(List<TaxonCount> path, List<TaxonCount> children, int childrenTotal) {}
+  /** {@code rootId}: the lowest common root, which stands for no focus (null for "All" or no tree). */
+  public record TaxonTree(@Nullable String rootId, List<TaxonCount> path, List<TaxonCount> children, int childrenTotal) {}
 
   private final TaxonTreeMapper tree;
 
@@ -51,7 +52,7 @@ public class TaxonTreeController {
     List<TaxonCount> kids = tree.children(null, source, yearFrom, yearTo);
     TaxonCount root;
     if (kids.isEmpty()) {
-      return new TaxonTree(List.of(), List.of(), 0);
+      return new TaxonTree(null, List.of(), List.of(), 0);
     } else if (kids.size() > 1) {
       root = new TaxonCount(null, "All", null, null);
     } else {
@@ -84,6 +85,6 @@ public class TaxonTreeController {
       }
     }
     int total = kids.size();
-    return new TaxonTree(path, all || total <= CHILDREN ? kids : kids.subList(0, CHILDREN), total);
+    return new TaxonTree(root.id(), path, all || total <= CHILDREN ? kids : kids.subList(0, CHILDREN), total);
   }
 }

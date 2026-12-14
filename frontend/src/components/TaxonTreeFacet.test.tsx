@@ -12,7 +12,7 @@ describe('TaxonTreeFacet', () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/stats/taxa', ({ request }) => {
       seen.push(new URL(request.url).searchParams);
-      return HttpResponse.json({
+      return HttpResponse.json({ rootId: 'O',
         path: [t('O', 'Araneae', 'order', 9), t('F1', 'Araneidae', 'family', 4)],
         children: [t('G1', 'Araneus', 'genus', 3), t('G2', 'Argiope', 'genus', 1)],
         childrenTotal: 2,
@@ -34,8 +34,19 @@ describe('TaxonTreeFacet', () => {
     expect(picked).toEqual(['G1', undefined]);
   });
 
+  it('aFocusAboveTheRootGoesToTheTaxonClickedNotToTheRoot', async () => {
+    server.use(http.get('/api/stats/taxa', () => HttpResponse.json({ rootId: 'O',
+      path: [t('K', 'Animalia', 'kingdom', 9), t('P', 'Arthropoda', 'phylum', 9)], children: [t('C', 'Arachnida', 'class', 9)],
+      childrenTotal: 1 })));
+    const picked: (string | undefined)[] = [];
+    renderApp(<TaxonTreeFacet focus="P" onFocus={(id) => picked.push(id)} />);
+    const tree = await screen.findByRole('list', { name: 'Taxa' });
+    await userEvent.setup().click(within(tree).getByRole('button', { name: 'Animalia' }));
+    expect(picked).toEqual(['K']);
+  });
+
   it('aTaxonOnThePathBelowTheRootBecomesTheFocus', async () => {
-    server.use(http.get('/api/stats/taxa', () => HttpResponse.json({
+    server.use(http.get('/api/stats/taxa', () => HttpResponse.json({ rootId: null,
       path: [t(null, 'All', null, null), t('K', 'Animalia', 'kingdom', 5), t('P', 'Arthropoda', 'phylum', 5)],
       children: [], childrenTotal: 0 })));
     const picked: (string | undefined)[] = [];
@@ -67,6 +78,8 @@ describe('TaxonTreeFacet', () => {
     server.use(http.get('/api/stats/taxa', () => HttpResponse.json({ error: 'unknown taxon X' }, { status: 404 })));
     const picked: (string | undefined)[] = [];
     renderApp(<TaxonTreeFacet focus="X" onFocus={(id) => picked.push(id)} />);
+    // a synonym or an unplaced taxon still lists papers: the tree only says it has no place for it
+    expect(await screen.findByText('This taxon has no place in the tree (a synonym or not placed).')).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Show all taxa' }));
     expect(picked).toEqual([undefined]);
