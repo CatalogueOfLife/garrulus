@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import life.catalogue.api.vocab.TaxGroup;
+import org.catalogueoflife.garrulus.search.SearchUnavailableException;
+import org.catalogueoflife.garrulus.search.query.WorkSearch;
 import org.catalogueoflife.garrulus.store.account.Hit;
 import org.catalogueoflife.garrulus.store.account.HitMapper;
 import org.catalogueoflife.garrulus.store.account.Subscription;
@@ -29,6 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -52,6 +55,7 @@ public class FeedController {
   private static final Set<String> PUBLIC_TIERS = Set.of("FOLLOWED");
 
   private final SearchMapper search;
+  private final WorkSearch workSearch;
   private final SourceMapper sources;
   private final NameMapper names;
   private final SubscriptionMapper subscriptions;
@@ -59,10 +63,11 @@ public class FeedController {
   private final String publicUrl;
   private final int windowDays;
 
-  public FeedController(SearchMapper search, SourceMapper sources, NameMapper names, SubscriptionMapper subscriptions,
+  public FeedController(SearchMapper search, WorkSearch workSearch, SourceMapper sources, NameMapper names, SubscriptionMapper subscriptions,
       HitMapper hits, @Value("${garrulus.public-url}") String publicUrl,
       @Value("${garrulus.feeds.window-days}") int windowDays) {
     this.search = search;
+    this.workSearch = workSearch;
     this.sources = sources;
     this.names = names;
     this.subscriptions = subscriptions;
@@ -150,10 +155,24 @@ public class FeedController {
   }
 
   private ResponseEntity<byte[]> publicFeed(String path, String label, WorkFilter f) {
-    List<AtomWriter.Entry> entries = search.feed(f, windowDays, LIMIT).stream().map(w -> entry(w, "")).toList();
+    List<Long> ids = workSearch.feed(f, windowDays, LIMIT);
+    List<AtomWriter.Entry> entries = ids.isEmpty() ? List.of() : inOrder(ids, search.feedByIds(ids)).stream()
+        .map(w -> entry(w, "")).toList();
     String self = publicUrl + "/feeds/" + path + ".atom";
     byte[] xml = AtomWriter.write(new AtomWriter.Feed(self, "Garrulus: " + label, newest(entries), entries));
     return ResponseEntity.ok().contentType(ATOM).header("Cache-Control", "public, max-age=900").body(xml);
+  }
+
+  /** The rows in the order of the ids; an id Postgres does not list any more is skipped. */
+  private static List<FeedRow> inOrder(List<Long> ids, List<FeedRow> rows) {
+    Map<Long, FeedRow> byId = rows.stream().collect(Collectors.toMap(FeedRow::id, Function.identity(), (a, b) -> a));
+    return ids.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
+  }
+
+  /** Elasticsearch could not answer: the status alone, a feed reader has no use for a body. */
+  @ExceptionHandler(SearchUnavailableException.class)
+  ResponseEntity<Void> searchUnavailable() {
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
   }
 
   private static Instant newest(List<AtomWriter.Entry> entries) {

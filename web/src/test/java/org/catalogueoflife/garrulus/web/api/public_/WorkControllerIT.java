@@ -69,6 +69,12 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   HttpResponse<String> get(String path) throws Exception {
+    reindex(); // the fixtures of the test, as the indexer's sync would have written them
+    return getStale(path);
+  }
+
+  /** A GET of what is in the index now, whatever the database says. */
+  HttpResponse<String> getStale(String path) throws Exception {
     return HttpClient.newHttpClient().send(
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build(),
         HttpResponse.BodyHandlers.ofString());
@@ -825,5 +831,26 @@ class WorkControllerIT extends AbstractPostgresIT {
     JsonNode p = provenance(w);
     assertThat(roles(p, "OPENALEX")).isEmpty();
     assertThat(p.path("abstract").isNull()).isTrue();
+  }
+
+  @Test
+  void pageSkipsAnIdPostgresNoLongerLists() throws Exception {
+    long a = workDated("10.1/ska", "2026-03-03");
+    long b = workDated("10.1/skb", "2026-03-02");
+    long c = workDated("10.1/skc", "2026-03-01");
+    reindex();
+    // Postgres changes; the index does not hear of it
+    jdbc.update("UPDATE work SET state = 'MATCHED' WHERE id = ?", b);
+    HttpResponse<String> r = getStale("/api/works");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode page = JSON.readTree(r.body());
+    assertThat(page.path("total").asInt()).isEqualTo(3); // Elasticsearch's
+    assertThat(page.path("results").valueStream().map(n -> n.path("id").asLong()).toList()).containsExactly(a, c);
+  }
+
+  private long workDated(String doi, String date) {
+    long id = work(doi, "W " + doi);
+    jdbc.update("UPDATE work SET publication_date = ?::date WHERE id = ?", date, id);
+    return id;
   }
 }

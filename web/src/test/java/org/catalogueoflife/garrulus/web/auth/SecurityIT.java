@@ -22,6 +22,7 @@ class SecurityIT extends AbstractAuthIT {
 
   @Test
   void publicAndAdminUnchanged() throws Exception {
+    indexAll(); // an empty index: the searches answer
     for (String path : new String[] {"/api/vocab/taxgroup", "/api/sources", "/api/works", "/api/ping",
         "/api/openapi.yaml", "/actuator/health", "/actuator/info"}) {
       HttpResponse<String> r = plainGet(path);

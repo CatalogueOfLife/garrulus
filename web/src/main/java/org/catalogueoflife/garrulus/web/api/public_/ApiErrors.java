@@ -2,6 +2,7 @@ package org.catalogueoflife.garrulus.web.api.public_;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.catalogueoflife.garrulus.search.SearchUnavailableException;
 import org.catalogueoflife.garrulus.web.auth.MeController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,6 +22,15 @@ public class ApiErrors {
     body.put("status", e.getStatusCode().value());
     body.put("error", e.getReason() == null ? "error" : e.getReason());
     return ResponseEntity.status(e.getStatusCode()).body(body);
+  }
+
+  /** Elasticsearch could not answer: 503, and never a reason that tells what went wrong. */
+  @ExceptionHandler(SearchUnavailableException.class)
+  ResponseEntity<Map<String, Object>> searchUnavailable(SearchUnavailableException e) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("status", 503);
+    body.put("error", "search is unavailable");
+    return ResponseEntity.status(503).body(body);
   }
 
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)

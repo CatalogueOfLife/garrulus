@@ -11,6 +11,7 @@ import life.catalogue.api.vocab.TaxGroup;
 import org.catalogueoflife.garrulus.finder.api.Block;
 import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.search.query.WorkSearch;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.content.Content;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
@@ -22,7 +23,6 @@ import org.catalogueoflife.garrulus.store.index.ContextRow;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.MentionRow;
 import org.catalogueoflife.garrulus.store.lang.WorkTextMapper;
-import org.catalogueoflife.garrulus.store.search.FacetCount;
 import org.catalogueoflife.garrulus.store.search.MainNameRow;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
 import org.catalogueoflife.garrulus.store.search.WorkFilter;
@@ -75,6 +75,7 @@ public class WorkController {
   /** The {@code taxgroup} value that selects works whose main subjects have no group (the facet shows them as ''). */
   static final String TAXGROUP_NONE = "none";
   public static final Set<String> OA = Set.of("DIAMOND", "GOLD", "HYBRID", "CLOSED");
+  private static final Set<String> FACETS = Set.copyOf(WorkSearch.FACETS);
 
   private final SearchMapper search;
   private final WorkMapper works;
@@ -85,14 +86,14 @@ public class WorkController {
   private final DisciplineMapper disciplines;
   private final IdentifierViews identifiers;
   private final WorkTextMapper texts;
-  private final FrontPageCounts front;
+  private final WorkSearch workSearch;
   private final WorkSightingMapper sightings;
 
   public WorkController(SearchMapper search, WorkMapper works, SourceMapper sources, ContentMapper contents,
       IndexMapper index, BlobStore blobs, DisciplineMapper disciplines, IdentifierViews identifiers,
-      WorkTextMapper texts, FrontPageCounts front, WorkSightingMapper sightings) {
+      WorkTextMapper texts, WorkSearch workSearch, WorkSightingMapper sightings) {
     this.sightings = sightings;
-    this.front = front;
+    this.workSearch = workSearch;
     this.texts = texts;
     this.identifiers = identifiers;
     this.disciplines = disciplines;
@@ -144,7 +145,7 @@ public class WorkController {
     requireOneOf("oa", oa, OA);
     List<String> facets = facet == null ? List.of() : facet.stream().distinct().toList();
     for (String f : facets) {
-      requireOneOf("facet", f, SearchMapper.FACETS);
+      requireOneOf("facet", f, FACETS);
     }
     WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
         .subfield(discipline(subfield, discipline)).level(LevelParam.parse(level)).oa(oa)
@@ -179,17 +180,29 @@ public class WorkController {
 
   /**
    * The search, count and facets of one filter: the code path of /api/works, shared by the taxon and source endpoints.
-   * The unfiltered and the named search (the web app's default list) take their count and facets from
-   * {@link FrontPageCounts}.
+   * Elasticsearch gives the ids of the page in order, the total and the facets; the rows come from Postgres by id. An id
+   * Postgres no longer lists (the index is a moment behind) is skipped; the total stays Elasticsearch's.
    */
   WorkPage page(WorkFilter f, int limit, int offset, List<String> facets) {
-    List<WorkSummary> results = summarise(search.search(f, limit, offset));
-    boolean cached = front.covers(f);
-    Map<String, List<FacetCount>> facetMap = new LinkedHashMap<>();
-    for (String name1 : facets) {
-      facetMap.put(name1, cached ? front.facet(f, name1) : search.facet(f, name1));
+    WorkSearch.SearchResult found = workSearch.page(f, limit, offset, facets);
+    List<WorkHit> hits = found.ids().isEmpty() ? List.of() : inOrder(found.ids(), search.byIds(found.ids()));
+    return new WorkPage(found.total(), limit, offset, summarise(hits), found.facets());
+  }
+
+  /** The hits in the order of the ids; an id without a hit is skipped. */
+  static List<WorkHit> inOrder(List<Long> ids, List<WorkHit> hits) {
+    Map<Long, WorkHit> byId = new LinkedHashMap<>();
+    for (WorkHit h : hits) {
+      byId.put(h.id(), h);
     }
-    return new WorkPage(cached ? front.count(f) : search.count(f), limit, offset, results, facetMap);
+    List<WorkHit> out = new ArrayList<>(ids.size());
+    for (Long id : ids) {
+      WorkHit h = byId.get(id);
+      if (h != null) {
+        out.add(h);
+      }
+    }
+    return out;
   }
 
   /** The summaries of the listed works among the ids, by work id; works that are not listed are absent. */

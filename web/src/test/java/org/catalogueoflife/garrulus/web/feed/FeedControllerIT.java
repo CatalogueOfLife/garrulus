@@ -27,6 +27,12 @@ class FeedControllerIT extends AbstractPostgresIT {
   @Autowired JdbcTemplate jdbc;
 
   HttpResponse<String> get(String path) throws Exception {
+    reindex(); // the fixtures of the test, as the indexer's sync would have written them
+    return getStale(path);
+  }
+
+  /** A GET of what is in the index now, whatever the database says. */
+  HttpResponse<String> getStale(String path) throws Exception {
     return HttpClient.newHttpClient().send(
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build(),
         HttpResponse.BodyHandlers.ofString());
