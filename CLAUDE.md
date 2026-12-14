@@ -1385,7 +1385,8 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 must be on a name of it, under the taxon, the name itself or a main subject of the group, that meets the other name
 conditions (`mainSubjectOnly`, `mentionedIn`) outside the references, `actsOnNames` in `SearchMapper.xml`, also its facet,
 the feeds and `/api/taxa/{colId}/works`: what a follow's "new names only" and the tree's `act_works` count, so a new mite
-that names its host plant is no act paper of the plant; decided 2026-12-14), `hasNames`, `hasSpecies` (a species-level name in title or abstract outside the
+that names its host plant is no act paper of the plant; decided 2026-12-14; `actType` the same, an act of that type),
+`hasNames`, `hasSpecies` (a species-level name in title or abstract outside the
 references, as the journal levels count; the journal page's "Show papers" toggles and its clickable year chart use it with
 `hasNames`, `hasActs` and the year, 2026-12-14), `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,

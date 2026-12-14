@@ -107,10 +107,11 @@
   <!-- hasActs with a taxon, name or group (f.actTarget()): the act must be on a name of it (under the taxon, the name
        itself, a main subject of the group) that meets the other name conditions (main subject, part), outside the
        references, in a work whose acts are its own (has_acts leaves out acts cited in references). A follow's "new
-       names only" and the taxon tree (StatsMapper act_works) count the same. Without a target an act anywhere counts. -->
+       names only" and the taxon tree (StatsMapper act_works) count the same. Without a target an act anywhere counts. An
+       actType narrows it to acts of that type, the same way. -->
   <sql id="actsOnNames">
     (COALESCE(w.has_acts, false) AND EXISTS (SELECT 1 FROM work_name wn WHERE wn.work_id = w.id AND NOT wn.only_reference
-      AND cardinality(wn.act_types) &gt; 0
+      AND cardinality(wn.act_types) &gt; 0<if test="f.actType != null"> AND #{f.actType} = ANY (wn.act_types)</if>
       <if test="f.taxon != null"> AND wn.taxon_path @&gt; ARRAY[#{f.taxon}]::text[]</if>
       <if test="f.name != null"> AND wn.name_string_id = #{f.name}</if>
       <if test="f.taxon == null and f.name == null"> AND wn.main_subject AND wn.taxgroup IN
@@ -144,7 +145,8 @@
       JOIN name_string spn ON spn.id = sp.name_string_id
       WHERE sp.work_id = w.id AND (sp.in_title OR sp.in_abstract) AND NOT sp.only_reference
         AND spn.kind IN ('BINOMIAL', 'TRINOMIAL', 'ABBREVIATED'))</if>
-    <if test="f.actType != null"> AND EXISTS (SELECT 1 FROM mention m WHERE m.work_id = w.id AND m.act_type = #{f.actType})</if>
+    <if test="f.actType != null and !f.actTarget()"> AND EXISTS (SELECT 1 FROM mention m WHERE m.work_id = w.id AND m.act_type = #{f.actType})</if>
+    <if test="f.actType != null and f.actTarget()"> AND <include refid="actsOnNames"/></if>
     <if test="f.identifier != null"> AND EXISTS (SELECT 1 FROM work_identifier wi WHERE wi.work_id = w.id
       AND wi.scheme = #{f.identifier.scheme} AND wi.value = #{f.identifier.value})</if>
     <!-- plain predicates on w.language, so work_language_idx (V21) serves them -->

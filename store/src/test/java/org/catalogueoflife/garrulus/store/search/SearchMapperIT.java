@@ -46,6 +46,7 @@ class SearchMapperIT extends AbstractPostgresIT {
     Builder level(String... v) { level = List.of(v); return this; }
     Builder main() { mainSubjectOnly = true; return this; }
     Builder acts(Boolean v) { hasActs = v; return this; }
+    Builder act(String v) { actType = v; return this; }
 
     WorkFilter build() {
       return WorkFilter.builder().taxon(taxon).code(code).taxgroup(taxgroup).level(level).source(source)
@@ -312,6 +313,15 @@ class SearchMapperIT extends AbstractPostgresIT {
     assertThat(ids(filter(x -> x.taxgroup("Plants").acts(true)))).isEmpty();
     // without a taxon, name or group an act anywhere in the work counts, as before
     assertThat(ids(filter(x -> x.acts(true)))).containsExactly(mite);
+    // an act type follows the same rule; without a target any mention with that act counts, as before
+    jdbc.update("INSERT INTO mention (work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, "
+        + "confidence, act_type, snippet) VALUES (?, ?, 'b', 'ABSTRACT', 0, 3, 'Act', 0.9, 'SP_NOV', 's')", mite, miteNs);
+    assertThat(ids(filter(x -> x.taxon("MITE").act("SP_NOV")))).containsExactly(mite);
+    assertThat(ids(filter(x -> x.taxon("MITE").act("COMB_NOV")))).isEmpty();
+    assertThat(ids(filter(x -> x.taxon("PLANT").act("SP_NOV")))).isEmpty();
+    assertThat(ids(filter(x -> x.taxgroup("Plants").act("SP_NOV")))).isEmpty();
+    assertThat(ids(WorkFilter.builder().name(miteNs).actType("SP_NOV").build())).containsExactly(mite);
+    assertThat(ids(filter(x -> x.act("SP_NOV")))).containsExactly(mite);
     // the facet splits the taxon's works the same way
     assertThat(search.facet(filter(x -> x.taxon("PLANT")), "hasActs")).containsExactly(new FacetCount("false", 2));
     assertThat(search.facet(filter(x -> x.taxon("MITE")), "hasActs"))

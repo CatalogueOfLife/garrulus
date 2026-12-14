@@ -67,7 +67,7 @@ paths:
         - {name: hasActs, in: query, description: "true: only works with a nomenclatural act of their own; with taxon, name or taxgroup the act must be on a name of it (under the taxon, the name itself, a main subject of the group) that meets the other name conditions. false: the other works.", schema: {type: boolean}}
         - {name: hasNames, in: query, description: "true: only works with a scientific name to show (a main-subject name outside the references); false: only works without one. Absent: every work (the web app sends true by default).", schema: {type: boolean}}
         - {name: hasSpecies, in: query, description: "true: only works naming a species or below (a binomial, trinomial or abbreviated name) in the title or abstract outside the references, the names the journal levels count; false: only works without one.", schema: {type: boolean}}
-        - {name: actType, in: query, schema: {type: string}}
+        - {name: actType, in: query, description: "Only works with an act of this type; with taxon, name or taxgroup on a name of it, as hasActs.", schema: {type: string}}
         - {name: mainSubjectOnly, in: query, schema: {type: boolean, default: false}}
         - {name: q, in: query, description: "Full-text query over title and abstract.", schema: {type: string}}
         - {name: identifier, in: query, description: "An external identifier of the work as `SCHEME:value`, split at the first colon (e.g. `PMCID:PMC10768028`, `DOI:10.1/x`); the value is normalised through its scheme. 400 for an unknown or non-work scheme or an invalid value.", schema: {type: string}}
