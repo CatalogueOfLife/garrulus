@@ -135,6 +135,24 @@ class SearchIndicesIT extends AbstractSearchIT {
     assertThatThrownBy(() -> refusing.stats("clbprod")).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> refusing.delete("garrulus-test")).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> refusing.delete("*")).isInstanceOf(IllegalArgumentException.class);
+    // a list or a wildcard under the prefix is still more than one name
+    assertThatThrownBy(() -> refusing.delete("garrulus-works-a,clbprod")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> refusing.delete("garrulus-works-*")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> refusing.delete(props.index() + "-a,clbprod")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> refusing.delete(props.index() + "-*")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> refusing.aliasTarget(props.index() + "-a,clbprod"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> refusing.stats(props.index() + "-*")).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void refusesABlankOrUnplainPrefix() {
+    assertThatThrownBy(() -> new SearchIndices(client, "")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SearchIndices(client, "  ")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SearchIndices(client, null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SearchIndices(client, "garrulus,clbprod")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SearchIndices(client, "garrulus-*")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SearchIndices(client, "Garrulus")).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

@@ -33,9 +33,22 @@ public final class SearchSchema {
     return alias(prefix) + "-" + STAMP.format(now);
   }
 
-  /** Whether an index or alias name belongs to Garrulus: it starts with {@code <prefix>-}. */
+  /** What a plain index name is made of: no list, wildcard, path, space, upper case or leading {@code _ - +}. */
+  private static final Pattern PLAIN_NAME = Pattern.compile("[a-z0-9][a-z0-9._-]*");
+
+  /**
+   * Whether an index or alias name belongs to Garrulus: it is one plain name ({@code [a-z0-9][a-z0-9._-]*}, so
+   * Elasticsearch cannot read it as a list, a wildcard or a path) that starts with {@code <prefix>-}. Every
+   * administrative call is guarded by this, so {@code garrulus-works-a,clbprod} is not ours.
+   */
   public static boolean ours(String prefix, String indexName) {
-    return indexName != null && indexName.startsWith(prefix + "-");
+    return prefix != null && indexName != null && indexName.startsWith(prefix + "-")
+        && PLAIN_NAME.matcher(indexName).matches();
+  }
+
+  /** Whether a prefix is itself a plain name; a prefix that is not could never name an index of ours. */
+  public static boolean plainPrefix(String prefix) {
+    return prefix != null && PLAIN_NAME.matcher(prefix).matches();
   }
 
   /** The schema version in a name of the form {@code <prefix>-v<N>} or {@code <prefix>-v<N>-…}; -1 for any other. */

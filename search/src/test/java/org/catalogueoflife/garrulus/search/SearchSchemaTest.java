@@ -2,7 +2,6 @@ package org.catalogueoflife.garrulus.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -41,6 +40,15 @@ class SearchSchemaTest {
     assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v1")).isTrue();
     assertThat(SearchSchema.ours("garrulus-works", "garrulus-worksx-1")).isFalse();
     assertThat(SearchSchema.ours("garrulus-works", "clbprod")).isFalse();
+    // one plain name: no list, wildcard, space, upper case or other character Elasticsearch reads as more
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a,clbprod")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-*")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a b")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-A")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a/b")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a?")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a:b")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", null)).isFalse();
     assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-v12-20261214-153000")).isEqualTo(12);
     assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-v3")).isEqualTo(3);
     assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-scale-1")).isEqualTo(-1);

@@ -46,7 +46,9 @@ public class SearchIndices {
   private final ElasticsearchClient client;
   private final String prefix;
 
+  /** @throws IllegalArgumentException for a blank prefix or one that is not a plain name */
   public SearchIndices(ElasticsearchClient client, String prefix) {
+    if (!SearchSchema.plainPrefix(prefix)) throw new IllegalArgumentException("not a plain index prefix: " + prefix);
     this.client = client;
     this.prefix = prefix;
   }
