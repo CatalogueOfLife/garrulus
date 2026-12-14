@@ -1,7 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { AdminStatusPage, seconds } from './AdminStatusPage';
+import { AdminStatusPage } from './AdminStatusPage';
+import { seconds } from './adminTables';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -12,28 +13,37 @@ describe('AdminStatusPage', () => {
       http.get('/api/admin/services', () => HttpResponse.json([])),
     );
   });
-  it('rendersTaskCounts', async () => {
+  it('opensOnServicesAndSwitchesTabs', async () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
       tasks: { FIND_NAMES: { QUEUED: 17, DONE: 4 } }, works: { INDEXED: { FULL: 3 } }, sources: { FOLLOWED: 5 },
       apiUsage: [{ service: 'openalex', calls: 12 }], harvestRuns: [], xrReleases: [{ key: 1, alias: 'XR' }],
       backfillRuns: [], finderRollouts: [],
     })));
     renderApp(<AdminStatusPage />, '/admin/status');
-    expect(await screen.findByText('FIND_NAMES')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '17' })).toHaveAttribute('href', '/admin/tasks?type=FIND_NAMES&state=QUEUED');
-    expect(screen.getByText('openalex')).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Services', selected: true })).toBeInTheDocument();
+    expect(await screen.findByText('No services registered yet.')).toBeInTheDocument();
+    expect(screen.queryByText('openalex')).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Harvest' }));
+    expect(await screen.findByText('openalex')).toBeInTheDocument();
+    expect(screen.queryByText('No services registered yet.')).toBeNull();
+    // the task tables moved to the Tasks page
+    expect(screen.queryByText('FIND_NAMES')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Index' }));
+    expect(await screen.findByRole('heading', { name: 'Works by state and text level' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'XR releases' })).toBeInTheDocument();
   });
   it('statusPageShowsFeedLead', async () => {
     const base = { tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [] };
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
       ...base, feedLead: { day: '2026-12-08', works: 12, medianHours: 5.4, p90Hours: 20.6, onlyFeed: 4 },
     })));
-    const view = renderApp(<AdminStatusPage />, '/admin/status');
+    const view = renderApp(<AdminStatusPage />, '/admin/status?tab=harvest');
     expect(await screen.findByText('Feeds: first for 12 works in 28 days, median 5 h ahead (p90 21 h); 4 only in feeds'))
       .toBeInTheDocument();
     view.unmount();
     server.use(http.get('/api/admin/status', () => HttpResponse.json({ ...base, feedLead: null })));
-    renderApp(<AdminStatusPage />, '/admin/status');
+    renderApp(<AdminStatusPage />, '/admin/status?tab=harvest');
     expect(await screen.findByText('Feeds: no lead measured yet')).toBeInTheDocument();
   });
   it('showsPdfStore', async () => {
@@ -46,7 +56,7 @@ describe('AdminStatusPage', () => {
         hosts: [{ host: 'pdf-host.example', tried: 40, ok: 31, refused: 6, skipped: 9 }],
       },
     })));
-    renderApp(<AdminStatusPage />, '/admin/status');
+    renderApp(<AdminStatusPage />, '/admin/status?tab=pdf');
     expect(await screen.findByRole('heading', { name: 'PDF store' })).toBeInTheDocument();
     expect(screen.getByText('CLOSED')).toBeInTheDocument();
     expect(screen.getByText('1.0 MB')).toBeInTheDocument();
@@ -63,7 +73,7 @@ describe('AdminStatusPage', () => {
       unmappedLicences: [{ origin: 'CROSSREF', value: 'https://www.elsevier.com/tdm/userlicense/1.0/', seen: 120,
         firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T08:00:00Z', example: '10.1016/j.x.2026.1' }],
     })));
-    renderApp(<AdminStatusPage />, '/admin/status');
+    renderApp(<AdminStatusPage />, '/admin/status?tab=licences');
     expect(await screen.findByRole('heading', { name: 'Unmapped licences' })).toBeInTheDocument();
     expect(screen.getByText('https://www.elsevier.com/tdm/userlicense/1.0/')).toBeInTheDocument();
     expect(screen.getByText('120')).toBeInTheDocument();
@@ -88,7 +98,7 @@ describe('AdminStatusPage', () => {
         return HttpResponse.json({ ...elsevier, ignoredAt: '2026-12-07T00:00:00Z' });
       }),
     );
-    renderApp(<AdminStatusPage />, '/admin/status');
+    renderApp(<AdminStatusPage />, '/admin/status?tab=licences');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Ignore' }));
     await waitFor(() => expect(patches).toEqual([{ origin: 'CROSSREF', value: elsevier.value, ignored: true }]));
@@ -98,14 +108,8 @@ describe('AdminStatusPage', () => {
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[1]).toEqual({ origin: 'CROSSREF', value: 'http://www.springer.com/tdm', ignored: false });
   });
-  it('showsTaskFlowAndOutboundHttp', async () => {
+  it('showsOutboundHttp', async () => {
     server.use(
-      http.get('/api/admin/status', () => HttpResponse.json({
-        tasks: { RESOLVE_CONTENT: { QUEUED: 4 } }, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [],
-        backfillRuns: [], finderRollouts: [],
-        taskFlow: { RESOLVE_CONTENT: { due: { LIVE: 2, BACKGROUND: 56, BACKFILL: 1234 }, waiting: 77, doneLastHour: 600, doneLastDay: 9000,
-          medianSeconds: 0.68, p90Seconds: 9.4, oldestDue: new Date(Date.now() - 90_000).toISOString() } },
-      })),
       http.get('/api/admin/http', () => HttpResponse.json({
         hours: 24, periods: 144, start: '2026-12-08T12:00:00Z', end: '2026-12-09T12:00:00Z',
         hosts: [{ kind: 'HOST', key: 'www.ebi.ac.uk', calls: 4000, hits: 0, waitMs: 120000, maxWaitMs: 3000, timeMs: 800000,
@@ -114,14 +118,7 @@ describe('AdminStatusPage', () => {
           retries: 0, ok: 0, clientErrors: 0, serverErrors: 0, ioErrors: 0, failFast: 0 }],
       })),
     );
-    renderApp(<AdminStatusPage />, '/admin/status');
-    expect(await screen.findByRole('heading', { name: 'Task flow' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '1,234' })).toHaveAttribute('href', '/admin/tasks?type=RESOLVE_CONTENT&state=QUEUED');
-    expect(screen.getByRole('columnheader', { name: 'Due BACKGROUND' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '56' })).toBeInTheDocument();
-    expect(screen.getByText('9,000')).toBeInTheDocument();
-    expect(screen.getByText('0.7 s')).toBeInTheDocument();
-    expect(screen.getByText('9.4 s')).toBeInTheDocument();
+    renderApp(<AdminStatusPage />, '/admin/status?tab=http');
     expect(await screen.findByText('www.ebi.ac.uk')).toBeInTheDocument();
     expect(screen.getByText('4,000')).toBeInTheDocument();
     expect(screen.getByText('route EUROPEPMC')).toBeInTheDocument();
@@ -140,7 +137,7 @@ describe('AdminStatusPage', () => {
         steps: [],
       })),
     );
-    renderApp(<AdminStatusPage />, '/admin/status');
+    renderApp(<AdminStatusPage />, '/admin/status?tab=http');
     expect(await screen.findByRole('columnheader', { name: 'Stopped' })).toBeInTheDocument();
     expect(await screen.findByText('4,321')).toBeInTheDocument();
   });

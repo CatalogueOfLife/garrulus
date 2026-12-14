@@ -550,7 +550,7 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
     FAILING logs a WARN (no mail yet). Thresholds `garrulus.coverage.{fail-days=2, yield-ratio=0.5, miss-share=0.30,
     miss-baseline=0.10}` (env `GARRULUS_COVERAGE_FAIL_DAYS`, `_YIELD_RATIO`, `_MISS_SHARE`, `_MISS_BASELINE`).
     `GET /api/admin/status` adds `layers` (last 7 days), `routes` (layer, status, count) and the 28-day `contribution`
-    (first-found and only-found per layer, also `contributionByCountry`), as of the last coverage check: the check
+    (first-found and only-found per layer, also `contributionByCountry`, which the admin Layers page no longer shows), as of the last coverage check: the check
     stores them in `layer_contribution` for LIVE works created in the 28 days up to its day, and the endpoint
     reads the newest stored day. A zero-yield day counts for FAILING only with a DONE run that day. The check also writes
     `feed_lead` (V16, one row per day): over LIVE works first seen in the 28 days up to its day, `works` that `FEED` saw
@@ -1357,21 +1357,26 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   kept, works created) and `finderRollouts` (config hash, started, enqueued, baseline), each the newest 20, and
   `taskFlow` per task type: QUEUED `due` now by priority and `waiting` for a later `run_after` (re-checks, deferrals),
   `doneLastHour`, `doneLastDay`, `medianSeconds`/`p90Seconds` of the last hour's run times and `oldestDue` (the earliest
-  `run_after` of a due task). The Status page shows it as "Task flow" and, from `/api/admin/http`, "Outbound HTTP, last
-  24 hours" (hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time). Only COUNT/GROUP BY queries, but they scan the whole task
-  and work tables, which grow with the backlog: poll it every few minutes, not in a tight loop. The admin Status page
-  links every task count to the Tasks page.
+  `run_after` of a due task). The admin pages show one tab at a time (`?tab=` in the address; 2026-12-14): the Tasks page
+  has "By type" (`tasks`, every count a link to the list), "Flow" (`taskFlow`), "Errors" and the task list; the Status page
+  has Services (default), Harvest (runs, API usage, feed lead, sources by tier), Outbound HTTP (from `/api/admin/http`:
+  hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time), Index (works, XR
+  releases, backfill runs, finder rollouts), PDFs and Licences; `/api/admin/status` is asked only by a tab that shows it.
+  Only COUNT/GROUP BY queries, but they scan the whole task and work tables, which grow with the backlog: poll it every
+  few minutes, not in a tight loop.
 - `GET /api/admin/services`: the rows of `service_status` (id, name, url, state, since, lastOkAt, lastFailureAt, lastError,
   nextTry, holdSeconds, testRequestedAt, testedAt, testResult, inRegister), DOWN first, then by name.
   `POST /api/admin/services/{id}/test` (admin token, or admin session with XSRF) sets `test_requested_at` for the indexer's
   poller: 202 `{"id"}`, 404 for an unknown id or a service the running indexer no longer has. The admin Status page's
-  "Services" section (top of `/admin/status`) lists them, refreshed every 30 s (every 3 s while a test waits), with "Test
+  "Services" tab (the default of `/admin/status`) lists them, refreshed every 30 s (every 3 s while a test waits), with "Test
   now" per row, the last test's result under it and a greyed row for a service no longer configured.
 - `GET /api/admin/tasks?type=&state=DEAD&error=&limit=50&offset=` (state QUEUED, RUNNING, DONE or DEAD, default DEAD;
   limit at most 500): `{"total","errors","items"}`, the tasks newest first with payload, attempts, `lastError`,
   `created`, `started`, `finished`, and `errors`, the last errors of all tasks of that type and state grouped by their
   first 300 characters with every run of digits written `#` (top 30); `error=<such a key>` keeps one group. The admin
-  Tasks page (`/admin/tasks`). DEAD tasks are never purged.
+  Tasks page (`/admin/tasks`): its "Errors" tab groups them, a group opens the list tab (`?tab=list`, named after the
+  state, "Dead tasks" by default) filtered by it; a link with `type`, `state` or `error` but no `tab` opens the list. DEAD
+  tasks are never purged.
 
 ## Public API (`web`, no token)
 

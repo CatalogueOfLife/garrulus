@@ -7,7 +7,7 @@
    letter by letter while a long error took the width; only .mono cells (errors, payloads, URLs) break anywhere */
 .table th, .table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--gr-rule-soft); vertical-align: top; overflow-wrap: break-word; }
 .table th { color: var(--gr-grey); font-weight: 500; }
-.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--gr-space-3); align-items: flex-end; margin-bottom: var(--gr-space-4); }
 .chip { display: inline-block; border: 1px solid var(--gr-rule-soft); padding: 0 6px; margin: 0 4px 2px 0; font-size: var(--gr-type-small-size); }
 .flag { display: inline-block; border: 1px solid var(--gr-ink); padding: 0 6px; margin: 0 4px 2px 0; font-size: var(--gr-type-small-size); }

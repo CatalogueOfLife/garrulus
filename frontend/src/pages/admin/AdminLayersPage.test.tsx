@@ -21,6 +21,8 @@ describe('AdminLayersPage', () => {
     expect(screen.getByText('OAI 2026-11-20 OK')).toBeInTheDocument();
     expect(screen.getByText('CROSSREF 2026-11-20 DEGRADED')).toBeInTheDocument();
     expect(screen.getByText('Revista X')).toBeInTheDocument();
+    // the contribution by country is not shown (it said little; the API still carries it)
+    expect(screen.queryByRole('heading', { name: 'Contribution by country' })).toBeNull();
   });
 
   it('beforeTheFirstCoverageCheckSaysSo', async () => {
@@ -41,7 +43,7 @@ describe('AdminLayersPage', () => {
     renderApp(<AdminLayersPage />, '/admin/layers');
     expect(await screen.findByText('OAI 2026-11-20 OK')).toBeInTheDocument();
     expect(screen.getByText('Layer health, last 1 day (empty outline: OK, grey: degraded, red: failing)')).toBeInTheDocument();
-    expect(screen.getAllByText('None yet.')).toHaveLength(4);
+    expect(screen.getAllByText('None yet.')).toHaveLength(3);
   });
 
   it('byLanguageTable', async () => {

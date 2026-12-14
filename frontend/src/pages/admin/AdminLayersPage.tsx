@@ -71,15 +71,6 @@ export function AdminLayersPage() {
             <section className={classes.section}><h2>Contribution</h2>
               {Object.keys(q.data.contribution).length ? <Contribution c={q.data.contribution} /> : <NoRows />}</section>
             <section className={classes.section}>
-              <h2>Contribution by country</h2>
-              {Object.keys(q.data.contributionByCountry).length === 0 ? <NoRows /> : (
-              <table className={classes.table}>
-                <thead><tr><th>Country</th><th>Layer</th><th className={classes.num}>First found</th><th className={classes.num}>Only found</th></tr></thead>
-                <tbody>{Object.entries(q.data.contributionByCountry).flatMap(([c, ls]) => Object.entries(ls).map(([l, v]) => (
-                  <tr key={`${c}|${l}`}><td>{c}</td><td>{l}</td><td className={classes.num}>{v.first ?? 0}</td><td className={classes.num}>{v.only ?? 0}</td></tr>)))}</tbody>
-              </table>)}
-            </section>
-            <section className={classes.section}>
               <h2>Contribution by language</h2>
               {Object.keys(q.data.contributionByLanguage ?? {}).length === 0 ? <NoRows /> : (
               <table className={classes.table}>

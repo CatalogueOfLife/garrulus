@@ -1,42 +1,16 @@
-import { useState } from 'react';
-import { Alert, Button } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
+import { Alert, Button, Tabs } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import {
-  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type FeedLead, type HttpStatRow, type PdfStatus, type TaskFlow, type UnmappedLicence,
+  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type FeedLead, type HttpStatRow, type PdfStatus, type UnmappedLicence,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, errMessage } from './adminUi';
 import { ServicesSection } from './ServicesSection';
+import { NestedTable, seconds, useTabParam } from './adminTables';
 import { tierLabel } from '../../ui/tierLabel';
-
-type Nested = Record<string, Record<string, number>>;
-
-/** Outer rows by inner columns; with `link`, every count links to the page it returns. */
-function NestedTable({ title, data, link, note }: {
-  title: string; data: Nested; link?: (outer: string, inner: string) => string; note?: string;
-}) {
-  const inner = [...new Set(Object.values(data).flatMap((m) => Object.keys(m)))];
-  return (
-    <section className={classes.section}>
-      <h2>{title}</h2>
-      {note && <p className={classes.muted}>{note}</p>}
-      <div className={classes.tableWrap}><table className={classes.table}>
-        <thead><tr><th />{inner.map((k) => <th key={k} className={classes.num}>{k}</th>)}</tr></thead>
-        <tbody>{Object.entries(data).map(([o, m]) => (
-          <tr key={o}><th scope="row">{o}</th>{inner.map((k) => (
-            <td key={k} className={classes.num}>
-              {m[k] === undefined ? '' : link ? <Link to={link(o, k)} className={k === 'DEAD' ? classes.dead : undefined}>{m[k]}</Link> : m[k]}
-            </td>))}</tr>))}</tbody>
-      </table></div>
-    </section>
-  );
-}
-
-const taskLink = (type: string, state: string) =>
-  `/admin/tasks?${new URLSearchParams({ type, state })}`;
 
 /**
  * The licence values the indexer could not map. A value that names no licence to map (a publisher's terms page, a
@@ -87,52 +61,8 @@ function UnmappedLicences({ rows }: { rows: UnmappedLicence[] }) {
   );
 }
 
-const PRIORITIES = ['LIVE', 'REPROCESS', 'BACKGROUND', 'BACKFILL'];
-
-/** Seconds as "0.7 s", "12 s", "3.5 min", "2.1 h". */
-export function seconds(s: number | null | undefined): string {
-  if (s === null || s === undefined) return '';
-  if (s < 10) return `${s.toFixed(1)} s`;
-  if (s < 120) return `${Math.round(s)} s`;
-  if (s < 7200) return `${(s / 60).toFixed(1)} min`;
-  return `${(s / 3600).toFixed(1)} h`;
-}
-
 const avg = (ms: number, n: number) => (n === 0 ? '' : seconds(ms / n / 1000));
 const fmt = (n: number) => n.toLocaleString('en');
-
-/**
- * Per task type: what is due now by priority (each a link to those tasks), what waits for a later time (re-checks,
- * deferrals), what finished in the last hour and day, the median and 90th percentile run time of the last hour, and
- * how long the oldest due task has waited.
- */
-function TaskFlowTable({ flow }: { flow: Record<string, TaskFlow> }) {
-  const now = Date.now();
-  return (
-    <section className={classes.section}>
-      <h2>Task flow</h2>
-      <p className={classes.muted}>Due: QUEUED and runnable now, by priority. Waiting: QUEUED for a later time (re-checks,
-        deferrals). Run times are those of the last hour.</p>
-      <div className={classes.tableWrap}><table className={classes.table}>
-        <thead><tr><th />{PRIORITIES.map((p) => <th key={p} className={classes.num}>Due {p}</th>)}
-          <th className={classes.num}>Waiting</th><th className={classes.num}>Done 1 h</th>
-          <th className={classes.num}>Done 24 h</th><th className={classes.num}>Median</th>
-          <th className={classes.num}>p90</th><th className={classes.num}>Oldest due</th></tr></thead>
-        <tbody>{Object.entries(flow).map(([type, f]) => (
-          <tr key={type}><th scope="row">{type}</th>
-            {PRIORITIES.map((p) => (
-              <td key={p} className={classes.num}>{f.due[p] ? <Link to={taskLink(type, 'QUEUED')}>{fmt(f.due[p])}</Link> : ''}</td>))}
-            <td className={classes.num}>{f.waiting ? fmt(f.waiting) : ''}</td>
-            <td className={classes.num}>{fmt(f.doneLastHour)}</td>
-            <td className={classes.num}>{fmt(f.doneLastDay)}</td>
-            <td className={classes.num}>{seconds(f.medianSeconds)}</td>
-            <td className={classes.num}>{seconds(f.p90Seconds)}</td>
-            <td className={classes.num}>{f.oldestDue ? seconds(Math.max(0, (now - Date.parse(f.oldestDue)) / 1000)) : ''}</td>
-          </tr>))}</tbody>
-      </table></div>
-    </section>
-  );
-}
 
 /** The indexer's outbound HTTP of the last day: hosts by time spent (waiting for their slot plus answering), then steps. */
 function OutboundHttp() {
@@ -233,36 +163,59 @@ function PdfStore({ pdf }: { pdf: PdfStatus }) {
   );
 }
 
+const TABS = ['services', 'harvest', 'http', 'index', 'pdf', 'licences'] as const;
+
+/**
+ * The indexer's state in tabs, one shown at a time: Services first; harvest runs, API usage and the feed lead; outbound
+ * HTTP; the index (works, journals, releases, backfill runs, finder rollouts); the PDF store; unmapped licences. The task
+ * counts and the task flow are on the Tasks page.
+ */
 export function AdminStatusPage() {
   usePageTitle('Admin: status');
-  const q = useQuery({ queryKey: ['admin', 'status'], queryFn: getAdminStatus, refetchInterval: 5 * 60_000 });
+  const [tab, setTab] = useTabParam(TABS, 'services');
+  // the status answer scans the task and work tables: asked only for a tab that shows it
+  const q = useQuery({ queryKey: ['admin', 'status'], queryFn: getAdminStatus, refetchInterval: 5 * 60_000,
+    enabled: tab !== 'services' && tab !== 'http' });
+  const status = (body: (d: NonNullable<typeof q.data>) => ReactNode) => (
+    <QueryState query={q}>{q.data && body(q.data)}</QueryState>
+  );
   return (
     <div>
       <h1 className={styles.pageTitle}>Status</h1>
-      <ServicesSection />
-      <QueryState query={q}>
-        {q.data && (
+      <Tabs value={tab} onChange={setTab} keepMounted={false}>
+        <Tabs.List>
+          <Tabs.Tab value="services">Services</Tabs.Tab>
+          <Tabs.Tab value="harvest">Harvest</Tabs.Tab>
+          <Tabs.Tab value="http">Outbound HTTP</Tabs.Tab>
+          <Tabs.Tab value="index">Index</Tabs.Tab>
+          <Tabs.Tab value="pdf">PDFs</Tabs.Tab>
+          <Tabs.Tab value="licences">Licences</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="services"><ServicesSection /></Tabs.Panel>
+        <Tabs.Panel value="harvest">{status((d) => (
           <>
-            <NestedTable title="Tasks by type and state" data={q.data.tasks} link={taskLink}
-              note="A count opens those tasks with their last errors." />
-            {q.data.taskFlow && Object.keys(q.data.taskFlow).length > 0 && <TaskFlowTable flow={q.data.taskFlow} />}
-            <OutboundHttp />
+            <RowsTable title="Last runs" rows={d.harvestRuns} />
+            <RowsTable title="API usage today" rows={d.apiUsage} />
             <section className={classes.section}>
               <h2>Feed lead</h2>
-              <p>{feedLeadText(q.data.feedLead)}</p>
+              <p>{feedLeadText(d.feedLead)}</p>
             </section>
-            {q.data.pdf && <PdfStore pdf={q.data.pdf} />}
-            <NestedTable title="Works by state and text level" data={q.data.works} />
-            <RowsTable title="Sources by tier" rows={[Object.fromEntries(Object.entries(q.data.sources).map(([k, v]) => [tierLabel(k), v]))]} />
-            <RowsTable title="API usage today" rows={q.data.apiUsage} />
-            <RowsTable title="Last runs" rows={q.data.harvestRuns} />
-            <RowsTable title="XR releases" rows={q.data.xrReleases} />
-            <RowsTable title="Backfill runs" rows={q.data.backfillRuns} />
-            <RowsTable title="Finder rollouts" rows={q.data.finderRollouts} />
-            <UnmappedLicences rows={q.data.unmappedLicences ?? []} />
+            <RowsTable title="Sources by tier" rows={[Object.fromEntries(Object.entries(d.sources).map(([k, v]) => [tierLabel(k), v]))]} />
           </>
-        )}
-      </QueryState>
+        ))}</Tabs.Panel>
+        <Tabs.Panel value="http"><OutboundHttp /></Tabs.Panel>
+        <Tabs.Panel value="index">{status((d) => (
+          <>
+            <NestedTable title="Works by state and text level" data={d.works} />
+            <RowsTable title="XR releases" rows={d.xrReleases} />
+            <RowsTable title="Backfill runs" rows={d.backfillRuns} />
+            <RowsTable title="Finder rollouts" rows={d.finderRollouts} />
+          </>
+        ))}</Tabs.Panel>
+        <Tabs.Panel value="pdf">{status((d) => (d.pdf ? <PdfStore pdf={d.pdf} />
+          : <p className={classes.muted}>No PDF route figures.</p>))}</Tabs.Panel>
+        <Tabs.Panel value="licences">{status((d) => <UnmappedLicences rows={d.unmappedLicences ?? []} />)}</Tabs.Panel>
+      </Tabs>
     </div>
   );
 }
