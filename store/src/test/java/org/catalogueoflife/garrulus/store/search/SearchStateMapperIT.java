@@ -222,7 +222,17 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     assertThat(seven.at()).isNotNull();
     assertThat(state.failures(1)).hasSize(1);
 
-    state.clearFailures(List.of(7L, 9L));
+    // only the rows of the index named: 7 now belongs to index b
+    state.clearFailures("works-v3-a", List.of(7L, 9L));
+    assertThat(state.failures(10)).extracting(SearchFailureRow::workId).containsExactlyInAnyOrder(7L, 8L);
+    state.clearFailures("works-v3-b", List.of(7L, 9L));
     assertThat(state.failures(10)).extracting(SearchFailureRow::workId).containsExactly(8L);
+    state.clearFailures("works-v3-a", List.of());
+    assertThat(state.failures(10)).hasSize(1);
+
+    // an index that goes takes all its rows with it
+    state.recordFailure(9L, "works-v3-b", "kept");
+    assertThat(state.deleteFailures("works-v3-a")).isEqualTo(1);
+    assertThat(state.failures(10)).extracting(SearchFailureRow::workId).containsExactly(9L);
   }
 }

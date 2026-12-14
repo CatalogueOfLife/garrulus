@@ -68,7 +68,14 @@ public interface SearchStateMapper {
   /** Records the failure of the work, replacing an earlier one. */
   void recordFailure(@Param("workId") long workId, @Param("index") String index, @Param("error") String error);
 
-  void clearFailures(@Param("workIds") Collection<Long> workIds);
+  /**
+   * Deletes the failures of these works recorded for this index: a work written to it is no failure of it any more,
+   * whatever another index refused.
+   */
+  void clearFailures(@Param("index") String index, @Param("workIds") Collection<Long> workIds);
+
+  /** Deletes every failure recorded for the index (it was retired or deleted); returns how many. */
+  int deleteFailures(@Param("index") String index);
 
   /** The newest failures first. */
   List<SearchFailureRow> failures(@Param("limit") int limit);

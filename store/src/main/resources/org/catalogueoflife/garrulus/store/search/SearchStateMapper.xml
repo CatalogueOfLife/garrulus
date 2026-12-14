@@ -149,11 +149,15 @@
   </insert>
 
   <delete id="clearFailures">
-    DELETE FROM search_failure WHERE
+    DELETE FROM search_failure WHERE index_name = #{index} AND
     <choose>
       <when test="workIds.isEmpty()">false</when>
       <otherwise>work_id IN <foreach collection="workIds" item="id" open="(" separator="," close=")">#{id}</foreach></otherwise>
     </choose>
+  </delete>
+
+  <delete id="deleteFailures">
+    DELETE FROM search_failure WHERE index_name = #{index}
   </delete>
 
   <select id="failures" resultMap="failure">

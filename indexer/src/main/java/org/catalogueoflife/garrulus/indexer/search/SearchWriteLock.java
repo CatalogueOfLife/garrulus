@@ -4,8 +4,10 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.stereotype.Component;
 
 /**
- * The one lock of writes to the live search index: {@link SearchSync#tick} holds it for a whole tick, and a swap of
- * the alias (the rebuild's last step) holds it too, so a tick never interleaves with a swap.
+ * The one lock of writes to the live search index: {@link SearchSync#tick} holds it for each batch (and reads the LIVE
+ * index again under it) and for the purge, and the rebuild holds it for its swap of the alias, so no batch of the sync
+ * runs across a swap. Nobody holds it for long: a swap waits at most one batch of the sync, and the sync waits for the
+ * swap's last few rows of the outbox and the alias move.
  */
 @Component
 public class SearchWriteLock {

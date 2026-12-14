@@ -44,6 +44,8 @@ garrulus:
     sync-interval: ${GARRULUS_SEARCH_SYNC_INTERVAL:2s}
     sync-batch: ${GARRULUS_SEARCH_SYNC_BATCH:1000}
     sync-enabled: true
+    # primary shards of an index SEARCH_REBUILD creates (the live index keeps its own until the next rebuild)
+    shards: ${GARRULUS_SEARCH_SHARDS:5}
   indexer:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;

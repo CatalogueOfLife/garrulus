@@ -40,8 +40,10 @@ import org.springframework.stereotype.Component;
  * <p>{@link #tick} (every {@code garrulus.search.sync-interval}, on the {@link SchedulerConfig#SEARCH} scheduler;
  * nothing with {@code garrulus.search.sync-enabled} false) syncs the LIVE index of this schema version through the
  * alias, batch after batch while a full batch ({@code garrulus.search.sync-batch} rows) comes back, then deletes the
- * outbox rows that every index of this version (LIVE and BUILDING) has passed. It holds the {@link SearchWriteLock} for
- * the whole tick, so it never interleaves with the rebuild's swap. Without a LIVE row of this version it does nothing
+ * outbox rows that every index of this version (the LIVE one and every BUILDING one) has passed. It takes the
+ * {@link SearchWriteLock} for each batch and reads the LIVE row again under it, and for the purge: a rebuild's swap,
+ * which holds the lock too, waits at most one batch, and a batch after the swap reads and moves the new LIVE row's
+ * cursor, never the retired one's. Without a LIVE row of this version it does nothing
  * (the rows stay for the build that comes). Nothing escapes it: a failure leaves the cursor where it was, is stored as
  * the index's {@code last_error} (cleared by the next batch that works) and logged at most once a minute, and an
  * outage (not a 429 or a 500: {@link SearchOutcome}) is reported to the service register ({@code ELASTICSEARCH}), whose
@@ -105,31 +107,35 @@ public class SearchSync {
    *     the sync failed (see the class description)
    */
   public int tick() {
-    try (SearchWriteLock.Hold hold = lock.hold()) {
-      SearchIndexRow live = state.live(SearchSchema.VERSION);
-      if (live == null) return 0;
-      int written = 0;
-      SearchIndexRow row = live;
-      try {
-        String alias = SearchSchema.alias(props.index());
-        while (row != null) {
-          Batch batch = batch(row, alias, true);
+    int written = 0;
+    try {
+      String alias = SearchSchema.alias(props.index());
+      while (true) {
+        try (SearchWriteLock.Hold hold = lock.hold()) {
+          // read under the lock: a swap may have made another index LIVE since the last batch
+          SearchIndexRow live = state.live(SearchSchema.VERSION);
+          if (live == null) return written;
+          Batch batch;
+          try {
+            batch = batch(live, alias, true);
+          } catch (RuntimeException e) {
+            failed(live, e);
+            return written;
+          }
           written += batch.written();
           if (batch.rows() < props.syncBatch()) break;
-          row = state.byName(row.name());
         }
-      } catch (RuntimeException e) {
-        failed(row, e);
-        return written;
       }
-      purge();
+      try (SearchWriteLock.Hold hold = lock.hold()) {
+        purge();
+      }
       return written;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      return 0;
+      return written;
     } catch (RuntimeException e) {
       warn("Search sync cannot read its state: " + e);
-      return 0;
+      return written;
     }
   }
 
@@ -177,7 +183,7 @@ public class SearchSync {
     }
     List<Long> clean = new ArrayList<>(ids);
     clean.removeAll(result.rejected().keySet());
-    if (!clean.isEmpty()) state.clearFailures(clean);
+    if (!clean.isEmpty()) state.clearFailures(index.name(), clean);
     if (!result.rejected().isEmpty()) {
       LOG.warn("Search index {}: {} works refused by Elasticsearch and skipped, see the search failures",
           index.name(), result.rejected().size());
@@ -191,21 +197,23 @@ public class SearchSync {
     return new Batch(rows.size(), result.indexed() + result.deleted());
   }
 
-  /** Deletes the outbox rows that this version's LIVE and BUILDING indexes have both passed. */
+  /**
+   * Deletes the outbox rows that this version's LIVE index and every BUILDING index of this version have passed (an
+   * older build of this version may still stand behind a newer one); builds of other versions keep nothing.
+   */
   private void purge() {
-    OutboxPos min = null;
     SearchIndexRow live = state.live(SearchSchema.VERSION);
-    if (live != null) min = live.cursor();
-    SearchIndexRow building = state.building();
-    if (building != null && building.schemaVersion() == SearchSchema.VERSION
-        && (min == null || before(building.cursor(), min))) {
-      min = building.cursor();
+    if (live == null) return;
+    OutboxPos min = live.cursor();
+    for (SearchIndexRow building : state.byState("BUILDING")) {
+      if (building.schemaVersion() == SearchSchema.VERSION && before(building.cursor(), min)) min = building.cursor();
     }
-    if (min == null || min.equals(purgedTo)) return;
+    if (min.equals(purgedTo)) return;
     state.purgeOutbox(min);
     purgedTo = min;
   }
 
+  /** Whether position a comes before b, by (xid, seq). */
   private static boolean before(OutboxPos a, OutboxPos b) {
     return a.xid() < b.xid() || (a.xid() == b.xid() && a.seq() < b.seq());
   }

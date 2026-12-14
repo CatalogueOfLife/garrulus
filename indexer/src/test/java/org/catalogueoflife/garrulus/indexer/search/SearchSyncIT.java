@@ -13,6 +13,7 @@ import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,6 +21,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.service.Service;
 import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
@@ -48,7 +51,9 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * The outbox reaches the live index: a real Elasticsearch and Postgres, the sync called directly. The scheduler of the
- * application context (interval 1h) ticks once at start, before any LIVE row exists, and never again.
+ * application context (interval 1h) ticks once at start, before any LIVE row exists, and never again. The bootstrap
+ * of the context queues a {@code SEARCH_REBUILD} at start, which no worker takes here (workers 0); the clean-up
+ * deletes it.
  */
 @WireMockTest
 @TestPropertySource(properties = {"garrulus.search.sync-enabled=true", "garrulus.search.sync-interval=1h",
@@ -93,6 +98,7 @@ class SearchSyncIT extends AbstractPostgresIT {
   void cleanUp() {
     SearchFixtures.reset(ctx);
     jdbc.update("DELETE FROM search_index WHERE name LIKE ?", PREFIX + "-%");
+    jdbc.update("DELETE FROM task WHERE type = 'SEARCH_REBUILD'");
     for (Long w : works) {
       jdbc.update("DELETE FROM search_failure WHERE work_id = ?", w);
       jdbc.update("DELETE FROM work_name WHERE work_id = ?", w);
@@ -317,5 +323,86 @@ class SearchSyncIT extends AbstractPostgresIT {
     assertThat(outboxAtOrBelow(last)).isGreaterThanOrEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM search_outbox WHERE work_id = ?", Integer.class, w))
         .isEqualTo(1);
+  }
+  @Test
+  void theTickReadsTheLiveIndexAgainBeforeEveryBatch() throws IOException {
+    for (int i = 0; i < 25; i++) work("Swapwork " + i); // three batches of 10
+    OutboxPos last = lastOutbox();
+    String next = SearchSchema.newIndexName(PREFIX, Instant.now().plusSeconds(60));
+    SearchFixtures.createIndex(client, next, null);
+    AtomicInteger holds = new AtomicInteger();
+    AtomicReference<OutboxPos> swappedAt = new AtomicReference<>();
+    // the rebuild's swap, made while the lock is taken for the second time: between the first and the second batch
+    SearchWriteLock swapping = new SearchWriteLock() {
+      @Override
+      public Hold hold() throws InterruptedException {
+        Hold hold = super.hold();
+        if (holds.incrementAndGet() == 2) {
+          OutboxPos at = state.byName(index).cursor();
+          swappedAt.set(at);
+          state.insertIndex(next, SearchSchema.VERSION, at, null);
+          state.setState(next, "LIVE", null);
+          state.setState(index, "RETIRED", null);
+          try {
+            client.indices().updateAliases(u -> u
+                .actions(a -> a.remove(r -> r.index(index).alias(alias)))
+                .actions(a -> a.add(r -> r.index(next).alias(alias))));
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        }
+        return hold;
+      }
+    };
+    SearchSync swapped = new SearchSync(state, loader, writer, client, props, swapping, ServiceRegister.NONE, clock);
+
+    assertThat(swapped.tick()).isEqualTo(25);
+    // the lock is taken per batch (three) and for the purge, not once for the whole tick
+    assertThat(holds.get()).isEqualTo(4);
+    // the old index got the first batch only, the new one everything after it
+    assertThat(state.byName(index).cursor()).isEqualTo(swappedAt.get());
+    assertThat(state.byName(next).cursor()).isEqualTo(last);
+    assertThat(found("swapwork")).isEqualTo(15);
+    assertThat(swapping.isHeldByCurrentThread()).isFalse();
+  }
+
+  @Test
+  void everyBuildingIndexOfThisVersionKeepsItsOutboxRows() {
+    OutboxPos start = row().cursor();
+    String older = SearchSchema.newIndexName(PREFIX, Instant.now().plusSeconds(60));
+    state.insertIndex(older, SearchSchema.VERSION, start, null);
+    long first = work("Firstheld");
+    String newer = SearchSchema.newIndexName(PREFIX, Instant.now().plusSeconds(120));
+    state.insertIndex(newer, SearchSchema.VERSION, lastOutbox(), null);
+    // the newest BUILDING row is one of another version: it keeps nothing back
+    String otherVersion = PREFIX + "-v" + (SearchSchema.VERSION + 1) + "-20990101-000000";
+    state.insertIndex(otherVersion, SearchSchema.VERSION + 1, start, null);
+    long second = work("Secondheld");
+
+    assertThat(sync.tick()).isEqualTo(2);
+    // the older build of this version has read neither row
+    assertThat(outboxRows(first)).isEqualTo(1);
+    assertThat(outboxRows(second)).isEqualTo(1);
+
+    // without the builds of this version, the other version's build holds nothing
+    jdbc.update("DELETE FROM search_index WHERE name IN (?, ?)", older, newer);
+    assertThat(sync.tick()).isZero();
+    assertThat(outboxRows(first)).isZero();
+    assertThat(outboxRows(second)).isZero();
+  }
+
+  private int outboxRows(long work) {
+    return jdbc.queryForObject("SELECT count(*) FROM search_outbox WHERE work_id = ?", Integer.class, work);
+  }
+
+  @Test
+  void aFailureRecordedForAnotherIndexStays() throws IOException {
+    long w = work("Twoindexes");
+    String building = SearchSchema.newIndexName(PREFIX, Instant.now().plusSeconds(60));
+    state.recordFailure(w, building, "refused by the build");
+    assertThat(sync.tick()).isEqualTo(1);
+    assertThat(indexed(w)).isTrue();
+    assertThat(state.failures(100)).filteredOn(f -> f.workId() == w).extracting(SearchFailureRow::indexName)
+        .containsExactly(building);
   }
 }
