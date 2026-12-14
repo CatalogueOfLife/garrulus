@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
@@ -48,6 +49,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <ul>
  *   <li>{@code {}} (also {@code {"batch":n}}, default 2000, at most 10000): starts a build. While a BUILDING index of
  *       this version has a live task (its {@code task_key} is held by a QUEUED or RUNNING task) it does nothing (INFO).
+ *       While this version and an older one are both LIVE (between the two steps of a schema change) it refuses with a
+ *       {@link NonRetryableTaskException} before anything changed: a build then would hold a third copy.
  *       A BUILDING index without one, or of another schema version, is set FAILED; then every index under the prefix
  *       that is neither a LIVE index (of any version) nor the target of this version's alias is deleted with its
  *       failure rows. The disk check ({@link DiskCheck}, with the primary size of the largest live index; none: no
@@ -213,6 +216,7 @@ public class SearchRebuildHandler implements TaskHandler {
           return;
         }
       }
+      refuseThirdCopy();
       for (SearchIndexRow b : builds) {
         String why = b.schemaVersion() != SearchSchema.VERSION
             ? "a build of schema version " + b.schemaVersion() + ", which this indexer (version "
@@ -248,6 +252,24 @@ public class SearchRebuildHandler implements TaskHandler {
     } finally {
       startLock.unlock();
     }
+  }
+
+  /**
+   * Between the two steps of a schema change this version's index is live beside the older version's, both at one
+   * copy: a rebuild within this version now would make a third. It waits until the retirement has removed the older
+   * version (the web of this version is deployed). The first build of a version, with no live index of its own yet, is
+   * step 1 itself and goes ahead. Checked before anything changes.
+   */
+  private void refuseThirdCopy() {
+    List<SearchIndexRow> live = ours(state.byState(LIVE));
+    if (live.stream().noneMatch(r -> r.schemaVersion() == SearchSchema.VERSION)) return;
+    List<Integer> older = live.stream().map(SearchIndexRow::schemaVersion)
+        .filter(v -> v != SearchSchema.VERSION).distinct().sorted().toList();
+    if (older.isEmpty()) return;
+    String versions = older.stream().map(String::valueOf).collect(Collectors.joining(", "));
+    throw new NonRetryableTaskException("a rebuild now would hold a third copy of the index: retire schema version "
+        + versions + " first: deploy the web of version " + SearchSchema.VERSION
+        + " (the indexer retires the old index 10 minutes after its last web is gone)");
   }
 
   /** Refuses the build when its copy of the largest live index would push a data node past the low watermark. */

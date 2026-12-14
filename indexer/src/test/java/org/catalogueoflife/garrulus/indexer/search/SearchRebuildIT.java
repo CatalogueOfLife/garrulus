@@ -528,6 +528,36 @@ class SearchRebuildIT extends AbstractPostgresIT {
   }
 
   @Test
+  void noRebuildWithinAVersionWhileAnOlderVersionIsLive() throws IOException {
+    listed("Threecopiesword");
+    // between the two steps of a schema change: both versions live (one replica each here, so a change shows)
+    String v0 = liveIndexOf(0, "20200101-000000");
+    String v1 = liveIndexOf(SearchSchema.VERSION, "20210101-000000");
+    String stray = PREFIX + "-v" + SearchSchema.VERSION + "-20190101-000000";
+    SearchFixtures.createIndex(client, stray, null);
+    List<String> before = indices.list();
+
+    long id = queue.enqueue(TYPE, "{}", TaskPriority.LIVE, "search-rebuild:three");
+    await().atMost(60, SECONDS).until(() -> "DEAD".equals(
+        jdbc.queryForObject("SELECT state FROM task WHERE id = ?", String.class, id)));
+    Map<String, Object> t = jdbc.queryForMap("SELECT attempts, last_error FROM task WHERE id = ?", id);
+    assertThat((Integer) t.get("attempts")).isEqualTo(1);
+    assertThat((String) t.get("last_error")).contains("retire schema version 0 first")
+        .contains("web of version " + SearchSchema.VERSION);
+
+    // refused before anything changed: no index made or deleted, no replica dropped, no build row, aliases kept
+    assertThat(indices.list()).isEqualTo(before);
+    assertThat(rows()).isEmpty();
+    assertThat(replicas(v0)).isEqualTo("1");
+    assertThat(replicas(v1)).isEqualTo("1");
+    assertThat(aliasTarget(PREFIX + "-v0")).isEqualTo(v0);
+    assertThat(aliasTarget(alias)).isEqualTo(v1);
+    assertThat(liveRow().name()).isEqualTo(v1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM admin_notice WHERE kind = 'SEARCH_DISK_LOW'",
+        Integer.class)).isZero();
+  }
+
+  @Test
   void newVersionBuildsBesideTheOldAlias() throws IOException {
     listed("Versionword");
     String v0 = liveIndexOf(0, "20200101-000000");
