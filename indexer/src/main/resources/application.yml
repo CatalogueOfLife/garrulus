@@ -37,6 +37,13 @@ garrulus:
     es-urls: ${GARRULUS_SEARCH_ES_URLS:http://localhost:9200}
     # prefix of the aliases and indices Garrulus owns (it touches no other index)
     index: ${GARRULUS_SEARCH_INDEX:garrulus-works}
+    # socket timeout of the indexer's calls (bulk writes, index administration)
+    bulk-timeout: 60s
+    # SearchSync: how often the outbox is polled, rows per bulk, and the switch of the whole sync (false: nothing is
+    # written to the index and nothing purged; the tests turn it off)
+    sync-interval: ${GARRULUS_SEARCH_SYNC_INTERVAL:2s}
+    sync-batch: ${GARRULUS_SEARCH_SYNC_BATCH:1000}
+    sync-enabled: true
   indexer:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;

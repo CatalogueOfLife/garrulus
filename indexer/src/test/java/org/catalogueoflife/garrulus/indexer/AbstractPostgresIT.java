@@ -26,6 +26,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "spring.datasource.hikari.maximum-pool-size=10",
     "garrulus.dotenv=optional:file:/nonexistent/garrulus-tests.env[.properties]",
     "garrulus.harvest.enabled=false",
+    // the search sync writes to Elasticsearch, and nothing here has one (SearchSyncIT turns both on)
+    "garrulus.search.sync-enabled=false",
+    "garrulus.search.es-urls=" + AbstractPostgresIT.UNROUTABLE,
     // the "Test now" poller of the application must not take the requests of ServiceTestPollerIT
     "garrulus.services.test-poll=1h",
     "garrulus.services.fail-fast=false",

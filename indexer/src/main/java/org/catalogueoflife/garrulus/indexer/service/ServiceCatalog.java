@@ -43,8 +43,14 @@ public final class ServiceCatalog {
   /** The test request of a service whose test is the root of its host. */
   private static final String ROOT = "ROOT";
 
-  /** A property and its default ({@code application.yml}'s, for an environment without it, e.g. in tests). */
-  private record Prop(String key, @Nullable String fallback) {
+  /**
+   * A property and its default ({@code application.yml}'s, for an environment without it, e.g. in tests); {@code list}:
+   * the value is a comma-separated list of URLs and the first is the service's.
+   */
+  private record Prop(String key, @Nullable String fallback, boolean list) {
+    Prop(String key, @Nullable String fallback) {
+      this(key, fallback, false);
+    }
   }
 
   /**
@@ -115,7 +121,10 @@ public final class ServiceCatalog {
       new Def("GROBID", "GROBID (local)", "garrulus.content.pdf.grobid-url", null, "/api/isalive"),
       new Def("GROBID_INSTITUTIONAL", "GROBID for Wiley (local)", "garrulus.content.institutional.grobid-url", null,
           "/api/isalive"),
-      new Def("LIBRETRANSLATE", "LibreTranslate (local)", "garrulus.translation.url", null, "/languages"));
+      new Def("LIBRETRANSLATE", "LibreTranslate (local)", "garrulus.translation.url", null, "/languages"),
+      // the work search's cluster: the first of the hosts both apps share; no default, so a bare environment has none
+      new Def("ELASTICSEARCH", "Elasticsearch (work search)", List.of(new Prop("garrulus.search.es-urls", null, true)),
+          "/_cluster/health", env -> true, false));
 
   private ServiceCatalog() {
   }
@@ -165,6 +174,7 @@ public final class ServiceCatalog {
   /** The configured URL of a property: null when blank (unless its blank means the default) or unusable (WARN). */
   private static @Nullable URI url(Environment env, Def d, Prop p) {
     String v = env.getProperty(p.key(), p.fallback() == null ? "" : p.fallback());
+    if (p.list()) v = v.split(",", 2)[0];
     if (v.isBlank()) {
       if (!d.blankIsDefault() || p.fallback() == null) return null;
       v = p.fallback();

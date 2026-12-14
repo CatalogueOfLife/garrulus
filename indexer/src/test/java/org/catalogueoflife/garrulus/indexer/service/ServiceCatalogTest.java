@@ -34,6 +34,17 @@ class ServiceCatalogTest {
         + "?ids=10.1093/nar/gks1195&idtype=doi&format=json&tool=garrulus"));
   }
 
+  @Test
+  void elasticsearchUsesTheFirstSearchUrl() {
+    assertThat(ids(ServiceCatalog.build(env()))).doesNotContain("ELASTICSEARCH");
+    Service es = find(ServiceCatalog.build(env().withProperty("garrulus.search.es-urls", "http://a:9200,http://b:9200")),
+        "ELASTICSEARCH");
+    assertThat(es.baseUrl()).isEqualTo(URI.create("http://a:9200"));
+    assertThat(es.authorities()).containsExactly("http://a:9200");
+    assertThat(es.testUrl()).isEqualTo(URI.create("http://a:9200/_cluster/health"));
+    assertThat(es.unknownHostIsOutage()).isFalse();
+  }
+
   static List<String> ids(List<Service> services) {
     return services.stream().map(Service::id).toList();
   }
