@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.search.SearchDocMapper">
+
+  <resultMap id="docWork" type="org.catalogueoflife.garrulus.store.search.DocWorkRow">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="source_id" javaType="java.lang.Long"/>
+      <arg column="year" javaType="java.lang.Integer"/>
+      <arg column="list_date" javaType="java.time.LocalDate"/>
+      <arg column="feed_date" javaType="java.time.Instant"/>
+      <arg column="publication_date" javaType="java.time.LocalDate"/>
+      <arg column="first_seen_at" javaType="java.time.Instant"/>
+      <arg column="codes" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="taxgroups" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="has_acts" javaType="_boolean"/>
+      <arg column="has_names" javaType="_boolean"/>
+      <arg column="language" javaType="string"/>
+      <arg column="text" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="docName" type="org.catalogueoflife.garrulus.store.search.DocNameRow">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="name_string_id" javaType="_long"/>
+      <arg column="taxon_path" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="taxgroup" javaType="string"/>
+      <arg column="main_subject" javaType="_boolean"/>
+      <arg column="only_reference" javaType="_boolean"/>
+      <arg column="in_title" javaType="_boolean"/>
+      <arg column="in_abstract" javaType="_boolean"/>
+      <arg column="body" javaType="_boolean"/>
+      <arg column="species" javaType="_boolean"/>
+      <arg column="act_types" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="docId" type="org.catalogueoflife.garrulus.store.search.DocIdRow">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="value" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="journalFact" type="org.catalogueoflife.garrulus.store.search.JournalFactRow">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="level" javaType="string"/>
+      <arg column="subfields" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="oa_model" javaType="string"/>
+      <arg column="country" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="inIds">
+    <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+  </sql>
+
+  <!-- the source text of the fts column of work (V1), without to_tsvector: the title, the English title and the
+       abstract the work page shows (the Crossref JATS one, paragraph tags as spaces, other tags and entities dropped, else
+       OpenAlex's) -->
+  <select id="works" resultMap="docWork">
+    SELECT w.id, w.source_id, w.year, work_list_date(w.publication_date, w.first_seen_at) AS list_date,
+           COALESCE(w.first_indexed_at, w.first_seen_at) AS feed_date, w.publication_date, w.first_seen_at,
+           w.codes, w.taxgroups, COALESCE(w.has_acts, false) AS has_acts, w.has_names, w.language,
+           coalesce(w.title, '') || ' ' || coalesce(w.title_en, '') || ' ' || coalesce(
+             nullif(btrim(regexp_replace(regexp_replace(regexp_replace(w.abstract_jats,
+               '&lt;/?(jats:)?(p|title|sec|br|div|list|list-item)([[:space:]/][^&lt;&gt;]*)?&gt;', ' ', 'gi'),
+               '&lt;[a-zA-Z/!][^&lt;&gt;]*&gt;', '', 'g'),
+               '&amp;#?[a-zA-Z0-9]+;', ' ', 'g')), ''),
+             w.abstract, '') AS text
+    FROM work w
+    WHERE w.state IN ('INDEXED', 'NOTIFIED') AND w.id IN <include refid="inIds"/>
+    ORDER BY w.id
+  </select>
+
+  <select id="names" resultMap="docName">
+    SELECT wn.work_id, wn.name_string_id, wn.taxon_path, wn.taxgroup, wn.main_subject, wn.only_reference,
+           wn.in_title, wn.in_abstract, (wn.body_count &gt; 0 OR wn.in_heading) AS body,
+           ns.kind IN ('BINOMIAL', 'TRINOMIAL', 'ABBREVIATED') AS species, wn.act_types
+    FROM work_name wn
+    JOIN name_string ns ON ns.id = wn.name_string_id
+    JOIN work w ON w.id = wn.work_id
+    WHERE w.state IN ('INDEXED', 'NOTIFIED') AND wn.work_id IN <include refid="inIds"/>
+    ORDER BY wn.work_id, wn.name_string_id
+  </select>
+
+  <select id="identifiers" resultMap="docId">
+    SELECT wi.work_id, wi.scheme || ':' || wi.value AS value
+    FROM work_identifier wi
+    JOIN work w ON w.id = wi.work_id
+    WHERE w.state IN ('INDEXED', 'NOTIFIED') AND wi.work_id IN <include refid="inIds"/>
+    ORDER BY wi.work_id, wi.scheme, wi.value
+  </select>
+
+  <select id="actTypes" resultMap="docId">
+    SELECT DISTINCT m.work_id, m.act_type AS value
+    FROM mention m
+    JOIN work w ON w.id = m.work_id
+    WHERE w.state IN ('INDEXED', 'NOTIFIED') AND m.act_type IS NOT NULL AND m.work_id IN <include refid="inIds"/>
+    ORDER BY m.work_id, m.act_type
+  </select>
+
+  <select id="listedIdsAfter" resultType="long">
+    SELECT id FROM work WHERE state IN ('INDEXED', 'NOTIFIED') AND id &gt; #{afterId} ORDER BY id LIMIT #{limit}
+  </select>
+
+  <select id="maxListedId" resultType="long">
+    SELECT COALESCE(max(id), 0) FROM work WHERE state IN ('INDEXED', 'NOTIFIED')
+  </select>
+
+  <select id="journalFacts" resultMap="journalFact">
+    SELECT id, level, subfields, oa_model, country FROM source ORDER BY id
+  </select>
+</mapper>
