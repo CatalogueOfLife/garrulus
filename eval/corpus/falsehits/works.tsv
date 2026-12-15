@@ -21,3 +21,42 @@ workId	word	role	split	also	note
 2287323	Drosophila	COUNTER	dev		"Drosophila genome editing" in the title: real genus before a method word; full text
 30204	Arabidopsis	COUNTER	dev		"more than 30% of Arabidopsis genes show circadian regulation" in the abstract: real genus before a term word
 871209	Eriocaulon	COUNTER	dev		title in capitals naming a taxon: ERIOCAULON BIAPPENDICULATUM, a new species
+2033872	Heraeus	CASE	test		census: the maker of lab equipment (Heraeus, Hanau) in a methods section; full text
+248583	Heraeus	CASE	test		census: a Heraeus oven or centrifuge in the methods of a hemp study; full text, beside Cannabis sativa
+2434135	Zerene	CASE	test		census: the software Zerene Stacker in a list of programs ("EDF, Zerene Stacker, Helicon Focus")
+701879	Zerene	COUNTER	test		the butterfly Zerene cesonia; "Zerene Cesonia" in a title-case title
+2266209	Gata	CASE	test		census: the GATA transcription factor family in cucumber, with gene symbols (CsGATA05)
+260259	Gata	CASE	test		census: "GATA2 and GATA3" in the title; production holds Gata as a main subject
+2104845	Hela	CASE	test		census: HeLa cervical cancer cells, the cell line
+479301	Hela	CASE	test		census: "against HeLa cell lines" in the title, beside Ephedra aphylla and E. foeminea with their author Forssk.
+7351	Latreille	CASE	test		census: the author Latreille in a catalogue of type specimens of eumenine wasps
+30743	Latreille	CASE	test		census: the author in "Grammognatha euphratica euphratica Latreille and Dejean"
+292356	Gennadius	CASE	test		census: the author in "Bemisia tabaci Gennadius" in the title
+246336	Gennadius	CASE	test		census: the author in parentheses, "Marchalina hellenica (Gennadius)"
+2498735	Karnataka	CASE	test		census: the Indian state in "a new species from Karnataka, India"; the work describes a real new species
+2097365	Karnataka	CASE	test		census: "the Karnataka Agricultural Dataset"; no organism at all
+2294689	Luria	CASE	test		census: the growth medium, "In Luria broth (LB)"
+117585	Luria	CASE	test		census: "Luria Bertani agar" in an Indonesian abstract
+2101896	Phosphorus	CASE	test		census: the element, in the title and opening the abstract ("Phosphorus (P) and potassium (K)")
+2107296	Phosphorus	CASE	test		census: the element in a title-case title beside Camellia sinensis
+1148722	Gaba	CASE	test		census: the compound GABA (γ-aminobutyric acid), 22 times in title and abstract
+2106387	Gaba	CASE	test		census: "γ-aminobutyric acid (GABA) and melatonin (MT)" beside Aspergillus flavus
+2079057	Mya	CASE	test		census: million years ago, "41.39–28.89 Mya"
+5773	Mya	CASE	test		census: "stem ages 58–9.7 Mya"
+23899	Data	CASE	test		census: "NEW DATA ON THE DISTRIBUTION OF THE MACROMYCETE SPECIES DISCINA ANCILIS AND MYRIOSTOMA COLIFORME", a title in capitals with real names
+232728	Data	CASE	test		census: "NEW DATA ON THE DISTRIBUTION OF AMARANTHUS RETROFLEXUS AND BRASSICA JUNCEA IN MONGOLIA", a title in capitals with real names
+2519140	Microbiota	CASE	dev		census: gut microbiota in a title-case title and the abstract; no organism
+2519136	Microbiota	CASE	dev		census: "Gut Microbiota and Urinary Metabolites" in the title, beside real bacterial genera
+2512812	Tanzania	CASE	dev		census: the country in a public-health study; no organism
+2522121	Tanzania	CASE	dev		census: "Songwe Region, Tanzania" beside Plasmodium falciparum
+2094656	Otus	CASE	dev		census: "operational taxonomic units (OTUs)" in a tick microbiota study
+2031444	Otus	CASE	dev		census: "median OTUs: 33 vs. 75" beside real bacterial genera
+274407	Otus	COUNTER	dev		the scops owl Otus scops, and "Asio otus" with the same word as an epithet
+2498698	Bovine	CASE	dev		census: the adjective in "Bovine Papillomavirus Type 2", in the title and opening the abstract
+2028162	Bovine	CASE	dev		census: "Bovine Respiratory Disease Complex" beside Mycoplasmopsis bovirhinis
+36879	Stomata	CASE	dev		census: the leaf pores in "Engineering Rice Stomata", a title-case title
+13592	Stomata	CASE	dev		census: "Stomata are key factors", the first word of the title, beside Dianthus caryophyllus
+39257	Subgenus	CASE	dev		census: the rank word in "Mexican Pteronotus (Subgenus Phyllodia)", a title-case title
+12660	Subgenus	CASE	dev		census: "Passiflora aphylla in Subgenus Tryphostemmatoides"
+229742	Notornis	CASE	dev		census: the journal's own name in an issue record, "Notornis Vol 73 (4)"
+49872	Notornis	CASE	dev		census: the journal's own name in an issue record, "Notornis Vol 73 (3)"
