@@ -52,7 +52,8 @@ class AdminSearchControllerIT extends AbstractAuthIT {
   @AfterEach
   void clean() {
     SearchFixtures.reset(ctx);
-    jdbc.update("DELETE FROM work WHERE doi = '10.1/admin-search'");
+    // every work: indexAll writes all listed works, and other ITs of this JVM leave theirs (run order varies)
+    jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM search_failure");
     jdbc.update("DELETE FROM search_index");
     jdbc.update("DELETE FROM search_outbox");

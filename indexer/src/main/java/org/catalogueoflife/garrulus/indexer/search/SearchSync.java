@@ -162,7 +162,8 @@ public class SearchSync {
     for (OutboxRow r : rows) ids.add(r.workId());
 
     WorkDocWriter.WriteResult result;
-    // the permit first: while the service is held down the batch is refused before its documents are read
+    // the permit first: while the service is held down the batch is refused before its documents are read (a failing
+    // Postgres read inside a passive test closes the permit without an answer: one more short hold, nothing worse)
     try (Permit permit = register.acquire(SERVICE)) {
       Map<Long, WorkDoc> docs = loader.load(ids);
       try {
