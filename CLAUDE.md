@@ -1002,17 +1002,11 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   `https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://pnewspaper.catalogueoflife.org`) are the origins
   allowed to call `/api/taxa/**` from a browser (GET only; no other path sends CORS headers). The hand-written
   OpenAPI file `web/src/main/resources/static/api/openapi.yaml` is served at `/api/openapi.yaml`; add every new public
-  GET under `/api` to it (`OpenApiCoverageTest` fails otherwise). `GARRULUS_WEB_FRONT_COUNTS_TTL`
-  (`garrulus.web.front-counts-ttl`, `10m`, `0` = off; the ITs set 0): the total and facets of the unfiltered work search
-  and of the named one (`hasNames=true` alone, `WorkFilter.NAMED`: the SPA's default list and front page) are kept in
-  memory that long (`FrontPageCounts`); once expired they are served stale while one
-  background thread computes them again (one at a time, one connection). The list itself and any other filtered search are
-  never cached. Work lists sort by `work_list_date(publication_date, first_seen_at)` (V8: the publication date, never
-  later than the UTC day the work was first seen; undated last), which `work_list_date_idx` serves for the unfiltered
-  list and `work_list_date_named_idx` (V24, partial on `has_names`) for the named one only (`WorkFilter.listIndexed`):
-  change the `ORDER BY` in `SearchMapper.search` and both indexes together. Any other
-  filtered list sorts by the same key `+ 0`, which no index matches: walking the index until 20 works pass a rare filter
-  read most of it (a rare word took 1.6 s instead of 0.6 ms).
+  GET under `/api` to it (`OpenApiCoverageTest` fails otherwise). The work lists, totals and facets
+  come from Elasticsearch (`WorkSearch`), never from SQL; the SQL filter `SearchMapper.workMatches` stays for the follow
+  matching and as the oracle `WorkSearchAgreementIT` holds the search to. Work lists sort by
+  `work_list_date(publication_date, first_seen_at)` (V8: the publication date, never later than the UTC day the work was
+  first seen; undated last), then id descending.
 - `web` link previews: `GARRULUS_WEB_SPA_INDEX` (`garrulus.web.spa-index`, blank = off) names the deployed SPA
   `index.html`. With it, `/work/*`, `/name/*`, `/taxon/*` and `/source/*` answer that file with the page's own
   `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePnewspaperController`; an unknown id is the
@@ -1390,7 +1384,7 @@ that names its host plant is no act paper of the plant; decided 2026-12-14; `act
 references, as the journal levels count; the journal page's "Show papers" toggles and its clickable year chart use it with
 `hasNames`, `hasActs` and the year, 2026-12-14), `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
-`offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions (`partFlag` in `SearchMapper.xml`) repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
+`offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
 to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not followed) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
 `/api/stats/taxa` (the taxon tree, 2026-12-14, spec `docs/superpowers/specs/2026-12-14-taxon-tree-design.md`: `taxon`
 = focus, `source` (a journal, all years) or `yearFrom`/`yearTo`, not both (400), `hasActs=true` (counts `act_works`, V32:

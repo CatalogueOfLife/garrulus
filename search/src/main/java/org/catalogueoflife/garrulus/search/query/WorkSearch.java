@@ -46,7 +46,7 @@ public class WorkSearch {
 
   private static final Logger LOG = LoggerFactory.getLogger(WorkSearch.class);
 
-  /** The facets a page can ask for, in the order {@code SearchMapper.FACETS} declares them. */
+  /** The facets a page can ask for, in the order the public API lists them. */
   public static final List<String> FACETS = List.of("code", "taxgroup", "level", "year", "source", "hasActs",
       "hasNames", "language", "mentionedIn");
 
@@ -200,7 +200,7 @@ public class WorkSearch {
 
   /**
    * A journal's listed works per decided language ({@code ''} for none) and year (without a year left out), ordered by
-   * year, works descending, language: {@code StatsMapper.sourceLanguages}.
+   * year, works descending, language.
    */
   public List<LanguageYear> sourceLanguages(long sourceId) {
     Aggregation languages = Aggregation.of(a -> a.terms(t -> t.field("language").missing("").size(ALL_LANGUAGES)));

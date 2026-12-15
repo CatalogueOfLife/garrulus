@@ -35,8 +35,6 @@ import org.catalogueoflife.garrulus.store.index.ContextRow;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.MentionRow;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
-import org.catalogueoflife.garrulus.store.search.WorkFilter;
-import org.catalogueoflife.garrulus.store.search.WorkHit;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
@@ -176,8 +174,7 @@ class ReindexSwapIT extends AbstractPostgresIT {
   }
 
   private boolean listed(long id) {
-    WorkFilter all = WorkFilter.builder().build();
-    return search.search(all, 100, 0).stream().map(WorkHit::id).anyMatch(w -> w == id);
+    return search.isIndexed(id);
   }
 
   private Map<String, Object> work(long id) {

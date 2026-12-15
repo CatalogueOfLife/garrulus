@@ -138,12 +138,6 @@
     SELECT language, year, works FROM taxon_language_stats WHERE taxon_id = #{taxonId} ORDER BY year, works DESC, language
   </select>
 
-  <select id="sourceLanguages" resultMap="languageYear">
-    SELECT coalesce(language, '') AS language, year, count(*) AS works FROM work
-    WHERE source_id = #{sourceId} AND state IN ('INDEXED','NOTIFIED') AND year IS NOT NULL
-    GROUP BY coalesce(language, ''), year ORDER BY year, works DESC, language
-  </select>
-
   <sql id="changed">abs(least(1.0, u.share / #{full}) - least(1.0, coalesce(u.scored_share, 0) / #{full})) > #{threshold}</sql>
 
   <select id="changedUbiquityCount" resultType="int">

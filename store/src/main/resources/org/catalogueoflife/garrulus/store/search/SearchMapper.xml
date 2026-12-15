@@ -25,13 +25,6 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="facetCount" type="org.catalogueoflife.garrulus.store.search.FacetCount">
-    <constructor>
-      <arg column="value" javaType="string"/>
-      <arg column="cnt" javaType="_long"/>
-    </constructor>
-  </resultMap>
-
   <resultMap id="titleMention" type="org.catalogueoflife.garrulus.store.search.TitleMentionRow">
     <constructor>
       <arg column="work_id" javaType="_long"/>
@@ -86,13 +79,6 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="yearCount" type="org.catalogueoflife.garrulus.store.names.YearCount">
-    <constructor>
-      <arg column="year" javaType="_int"/>
-      <arg column="works" javaType="_long"/>
-    </constructor>
-  </resultMap>
-
   <sql id="from">FROM work w LEFT JOIN source s ON s.id = w.source_id</sql>
 
   <!-- Where the name occurs (parameter object "f", alias wn): TITLE, ABSTRACT, BODY (text or a heading), OR-ed; nothing when empty. -->
@@ -119,8 +105,8 @@
       <if test="f.mainSubjectOnly"> AND wn.main_subject</if><include refid="mentionedIn"/>))
   </sql>
 
-  <!-- The one filter shared by search, count and facet. Parameter object is "f". The mentionedIn facet repeats its
-       name-row conditions in "partFlag": change both together. -->
+  <!-- The filter of the follow matching (workMatches) and the oracle of the Elasticsearch search (FilterQueries must agree
+       with it; WorkSearchAgreementIT). Parameter object is "f". -->
   <sql id="where">
     WHERE w.state IN ('INDEXED', 'NOTIFIED')
     <if test="f.code != null"> AND w.codes @&gt; ARRAY[#{f.code}]::text[]</if>
@@ -138,7 +124,6 @@
     <if test="f.yearTo != null"> <![CDATA[ AND w.year <= #{f.yearTo} ]]></if>
     <if test="f.hasActs != null and !f.actTarget()"> AND COALESCE(w.has_acts, false) = #{f.hasActs}</if>
     <if test="f.hasActs != null and f.actTarget()"> AND <if test="!f.hasActs">NOT </if><include refid="actsOnNames"/></if>
-    <!-- a plain predicate, so the named list matches work_list_date_named_idx (V24) -->
     <if test="f.hasNames != null"> AND w.has_names = #{f.hasNames}</if>
     <!-- a species-level name in the title or abstract outside the references: what the journal levels count -->
     <if test="f.hasSpecies != null"> AND <if test="!f.hasSpecies">NOT</if> EXISTS (SELECT 1 FROM work_name sp
@@ -174,29 +159,6 @@
     </if>
   </sql>
 
-  <select id="yearCounts" resultMap="yearCount">
-    SELECT w.year AS year, count(*) AS works
-    <include refid="from"/>
-    <include refid="where"/>
-    AND w.year IS NOT NULL
-    GROUP BY w.year ORDER BY w.year
-  </select>
-
-  <select id="search" resultMap="hit">
-    SELECT w.id, w.doi, w.title, w.year, w.publication_date, w.source_id, s.title AS source_title,
-           w.authors::text AS authors, w.text_level, COALESCE(w.has_acts, false) AS has_acts,
-           w.volume, w.issue, w.pages, w.language, w.title_lang, w.title_en, w.title_en_kind, w.taxgroups
-    <include refid="from"/>
-    <include refid="where"/>
-    <!-- the list date (a date after the work was first seen counts as that day, V8). The unfiltered list reads
-         work_list_date_idx, the named one (the web app's default) work_list_date_named_idx (V24): the same expression,
-         keep the three in step (WorkFilter.listIndexed). Any other filtered list must not: walking the
-         index newest first until enough works pass the filter reads most of it when few or only old ones do (a rare
-         word took 1.6 s instead of 0.6 ms), so its "+ 0" (same order) matches no index and it is found, then sorted -->
-    ORDER BY work_list_date(w.publication_date, w.first_seen_at)<if test="!f.listIndexed"> + 0</if> DESC NULLS LAST, w.id DESC
-    LIMIT #{limit} OFFSET #{offset}
-  </select>
-
   <resultMap id="feedRow" type="org.catalogueoflife.garrulus.store.search.FeedRow">
     <constructor>
       <idArg column="id" javaType="_long"/>
@@ -215,23 +177,6 @@
            COALESCE(w.first_indexed_at, w.first_seen_at) AS first_indexed,
            CASE WHEN coalesce(w.title_lang, w.language) = 'en' THEN NULL ELSE w.title_en END AS title_en, w.title_en_kind</sql>
 
-  <select id="feed" resultMap="feedRow">
-    SELECT <include refid="feedCols"/>
-    <include refid="from"/>
-    <include refid="where"/>
-    <if test="f.name != null">
-      AND EXISTS (SELECT 1 FROM work_name wn WHERE wn.work_id = w.id AND wn.name_string_id = #{f.name} AND NOT wn.only_reference)
-    </if>
-    <![CDATA[
-    AND COALESCE(w.publication_date, w.first_seen_at::date) >= (now() AT TIME ZONE 'UTC')::date - #{windowDays}
-    AND COALESCE(w.publication_date, w.first_seen_at::date) <= (now() AT TIME ZONE 'UTC')::date + 7
-    AND (w.publication_date IS NOT NULL OR w.year IS NULL
-         OR w.year >= extract(year FROM (now() AT TIME ZONE 'UTC')::date - #{windowDays}))
-    ]]>
-    ORDER BY COALESCE(w.first_indexed_at, w.first_seen_at) DESC, w.id DESC
-    LIMIT #{limit}
-  </select>
-
   <select id="feedByIds" resultMap="feedRow">
     SELECT <include refid="feedCols"/>
     <include refid="from"/>
@@ -246,68 +191,6 @@
     <include refid="from"/>
     WHERE w.state IN ('INDEXED', 'NOTIFIED') AND w.id IN
     <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
-  </select>
-
-  <select id="count" resultType="long">
-    SELECT count(*) <include refid="from"/> <include refid="where"/>
-  </select>
-
-  <select id="facetRows" resultMap="facetCount">
-    SELECT value, count(*) AS cnt FROM (
-      SELECT
-      <choose>
-        <when test="facet == 'code'">u.v</when>
-        <when test="facet == 'taxgroup'">COALESCE(u.v, '')</when>
-        <when test="facet == 'level'">COALESCE(NULLIF(s.level, 'NONE'), '')</when>
-        <when test="facet == 'year'">w.year::text</when>
-        <when test="facet == 'source'">w.source_id::text</when>
-        <when test="facet == 'language'">COALESCE(w.language, '')</when>
-        <when test="facet == 'hasActs' and f.actTarget()">CASE WHEN <include refid="actsOnNames"/> THEN 'true' ELSE 'false' END</when>
-        <when test="facet == 'hasNames'">CASE WHEN w.has_names THEN 'true' ELSE 'false' END</when>
-        <otherwise>CASE WHEN COALESCE(w.has_acts, false) THEN 'true' ELSE 'false' END</otherwise>
-      </choose>
-      AS value
-      <include refid="from"/>
-      <if test="facet == 'code'">CROSS JOIN LATERAL unnest(w.codes) AS u(v)</if>
-      <!-- a work without a group counts once as '' -->
-      <if test="facet == 'taxgroup'">LEFT JOIN LATERAL unnest(w.taxgroups) AS u(v) ON true</if>
-      <include refid="where"/>
-    ) t
-    WHERE value IS NOT NULL
-    GROUP BY value ORDER BY cnt DESC, value
-    LIMIT 100
-  </select>
-
-  <!-- Whether one of the work's names (alias wn, rows not only in references) occurs in the part ${part} and qualifies the
-       way the mentionedIn filter of "where" requires: per taxon and per name (both when both are set, as the two EXISTS
-       there), else main subjects of the group or any name. Keep it in step with "where". -->
-  <sql id="partFlag">
-    <choose>
-      <when test="f.taxon != null or f.name != null">
-        <if test="f.taxon != null">COALESCE(bool_or(${part} AND wn.taxon_path @&gt; ARRAY[#{f.taxon}]::text[]<if test="f.mainSubjectOnly"> AND wn.main_subject</if>), false)</if>
-        <if test="f.taxon != null and f.name != null"> AND </if>
-        <if test="f.name != null">COALESCE(bool_or(${part} AND wn.name_string_id = #{f.name}<if test="f.mainSubjectOnly"> AND wn.main_subject</if>), false)</if>
-      </when>
-      <otherwise>COALESCE(bool_or(${part}<if test="f.mainSubjectOnly or f.taxgroup != null"> AND wn.main_subject</if><if test="f.taxgroup != null"> AND wn.taxgroup IN
-        <foreach collection="f.taxgroupMembers" item="g" open="(" separator="," close=")">#{g}</foreach></if>), false)</otherwise>
-    </choose>
-  </sql>
-
-  <!-- f comes without mentionedIn (SearchMapper.facet): "where" then keeps the work.taxgroups test, which a main-subject
-       name of the group implies -->
-  <select id="mentionedInFacet" resultMap="facetCount">
-    SELECT v.value, v.cnt FROM (
-      SELECT count(*) FILTER (WHERE x.t) AS t, count(*) FILTER (WHERE x.a) AS a, count(*) FILTER (WHERE x.b) AS b
-      <include refid="from"/>
-      CROSS JOIN LATERAL (
-        SELECT <include refid="partFlag"><property name="part" value="wn.in_title"/></include> AS t,
-               <include refid="partFlag"><property name="part" value="wn.in_abstract"/></include> AS a,
-               <include refid="partFlag"><property name="part" value="(wn.body_count &gt; 0 OR wn.in_heading)"/></include> AS b
-        FROM work_name wn WHERE wn.work_id = w.id AND NOT wn.only_reference
-      ) x
-      <include refid="where"/>
-    ) c CROSS JOIN LATERAL (VALUES ('TITLE', c.t, 1), ('ABSTRACT', c.a, 2), ('BODY', c.b, 3)) AS v(value, cnt, ord)
-    ORDER BY v.ord
   </select>
 
   <select id="mainNames" resultMap="mainName">

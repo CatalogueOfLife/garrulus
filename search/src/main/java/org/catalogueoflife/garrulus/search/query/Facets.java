@@ -18,8 +18,8 @@ import org.catalogueoflife.garrulus.store.search.FacetCount;
 import org.catalogueoflife.garrulus.store.search.WorkFilter;
 
 /**
- * The facets of the work search as aggregations of one request, read back as {@link FacetCount}s the way
- * {@code SearchMapper.facetRows} gives them: zero counts dropped, count descending, then the value as text, at most 100.
+ * The facets of the work search as aggregations of one request, read back as {@link FacetCount}s: zero
+ * counts dropped, count descending, then the value as text, at most 100.
  * {@code mentionedIn} is the exception: TITLE, ABSTRACT and BODY, in that order, zeros included.
  */
 final class Facets {

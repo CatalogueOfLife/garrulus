@@ -2,23 +2,53 @@ package org.catalogueoflife.garrulus.indexer.hits;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.search.SearchProperties;
+import org.catalogueoflife.garrulus.search.SearchSchema;
+import org.catalogueoflife.garrulus.search.query.JournalFacts;
+import org.catalogueoflife.garrulus.search.query.WorkSearch;
+import org.catalogueoflife.garrulus.search.test.EsTestContainer;
+import org.catalogueoflife.garrulus.search.test.SearchFixtures;
 import org.catalogueoflife.garrulus.store.account.Subscription;
-import org.catalogueoflife.garrulus.store.search.SearchMapper;
+import org.catalogueoflife.garrulus.store.search.SearchDocMapper;
 import org.catalogueoflife.garrulus.store.search.WorkFilter;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
-/** The public search (and feeds) and the follow matcher must give the same answer for every target and mentionedIn. */
+/**
+ * The public search (on Elasticsearch, as the web serves it) and the follow matcher must give the same answer for every
+ * target and mentionedIn.
+ */
 class MentionedInAgreementIT extends AbstractPostgresIT {
 
+  static final String PREFIX = "garrulus-test-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+
+  @DynamicPropertySource
+  static void search(DynamicPropertyRegistry registry) {
+    registry.add("garrulus.search.es-urls", EsTestContainer::url);
+    registry.add("garrulus.search.index", () -> PREFIX);
+  }
+
+  @Autowired ApplicationContext ctx;
   @Autowired JdbcTemplate jdbc;
-  @Autowired SearchMapper search;
+  @Autowired SearchDocMapper docMapper;
+  @Autowired SearchProperties props;
+  @Autowired @Qualifier("bulkClient") ElasticsearchClient client;
+
+  /** The web's search, built on the same alias the fixtures write to. */
+  WorkSearch search;
 
   /** name row of a fixture: group, parts. */
   record N(long id, String group, boolean title, boolean abs, boolean heading, int body, boolean ref, boolean main) {}
@@ -31,6 +61,7 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
   void fixtures() {
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source");
+    SearchFixtures.reset(ctx);
     jdbc.execute("TRUNCATE name_string CASCADE"); // also what other ITs left referring to it (shared database, run order differs by OS)
     source = jdbc.queryForObject("INSERT INTO source (title, origin, tier, active) VALUES ('J', 'MANUAL', 'FOLLOWED', true) RETURNING id", Long.class);
     workIds.clear();
@@ -51,6 +82,15 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
     add(n("Coleoptera", false, true, false, 0, false, false));
     // 5: no part flags at all
     add(n("Coleoptera", false, false, false, 0, false));
+    SearchFixtures.indexAll(ctx);
+    search = new WorkSearch(client, new JournalFacts(docMapper, Clock.systemUTC()), SearchSchema.alias(props.index()));
+  }
+
+  @AfterEach
+  void dropIndex() {
+    SearchFixtures.reset(ctx);
+    jdbc.update("DELETE FROM search_index WHERE name LIKE ?", PREFIX + "-%");
+    jdbc.update("DELETE FROM task WHERE type = 'SEARCH_REBUILD'");
   }
 
   private int seq;
@@ -106,8 +146,8 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
             case "TAXGROUP" -> b.taxgroup(c.target);
             default -> b.source(Long.parseLong(c.target));
           }
-          // the public feed and the work search of the same filter
-          boolean found = search.search(b.build(), 100, 0).stream().anyMatch(h -> h.id() == w);
+          // the work search of the same filter
+          boolean found = search.page(b.build(), 100, 0, List.of()).ids().contains(w);
           var s = new Subscription(1L, 1, c.type, c.target, null, main, false, true, false, "{}", "t", null, false,
               Instant.EPOCH, "OK", null, null, null, parts);
           List<WorkNameView> views = workNames.get(i).stream()
@@ -129,7 +169,7 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
     for (List<String> parts : List.of(List.<String>of(), List.of("TITLE"), List.of("ABSTRACT"))) {
       for (boolean main : new boolean[] {true, false}) {
         var f = WorkFilter.builder().mainSubjectOnly(main).mentionedIn(parts).taxgroup("Arthropods").build();
-        var ids = search.search(f, 100, 0).stream().map(h -> h.id()).toList();
+        var ids = search.page(f, 100, 0, List.of()).ids();
         assertThat(ids).as("%s main=%s", parts, main).doesNotContain(workIds.get(5), workIds.get(6));
         var sub = new Subscription(1L, 1, "TAXGROUP", "Arthropods", null, main, false, true, false, "{}", "t", null, false,
             Instant.EPOCH, "OK", null, null, null, parts);

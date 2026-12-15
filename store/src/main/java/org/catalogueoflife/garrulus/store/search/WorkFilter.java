@@ -39,8 +39,6 @@ public record WorkFilter(
     boolean taxgroupNone,
     List<String> taxgroupMembers) {
 
-  private static final WorkFilter NONE = builder().build();
-
   /** The default list of the web app: every work with a scientific name. */
   public static final WorkFilter NAMED = builder().hasNames(true).build();
 
@@ -56,15 +54,6 @@ public record WorkFilter(
   public WorkFilter withMentionedIn(List<String> parts) {
     return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo,
         hasActs, hasNames, hasSpecies, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
-  }
-
-  /**
-   * Whether the list is read off an index in its order: the unfiltered list off {@code work_list_date_idx}, the named
-   * one (the web app's default, {@link #NAMED}) off {@code work_list_date_named_idx}. Any other list is found first and
-   * then sorted (SearchMapper.search).
-   */
-  public boolean listIndexed() {
-    return equals(NONE) || equals(NAMED);
   }
 
   /** Whether the filter selects works of journals without a level. */

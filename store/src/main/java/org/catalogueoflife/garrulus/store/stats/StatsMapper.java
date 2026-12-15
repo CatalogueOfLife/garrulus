@@ -77,10 +77,4 @@ public interface StatsMapper {
 
   /** The rows of {@code taxon_language_stats} of the taxon, by year, then works descending. */
   List<LanguageYear> taxonLanguages(@Param("taxonId") String taxonId);
-
-  /**
-   * The listed works of one source per language and year, counted live (bounded by {@code source_id}); a source has at
-   * most some thousand works a year.
-   */
-  List<LanguageYear> sourceLanguages(@Param("sourceId") long sourceId);
 }

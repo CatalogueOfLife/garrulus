@@ -125,7 +125,6 @@ Read by more than one app.
 | `GARRULUS_REGISTRATIONS_ADMIN_NOTE_CRON` | `garrulus.registrations.admin-note-cron` | `0 0 7 * * *` | When the daily admin notice of waiting journal registrations is written. |
 | `GARRULUS_WEB_CORS_ORIGINS` | `garrulus.web.cors-origins` | `https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://preview.catalogueoflife.org` | Origins allowed to call `/api/taxa/**` from a browser (GET only). |
 | `GARRULUS_WEB_SPA_INDEX` | `garrulus.web.spa-index` | blank | Path of the deployed SPA `index.html`; with it, work, name, taxon and journal pages get link previews (blank = off). |
-| `GARRULUS_WEB_FRONT_COUNTS_TTL` | `garrulus.web.front-counts-ttl` | `10m` | How long the front page's total and facets are kept in memory (`0` = not kept). |
 | `GARRULUS_SEARCH_TIMEOUT` | `garrulus.search.timeout` | `2s` | Socket timeout of a work search; slower than that is a 503 (the connect timeout is 1 s). |
 
 ### indexer: tasks

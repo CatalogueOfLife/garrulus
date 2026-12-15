@@ -37,9 +37,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "garrulus.admin.mail-cron=-", "garrulus.registrations.mail-cron=-",
         "garrulus.registrations.admin-note-cron=-",
         // the page previews (PagePreviewController) read this index.html; the module directory is the working one
-        "garrulus.web.spa-index=src/test/resources/spa-index.html",
-        // the ITs share one database and change it between requests: no cached front page totals
-        "garrulus.web.front-counts-ttl=0"})
+        "garrulus.web.spa-index=src/test/resources/spa-index.html"})
 @Import(AbstractPostgresIT.UncachedJournalFacts.class)
 public abstract class AbstractPostgresIT {
 

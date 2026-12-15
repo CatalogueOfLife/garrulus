@@ -497,7 +497,7 @@ class WorkSearchIT extends AbstractSearchIT {
   }
 
   @Test
-  void mentionedInFacetCountsEachPartAsItsFilter() {
+  void mentionedInCountsEachPartAsItsFilter() {
     long taxonomic = source("TAXONOMIC");
     String[] insects = {"Animals", "Arthropods", "Insects"};
     // 1: an insect main subject in the title, a minor plant in the body
