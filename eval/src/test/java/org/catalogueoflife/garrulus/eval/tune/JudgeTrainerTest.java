@@ -146,6 +146,58 @@ class JudgeTrainerTest {
   }
 
   @Test
+  void weightedScalesEveryExample() {
+    List<JudgeTrainer.Example> ex = List.of(new JudgeTrainer.Example("d1", new double[] {1}, true, 1.0, 0),
+        new JudgeTrainer.Example("d2", new double[] {0}, false, 0.5, 0));
+    assertThat(JudgeTrainer.weighted(ex, 4)).extracting(JudgeTrainer.Example::weight).containsExactly(4.0, 2.0);
+    assertThat(JudgeTrainer.weighted(ex, 4)).extracting(JudgeTrainer.Example::docId).containsExactly("d1", "d2");
+    assertThat(JudgeTrainer.weighted(ex, 4)).extracting(JudgeTrainer.Example::y).containsExactly(true, false);
+    assertThat(JudgeTrainer.weighted(ex, 4)).extracting(JudgeTrainer.Example::corpus).containsExactly(0, 0);
+  }
+
+  @Test
+  void aFactorOfOneLeavesTheExamplesAsTheyAre() {
+    var ex = synthetic(30);
+    assertThat(JudgeTrainer.weighted(ex, 1)).isSameAs(ex);
+  }
+
+  @Test
+  void aWeightedCorpusChangesTheFitAndAnUnweightedOneDoesNot() {
+    // the last 100 examples are the small corpus: italic candidates that are no names
+    var base = new ArrayList<>(synthetic(900));
+    var small = new ArrayList<JudgeTrainer.Example>();
+    for (int i = 0; i < 100; i++) {
+      double[] x = new double[F.size()];
+      x[F.indexOf("italic")] = 1;
+      small.add(new JudgeTrainer.Example("s" + i, x, false));
+    }
+    double plain = fitItalic(base, small, 1);
+    double heavy = fitItalic(base, small, 20);
+    assertThat(heavy).as("the small corpus pulls the italic weight down").isLessThan(plain - 0.5);
+    assertThat(fitItalic(base, small, 1)).as("no weight: as before").isEqualTo(plain);
+    // the same as the plain fit of the examples as they were
+    var all = new ArrayList<>(base);
+    all.addAll(small);
+    assertThat(JudgeTrainer.fit(all, 0.1).weights().get("italic")).isEqualTo(plain);
+  }
+
+  private static double fitItalic(List<JudgeTrainer.Example> base, List<JudgeTrainer.Example> small, double factor) {
+    var all = new ArrayList<>(base);
+    all.addAll(JudgeTrainer.weighted(small, factor));
+    return JudgeTrainer.fit(all, 0.1).weights().get("italic");
+  }
+
+  @Test
+  void theFactorsOfTheTargetsAreAppliedToTheirOwnExamples() {
+    var a = synthetic(6);
+    var b = synthetic(6);
+    var out = JudgeTrainer.applyFactors(List.of(a, b), List.of(1.0, 5.0));
+    assertThat(out.get(0)).isSameAs(a);
+    assertThat(out.get(1)).extracting(JudgeTrainer.Example::weight).containsOnly(5.0);
+    assertThat(JudgeTrainer.applyFactors(List.of(a, b), List.of())).containsExactly(a, b);
+  }
+
+  @Test
   void balancedTargetsWeighTheSameInTotal() {
     var small = new ArrayList<JudgeTrainer.Example>();
     var big = new ArrayList<JudgeTrainer.Example>();

@@ -121,6 +121,28 @@ public final class JudgeTrainer {
     return out;
   }
 
+  /**
+   * The examples with every weight multiplied by {@code factor}. A factor of 1 returns the list itself, so that a fit
+   * without {@code --weight} stays what it was.
+   */
+  public static List<Example> weighted(List<Example> ex, double factor) {
+    if (factor == 1.0) return ex;
+    List<Example> out = new ArrayList<>(ex.size());
+    for (Example e : ex) out.add(new Example(e.docId(), e.x(), e.y(), e.weight() * factor, e.corpus()));
+    return out;
+  }
+
+  /** The examples of every target weighted by its factor; no factors at all (empty) leave them all as they are. */
+  static List<List<Example>> applyFactors(List<List<Example>> perTarget, List<Double> factors) {
+    if (factors.isEmpty()) return perTarget;
+    if (factors.size() != perTarget.size()) {
+      throw new IllegalArgumentException(factors.size() + " factors for " + perTarget.size() + " targets");
+    }
+    List<List<Example>> out = new ArrayList<>(perTarget.size());
+    for (int i = 0; i < perTarget.size(); i++) out.add(weighted(perTarget.get(i), factors.get(i)));
+    return out;
+  }
+
   /** A fitted judge: the bias and one weight per feature (in {@link ThresholdJudge#FEATURES} order). */
   public record Model(double bias, double[] w) {
 
@@ -176,11 +198,22 @@ public final class JudgeTrainer {
    *     result is the curated judge. A target is Pensoft when all its documents are.
    */
   public static Result train(PipelineConfig base, List<JudgeTuner.Target> targets, boolean balanced, boolean byCorpus) {
+    return train(base, targets, balanced, byCorpus, List.of());
+  }
+
+  /**
+   * @param factors one per target ({@code --weight}), or empty for none: the examples of a target weigh that many times as
+   *     much ({@link #weighted}), in the fit and in every cross-validation fold; the reported counts of documents and
+   *     the held-out F1 stay unweighted
+   */
+  public static Result train(PipelineConfig base, List<JudgeTuner.Target> targets, boolean balanced, boolean byCorpus,
+                             List<Double> factors) {
     List<List<Example>> perTarget = new ArrayList<>();
     for (JudgeTuner.Target t : targets) {
       int corpus = !t.gold().isEmpty() && t.gold().stream().allMatch(g -> "pensoft".equals(g.corpus())) ? PENSOFT : CURATED;
       perTarget.add(examples(t).stream().map(e -> e.inCorpus(corpus)).toList());
     }
+    perTarget = applyFactors(perTarget, factors);
     List<Example> ex = balanced ? balance(perTarget) : perTarget.stream().flatMap(List::stream).toList();
     if (ex.isEmpty()) throw new IllegalArgumentException("No judged candidates to train on");
     Fitter fitter = byCorpus ? (train, l) -> fitByCorpus(train, l, CORPORA, CURATED) : JudgeTrainer::fit;

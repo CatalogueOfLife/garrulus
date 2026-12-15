@@ -105,7 +105,13 @@ org.catalogueoflife.garrulus.eval.EvalCli <command> ...` from the repository roo
   the one nearest 0.5 (the curve is flat around its top). Also `--split dev,train` (with `eval/work/pensoft-train`, see
   `eval/corpus/pensoft-train-manifest.tsv`), `--abstracts` (abstract-only targets), `--balance` (every target weighs
   the same) and `--by-corpus` (every weight gets a shared copy and one per corpus, curated or Pensoft, so Pensoft's
-  tagging conventions stay in its copy; the curated judge is printed). `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
+  tagging conventions stay in its copy; the curated judge is printed). `--weight <corpus directory name>=<factor>`
+  (repeatable, a positive number, the name as in `--corpus`: `falsehits` for `eval/corpus/falsehits`) lets the examples of
+  every target of that corpus (mode A, mode B, abstracts) weigh `<factor>` times as much, in the fit and in every
+  cross-validation fold, so that a small corpus is not drowned by thousands of documents; the printed log loss is then a
+  weighted mean, while the held-out F1 and the counts of documents stay unweighted. A name that matches no `--corpus`, a
+  factor that is not positive and finite, a value without `=` and a repeated name are usage errors. Without it nothing
+  changes; with it, one line names the weights applied. `llm-judge ... --overrides-file <file> --model <ollama model>` measures a local Ollama model
   (`--ollama`, default `http://localhost:11434`) deciding the trained judge's gray zone (`--low 0.2 --high 0.8`);
   answers are cached in `eval/work/llm/`. `run --finder pipeline` merges the JSON file `FINDER_CONFIG` into the defaults,
   to compare judges on the same documents. A curated abstract whose OpenAlex text changed since its annotation is left

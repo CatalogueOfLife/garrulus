@@ -50,6 +50,8 @@ import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Spec;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -429,18 +431,70 @@ public class EvalCli implements Runnable {
     @Option(names = "--balance", description = "every target weighs the same in the fit, however many candidates it has") boolean balance;
     @Option(names = "--by-corpus", description = "curated and Pensoft targets get their own copy of every weight next to the shared one; the curated judge is printed") boolean byCorpus;
     @Option(names = "--pdf-cache", defaultValue = "eval/work/pdf", description = "mode B: PDF and TEI cache, default ${DEFAULT-VALUE}") Path pdfCache;
+    @Option(names = "--weight", description = "<corpus directory name>=<factor>: the examples of every target of that corpus (mode A and B, abstracts) weigh <factor> times as much in the fit and in the cross-validation; repeatable, a positive number") List<String> weights;
     @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+    @Spec CommandSpec spec;
     private @Nullable ColDictionary dict;
+    /** The corpus directory name of every target built by {@link #targetsFor} and {@link #targets}, by identity. */
+    private final Map<JudgeTuner.Target, String> owners = new java.util.IdentityHashMap<>();
+
+    /**
+     * The {@code --weight} values as a map from corpus directory name to factor.
+     *
+     * @throws CommandLine.ParameterException for a value without {@code =}, a factor that is not a positive finite number,
+     *     a key that is none of the corpora's directory names, or a key given twice
+     */
+    static Map<String, Double> parseWeights(CommandLine cmd, @Nullable List<String> raw, List<Path> corpora) {
+      Map<String, Double> out = new LinkedHashMap<>();
+      if (raw == null) return out;
+      List<String> names = corpora.stream().map(TrainJudge::corpusName).toList();
+      for (String w : raw) {
+        int eq = w.indexOf('=');
+        if (eq <= 0 || eq == w.length() - 1) {
+          throw new CommandLine.ParameterException(cmd, "--weight must be <corpus directory name>=<factor>, not '" + w + "'");
+        }
+        String key = w.substring(0, eq).strip();
+        double factor;
+        try {
+          factor = Double.parseDouble(w.substring(eq + 1).strip());
+        } catch (NumberFormatException e) {
+          throw new CommandLine.ParameterException(cmd, "--weight " + w + ": the factor is not a number");
+        }
+        if (!(factor > 0) || Double.isInfinite(factor)) {
+          throw new CommandLine.ParameterException(cmd, "--weight " + w + ": the factor must be a positive, finite number");
+        }
+        if (!names.contains(key)) {
+          throw new CommandLine.ParameterException(cmd, "--weight " + w + ": no --corpus directory is named '" + key
+              + "' (the corpora: " + names + ")");
+        }
+        if (out.put(key, factor) != null) {
+          throw new CommandLine.ParameterException(cmd, "--weight " + w + ": the corpus '" + key + "' is weighted twice");
+        }
+      }
+      return out;
+    }
+
+    private static String corpusName(Path corpus) {
+      return corpus.toAbsolutePath().normalize().getFileName().toString();
+    }
+
+    /** The factor of each target: that of its corpus, 1 when the corpus has none; empty when no weight was given. */
+    private List<Double> factors(List<JudgeTuner.Target> targets, Map<String, Double> byCorpusName) {
+      if (byCorpusName.isEmpty()) return List.of();
+      return targets.stream().map(t -> byCorpusName.getOrDefault(owners.get(t), 1.0)).toList();
+    }
 
     @Override
     public Integer call() throws Exception {
       trainingSplits(split);
+      Map<String, Double> factorOf = parseWeights(spec.commandLine(), weights, corpora);
       dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
       var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
           FinderFactory.baseConfig(System::getenv));
       var base = finder.config();
       List<JudgeTuner.Target> dev = targets(finder, split);
-      var r = JudgeTrainer.train(base, dev, balance, byCorpus);
+      var r = JudgeTrainer.train(base, dev, balance, byCorpus, factors(dev, factorOf));
+      if (!factorOf.isEmpty()) System.out.println("weights applied to the examples of the fit: " + factorOf);
       System.out.printf(Locale.ROOT, "%d judged candidates (%d gold) from %d documents; lambda %s by 5-fold cross-validation %s%n",
           r.examples(), r.positives(), dev.stream().mapToInt(t -> t.gold().size()).sum(), r.lambda(), r.cvLogLoss());
       var tuner = new JudgeTuner(base, List.of(), dev);
@@ -474,8 +528,10 @@ public class EvalCli implements Runnable {
           converted.documents().forEach((id, d) -> prepared.put(id, finder.prepare(d, FinderOptions.defaults())));
           System.err.printf(Locale.ROOT, "pensoft-B/%s: %d documents prepared (%d without a cached PDF)%n", s,
               prepared.size(), converted.failures().size());
-          out.add(new JudgeTuner.Target("pensoft-B", converted.scored(docs), prepared,
-              new ScoreOptions(MatchMode.STRICT, ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks(), true)));
+          var tb = new JudgeTuner.Target("pensoft-B", converted.scored(docs), prepared,
+              new ScoreOptions(MatchMode.STRICT, ScoreOptions.pensoft(MatchMode.STRICT).excludedBlocks(), true));
+          owners.put(tb, corpusName(corpus));
+          out.add(tb);
         }
       }
       return out;
@@ -485,7 +541,7 @@ public class EvalCli implements Runnable {
     List<JudgeTuner.Target> targetsFor(PipelineNameFinder finder, List<Path> corpora, String s) throws IOException {
       List<JudgeTuner.Target> out = new ArrayList<>();
       for (Path corpus : corpora) {
-        String name = corpus.toAbsolutePath().normalize().getFileName().toString();
+        String name = corpusName(corpus);
         long t0 = System.nanoTime();
         List<GoldDocument> docs = readSplit(corpus, s);
         java.util.Set<BlockType> excluded = isPensoft(docs)
@@ -493,13 +549,17 @@ public class EvalCli implements Runnable {
         Map<String, PipelineNameFinder.Prepared> prepared = new LinkedHashMap<>();
         for (GoldDocument d : docs) prepared.put(d.docId(), finder.prepare(d.document(), FinderOptions.defaults()));
         System.err.printf(Locale.ROOT, "%s/%s: %d documents prepared in %.0f s%n", name, s, docs.size(), (System.nanoTime() - t0) / 1e9);
-        out.add(new JudgeTuner.Target(name, docs, prepared, new ScoreOptions(MatchMode.STRICT, excluded, false)));
+        var ta = new JudgeTuner.Target(name, docs, prepared, new ScoreOptions(MatchMode.STRICT, excluded, false));
+        owners.put(ta, name);
+        out.add(ta);
         if (abstracts && isPensoft(docs)) {
           List<GoldDocument> abs = docs.stream().map(org.catalogueoflife.garrulus.eval.corpus.AbstractOnly::of)
               .filter(g -> !g.document().blocks().isEmpty()).toList();
           Map<String, PipelineNameFinder.Prepared> absPrepared = new LinkedHashMap<>();
           for (GoldDocument g : abs) absPrepared.put(g.docId(), finder.prepare(g.document(), FinderOptions.defaults()));
-          out.add(new JudgeTuner.Target(name + "-abs", abs, absPrepared, new ScoreOptions(MatchMode.STRICT, excluded, false)));
+          var tabs = new JudgeTuner.Target(name + "-abs", abs, absPrepared, new ScoreOptions(MatchMode.STRICT, excluded, false));
+          owners.put(tabs, name);
+          out.add(tabs);
         }
       }
       return out;
