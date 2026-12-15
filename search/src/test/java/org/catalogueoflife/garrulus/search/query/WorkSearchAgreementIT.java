@@ -396,6 +396,12 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
         // work, the plain filter does not
         c("hasActs=false + taxon ROOT", x -> b().hasActs(false).taxon("ROOT")),
         c("hasActs + taxgroup Insects", x -> b().hasActs(true).taxgroup("Insects")),
+        c("hasActs=false + taxgroup Plants", x -> b().hasActs(false).taxgroup("Plants")),
+        c("hasActs=false + taxgroup Arachnids", x -> b().hasActs(false).taxgroup("Arachnids")),
+        c("hasActs=false + taxgroup Arthropods + TITLE",
+            x -> b().hasActs(false).taxgroup("Arthropods").mentionedIn(l("TITLE"))),
+        c("hasActs=false + taxgroup Plants + ABSTRACT",
+            x -> b().hasActs(false).taxgroup("Plants").mentionedIn(l("ABSTRACT"))),
         c("hasActs + taxgroup Arachnids", x -> b().hasActs(true).taxgroup("Arachnids")),
         c("hasActs + taxgroup Plants", x -> b().hasActs(true).taxgroup("Plants")),
         c("hasActs + name", x -> b().hasActs(true).name(x.nA)),
