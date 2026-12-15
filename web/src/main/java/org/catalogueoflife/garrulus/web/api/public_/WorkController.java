@@ -70,6 +70,11 @@ public class WorkController {
 
   static final int MAX_LIMIT = 100;
   static final int MAX_OFFSET = 10_000;
+  /**
+   * The longest {@code q}, in characters: a query of more words could pass Elasticsearch's clause limit
+   * ({@code indices.query.bool.max_clause_count}), whose refusal would be answered as "search is unavailable".
+   */
+  static final int MAX_QUERY_LENGTH = 500;
   public static final Set<String> CODES = enumNames(NomCode.values());
   public static final Set<String> TAXGROUPS = enumNames(TaxGroup.values());
   /** The {@code taxgroup} value that selects works whose main subjects have no group (the facet shows them as ''). */
@@ -136,6 +141,9 @@ public class WorkController {
       @RequestParam(defaultValue = "0") int offset,
       @RequestParam(name = "facet", required = false) @Nullable List<String> facet) {
     checkPaging(limit, offset);
+    if (q != null && q.length() > MAX_QUERY_LENGTH) {
+      throw bad("q must be at most " + MAX_QUERY_LENGTH + " characters");
+    }
     requireOneOf("code", code, CODES);
     boolean taxgroupNone = taxgroup != null && taxgroup.strip().equalsIgnoreCase(TAXGROUP_NONE);
     if (taxgroupNone) {

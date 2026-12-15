@@ -164,6 +164,19 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aQueryOver500CharactersIs400() throws Exception {
+    // a very long q would be refused by Elasticsearch (too many clauses): a bad request, not "search is unavailable"
+    String words = "beetle ".repeat(72).strip(); // 503 characters
+    var r = get("/api/works?q=" + java.net.URLEncoder.encode(words, java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(r.statusCode()).isEqualTo(400);
+    JsonNode body = JSON.readTree(r.body());
+    assertThat(body.path("status").asInt()).isEqualTo(400);
+    assertThat(body.path("error").asString()).contains("q").contains("500");
+    String max = "a".repeat(500);
+    assertThat(get("/api/works?q=" + max).statusCode()).isEqualTo(200);
+  }
+
+  @Test
   void limitOver100Is400() throws Exception {
     assertThat(get("/api/works?limit=101").statusCode()).isEqualTo(400);
     assertThat(get("/api/works?limit=0").statusCode()).isEqualTo(400);
