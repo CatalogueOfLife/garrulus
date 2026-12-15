@@ -3,6 +3,9 @@
 
 Run the CLI after `mvn -B -DskipTests install` with `mvn -q -pl eval exec:java -Dexec.args="<command> ..."`; `--help`
 on any command lists its options.
+Without a writable `~/.m2` (a sandbox), build with `mvn -o -B -DskipTests -pl eval -am package` and run
+`java --enable-native-access=ALL-UNNAMED -cp <the jars of eval, finder-core and finder-api plus their dependencies>
+org.catalogueoflife.garrulus.eval.EvalCli <command> ...` from the repository root.
 
 - **Prerequisites:**
   - A running native gnfinder for the gnfinder and pipeline finders (`GNFINDER_URL`, default
@@ -61,6 +64,13 @@ on any command lists its options.
     `FINDER_CONFIG`) and the gold disagree strongly: confident candidates no gold name touches (UNTAGGED), confident
     candidates overlapping a gold name with another span (BOUNDARY), gold names the judge firmly rejects (DOUBTFUL), into
     `eval/work/gold-suspects.tsv` (`--out`), and which features mark the untagged ones (a silver corpus's conventions).
+  - `explain (--work <id>... [--api <base>] | --corpus <dir> --doc <docId>) [--match <regex>]` prints every name
+    candidate of one document, one block each: block type, verbatim, name, kind, `CERTAIN` / `judged:ACCEPT` /
+    `judged:reject`, the judge's score, gnfinder's odds, 45 code points of context either side, and the features that
+    contributed (value times weight, largest first). The finder is the defaults plus `FINDER_CONFIG`, so the score is
+    the production one; `--match` keeps the candidates whose verbatim or name contains a match. A work is read from the
+    API (its full text when served, else title and abstract with Crossref's JATS if reachable; nothing is cached) and
+    needs gnfinder like `run`. Use it to see why a false hit is accepted and to check a fix.
   - `gold-fix --corpus eval/corpus/curated [--annotated <LS export>] [--dry-run]` applies the hand fixes listed in
     `<corpus>/gold-fixes.tsv` (add, remove, respan, authorship; spans named by text and occurrence, never offsets) and
     writes the gold back; run it after every `ls-import` of that corpus. With `--annotated` (the Label Studio export the

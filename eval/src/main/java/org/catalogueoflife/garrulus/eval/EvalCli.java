@@ -71,7 +71,7 @@ import java.util.stream.Collectors;
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
     EvalCli.LiveSelect.class, EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
-    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.GoldSuspectsCmd.class, EvalCli.GoldFix.class, EvalCli.BuildLexicon.class},
+    EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.GoldSuspectsCmd.class, EvalCli.ExplainCmd.class, EvalCli.GoldFix.class, EvalCli.BuildLexicon.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
   public static void main(String[] args) {
@@ -945,6 +945,61 @@ public class EvalCli implements Runnable {
         w.write(FinderJson.mapper().writeValueAsString(p));
         w.write('\n');
       }
+    }
+  }
+
+  @Command(name = "explain", mixinStandardHelpOptions = true,
+      description = "Shows every name candidate of one document with the judge's score and what each feature contributed "
+          + "(feature value times weight), for finding out why a false hit was accepted and for checking a fix. The finder is "
+          + "the defaults with FINDER_CONFIG merged in. A live work is read from the API (its full text when served, else "
+          + "title and abstract, as production reads them); gnfinder runs at GNFINDER_URL.")
+  public static class ExplainCmd implements Callable<Integer> {
+    @Option(names = "--work", split = ",", description = "Garrulus work id(s), repeat or comma-separated") List<Long> works;
+    @Option(names = "--api", defaultValue = org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_API, description = "Garrulus, default ${DEFAULT-VALUE}") String api;
+    @Option(names = "--corpus", description = "corpus directory, with --doc") Path corpus;
+    @Option(names = "--doc", description = "docId in the corpus") String doc;
+    @Option(names = "--match", description = "only candidates whose verbatim or name contains a match of this regex") String match;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+
+    @Override
+    public Integer call() throws Exception {
+      boolean live = works != null && !works.isEmpty();
+      boolean stored = corpus != null || doc != null;
+      if (live == stored || (stored && (corpus == null || doc == null))) {
+        throw new IllegalArgumentException("explain needs either --work <id>... or --corpus <dir> --doc <docId>");
+      }
+      java.util.regex.Pattern pattern = match == null ? null : java.util.regex.Pattern.compile(match);
+      var dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      var finder = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
+          FinderFactory.baseConfig(System::getenv));
+      List<org.catalogueoflife.garrulus.finder.api.Document> documents = new ArrayList<>();
+      if (live) {
+        var client = new org.catalogueoflife.garrulus.eval.corpus.GarrulusClient(PensoftFetcher.defaultClient(), api,
+            org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_CROSSREF, null, 100);
+        for (long id : works) {
+          var work = client.work(id);
+          if (work == null) throw new IllegalArgumentException("No work " + id + " at " + api);
+          String jats = null;
+          try {
+            jats = client.jats(work.path("doi").asString(null));
+          } catch (RuntimeException e) {
+            System.err.println("WARN no Crossref abstract for work " + id + " (" + e + "), reading the API's abstract");
+          }
+          var d = org.catalogueoflife.garrulus.eval.corpus.LiveDocuments.fullOrAbstract(work, jats);
+          if (d == null) throw new IllegalArgumentException("Work " + id + " has no text to read");
+          documents.add(d);
+        }
+      } else {
+        documents.add(readSplit(corpus, null).stream().filter(g -> g.docId().equals(doc)).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("No document " + doc + " in " + corpus)).document());
+      }
+      for (var d : documents) {
+        var report = org.catalogueoflife.garrulus.eval.tune.Explain.report(finder, d, pattern);
+        System.out.println("== " + d.id() + ": " + report.size() + " candidates"
+            + (pattern == null ? "" : " matching " + pattern) + " (judge threshold " + finder.config().judgeThreshold() + ")");
+        report.forEach(System.out::println);
+      }
+      return 0;
     }
   }
 
