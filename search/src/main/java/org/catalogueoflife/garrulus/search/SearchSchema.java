@@ -4,6 +4,8 @@ import java.io.InputStream;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,14 +38,24 @@ public final class SearchSchema {
   /** What a plain index name is made of: no list, wildcard, path, space, upper case or leading {@code _ - +}. */
   private static final Pattern PLAIN_NAME = Pattern.compile("[a-z0-9][a-z0-9._-]*");
 
+  /** The names of one prefix, by prefix (a handful per JVM). */
+  private static final Map<String, Pattern> OURS = new ConcurrentHashMap<>();
+
   /**
-   * Whether an index or alias name belongs to Garrulus: it is one plain name ({@code [a-z0-9][a-z0-9._-]*}, so
-   * Elasticsearch cannot read it as a list, a wildcard or a path) that starts with {@code <prefix>-}. Every
-   * administrative call is guarded by this, so {@code garrulus-works-a,clbprod} is not ours.
+   * Whether an index or alias name belongs to Garrulus: one of the names this installation makes, the alias
+   * {@code <prefix>-v<N>}, a physical index {@code <prefix>-v<N>-<yyyyMMdd-HHmmss>} or a scale test's scratch index
+   * {@code <prefix>-scale-<yyyyMMdd-HHmmss>}, and one plain name ({@code [a-z0-9][a-z0-9._-]*}, so Elasticsearch cannot
+   * read it as a list, a wildcard or a path). Every administrative call is guarded by this, so neither
+   * {@code garrulus-works-a,clbprod} nor an index of another installation whose prefix starts with ours
+   * ({@code garrulus-works-dev-v1-…} beside {@code garrulus-works}) is ours.
    */
   public static boolean ours(String prefix, String indexName) {
-    return prefix != null && indexName != null && indexName.startsWith(prefix + "-")
-        && PLAIN_NAME.matcher(indexName).matches();
+    if (prefix == null || indexName == null || !plainPrefix(prefix) || !PLAIN_NAME.matcher(indexName).matches()) {
+      return false;
+    }
+    return OURS.computeIfAbsent(prefix, p -> Pattern.compile(
+        "^" + Pattern.quote(p) + "-(?:v\\d{1,9}(?:-\\d{8}-\\d{6})?|scale-\\d{8}-\\d{6})$"))
+        .matcher(indexName).matches();
   }
 
   /** Whether a prefix is itself a plain name; a prefix that is not could never name an index of ours. */

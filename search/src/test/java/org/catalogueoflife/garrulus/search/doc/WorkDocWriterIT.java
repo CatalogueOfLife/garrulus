@@ -39,7 +39,8 @@ class WorkDocWriterIT extends AbstractSearchIT {
 
   @BeforeEach
   void createIndex() throws IOException {
-    index = SearchSchema.newIndexName(props.index(), Instant.now()) + "-writer";
+    // a stamp no other test uses: an index of this installation's form, which the reset deletes
+    index = SearchSchema.newIndexName(props.index(), Instant.parse("2001-01-01T00:00:00Z"));
     SearchFixtures.createIndex(client, index, null);
   }
 

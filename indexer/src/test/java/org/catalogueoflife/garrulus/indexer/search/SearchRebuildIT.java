@@ -489,6 +489,10 @@ class SearchRebuildIT extends AbstractPostgresIT {
     String foreign = PREFIX + "x-v" + SearchSchema.VERSION + "-20200101-000000";
     otherIndices.add(foreign);
     SearchFixtures.createIndex(client, foreign, null);
+    // not ours either: another installation whose prefix starts with ours and a "-"
+    String nested = PREFIX + "-dev-v" + SearchSchema.VERSION + "-20200101-000000";
+    otherIndices.add(nested);
+    SearchFixtures.createIndex(client, nested, PREFIX + "-dev-v" + SearchSchema.VERSION);
 
     rebuild("{}", "search-rebuild:after-death");
     awaitBuilt();
@@ -500,6 +504,7 @@ class SearchRebuildIT extends AbstractPostgresIT {
     assertThat(exists(stray)).isFalse();
     assertThat(exists(failed)).isFalse();
     assertThat(exists(foreign)).isTrue();
+    assertThat(exists(nested)).isTrue();
     assertThat(state.failures(1000)).extracting(SearchFailureRow::indexName).doesNotContain(dead);
     String live = liveRow().name();
     assertThat(indices.list()).containsExactly(live);

@@ -49,6 +49,24 @@ class SearchSchemaTest {
     assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a?")).isFalse();
     assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a:b")).isFalse();
     assertThat(SearchSchema.ours("garrulus-works", null)).isFalse();
+    // only the names this installation makes: the alias, a physical index of a version, a scale test's scratch index
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v12")).isTrue();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-scale-20261214-153000")).isTrue();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-a")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v1-missing")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v1-20261214")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-scale-1")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v")).isFalse();
+    // another installation whose prefix starts with ours (garrulus-works-dev, -v2, -scale) is not ours
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-dev-v1")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-dev-v1-20261214-153000")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-dev-scale-20261214-153000")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v2-v1")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-v2-v1-20261214-153000")).isFalse();
+    assertThat(SearchSchema.ours("garrulus-works", "garrulus-works-scale-v1-20261214-153000")).isFalse();
+    // and the other installation's own names are its, not ours
+    assertThat(SearchSchema.ours("garrulus-works-dev", "garrulus-works-dev-v1-20261214-153000")).isTrue();
+    assertThat(SearchSchema.ours("garrulus-works-dev", "garrulus-works-v1-20261214-153000")).isFalse();
     assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-v12-20261214-153000")).isEqualTo(12);
     assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-v3")).isEqualTo(3);
     assertThat(SearchSchema.versionOf("garrulus-works", "garrulus-works-scale-1")).isEqualTo(-1);
