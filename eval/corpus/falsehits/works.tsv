@@ -1,23 +1,23 @@
-workId	word	role	split	note
-2221327	Multiplex	CASE	dev	"Multiplex PCR Pneumonia Panel" in the title: the assay, not a genus
-136395	Multiplex	CASE	dev	"Multiplex serum cytokine levels": an assay; production holds "Multiplex serum" as a main subject
-2112277	Scopus	CASE	dev	"PubMed, Scopus, and Web of Science were searched": the database; full text
-291313	Scopus	CASE	dev	bibliometric analysis of Scopus data; production holds "Scopus data" as a main subject
-2027957	Scopus	CASE	dev	"2,392 Scopus records" in the abstract; production holds "Scopus records" as a main subject
-2522165	Osca	CASE	dev	OSCA gene family in Betula platyphylla, OSCA in capitals inside a mixed-case title
-164268	Osca	CASE	dev	OSCA gene family in tomato; production holds "Osca gene" as a main subject
-27945	Osca	CASE	dev	OSCA genes in Setaria italica; full text with gene symbols and a reference list
-35092	Osca	CASE	dev	CsOSCA gene family in tea plants; OSCA family in the abstract
-100843	Sousa	CASE	dev	the author Sousa in "Daidalotarsonemus annonae Sousa, Lofego, and Gondim Jr." (tarsonemid mites)
-2349222	Sousa	CASE	dev	full text; the surname Sousa in the reference list, and "S. cerevisiae" expanded to "Sousa cerevisiae" in production
-2221303	Fraxinus	CASE	dev	bad span "Fraxinus showing" (genus plus the next word); Fraxinus itself is right here, so put it back into the draft
-2221298	Xenium	CASE	test	"we performed Xenium single-cell spatial transcriptomics" in the abstract: the 10x Genomics platform
-2084603	Xenium	CASE	test	Xenium spatial transcriptomics in bladder cancer; full text, also "Xenium data" and "Xenium color" in production
-2067763	Xenium	CASE	test	10x Genomics Xenium platform in Decoder-FFPE-seq; full text, Xenium a main subject
-203179	Scopus	COUNTER	dev	hamerkop Scopus umbretta in the title and abstract (Pleistocene trackway)
-278730	Scopus	COUNTER	dev	lone "Scopus" is the hamerkop genus in the body of a bird phylogeny (not in the abstract); full text
-2394906	Sousa	COUNTER	dev	Indo-Pacific humpback dolphins (Sousa chinensis) in the title and abstract
-554102	Sousa	COUNTER	dev	"Sousa spp." in the title and "genus Sousa" in the abstract: a lone Sousa that is the dolphin genus
-2287323	Drosophila	COUNTER	dev	"Drosophila genome editing" in the title: real genus before a method word; full text
-30204	Arabidopsis	COUNTER	dev	"more than 30% of Arabidopsis genes show circadian regulation" in the abstract: real genus before a term word
-871209	Eriocaulon	COUNTER	dev	title in capitals naming a taxon: ERIOCAULON BIAPPENDICULATUM, a new species
+workId	word	role	split	also	note
+2221327	Multiplex	CASE	dev		"Multiplex PCR Pneumonia Panel" in the title: the assay, not a genus
+136395	Multiplex	CASE	dev		"Multiplex serum cytokine levels": an assay; production holds "Multiplex serum" as a main subject
+2112277	Scopus	CASE	dev		"PubMed, Scopus, and Web of Science were searched": the database; full text
+291313	Scopus	CASE	dev		bibliometric analysis of Scopus data; production holds "Scopus data" as a main subject
+2027957	Scopus	CASE	dev		"2,392 Scopus records" in the abstract; production holds "Scopus records" as a main subject
+2522165	Osca	CASE	dev		OSCA gene family in Betula platyphylla, OSCA in capitals inside a mixed-case title
+164268	Osca	CASE	dev		OSCA gene family in tomato; production holds "Osca gene" as a main subject
+27945	Osca	CASE	dev		OSCA genes in Setaria italica; full text with gene symbols and a reference list
+35092	Osca	CASE	dev		CsOSCA gene family in tea plants; OSCA family in the abstract
+100843	Sousa	CASE	dev		the author Sousa in "Daidalotarsonemus annonae Sousa, Lofego, and Gondim Jr." (tarsonemid mites)
+2349222	Sousa	CASE	dev	S. cerevisiae	full text; the surname Sousa in the reference list, and the reference entries with "S. cerevisiae" that production expanded to "Sousa cerevisiae"
+2221303	Fraxinus showing	CASE	dev		bad span "Fraxinus showing" (genus plus the next word); the genus Fraxinus itself stays in the draft
+2221298	Xenium	CASE	test		"we performed Xenium single-cell spatial transcriptomics" in the abstract: the 10x Genomics platform
+2084603	Xenium	CASE	test		Xenium spatial transcriptomics in bladder cancer; full text, also "Xenium data" and "Xenium color" in production
+2067763	Xenium	CASE	test		10x Genomics Xenium platform in Decoder-FFPE-seq; full text, Xenium a main subject
+203179	Scopus	COUNTER	dev		hamerkop Scopus umbretta in the title and abstract (Pleistocene trackway)
+278730	Scopus	COUNTER	dev		lone "Scopus" is the hamerkop genus in the body of a bird phylogeny (not in the abstract); full text
+2394906	Sousa	COUNTER	dev		Indo-Pacific humpback dolphins (Sousa chinensis) in the title and abstract
+554102	Sousa	COUNTER	dev		"Sousa spp." in the title and "genus Sousa" in the abstract: a lone Sousa that is the dolphin genus
+2287323	Drosophila	COUNTER	dev		"Drosophila genome editing" in the title: real genus before a method word; full text
+30204	Arabidopsis	COUNTER	dev		"more than 30% of Arabidopsis genes show circadian regulation" in the abstract: real genus before a term word
+871209	Eriocaulon	COUNTER	dev		title in capitals naming a taxon: ERIOCAULON BIAPPENDICULATUM, a new species

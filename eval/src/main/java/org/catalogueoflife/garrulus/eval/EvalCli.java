@@ -1138,13 +1138,14 @@ public class EvalCli implements Runnable {
   }
 
   @Command(name = "falsehits-select", mixinStandardHelpOptions = true,
-      description = "Builds the falsehits corpus from works.tsv: the works of a running Garrulus as excerpts (title, abstract, the blocks "
-          + "that hold the word, the first references), the manifest, the picks and the Label Studio tasks with two predictions: draft "
+      description = "Builds the falsehits corpus from works.tsv: the works of a running Garrulus as excerpts (title, abstract, the first blocks "
+          + "that hold the word, the first references; a closed licence gives the abstract as Crossref has it), the manifest, the picks and the Label Studio tasks with two predictions: draft "
           + "(what the finder accepts minus the wrong word, production's main subjects minus it) and pretag. data.reviewNotes says "
           + "whether the word is expected wrong or right.")
   public static class FalseHitsSelect implements Callable<Integer> {
     @Option(names = "--works", defaultValue = "eval/corpus/falsehits/works.tsv", description = "default ${DEFAULT-VALUE}") Path works;
     @Option(names = "--api", defaultValue = org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_API, description = "Garrulus, default ${DEFAULT-VALUE}") String api;
+    @Option(names = "--max-blocks", defaultValue = "12", description = "blocks besides title, abstract and references kept per document: the first ones that hold the word, default ${DEFAULT-VALUE}") int maxBlocks;
     @Option(names = "--max-references", defaultValue = "30", description = "reference blocks kept per document, default ${DEFAULT-VALUE}") int maxReferences;
     @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
     @Option(names = "--out", defaultValue = "eval/corpus/falsehits", description = "corpus directory for manifest.tsv, default ${DEFAULT-VALUE}") Path out;
@@ -1171,10 +1172,14 @@ public class EvalCli implements Runnable {
       Map<String, List<PreTagger.ActTag>> acts = new LinkedHashMap<>();
       Map<String, PreTagger.Extras> extras = new LinkedHashMap<>();
       Map<String, Integer> blocks = new LinkedHashMap<>();
+      int jatsUsed = 0;
       for (var row : rows) {
         var work = client.work(row.workId());
         if (work == null) throw new IllegalArgumentException("No work " + row.workId() + " at " + api);
-        CuratedSelector.Pick p = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.pick(work, row, api, maxReferences);
+        String jats = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.usesText(work) ? null
+            : client.jats(work.path("doi").asString(null));
+        if (jats != null) jatsUsed++;
+        CuratedSelector.Pick p = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.pick(work, jats, row, api, maxBlocks, maxReferences);
         if (p == null) throw new IllegalArgumentException("Work " + row.workId() + " has no title and abstract or text to read");
         selected.add(p);
         var result = pipeline.find(p.document(), withRejected);
@@ -1204,7 +1209,8 @@ public class EvalCli implements Runnable {
         System.out.printf(Locale.ROOT, "  %-18s %-14s %-5s %-4s %3d blocks, draft %2d names, pretag %2d names%n", p.docId(), p.stratum(),
             p.split(), p.license(), blocks.get(p.docId()), drafts.get(p.docId()).names().size(), pretags.get(p.docId()).size());
       }
-      System.out.printf(Locale.ROOT, "%d documents, %d blocks%n", selected.size(), blocks.values().stream().mapToInt(Integer::intValue).sum());
+      System.out.printf(Locale.ROOT, "%d documents, %d blocks, %d abstracts from Crossref's JATS%n", selected.size(),
+          blocks.values().stream().mapToInt(Integer::intValue).sum(), jatsUsed);
       System.out.println("Wrote " + out.resolve("manifest.tsv") + ", " + picks + " and " + tasks);
       return 0;
     }

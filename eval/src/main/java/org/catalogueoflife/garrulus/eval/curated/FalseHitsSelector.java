@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.eval.corpus.GoldDocument;
 import org.catalogueoflife.garrulus.eval.corpus.LiveDocuments;
@@ -38,7 +39,7 @@ import tools.jackson.databind.JsonNode;
 public final class FalseHitsSelector {
   public static final String STRATUM_CASE = "FALSEHIT_CASE";
   public static final String STRATUM_COUNTER = "FALSEHIT_COUNTER";
-  static final String HEADER = "workId\tword\trole\tsplit\tnote";
+  static final String HEADER = "workId\tword\trole\tsplit\talso\tnote";
 
   private FalseHitsSelector() {}
 
@@ -48,12 +49,20 @@ public final class FalseHitsSelector {
   /**
    * One work of {@code works.tsv}.
    *
-   * @param word the wrong name's first word as the index stores it ("Osca" for OSCA); for a COUNTER the word the case is about
+   * @param word the wrong name as the index stores it ("Osca" for OSCA; "Fraxinus showing" for a bad span): a mention is wrong
+   *     when its name is the word or starts with the word and a space. For a COUNTER the word the case is about. May be
+   *     several words.
    * @param split dev or test; all rows of one word share it
+   * @param also literal strings that make a block count as holding the word ("S. cerevisiae" for a name production expanded
+   *     to "Sousa cerevisiae"); empty for none
    */
-  public record Row(long workId, String word, Role role, String split, String note) {}
+  public record Row(long workId, String word, Role role, String split, List<String> also, String note) {
+    public Row {
+      also = also == null ? List.of() : List.copyOf(also);
+    }
+  }
 
-  /** The rows of a works.tsv (tab-separated, header row {@code workId word role split note}); blank lines are skipped. */
+  /** The rows of a works.tsv (tab-separated, header row {@code workId word role split also note}; {@code also} is {@code |}-separated and may be empty); blank lines are skipped. */
   public static List<Row> read(Path worksTsv) {
     List<String> lines;
     try {
@@ -72,7 +81,7 @@ public final class FalseHitsSelector {
       if (line.isBlank()) continue;
       String at = worksTsv + " line " + (i + 1) + ": ";
       String[] c = line.split("\t", -1);
-      if (c.length != 5) throw new IllegalArgumentException(at + "needs 5 columns, got " + c.length);
+      if (c.length != 6) throw new IllegalArgumentException(at + "needs 6 columns, got " + c.length);
       long id;
       try {
         id = Long.parseLong(c[0].strip());
@@ -94,36 +103,46 @@ public final class FalseHitsSelector {
       if (known != null && !known.equals(split)) {
         throw new IllegalArgumentException(at + "all works of " + word + " go to one split, but it is in " + known + " and " + split);
       }
-      rows.add(new Row(id, word, role, split, c[4].strip()));
+      List<String> also = new ArrayList<>();
+      for (String a : c[4].split("\\|")) if (!a.isBlank()) also.add(a.strip());
+      rows.add(new Row(id, word, role, split, also, c[5].strip()));
     }
     return rows;
   }
 
-  /**
-   * The document of a work for the corpus. Without a {@code text} array, or when the licence is not cc-by or cc0, its title and
-   * abstract ({@link LiveDocuments#document}). Else every TITLE and ABSTRACT block, every other non-REFERENCE block that holds
-   * {@code word} as a whole word in any case, and up to {@code maxReferences} REFERENCE blocks (those holding the word first,
-   * then the earliest), in the work's order with the API's block ids. Null when there is nothing to read.
-   */
-  public static @Nullable Document excerpt(JsonNode work, String word, int maxReferences) {
+  /** Whether the excerpt of this work is built from its full text: an open licence (cc-by, cc0) and a {@code text} array. */
+  public static boolean usesText(JsonNode work) {
     String licence = work.path("licence").asString("").trim().toLowerCase(Locale.ROOT);
-    boolean open = licence.equals("cc-by") || licence.equals("cc0");
     JsonNode text = work.path("text");
-    if (!open || !text.isArray() || text.isEmpty()) return LiveDocuments.document(work, null);
-    Document full = LiveDocuments.fullOrAbstract(work, null);
+    return (licence.equals("cc-by") || licence.equals("cc0")) && text.isArray() && !text.isEmpty();
+  }
+
+  /**
+   * The document of a work for the corpus. Without full text to use ({@link #usesText}) its title and abstract exactly as
+   * {@code LiveAbstractRefetcher} rebuilds them ({@link LiveDocuments#document} with {@code jats}, Crossref's abstract or
+   * null), so a text that is not stored matches its SHA-256 later. Else every TITLE and ABSTRACT block; the first
+   * {@code maxBlocks} other non-REFERENCE blocks that hold the row's word ({@link Row#word}, as whole words in any case) or
+   * one of its {@link Row#also} strings; and up to {@code maxReferences} REFERENCE blocks (those holding it first, then the
+   * earliest). All in the work's order with the API's block ids. Null when there is nothing to read.
+   */
+  public static @Nullable Document excerpt(JsonNode work, @Nullable String jats, Row row, int maxBlocks, int maxReferences) {
+    if (!usesText(work)) return LiveDocuments.document(work, jats);
+    Document full = LiveDocuments.fullOrAbstract(work, jats);
     if (full == null) return null;
-    Pattern holds = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}])",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     List<Block> blocks = full.blocks();
     Set<Integer> keep = new LinkedHashSet<>();
+    List<Integer> others = new ArrayList<>();
     List<Integer> refsWithWord = new ArrayList<>();
     List<Integer> refsWithout = new ArrayList<>();
+    Predicate<String> holds = holds(row);
     for (int i = 0; i < blocks.size(); i++) {
       Block b = blocks.get(i);
-      boolean has = holds.matcher(b.text()).find();
+      boolean has = holds.test(b.text());
       if (b.type() == BlockType.REFERENCE) (has ? refsWithWord : refsWithout).add(i);
-      else if (b.type() == BlockType.TITLE || b.type() == BlockType.ABSTRACT || has) keep.add(i);
+      else if (b.type() == BlockType.TITLE || b.type() == BlockType.ABSTRACT) keep.add(i);
+      else if (has) others.add(i);
     }
+    keep.addAll(others.subList(0, Math.min(Math.max(maxBlocks, 0), others.size())));
     List<Integer> refs = new ArrayList<>(refsWithWord);
     refs.addAll(refsWithout);
     keep.addAll(refs.subList(0, Math.min(Math.max(maxReferences, 0), refs.size())));
@@ -132,20 +151,30 @@ public final class FalseHitsSelector {
     return new Document(full.id(), full.language(), out, full.meta());
   }
 
-  /** The first word of a name, "Osca" for "Osca gene"; the verbatim when the mention has no name. */
-  private static String firstWord(String name) {
-    String s = name.strip();
-    int sp = s.indexOf(' ');
-    return sp < 0 ? s : s.substring(0, sp);
+  /** The word as whole words (spaces of the word match any run of white space) in any case, or an {@code also} string anywhere. */
+  private static Predicate<String> holds(Row row) {
+    String[] parts = row.word().strip().split("\\s+");
+    String regex = String.join("\\s+", java.util.Arrays.stream(parts).map(Pattern::quote).toList());
+    Pattern word = Pattern.compile("(?<![\\p{L}\\p{N}])" + regex + "(?![\\p{L}\\p{N}])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    List<String> also = row.also().stream().map(a -> a.toLowerCase(Locale.ROOT)).toList();
+    return text -> {
+      if (word.matcher(text).find()) return true;
+      String lower = text.toLowerCase(Locale.ROOT);
+      return also.stream().anyMatch(lower::contains);
+    };
   }
 
+  /** The name is the row's word or starts with it and a space, in any case ("Scopus" for "Scopus data"). */
   private static boolean hasWord(String name, Row row) {
-    return firstWord(name).equalsIgnoreCase(row.word());
+    String n = name.strip().toLowerCase(Locale.ROOT);
+    String w = row.word().strip().toLowerCase(Locale.ROOT);
+    return n.equals(w) || n.startsWith(w + " ");
   }
 
   /**
-   * What the finder accepted, as the first guess of a document: for a CASE row without the mentions whose name's first word
-   * is the row's word (any case; the stored name, so the verbatim "OSCA" is matched by "Osca"), for a COUNTER row all of them.
+   * What the finder accepted, as the first guess of a document: for a CASE row without the mentions whose name is the row's
+   * word or starts with it and a space (any case; the stored name, so the verbatim "OSCA" is matched by "Osca"), for a COUNTER
+   * row all of them.
    */
   public static List<Mention> draft(List<Mention> accepted, Row row) {
     if (row.role() == Role.COUNTER) return List.copyOf(accepted);
@@ -195,8 +224,9 @@ public final class FalseHitsSelector {
    * The pick of a row's work: its {@link #excerpt}, the stratum {@value #STRATUM_CASE} or {@value #STRATUM_COUNTER} (also in
    * the document's meta, so a report breaks the corpus down by it) and the split of the row. Null without an excerpt.
    */
-  public static CuratedSelector.@Nullable Pick pick(JsonNode work, Row row, String apiBase, int maxReferences) {
-    Document d = excerpt(work, row.word(), maxReferences);
+  public static CuratedSelector.@Nullable Pick pick(JsonNode work, @Nullable String jats, Row row, String apiBase, int maxBlocks,
+                                                    int maxReferences) {
+    Document d = excerpt(work, jats, row, maxBlocks, maxReferences);
     if (d == null) return null;
     String stratum = row.role() == Role.CASE ? STRATUM_CASE : STRATUM_COUNTER;
     Document doc = new Document(d.id(), d.language(), d.blocks(), Map.of("stratum", stratum));

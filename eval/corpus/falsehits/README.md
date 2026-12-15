@@ -7,14 +7,19 @@ curated set (corpus `curated`, authorships included). docId `garrulus:<work id>`
 
 ## works.tsv
 
-One row per work: `workId`, `word`, `role`, `split`, `note` (tab-separated, header row).
+One row per work: `workId`, `word`, `role`, `split`, `also`, `note` (tab-separated, header row).
 
-- **word** is the wrong name's first word as the index stores it ("Osca" for OSCA).
+- **word** is the wrong name as the index stores it ("Osca" for OSCA). It may be more than one word: a bad span such as
+  "Fraxinus showing" is a row of its own, and the genus Fraxinus stays in the draft. A mention is wrong when its name is
+  the word or starts with the word and a space, in any case: "Scopus" drops "Scopus", "Scopus data" and "Scopus aureus".
 - **role** is `CASE` (production holds a wrong name for the word) or `COUNTER` (the word is a real taxon there, or a real
   genus stands before a method word, or the title is in capitals). The manifest strata are `FALSEHIT_CASE` and
   `FALSEHIT_COUNTER`.
 - **split** is `dev` or `test`. All works of one word are in one split, and `FalseHitsSelector.read` refuses a file that
   breaks that. Counter-examples go with the word they are about (Scopus umbretta with Scopus, Sousa chinensis with Sousa).
+- **also** (may be empty) lists literal strings, separated by `|`, that make a block count as holding the word, for the
+  excerpt's block cap and for the order of the references. Use it where production's wrong name came from other text:
+  `S. cerevisiae` for work 2349222, where production expanded "S. cerevisiae" to "Sousa cerevisiae".
 - **note** says what the word is in that work. Look at the work before adding a row, and write it down.
 
 The homonym census (`eval/scripts/homonym-census.sql`, read-only, run on production) lists the genus uninomials that
@@ -26,11 +31,13 @@ homonyms found get two works each in `works.tsv`.
 `eval falsehits-select` reads the works from the API (`eval/work/live-cache`) and builds an **excerpt** of each:
 
 - a work whose licence is not CC-BY or CC0, or that the API serves without full text, is its title and abstract, rebuilt
-  as the production finder reads them (`LiveDocuments`; the stored text is not kept for a closed licence and is rebuilt
-  from the API, checked against `textSha256`);
-- otherwise every TITLE and ABSTRACT block, every other block that holds the word as a whole word in any case, and up to
-  30 REFERENCE blocks (those holding the word first, then the earliest), in the work's order with the API's block ids.
-  The full-text blocks carry no italics or other styles (the API does not serve them).
+  exactly as `LiveAbstractRefetcher` rebuilds them (`LiveDocuments.document` with Crossref's JATS abstract when there is
+  one; read through the same cache), so a text that is not stored matches its `textSha256` later;
+- otherwise every TITLE and ABSTRACT block; the first 12 other blocks that hold the word as whole words in any case, or
+  one of the `also` strings (`--max-blocks`); and up to 30 REFERENCE blocks (`--max-references`), those holding the word
+  first, then the earliest; all in the work's order with the API's block ids.
+- The full-text blocks carry no italics or other styles: the API does not serve them, unlike the publisher markup the
+  production finder reads. Names in the gold of a full-text excerpt are therefore found without that evidence.
 
 Every block of a document is annotated and scored. Recall in reference lists is measured nowhere else: no other corpus
 has gold for them. Names found only in reference blocks are never main subjects.
@@ -63,5 +70,5 @@ Steps:
 ## Limits
 
 The works were chosen for their false hits, so the corpus over-represents hard documents; do not quote it as an estimate
-of production accuracy. The excerpts leave out the blocks that do not hold the word, so a name only found there is
-unseen, in the gold and in the report.
+of production accuracy. The excerpts leave out the blocks that do not hold the word and the blocks past the cap,
+so a name only found there is unseen, in the gold and in the report.
