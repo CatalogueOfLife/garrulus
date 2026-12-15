@@ -7,7 +7,7 @@ organises them on the latest COL XR and notifies users who follow taxa, journals
 ## Getting started
 
 1. Install JDK 25 (`sdk env`, see `.sdkmanrc`), Docker, Go and Node 24.
-2. `docker compose up -d db`, and gnfinder natively on port 8778 (see [CLAUDE.md](CLAUDE.md#gnfinder)):
+2. `docker compose up -d db es` (Postgres and the Elasticsearch of the work search), and gnfinder natively on port 8778 (see [CLAUDE.md](CLAUDE.md#gnfinder)):
    `go install github.com/gnames/gnfinder@v1.5.0`, then `gnfinder -p 8778`.
 3. `mvn -B -DskipTests install` once (the apps resolve the sibling modules from `~/.m2`), then `mvn -B verify` for
    the Java build and tests and `cd frontend && npm install && npm test`.
@@ -52,6 +52,9 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
   Plazi's statistics, the Crossref journals API; journal websites from OpenAlex, DOAJ and Wikidata (SPARQL).
 - **Identifier lookups:** Wikidata (SPARQL), IPNI, Plazi, Biodiversity PMC (SIBiLS), Zenodo, Crossref, OpenAlex,
   Europe PMC.
+- **Work search:** Elasticsearch 9 (HTTP and JSON, through its Java client), an index of Garrulus's own on the CoL
+  cluster, kept in step with the database by the indexer; every public work list, count, facet and feed is answered from
+  it, and the search answers 503 while it is down. Garrulus touches only indices under its own prefix.
 
 ### What Garrulus honours on the sites it reads
 

@@ -43,14 +43,16 @@ is `docs/m6c-dev-check.md` (local run done 2026-11-21 except LibreTranslate and 
 one question for Markus; the language findings L1 to L3 there are fixed). M7 (judging) started 2026-11-29: the trained
 judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`); false hits seen in production are collected in `docs/m7-false-hits.md`. M6e (per-site
 HTML adapters, five of them, no routes seeded: ADR-0014) is built locally; its dev check is `docs/m6e-dev-check.md` (GBIF
-checklist only, each step with Markus's go-ahead).
+checklist only, each step with Markus's go-ahead). The public work search moved from Postgres to Elasticsearch on the CoL
+cluster (2026-12-14, ADR-0016, the `search` module, "Search (Elasticsearch)" below): built locally, schema version 1; the
+scale test (`SEARCH_SCALE_TEST`) and the two-step deploy wait for Markus's go-ahead.
 
 ## Commands
 
 Prerequisites: `sdk env` (JDK 25 from `.sdkmanrc`), Docker (OrbStack works), Node 24 for the frontend.
 
 ```
-docker compose up -d db                             # db 5434 (add --profile grobid / annotate / mail for 8070 / 8090 / 8025)
+docker compose up -d db es                          # db 5434, Elasticsearch 9200 (the work search; add --profile grobid / annotate / mail for 8070 / 8090 / 8025)
 gnfinder -p 8778                                    # native gnfinder, see "gnfinder" below (not in docker)
 mvn -B verify                                       # all unit tests and ITs (ITs use Testcontainers)
 mvn -B -pl <module> -am verify -Dit.test=<Class>    # one IT
@@ -157,7 +159,12 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   DataCite, Zenodo, J-STAGE, CLB, the COL downloads, DOAJ, Plazi, ISSN, PKP Beacon, Wikidata, IPNI, Biodiversity PMC,
   SciELO) and, only when in use, `CLB_MATCH` (`garrulus.clb.match-base-url`), `SPRINGER` (with an API key), `CINII` (with an
   app id), `ELSEVIER`/`WILEY` (institutional route on and listing them), `GNFINDER` (finder built in process), `FINDER`,
-  `GROBID`, `GROBID_INSTITUTIONAL` (not when it is GROBID's authority) and `LIBRETRANSLATE`. Journal sites, OAI
+  `GROBID`, `GROBID_INSTITUTIONAL` (not when it is GROBID's authority), `LIBRETRANSLATE` and `ELASTICSEARCH` (the work
+  search's cluster: the first URL of `garrulus.search.es-urls`, test request `/_cluster/health`, registered whenever the property is set (the `application.yml` always sets it), hold
+  30 s through `GARRULUS_SERVICES_ELASTICSEARCH_HOLD` (`garrulus.services.elasticsearch.hold`) instead of 10 minutes, since
+  the search sync tries again on its next tick; only the indexer's calls report to it, `SearchSync` and the rebuild: a
+  failure is a connection failure before the status line or a 502, 503 or 504 (`SearchOutcome`); a 429, a plain 500, a
+  refused request and a bulk item error are answers, and a programming error says nothing). Journal sites, OAI
   repositories, feeds, Magtech, HTML sites and Pensoft's per-journal hosts are never in it; two services never share an
   authority (the first in the table keeps it, WARN).
   - A failure is a 502, 503 or 504 after PoliteHttp's retries (`Permit.failureStatus`; also in `getOnce`, `StreamingGet`
@@ -1019,6 +1026,101 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   the indexer, `garrulus.dotenv` replaces that import list; the ITs use it to read no `.env` at all.
 - Port clash (for example a CLB `WsMatchingServer` on 8080 or 8081): `SERVER_PORT=9080 mvn -pl web spring-boot:run`.
 
+## Search (Elasticsearch)
+
+The public work search runs on Elasticsearch only (2026-12-14, ADR-0016, spec
+`docs/superpowers/specs/2026-12-14-search-elasticsearch-design.md`; Markus: nothing over 1 s, goal under 100 ms, no
+Postgres fallback). The cluster is the CoL one (hosts in the private deploy repo, never in this one); Garrulus creates,
+writes and deletes only indices whose name starts with `garrulus.search.index` plus `-` (`SearchSchema.ours`). Postgres stays the
+source of truth: the index holds nothing that cannot be rebuilt from it.
+
+- **What is in ES:** one document per listed work (state `INDEXED` or `NOTIFIED`), `_id` the work id, `_source` off. Work
+  fields (`source`, `year`, `listDate`, `feedDate`, `codes`, `taxgroups`, `hasActs`, `hasNames`, `language`, `identifiers`,
+  `actTypes`, ...), `text` (title, English title, cleaned JATS abstract else the plain one: what `work.fts` indexed),
+  `names` (nested, one per `work_name` row outside the references) and `refNames` (the name ids of reference-only rows).
+  No journal fields: `web` resolves `level`, `subfield`, `oa` and `country` to journal ids at query time (`JournalFacts`, read
+  from Postgres, refreshed every minute) and filters on `source`. ES returns work ids; `web` loads the summaries by id from Postgres
+  and keeps ES's order. `works-index.json` holds mapping and settings.
+- **Served from ES** (`WorkSearch`): `/api/works` (list, total, every facet, `q`), `/api/taxa/{colId}/works`, the journal
+  page's year counts, recent works and languages (`/api/sources/{id}`) and the public feeds (`/feeds/{taxon,source,name,taxgroup}/`).
+  Same sort as before: `listDate` descending, then id descending (feeds: `feedDate`). Totals are exact (`track_total_hits`).
+- **Stays in SQL:** name search (`/api/names?q=`), the taxon tree and the other statistics, the work detail, the private
+  feeds (`hit`), and follow matching: `SearchMapper.workMatches` (with its `where` fragment) is what `HitMatcher` runs in
+  `EVALUATE_HITS` on the one work being indexed, and the oracle of `WorkSearchAgreementIT` (every filter, facet and the
+  paging must agree with it; `q` has fixed expectations instead).
+- **Names:** alias `<prefix>-v<N>` (`SearchSchema.alias`, `garrulus-works-v1` with the default prefix), physical index
+  `<prefix>-v<N>-<yyyyMMdd-HHmmss>` (UTC). `web` always searches the alias of its own `SearchSchema.VERSION`. Shards:
+  `garrulus.search.shards` (5) when an index is created; replicas 1 when settled; `max_result_window` 10,100;
+  `index.mapping.nested_objects.limit` 100,000 (a work over it is refused by ES, logged and listed on the admin page).
+- **Outbox and sync (V33).** Triggers on `work` (insert, delete, and update of a column the document reads, when listed
+  before or after), `work_name`, `mention` and `work_identifier` (statement level, one row per distinct work) fill
+  `search_outbox (seq, work_id, xid, queued)`, so every writer is covered (indexer, `web` admin edits, merges, migrations). A
+  position is `(xid, seq)` read only below the reader's snapshot xmin, so a slow transaction never makes a row appear below a
+  cursor; a long writing transaction delays the sync by its length. `SearchSync` (indexer, `garrulus.search.sync-interval` 2s
+  on its own scheduler thread `SchedulerConfig.SEARCH`, `garrulus.search.sync-batch` 1000; `garrulus.search.sync-enabled`
+  false switches the sync, the bootstrap, the retirement and the two handlers off, as the indexer ITs do) reads rows after
+  the LIVE index's cursor (`search_index`), builds the documents of their distinct works from Postgres (a work that is no
+  longer listed is deleted from the index), sends one bulk, then stores the cursor; a full batch loops at once. It holds
+  `SearchWriteLock` per batch (a rebuild's swap waits at most one batch), purges the outbox rows every index of this version has
+  passed, and never throws: a failure leaves the cursor, is stored as `search_index.last_error` and logged at most once
+  a minute, and an outage is reported to the register as `ELASTICSEARCH` (30 s hold). While ES is down the outbox waits
+  and nothing else is held up. A document ES refuses for good goes to `search_failure` (shown on the admin page) and the
+  cursor moves on. A change shows in search within about 3 s (ES refresh 1 s).
+- **`SEARCH_REBUILD`** (`{}` or `{"batch":2000}`, batch at most 10000; admin, `POST /api/admin/search/rebuild`; bootstrap
+  key `search-rebuild:v<VERSION>`, queued at start of the indexer when its schema version has no live index or no alias;
+  continuations always at LIVE; ES unavailable defers a task 5 minutes without an attempt): never more than two copies of the
+  index on the shared cluster (about 60% full). The start refuses (non-retryable) a third copy (this version and an older one both
+  LIVE), a disk that the new copy would push past the cluster's low watermark (`DiskCheck`: the largest live index's
+  primaries plus 20%, spread over the data nodes; admin notice `SEARCH_DISK_LOW`), and does nothing while a build runs.
+  Otherwise it sets FAILED any BUILDING row no task holds, deletes the indices under the prefix that are neither live nor the
+  alias target, drops every live index to 0 replicas, creates the new index (0 replicas, refresh off), and writes every listed
+  work in id order in batches; the finish catches up through the outbox from the build's start, sets refresh 1 s, waits for
+  green, then under the write lock drains the last rows, moves the alias with one `_aliases` call and marks the index LIVE
+  (the old one RETIRED), deletes the old index and raises the new one to 1 replica. While a build of a new schema version
+  runs, the older version's index is frozen (the new indexer no longer syncs it). While a build runs, search reads single
+  copies. No rollback task: a bad index is fixed by rebuilding. A rebuild within one version (better processing) needs no deploy.
+- **Schema version and the two-step deploy.** `SearchSchema.VERSION` (1) is bumped by hand whenever the mapping or the
+  document builder changes in a way `web`'s queries depend on. `SearchSchemaTest` pins the SHA-256 of `works-index.json`
+  (and `_meta.schemaVersion` = `VERSION`), so a changed mapping fails the build until its author has decided: bump
+  `VERSION`, or update the hash and queue `SEARCH_REBUILD` after the deploy. The document builder is not pinned: a
+  builder change that `web` depends on needs the bump by hand. **A commit that bumps it says "search schema vN: deploy the indexer first"
+  in its message, and deploys in two steps** (Jenkins `TARGET`): (1) `indexer`: it builds `v<N>` beside `v<N-1>`, which the old `web` keeps
+  searching, fast but frozen; (2) when `GET /api/admin/search` shows `v<N>` live, `web`. `web` writes its version to
+  `search_reader` every minute (`SearchReaderHeartbeat`); `SearchRetirement` (every minute) deletes the older version's index
+  and raises the new one to 1 replica once the new `web` has been seen and no old one for 10 minutes. The first deploy is the
+  same two steps. A `web` whose version has no alias answers search with 503 (so `TARGET=all` on a bump costs search until the
+  build is live, nothing worse). A deploy that leaves `VERSION` alone is `TARGET=all` as ever.
+- **When ES fails:** the search endpoints answer 503 `{"status":503,"error":"search is unavailable"}` (`ApiErrors`; the feeds
+  answer 503 with no body, `FeedController`), never a reason, and the SPA shows its error state; one WARN a minute from
+  `WorkSearch`. A timeout is a 503 too (`garrulus.search.timeout` 2s socket, connect 1 s; the indexer's calls use
+  `bulk-timeout`, 60s, property only). A partial answer (a failed shard) is never served. Both apps start without ES (the clients
+  connect lazily). There is no SQL fallback.
+- **Admin:** `GET /api/admin/search` and `POST /api/admin/search/rebuild` (see the endpoint list above), the Status page's "Index"
+  tab with "Rebuild search index" behind a confirmation.
+- **`SEARCH_SCALE_TEST`** (`{"copies":9,"runs":20,"batch":1000,"keep":false}`, admin only, no scheduler; **only with
+  Markus's go-ahead**, it writes a large scratch index to the shared cluster): refuses while a build runs and when work ids reach 1e9;
+  disk-checks `copies + 1` times the live primaries (notice `SEARCH_DISK_LOW`, key `search-scale-disk-low:<date>`); writes every
+  listed work `copies + 1` times (copy k under id `id + k * 1e9`) into `<prefix>-scale-<stamp>` at 0 replicas, logs works/s
+  (the rate is write-only: Elasticsearch bulk time, loading from Postgres counted apart), documents, primary bytes and
+  the load time; then runs the requests of `scripts/search-latency.sh` `runs` times each through a `WorkSearch` on it
+  (the same names, so the two outputs compare line by line) and reports p50, p95 and max per request as INFO and the admin
+  notice `SEARCH_SCALE_TEST`. The scratch index is deleted unless `keep` (and always when the test fails). The target is
+  10M works and 60M names: p50 under 100 ms, every request under 1 s. The levers if one misses, in order: more shards, a
+  `size: 0` request for the aggregations in the same `_msearch` (ES's shard request cache), a longer refresh interval.
+- **`scripts/search-latency.sh <base URL> [runs=3]`:** times the nine requests of the spec's measured table and its chips
+  against a deployed `web` (default list with its seven facets, the Insects and `hasActs` chips, `facet=mentionedIn`,
+  `taxgroup=Plants` in the title, `/api/taxa/V2/works`, `/api/sources/440`, the Insects feed, `source=440` by year) with
+  `curl`, prints median and max per request and exits 1 when a run took over 1 s or did not answer 200. Run it after a
+  deploy: `scripts/search-latency.sh https://garrulus.app`. Only GETs, no credentials.
+- **Local and tests:** `docker compose up -d db es` (Elasticsearch 9.3.0, 127.0.0.1:9200, single node, no login). ITs that
+  search extend `AbstractSearchIT` (`search` module test sources): one Postgres and one Elasticsearch Testcontainer per JVM
+  (`EsTestContainer`), an index prefix `garrulus-test-<random>`, the sync off; `SearchFixtures.indexAll` writes the fixture
+  works through the real loader and writer and refreshes. Indexer ITs set `garrulus.search.sync-enabled=false` (the
+  `AbstractPostgresIT` default) unless they test the sync.
+- **V34 (later, with Markus's go-ahead, after the new `web` is out and each shown to have no other reader):** drops `work.fts`
+  with `work_fts_idx`, `work_list_date_idx`, `work_list_date_named_idx` and `work_language_idx`. V33 left them in place because the
+  old `web` still reads them; `workMatches` still has a `q` clause on `fts`, which goes first.
+
 ## Harvesting by hand and admin endpoints
 
 All of these need `ADMIN_TOKEN` on `web` and the header `X-Admin-Token: $ADMIN_TOKEN` (or, in a browser, an admin
@@ -1384,14 +1486,15 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
 `/api/works` (filters `taxon`, `name`, `code`, `taxgroup`, `subfield`, repeatable `level`, `oa`, `country`, `source`,
 `yearFrom`, `yearTo`, `hasActs` (an act of the work's own, `work.has_acts`; with `taxon`, `name` or `taxgroup` the act
 must be on a name of it, under the taxon, the name itself or a main subject of the group, that meets the other name
-conditions (`mainSubjectOnly`, `mentionedIn`) outside the references, `actsOnNames` in `SearchMapper.xml`, also its facet,
-the feeds and `/api/taxa/{colId}/works`: what a follow's "new names only" and the tree's `act_works` count, so a new mite
+conditions (`mainSubjectOnly`, `mentionedIn`) outside the references, `actsOnNames` in `SearchMapper.xml` and `FilterQueries.actsOnNames`
+in the search module, which agree (`WorkSearchAgreementIT`): the list, its facet, the feeds and `/api/taxa/{colId}/works` are
+Elasticsearch queries now, the SQL is only the follow matching's; what a follow's "new names only" and the tree's `act_works` count, so a new mite
 that names its host plant is no act paper of the plant; decided 2026-12-14; `actType` the same, an act of that type),
 `hasNames`, `hasSpecies` (a species-level name in title or abstract outside the
 references, as the journal levels count; the journal page's "Show papers" toggles and its clickable year chart use it with
 `hasNames`, `hasActs` and the year, 2026-12-14), `actType`, `mainSubjectOnly`, `q`, `identifier=<SCHEME>:<value>`, repeatable
 `mentionedIn` (`TITLE`, `ABSTRACT`, `BODY`; any suffices; also on `/api/taxa/{colId}/works`); `limit` ≤ 100,
-`offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, in one scan: its name-row conditions repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
+`offset` ≤ 10000; repeatable `facet`; the `mentionedIn` facet gives TITLE, ABSTRACT and BODY, each the total with that part alone, ignoring the request's own `mentionedIn`, as one `filters` aggregation of three nested queries: its name conditions repeat those of the filter), `/api/works/{id}`, `/api/names?q=`, `/api/names/{id}`, `/api/taxa/{colId}/works` (`mainSubjectOnly` defaults
 to true), `/api/taxa/{colId}/stats`, `/api/sources` (filter `publicationStatus`; ceased journals are listed), `/api/sources/{id}` (a merged-away id answers its survivor, with the survivor's id; likewise `/feeds/source/{id}.atom`, the `/source/{id}` link preview (canonical and `og:url` name the survivor), `/api/works?source=` and a SOURCE follow of a removed id, which follows the survivor; redirect chains collapse; a survivor that is not public (inactive, or not followed) answers 404 on `/api/sources/{id}`, the source feed and the preview, while `/api/works?source=` and a SOURCE follow resolve to it without that check; the SPA replaces the address), `/api/xr`, `/api/info` (`firstYear`),
 `/api/stats/taxa` (the taxon tree, 2026-12-14, spec `docs/superpowers/specs/2026-12-14-taxon-tree-design.md`: `taxon`
 = focus, `source` (a journal, all years) or `yearFrom`/`yearTo`, not both (400), `hasActs=true` (counts `act_works`, V32:
@@ -1425,7 +1528,8 @@ paragraphs, else OpenAlex's) with `abstractMentions` (stored mentions located by
 when no text is served, one body `snippets` entry per name (never title, abstract or references). The act markers
 ("sp. nov.") are not stored: `abstractActs` and the `acts` of text blocks and snippets find them again with
 `ActPatterns` (in `finder-api`), each going to the nearest name before it with that act, as `ActTagger` does. `q`
-searches the title and the same abstract, JATS first (`work.fts`). `/api/works/{id}` also carries `provenance`: `layers` (per harvest layer that saw the work, in the order first seen: layer, label, first seen, a record link built from the work's identifiers (null without one), roles `metadata`/`abstract`/`fulltext`) and top-level `abstract` and `fulltext`, which name a top-up or content route that is no layer (Europe PMC, PMC, ...) or a layer that has no line (e.g. Crossref for a BLR-created work); `content.source_url` is never exposed, a work stored before sightings has empty `layers`, and the work page shows it as "Sources" (hidden when `layers` is empty). Against a manual run on 18080, start Vite with a scratch config whose
+searches the title, the English title and the same abstract, JATS first (the index's `text` field, analysed like `work.fts`'s
+`simple` configuration; `q` keeps `websearch_to_tsquery` words, quoted phrases, `or` and `-word`; `workMatches` still reads `work.fts`). `/api/works/{id}` also carries `provenance`: `layers` (per harvest layer that saw the work, in the order first seen: layer, label, first seen, a record link built from the work's identifiers (null without one), roles `metadata`/`abstract`/`fulltext`) and top-level `abstract` and `fulltext`, which name a top-up or content route that is no layer (Europe PMC, PMC, ...) or a layer that has no line (e.g. Crossref for a BLR-created work); `content.source_url` is never exposed, a work stored before sightings has empty `layers`, and the work page shows it as "Sources" (hidden when `layers` is empty). Against a manual run on 18080, start Vite with a scratch config whose
 proxy targets `http://localhost:18080` on another port (never edit `vite.config.ts` for it).
 
 ## Accounts and alerts (M4, `web`)
@@ -1583,6 +1687,11 @@ on any command lists its options.
   multi-word name found in mixed case elsewhere in the document is copied (`hints.caseFrom`; the copy takes its source's
   outcome and is never judged on its own). Title case is not handled.
 - `finder-service`: thin HTTP wrapper exposing `/v1/find` (plus `/find/text`, `/find/jats`), reusable by CLB and Blixa.
+- `search`: the Elasticsearch side of the work search, used by both apps (`org.catalogueoflife.garrulus.search`): `SearchProperties`,
+  `SearchSchema` (version, alias and index names), the clients (`SearchConfig`), the documents (`doc/`: `WorkDocLoader` builds
+  them from Postgres, `WorkDocWriter` writes bulks), the queries (`query/`: `WorkSearch`, `FilterQueries`, `Facets`,
+  `JournalFacts`), index administration (`admin/`: `SearchIndices`, `DiskCheck`) and `works-index.json`. Needs `store`; `web`
+  searches through it, the `indexer` writes through it.
 - `store`: the shared schema, Flyway migrations and MyBatis mappers; used by both apps.
   The migrations were squashed into one baseline `V1__initial_schema.sql` on 2026-11-26, before the first deploy;
   every schema change from now on is a new `V2`, `V3`, ... (never edit V1 again). Postgres 19 everywhere (VM,

@@ -329,7 +329,7 @@ public interface NameFinder {
 | `app_user`, `subscription`, `hit` | See §7 |
 | `task` | Pipeline queue |
 
-- **Search** starts in Postgres: `pg_trgm` for name strings, `tsvector` for titles and abstracts. Elasticsearch only if needed later.
+- **Search:** name search starts in Postgres (`pg_trgm` for name strings). The public work search (list, counts, facets, `q`, the journal page's counts and the Atom feeds) moved to Elasticsearch on 2026-12-14 (ADR-0016, `docs/superpowers/specs/2026-12-14-search-elasticsearch-design.md`): Postgres could not count and facet a million works per request (20 to 40 s cold), and ten million are planned. The index is built from Postgres, kept in step by an outbox the indexer reads, and rebuilt beside the live one with an alias swap; there is no Postgres fallback.
 - **Size estimate:**
   - backfill: about 4–5M works, measured first with a group-by count
   - mentions: on the order of 10^8 rows over time
