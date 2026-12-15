@@ -20,6 +20,11 @@ on the day seen. Add a row (or a work id to an existing one) whenever one turns 
    Silva" gave "Sousa da". The author lexicon cannot help: it leaves out every word that is an accepted COL uninomial
    (`build-lexicon`), so the evidence must come from the position (after a binomial, followed by a comma, "et al.", "&",
    a year or another surname).
+5. **An all-caps gene or protein acronym read as a genus.** "OSCA", the plant gene family of hyperosmolality-gated
+   calcium channels, became the fly genus *Osca* (Diptera), a main subject of plant gene-family papers ("the OSCA family
+   in *Betula platyphylla*", in Frontiers in Plant Science), and "OSCA gene" a binomial under it (pattern 2). The word is
+   in capitals inside mixed-case text, the same title carries gene symbols built on it (BpOSCA1.2, CsOSCA), "gene" or
+   "family" follows it, and a Diptera genus is the main subject in a plant journal.
 
 ## Cases
 
@@ -43,6 +48,8 @@ on the day seen. Add a row (or a work id to an existing one) whenever one turns 
 | Sousa cerevisiae | 1012627 | BINOMIAL | 3 | *Saccharomyces cerevisiae* ("S. cerevisiae") | 2 | 0 | 2349222 | 2026-12-14 |
 | Sousaampereiramopseudomonas aeruginosa | 10745952 | BINOMIAL | – | run-together text (author names and *Pseudomonas aeruginosa*) | 1 | 0 | 2412035 | 2026-12-14 |
 | Fraxinus showing | 8299199 | BINOMIAL | 2 | bad span: genus plus the next word | 1 | 1 | 2221303 | 2026-12-11 |
+| Osca | 38343 | UNINOMIAL | 5 | the plant OSCA gene family (verbatim "OSCA"); all 6 main-subject works are OSCA gene-family papers (also 27945, 35092, 193647, 173739, 798475) | 36 | 6 | 2522165 | 2026-12-15 |
+| Osca gene | 4657523 | BINOMIAL | 2, 5 | "OSCA gene (family)" | 17 | 3 | 164268 | 2026-12-15 |
 
 Real uses exist: *Scopus umbretta* (647966, 11 works) is the hamerkop; *Sousa chinensis* (152253, 109 works), *S. plumbea*,
 *S. sahulensis* and *S. teuszii* are humpback dolphins, so a lone "Sousa" in a cetacean paper is often right. A fix must keep the genus where the context is
@@ -55,5 +62,10 @@ zoological and the name is not followed by a database or method word; it is evid
   name in the document and no rank, group or act word is near.
 - **A following lower-case word that is a common English word** ("data", "records", "showing", "genome", "sequencing")
   is evidence against a binomial, unless the epithet is in COL under that genus.
+- **An all-caps word inside mixed-case text** is evidence against a name (gene, protein and project acronyms such as
+  OSCA), unless the whole title or text is in capitals (`AllCapsNames`); a gene-symbol shape built on the same word nearby
+  (a short prefix, the word and a number: BpOSCA1.2, CsOSCA) or "gene", "family" or "protein" right after it make it near
+  certain. Weaker: a genus whose group conflicts with the journal's taxonomic focus (a Diptera genus as the main subject
+  in a plant journal).
 - **Abbreviation expansion:** expand "S." only to a genus the judge accepted in the document, and prefer a COL genus
   whose species has that epithet (*Staphylococcus aureus*, *Mus musculus*) over the document's lone false-hit genus.
