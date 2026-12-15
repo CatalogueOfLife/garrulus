@@ -7,6 +7,7 @@ import org.catalogueoflife.garrulus.eval.corpus.GoldDocument;
 import org.catalogueoflife.garrulus.eval.curated.ActsSelector;
 import org.catalogueoflife.garrulus.eval.curated.CuratedManifest;
 import org.catalogueoflife.garrulus.eval.curated.CuratedSelector;
+import org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector;
 import org.catalogueoflife.garrulus.eval.curated.LabelStudioExporter;
 import org.catalogueoflife.garrulus.eval.curated.LabelStudioImporter;
 import org.catalogueoflife.garrulus.eval.curated.PreTagger;
@@ -1156,7 +1157,7 @@ public class EvalCli implements Runnable {
 
     @Override
     public Integer call() throws Exception {
-      List<org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.Row> rows = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.read(works);
+      List<FalseHitsSelector.Row> rows = FalseHitsSelector.read(works);
       var client = new org.catalogueoflife.garrulus.eval.corpus.GarrulusClient(PensoftFetcher.defaultClient(), api,
           org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_CROSSREF, cache, 100);
       var dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
@@ -1176,16 +1177,16 @@ public class EvalCli implements Runnable {
       for (var row : rows) {
         var work = client.work(row.workId());
         if (work == null) throw new IllegalArgumentException("No work " + row.workId() + " at " + api);
-        String jats = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.usesText(work) ? null
+        String jats = FalseHitsSelector.usesText(work) ? null
             : client.jats(work.path("doi").asString(null));
         if (jats != null) jatsUsed++;
-        CuratedSelector.Pick p = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.pick(work, jats, row, api, maxBlocks, maxReferences);
+        CuratedSelector.Pick p = FalseHitsSelector.pick(work, jats, row, api, maxBlocks, maxReferences);
         if (p == null) throw new IllegalArgumentException("Work " + row.workId() + " has no title and abstract or text to read");
         selected.add(p);
         var result = pipeline.find(p.document(), withRejected);
         var production = org.catalogueoflife.garrulus.eval.curated.LiveSelector.mainSubjects(work);
-        drafts.put(p.docId(), org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.draftTags(p.document(), result, row, production));
-        notes.put(p.docId(), org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.reviewNote(row));
+        drafts.put(p.docId(), FalseHitsSelector.draftTags(p.document(), result, row, production));
+        notes.put(p.docId(), FalseHitsSelector.reviewNote(row));
         PreTagger.PreTags tags = PreTagger.pretagAll(p.document(), pretaggers);
         pretags.put(p.docId(), tags.names().stream().filter(x -> x.score() >= minScore).toList());
         acts.put(p.docId(), tags.acts());

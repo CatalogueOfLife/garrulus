@@ -47,10 +47,10 @@ has gold for them. Names found only in reference blocks are never main subjects.
 `eval/work/falsehits-tasks.json` (not committed) holds one Label Studio task per document with two predictions:
 
 1. **draft** (first): the names the finder accepts (the defaults, `FINDER_CONFIG` merged in) **minus the wrong word**: for
-   a CASE row every mention whose name starts with the word, ignoring case ("Osca" also removes "Osca gene" and the
-   verbatim "OSCA"); for a COUNTER row nothing is removed. Production's main subjects are pre-filled, also minus the wrong
-   word. A draft is never gold unchecked: where the word is a real genus in that work (Fraxinus in `garrulus:2221303`),
-   put it back.
+   a CASE row every mention whose name is the word or starts with the word and a space, ignoring case ("Osca" also
+   removes "Osca gene" and the verbatim "OSCA", but not "Oscar"); for a COUNTER row nothing is removed. Classification
+   contexts that only the removed mentions carried are removed too. Production's main subjects are pre-filled, also
+   minus the wrong word. A draft is never gold unchecked.
 2. **pretag**: the raw union of italics, gnfinder and the finder, with authorships, contexts and production's main
    subjects. Use it to see what the draft dropped.
 

@@ -19,6 +19,7 @@ import org.catalogueoflife.garrulus.eval.corpus.LiveDocuments;
 import org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstracts;
 import org.catalogueoflife.garrulus.finder.api.Act;
 import org.catalogueoflife.garrulus.finder.api.Block;
+import org.catalogueoflife.garrulus.finder.api.ClassificationContext;
 import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.api.FinderInfo;
@@ -197,7 +198,14 @@ public final class FalseHitsSelector {
     Set<String> ids = new HashSet<>();
     kept.forEach(m -> ids.add(m.id()));
     List<Act> acts = result.acts().stream().filter(a -> ids.contains(a.mentionId())).toList();
-    FinderResult filtered = new FinderResult(result.info(), kept, acts, result.contexts(), List.of(), result.diagnostics());
+    // a classification context that only dropped mentions belong to is no context of the draft
+    Set<String> keptContexts = new HashSet<>();
+    kept.forEach(m -> { if (m.contextId() != null) keptContexts.add(m.contextId()); });
+    Set<String> droppedContexts = new HashSet<>();
+    result.mentions().stream().filter(m -> !ids.contains(m.id())).forEach(m -> { if (m.contextId() != null) droppedContexts.add(m.contextId()); });
+    List<ClassificationContext> contexts = result.contexts().stream()
+        .filter(c -> keptContexts.contains(c.id()) || !droppedContexts.contains(c.id())).toList();
+    FinderResult filtered = new FinderResult(result.info(), kept, acts, contexts, List.of(), result.diagnostics());
     PreTagger.PreTags tags = PreTagger.pretagAll(doc, List.of(new Fixed(filtered)));
     return new LabelStudioExporter.Draft(tags.names(), tags.acts(), PreTagger.extras(doc, filtered, draftMainSubjects(mainSubjects, row)));
   }

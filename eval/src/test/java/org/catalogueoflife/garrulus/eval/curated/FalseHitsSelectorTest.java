@@ -14,6 +14,10 @@ import org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.Role;
 import org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.Row;
 import org.catalogueoflife.garrulus.eval.corpus.LiveDocuments;
 import org.catalogueoflife.garrulus.finder.api.Block;
+import org.catalogueoflife.garrulus.finder.api.ClassificationContext;
+import org.catalogueoflife.garrulus.finder.api.ContextScope;
+import org.gbif.nameparser.api.Rank;
+import org.catalogueoflife.garrulus.finder.api.RankedName;
 import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.api.Evidence;
@@ -203,6 +207,24 @@ class FalseHitsSelectorTest {
     var draft = FalseHitsSelector.draftTags(doc, result, new Row(5, "Scopus", Role.CASE, "dev", List.of(), ""), Set.of("Scopus data", "Betula pendula"));
     assertThat(draft.names()).extracting(t -> t.mention().name()).containsExactly("Betula pendula");
     assertThat(draft.extras().mainSubjects()).containsExactly("Betula pendula");
+  }
+
+  @Test
+  void draftTagsDropTheContextsOnlyDroppedMentionsCarried() {
+    String text = "Scopus data and Betula pendula; PHYLUM: Annelida; FAMILY: Betulaceae; ORDER: Fagales";
+    Document doc = new Document("garrulus:5", "en", List.of(new Block("b1", BlockType.TITLE, 0, text, List.of(), List.of())), Map.of());
+    Evidence ev = new Evidence(Set.of(Generator.DICTIONARY), null, null);
+    Mention scopus = new Mention("m1", "b1", 0, 11, "Scopus data", "Scopus data", NameKind.BINOMIAL, null, null, null, 0.9, ev, null, "c1", Map.of());
+    Mention betula = new Mention("m2", "b1", 16, 30, "Betula pendula", "Betula pendula", NameKind.BINOMIAL, null, null, null, 0.9, ev, null, "c2", Map.of());
+    var c1 = new ClassificationContext("c1", "PHYLUM: Annelida", List.of(new RankedName(Rank.PHYLUM, "Annelida")), ContextScope.DOCUMENT, "b1", null);
+    var c2 = new ClassificationContext("c2", "FAMILY: Betulaceae", List.of(new RankedName(Rank.FAMILY, "Betulaceae")), ContextScope.DOCUMENT, "b1", null);
+    var c3 = new ClassificationContext("c3", "ORDER: Fagales", List.of(new RankedName(Rank.ORDER, "Fagales")), ContextScope.DOCUMENT, "b1", null);
+    FinderResult result = new FinderResult(new FinderInfo("t", "1", "h", null), List.of(scopus, betula), List.of(), List.of(c1, c2, c3),
+        List.of(), Map.of());
+    var draft = FalseHitsSelector.draftTags(doc, result, new Row(5, "Scopus", Role.CASE, "dev", List.of(), ""), Set.of());
+    assertThat(draft.extras().contexts()).extracting(PreTagger.ContextTag::ranks).containsExactly("FAMILY: Betulaceae", "ORDER: Fagales");
+    var counter = FalseHitsSelector.draftTags(doc, result, new Row(5, "Scopus", Role.COUNTER, "dev", List.of(), ""), Set.of());
+    assertThat(counter.extras().contexts()).hasSize(3);
   }
 
   @Test
