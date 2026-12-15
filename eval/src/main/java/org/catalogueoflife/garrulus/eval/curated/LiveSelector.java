@@ -63,18 +63,23 @@ public final class LiveSelector {
     return LiveDocuments.document(work, jats);
   }
 
-  /** The pick of a work, with Crossref's JATS abstract; null without an abstract. */
-  public CuratedSelector.@Nullable Pick pick(JsonNode work) {
-    String doi = work.path("doi").asString("");
-    Document d = document(work, source.jats(doi));
-    if (d == null) return null;
+  /** The licence of a work as the manifest writes it: CC-BY and CC0 in capitals, any other as the API says, "unknown" when none. */
+  static String license(JsonNode work) {
     String raw = work.path("licence").asString("").trim().toLowerCase(Locale.ROOT);
-    String license = switch (raw) {
+    return switch (raw) {
       case "cc-by" -> "CC-BY";
       case "cc0" -> "CC0";
       case "" -> "unknown";
       default -> raw;
     };
+  }
+
+  /** The pick of a work, with Crossref's JATS abstract; null without an abstract. */
+  public CuratedSelector.@Nullable Pick pick(JsonNode work) {
+    String doi = work.path("doi").asString("");
+    Document d = document(work, source.jats(doi));
+    if (d == null) return null;
+    String license = license(work);
     String lang = d.language() == null ? "" : d.language();
     return new CuratedSelector.Pick(d.id(), LiveDocuments.stratum(lang), "", lang, license,
         OpenAlexAbstracts.textMayBeStored(license), doi, apiBase + "/api/works/" + work.path("id").asLong(),

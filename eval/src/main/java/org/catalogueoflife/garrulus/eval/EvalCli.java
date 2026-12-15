@@ -70,7 +70,7 @@ import java.util.stream.Collectors;
 
 /** The evaluation command line. More subcommands arrive with later tasks. */
 @Command(name = "eval", mixinStandardHelpOptions = true, subcommands = {EvalCli.FetchPensoft.class, EvalCli.RebuildPensoft.class, EvalCli.Run.class, EvalCli.CuratedSelect.class,
-    EvalCli.LiveSelect.class, EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
+    EvalCli.LiveSelect.class, EvalCli.FalseHitsSelect.class, EvalCli.CuratedAddActs.class, EvalCli.LsExport.class, EvalCli.LsImport.class, EvalCli.LsProvisional.class, EvalCli.BuildDictionary.class, EvalCli.FetchPdf.class, EvalCli.Tune.class, EvalCli.TrainJudge.class, EvalCli.LlmJudge.class, EvalCli.TuneSalience.class,
     EvalCli.Compare.class, EvalCli.Gap.class, EvalCli.GoldSuspectsCmd.class, EvalCli.ExplainCmd.class, EvalCli.GoldFix.class, EvalCli.BuildLexicon.class},
     description = "Name finder evaluation")
 public class EvalCli implements Runnable {
@@ -1134,6 +1134,79 @@ public class EvalCli implements Runnable {
     private static CuratedSelector.Pick withSplit(CuratedSelector.Pick p, String split) {
       return new CuratedSelector.Pick(p.docId(), p.stratum(), split, p.language(), p.license(), p.textRetained(), p.doi(), p.source(),
           p.textSha256(), p.document());
+    }
+  }
+
+  @Command(name = "falsehits-select", mixinStandardHelpOptions = true,
+      description = "Builds the falsehits corpus from works.tsv: the works of a running Garrulus as excerpts (title, abstract, the blocks "
+          + "that hold the word, the first references), the manifest, the picks and the Label Studio tasks with two predictions: draft "
+          + "(what the finder accepts minus the wrong word, production's main subjects minus it) and pretag. data.reviewNotes says "
+          + "whether the word is expected wrong or right.")
+  public static class FalseHitsSelect implements Callable<Integer> {
+    @Option(names = "--works", defaultValue = "eval/corpus/falsehits/works.tsv", description = "default ${DEFAULT-VALUE}") Path works;
+    @Option(names = "--api", defaultValue = org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_API, description = "Garrulus, default ${DEFAULT-VALUE}") String api;
+    @Option(names = "--max-references", defaultValue = "30", description = "reference blocks kept per document, default ${DEFAULT-VALUE}") int maxReferences;
+    @Option(names = "--dictionary", description = "COL dictionary file, default $FINDER_DICTIONARY") Path dictionary;
+    @Option(names = "--out", defaultValue = "eval/corpus/falsehits", description = "corpus directory for manifest.tsv, default ${DEFAULT-VALUE}") Path out;
+    @Option(names = "--picks", defaultValue = "eval/work/falsehits-picks.jsonl.gz", description = "default ${DEFAULT-VALUE}") Path picks;
+    @Option(names = "--tasks", defaultValue = "eval/work/falsehits-tasks.json", description = "Label Studio tasks, default ${DEFAULT-VALUE}") Path tasks;
+    @Option(names = "--cache", defaultValue = "eval/work/live-cache", description = "API answers, default ${DEFAULT-VALUE}") Path cache;
+    @Option(names = "--min-score", defaultValue = "0.1", description = "name pre-tags scoring below this are left out, default ${DEFAULT-VALUE}") double minScore;
+
+    @Override
+    public Integer call() throws Exception {
+      List<org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.Row> rows = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.read(works);
+      var client = new org.catalogueoflife.garrulus.eval.corpus.GarrulusClient(PensoftFetcher.defaultClient(), api,
+          org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.DEFAULT_CROSSREF, cache, 100);
+      var dict = PipelineFactory.readDictionary(FinderFactory.dictionaryFile(dictionary, System::getenv));
+      NameFinder pipeline = PipelineFactory.create(dict, PipelineFactory.gnfinder(System.getenv(FinderFactory.GNFINDER_ENV)),
+          FinderFactory.baseConfig(System::getenv));
+      List<NameFinder> pretaggers = List.of(new ItalicsFinder(), FinderFactory.create("gnfinder"), pipeline);
+      var withRejected = new org.catalogueoflife.garrulus.finder.api.FinderOptions(true, null);
+
+      List<CuratedSelector.Pick> selected = new ArrayList<>();
+      Map<String, LabelStudioExporter.Draft> drafts = new LinkedHashMap<>();
+      Map<String, String> notes = new LinkedHashMap<>();
+      Map<String, List<PreTagger.PreTag>> pretags = new LinkedHashMap<>();
+      Map<String, List<PreTagger.ActTag>> acts = new LinkedHashMap<>();
+      Map<String, PreTagger.Extras> extras = new LinkedHashMap<>();
+      Map<String, Integer> blocks = new LinkedHashMap<>();
+      for (var row : rows) {
+        var work = client.work(row.workId());
+        if (work == null) throw new IllegalArgumentException("No work " + row.workId() + " at " + api);
+        CuratedSelector.Pick p = org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.pick(work, row, api, maxReferences);
+        if (p == null) throw new IllegalArgumentException("Work " + row.workId() + " has no title and abstract or text to read");
+        selected.add(p);
+        var result = pipeline.find(p.document(), withRejected);
+        var production = org.catalogueoflife.garrulus.eval.curated.LiveSelector.mainSubjects(work);
+        drafts.put(p.docId(), org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.draftTags(p.document(), result, row, production));
+        notes.put(p.docId(), org.catalogueoflife.garrulus.eval.curated.FalseHitsSelector.reviewNote(row));
+        PreTagger.PreTags tags = PreTagger.pretagAll(p.document(), pretaggers);
+        pretags.put(p.docId(), tags.names().stream().filter(x -> x.score() >= minScore).toList());
+        acts.put(p.docId(), tags.acts());
+        extras.put(p.docId(), PreTagger.extras(p.document(), result, production));
+        blocks.put(p.docId(), p.document().blocks().size());
+      }
+      selected.sort(java.util.Comparator.comparing(CuratedSelector.Pick::split).thenComparing(CuratedSelector.Pick::stratum)
+          .thenComparing(CuratedSelector.Pick::docId));
+      Files.createDirectories(out);
+      CuratedManifest.of(selected).write(out.resolve("manifest.tsv"));
+      writePicks(picks, selected);
+      LabelStudioExporter.write(selected, drafts, notes, pretags, acts, extras, tasks);
+
+      Map<String, Long> counts = new java.util.TreeMap<>();
+      for (CuratedSelector.Pick p : selected) {
+        counts.merge(p.stratum() + " / " + p.split(), 1L, Long::sum);
+        counts.merge("licence " + p.license() + (p.textRetained() ? " (text stored)" : " (text re-fetched)"), 1L, Long::sum);
+      }
+      counts.forEach((k, v) -> System.out.println("  " + k + ": " + v));
+      for (CuratedSelector.Pick p : selected) {
+        System.out.printf(Locale.ROOT, "  %-18s %-14s %-5s %-4s %3d blocks, draft %2d names, pretag %2d names%n", p.docId(), p.stratum(),
+            p.split(), p.license(), blocks.get(p.docId()), drafts.get(p.docId()).names().size(), pretags.get(p.docId()).size());
+      }
+      System.out.printf(Locale.ROOT, "%d documents, %d blocks%n", selected.size(), blocks.values().stream().mapToInt(Integer::intValue).sum());
+      System.out.println("Wrote " + out.resolve("manifest.tsv") + ", " + picks + " and " + tasks);
+      return 0;
     }
   }
 
