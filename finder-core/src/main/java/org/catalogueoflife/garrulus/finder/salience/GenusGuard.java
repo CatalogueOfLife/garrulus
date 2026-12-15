@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>a mention of it with an act,</li>
  *   <li>a mention of it in italics or taxon markup ({@code marked}),</li>
  *   <li>a mention of it with a rank word naming its rank beside it ("the genus Sousa", {@code rankWord}),</li>
+ *   <li>a mention of it with a qualifier ("Gracilaria sp.", "Besnoitia spp.", {@code qualified}),</li>
  *   <li>a mention of another name that starts with its name and a space (a species or subgenus of it).</li>
  * </ul>
  * Pure: the caller decides what to do with the result (the indexer drops the main-subject flag, salience stays).
@@ -25,8 +26,9 @@ public final class GenusGuard {
   /** A name of the work: {@code key} is whatever the caller groups mentions by; kind and rank as the finder gave them. */
   public record Name(String key, String name, String kind, @Nullable String rank) {}
 
-  /** One mention of the name with key {@code key}. */
-  public record MentionView(String key, String blockType, @Nullable String actType, boolean marked, boolean rankWord) {}
+  /** One mention of the name with key {@code key}; {@code qualified}: it has a non-blank qualifier. */
+  public record MentionView(String key, String blockType, @Nullable String actType, boolean marked, boolean rankWord,
+      boolean qualified) {}
 
   private GenusGuard() {}
 
@@ -38,11 +40,11 @@ public final class GenusGuard {
   /** The keys of the checked names nothing supports, in the order of {@code names}. */
   public static Set<String> unsupported(List<Name> names, List<MentionView> mentions) {
     Set<String> outside = new HashSet<>(); // keys with a mention outside the references
-    Set<String> supported = new HashSet<>(); // keys with an act, markup or a rank word outside the references
+    Set<String> supported = new HashSet<>(); // keys with an act, markup, a rank word or a qualifier there
     for (MentionView m : mentions) {
       if ("REFERENCE".equals(m.blockType())) continue;
       outside.add(m.key());
-      if (m.actType() != null || m.marked() || m.rankWord()) supported.add(m.key());
+      if (m.actType() != null || m.marked() || m.rankWord() || m.qualified()) supported.add(m.key());
     }
     List<Name> candidates = new ArrayList<>();
     for (Name n : names) if (checked(n)) candidates.add(n);

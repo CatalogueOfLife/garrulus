@@ -44,10 +44,15 @@ class GenusGuardIT extends AbstractPostgresIT {
   }
 
   long mention(long work, String name, String kind, String rank, String blockType, int start, String evidence) {
+    return mention(work, name, kind, rank, blockType, start, evidence, null);
+  }
+
+  long mention(long work, String name, String kind, String rank, String blockType, int start, String evidence,
+      String qualifier) {
     long ns = index.nameStringId(name, kind, rank);
     jdbc.update("INSERT INTO mention (work_id, name_string_id, block_id, block_type, start_cp, end_cp, verbatim, "
-        + "confidence, snippet, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, 0.9, 's', ?::jsonb)",
-        work, ns, blockType + start, blockType, start, start + 10, name, evidence);
+        + "qualifier, confidence, snippet, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.9, 's', ?::jsonb)",
+        work, ns, blockType + start, blockType, start, start + 10, name, qualifier, evidence);
     return ns;
   }
 
@@ -111,6 +116,17 @@ class GenusGuardIT extends AbstractPostgresIT {
       assertThat(genus(w).mainSubject()).isTrue();
       assertThat(taxgroups(w)).contains("Coleoptera");
     }
+  }
+
+  @Test
+  void aGenusFollowedBySpIsSupported() throws Exception {
+    long w = work();
+    long ns = mention(w, "Carabus", "UNINOMIAL", "GENUS", "ABSTRACT", 0, "{}", "sp.");
+    indexer.index(w, new PlacedWork(index.indexRows(w), Map.of(ns, placed("Carabus"))), 1);
+    assertThat(genus(w).mainSubject()).isTrue();
+    assertThat(taxgroups(w)).contains("Coleoptera");
+    rescoreAll(); // a stored work reads the qualifier column
+    assertThat(genus(w).mainSubject()).isTrue();
   }
 
   @Test

@@ -231,7 +231,8 @@ public class WorkIndexer implements WorkIndexing {
 
   /**
    * The name string ids (as strings) of the genera the genus guard finds unsupported; kind and rank come from
-   * {@code name_string}, marks and rank words from the mentions' evidence ({@link MentionEvidence}).
+   * {@code name_string}, marks and rank words from the mentions' evidence ({@link MentionEvidence}), the qualifier from
+   * their column.
    */
   private Set<String> unsupported(Map<Long, List<MentionRow>> byName, List<Long> ids) {
     List<GenusGuard.Name> names = new ArrayList<>();
@@ -245,7 +246,8 @@ public class WorkIndexer implements WorkIndexing {
     for (List<MentionRow> ms : byName.values()) {
       for (MentionRow m : ms) {
         mentions.add(new GenusGuard.MentionView(String.valueOf(m.nameStringId()), m.blockType(), m.actType(),
-            MentionEvidence.marked(m.evidence()), MentionEvidence.rankWord(m.evidence())));
+            MentionEvidence.marked(m.evidence()), MentionEvidence.rankWord(m.evidence()),
+            m.qualifier() != null && !m.qualifier().isBlank()));
       }
     }
     return GenusGuard.unsupported(names, mentions);

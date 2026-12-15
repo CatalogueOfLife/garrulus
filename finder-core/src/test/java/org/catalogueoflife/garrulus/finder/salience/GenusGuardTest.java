@@ -15,7 +15,11 @@ class GenusGuardTest {
   }
 
   static MentionView m(String key, String blockType, String actType, boolean marked, boolean rankWord) {
-    return new MentionView(key, blockType, actType, marked, rankWord);
+    return new MentionView(key, blockType, actType, marked, rankWord, false);
+  }
+
+  static MentionView qualified(String key, String blockType) {
+    return new MentionView(key, blockType, null, false, false, true);
   }
 
   @Test
@@ -66,5 +70,17 @@ class GenusGuardTest {
   void aGenusWhoseNameIsAPrefixOfAnotherGenusIsNotSupportedByIt() {
     assertThat(unsupported(List.of(n("1", "Osca", "UNINOMIAL", "GENUS"), n("2", "Oscarella lobularis", "BINOMIAL", "SPECIES")),
         List.of(m("1", "TITLE", null, false, false), m("2", "TITLE", null, false, false)))).containsExactly("1");
+  }
+
+  @Test
+  void aQualifiedMentionSupportsALoneGenus() {
+    assertThat(unsupported(List.of(n("1", "Gracilaria", "UNINOMIAL", "GENUS")),
+        List.of(m("1", "TITLE", null, false, false), qualified("1", "ABSTRACT")))).isEmpty();
+  }
+
+  @Test
+  void aQualifiedMentionInTheReferencesDoesNot() {
+    assertThat(unsupported(List.of(n("1", "Gracilaria", "UNINOMIAL", "GENUS")),
+        List.of(m("1", "ABSTRACT", null, false, false), qualified("1", "REFERENCE")))).containsExactly("1");
   }
 }

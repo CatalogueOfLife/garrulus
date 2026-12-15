@@ -246,17 +246,20 @@ gnfinder v1.5.0: `tune-salience --corpus eval/corpus/curated --split dev --eval-
 | Guard | P | R | F1 | tp | fp | fn |
 |---|---:|---:|---:|---:|---:|---:|
 | off | .545 | .667 | .600 | 6 | 5 | 3 |
-| on | .556 | .556 | .556 | 5 | 4 | 4 |
+| on, four supports | .556 | .556 | .556 | 5 | 4 | 4 |
+| on, five supports (with the qualifier) | .545 | .667 | .600 | 6 | 5 | 3 |
 
-The guard demotes two genera, and both are real main subjects:
+With the first four supports the guard demoted two genera, and both are real main subjects:
 
 - Gracilaria (`openalex:W7114795836`), a gold main subject: "Gracilaria sp." in the title and abstract, no species.
-- Besnoitia (`openalex:W4408298287`): the eval counts it as a false positive removed, but only because the gold writes
-  the title's all-caps "BESNOITIA" and the scorer does not fold case. The abstract has "Besnoitia spp." and "B.
+- Besnoitia (`openalex:W4408298287`): the eval counted it as a false positive removed, but only because the gold
+  writes the title's all-caps "BESNOITIA" and the scorer does not fold case. The abstract has "Besnoitia spp." and "B.
   darlingi", which stays an abbreviation and so does not support the genus.
 
-No false genus of the curated dev split was a main subject, so the guard removes none there. The other false positives
-are binomials (Canis aureus, Streptopelia senegalensis, Cytisus ruthenicus) and Didelphis, which "Didelphis
-virginiana" supports (and which, like Besnoitia, the gold writes as the title's "DIDELPHIS"). Both losses have "sp."
-or "spp." right after the genus, which the guard does not count as support. The falsehits measurement
-follows once that corpus has its gold.
+Both have "sp." or "spp." right after the genus, which the finder records as the mention's qualifier. With the
+qualifier as a fifth support the guard demotes nothing on the curated dev split: Gracilaria is a main subject again,
+and Besnoitia is too, so it is back among the false positives of the eval (gold "BESNOITIA", the case mismatch above),
+and "BESNOITIA" stays a false negative. The guard removes no false genus there either: none of the split's false
+positives is an unsupported lone genus. They are binomials (Canis aureus, Streptopelia senegalensis, Cytisus
+ruthenicus), Besnoitia, and Didelphis, which "Didelphis virginiana" supports (the gold writes it "DIDELPHIS"). The
+falsehits measurement follows once that corpus has its gold.

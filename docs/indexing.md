@@ -126,16 +126,18 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
 - Genus guard (`GenusGuard`, `GARRULUS_SALIENCE_GENUS_GUARD`, `garrulus.salience.genus-guard`, default true): a genus
   that nothing in the work supports is never a main subject. Production showed lone genera that COL knows as main
   subjects: "Scopus" (the database), "Karnataka", "Tanzania", "Microbiota", "Bovine", "Sousa" (an author). Checked are
-  names of kind UNINOMIAL whose parsed rank (`name_string.rank`) is GENUS. One of four supports, each outside REFERENCE
+  names of kind UNINOMIAL whose parsed rank (`name_string.rank`) is GENUS. One of five supports, each outside REFERENCE
   blocks, keeps the flag: a mention with an act; a mention in italics or taxon markup (generator ITALIC or
   TAXON_MARKUP); a mention with the rank word beside it ("the genus Sousa", the finder's `rankWord` hint, stored as
-  `"rankWord":true` in `mention.evidence`); a mention of another name that starts with the genus and a space (a
-  species, "Carabus monilis" or "Carabus (Morphocarabus) monilis"). An abbreviation that was not expanded ("B.
-  darlingi") does not count. The finder still finds and stores the name; only `main_subject` changes, and with it the
+  `"rankWord":true` in `mention.evidence`); a mention with a qualifier ("Gracilaria sp.", "Besnoitia spp.": any
+  non-blank `mention.qualifier`, which the finder sets for "sp."/"spp." after a lone genus); a mention of another name
+  that starts with the genus and a space (a species, "Carabus monilis" or "Carabus (Morphocarabus) monilis"). An
+  abbreviation that was not expanded ("B. darlingi") does not count. The finder still finds and stores the name; only `main_subject` changes, and with it the
   work's codes and taxgroups (an unsupported genus adds neither). Salience is stored unchanged. Indexing, the XR
   re-placement and `RESCORE_SALIENCE` share `WorkIndexer.aggregate`, so all three apply it. A change of the switch, and
-  the first deploy, reach the stored works with `RESCORE_SALIENCE {"all":true}`; mentions stored before the guard have
-  no `rankWord` in their evidence, so that support counts only after a re-find (`REPROCESS_NAMES`). A known cost: a
+  the first deploy, reach the stored works with `RESCORE_SALIENCE {"all":true}`. The qualifier is a column of every
+  stored mention, so that support works for stored works at once; mentions stored before the guard have no `rankWord`
+  in their evidence, so that support counts only after a re-find (`REPROCESS_NAMES`). A known cost: a
   higher taxon stored as a genus-rank uninomial (production has "Homoptera", "Sauria", "Rhopalocera" that way) is
   checked like any genus and loses its main-subject flag unless something supports it; a production sample measures
   how often that happens. Curated dev measurement: `docs/judging.md`, "Genus guard (Task 11)".

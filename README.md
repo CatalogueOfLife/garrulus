@@ -276,7 +276,7 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_CLB_BASE_URL` | `garrulus.clb.base-url` | `https://api.checklistbank.org` | ChecklistBank API: the XR release and name matching. |
 | `GARRULUS_CLB_MATCH_PARALLELISM` | `garrulus.clb.match-parallelism` | `8` | Parallel match calls while preparing a new release. |
 | `GARRULUS_CLB_MATCH_BASE_URL` | `garrulus.clb.match-base-url` | blank | A local CLB release bundle for matching (development only; blank = the CLB API). |
-| `GARRULUS_SALIENCE_GENUS_GUARD` | `garrulus.salience.genus-guard` | `true` | Genus guard: a genus-rank uninomial nothing in the work supports (an act, italics or markup, a rank word, one of its species; outside the references) is never a main subject. Its salience is stored unchanged. A change applies with `RESCORE_SALIENCE {"all":true}`. |
+| `GARRULUS_SALIENCE_GENUS_GUARD` | `garrulus.salience.genus-guard` | `true` | Genus guard: a genus-rank uninomial nothing in the work supports (an act, italics or markup, a rank word, a qualifier such as "sp.", one of its species; outside the references) is never a main subject. Its salience is stored unchanged. A change applies with `RESCORE_SALIENCE {"all":true}`. |
 
 ### indexer: content and full text
 

@@ -103,7 +103,9 @@ public final class SalienceTuner {
       views.add(new MentionView(key, t.name(), act));
       Set<Generator> gens = m.evidence().generators();
       boolean marked = gens.contains(Generator.ITALIC) || gens.contains(Generator.TAXON_MARKUP);
-      guardViews.add(new GenusGuard.MentionView(key, t.name(), act, marked, "true".equals(m.hints().get("rankWord"))));
+      boolean qualified = m.qualifier() != null && !m.qualifier().isBlank();
+      guardViews.add(new GenusGuard.MentionView(key, t.name(), act, marked, "true".equals(m.hints().get("rankWord")),
+          qualified));
       names.putIfAbsent(key, new GenusGuard.Name(key, key, m.kind().name(), m.rank() == null ? null : m.rank().name()));
     }
     return new Doc(g.docId(), gold, SalienceInputs.of(views, abstractOnly, Map.of()),

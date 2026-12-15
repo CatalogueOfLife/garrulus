@@ -99,8 +99,22 @@ class SalienceTunerTest {
   }
 
   private static Mention genus(String block, String name, Set<Generator> generators, Map<String, String> hints) {
-    return new Mention("m" + Math.random(), block, 0, 1, name, name, NameKind.UNINOMIAL, Rank.GENUS, null, null, 1.0,
-        new Evidence(generators, null, null), null, null, hints);
+    return genus(block, name, generators, hints, null);
+  }
+
+  private static Mention genus(String block, String name, Set<Generator> generators, Map<String, String> hints,
+      String qualifier) {
+    return new Mention("m" + Math.random(), block, 0, 1, name, name, NameKind.UNINOMIAL, Rank.GENUS, null, qualifier,
+        1.0, new Evidence(generators, null, null), null, null, hints);
+  }
+
+  @Test
+  void aQualifiedGenusIsSupported() {
+    List<Block> bs = List.of(block("t", BlockType.TITLE), block("b", BlockType.ABSTRACT), block("r", BlockType.REFERENCE));
+    var d = SalienceTuner.prepare(gold("q", bs, Set.of("Gracilaria")),
+        result(List.of(genus("t", "Gracilaria", Set.of(), Map.of()), genus("b", "Gracilaria", Set.of(), Map.of(), "sp."),
+            genus("t", "Scopus", Set.of(), Map.of()), genus("r", "Scopus", Set.of(), Map.of(), "sp.")), List.of()));
+    assertThat(d.unsupported()).containsExactly("Scopus");
   }
 
   @Test
