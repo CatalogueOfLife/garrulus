@@ -55,6 +55,13 @@ public interface SearchStateMapper {
 
   void setState(@Param("name") String name, @Param("state") String state, @Param("error") @Nullable String error);
 
+  /**
+   * Sets a BUILDING index FAILED only while its task key is still {@code taskKey} (null matches null); returns the rows
+   * changed, 0 when the build moved on since its row was read.
+   */
+  int failBuild(@Param("name") String name, @Param("taskKey") @Nullable String taskKey,
+      @Param("error") String error);
+
   void markSwapped(@Param("name") String name);
 
   /** Sets or (null) clears the error of the last sync. */

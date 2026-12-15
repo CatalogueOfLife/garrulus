@@ -253,4 +253,23 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     assertThat(state.failures(10)).extracting(SearchFailureRow::indexName, SearchFailureRow::workId)
         .containsExactly(tuple("works-v3-build", 7L));
   }
+
+  @Test
+  void failBuildOnlyFailsTheBuildAsItWasRead() {
+    state.insertIndex("works-v3-c", 3, new OutboxPos(1L, 1L), "key-1");
+    // the batch moved on: a new key
+    state.setProgress("works-v3-c", 10, 10, "key-2");
+    assertThat(state.failBuild("works-v3-c", "key-1", "dead")).isZero();
+    assertThat(state.byName("works-v3-c").state()).isEqualTo("BUILDING");
+    assertThat(state.failBuild("works-v3-c", "key-2", "dead")).isEqualTo(1);
+    assertThat(state.byName("works-v3-c").state()).isEqualTo("FAILED");
+    assertThat(state.byName("works-v3-c").lastError()).isEqualTo("dead");
+    // no longer BUILDING: nothing
+    assertThat(state.failBuild("works-v3-c", "key-2", "again")).isZero();
+    assertThat(state.byName("works-v3-c").lastError()).isEqualTo("dead");
+    // a row without a key matches a null key only
+    state.insertIndex("works-v3-d", 3, new OutboxPos(1L, 1L), null);
+    assertThat(state.failBuild("works-v3-d", "key-1", "dead")).isZero();
+    assertThat(state.failBuild("works-v3-d", null, "dead")).isEqualTo(1);
+  }
 }

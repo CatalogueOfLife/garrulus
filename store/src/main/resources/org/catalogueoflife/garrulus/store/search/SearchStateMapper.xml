@@ -126,6 +126,12 @@
     UPDATE search_index SET state = #{state}, last_error = #{error} WHERE name = #{name}
   </update>
 
+  <!-- only a build still as it was read: one whose batch has moved on (a new task key) or ended is left alone -->
+  <update id="failBuild">
+    UPDATE search_index SET state = 'FAILED', last_error = #{error}
+     WHERE name = #{name} AND state = 'BUILDING' AND task_key IS NOT DISTINCT FROM #{taskKey}
+  </update>
+
   <update id="markSwapped">
     UPDATE search_index SET swapped_at = now() WHERE name = #{name}
   </update>

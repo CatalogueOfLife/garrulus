@@ -68,7 +68,7 @@ import tools.jackson.databind.JsonNode;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import({ClearTasksAtStartup.class, SearchRebuildIT.TestBeans.class})
 @TestPropertySource(properties = {"garrulus.search.sync-enabled=true", "garrulus.search.sync-interval=1h",
-    "garrulus.search.shards=2", "garrulus.indexer.workers=2"})
+    "garrulus.search.shards=2", "garrulus.indexer.workers=2", "garrulus.search.sync-batch=2"})
 class SearchRebuildIT extends AbstractPostgresIT {
 
   static final String PREFIX = "garrulus-test-" + UUID.randomUUID().toString().substring(0, 8);
@@ -132,13 +132,66 @@ class SearchRebuildIT extends AbstractPostgresIT {
     }
   }
 
-  /** Disk figures for the build's check: the real ones unless a test sets its own. */
+  /**
+   * Disk figures for the build's check: the real ones unless a test sets its own. Also three hooks: every drop of an
+   * index to 0 replicas notes whether a BUILDING row of the prefix existed then; {@link #failCreate} makes creating an
+   * index fail; {@link #goneAtListing} deletes an index for real at the n-th listing after it was set.
+   */
   static final class TestIndices extends SearchIndices {
     volatile List<NodeDisk> disks;
     volatile String watermark;
+    volatile SearchStateMapper state;
+    volatile String prefix;
+    final List<Boolean> dropsWithABuildingRow = new java.util.concurrent.CopyOnWriteArrayList<>();
+    volatile boolean failCreate;
+    private volatile String goneIndex;
+    private final java.util.concurrent.atomic.AtomicInteger goneCountdown = new java.util.concurrent.atomic.AtomicInteger();
+    private final ElasticsearchClient raw;
 
     TestIndices(ElasticsearchClient client, String prefix) {
       super(client, prefix);
+      this.raw = client;
+      this.prefix = prefix;
+    }
+
+    void reset() {
+      dropsWithABuildingRow.clear();
+      failCreate = false;
+      goneIndex = null;
+    }
+
+    /** The index is deleted at the {@code n}-th listing from now, before that listing reads. */
+    void goneAtListing(String index, int n) {
+      goneCountdown.set(n);
+      goneIndex = index;
+    }
+
+    @Override
+    public List<String> list() {
+      String gone = goneIndex;
+      if (gone != null && goneCountdown.decrementAndGet() == 0) {
+        goneIndex = null;
+        try {
+          raw.indices().delete(d -> d.index(gone).ignoreUnavailable(true));
+        } catch (IOException e) {
+          throw new java.io.UncheckedIOException(e);
+        }
+      }
+      return super.list();
+    }
+
+    @Override
+    public void setReplicas(String name, int replicas) {
+      if (replicas == 0 && state != null) {
+        dropsWithABuildingRow.add(state.byState("BUILDING").stream().anyMatch(r -> r.name().startsWith(prefix + "-")));
+      }
+      super.setReplicas(name, replicas);
+    }
+
+    @Override
+    public void create(String name, int shards, Map<String, Object> settingsOverride) {
+      if (failCreate) throw new IllegalStateException("creating " + name + " failed (test)");
+      super.create(name, shards, settingsOverride);
     }
 
     void roomy() {
@@ -192,6 +245,7 @@ class SearchRebuildIT extends AbstractPostgresIT {
   @Autowired TaskQueue queue;
   @Autowired SearchBootstrap bootstrap;
   @Autowired TestIndices indices;
+  @Autowired SearchBuildLock buildLock;
   @Autowired @Qualifier("bulkClient") ElasticsearchClient client;
 
   private final String alias = SearchSchema.alias(PREFIX);
@@ -204,10 +258,13 @@ class SearchRebuildIT extends AbstractPostgresIT {
     awaitIdle();
     clearState();
     indices.roomy();
+    indices.reset();
+    indices.state = state;
   }
 
   @AfterEach
   void cleanUp() throws IOException {
+    indices.reset();
     GATE.release();
     awaitIdle();
     clearState();
@@ -267,6 +324,23 @@ class SearchRebuildIT extends AbstractPostgresIT {
 
   private TaskHandler handler() {
     return ctx.getBean("searchRebuildHandler", TaskHandler.class);
+  }
+
+  /** A handler like the app's, with this queue. */
+  private SearchRebuildHandler handlerWith(TaskQueue q) {
+    return new SearchRebuildHandler(state, docs, ctx.getBean(org.catalogueoflife.garrulus.search.doc.WorkDocLoader.class),
+        ctx.getBean(org.catalogueoflife.garrulus.search.doc.WorkDocWriter.class), client, indices,
+        ctx.getBean(SearchProperties.class), ctx.getBean(SearchSync.class), ctx.getBean(SearchWriteLock.class),
+        buildLock, q, ctx.getBean(org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper.class),
+        ctx.getBean(org.springframework.transaction.support.TransactionTemplate.class), java.time.Clock.systemUTC());
+  }
+
+  /** A BUILDING row of this version for an index that exists, with a task key no task holds. */
+  private String fakeBuild(String stamp) throws IOException {
+    String name = PREFIX + "-v" + SearchSchema.VERSION + "-" + stamp;
+    SearchFixtures.createIndex(client, name, null);
+    state.insertIndex(name, SearchSchema.VERSION, state.safePosition(), "search-build:" + name + ":0");
+    return name;
   }
 
   /** Every listed work id in Postgres. */
@@ -579,5 +653,139 @@ class SearchRebuildIT extends AbstractPostgresIT {
     assertThat(replicas(v0)).isEqualTo("0");
     assertThat(replicas(v1)).isEqualTo("0");
     assertThat(refresh(v1)).isEqualTo("1s");
+  }
+
+  @Test
+  void startTakesItsRowBeforeItDropsAReplica() throws Exception {
+    listed("Orderword");
+    rebuild("{}", "search-rebuild:first");
+    awaitBuilt();
+    indices.dropsWithABuildingRow.clear();
+
+    rebuild("{}", "search-rebuild:second");
+    awaitBuilt();
+    // the live index went to 0 replicas only once the new build's BUILDING row was there for afterSwap and the
+    // retirement to see
+    assertThat(indices.dropsWithABuildingRow).isNotEmpty().containsOnly(true);
+  }
+
+  @Test
+  void aFailedCreateFailsTheRow() throws Exception {
+    listed("Createword");
+    indices.failCreate = true;
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler().handle(task("{}")))
+        .hasMessageContaining("failed (test)");
+    List<SearchIndexRow> failed = state.byState("FAILED").stream().filter(r -> r.name().startsWith(PREFIX + "-"))
+        .toList();
+    assertThat(failed).hasSize(1);
+    assertThat(failed.getFirst().lastError()).contains("failed (test)");
+    assertThat(rows()).isEmpty();
+    assertThat(indices.list()).isEmpty();
+
+    // the next start goes ahead
+    indices.failCreate = false;
+    rebuild("{}", "search-rebuild:after-create");
+    awaitBuilt();
+    assertThat(indexedIds(alias)).isEqualTo(listedIds());
+  }
+
+  @Test
+  void aBuildThatMovesOnWhileTheStartLooksIsLeftAlone() throws Exception {
+    // the start reads the row with key K1; before it asks the queue, the build's batch queues K2, records it and ends
+    String building = fakeBuild("20200101-000000");
+    String k1 = "search-build:" + building + ":0";
+    String k2 = "search-build:" + building + ":7";
+    TaskQueue racing = new TaskQueue(ctx.getBean(org.catalogueoflife.garrulus.store.task.TaskMapper.class)) {
+      @Override
+      public Task live(String dedupKey) {
+        if (dedupKey.equals(k1)) {
+          jdbc.update("UPDATE search_index SET task_key = ?, built_until_id = 7 WHERE name = ?", k2, building);
+          return null; // K1's task has ended
+        }
+        return super.live(dedupKey);
+      }
+    };
+    List<String> before = indices.list();
+
+    handlerWith(racing).handle(task("{}"));
+
+    // the build is not failed, its index not deleted, no second build started
+    assertThat(state.byName(building).state()).isEqualTo("BUILDING");
+    assertThat(state.byName(building).taskKey()).isEqualTo(k2);
+    assertThat(exists(building)).isTrue();
+    assertThat(indices.list()).isEqualTo(before);
+    assertThat(rows()).extracting(SearchIndexRow::name).containsExactly(building);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = ? AND state = 'QUEUED'", Integer.class,
+        TYPE)).isZero();
+  }
+
+  @Test
+  void afterTheSwapNoReplicaIsRaisedBesideABuildThatStarted() throws Exception {
+    listed("Swapword");
+    rebuild("{}", "search-rebuild:first");
+    awaitBuilt();
+    String old = liveRow().name();
+
+    GATE.arm(p -> p.path("finish").asBoolean(false));
+    rebuild("{}", "search-rebuild:second");
+    GATE.awaitReached();
+    String building = rows().getFirst().name();
+    String next;
+    try (SearchBuildLock.Hold hold = buildLock.hold()) {
+      GATE.release();
+      // the finish swaps and then waits for the lock before it checks for builds and raises the replica
+      await().atMost(60, SECONDS).until(buildLock::hasQueuedThreads);
+      assertThat(aliasTarget(alias)).isEqualTo(building);
+      // a start got the lock first: its BUILDING row is there, the live index dropped
+      next = fakeBuild("20990101-000000");
+    }
+    await().atMost(60, SECONDS).until(() -> !exists(old));
+    awaitIdle();
+    // two copies: the new live index alone and the build beside it
+    assertThat(replicas(building)).isEqualTo("0");
+    assertThat(state.byName(next).state()).isEqualTo("BUILDING");
+  }
+
+  @Test
+  void theFinishStopsWhenItsIndexGoesDuringTheCatchUp() throws Exception {
+    long a = listed("Catchword one");
+    long b = listed("Catchword two");
+    long c = listed("Catchword three");
+    GATE.arm(p -> p.path("finish").asBoolean(false));
+    rebuild("{}", "search-rebuild:catch-up");
+    GATE.awaitReached();
+    String building = rows().getFirst().name();
+    // three outbox rows after the build's start: two catch-up batches of two (garrulus.search.sync-batch)
+    for (long w : List.of(a, b, c)) jdbc.update("UPDATE work SET title = title || ' changed' WHERE id = ?", w);
+    state.recordFailure(a, building, "refused by the build");
+    indices.goneAtListing(building, 2); // gone before the second catch-up batch
+
+    GATE.release();
+    await().atMost(60, SECONDS).until(() -> jdbc.queryForObject(
+        "SELECT count(*) FROM task WHERE type = ? AND state = 'DEAD' AND dedup_key = ?", Integer.class, TYPE,
+        "search-build:" + building + ":finish") == 1);
+
+    SearchIndexRow row = state.byName(building);
+    assertThat(row.state()).isEqualTo("FAILED");
+    assertThat(row.lastError()).contains("gone");
+    // nothing wrote to it again: Elasticsearch would have made an index of that name without the mapping
+    assertThat(exists(building)).isFalse();
+    assertThat(aliasTarget(alias)).isNull();
+    assertThat(state.failures(1000)).extracting(SearchFailureRow::indexName).doesNotContain(building);
+  }
+
+  @Test
+  void aBatchWhoseIndexIsGoneFailsAndDropsItsFailures() throws Exception {
+    long w = listed("Goneword");
+    String name = PREFIX + "-v" + SearchSchema.VERSION + "-20200101-000000";
+    state.insertIndex(name, SearchSchema.VERSION, state.safePosition(), "search-build:" + name + ":0");
+    state.recordFailure(w, name, "refused by the build");
+
+    handler().handle(task("{\"index\":\"" + name + "\",\"afterId\":0,\"batch\":10}"));
+
+    assertThat(state.byName(name).state()).isEqualTo("FAILED");
+    assertThat(state.byName(name).lastError()).contains("gone");
+    assertThat(exists(name)).isFalse();
+    assertThat(state.failures(1000)).extracting(SearchFailureRow::indexName).doesNotContain(name);
   }
 }

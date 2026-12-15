@@ -11,7 +11,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.task.NonRetryableTaskException;
@@ -47,27 +46,33 @@ import tools.jackson.databind.node.ObjectNode;
  * under {@code garrulus.search.index} are ever looked at or touched. Three payloads:
  *
  * <ul>
- *   <li>{@code {}} (also {@code {"batch":n}}, default 2000, at most 10000): starts a build. While a BUILDING index of
- *       this version has a live task (its {@code task_key} is held by a QUEUED or RUNNING task) it does nothing (INFO).
+ *   <li>{@code {}} (also {@code {"batch":n}}, default 2000, at most 10000): starts a build, all of it holding the
+ *       {@link SearchBuildLock}. While a BUILDING index of this version has a live task (its {@code task_key} is held by
+ *       a QUEUED or RUNNING task) it does nothing (INFO).
  *       While this version and an older one are both LIVE (between the two steps of a schema change) it refuses with a
  *       {@link NonRetryableTaskException} before anything changed: a build then would hold a third copy.
- *       A BUILDING index without one, or of another schema version, is set FAILED; then every index under the prefix
- *       that is neither a LIVE index (of any version) nor the target of this version's alias is deleted with its
- *       failure rows. The disk check ({@link DiskCheck}, with the primary size of the largest live index; none: no
- *       check) refuses the build as a {@link NonRetryableTaskException} and the admin notice {@code SEARCH_DISK_LOW}
- *       (key {@code search-disk-low:<UTC date>}) before anything changed. Else every live index drops to 0 replicas, the
- *       new index is created (0 replicas, refresh off, {@code garrulus.search.shards} primaries), its BUILDING row starts
- *       at the outbox's safe position, and the first batch is queued.</li>
+ *       A BUILDING index without one, or of another schema version, is set FAILED, but only while its row still holds
+ *       the key that was read (a batch may have queued its continuation and recorded the new key meanwhile: then the
+ *       start does nothing, INFO); then every index under the prefix that is neither a LIVE index (of any version), nor
+ *       a build, nor the target of this version's alias is deleted with its failure rows. The disk check
+ *       ({@link DiskCheck}, with the primary size of the largest live index; none: no check) refuses the build as a
+ *       {@link NonRetryableTaskException} and the admin notice {@code SEARCH_DISK_LOW} (key
+ *       {@code search-disk-low:<UTC date>}) before anything changed. Else the new BUILDING row is written first (at
+ *       the outbox's safe position, with the first batch's key), then every live index drops to 0 replicas and the
+ *       new index is created (0 replicas, refresh off, {@code garrulus.search.shards} primaries); a failure there sets
+ *       the row FAILED. Then the first batch is queued.</li>
  *   <li>{@code {"index","afterId","batch"}} (key {@code search-build:<index>:<afterId>}): writes the next {@code batch}
  *       listed works after {@code afterId} to the new index, queues the next batch (or the finish when fewer came back)
  *       and only then records its progress with the key of that task, so a BUILDING row whose key no task holds is a
  *       build that died.</li>
  *   <li>{@code {"index","finish":true}} (key {@code search-build:<index>:finish}): catches up through the outbox from
  *       the build's start until a batch comes back short (every work touched since the start is written again as it
- *       is now), sets refresh to 1 s and waits for green; then, holding the {@link SearchWriteLock}, writes the last
- *       rows of the outbox, moves the alias atomically and marks the index LIVE (the old LIVE index of this version
- *       RETIRED). After the lock the old index is deleted with its failure rows and the new one raised to one replica,
- *       unless a LIVE index of another version remains: {@link SearchRetirement} raises it when that one goes.</li>
+ *       is now; before each batch the row must still be BUILDING and the index there, else the task fails for good and
+ *       a missing index's build is FAILED), sets refresh to 1 s and waits for green; then, holding the
+ *       {@link SearchWriteLock}, writes the last rows of the outbox, moves the alias atomically and marks the index LIVE
+ *       (the old LIVE index of this version RETIRED). After that lock, holding the {@link SearchBuildLock}, the old
+ *       index is deleted with its failure rows and the new one raised to one replica, unless a LIVE index of another
+ *       version remains ({@link SearchRetirement} raises it when that one goes) or a new build has started.</li>
  * </ul>
  *
  * <p>Every continuation queues at {@code LIVE} whatever the first task's priority: the old index is frozen while a
@@ -75,6 +80,9 @@ import tools.jackson.databind.node.ObjectNode;
  * green in time) defers the task by 5 minutes without an attempt; every step may run again (at-least-once delivery):
  * a batch whose progress already passed it, or a step for an index that is no longer BUILDING, does nothing.
  * The handler runs only with {@code garrulus.search.sync-enabled}; without it its tasks wait in the queue.
+ *
+ * <p>Locks: the start and {@code afterSwap} take the {@link SearchBuildLock}, the swap the {@link SearchWriteLock};
+ * no step holds both (the swap releases the write lock before {@code afterSwap}).
  */
 @Component
 public class SearchRebuildHandler implements TaskHandler {
@@ -117,13 +125,12 @@ public class SearchRebuildHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final Clock clock;
 
-  /** One start at a time in this process, so two {@code {}} tasks with different keys cannot both start a build. */
-  private final ReentrantLock startLock = new ReentrantLock();
+  private final SearchBuildLock buildLock;
 
   public SearchRebuildHandler(SearchStateMapper state, SearchDocMapper docs, WorkDocLoader loader,
       WorkDocWriter writer, @Qualifier("bulkClient") ElasticsearchClient client, SearchIndices indices,
-      SearchProperties props, SearchSync sync, SearchWriteLock lock, TaskQueue queue, AdminNoticeMapper notices,
-      TransactionTemplate tx, Clock clock) {
+      SearchProperties props, SearchSync sync, SearchWriteLock lock, SearchBuildLock buildLock, TaskQueue queue,
+      AdminNoticeMapper notices, TransactionTemplate tx, Clock clock) {
     this.state = state;
     this.docs = docs;
     this.loader = loader;
@@ -133,6 +140,7 @@ public class SearchRebuildHandler implements TaskHandler {
     this.props = props;
     this.sync = sync;
     this.lock = lock;
+    this.buildLock = buildLock;
     this.queue = queue;
     this.notices = notices;
     this.tx = tx;
@@ -206,8 +214,7 @@ public class SearchRebuildHandler implements TaskHandler {
   // ---------------------------------------------------------------------------------------------------- the start
 
   private void start(int batch) {
-    startLock.lock();
-    try {
+    try (SearchBuildLock.Hold hold = buildLock.hold()) {
       List<SearchIndexRow> builds = ours(state.byState(BUILDING));
       for (SearchIndexRow b : builds) {
         if (b.schemaVersion() == SearchSchema.VERSION && b.taskKey() != null && queue.live(b.taskKey()) != null) {
@@ -222,12 +229,20 @@ public class SearchRebuildHandler implements TaskHandler {
             ? "a build of schema version " + b.schemaVersion() + ", which this indexer (version "
                 + SearchSchema.VERSION + ") does not finish"
             : "the build stopped: no task holds its key " + b.taskKey();
-        fail(b.name(), why);
+        // only the row as it was read: a batch that queued its continuation and recorded the new key between the
+        // row's read and the queue's answer is a running build, whose index must stay
+        if (state.failBuild(b.name(), b.taskKey(), why) == 0) {
+          LOG.info("SEARCH_REBUILD: the build of {} moved on while the start looked (its key {} was replaced or the "
+              + "build ended), no second build is started", b.name(), b.taskKey());
+          return;
+        }
+        LOG.warn("SEARCH_REBUILD: {} is FAILED: {}", b.name(), why);
       }
 
       List<String> existing = indices.list();
       Set<String> keep = new LinkedHashSet<>();
       for (SearchIndexRow r : ours(state.byState(LIVE))) keep.add(r.name());
+      for (SearchIndexRow r : ours(state.byState(BUILDING))) keep.add(r.name()); // none now: a build is never deleted
       String aliased = indices.aliasTarget(SearchSchema.alias(props.index()));
       if (aliased != null) keep.add(aliased);
       for (String name : existing) {
@@ -239,18 +254,22 @@ public class SearchRebuildHandler implements TaskHandler {
 
       List<String> live = keep.stream().filter(existing::contains).toList();
       checkDisk(live);
-      // the cluster holds at most two copies: the live indices go down to one while the new one is built
-      for (String name : live) indices.setReplicas(name, 0);
 
       String name = freeName(existing);
-      indices.create(name, props.shards(), Map.of());
       String key = batchKey(name, 0);
+      // the row first: from here afterSwap and the retirement see a build and raise no replica beside it
       state.insertIndex(name, SearchSchema.VERSION, state.safePosition(), key);
+      try {
+        // the cluster holds at most two copies: the live indices go down to one while the new one is built
+        for (String l : live) indices.setReplicas(l, 0);
+        indices.create(name, props.shards(), Map.of());
+      } catch (RuntimeException e) {
+        fail(name, "the start failed: " + cut(e.toString()));
+        throw e;
+      }
       queue.enqueue(TYPE, batchPayload(name, 0, batch), TaskPriority.LIVE, key);
       LOG.info("SEARCH_REBUILD: building {} ({} shards, {} works a batch); live indices at 0 replicas: {}", name,
           props.shards(), batch, live);
-    } finally {
-      startLock.unlock();
     }
   }
 
@@ -316,7 +335,7 @@ public class SearchRebuildHandler implements TaskHandler {
     }
     if (!indices.list().contains(index)) {
       // never write to a missing index: Elasticsearch would create one of that name without the mapping
-      fail(index, "its index is gone");
+      failGone(index);
       return;
     }
 
@@ -357,14 +376,21 @@ public class SearchRebuildHandler implements TaskHandler {
       return;
     }
     if (!building(row, index, "finish")) return;
-    if (!indices.list().contains(index)) {
-      fail(index, "its index is gone");
-      return;
-    }
 
-    // catch up without the lock while the sync keeps the live index current
-    while (sync.syncBatch(state.byName(index), index, false) >= props.syncBatch()) {
-      // full batches: more may wait
+    // catch up without the lock while the sync keeps the live index current; before each batch the build must still
+    // be BUILDING and its index there (never write to a missing index: Elasticsearch would create one of that name
+    // without the mapping)
+    while (true) {
+      SearchIndexRow now = state.byName(index);
+      if (now == null || !BUILDING.equals(now.state())) {
+        throw new NonRetryableTaskException("the build of " + index + " ended during its catch-up: the index is "
+            + (now == null ? "no longer in search_index" : now.state()));
+      }
+      if (!indices.list().contains(index)) {
+        failGone(index);
+        throw new NonRetryableTaskException("the index " + index + " is gone, its build is FAILED");
+      }
+      if (sync.syncBatch(now, index, false) < props.syncBatch()) break; // a short batch: caught up
     }
     indices.setRefresh(index, "1s");
     indices.waitGreen(index, GREEN_WAIT);
@@ -407,6 +433,13 @@ public class SearchRebuildHandler implements TaskHandler {
    * retirement raises it) or a new build of this version runs (the cluster holds two copies already).
    */
   private void afterSwap(String index, @Nullable String old) {
+    // the check for a build and the raise as one step against a start (SearchBuildLock)
+    try (SearchBuildLock.Hold hold = buildLock.hold()) {
+      deleteOldAndRaise(index, old);
+    }
+  }
+
+  private void deleteOldAndRaise(String index, @Nullable String old) {
     Set<String> gone = new LinkedHashSet<>();
     if (old != null && !old.equals(index)) gone.add(old);
     List<String> existing = indices.list();
@@ -453,6 +486,12 @@ public class SearchRebuildHandler implements TaskHandler {
   private void fail(String index, String why) {
     state.setState(index, FAILED, why);
     LOG.warn("SEARCH_REBUILD: {} is FAILED: {}", index, why);
+  }
+
+  /** The build's index is gone: FAILED, and its failure rows go with it. */
+  private void failGone(String index) {
+    fail(index, "its index is gone");
+    state.deleteFailures(index);
   }
 
   private boolean ours(SearchIndexRow row) {

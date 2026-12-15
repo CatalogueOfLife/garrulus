@@ -43,6 +43,7 @@ class SearchRetirementIT extends AbstractPostgresIT {
   @Autowired JdbcTemplate jdbc;
   @Autowired SearchStateMapper state;
   @Autowired SearchRetirement retirement;
+  @Autowired SearchBuildLock buildLock;
   @Autowired @Qualifier("bulkClient") ElasticsearchClient client;
 
   private String oldIndex;
@@ -142,5 +143,31 @@ class SearchRetirementIT extends AbstractPostgresIT {
     seen(NEW, 11);
     retirement.check();
     nothingChanged();
+  }
+
+  @Test
+  void noReplicaIsRaisedBesideABuildThatStarted() throws Exception {
+    seen(NEW, 0);
+    seen(OLD, 11);
+    java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+    try {
+      java.util.concurrent.Future<?> check;
+      try (SearchBuildLock.Hold hold = buildLock.hold()) {
+        check = pool.submit(retirement::check);
+        // the retirement waits for the lock before it checks for builds and raises the replica
+        org.awaitility.Awaitility.await().atMost(60, java.util.concurrent.TimeUnit.SECONDS)
+            .until(buildLock::hasQueuedThreads);
+        // a start got the lock first: its BUILDING row of this version is there
+        String started = PREFIX + "-v" + NEW + "-20990101-000000";
+        SearchFixtures.createIndex(client, started, null);
+        state.insertIndex(started, NEW, state.safePosition(), "search-build:" + started + ":0");
+      }
+      check.get(60, java.util.concurrent.TimeUnit.SECONDS);
+    } finally {
+      pool.shutdownNow();
+    }
+    assertThat(state.byName(oldIndex).state()).isEqualTo("RETIRED");
+    // two copies: the live index alone and the build beside it
+    assertThat(replicas(newIndex)).isEqualTo("0");
   }
 }

@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
  * the web of this version reads and no web of that version has for ten minutes ({@code search_reader}, which every web
  * writes each minute). Then its index is deleted, its row RETIRED with its failure rows deleted, and this version's
  * LIVE index, kept at one copy until then, raised to one replica (not while a build of this version runs, which keeps
- * the cluster at two copies itself; the build's finish raises it). An index of another version whose web read within
+ * the cluster at two copies itself; the build's finish raises it). The check for a build and the raise hold the
+ * {@link SearchBuildLock}, inside this class's monitor. An index of another version whose web read within
  * the ten minutes stays, and so does every BUILDING index.
  *
  * <p>{@link #check} runs every minute on the default scheduler and does nothing with {@code
@@ -41,12 +42,15 @@ public class SearchRetirement {
   private final SearchStateMapper state;
   private final SearchIndices indices;
   private final SearchProperties props;
+  private final SearchBuildLock buildLock;
   private final Clock clock;
 
-  public SearchRetirement(SearchStateMapper state, SearchIndices indices, SearchProperties props, Clock clock) {
+  public SearchRetirement(SearchStateMapper state, SearchIndices indices, SearchProperties props,
+      SearchBuildLock buildLock, Clock clock) {
     this.state = state;
     this.indices = indices;
     this.props = props;
+    this.buildLock = buildLock;
     this.clock = clock;
   }
 
@@ -82,9 +86,12 @@ public class SearchRetirement {
     if (gone.isEmpty()) return;
 
     for (SearchIndexRow o : gone) indices.delete(o.name());
-    boolean building = state.byState("BUILDING").stream()
-        .anyMatch(r -> r.schemaVersion() == SearchSchema.VERSION && SearchSchema.ours(prefix, r.name()));
-    if (gone.size() == others.size() && !building) indices.setReplicas(mine.name(), 1);
+    // the check for a build and the raise as one step against a start, which writes its row before it drops replicas
+    try (SearchBuildLock.Hold hold = buildLock.hold()) {
+      boolean building = state.byState("BUILDING").stream()
+          .anyMatch(r -> r.schemaVersion() == SearchSchema.VERSION && SearchSchema.ours(prefix, r.name()));
+      if (gone.size() == others.size() && !building) indices.setReplicas(mine.name(), 1);
+    }
     for (SearchIndexRow o : gone) {
       state.setState(o.name(), "RETIRED", null);
       state.deleteFailures(o.name());
