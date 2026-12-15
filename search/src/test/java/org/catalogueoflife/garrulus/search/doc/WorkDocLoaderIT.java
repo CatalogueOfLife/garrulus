@@ -115,13 +115,39 @@ class WorkDocLoaderIT extends AbstractSearchIT {
     assertThat(mapper.listedIdsAfter(a - 1, 1000)).contains(a, c).doesNotContain(a + 1);
     assertThat(mapper.listedIdsAfter(a, 1)).hasSize(1);
     assertThat(mapper.maxListedId()).isGreaterThanOrEqualTo(c);
-    jdbc.update("INSERT INTO source (title, origin, level, subfields, oa_model, country) "
-        + "VALUES ('J', 'MANUAL', 'SPECIES', '{1105}', 'GOLD', 'DE')");
+    long followed = jdbc.queryForObject("INSERT INTO source (title, origin, tier, level, subfields, oa_model, country) "
+        + "VALUES ('J', 'MANUAL', 'FOLLOWED', 'SPECIES', '{1105}', 'GOLD', 'DE') RETURNING id", Long.class);
     assertThat(mapper.journalFacts()).anySatisfy(f -> {
+      assertThat(f.id()).isEqualTo(followed);
       assertThat(f.level()).isEqualTo("SPECIES");
       assertThat(f.subfields()).containsExactly("1105");
       assertThat(f.oaModel()).isEqualTo("GOLD");
       assertThat(f.country()).isEqualTo("DE");
     });
+  }
+
+  @Test
+  void journalFactsHoldFollowedJournalsAndThoseWithAListedWork() {
+    long followed = source("FOLLOWED");
+    long candidateListed = source("CANDIDATE");
+    long excludedNotified = source("EXCLUDED");
+    long candidateUnlisted = source("CANDIDATE");
+    long candidateEmpty = source("CANDIDATE");
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", candidateListed,
+        DocFixtures.work(jdbc, "INDEXED", "a", null, null, null));
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", excludedNotified,
+        DocFixtures.work(jdbc, "NOTIFIED", "b", null, null, null));
+    jdbc.update("UPDATE work SET source_id = ? WHERE id = ?", candidateUnlisted,
+        DocFixtures.work(jdbc, "MATCHED", "c", null, null, null));
+
+    // the journals a listed work can be of, and every followed one: not the registry's thousands of candidates
+    assertThat(mapper.journalFacts()).extracting(f -> f.id())
+        .contains(followed, candidateListed, excludedNotified)
+        .doesNotContain(candidateUnlisted, candidateEmpty);
+  }
+
+  private long source(String tier) {
+    return jdbc.queryForObject("INSERT INTO source (title, origin, tier) VALUES ('J', 'MANUAL', ?) RETURNING id",
+        Long.class, tier);
   }
 }

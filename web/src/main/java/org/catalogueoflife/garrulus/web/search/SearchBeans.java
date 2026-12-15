@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class SearchBeans {
 
+  /** Read again every minute by {@link JournalFactsRefresh}. */
   @Bean
   JournalFacts journalFacts(SearchDocMapper mapper) {
     return new JournalFacts(mapper, Clock.systemUTC());

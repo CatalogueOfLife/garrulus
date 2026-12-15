@@ -56,6 +56,7 @@ class WorkSearchIT extends AbstractSearchIT {
   @Autowired @Qualifier("bulkClient") ElasticsearchClient bulkClient;
 
   private MutableClock clock;
+  private JournalFacts facts;
   private WorkSearch search;
 
   @BeforeEach
@@ -63,7 +64,8 @@ class WorkSearchIT extends AbstractSearchIT {
     jdbc.execute("TRUNCATE work, source, name_string CASCADE");
     SearchFixtures.reset(ctx);
     clock = new MutableClock();
-    search = new WorkSearch(client, new JournalFacts(docMapper, clock), SearchSchema.alias(props.index()));
+    facts = new JournalFacts(docMapper, clock);
+    search = new WorkSearch(client, facts, SearchSchema.alias(props.index()));
   }
 
   @AfterEach
@@ -746,9 +748,10 @@ class WorkSearchIT extends AbstractSearchIT {
     assertThat(ids(taxonomic)).isEmpty();
     assertThat(facet(filter(x -> x), "level")).containsExactly(new FacetCount("BROAD", 1));
     jdbc.update("UPDATE source SET level = 'TAXONOMIC' WHERE id = ?", src);
-    // the journal facts are read again only once they are a minute old
+    // the journal facts are read again only by a refresh (web's JournalFactsRefresh, every minute)
+    clock.advance(java.time.Duration.ofHours(1));
     assertThat(ids(taxonomic)).isEmpty();
-    clock.advance(java.time.Duration.ofSeconds(61));
+    facts.refresh();
     assertThat(ids(taxonomic)).containsExactly(w);
     assertThat(facet(filter(x -> x), "level")).containsExactly(new FacetCount("TAXONOMIC", 1));
   }

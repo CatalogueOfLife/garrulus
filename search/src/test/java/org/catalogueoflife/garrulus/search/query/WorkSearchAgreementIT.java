@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -24,6 +25,7 @@ import org.catalogueoflife.garrulus.search.test.SearchFixtures;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.names.YearCount;
 import org.catalogueoflife.garrulus.store.search.FacetCount;
+import org.catalogueoflife.garrulus.store.search.JournalFactRow;
 import org.catalogueoflife.garrulus.store.search.SearchDocMapper;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
 import org.catalogueoflife.garrulus.store.search.WorkFilter;
@@ -65,6 +67,7 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
 
   private final Fx fx = new Fx();
   private WorkSearch search;
+  private WorkSearch otherNoneForm;
   /** Every fixture work (one not listed), in the order of the SQL list: list date descending, undated last, id descending. */
   private List<Long> listOrder;
   private Map<Long, Row> rows;
@@ -231,6 +234,12 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
     SearchFixtures.indexAll(ctx);
 
     search = new WorkSearch(client, new JournalFacts(docMapper, new MutableClock()), SearchSchema.alias(props.index()));
+    // the fixture has more measured journals than others, so level '' is asked as "of an unmeasured journal or of
+    // none"; ten journals without works and level make the others the longer list, "of no measured journal"
+    List<JournalFactRow> padded = new ArrayList<>(docMapper.journalFacts());
+    for (int i = 0; i < 10; i++) padded.add(new JournalFactRow(Long.MAX_VALUE - i, null, List.of(), null, null));
+    otherNoneForm = new WorkSearch(client, new JournalFacts(() -> padded, new MutableClock()),
+        SearchSchema.alias(props.index()));
   }
 
   @AfterAll
@@ -440,6 +449,11 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
     for (String facet : WorkSearch.FACETS) {
       soft.assertThat(page.facets().get(facet)).as("facet " + facet).isEqualTo(facets.get(facet));
     }
+    // the other form of level '' (FilterQueries.levelNone), in the filter and the level facet's bucket
+    var other = otherNoneForm.page(f, 100, 0, WorkSearch.FACETS);
+    soft.assertThat(other.ids()).as("ids, other level '' form").isEqualTo(expected);
+    soft.assertThat(other.total()).as("total, other level '' form").isEqualTo(expected.size());
+    soft.assertThat(other.facets().get("level")).as("facet level, other level '' form").isEqualTo(facets.get("level"));
 
     // without the mentionedIn facet the query is the filter itself, the facets top-level: another request shape
     List<String> others = WorkSearch.FACETS.stream().filter(x -> !x.equals("mentionedIn")).toList();

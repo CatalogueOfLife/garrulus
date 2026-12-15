@@ -23,7 +23,6 @@ import org.jspecify.annotations.Nullable;
 final class FilterQueries {
 
   static final String NAMES = "names";
-  private static final List<String> MEASURED = List.of("TAXONOMIC", "SPECIES", "BROAD");
 
   private final JournalFacts facts;
 
@@ -76,8 +75,23 @@ final class FilterQueries {
       for (String l : named) ids.addAll(facts.levelIds(l));
       any.add(sourceIn(ids)); // a level no journal has: nothing
     }
-    if (f.levelNone()) any.add(not(sourceIn(measuredIds())));
+    if (f.levelNone()) any.add(levelNone());
     return or(any);
+  }
+
+  /**
+   * The works of level {@code ''}: of a journal measured NONE or not at all, or of no journal. Of its two forms, the
+   * works of no measured journal or the works of an unmeasured one plus those without a journal, the one with the
+   * shorter list of journals (a terms query costs per term). They agree but for a journal whose first work was listed
+   * since the last refresh and that is not followed (it is in neither list for up to a minute: the first form counts its
+   * works, the second does not).
+   */
+  Query levelNone() {
+    JournalFacts.Levels l = facts.levels();
+    if (l.unmeasured().size() < l.measured().size()) {
+      return or(List.of(sourceIn(l.unmeasured()), not(Query.of(x -> x.exists(e -> e.field("source"))))));
+    }
+    return not(sourceIn(l.measured()));
   }
 
   @Nullable Query oa(WorkFilter f) {
@@ -225,13 +239,6 @@ final class FilterQueries {
   /** The works of these journals; none for an empty list. */
   Query sourceIn(List<String> ids) {
     return ids.isEmpty() ? Query.of(x -> x.matchNone(m -> m)) : terms("source", ids);
-  }
-
-  /** The journals measured TAXONOMIC, SPECIES or BROAD: every other work is of level {@code ''}. */
-  List<String> measuredIds() {
-    List<String> ids = new ArrayList<>();
-    for (String l : MEASURED) ids.addAll(facts.levelIds(l));
-    return ids;
   }
 
   static Query term(String field, String value) {

@@ -30,6 +30,6 @@ public interface SearchDocMapper {
   /** The highest id of a listed work, 0 without one. */
   long maxListedId();
 
-  /** Level, subfields, open-access model and country of every source. */
+  /** Level, subfields, open-access model and country of every followed journal and every journal with a listed work. */
   List<JournalFactRow> journalFacts();
 }

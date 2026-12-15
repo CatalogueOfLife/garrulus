@@ -1,11 +1,6 @@
 package org.catalogueoflife.garrulus.web;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import org.catalogueoflife.garrulus.search.query.JournalFacts;
 import org.catalogueoflife.garrulus.search.test.EsTestContainer;
 import org.catalogueoflife.garrulus.search.test.SearchFixtures;
@@ -45,32 +40,15 @@ public abstract class AbstractPostgresIT {
   public static final String INDEX_PREFIX = "garrulus-test-" + UUID.randomUUID().toString().substring(0, 8);
 
   /**
-   * The journals' levels, subfields and the like are read once a minute in production; the ITs change them between
-   * requests, so theirs are read at every search (a clock that is a minute later at every look).
+   * The journals' levels, subfields and the like are read once a minute in production ({@code JournalFactsRefresh});
+   * the ITs change them between requests, so theirs are read at every search.
    */
   @TestConfiguration
   static class UncachedJournalFacts {
     @Bean
     @Primary
     JournalFacts uncachedJournalFacts(SearchDocMapper mapper) {
-      AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-01-01T00:00:00Z"));
-      Clock ticking = new Clock() {
-        @Override
-        public ZoneId getZone() {
-          return ZoneId.of("UTC");
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-          return this;
-        }
-
-        @Override
-        public Instant instant() {
-          return now.updateAndGet(t -> t.plus(Duration.ofMinutes(2)));
-        }
-      };
-      return new JournalFacts(mapper, ticking);
+      return JournalFacts.loadingOnEveryRead(mapper);
     }
   }
 

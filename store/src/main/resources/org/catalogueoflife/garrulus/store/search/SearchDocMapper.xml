@@ -110,7 +110,13 @@
     SELECT COALESCE(max(id), 0) FROM work WHERE state IN ('INDEXED', 'NOTIFIED')
   </select>
 
+  <!-- the journals a listed work can be of (work_source_idx), and every followed one: not the registry's candidates
+       and excluded journals without a listed work, which no search can find -->
   <select id="journalFacts" resultMap="journalFact">
-    SELECT id, level, subfields, oa_model, country FROM source ORDER BY id
+    SELECT s.id, s.level, s.subfields, s.oa_model, s.country
+      FROM source s
+     WHERE s.tier = 'FOLLOWED'
+        OR EXISTS (SELECT 1 FROM work w WHERE w.source_id = s.id AND w.state IN ('INDEXED', 'NOTIFIED'))
+     ORDER BY s.id
   </select>
 </mapper>

@@ -56,7 +56,7 @@ final class Facets {
       case "level" -> {
         Map<String, Query> buckets = new LinkedHashMap<>();
         for (String l : LEVELS) buckets.put(l, queries.sourceIn(facts.levelIds(l)));
-        buckets.put(NO_LEVEL, FilterQueries.not(queries.sourceIn(queries.measuredIds())));
+        buckets.put(NO_LEVEL, queries.levelNone());
         yield filters(buckets);
       }
       // each part counts the works the filter with that part alone lists, whatever the request's own parts; it runs

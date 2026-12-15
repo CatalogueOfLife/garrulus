@@ -50,6 +50,37 @@ class WorkSearchRequestTest {
     assertThat(aggs.at("/mentionedIn/filters/filters").propertyNames()).containsExactly("TITLE", "ABSTRACT", "BODY");
   }
 
+  /** The level clause of a request for {@code level=none}, and the facet's NONE bucket, with these journals. */
+  private static List<JsonNode> levelNone(List<JournalFactRow> rows) {
+    WorkSearch s = new WorkSearch(null, new JournalFacts(() -> rows, new MutableClock()), "garrulus-works-v1");
+    WorkFilter f = WorkFilter.builder().level(List.of("")).build();
+    JsonNode req = JSON.readTree(JsonpUtils.toJsonString(s.pageRequest(f, 20, 0, List.of("level")),
+        new Jackson3JsonpMapper()));
+    // the filter has the level clause alone: it is the query
+    return List.of(req.get("query"), req.at("/aggregations/level/filters/filters/NONE"));
+  }
+
+  private static JournalFactRow fact(long id, String level) {
+    return new JournalFactRow(id, level, List.of(), null, null);
+  }
+
+  @Test
+  void levelNoneTakesTheShorterListOfJournals() {
+    // more measured journals than others: the others and the works without a journal
+    for (JsonNode q : levelNone(List.of(fact(1, "TAXONOMIC"), fact(2, "SPECIES"), fact(3, "BROAD"), fact(4, null)))) {
+      assertThat(q.at("/bool/must_not").isMissingNode()).isTrue();
+      assertThat(q.at("/bool/should")).hasSize(2);
+      assertThat(q.at("/bool/should/0/terms/source")).hasSize(1);
+      assertThat(q.at("/bool/should/0/terms/source/0").asString()).isEqualTo("4");
+      assertThat(q.at("/bool/should/1/bool/must_not/0/exists/field").asString()).isEqualTo("source");
+    }
+    // more others: every work not of a measured journal
+    for (JsonNode q : levelNone(List.of(fact(1, "TAXONOMIC"), fact(2, "NONE"), fact(3, null), fact(4, null)))) {
+      assertThat(q.at("/bool/must_not/0/terms/source")).hasSize(1);
+      assertThat(q.at("/bool/must_not/0/terms/source/0").asString()).isEqualTo("1");
+    }
+  }
+
   @Test
   void withoutItTheQueryIsTheFilter() {
     WorkFilter f = WorkFilter.builder().source(7L).mentionedIn(List.of("TITLE")).build();
