@@ -438,6 +438,9 @@ garrulus:
     ubiquity: 0.50
     ubiquity-full-share: 0.02
     threshold: 0.35
+    # a genus-rank uninomial nothing in the work supports (an act, italics or markup, a rank word, a mention of one of
+    # its species, all outside the references) is never a main subject; salience is stored unchanged (GenusGuard)
+    genus-guard: ${GARRULUS_SALIENCE_GENUS_GUARD:true}
 
   links:
     # identifier lookups of works and journals (LINK_WORK, LINK_SOURCE); every lookup has garrulus.links.<name>.enabled

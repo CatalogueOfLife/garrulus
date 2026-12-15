@@ -123,6 +123,22 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
 - `indexer` salience (properties only, no env variables; set them in `application.yml`, `.env` or as `-D`/args):
   `garrulus.salience.{title=0.40, abstract=0.20, act=0.35, heading=0.15, share=0.25, repeat=0.15, ubiquity=0.50,
   ubiquity-full-share=0.02, threshold=0.35}`. A name with salience >= threshold is a main subject of the work.
+- Genus guard (`GenusGuard`, `GARRULUS_SALIENCE_GENUS_GUARD`, `garrulus.salience.genus-guard`, default true): a genus
+  that nothing in the work supports is never a main subject. Production showed lone genera that COL knows as main
+  subjects: "Scopus" (the database), "Karnataka", "Tanzania", "Microbiota", "Bovine", "Sousa" (an author). Checked are
+  names of kind UNINOMIAL whose parsed rank (`name_string.rank`) is GENUS. One of four supports, each outside REFERENCE
+  blocks, keeps the flag: a mention with an act; a mention in italics or taxon markup (generator ITALIC or
+  TAXON_MARKUP); a mention with the rank word beside it ("the genus Sousa", the finder's `rankWord` hint, stored as
+  `"rankWord":true` in `mention.evidence`); a mention of another name that starts with the genus and a space (a
+  species, "Carabus monilis" or "Carabus (Morphocarabus) monilis"). An abbreviation that was not expanded ("B.
+  darlingi") does not count. The finder still finds and stores the name; only `main_subject` changes, and with it the
+  work's codes and taxgroups (an unsupported genus adds neither). Salience is stored unchanged. Indexing, the XR
+  re-placement and `RESCORE_SALIENCE` share `WorkIndexer.aggregate`, so all three apply it. A change of the switch, and
+  the first deploy, reach the stored works with `RESCORE_SALIENCE {"all":true}`; mentions stored before the guard have
+  no `rankWord` in their evidence, so that support counts only after a re-find (`REPROCESS_NAMES`). A known cost: a
+  higher taxon stored as a genus-rank uninomial (production has "Homoptera", "Sauria", "Rhopalocera" that way) is
+  checked like any genus and loses its main-subject flag unless something supports it; a production sample measures
+  how often that happens. Curated dev measurement: `docs/judging.md`, "Genus guard (Task 11)".
 
 ## Index and lifecycle tasks
 

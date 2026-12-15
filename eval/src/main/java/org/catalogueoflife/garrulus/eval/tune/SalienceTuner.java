@@ -7,7 +7,9 @@ import org.catalogueoflife.garrulus.finder.api.Act;
 import org.catalogueoflife.garrulus.finder.api.Block;
 import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.finder.api.FinderResult;
+import org.catalogueoflife.garrulus.finder.api.Generator;
 import org.catalogueoflife.garrulus.finder.api.Mention;
+import org.catalogueoflife.garrulus.finder.salience.GenusGuard;
 import org.catalogueoflife.garrulus.finder.salience.Salience;
 import org.catalogueoflife.garrulus.finder.salience.SalienceInputs;
 import org.catalogueoflife.garrulus.finder.salience.SalienceInputs.MentionView;
@@ -15,7 +17,7 @@ import org.catalogueoflife.garrulus.finder.salience.SalienceProperties;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +31,9 @@ import java.util.function.Function;
  * <p>The finder runs once per document; {@link #prepare} turns its result into the {@link Salience.Inputs} of each name
  * (through the same {@link SalienceInputs} the indexer uses, ubiquity 0 as eval has no index), and every grid point only
  * re-scores those. A name is predicted main exactly as in the indexer: it has a body mention and its salience reaches
- * the threshold. Names are grouped by {@code Mention.name} and compared after {@link Scorer#norm}.
+ * the threshold. Names are grouped by {@code Mention.name} and compared after {@link Scorer#norm}. With the genus guard
+ * ({@code --genus-guard}) the names {@link GenusGuard} finds unsupported are taken out, as in the indexer; a name's kind
+ * and rank are those of its first mention.
  *
  * <p>The objective is the micro F1 of the predicted against the gold main-subject names over the documents with at least
  * one gold label; other documents are not scored at all. {@code ubiquity} and {@code ubiquityFullShare} are never
@@ -40,8 +44,14 @@ public final class SalienceTuner {
   /** The tunable parameters in search order. */
   public static final List<String> PARAMS = List.of("title", "abstract", "act", "heading", "share", "repeat", "threshold");
 
-  /** A labelled document with its salience inputs, name keys already normalised. */
-  public record Doc(String docId, Set<String> gold, Map<String, Salience.Inputs> inputs) {}
+  /**
+   * A labelled document with its salience inputs and the names the genus guard finds unsupported, name keys already
+   * normalised.
+   */
+  public record Doc(String docId, Set<String> gold, Map<String, Salience.Inputs> inputs, Set<String> unsupported) {}
+
+  /** The predicted main subjects of a document not in its gold, and the gold ones the genus guard took out. */
+  public record Misses(List<String> falsePositives, List<String> demoted) {}
 
   /** The values tried per parameter. */
   public record Grids(double[] weights, double[] thresholds) {
@@ -83,24 +93,34 @@ public final class SalienceTuner {
     Map<String, String> actTypes = new HashMap<>();
     for (Act a : result.acts()) actTypes.put(a.id(), a.type().name());
     List<MentionView> views = new ArrayList<>();
+    List<GenusGuard.MentionView> guardViews = new ArrayList<>();
+    Map<String, GenusGuard.Name> names = new LinkedHashMap<>();
     for (Mention m : result.mentions()) {
       BlockType t = types.get(m.blockId());
       if (t == null) continue;
-      views.add(new MentionView(Scorer.norm(m.name()), t.name(), m.actId() == null ? null : actTypes.get(m.actId())));
+      String key = Scorer.norm(m.name());
+      String act = m.actId() == null ? null : actTypes.get(m.actId());
+      views.add(new MentionView(key, t.name(), act));
+      Set<Generator> gens = m.evidence().generators();
+      boolean marked = gens.contains(Generator.ITALIC) || gens.contains(Generator.TAXON_MARKUP);
+      guardViews.add(new GenusGuard.MentionView(key, t.name(), act, marked, "true".equals(m.hints().get("rankWord"))));
+      names.putIfAbsent(key, new GenusGuard.Name(key, key, m.kind().name(), m.rank() == null ? null : m.rank().name()));
     }
-    return new Doc(g.docId(), gold, SalienceInputs.of(views, abstractOnly, Map.of()));
+    return new Doc(g.docId(), gold, SalienceInputs.of(views, abstractOnly, Map.of()),
+        GenusGuard.unsupported(new ArrayList<>(names.values()), guardViews));
   }
 
-  /** Micro P/R/F1 counts over the documents. */
+  /** Micro P/R/F1 counts over the documents, without the genus guard. */
   public static Metrics evaluate(List<Doc> docs, SalienceProperties p) {
+    return evaluate(docs, p, false);
+  }
+
+  /** Micro P/R/F1 counts over the documents; with {@code genusGuard} the unsupported genera are no main subjects. */
+  public static Metrics evaluate(List<Doc> docs, SalienceProperties p, boolean genusGuard) {
     Salience salience = new Salience(p);
     int tp = 0, fp = 0, fn = 0;
     for (Doc d : docs) {
-      Set<String> predicted = new HashSet<>();
-      for (Map.Entry<String, Salience.Inputs> e : d.inputs().entrySet()) {
-        Salience.Inputs in = e.getValue();
-        if (in.bodyCount() > 0 && salience.isMainSubject(salience.score(in))) predicted.add(e.getKey());
-      }
+      Set<String> predicted = predicted(d, salience, genusGuard);
       for (String n : predicted) {
         if (d.gold().contains(n)) tp++;
         else fp++;
@@ -110,23 +130,50 @@ public final class SalienceTuner {
     return new Metrics(tp, fp, fn);
   }
 
+  /** The names predicted main by the salience alone, less the unsupported genera when {@code genusGuard}; in order. */
+  private static Set<String> predicted(Doc d, Salience salience, boolean genusGuard) {
+    Set<String> predicted = new LinkedHashSet<>();
+    for (Map.Entry<String, Salience.Inputs> e : d.inputs().entrySet()) {
+      Salience.Inputs in = e.getValue();
+      if (in.bodyCount() > 0 && salience.isMainSubject(salience.score(in))) predicted.add(e.getKey());
+    }
+    if (genusGuard) predicted.removeAll(d.unsupported());
+    return predicted;
+  }
+
+  /** The false-positive main subjects of the document, and the gold ones the genus guard took out (none without it). */
+  public static Misses misses(Doc d, SalienceProperties p, boolean genusGuard) {
+    Salience salience = new Salience(p);
+    Set<String> predicted = predicted(d, salience, genusGuard);
+    List<String> fps = predicted.stream().filter(n -> !d.gold().contains(n)).toList();
+    List<String> demoted = genusGuard
+        ? predicted(d, salience, false).stream().filter(n -> d.gold().contains(n) && !predicted.contains(n)).toList()
+        : List.of();
+    return new Misses(fps, demoted);
+  }
+
   /**
    * Coordinate descent: from each start, in passes over {@link #PARAMS}, set one parameter at a time to the grid value
    * with the best F1 (the current value wins ties; among other equal values the earlier one), until a pass changes
    * nothing. The best result over the starts is returned (the first start wins ties).
    */
   public static Result search(List<Doc> docs, List<SalienceProperties> starts, Grids grids) {
+    return search(docs, starts, grids, false);
+  }
+
+  /** As {@link #search(List, List, Grids)}, every evaluation with or without the genus guard. */
+  public static Result search(List<Doc> docs, List<SalienceProperties> starts, Grids grids, boolean genusGuard) {
     Result best = null;
     for (SalienceProperties s : starts) {
-      Result r = descend(docs, s, grids);
+      Result r = descend(docs, s, grids, genusGuard);
       if (best == null || r.metrics().f1() > best.metrics().f1()) best = r;
     }
     return best;
   }
 
-  private static Result descend(List<Doc> docs, SalienceProperties start, Grids grids) {
+  private static Result descend(List<Doc> docs, SalienceProperties start, Grids grids, boolean genusGuard) {
     SalienceProperties cur = start;
-    Metrics curM = evaluate(docs, cur);
+    Metrics curM = evaluate(docs, cur, genusGuard);
     int evals = 1, passes = 0;
     boolean changed = true;
     while (changed && passes < 20) {
@@ -137,7 +184,7 @@ public final class SalienceTuner {
         for (double v : values) {
           SalienceProperties cand = with(cur, param, v);
           if (cand.equals(cur)) continue;
-          Metrics m = evaluate(docs, cand);
+          Metrics m = evaluate(docs, cand, genusGuard);
           evals++;
           if (m.f1() > curM.f1() + 1e-12) {
             cur = cand;

@@ -236,3 +236,27 @@ In mode B 15 documents gain and 2 lose one name each, both to the COL pair, and 
 than with the gold: "Candidiopotamon (… between C. rathbuni … and C. penglai Shih, Naruse & Schubart, 2023"
 (`zookeys.1244.148112`, gold Cantopotamon penglai) and "the type species of the genus Epiplema, E. acutangularia"
 (`zookeys.1251.145353`, gold Eversmannia acutangularia).
+
+### Genus guard (Task 11)
+
+The genus guard (`docs/indexing.md`, "Genus guard") on the curated dev split, salience defaults, dictionary 317037,
+gnfinder v1.5.0: `tune-salience --corpus eval/corpus/curated --split dev --eval-only`, without and with
+`--genus-guard`. 8 of the 30 scored documents have main-subject labels (9 labels).
+
+| Guard | P | R | F1 | tp | fp | fn |
+|---|---:|---:|---:|---:|---:|---:|
+| off | .545 | .667 | .600 | 6 | 5 | 3 |
+| on | .556 | .556 | .556 | 5 | 4 | 4 |
+
+The guard demotes two genera, and both are real main subjects:
+
+- Gracilaria (`openalex:W7114795836`), a gold main subject: "Gracilaria sp." in the title and abstract, no species.
+- Besnoitia (`openalex:W4408298287`): the eval counts it as a false positive removed, but only because the gold writes
+  the title's all-caps "BESNOITIA" and the scorer does not fold case. The abstract has "Besnoitia spp." and "B.
+  darlingi", which stays an abbreviation and so does not support the genus.
+
+No false genus of the curated dev split was a main subject, so the guard removes none there. The other false positives
+are binomials (Canis aureus, Streptopelia senegalensis, Cytisus ruthenicus) and Didelphis, which "Didelphis
+virginiana" supports (and which, like Besnoitia, the gold writes as the title's "DIDELPHIS"). Both losses have "sp."
+or "spp." right after the genus, which the guard does not count as support. The falsehits measurement
+follows once that corpus has its gold.

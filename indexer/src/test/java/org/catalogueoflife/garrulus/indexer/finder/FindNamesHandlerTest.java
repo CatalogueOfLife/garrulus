@@ -11,10 +11,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.catalogueoflife.garrulus.finder.api.Document;
+import org.catalogueoflife.garrulus.finder.api.Evidence;
 import org.catalogueoflife.garrulus.finder.api.FinderInfo;
 import org.catalogueoflife.garrulus.finder.api.FinderOptions;
 import org.catalogueoflife.garrulus.finder.api.FinderResult;
+import org.catalogueoflife.garrulus.finder.api.Generator;
+import org.catalogueoflife.garrulus.finder.api.Mention;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
+import org.catalogueoflife.garrulus.finder.api.NameKind;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderException;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
 import org.catalogueoflife.garrulus.finder.remote.RemoteNameFinder;
@@ -23,6 +27,7 @@ import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
 import org.catalogueoflife.garrulus.indexer.service.ServiceListener;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.gbif.nameparser.api.Rank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
@@ -115,5 +120,18 @@ class FindNamesHandlerTest {
     assertThat(handler(new DownFinder(), register()).serviceId()).isEqualTo("GNFINDER");
     assertThat(handler(new RemoteNameFinder(URI.create("http://localhost:8095")), register()).serviceId())
         .isEqualTo("FINDER");
+  }
+
+  static Mention mention(Map<String, String> hints) {
+    return new Mention("m1", "b1", 0, 5, "Sousa", "Sousa", NameKind.UNINOMIAL, Rank.GENUS, null, null, 0.9,
+        new Evidence(Set.of(Generator.GNFINDER, Generator.ITALIC), 1.5, null), null, null, hints);
+  }
+
+  @Test
+  void theStoredEvidenceCarriesTheRankWordHint() throws Exception {
+    assertThat(FindNamesHandler.evidenceJson(mention(Map.of("rankWord", "true"))))
+        .isEqualTo("{\"generators\":[\"GNFINDER\",\"ITALIC\"],\"gnfinderOddsLog10\":1.5,\"rankWord\":true}");
+    assertThat(FindNamesHandler.evidenceJson(mention(Map.of("caseFrom", "m0"))))
+        .isEqualTo("{\"generators\":[\"GNFINDER\",\"ITALIC\"],\"gnfinderOddsLog10\":1.5}");
   }
 }

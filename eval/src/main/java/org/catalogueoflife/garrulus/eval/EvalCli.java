@@ -572,6 +572,7 @@ public class EvalCli implements Runnable {
         description = "application.yml whose garrulus.salience values are the baseline, default ${DEFAULT-VALUE}; the built-in defaults if missing") Path config;
     @Option(names = "--eval-only", description = "evaluate exactly the --set values (on top of the baseline) without searching, and print P/R/F1") boolean evalOnly;
     @Option(names = "--set", description = "with --eval-only: key=value,... of garrulus.salience.* without the prefix (title, abstract, act, heading, share, repeat, ubiquity, ubiquity-full-share, threshold)") String set;
+    @Option(names = "--genus-guard", description = "apply the genus guard (garrulus.salience.genus-guard): a genus nothing in the document supports is no main subject") boolean genusGuard;
 
     @Override
     public Integer call() throws Exception {
@@ -592,15 +593,21 @@ public class EvalCli implements Runnable {
       if (labelled.isEmpty()) throw new IllegalStateException("No document with main-subject labels in " + corpusName + "/" + split);
       if (evalOnly) {
         var props = SalienceTuner.apply(base, set == null ? "" : set);
-        Metrics m = SalienceTuner.evaluate(labelled, props);
-        System.out.println("evaluated: " + line(m));
+        Metrics m = SalienceTuner.evaluate(labelled, props, genusGuard);
+        System.out.println("evaluated" + (genusGuard ? " with the genus guard" : "") + ": " + line(m));
+        for (var d : labelled) {
+          var x = SalienceTuner.misses(d, props, genusGuard);
+          if (x.falsePositives().isEmpty() && x.demoted().isEmpty()) continue;
+          System.out.println("  " + d.docId() + ": false positives " + x.falsePositives()
+              + (genusGuard ? ", demoted gold " + x.demoted() : ""));
+        }
         System.out.println(SalienceTuner.yaml(props));
         return 0;
       }
       // two starts: the defaults, and flat weights that escape the empty plateau a coordinate search cannot leave
       var flat = new SalienceProperties(0.2, 0.2, 0.2, 0.2, 0.2, 0.2, base.ubiquityWeight(), base.ubiquityFullShare(), base.threshold());
-      Metrics before = SalienceTuner.evaluate(labelled, base);
-      var best = SalienceTuner.search(labelled, List.of(base, flat), grids);
+      Metrics before = SalienceTuner.evaluate(labelled, base, genusGuard);
+      var best = SalienceTuner.search(labelled, List.of(base, flat), grids, genusGuard);
       String yaml = SalienceTuner.yaml(best.props());
       System.out.println("baseline: " + line(before));
       System.out.println("best:     " + line(best.metrics()) + " (" + best.evaluations() + " evaluations, " + best.passes() + " passes)");
@@ -611,6 +618,7 @@ public class EvalCli implements Runnable {
           + "ubiquity weight %.2f and full share %.2f unchanged.%n%n", corpusName, split, docs.size(), labelled.size(), labels,
           base.ubiquityWeight(), base.ubiquityFullShare()));
       md.append("Search: coordinate descent over title, abstract, act, heading, share, repeat, threshold from the defaults and from flat weights 0.2; best of the two.\n\n");
+      md.append("Genus guard " + (genusGuard ? "on" : "off") + ".\n\n");
       md.append("| | P | R | F1 | tp | fp | fn |\n|---|---|---|---|---|---|---|\n");
       md.append(row("baseline", before)).append(row("best", best.metrics()));
       md.append("\n```yaml\n").append(yaml).append("```\n");

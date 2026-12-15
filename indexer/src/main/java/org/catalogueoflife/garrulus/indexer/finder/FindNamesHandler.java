@@ -46,6 +46,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code FIND_NAMES}, payload {@code {"workId":n}}. Loads the document of the work, runs the {@link NameFinder} and, in
@@ -336,7 +337,7 @@ public class FindNamesHandler implements TaskHandler {
       rows.add(new MentionRow(null, workId, nameIds.get(m.name()), b.id(), b.type().name(), m.start(), m.end(),
           m.verbatim(), m.authorship(), m.qualifier(), (float) m.confidence(), actTypes.get(m.id()),
           m.contextId() == null ? null : contextIds.get(m.contextId()), snippet(b.text(), m.start(), m.end()),
-          FinderJson.mapper().writeValueAsString(m.evidence())));
+          evidenceJson(m)));
     }
     for (int i = 0; i < rows.size(); i += INSERT_CHUNK) {
       List<MentionRow> chunk = rows.subList(i, Math.min(rows.size(), i + INSERT_CHUNK));
@@ -346,6 +347,18 @@ public class FindNamesHandler implements TaskHandler {
         index.insertMentions(chunk);
       }
     }
+  }
+
+  /**
+   * The stored {@code mention.evidence}: the finder's {@code Evidence}, plus {@code "rankWord":true} when a rank word
+   * naming the mention's rank stands beside it (the {@code rankWord} hint; read by the genus guard through
+   * {@code MentionEvidence}).
+   */
+  static String evidenceJson(Mention m) {
+    if (!"true".equals(m.hints().get("rankWord"))) return FinderJson.mapper().writeValueAsString(m.evidence());
+    ObjectNode e = FinderJson.mapper().valueToTree(m.evidence());
+    e.put("rankWord", true);
+    return FinderJson.mapper().writeValueAsString(e);
   }
 
   /**

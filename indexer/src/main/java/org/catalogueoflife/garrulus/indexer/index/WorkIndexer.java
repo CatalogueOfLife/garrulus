@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.catalogueoflife.garrulus.finder.salience.GenusGuard;
 import org.catalogueoflife.garrulus.finder.salience.Salience;
 import org.catalogueoflife.garrulus.finder.salience.SalienceInputs;
 import org.catalogueoflife.garrulus.finder.salience.SalienceInputs.MentionView;
@@ -18,11 +19,13 @@ import org.catalogueoflife.garrulus.indexer.match.WorkIndexing;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.IndexRows;
 import org.catalogueoflife.garrulus.store.index.MentionRow;
+import org.catalogueoflife.garrulus.store.index.NameString;
 import org.catalogueoflife.garrulus.store.index.NameUbiquity;
 import org.catalogueoflife.garrulus.store.index.WorkFacts;
 import org.catalogueoflife.garrulus.store.index.WorkName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -49,12 +52,16 @@ public class WorkIndexer implements WorkIndexing {
   private final Salience salience;
   private final PreviousMatches previous;
   private final TransactionTemplate tx;
+  private final boolean genusGuard;
 
-  public WorkIndexer(IndexMapper index, SalienceProperties props, PreviousMatches previous, TransactionTemplate tx) {
+  /** {@code genusGuard}: a genus nothing in the work supports is never a main subject ({@link GenusGuard}). */
+  public WorkIndexer(IndexMapper index, SalienceProperties props, PreviousMatches previous, TransactionTemplate tx,
+      @Value("${garrulus.salience.genus-guard}") boolean genusGuard) {
     this.index = index;
     this.salience = new Salience(props);
     this.previous = previous;
     this.tx = tx;
+    this.genusGuard = genusGuard;
   }
 
   @Override
@@ -157,8 +164,10 @@ public class WorkIndexer implements WorkIndexing {
   /**
    * Computes the work_name rows (salience, main subject) and the work's codes, taxgroups and has_acts from the stored
    * mentions, the current name_ubiquity and the given placements. Abstract-only is the text level the live mentions were
-   * found at ({@link IndexMapper#namesTextLevel}): ABSTRACT_ONLY or TITLE_ONLY, no body text. Reads only; the caller holds the work lock and writes. Shared by
-   * indexing and {@code RESCORE_SALIENCE}.
+   * found at ({@link IndexMapper#namesTextLevel}): ABSTRACT_ONLY or TITLE_ONLY, no body text. With the genus guard on,
+   * a name {@link GenusGuard} finds unsupported is no main subject and adds no code and no taxgroup; its salience is
+   * stored unchanged. Reads only; the caller holds the work lock and writes. Shared by indexing and
+   * {@code RESCORE_SALIENCE}.
    */
   public Aggregate aggregate(long workId, Map<Long, Placement> placements) {
     String namesLevel = index.namesTextLevel(workId);
@@ -182,6 +191,7 @@ public class WorkIndexer implements WorkIndexing {
       }
     }
     Map<String, Salience.Inputs> inputs = SalienceInputs.of(views, abstractOnly, ubiquity);
+    Set<String> unsupported = genusGuard ? unsupported(byName, ids) : Set.of();
 
     List<WorkName> rows = new ArrayList<>();
     Set<String> codes = new LinkedHashSet<>();
@@ -203,7 +213,8 @@ public class WorkIndexer implements WorkIndexing {
       }
       MentionRow best = title != null ? title : abs != null ? abs : firstBody != null ? firstBody : ms.get(0);
       double s = salience.score(in);
-      boolean main = outsideRefs > 0 && salience.isMainSubject(s);
+      boolean main = outsideRefs > 0 && salience.isMainSubject(s)
+          && !unsupported.contains(String.valueOf(e.getKey()));
       Placement p = placements.get(e.getKey());
       if (p == null) p = new Placement(Placement.NONE, null, List.of(), null, null);
       if (main) {
@@ -216,6 +227,28 @@ public class WorkIndexer implements WorkIndexing {
     }
     return new Aggregate(rows, codes.stream().sorted().toArray(String[]::new),
         groups.stream().sorted().toArray(String[]::new), hasActs);
+  }
+
+  /**
+   * The name string ids (as strings) of the genera the genus guard finds unsupported; kind and rank come from
+   * {@code name_string}, marks and rank words from the mentions' evidence ({@link MentionEvidence}).
+   */
+  private Set<String> unsupported(Map<Long, List<MentionRow>> byName, List<Long> ids) {
+    List<GenusGuard.Name> names = new ArrayList<>();
+    for (int i = 0; i < ids.size(); i += CHUNK) {
+      for (NameString n : index.nameStrings(ids.subList(i, Math.min(ids.size(), i + CHUNK)))) {
+        names.add(new GenusGuard.Name(String.valueOf(n.id()), n.name(), n.kind(), n.rank()));
+      }
+    }
+    if (names.stream().noneMatch(GenusGuard::checked)) return Set.of();
+    List<GenusGuard.MentionView> mentions = new ArrayList<>();
+    for (List<MentionRow> ms : byName.values()) {
+      for (MentionRow m : ms) {
+        mentions.add(new GenusGuard.MentionView(String.valueOf(m.nameStringId()), m.blockType(), m.actType(),
+            MentionEvidence.marked(m.evidence()), MentionEvidence.rankWord(m.evidence())));
+      }
+    }
+    return GenusGuard.unsupported(names, mentions);
   }
 
   /** Mentions outside the references: none means the name is cited only (only_reference, never a main subject). */

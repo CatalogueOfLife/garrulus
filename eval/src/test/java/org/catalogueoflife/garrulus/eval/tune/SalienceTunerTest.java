@@ -10,9 +10,11 @@ import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.api.Evidence;
 import org.catalogueoflife.garrulus.finder.api.FinderInfo;
 import org.catalogueoflife.garrulus.finder.api.FinderResult;
+import org.catalogueoflife.garrulus.finder.api.Generator;
 import org.catalogueoflife.garrulus.finder.api.Mention;
 import org.catalogueoflife.garrulus.finder.api.NameKind;
 import org.catalogueoflife.garrulus.finder.salience.SalienceProperties;
+import org.gbif.nameparser.api.Rank;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -94,6 +96,34 @@ class SalienceTunerTest {
     var d = corpus().get(1);
     assertThat(d.inputs().get("Eus fus").hasAct()).isTrue();
     assertThat(d.inputs().get("Gus hus").hasAct()).isFalse();
+  }
+
+  private static Mention genus(String block, String name, Set<Generator> generators, Map<String, String> hints) {
+    return new Mention("m" + Math.random(), block, 0, 1, name, name, NameKind.UNINOMIAL, Rank.GENUS, null, null, 1.0,
+        new Evidence(generators, null, null), null, null, hints);
+  }
+
+  @Test
+  void theGenusGuardDropsUnsupportedGeneraFromTheMainSubjects() {
+    List<Block> bs = List.of(block("t", BlockType.TITLE), block("p", BlockType.PARAGRAPH), block("r", BlockType.REFERENCE));
+    // Scopus: a lone genus, not gold (a false positive without the guard); Sousa: a gold main subject nothing supports
+    // (demoted); Carabus: supported by its species; Nebria: italic; Bembidion: a rank word; Lebia: only references
+    // hold its species
+    var d = SalienceTuner.prepare(gold("g", bs, Set.of("Sousa", "Carabus", "Nebria", "Bembidion", "Lebia")),
+        result(List.of(genus("t", "Scopus", Set.of(), Map.of()), genus("t", "Sousa", Set.of(), Map.of()),
+            genus("t", "Carabus", Set.of(), Map.of()), m("p", "Carabus monilis", null),
+            genus("t", "Nebria", Set.of(Generator.GNFINDER, Generator.ITALIC), Map.of()),
+            genus("t", "Bembidion", Set.of(), Map.of("rankWord", "true")),
+            genus("t", "Lebia", Set.of(), Map.of()), m("r", "Lebia cyanocephala", null)), List.of()));
+    assertThat(d.unsupported()).containsExactlyInAnyOrder("Scopus", "Sousa", "Lebia");
+    assertThat(SalienceTuner.evaluate(List.of(d), SalienceProperties.DEFAULTS)).isEqualTo(new Metrics(5, 1, 0));
+    assertThat(SalienceTuner.evaluate(List.of(d), SalienceProperties.DEFAULTS, true)).isEqualTo(new Metrics(3, 0, 2));
+    var off = SalienceTuner.misses(d, SalienceProperties.DEFAULTS, false);
+    assertThat(off.falsePositives()).containsExactly("Scopus"); // Carabus monilis, body once, stays below the threshold
+    assertThat(off.demoted()).isEmpty();
+    var on = SalienceTuner.misses(d, SalienceProperties.DEFAULTS, true);
+    assertThat(on.falsePositives()).isEmpty();
+    assertThat(on.demoted()).containsExactlyInAnyOrder("Sousa", "Lebia");
   }
 
   @Test
