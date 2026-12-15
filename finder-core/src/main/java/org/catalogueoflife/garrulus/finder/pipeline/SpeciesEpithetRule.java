@@ -106,14 +106,57 @@ final class SpeciesEpithetRule {
    * A new-name act marker ({@link FeatureExtractor#NEW_ACTS}) starts at most {@link #ACT_DISTANCE} code points after
    * {@code end}, and what stands between is empty or an authorship: capitalised words, initials, years, punctuation,
    * parentheses, brackets, "&" and the lower-case words of authorships (et, al., ex, in, f., and, the name particles); the
-   * reader is {@link FeatureExtractor#authorshipGap}, as for the judge's {@code newActFollows}. "Xus alba Smith, sp. nov."
-   * is one; "Scopus data and Xus major sp. nov." is none.
+   * reader is {@link FeatureExtractor#authorshipGap}, as for the judge's {@code newActFollows}, inside the tighter shape
+   * of {@link #authorshipBefore}. "Xus alba Smith, sp. nov." is one; "Scopus data and Xus major sp. nov." and "Scopus data.
+   * Two new species are described." are none.
    */
   static boolean newNameActAfter(int[] cps, int end, NameShape.Markers markers) {
     java.util.BitSet starts = markers.newName();
     for (int p = starts.nextSetBit(Math.max(0, end)); p >= 0 && p - end <= ACT_DISTANCE; p = starts.nextSetBit(p + 1)) {
-      if (FeatureExtractor.authorshipGap(cps, end, p, AUTHORSHIP_WORDS, true)) return true;
+      if (authorshipBefore(cps, end, p)) return true;
     }
     return false;
+  }
+
+  /** Abbreviations an authorship holds whose dot ends no sentence ("Hook. f.", "Smith et al."). */
+  private static final Set<String> ABBREVIATIONS = Set.of("f", "fil", "al");
+
+  /**
+   * cps[from, to) is an authorship between an epithet and its act marker: it opens with whitespace, a comma or "(" (none
+   * of a full stop), every "(" is followed by a capital and closes before the marker as every "[" does (so not "Scopus
+   * data (Xenus gen. nov.)"), no dot followed by whitespace and a capital ends a sentence unless it follows an initial or
+   * an abbreviation ("J. E. Smith", "Smith f."), and the words pass {@link FeatureExtractor#authorshipGap}.
+   */
+  static boolean authorshipBefore(int[] cps, int from, int to) {
+    if (from < to && !(space(cps[from]) || cps[from] == ',' || cps[from] == '(')) return false;
+    int depth = 0;
+    for (int i = from; i < to; i++) {
+      int c = cps[i];
+      if (c == '(' || c == '[') {
+        if (c == '(' && !(i + 1 < cps.length && Character.isUpperCase(cps[i + 1]))) return false;
+        depth++;
+      } else if (c == ')' || c == ']') {
+        if (--depth < 0) return false;
+      } else if (c == '.' && sentenceEnd(cps, i)) {
+        return false;
+      }
+    }
+    return depth == 0 && FeatureExtractor.authorshipGap(cps, from, to, AUTHORSHIP_WORDS, true);
+  }
+
+  /** The dot at {@code dot} is followed by whitespace and a capital and comes after no initial or known abbreviation. */
+  private static boolean sentenceEnd(int[] cps, int dot) {
+    int j = dot + 1;
+    while (j < cps.length && space(cps[j])) j++;
+    if (j == dot + 1 || j >= cps.length || !Character.isUpperCase(cps[j])) return false;
+    int s = dot;
+    while (s > 0 && Character.isLetter(cps[s - 1])) s--;
+    String w = new String(cps, s, dot - s);
+    boolean initial = w.codePointCount(0, w.length()) == 1 && Character.isUpperCase(w.codePointAt(0));
+    return !initial && !ABBREVIATIONS.contains(w);
+  }
+
+  private static boolean space(int c) {
+    return Character.isWhitespace(c) || Character.isSpaceChar(c);
   }
 }

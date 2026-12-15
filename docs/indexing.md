@@ -10,7 +10,9 @@ is the genus Scopus. The pair is kept when COL knows it or when an act marker fo
 ("Xus alba sp. nov."), or a new-name marker (sp., gen., comb., nom., stat. nov. and the like) within 40 code points after
 an optional comma and an authorship ("Xus alba Smith, sp. nov.", "Xus alba (Smith) Jones, comb. nov."); the authorship
 holds no ordinary lower-case word, only capitalised words, initials, years, punctuation, brackets, "&" and its
-connectors (et al., ex, in, f., and, the name particles). It is also kept when the same pair is italic or followed by
+connectors (et al., ex, in, f., and, the name particles). It does not start with a full stop, no full stop ends a sentence
+inside it (one after an initial, "f." or "al." does not), and its parentheses close before the marker: "Scopus data. Two
+new species are described." and "Scopus data (Xenus gen. nov.)" keep no pair. It is also kept when the same pair is italic or followed by
 such a marker elsewhere in the document (a new species COL cannot know yet). After an abbreviated
 genus only a method word ends the name ("S. doi" is dropped, "C. alba" stays). The dictionary generator, SHAPE and the
 `EpithetGuard` (gnfinder's spans) apply it; a gnfinder pair cut to its genus loses its `oddsLog10`. Italic and

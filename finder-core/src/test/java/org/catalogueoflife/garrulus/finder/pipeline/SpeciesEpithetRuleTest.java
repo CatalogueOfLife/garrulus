@@ -122,6 +122,25 @@ class SpeciesEpithetRuleTest {
   }
 
   @Test
+  void initialsAndAbbreviationsInTheAuthorship() {
+    assertThat(dictionaryNames("Xus alba J. E. Smith, sp. nov. is described.")).containsExactly("Xus alba");
+    assertThat(dictionaryNames("Xus alba Smith f., sp. nov. is described.")).containsExactly("Xus alba");
+  }
+
+  @Test
+  void aSentenceBreakOrAnotherNameBeforeTheMarkerIsNoAuthorship() {
+    // review: "N new species are described." opens many abstracts; a full stop after the pair is no authorship
+    for (String t : List.of("We used Scopus data. Two new species are described.", "Scopus data. Xenus gen. nov. is erected.",
+        "Scopus data (Xenus gen. nov.)")) {
+      assertThat(dictionaryNames(t)).as(t).containsExactly("Scopus");
+      assertThat(SpeciesEpithetRule.vouchedPairs(doc("en", t))).as(t).doesNotContain("Scopus data");
+    }
+    String t = "We used Scopus data. New species of Xus.";
+    assertThat(dictionaryNames(t)).containsExactly("Scopus", "Xus");
+    assertThat(SpeciesEpithetRule.vouchedPairs(doc("en", t))).doesNotContain("Scopus data");
+  }
+
+  @Test
   void anItalicPairVouchesForItsPlainOccurrences() {
     assertThat(dictionaryNames("en", italic("Xus alba"), " is new. Plain Xus alba differs.")).containsExactly("Xus alba", "Xus alba");
     // without the italic occurrence the plain one is cut
