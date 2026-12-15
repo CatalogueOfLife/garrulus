@@ -365,6 +365,17 @@ class FeatureExtractorTest {
   }
 
   @Test
+  void anItemIsANameItemWhenAnyOfItsCapitalisedWordsIsOne() {
+    String title = "Distribution and Ecology of Carabus, Pterostichus and Harpalus";
+    CandidateFeatures f = features(title, "Pterostichus", "Carabus", "Harpalus");
+    assertThat(f.listedWithNames()).isTrue();
+    assertThat(f.listedWithNonNames()).as("Ecology starts the item, but Carabus is in it").isFalse();
+    CandidateFeatures larvae = features("Larvae of Carabus, Pterostichus and Harpalus", "Pterostichus", "Carabus", "Harpalus");
+    assertThat(larvae.listedWithNames()).isTrue();
+    assertThat(larvae.listedWithNonNames()).isFalse();
+  }
+
+  @Test
   void listCompanyCountsCandidates() {
     // Lofego is no COL name, but a candidate
     assertThat(features("Sousa, Lofego, and Gondim Jr.", "Sousa", "Lofego").listedWithNames()).isTrue();

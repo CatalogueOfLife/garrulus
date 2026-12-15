@@ -69,22 +69,24 @@ Booleans, 1 or 0:
   "CsOSCA", "OSCA1"; not "COSCA", not "OSCA-like"). Punctuation at the ends of a token does not count.
 - `termWordFollows`: the word right after the span, after whitespace only, is a method or data word of `TermWords`
   ("Multiplex PCR", "Scopus database", "OSCA genes").
-- `listedWithNonNames`: a one-word span is an item of an enumeration (`Enumerations`), and the first word of the item
-  before or after it starts no candidate and is no COL genus or uninomial ("PubMed, Scopus, and Web of Science").
-- `listedWithNames`: the same, but that first word starts a candidate or is a COL genus or uninomial ("Borago,
-  Crataegus, and Fraxinus"). It keeps the weight of the first from punishing a genus cut out of a false pair. Both
-  may hold, one for each side.
+- `listedWithNonNames`: a one-word span is an item of an enumeration (`Enumerations`), and the item before or after it
+  is a non-name item: none of its capitalised words starts a candidate or is a COL genus or uninomial ("PubMed, Scopus,
+  and Web of Science").
+- `listedWithNames`: the same, but the item is a name item: one of its capitalised words starts a candidate or is a COL
+  genus or uninomial ("Borago, Crataegus, and Fraxinus"; "Ecology of Carabus, Pterostichus" in a title). It keeps the
+  weight of the first from punishing a genus cut out of a false pair. Both may hold, one for each side.
 - `authorPosition`: a one-word span starts, after whitespace only, where a candidate of more than one word ends
   ("Daidalotarsonemus annonae Sousa").
 - `product`: the span's first word is in the reviewed list of product, database and gene-family names that are also COL
   genera (Scopus, Xenium, Multiplex). Not computed yet.
 
 Enumerations: items are separated by ",", ", and", ", or", "and", "or" or "&"; an item starts with a capitalised word.
-The item after starts right after the separator. The item before is walked back from the separator: capitalised words
-("Gondim Jr."), lower-case connectors between them ("Web of Science") and at most two lower-case epithets at its end
+The item after is its first word, right after the separator. The item before is walked back from the separator, past
+closed parentheticals at its end ("Carabus (Fabricius), Pterostichus"): capitalised words ("Gondim Jr."), the
+connector "of" between them ("Web of Science", "Ecology of Carabus") and at most two lower-case epithets at its end
 ("Aus bus"). Any other lower-case word, a word ending in a comma, colon, semicolon or a dot that is no initial's, and an
-opening bracket end it, so "We searched PubMed, Scopus" gives PubMed. A common word that starts the sentence ("However,
-Carabus") starts no item.
+opening bracket end it, so "We searched PubMed, Scopus" gives PubMed. A common word that starts the sentence is no part
+of the item: "However, Carabus" gives no item, "The Web of Science, Scopus" the item Web of Science.
 
 The mention hint `rankWord` (`"true"`) marks a name whose `rankWordAgrees` holds ("the genus Sousa").
 

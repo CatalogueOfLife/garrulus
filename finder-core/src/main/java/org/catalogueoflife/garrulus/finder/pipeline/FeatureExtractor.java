@@ -58,9 +58,10 @@ import java.util.Set;
  *   <li>{@code termWordFollows}: the word right after the span, separated from it by whitespace only, is a method word of
  *       {@link TermWords} ("Multiplex PCR", "Scopus database").</li>
  *   <li>{@code listedWithNonNames}, {@code listedWithNames}: a one-word span is an item of an enumeration
- *       ({@link Enumerations}), and the first word of the item before or after it starts no candidate and is no COL genus
- *       or uninomial ("PubMed, Scopus, and Web of Science"), or it starts a candidate or is a COL name ("Borago,
- *       Crataegus, and Fraxinus"). Both may hold. False without a {@link ListContext}.</li>
+ *       ({@link Enumerations}), and the item before or after it is a non-name item, none of whose capitalised words starts
+ *       a candidate or is a COL genus or uninomial ("PubMed, Scopus, and Web of Science"), or a name item, one of whose
+ *       capitalised words does ("Borago, Crataegus, and Fraxinus"; "Ecology of Carabus, Pterostichus"). Both may hold.
+ *       False without a {@link ListContext}.</li>
  *   <li>{@code authorPosition}: a one-word span starts, after whitespace only, where a candidate of more than one word
  *       of the same block ends ("Daidalotarsonemus annonae Sousa"). False without a {@link ListContext}.</li>
  *   <li>{@code product}: not computed yet, always false.</li>
@@ -196,8 +197,10 @@ public final class FeatureExtractor {
     boolean listedWithNonNames = false;
     boolean listedWithNames = false;
     Set<Integer> starts = candidateStarts.getOrDefault(b.id(), Set.of());
-    for (int[] n : lists == ListContext.EMPTY ? List.<int[]>of() : Enumerations.neighbours(cps, c.start(), c.end())) {
-      boolean name = starts.contains(n[0]) || lists.colName().test(new String(cps, n[0], n[1] - n[0]));
+    for (List<int[]> item : lists == ListContext.EMPTY ? List.<List<int[]>>of() : Enumerations.items(cps, c.start(), c.end())) {
+      // a name item: any of its capitalised words starts a candidate or is a COL name ("Ecology of Carabus")
+      boolean name = item.stream()
+          .anyMatch(w -> starts.contains(w[0]) || lists.colName().test(new String(cps, w[0], w[1] - w[0])));
       listedWithNames |= name;
       listedWithNonNames |= !name;
     }
