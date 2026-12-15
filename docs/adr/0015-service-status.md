@@ -4,13 +4,13 @@ Date: 2026-12-11. Status: accepted.
 
 ## Context
 
-Design: `docs/superpowers/specs/2026-12-11-service-status-design.md`. On 2026-12-11 Europe PMC answered 503 for hours.
+Design: `docs/archive/specs/2026-12-11-service-status-design.md`. On 2026-12-11 Europe PMC answered 503 for hours.
 Each of about 1,000 `HARVEST_EUROPEPMC` jobs spent about 30 seconds in `PoliteHttp`'s retries (three 503s, each waiting
 for `Retry-After`) and then deferred itself by the outage delay (30 minutes). A round of retries took longer than the
 delay, so the retries were always due ahead of newer work, and six workers learned the same fact over and over.
 `VERIFY_ROUTE`, `HARVEST_OAI`, `PDF_STORE_SYNC` and `LINK_WORK` finished nothing for hours. Garrulus had no shared memory
 of "this service is down": about 25 handlers and clients each caught their own outage and deferred their own task, and
-admins had no overview of which major services were up. Configuration and behaviour are in CLAUDE.md ("service status")
+admins had no overview of which major services were up. Configuration and behaviour are in `docs/services.md`
 and are not repeated here. Migration **V23** (expand-only: `service_status`, `http_stats.fail_fast`); `web` and the
 indexer deploy together with the dispatcher change (see Consequences).
 

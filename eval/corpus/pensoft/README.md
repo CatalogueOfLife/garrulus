@@ -21,4 +21,4 @@ markup is kept as separate gold annotations. Reference lists are included as blo
 
 `eval rebuild-pensoft --corpus eval/corpus/pensoft` re-fetches every article's XML (1 request per second, User-Agent
 `Garrulus-eval/0.1`) and re-extracts the text and the gold with the current converter. It keeps the documents, their
-ids, splits and licences; see `CLAUDE.md` in the repository root.
+ids, splits and licences; see `docs/eval.md`.

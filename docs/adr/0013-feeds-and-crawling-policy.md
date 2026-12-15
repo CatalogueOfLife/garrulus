@@ -4,12 +4,12 @@ Date: 2026-12-09. Status: accepted.
 
 ## Context
 
-M6d phases 1 and 2 (design: `docs/superpowers/specs/2026-12-09-m6d-feeds-and-reach-design.md`; research:
+M6d phases 1 and 2 (design: `docs/archive/specs/2026-12-09-m6d-feeds-and-reach-design.md`; research:
 `docs/research/2026-12-09-journals-without-openalex.md`). Garrulus is an alerting site and sees itself as the successor
 of uBioRSS. Crossref and OpenAlex arrive a day or more after publication and often without an abstract, and 173
 journals of the 2025 new-species list (65 without an ISSN) are reached by no layer. This ADR records what was built and
 the rulings made on the way, which override the spec and the plan where they differ. Configuration and endpoints are in
-CLAUDE.md and are not repeated here. The dev check is `docs/m6d-dev-check.md`.
+`docs/feeds.md` and `docs/harvest.md` and are not repeated here. The dev check is `docs/archive/dev-checks/m6d-dev-check.md`.
 
 Binding constraints: free only (no key), the User-Agent stays `Garrulus/<version> (+https://www.catalogueoflife.org)`,
 a refusal is never worked around, `web` makes no outbound request except the route-config DNS check, expand-only
@@ -20,7 +20,7 @@ publisher feeds) are in the amendments below.
 
 ### Feeds are a harvest layer (reversal of the M6 non-goal)
 
-- The M6 design (`docs/superpowers/specs/2026-11-19-m6-layered-harvesting-design.md`) listed "generic publisher RSS/Atom feeds as a harvest layer" as a non-goal. Markus
+- The M6 design (`docs/archive/specs/2026-11-19-m6-layered-harvesting-design.md`) listed "generic publisher RSS/Atom feeds as a harvest layer" as a non-goal. Markus
   reversed it on 2026-12-09: `FEED` is a full layer, ranked last (`Layer.FEED(5, 5)`), so it fills gaps and never
   overrides Crossref, OpenAlex, Europe PMC, OAI or Magtech.
 - **Approach A: items are stored at once and merged later.** Every item becomes a work of layer `FEED` (earliest alert,
@@ -149,13 +149,13 @@ refusal is never worked around.
   goal. The Blogger and WordPress feeds of small journals are the weakest (no DOI, announcements as posts).
 - Robots.txt state and the 5 s floor slow a first page-read run: 50 pages at 5 s is over four minutes per job.
 - The research's feed routes, the 14 ISSN corrections and the first week's measures are production steps with Markus's
-  go-ahead (`docs/m6d-dev-check.md`).
+  go-ahead (`docs/archive/dev-checks/m6d-dev-check.md`).
 
 ## Amendment (2026-12-09): phase 4, the site lookup and feed discovery
 
-Built after the decisions above; spec `docs/superpowers/specs/2026-12-09-m6d-phase4-feed-discovery-design.md`, schema
+Built after the decisions above; spec `docs/archive/specs/2026-12-09-m6d-phase4-feed-discovery-design.md`, schema
 `V16__site_lookup_and_feed_discovery.sql` (deploy the indexer first, `web` validates it). Configuration, endpoints and
-task payloads are in CLAUDE.md. What the build settled, where it differs from or adds to the spec:
+task payloads are in `docs/feeds.md`. What the build settled, where it differs from or adds to the spec:
 
 ### The lookup is an indexer task with no side effects
 
@@ -259,14 +259,14 @@ task payloads are in CLAUDE.md. What the build settled, where it differs from or
   monthly run.
 - A server whose `GARRULUS_INDEXER_TYPE_LIMITS` is set explicitly must add `DISCOVER_FEEDS=2` itself.
 - The phase-4 production steps (live checks of the template rows, the first lookups, five journals by hand, switching
-  discovery on, the sweep) are in `docs/m6d-dev-check.md`, each with Markus's go-ahead. zobodat.at stays excluded until
+  discovery on, the sweep) are in `docs/archive/dev-checks/m6d-dev-check.md`, each with Markus's go-ahead. zobodat.at stays excluded until
   the call of 2026-12-18.
 
 ## Amendment (2026-12-09): phase 5, the Zenodo, DataCite and J-STAGE layers and the OAI `sourceFilter`
 
 Built after phase 4; spec section "Repository layers", live API facts in `docs/research/2026-12-09-repository-apis.md`
 (every endpoint was checked on 2026-12-09). No migration: layers, work schemes and JATS sources are text columns
-without CHECKs. Configuration and endpoints are in CLAUDE.md; the seed rows are the end of
+without CHECKs. Configuration and endpoints are in `docs/repository-layers.md`; the seed rows are the end of
 `indexer/src/main/resources/routes-seed.tsv`. This amendment records what the build settled where it differs from the
 spec and the plan, and what the layers do not do.
 
@@ -352,9 +352,9 @@ spec and the plan, and what the layers do not do.
 
 ## Amendment (2026-12-10): phase 6, publisher feeds
 
-Built after phase 5; spec section "Feed layer", "Where a `multi` feed lives" (`docs/superpowers/specs/2026-12-09-m6d-feeds-and-reach-design.md`),
+Built after phase 5; spec section "Feed layer", "Where a `multi` feed lives" (`docs/archive/specs/2026-12-09-m6d-feeds-and-reach-design.md`),
 schema `V17__publisher_feeds.sql` (deploy the indexer first, `web` validates it). Configuration, endpoints and task
-payloads are in CLAUDE.md ("Publisher feeds"). What the build settled, where it differs from or adds to the spec:
+payloads are in `docs/feeds.md` ("Publisher feeds"). What the build settled, where it differs from or adds to the spec:
 
 ### A route without a journal
 
@@ -448,7 +448,7 @@ the route that holds the URL.
 ## Amendment (2026-12-10): phase 3, the PDF content route
 
 Built after the decisions above; schema `V20__pdf_route.sql` (deploy the indexer first, `web` validates it). Configuration,
-tasks and the Status section are in CLAUDE.md ("PDF route"). What the build settled:
+tasks and the Status section are in `docs/pdf-route.md`. What the build settled:
 
 ### Candidates come from every route, not from one field
 

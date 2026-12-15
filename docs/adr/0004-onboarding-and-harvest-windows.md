@@ -81,7 +81,7 @@ missing from the core.
 
 ### Deployment is not part of M2
 
-M2 runs on a developer machine against the dev database (`docs/m2-dev-run.md`). Deployment, and with it the public
+M2 runs on a developer machine against the dev database (`docs/archive/dev-checks/m2-dev-run.md`). Deployment, and with it the public
 URL (`garrulus.catalogueoflife.org` is only proposed), move to the first deployment milestone.
 
 ### Crossref

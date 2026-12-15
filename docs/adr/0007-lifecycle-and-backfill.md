@@ -5,7 +5,7 @@ Date: 2026-11-17. Status: accepted.
 ## Context
 
 M5 makes the index live through the monthly COL XR release and the finder's own versions, and fills it from the free
-OpenAlex snapshot. The design is `docs/superpowers/specs/2026-11-17-m5-lifecycle-and-backfill-design.md`; this ADR
+OpenAlex snapshot. The design is `docs/archive/specs/2026-11-17-m5-lifecycle-and-backfill-design.md`; this ADR
 records the decisions as built, including the rulings made while building. Constraints that bind everything below:
 
 - A re-index, a finder rollout or an XR switch never takes a work out of the listings, and an XR switch creates zero hits.

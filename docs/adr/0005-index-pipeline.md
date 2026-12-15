@@ -8,7 +8,7 @@ M3 turns resolved works into an index: `FIND_NAMES` runs the finder and stores m
 name on the COL XR through the CLB API, places it, adds its code and `TaxGroup`, and writes one `work_name` row per name
 with a salience score; the work ends `INDEXED`. A nightly `REBUILD_STATS` writes `name_ubiquity` and `taxon_stats`, and
 `CATEGORISE_SOURCES` recomputes the journal categorisation. `web` serves the public API and the React pages. This ADR
-records the calls made while building it (plan `docs/superpowers/plans/2026-11-15-m3-match-and-index.md`) and the facts
+records the calls made while building it (plan `docs/archive/plans/2026-11-15-m3-match-and-index.md`) and the facts
 verified against the live CLB API on 2026-11-15.
 
 ## Decisions

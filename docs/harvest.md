@@ -1,0 +1,163 @@
+# Harvest
+
+Scheduled harvests, layers, routes, the crawling policy, redirects and the coverage monitor (ADR-0004, ADR-0008, ADR-0013). Layer details: feeds.md, repository-layers.md, html-layer.md.
+
+- `indexer` harvest (see ADR-0004):
+  - `GARRULUS_HARVEST_ENABLED` is the master switch of all scheduled harvests and **defaults to false**. Tasks
+    enqueued by hand run regardless.
+  - Crons (UTC, six fields): `GARRULUS_HARVEST_OPENALEX_CRON` (`0 0 2 * * *`), `GARRULUS_HARVEST_SWEEP_CRON`
+    (`0 0 4 * * SUN`), `GARRULUS_HARVEST_CROSSREF_CRON` (`0 0 3 * * *`). The OpenAlex re-check (`0 30 3 * * *`)
+    and the monthly source seeding (`0 0 1 1 * *`) are fixed.
+  - `OPENALEX_API_KEY` (recommended, free), `CROSSREF_MAILTO` (optional), `GARRULUS_OPENALEX_MAX_DAILY_USD` (1.00),
+    `GARRULUS_OPENALEX_CONTENT_ENABLED` (true), `GARRULUS_OPENALEX_CONTENT_RESERVE_USD` (0.30),
+    `GARRULUS_BLOBS_DIR` (`./data/blobs`), `GARRULUS_CONTENT_OPEN_LICENCES`, `GARRULUS_SEED_*` (`GARRULUS_SEED_TAXONOMY_TOPICS`, comma-separated OpenAlex topic ids, default the 17 built-in; an id OpenAlex does not know is logged as a WARN per seeding run),
+    `GARRULUS_OPENALEX_BASE_URL`, `GARRULUS_OPENALEX_CONTENT_BASE_URL`, `GARRULUS_CROSSREF_BASE_URL`.
+  - Name finding (`FIND_NAMES`): `GARRULUS_FINDER_URL` (a finder service) or else `FINDER_DICTIONARY` (+ `GNFINDER_URL`,
+    `FINDER_CONFIG`) builds the finder in process; with neither set the handler is off (one WARN) and the tasks wait.
+    `GARRULUS_SPOOL_DIR` (`./data/spool`) holds closed full text until the finder has run (purged after 14 days).
+    Admin task `FIND_PENDING` (`{"limit":n}`) enqueues `FIND_NAMES` for works never seen by the finder. A gnfinder
+    outage (connection refused, unknown host, connect timeout, HTTP 502/503/504, also from a finder service) defers the
+    task 30 minutes without using an attempt. Any other gnfinder or finder error (4xx, 500, a read timeout) fails the
+    task like any error: it uses attempts and ends `DEAD`.
+  - `GARRULUS_CLB_BASE_URL` (default `https://api.checklistbank.org`) serves the XR and everything but matching when
+    `GARRULUS_CLB_MATCH_BASE_URL` is set: a local CLB release bundle for all match calls and the N1 probe, e.g.
+    `GARRULUS_CLB_MATCH_BASE_URL=http://localhost:18100` (never 8080/8081). It is for development only, not
+    throttled, its `GET /dataset` gives the release key to pin, and a bundle of another release than the pinned one
+    defers `MATCH_NAMES` 30 minutes without using an attempt (ADR-0005, "Local bundle matching").
+  - Layered harvesting (M6, M6d): `GARRULUS_LAYERS_<OAI|MAGTECH|FEED|EUROPEPMC|BLR|ZENODO|DATACITE|JSTAGE|HTML>_ENABLED` (default true; false also turns the
+    layer's handler off, its tasks wait). Live crons, UTC, run only with the harvest switch and the layer switch on:
+    `GARRULUS_LAYERS_OAI_CRON` (`0 30 4 * * *`), `..._MAGTECH_CRON` (`0 45 4 * * *`), `..._FEED_CRON`
+    (`0 15 */3 * * *`, every 3 hours), `..._EUROPEPMC_CRON` (`0 0 5 * * *`), `..._BLR_CRON` (`0 15 5 * * *`), `..._ZENODO_CRON` (`0 30 5 * * *`),
+    `..._DATACITE_CRON` (`0 45 5 * * *`), `..._JSTAGE_CRON` (`0 0 6 * * *`), `..._HTML_CRON` (`0 0 7 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
+    (`0 30 0 * * *`) with `GARRULUS_LAYERS_ROLLOUT_PER_NIGHT` (20). A cron enqueues one `LIVE` job per ACTIVE route
+    of a harvestable source (none while that route's LIVE job is still queued or running), from 3 days before the
+    route's last good run (120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
+    its last DONE run (2 days back without one; a window past 9,000 records is cut by day, Zenodo pages no further than
+    10,000). The monthly `PROBE_EUROPEPMC` (`0 0 1 1 * *`) needs the harvest and the Europe PMC switch (the handler
+    itself is off with the Europe PMC switch); its new route is ACTIVE for a followed journal with an
+    OpenAlex id, else VERIFIED (a journal without an OpenAlex id: the rollout onboards it; a candidate: nothing is
+    harvested before an admin promotes it, the rollout then gives it its onboarding pass). A route job that fails writes the route's `last_error`; the attempt that makes
+    its task DEAD marks the route BROKEN (no more nightly jobs until `VERIFY_ROUTE` or an admin revives it). Page
+    continuations keep their task's `run_after` (depth first). A second lost OAI resumption token marks a route BROKEN
+    in a LIVE job only; an ONBOARDING or BACKFILL pass starts again a day later. A set-less OAI route with `issns` keeps
+    only records that carry one of them; a route with `sourceFilter` (a Java regex, case-insensitive, `find()` against each
+    `dc:source`, at most 200 characters, e.g. `^Cainozoic Research\b` for natuurtijdschriften.nl, which has no sets) keeps only
+    records with a matching `dc:source` (one without is dropped) and then uses `issns` as no filter; an invalid pattern is a 400 on the
+    admin routes endpoint and fails `VERIFY_ROUTE`. OAI requests have their own per-host spacing (2 s), apart from the host's
+    other traffic. A response that does not parse is read again cut to the document (from `<?xml`, else `<OAI-PMH`, to
+    the last `</OAI-PMH>`: an OJS printing PHP notices around it) and without characters XML 1.0 does not allow.
+
+## Crawling policy, coverage and other harvest rules
+
+- Crawling policy (M6d, `http/CrawlPolicy` in `PoliteHttp`, ADR-0013): every request to a host that is not a configured
+  service or a `garrulus.http.trusted-hosts` entry and not OAI-PMH or the Pensoft channel (feeds, homepages, article pages,
+  Magtech sites, `JournalPage`, PDF downloads and DOI landing pages; every redirect hop) obeys that host's robots.txt (RFC 9309, crawler-commons, agent token
+  `garrulus`), read once a day per scheme, host and port (memory and `crawl_host`). 2xx: its rules; 3xx left over and 4xx:
+  all allowed; 5xx, 429 or no answer: `CrawlRefused` `ROBOTS_UNAVAILABLE`, asked again after 1 hour, treated as an outage
+  (task deferred 30 minutes without an attempt, route unchanged, never BROKEN). A disallow is `ROBOTS` and a route meeting
+  it is BROKEN ("robots.txt disallows …"). `Crawl-delay` is honoured, capped at 60 s; without one a journal site gets at
+  least `garrulus.crawl.min-delay` (`GARRULUS_CRAWL_MIN_DELAY`, 5s) between requests; `garrulus.crawl.host-delays`
+  (`GARRULUS_CRAWL_HOST_DELAYS`, empty; `host=duration,...`, e.g. `onlinelibrary.wiley.com=1s`) sets other hosts, and a
+  configured `garrulus.http.min-interval.<host>` is never lowered. Opt-outs: `Content-Signal` `search=no` (robots.txt
+  group for `garrulus` or `*`, or a response header) refuses (`SEARCH_OPT_OUT`; the route is BROKEN and
+  `source_route.opt_out` reads "search=no", shown on the admin pages); `ai-train=no` and `tdm-reservation: 1` (header or
+  HTML meta) are only recorded in `crawl_host` (`content_signal`, `tdm_reserved_at`), metadata and abstracts are still
+  harvested and mined, but the PDF route asks no host with a reservation (any scheme or port, `tdmReservedHost`) and
+  also reads each origin's TDMRep file (see pdf-route.md). `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
+  `crawl_host` read or write is logged and the policy goes on from memory.
+- `URL` identifier (M6d, scheme `URL`, label "Web page"; `identifier=URL:<value>`): the landing page URL normalised by
+  `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
+  trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS
+  listing page) carry it; Crossref and OpenAlex do not. It is a weak match: it joins works only within one journal
+  (`WorkIdentifierMapper.findWorkIdsInSource`) and never works with different DOIs. A record that also carries a strong
+  identifier (OAI, MAGTECH, DOI, ...) joins a URL holder only with the same title (equal `TitleKey`s, or two titles
+  without a key equal apart from case; `WorkUpsert.sameTitle`), so a shared OAI `dc:identifier` never merges two
+  articles; a URL-only record (a DOI-less feed item) joins the holder whatever its title.
+- Coverage monitor (M6): `GARRULUS_LAYERS_COVERAGE_CRON` (`garrulus.layers.coverage-cron`, `0 30 6 * * *` UTC, not
+  behind the harvest switch) enqueues `COVERAGE_CHECK {"day":"<yesterday>"}` (key `coverage-check:<day>`; admin may
+  enqueue any day, a rerun overwrites that day). It writes `layer_health` (OK/DEGRADED/FAILING per layer and day) and
+  `source_layer_coverage` (28-day sightings and misses per journal). Yield and misses count LIVE-origin works only:
+  works of a snapshot backfill or an onboarding pass never count, but a sighting written days after its LIVE work's row, or an
+  onboarding pass that sights an existing LIVE work, does add yield on its day (never a miss). A miss is a LIVE work another layer created 3 to 17 days before the
+  day (`work.first_seen_at`), in a journal the layer serves (OpenAlex: harvestable sources with an OpenAlex id;
+  Crossref: harvestable sources with an ISSN; OAI, Magtech, Feed, Europe PMC: sources with an ACTIVE route of it; BLR none),
+  that the layer never saw; a work the layer created itself is no candidate. A layer turning
+  FAILING logs a WARN (no mail yet). Thresholds `garrulus.coverage.{fail-days=2, yield-ratio=0.5, miss-share=0.30,
+  miss-baseline=0.10}` (env `GARRULUS_COVERAGE_FAIL_DAYS`, `_YIELD_RATIO`, `_MISS_SHARE`, `_MISS_BASELINE`).
+  `GET /api/admin/status` adds `layers` (last 7 days), `routes` (layer, status, count) and the 28-day `contribution`
+  (first-found and only-found per layer, also `contributionByCountry`, which the admin Layers page no longer shows), as of the last coverage check: the check
+  stores them in `layer_contribution` for LIVE works created in the 28 days up to its day, and the endpoint
+  reads the newest stored day. A zero-yield day counts for FAILING only with a DONE run that day. The check also writes
+  `feed_lead` (V16, one row per day): over LIVE works first seen in the 28 days up to its day, `works` that `FEED` saw
+  before Crossref and OpenAlex, `median_hours` and `p90_hours` of the lead, and `only_feed` (works only `FEED` found, 14
+  days after their first sighting); `GET /api/admin/status` returns the newest as `feedLead`, the Status page shows it.
+- `GARRULUS_HARVEST_OUTAGE_DELAY` (30m): a harvest or onboarding page that meets an outage is enqueued again after
+  this delay instead of failing.
+- Placeholder deposits: a record whose title is a publisher's stand-in (`TitleText.isPlaceholder`: "Title Pending",
+  optionally with a number; Meat and Muscle Biology mints DOIs as "Title Pending 26137" dated 10 years ahead) is not
+  yet a record of the article. Every harvest skips it (OpenAlex pages, Crossref before its OpenAlex lookup, the
+  layers, the snapshot backfill) and none merges it: when only OpenAlex still has the placeholder, Crossref's
+  metadata goes in and the re-check treats OpenAlex as not found. The real deposit is indexed again by Crossref (and
+  updated in OpenAlex) and comes in as a new work.
+
+## Redirects and trusted hosts
+
+- `indexer` `PoliteHttp` follows redirects itself (the client is `Redirect.NEVER`; 301/302/303/307/308, at most 5,
+  never https→http) and checks the start URL and every hop with `PublicHost`. Exempt are only the exact authorities
+  (scheme, host, port) of the configured service base URLs it fetches (`HarvestConfig.SERVICE_URLS`: OpenAlex, CLB and
+  CLB match, Crossref, Europe PMC, DOAJ, PMC, the PMC ID Converter, Pensoft (a template: trusts nothing), Zenodo, DataCite, J-STAGE's API, Plazi, snapshot, XR zip,
+  ISSN-L, Beacon, the link lookups (Wikidata, IPNI, Biodiversity PMC), the top-ups (Springer, SciELO, CiNii) and the
+  institutional APIs; each with its default in `application.yml`, else it trusts nothing; never `public-url`, gnfinder,
+  a finder service, GROBID or LibreTranslate) and the entries of `garrulus.http.trusted-hosts` (comma-separated
+  `host:port` or URL; a bare host trusts every port of it), and only while the chain never left them: a public site
+  cannot redirect into a trusted local service. A source folded into a followed one gets `VERIFY_ROUTE` for its
+  PENDING routes. A name that does not resolve (in the check or at connect) is looked up once more after 2 s before it
+  is an unknown host (non-retryable, a route BROKEN; an outage for the fixed API hosts). The JDK client resolves again
+  when it connects (DNS rebinding is a known limit, ADR-0009). In
+  production list `host:port` in `garrulus.http.trusted-hosts` (env `GARRULUS_HTTP_TRUSTED_HOSTS`) only for a local
+  service; a route URL equal to a trusted (dev, local) authority is fetched with trust.
+
+## Routes
+
+- Routes (M6, `source_route`): `GET /api/admin/sources/{id}/routes`; `POST /api/admin/sources/{id}/routes` with
+  `{"layer":"OAI"|"MAGTECH"|"EUROPEPMC"|"FEED"|"ZENODO"|"DATACITE"|"JSTAGE"|"HTML","config":{…}}` stores the route PENDING (origin ADMIN) and enqueues
+  `VERIFY_ROUTE` (202; 409 if the source has that route; 400 unless the config's `base`/`site`/`url` (FEED: `{"url":…}`, `scope` `journal`, or blank; `multi` is a 400 here ("a publisher feed belongs to no journal: add it on the Routes tab"; the bare phrase is the BROKEN reason of a journal's route), add it with `POST /api/admin/routes`; any other scope "unknown feed scope: <v>") is an http(s) URL of a
+  public host: the name is resolved there, the only outbound request of `web`, and every address must be public, not
+  loopback, link-local or private; single-label and unresolvable names are refused too); `PATCH /api/admin/sources/{id}/routes/{routeId}`
+  with `{"status":"PAUSED"|"ACTIVE"}`. ACTIVE is an admin override: it skips `VERIFY_ROUTE`, also for a PENDING or
+  BROKEN route (the journal page asks before it activates such a route). `POST
+  /api/admin/sources/{id}/routes/{routeId}/verify` queues `VERIFY_ROUTE` again (202, LIVE, key `verify-route:<id>`, so a
+  queued check is not doubled; 404 for a route of another journal). `GET /api/admin/routes?layer=&status=&q=&limit=&offset=`
+  lists the routes of all journals, newest first, as `{"total","items"}` with the journal's id, title, tier, active flag
+  and publication status (`q`: the journal title or the config text, e.g. a base URL or set; limit at most 500): the
+  admin Routes tab, with Pause, Activate and Verify again. Routes are added on the journal's page. Publisher feeds (phase 6)
+  have no journal: `POST /api/admin/routes` with `{"layer":"FEED","config":{"url":…,"scope":"multi"}}` (the URL passes the
+  same public-host check) stores one PENDING (origin ADMIN, `source_id` null) and queues `VERIFY_ROUTE` (202 `{"id": routeId}`;
+  400 for another layer or scope or a bad URL; 409 `{"routeId","sourceId","sourceTitle"}` when any `FEED` route, a journal's or
+  a publisher's, reads that URL, and the same 409 from `POST /api/admin/sources/{id}/routes` when a publisher feed holds the
+  URL); `PATCH /api/admin/routes/{routeId}` (`PAUSED`|`ACTIVE`) and `POST /api/admin/routes/{routeId}/verify` work for any
+  route, while the per-source endpoints answer 404 for a publisher feed. The 409 compares the URL string exactly. `GET
+  /api/admin/routes` lists them with null journal fields; the Routes tab shows "publisher feed" for them and has "Add a
+  publisher feed".
+  - OAI Dublin Core: a `dc:title` that starts with the journal's own title and a slash or colon ("Linzer biologische
+    Beiträge / Synopsis of …", as epub.jku.at writes every title) loses that start (`JournalTitleKey` comparison), and
+    a CC licence named in words in `dc:rights` ("CC BY 4.0", "CC0 1.0") maps like its URL.
+
+- Task types: `SEED_ROUTES` (`{}`, the routes of `indexer/src/main/resources/routes-seed.tsv` for the journals with
+  those ISSNs), `VERIFY_ROUTE` (`{"routeId":n}`: pass → VERIFIED, or ACTIVE when the route was onboarded before or
+  its journal has an OpenAlex id and is not onboarded yet; a FEED route: ACTIVE when its journal is onboarded, else
+  VERIFIED; fail → BROKEN with the reason; a crawl `ROBOTS_UNAVAILABLE` defers it; a route of a layer whose `garrulus.layers.<layer>.enabled` is false is not verified: the task ends DONE with an INFO, the route stays as it is and nothing is requested, "Verify again" after switching on), `LOOKUP_SITE`, `DISCOVER_FEEDS`,
+  `DISCOVER_FEEDS_ALL` (phase 4, see feeds.md), `HARVEST_<OAI|MAGTECH|FEED|EUROPEPMC|ZENODO|DATACITE|JSTAGE|HTML>`
+  (a layer job, enqueued by the crons and rollout; by hand `{"scope":"r<routeId>","routeId":n,"sourceIds":[sourceId],
+  "from":"yyyy-mm-dd","until":null,"mode":"LIVE"|"ONBOARDING"|"BACKFILL"}`), `ROUTE_BACKFILL`
+  (`{"sourceId":n,"force":false}`: the journal's ACTIVE routes not yet backfilled in `BACKFILL` mode from 2000 to
+  120 days ago, plus `HARVEST_CROSSREF_HISTORY` by its ISSNs unless it ran before (`source.crossref_history_at`);
+  `force` reads both again; a job with a live page is never started twice). The history reads one publication year
+  per offset listing (sorted by DOI creation), a year past Crossref's 10,000 offsets month by month; a month past
+  them is cut and noted on the run's error.
+- The nightly rollout (`garrulus.layers.rollout-cron`, `0 30 0 * * *` UTC, behind the harvest switch) starts the
+  `ONBOARDING` pass (120 days, `REPROCESS`) of up to `garrulus.layers.rollout-per-night` (20) VERIFIED routes of
+  active followed journals (not one whose onboarding pass went DEAD since its last verification). The pass's last
+  page makes the route ACTIVE; for a journal without an OpenAlex id it
+  also onboards the journal (then `PROBE_EUROPEPMC`) and starts its route backfill. An OAI backfill reads the whole
+  repository (no `from`), a Europe PMC backfill asks by `FIRST_PDATE`.

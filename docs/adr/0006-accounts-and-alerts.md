@@ -5,7 +5,7 @@ Date: 2026-11-16. Status: accepted.
 ## Context
 
 M4 lets a person follow a COL taxon, a journal, a name or a taxonomic group and hear about new papers by email digest,
-Atom feed or a "My hits" page. The design is `docs/superpowers/specs/2026-11-16-m4-accounts-and-alerts-design.md`;
+Atom feed or a "My hits" page. The design is `docs/archive/specs/2026-11-16-m4-accounts-and-alerts-design.md`;
 this ADR records the calls that shape behaviour, including those made while building it. Everything runs locally with
 Mailpit; deployment is a later stage.
 

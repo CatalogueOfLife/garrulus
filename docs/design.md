@@ -329,7 +329,7 @@ public interface NameFinder {
 | `app_user`, `subscription`, `hit` | See §7 |
 | `task` | Pipeline queue |
 
-- **Search:** name search starts in Postgres (`pg_trgm` for name strings). The public work search (list, counts, facets, `q`, the journal page's counts and the Atom feeds) moved to Elasticsearch on 2026-12-14 (ADR-0016, `docs/superpowers/specs/2026-12-14-search-elasticsearch-design.md`): Postgres could not count and facet a million works per request (20 to 40 s cold), and ten million are planned. The index is built from Postgres, kept in step by an outbox the indexer reads, and rebuilt beside the live one with an alias swap; there is no Postgres fallback.
+- **Search:** name search starts in Postgres (`pg_trgm` for name strings). The public work search (list, counts, facets, `q`, the journal page's counts and the Atom feeds) moved to Elasticsearch on 2026-12-14 (ADR-0016, `docs/archive/specs/2026-12-14-search-elasticsearch-design.md`): Postgres could not count and facet a million works per request (20 to 40 s cold), and ten million are planned. The index is built from Postgres, kept in step by an outbox the indexer reads, and rebuilt beside the live one with an alias swap; there is no Postgres fallback.
 - **Size estimate:**
   - backfill: about 4–5M works, measured first with a group-by count
   - mentions: on the order of 10^8 rows over time
@@ -552,9 +552,9 @@ Packages are `org.catalogueoflife.garrulus.*`. Configuration is through environm
 | M2 Harvest & content | Source seeding from OpenAlex, daily OpenAlex + Crossref harvest, abstracts, content routes 1–4 + TEI converter, cost meter | A week of live harvesting runs unattended into the dev DB |
 | M3 Match & index | XR service, CLB matcher + cache, placement, code + `TaxGroup` per name (match or `TaxGroupAnalyzer` on verbatim context), `work_name` + salience/`name_ubiquity` (threshold tuned on curated main-subject labels), journal categorisation job, `taxon_stats`, REST API with filters and facets, search/taxon/name/article/journal pages | Taxon page for Carabidae shows this week's papers with correct placements |
 | M4 Accounts & alerts | ORCID + magic link, subscriptions, hit evaluator, digests, Atom feeds | Test user receives a correct digest; no hit outside its follow's alert window (90 days or `since_year`), no paper twice per follow. Built 2026-11-16 (ADR-0006); dev check pending |
-| M5a Lifecycle | Unthrottled matching, pending re-index with swap, finder reprocessing and rollout, automatic XR switch (pre-match, gate, flip, re-place, follow notes), dictionary per release | XR switch causes zero notifications; no work leaves the listings. Built locally 2026-11-17 (ADR-0007); dev check met (`docs/m5-dev-check.md`) |
-| M5b Backfill | Snapshot backfill 2000→now from the free OpenAlex snapshot | Index holds about 4–5M works. Built locally 2026-11-17 (ADR-0007); slice checked (`docs/m5-dev-check.md`), the full run happens later on the GBIF VM |
-| M6 Reach | Layered harvest (OpenAlex, Crossref, OAI-PMH, Europe PMC, Plazi/BLR) merged on identifiers, coverage monitor, discovery beyond OpenAlex, crosslinks (IPNI, BPH, ZooBank, Plazi/BLR, BHL, Europe PMC, Biodiversity PMC), journal registration, admin pages, route backfill and candidate sampling, abstract fallbacks, KU institutional route (off). Spec `docs/superpowers/specs/2026-11-19-m6-layered-harvesting-design.md` (roadmap renumbered 2026-11-18) | — |
+| M5a Lifecycle | Unthrottled matching, pending re-index with swap, finder reprocessing and rollout, automatic XR switch (pre-match, gate, flip, re-place, follow notes), dictionary per release | XR switch causes zero notifications; no work leaves the listings. Built locally 2026-11-17 (ADR-0007); dev check met (`docs/archive/dev-checks/m5-dev-check.md`) |
+| M5b Backfill | Snapshot backfill 2000→now from the free OpenAlex snapshot | Index holds about 4–5M works. Built locally 2026-11-17 (ADR-0007); slice checked (`docs/archive/dev-checks/m5-dev-check.md`), the full run happens later on the GBIF VM |
+| M6 Reach | Layered harvest (OpenAlex, Crossref, OAI-PMH, Europe PMC, Plazi/BLR) merged on identifiers, coverage monitor, discovery beyond OpenAlex, crosslinks (IPNI, BPH, ZooBank, Plazi/BLR, BHL, Europe PMC, Biodiversity PMC), journal registration, admin pages, route backfill and candidate sampling, abstract fallbacks, KU institutional route (off). Spec `docs/archive/specs/2026-11-19-m6-layered-harvesting-design.md` (roadmap renumbered 2026-11-18) | — |
 | M7 Judging | Trained judge and optional LLM judge, as the next tuning step on the curated gold | — |
 | M8 Portal widget | portal-components "Literature" widget on COL taxon pages | — |
 | Later | Nomenclator recall monitor, pre-2000 backfill; no BHL content harvesting | — |
@@ -586,7 +586,7 @@ M1 and M2 can run in parallel after M0.
   - that Crossref ORs repeated `issn:` filters: verified 2026-11-15, they are ORed (ZooKeys 8,542 + Zootaxa 50,404 = 58,946; ADR-0004)
   - how many works the backfill really is (group-by count)
   - OpenAlex snapshot size and layout
-- **M3 calls** (plan `docs/superpowers/plans/2026-11-15-m3-match-and-index.md`, details in ADR-0005):
+- **M3 calls** (plan `docs/archive/plans/2026-11-15-m3-match-and-index.md`, details in ADR-0005):
   - Tuning moved out of M3: the salience weights and threshold ship as untuned defaults in `garrulus.salience.*` and
     are tuned on the curated main-subject labels in the final finder-tuning stage, with the finder itself and the
     `TeiConverter` tokenisation clean-up (Markus, 2026-11-15).

@@ -11,7 +11,7 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
   `content.openalex.org` call only for TEI of CORE works that are not BACKFILL. Crossref is asked only for SciELO DOIs.
 - **Europe PMC was the bound.** Almost every work cost one or two single-DOI searches at www.ebi.ac.uk, spaced 200 ms:
   the `lite` search of `PmcidResolver` and the `core` search of the abstract top-up. That caps the process at about
-  5 searches a second, i.e. 150 to 170 works a minute, whatever the worker count (measured in `docs/m5-dev-check.md`).
+  5 searches a second, i.e. 150 to 170 works a minute, whatever the worker count (measured in `docs/archive/dev-checks/m5-dev-check.md`).
 - **One publisher could fill every slot.** Routes run one after another on one worker, and a wait for a host's slot
   holds the worker. Claims went in id order, so a backlog of one publisher (a Pensoft onboarding) filled every
   `RESOLVE_CONTENT` slot. Those tasks then queued on one 1 s limiter while the other journals waited.

@@ -4,7 +4,7 @@ Date: 2026-12-14. Status: accepted.
 
 ## Context
 
-Design: `docs/superpowers/specs/2026-12-14-search-elasticsearch-design.md`. Markus, 2026-12-14: "loading a non cached
+Design: `docs/archive/specs/2026-12-14-search-elasticsearch-design.md`. Markus, 2026-12-14: "loading a non cached
 homepage still takes 20s or more", then "nothing should ever be over 1s and the goal is <100ms". The work search ran in
 Postgres: `WorkController.page` ran the list, the count and every facet one after the other, each a scan of `work`
 (0.5 to 5 s), and the `mentionedIn` facet aggregated `work_name` per work (10 to 38 s). `FrontPageCounts` hid this only for
@@ -31,8 +31,8 @@ day: 5,808,337 `work_name` rows, 4,612,268 outside the references, at most 15,99
 
 Elasticsearch, as an index of Garrulus's own on the CoL cluster (the Elasticsearch 9.3 cluster of ChecklistBank). Chosen
 by Markus over an in-memory index in `web` (the per-name filters need tens of millions of `work_name` rows) and over
-precomputing in Postgres (any other filter stays at 0.5 to 2 s). Behaviour and configuration are in CLAUDE.md ("Search
-(Elasticsearch)") and are not repeated here.
+precomputing in Postgres (any other filter stays at 0.5 to 2 s). Behaviour and configuration are in `docs/search.md`
+and are not repeated here.
 
 - **Everything public on ES, no Postgres fallback** (Markus). The list with its total and facets, `q`,
   `/api/taxa/{colId}/works`, the journal page's counts and the public feeds are Elasticsearch queries (`WorkSearch`, new

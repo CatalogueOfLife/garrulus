@@ -1,6 +1,6 @@
 # Journals Garrulus cannot harvest: routes beyond OpenAlex and Crossref
 
-Date: 2026-12-09. Input to `docs/superpowers/specs/2026-12-09-m6d-feeds-and-reach-design.md` (M6d) and the coming M6e
+Date: 2026-12-09. Input to `docs/archive/specs/2026-12-09-m6d-feeds-and-reach-design.md` (M6d) and the coming M6e
 design (per-site HTML adapters).
 
 ## Method

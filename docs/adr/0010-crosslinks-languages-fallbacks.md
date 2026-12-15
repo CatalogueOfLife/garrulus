@@ -7,9 +7,9 @@ Date: 2026-11-21. Status: accepted.
 M6c is the last part of M6. It links works and journals to the other services that know them, decides the language of
 every work and gives non-English titles an English version, adds abstract and full-text fallbacks, exposes where a
 name occurs (title, abstract, body), and builds the University of Copenhagen (KU) route, off. The design is
-`docs/superpowers/specs/2026-11-19-m6-layered-harvesting-design.md` (M6c sections); this ADR records what was built and
+`docs/archive/specs/2026-11-19-m6-layered-harvesting-design.md` (M6c sections); this ADR records what was built and
 the rulings made on the way, which override the spec and the plan where they differ. Configuration, task types and
-endpoints are in CLAUDE.md and are not repeated here. The dev check is `docs/m6c-dev-check.md`.
+endpoints are in `docs/indexing.md` and `docs/content.md` and are not repeated here. The dev check is `docs/archive/dev-checks/m6c-dev-check.md`.
 
 Binding constraints: **free only** (keyed services are off until their free key is set), every handler idempotent,
 every outage defers without using an attempt (ADR-0004), **`web` makes no outbound call**, **a machine translation is

@@ -131,7 +131,7 @@ Visitors choose between two designs in the footer of every page ("Design: Archiv
 the browser (localStorage `garrulus-design`, `archive` or `newspaper`; none is Newspaper). Newspaper is the default
 since 2026-12-11 (before, Archive was, and was saved as no value, so those visitors now see Newspaper); Archive is
 everything above. Newspaper is direction C of the 2026-11-17 mockups, called Review there
-(`docs/superpowers/specs/2026-12-05-review-design-switch-design.md`): heavy condensed headlines over a serif text face, a
+(`docs/archive/specs/2026-12-05-review-design-switch-design.md`): heavy condensed headlines over a serif text face, a
 masthead, and a front page in newspaper columns.
 
 **What stays:** the colours, the dark scheme, the red rule, the mark, the italics rule and sentence case. Newspaper

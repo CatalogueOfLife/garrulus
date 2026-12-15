@@ -13,7 +13,7 @@ organises them on the latest COL XR and notifies users who follow taxa, journals
    the Java build and tests and `cd frontend && npm install && npm test`.
 4. Optional: `cp .env.example .env` for local settings (read by both apps). Run the apps: `mvn -pl indexer spring-boot:run` and `mvn -pl web spring-boot:run`, plus `npm run dev` in `frontend/`.
 
-The full command list and module overview are in [CLAUDE.md](CLAUDE.md#commands); every environment variable is under
+The full command list and module overview are in [CLAUDE.md](CLAUDE.md#commands), the reference for each part in [docs/](docs/); every environment variable is under
 [Configuration](#configuration) below.
 
 ## Protocols
@@ -88,7 +88,7 @@ working or the parent directory (see `.env.example`). The tables list every vari
 with the property it sets and its default; `ConfigurationDocTest` fails when a variable is missing, gone, or its
 property or default differs. Any other property can be set too, by Spring's relaxed binding: `garrulus.links.enabled`
 is `GARRULUS_LINKS_ENABLED` (dots become underscores, dashes are dropped or become underscores). Properties without a
-variable of their own, with their defaults, are in each module's `application.yml` and in [CLAUDE.md](CLAUDE.md).
+variable of their own, with their defaults, are in each module's `application.yml` and in the reference files under [docs/](docs/).
 
 ### Shared
 

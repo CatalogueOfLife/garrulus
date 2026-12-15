@@ -4,12 +4,12 @@ Date: 2026-12-10. Status: accepted.
 
 ## Context
 
-M6e (design: `docs/superpowers/specs/2026-12-10-m6e-html-adapters-design.md`; research:
+M6e (design: `docs/archive/specs/2026-12-10-m6e-html-adapters-design.md`; research:
 `docs/research/2026-12-09-html-adapter-sites.md`, 20 journals tested on 2026-12-09). Some journals that matter for new
 names publish only on their own web pages: no Crossref, OpenAlex, feed, OAI-PMH or DOI deposit worth harvesting.
 Markus expects 10 to 15 such journals over time, added in code whenever the need is seen. This ADR records what was
 built and the decisions made on the way, which override the spec and the plan where they differ. Configuration is in
-CLAUDE.md ("HTML layer") and is not repeated here. The dev check is `docs/m6e-dev-check.md`.
+`docs/html-layer.md` and is not repeated here. The dev check is `docs/archive/dev-checks/m6e-dev-check.md`.
 
 Binding constraints, from ADR-0013 and unchanged: free only, every request through `PoliteHttp` under the crawling policy
 (robots.txt, delays, `search=no`, TDM), the User-Agent stays `Garrulus/<version> (+https://www.catalogueoflife.org)` and
@@ -31,7 +31,7 @@ is never a browser's, a refusal is never worked around, expand-only migration (*
 - A new journal is a code change and a deploy, which matches how journals will be added. An adapter never builds an HTTP
   client: it reads through the `SiteContext` of the visit, so the policy cannot be forgotten. Adapters ship with **no
   routes** and nothing seeds them: every first fetch of a site is a deliberate admin act after a live look
-  (`docs/m6e-dev-check.md`). The route config is `{"adapter":"<id>"}` and an optional `"base"`; `web` checks only the form of
+  (`docs/archive/dev-checks/m6e-dev-check.md`). The route config is `{"adapter":"<id>"}` and an optional `"base"`; `web` checks only the form of
   the id, so an unknown id is found by `VERIFY_ROUTE`.
 
 ### The layer and its ranks

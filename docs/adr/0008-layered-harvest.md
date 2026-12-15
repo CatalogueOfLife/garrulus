@@ -6,12 +6,12 @@ Date: 2026-11-19. Status: accepted.
 
 Until M5 every work came through OpenAlex, directly or as the enrichment of a Crossref record. A journal OpenAlex does
 not index, indexes late or indexes badly was invisible, and an OpenAlex outage or a change of its terms stopped the
-whole intake. M6 adds more doors. The design is `docs/superpowers/specs/2026-11-19-m6-layered-harvesting-design.md`;
+whole intake. M6 adds more doors. The design is `docs/archive/specs/2026-11-19-m6-layered-harvesting-design.md`;
 this ADR records what M6a built and the rulings made while building, which override the spec where they differ.
-Configuration and task types are in CLAUDE.md ("Harvesting by hand and admin endpoints", "Configuration"); they are not
+Configuration and task types are in `docs/running.md` and `docs/harvest.md`; they are not
 repeated here.
 
-M6a is built and tested locally; its dev check is `docs/m6a-dev-check.md`. Later: M6b (built, ADR-0009: admins and admin pages, journal
+M6a is built and tested locally; its dev check is `docs/archive/dev-checks/m6a-dev-check.md`. Later: M6b (built, ADR-0009: admins and admin pages, journal
 registry, discovery, registration, classification, candidate sampling, ceased journals) and M6c (crosslinks, languages
 and English titles, the mentioned-in filter, abstract fallbacks, the University of Copenhagen route).
 
@@ -143,7 +143,7 @@ fills nulls only. Ranks (`Layer.java`, `WorkMerger`):
 
 `source_route` (`source_id`, `layer`, `config`, `status` PENDING / VERIFIED / ACTIVE / PAUSED / BROKEN, `origin`,
 `verified_at`, `last_ok`, `last_error`, `onboarded_at`, `backfilled_at`), unique on (source, layer, config). OpenAlex and
-Crossref need no row. Admin endpoints and the seed (`routes-seed.tsv`, `SEED_ROUTES`) are in CLAUDE.md.
+Crossref need no row. Admin endpoints and the seed (`routes-seed.tsv`, `SEED_ROUTES`) are in `docs/harvest.md` ("Routes").
 
 - A new route is PENDING, `VERIFY_ROUTE` makes it VERIFIED (a feed with items, an endpoint that answers) or BROKEN with
   the reason. VERIFIED becomes ACTIVE through its `ONBOARDING` pass (120 days, `REPROCESS`), started by the nightly
@@ -223,5 +223,5 @@ journal `source_layer_coverage`, in one transaction. `GET /api/admin/status` sho
   safer than filing a publisher's output under one journal; such a route needs a set or a hand-written filter.
 - **Deferred minors**: the quadratic skipped count in the BLR page mixes records and DOIs; a retried BLR page repeats
   its lookups.
-- The two-night check with OpenAlex blocked (spec, "Done when") is prepared in `docs/m6a-dev-check.md` and needs two
+- The two-night check with OpenAlex blocked (spec, "Done when") is prepared in `docs/archive/dev-checks/m6a-dev-check.md` and needs two
   real nights.

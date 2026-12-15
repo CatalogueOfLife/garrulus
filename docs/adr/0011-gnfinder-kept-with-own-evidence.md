@@ -5,10 +5,10 @@ Date: 2026-12-06. Status: accepted.
 ## Context
 
 The branch `replace-gnfinder` set out to replace gnfinder with a name finder of our own in finder-core
-(`docs/superpowers/specs/2026-12-01-replace-gnfinder-design.md`). It built a name grammar shared by the generators, a
+(`docs/archive/specs/2026-12-01-replace-gnfinder-design.md`). It built a name grammar shared by the generators, a
 dictionary-free generator of name-shaped spans (SHAPE), context and document evidence for the judge, a lexicon of author
 surnames and places, and better training data, then measured every step against today's finder. The measurements are in
-`docs/replace-gnfinder-results.md`; its last section covers the live set (196 abstracts drawn from garrulus.app and
+`docs/archive/replace-gnfinder-results.md`; its last section covers the live set (196 abstracts drawn from garrulus.app and
 annotated by hand), whose test split no judge had been tuned on.
 
 Names F1 on the four test targets, today's finder (main, with gnfinder) against the two candidates:

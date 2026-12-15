@@ -7,9 +7,9 @@ Date: 2026-11-20. Status: accepted.
 M6a opened more doors for works. M6b decides which journals are followed at all: a registry with one row per journal,
 automatic discovery of candidates, user registration of missing journals, an admin role with admin pages, candidate
 sampling, ceased journals and a discipline vocabulary. The design is
-`docs/superpowers/specs/2026-11-19-m6-layered-harvesting-design.md` (M6b sections); this ADR records what was built and
+`docs/archive/specs/2026-11-19-m6-layered-harvesting-design.md` (M6b sections); this ADR records what was built and
 the rulings made on the way, which override the spec and the plan where they differ. Configuration, task types and
-endpoints are in CLAUDE.md and are not repeated here. The dev check is `docs/m6b-dev-check.md`. M6c follows.
+endpoints are in `docs/journal-registry.md`, `docs/journal-levels.md` and `docs/journal-admin.md` and are not repeated here. The dev check is `docs/archive/dev-checks/m6b-dev-check.md`. M6c follows.
 
 Binding constraints: **free only**, every handler idempotent, every outage defers without using an attempt (ADR-0004),
 **nothing a user registers or discovery finds is harvested before an admin promotes it** (a discovered journal is a
@@ -269,7 +269,7 @@ OpenAlex id, and a registration by ISSN left the ISSN as the title.
 
 Garrulus could hold one journal twice (garrulus.app: 350, The Journal of Antibiotics with its ISSNs and OpenAlex id, and
 19749, the same title added by hand from a website). Neither the fold (a candidate without works or curation only) nor an
-admin ISSN edit (409: the other journal holds the ISSN) could join them. Design: `docs/superpowers/specs/2026-12-11-journal-merge-design.md`;
+admin ISSN edit (409: the other journal holds the ISSN) could join them. Design: `docs/archive/specs/2026-12-11-journal-merge-design.md`;
 migration V18 (`source_redirect`).
 
 - **A task, not a web transaction.** `POST /api/admin/sources/{id}/merge {"into"}` queues `MERGE_SOURCE {"from","into"}`
@@ -325,7 +325,7 @@ Known limits:
 ## Amendment (2026-12-11): OpenAlex aliases and journals marked not duplicates
 
 Merging the two copies of a journal that OpenAlex itself holds twice (two source ids) was refused, so those duplicates stayed.
-Design: `docs/superpowers/specs/2026-12-11-duplicate-journals-design.md`; migration V19 (`source_openalex_alias`,
+Design: `docs/archive/specs/2026-12-11-duplicate-journals-design.md`; migration V19 (`source_openalex_alias`,
 `source_distinct`).
 
 - **The removed id becomes an alias.** `source_openalex_alias (openalex_id PK, source_id)`, cascading with the journal. A merge
@@ -408,7 +408,7 @@ hundred worth following.
 
 ## Amendment (2026-12-13): following and levels
 
-Spec `docs/superpowers/specs/2026-12-13-journal-levels-design.md`. The text above stays as history; this replaces it.
+Spec `docs/archive/specs/2026-12-13-journal-levels-design.md`. The text above stays as history; this replaces it.
 
 - **Why.** The tier `CORE`/`BROAD` and the journal type `TAXONOMIC`/`GENERAL` meant nearly the same thing and blurred: the
   paid TEI route ran only for CORE, a CORE journal was TAXONOMIC by definition, BROAD behaved like CORE otherwise, and the
