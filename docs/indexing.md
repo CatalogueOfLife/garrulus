@@ -31,11 +31,20 @@ An abbreviated genus ("S. aureus") is expanded from a full genus found elsewhere
 A binomial or trinomial is always a source. A lone genus is one only if it is italic or publisher-tagged, if COL knows its
 pair with the abbreviation's epithet ("S. chinensis" after a lone Sousa: Sousa chinensis), or if a new-name act marker
 follows the abbreviation, read as for the species-epithet rule ("C. newi Smith, sp. nov."). gnfinder alone is not enough:
-it takes the database "Scopus" and the surname "Sousa" for genera ("Scopus aureus", "Sousa cerevisiae"). Among the
-matching genera, those whose pair COL knows go first: "S. chinensis" takes Sousa, not the Scopus of "Scopus umbretta".
-Then the old order: the same epithet, binomials, lone genera; the nearest preceding source, else the first following one;
-two genera in the abbreviation's block before it leave it unexpanded. When the judge rejects the source, the expansion is
-undone: the mention keeps the abbreviated name and canonical form, with no `expandedFrom` hint.
+it takes the database "Scopus" and the surname "Sousa" for genera ("Scopus aureus", "Sousa cerevisiae"). An infrageneric
+name counts as a lone genus: in "Garcinia section Discostigma" the rank word is no epithet.
+
+The choice: first the sources with the same epithet, the document's own combination written in full ("C. penglai" takes
+"Cantopotamon penglai" even when COL only knows Candidiopotamon penglai). Without one, the genera whose pair COL knows go
+first: "S. chinensis" takes Sousa, not the Scopus of "Scopus umbretta". Then binomials, then lone genera. Within that,
+the nearest preceding source, else the first following one; two genera in the abbreviation's block before it leave it
+unexpanded, unless COL knows the pair of exactly one of them ("M. jeffersonii" after Megatherium jeffersonii and Megalonyx
+jeffersonii takes Megalonyx).
+
+When the judge rejects the source, the expansion is undone, in accepted and rejected mentions (`includeRejected`) alike:
+the mention keeps the abbreviated name and canonical form, with no `expandedFrom` hint. It stays when another accepted
+name of the document, not itself an expansion, has the same genus ("Sousa chinensis" elsewhere); it then has no
+`expandedFrom` hint either. Expansions do not vouch for each other.
 
 ## Matching and index
 

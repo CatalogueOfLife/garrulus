@@ -171,25 +171,26 @@ authorship before its marker ("Xus alba Smith, sp. nov.") changes none of these 
 
 ### Abbreviation expansion (Task 6)
 
-A lone genus expands an abbreviation only with a COL pair, italics, markup or a new-name act marker; a COL pair wins over
-other genera; an expansion from a rejected source is undone (`docs/indexing.md`, "Abbreviation expansion"). Defaults,
-dictionary 317037, label `task6`, against the rule-on run above (label `rule-on3`); the same jar without this change
-(label `pre-task6`) gives exactly the `rule-on3` counts. STRICT; mode B is `--cache-only`, per document, so there a
-name counts by its text and an expansion changes the score.
+A lone genus expands an abbreviation only with a COL pair, italics, markup or a new-name act marker; the document's own
+combination comes first, then a COL pair; an expansion from a rejected source is undone unless another accepted name has
+the genus (`docs/indexing.md`, "Abbreviation expansion"). Defaults, dictionary 317037, label `task6b`, against the
+rule-on run above (label `rule-on3`); the same jar without this change (label `pre-task6`) gives exactly the `rule-on3`
+counts. STRICT; mode B is `--cache-only`, per document, so there a name counts by its text and an expansion changes the
+score.
 
 | Target | Row | tp / fp / fn before | tp / fp / fn after |
 |---|---|---:|---:|
 | Curated dev A | names | 191 / 2 / 15 | 191 / 2 / 15 |
 | Pensoft dev A | names | 26,007 / 1,061 / 1,109 | 26,007 / 1,061 / 1,109 |
-| Pensoft dev B | names | 6,667 / 1,023 / 1,056 | 6,766 / 798 / 957 |
-| Pensoft dev B | kind:ABBREVIATED | 1,382 / 329 / 376 | 1,481 / 104 / 277 |
+| Pensoft dev B | names | 6,667 / 1,023 / 1,056 | 6,775 / 783 / 948 |
+| Pensoft dev B | kind:ABBREVIATED | 1,382 / 329 / 376 | 1,490 / 89 / 268 |
 
 BINOMIAL and UNINOMIAL rows are unchanged on all three targets, and so is every row of curated dev A and Pensoft dev A:
 span scoring does not look at the name. There the change shows in "name correct" (matched spans whose gold has a full
-name): Pensoft dev A abbreviations 7,032 of 7,674 before, 7,304 after (all kinds 20,754 and 21,026 of 21,621). Curated
+name): Pensoft dev A abbreviations 7,032 of 7,674 before, 7,374 after (all kinds 20,754 and 21,096 of 21,621). Curated
 gold has no full names.
 
-In mode B 15 documents gain and 3 lose. `phytokeys.248.130311` loses 9 names ("G. hollrungii", "G. stipulata"): the
-expander reads "Garcinia section Discostigma" as a binomial with the epithet "section", it is the nearest source, and
-the judge rejects it, so the expansions are undone. `zookeys.1244.148112` and `zookeys.1251.145353` lose one each to the
-COL pair: "C. penglai" takes Candidiopotamon (COL has Candidiopotamon penglai), not the document's Cantopotamon.
+In mode B 15 documents gain and 2 lose one name each, both to the COL pair, and in both the text agrees with COL rather
+than with the gold: "Candidiopotamon (… between C. rathbuni … and C. penglai Shih, Naruse & Schubart, 2023"
+(`zookeys.1244.148112`, gold Cantopotamon penglai) and "the type species of the genus Epiplema, E. acutangularia"
+(`zookeys.1251.145353`, gold Eversmannia acutangularia).

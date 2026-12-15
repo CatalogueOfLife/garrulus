@@ -746,18 +746,61 @@ class PipelineNameFinderTest {
 
   /** A judge that accepts every candidate, or every candidate but the uninomials. */
   private static CandidateJudge judgeAll(boolean rejectUninomials) {
+    return rejecting(c -> rejectUninomials && c.kind() == NameKind.UNINOMIAL);
+  }
+
+  /** A judge that rejects exactly the candidates {@code reject} picks. */
+  private static CandidateJudge rejecting(java.util.function.Predicate<ParsedCandidate> reject) {
     return new CandidateJudge() {
       @Override
       public String name() {
-        return rejectUninomials ? "rejectUninomials" : "all";
+        return "rejecting";
       }
 
       @Override
       public JudgeVerdict judge(ParsedCandidate c, CandidateFeatures feat) {
-        boolean ok = !rejectUninomials || c.kind() != NameKind.UNINOMIAL;
+        boolean ok = !reject.test(c);
         return new JudgeVerdict(name(), ok ? 1 : 0, ok, null);
       }
     };
+  }
+
+  /** A block whose spans of {@code italics} are italic, each at its first occurrence. */
+  private static Block italicBlock(String id, String text, String... italics) {
+    List<StyleSpan> spans = new ArrayList<>();
+    for (String w : italics) spans.add(new StyleSpan(text.indexOf(w), text.indexOf(w) + w.length(), Style.ITALIC));
+    return new Block(id, BlockType.PARAGRAPH, 0, text, spans, List.of());
+  }
+
+  @Test
+  void expansionFromARejectedSourceStaysWhenTheGenusIsVouchedForElsewhere() {
+    // the nearest source "Sousa plumbea" is rejected, but the document has the accepted "Sousa chinensis"
+    Document d = doc(italicBlock("b1", "Sousa chinensis lives in rivers.", "Sousa chinensis"),
+        italicBlock("b2", "Unlike Sousa plumbea, it eats S. cerevisiae.", "Sousa plumbea", "S. cerevisiae"));
+    PipelineNameFinder f = finder(new RecordedGnfinder().nothingIn(d));
+    FinderResult r = f.finish(f.prepare(d, FinderOptions.defaults()), rejecting(c -> c.c().verbatim().equals("Sousa plumbea")));
+    assertThat(r.mentions()).extracting(Mention::verbatim).contains("Sousa chinensis").doesNotContain("Sousa plumbea");
+    Mention m = r.mentions().stream().filter(x -> x.verbatim().equals("S. cerevisiae")).findFirst().orElseThrow();
+    assertThat(m.name()).isEqualTo("Sousa cerevisiae");
+    assertThat(m.kind()).isEqualTo(NameKind.ABBREVIATED);
+    assertThat(m.hints()).as("its source is no mention").doesNotContainKey("expandedFrom");
+  }
+
+  @Test
+  void expansionsDoNotVouchForEachOther() {
+    // both abbreviations take the rejected lone "Sousa"; neither expansion vouches for the other's genus
+    String text = "Yeast (S. cerevisiae) was grown, as Sousa recommends. Again S. cerevisiae grew.";
+    int second = text.lastIndexOf("S. cerevisiae");
+    Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(7, 20, Style.ITALIC),
+        new StyleSpan(text.indexOf("Sousa"), text.indexOf("Sousa") + 5, Style.ITALIC),
+        new StyleSpan(second, second + 13, Style.ITALIC)));
+    PipelineNameFinder f = finder(new RecordedGnfinder().nothingIn(d));
+    FinderResult r = f.finish(f.prepare(d, FinderOptions.defaults()), judgeAll(true));
+    List<Mention> abbrs = r.mentions().stream().filter(x -> x.verbatim().equals("S. cerevisiae")).toList();
+    assertThat(abbrs).hasSize(2).allSatisfy(m -> {
+      assertThat(m.name()).isEqualTo("S. cerevisiae");
+      assertThat(m.hints()).doesNotContainKey("expandedFrom");
+    });
   }
 
   @Test

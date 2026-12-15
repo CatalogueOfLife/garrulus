@@ -317,6 +317,43 @@ class AbbreviationExpanderTest {
   }
 
   @Test
+  void theDocumentsOwnCombinationBeatsTheColPair() {
+    // a species moved to another genus: the document writes the new combination in full, COL knows only the old one
+    var cs = List.of(c("b1", "Candidiopotamon penglai", Map.of("dictHit", DictHit.BINOMIAL), null),
+        c("b2", "Cantopotamon penglai", Map.of(), null), c("b3", "C. penglai"));
+    var out = pairs("Candidiopotamon penglai").expand(cs, docOf(cs));
+    assertThat(out.get(2).name()).isEqualTo("Cantopotamon penglai");
+    assertThat(out.get(2).features())
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b2", cs.get(1).start(), cs.get(1).end()));
+  }
+
+  @Test
+  void colBreaksATieOfSameEpithetSourcesInOneBlock() {
+    // pensoft zookeys.1195.117999 (mode B): both combinations are written in the paragraph, COL knows one of them
+    var cs = List.of(c("b1", "Megatherium jeffersonii"), c("b1", "Megalonyx jeffersonii"), c("b1", "M. jeffersonii"));
+    var out = pairs("Megalonyx jeffersonii").expand(cs, docOf(cs));
+    assertThat(out.get(2).name()).isEqualTo("Megalonyx jeffersonii");
+    assertThat(out.get(2).features()).doesNotContainKey("abbrevAmbiguous");
+    assertThat(EXP.expand(cs, docOf(cs)).get(2).features()).containsEntry("abbrevAmbiguous", true);
+  }
+
+  @Test
+  void anInfragenericRankWordIsNoSpeciesEpithet() {
+    // "Garcinia section Discostigma" is no binomial "Garcinia section", at best a lone genus
+    var cs = List.of(c("b1", "Garcinia thorelii"), c("b2", "Garcinia section Discostigma"), c("b2", "G. paucinervis"));
+    var out = EXP.expand(cs, docOf(cs));
+    assertThat(out.get(2).name()).isEqualTo("Garcinia paucinervis");
+    assertThat(out.get(2).features())
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b1", cs.get(0).start(), cs.get(0).end()));
+    var alone = List.of(c("b1", "Garcinia section Discostigma"), c("b1", "G. paucinervis"));
+    assertThat(EXP.expand(alone, docOf(alone)).get(1).name()).isEqualTo("G. paucinervis");
+    var withPair = pairs("Garcinia paucinervis").expand(alone, docOf(alone));
+    assertThat(withPair.get(1).name()).isEqualTo("Garcinia paucinervis");
+    assertThat(withPair.get(1).features())
+        .containsEntry("expandedFromSpan", new AbbreviationExpander.Span("b1", alone.get(0).start(), alone.get(0).end()));
+  }
+
+  @Test
   void italicLoneGenusOrANewSpeciesStillExpand() {
     assertThat(expandWith(EXP, italicLone("Carabus"), abbr("C. newi"))).extracting(MergedCandidate::name).contains("Carabus newi");
     Set<Generator> gd = Set.of(Generator.GNFINDER, Generator.DICTIONARY);

@@ -102,8 +102,10 @@ import java.util.Set;
  * canonical form is kept in hint {@code canonical}. Mention kind is ABBREVIATED when the verbatim is an abbreviation
  * ("O. limacina"), even when it was expanded, else the parsed kind; the rank is the parsed one. An expanded abbreviation
  * carries hint {@code expandedFrom} with the id of the mention it was expanded from, if that one was accepted. If the
- * judge rejected that candidate (a lone genus such as the surname "Sousa"), the expansion is undone: name and hint
- * {@code canonical} are the abbreviation ("S. cerevisiae"), and there is no {@code expandedFrom}. Ids are
+ * judge rejected that candidate (a lone genus such as the surname "Sousa"), the expansion is undone, in accepted and
+ * rejected mentions alike: name and hint {@code canonical} are the abbreviation ("S. cerevisiae"), and there is no
+ * {@code expandedFrom}. It stays, without {@code expandedFrom}, when another accepted candidate that is no expansion
+ * itself has the same genus ("Sousa chinensis" elsewhere in the document). Ids are
  * m1…, a1…, c1… in document order (contexts by block, then
  * position); rejected candidates, returned only with {@link FinderOptions#includeRejected()}, are r1… and carry no act
  * or context. Diagnostics (all counts as strings): {@code candidates} merged spans, {@code unparsed} dropped by the
@@ -515,15 +517,7 @@ public class PipelineNameFinder implements NameFinder {
       if (prepared.certain[i]) certain++;
       (ok[s] ? accepted : rejected).add(new Judged(prepared.parsed.get(i), outcome[s].confidence(), outcome[s].verdict()));
     }
-    // the spans of the rejected candidates: an abbreviation expanded from one of them is undone in its mention
-    Set<AbbreviationExpander.Span> rejectedSpans = new HashSet<>();
-    for (int i = 0; i < n; i++) {
-      int s = prepared.sourceOf[i];
-      if (!ok[s < 0 ? i : s]) {
-        MergedCandidate c = prepared.parsed.get(i).c();
-        rejectedSpans.add(new AbbreviationExpander.Span(c.blockId(), c.start(), c.end()));
-      }
-    }
+    Set<MergedCandidate> undone = undoneExpansions(prepared, ok, accepted);
     List<ParsedCandidate> names = accepted.stream().map(Judged::p).toList();
 
     // 7.-8. acts and classification contexts, on accepted names only
@@ -575,17 +569,50 @@ public class PipelineNameFinder implements NameFinder {
       ParsedCandidate species = actResult.genera().get(j.p());
       String genusOf = species == null ? null
           : idBySpan.get(new AbbreviationExpander.Span(species.c().blockId(), species.c().start(), species.c().end()));
-      mentions.add(mention(id, j, actId, local == null ? null : ctxIds.get(local), genusOf, idBySpan, rejectedSpans, prepared));
+      mentions.add(mention(id, j, actId, local == null ? null : ctxIds.get(local), genusOf, idBySpan, undone, prepared));
     }
     List<Mention> rejectedMentions = new ArrayList<>();
     if (o.includeRejected()) {
       for (Judged j : rejected) {
-        rejectedMentions.add(mention("r" + (rejectedMentions.size() + 1), j, null, null, null, idBySpan, rejectedSpans, prepared));
+        rejectedMentions.add(mention("r" + (rejectedMentions.size() + 1), j, null, null, null, idBySpan, undone, prepared));
       }
     }
     diagnostics(diag, prepared.merged, prepared.merged - prepared.parsed.size(), certain, accepted.size(), rejected.size(),
         actResult.actsUnattached(), prepared.gnfinderMs, prepared.misaligned, prepared.gnTrimmed, prepared.otus.size());
     return new FinderResult(info, mentions, acts, contexts, rejectedMentions, diag);
+  }
+
+  /**
+   * The expanded abbreviations whose expansion is undone, see the class documentation, "Output": the judge rejected their
+   * source, and no accepted candidate that is not itself an expansion has their genus (its name is the genus or starts
+   * with the genus and a space). Accepted and rejected candidates alike; compared by identity.
+   *
+   * @param ok the outcome of each candidate that is no case copy
+   */
+  private static Set<MergedCandidate> undoneExpansions(Prepared prepared, boolean[] ok, List<Judged> accepted) {
+    Set<AbbreviationExpander.Span> rejectedSpans = new HashSet<>();
+    for (int i = 0; i < ok.length; i++) {
+      int s = prepared.sourceOf[i];
+      if (!ok[s < 0 ? i : s]) {
+        MergedCandidate c = prepared.parsed.get(i).c();
+        rejectedSpans.add(new AbbreviationExpander.Span(c.blockId(), c.start(), c.end()));
+      }
+    }
+    Set<MergedCandidate> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    if (rejectedSpans.isEmpty()) return out;
+    List<String> vouching = accepted.stream().map(j -> j.p().c())
+        .filter(c -> !(c.features().get("expandedFromSpan") instanceof AbbreviationExpander.Span)).map(MergedCandidate::name)
+        .toList();
+    for (ParsedCandidate p : prepared.parsed) {
+      MergedCandidate c = p.c();
+      if (!(c.features().get("expandedFromSpan") instanceof AbbreviationExpander.Span s) || !rejectedSpans.contains(s)
+          || !(c.features().get("expandedFrom") instanceof String)) {
+        continue;
+      }
+      String genus = c.name().strip().split("\\s+", 2)[0];
+      if (vouching.stream().noneMatch(v -> v.equals(genus) || v.startsWith(genus + " "))) out.add(c);
+    }
+    return out;
   }
 
   private static void diagnostics(Map<String, String> d, int candidates, int unparsed, int certain, int accepted, int rejected,
@@ -623,11 +650,11 @@ public class PipelineNameFinder implements NameFinder {
 
   /**
    * @param genusOf the id of the species mention whose genus word this mention is (a new genus with its species), or null
-   * @param rejectedSpans the spans of the candidates the judge rejected: an expansion from one of them is undone
+   * @param undone the expanded candidates whose expansion is undone ({@link #undoneExpansions})
    */
   private static Mention mention(String id, Judged j, @Nullable String actId, @Nullable String contextId,
                                  @Nullable String genusOf, Map<AbbreviationExpander.Span, String> idBySpan,
-                                 Set<AbbreviationExpander.Span> rejectedSpans, Prepared prepared) {
+                                 Set<MergedCandidate> undone, Prepared prepared) {
     ParsedCandidate p = j.p();
     MergedCandidate c = p.c();
     Double odds = c.features().get("oddsLog10") instanceof Number n ? n.doubleValue() : null;
@@ -635,7 +662,7 @@ public class PipelineNameFinder implements NameFinder {
     String name = c.name();
     hints.put("canonical", p.canonical());
     if (c.features().get("expandedFromSpan") instanceof AbbreviationExpander.Span s) {
-      if (rejectedSpans.contains(s) && c.features().get("expandedFrom") instanceof String abbreviated) {
+      if (undone.contains(c) && c.features().get("expandedFrom") instanceof String abbreviated) {
         // the source was no name after all: the mention keeps the abbreviation, as one that was never expanded
         name = abbreviated;
         hints.put("canonical", abbreviated);
