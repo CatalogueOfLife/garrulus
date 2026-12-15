@@ -131,6 +131,10 @@ public class ShapeGenerator implements CandidateGenerator {
           out.add(candidate(b, cps, t.start(), t.end(), cased, known(cased), false, false));
         }
       } else if (NameShape.isAbbreviation(w)) {
+        if (!NameShape.startsAbbreviation(cps, t.start())) {
+          i = next;
+          continue;
+        }
         NameShape.Run r = NameShape.follow(cps, toks, i, rules);
         if (r.epithets() > 0 || r.infrageneric()) {
           out.add(run(b, cps, toks, t, r, false, false));

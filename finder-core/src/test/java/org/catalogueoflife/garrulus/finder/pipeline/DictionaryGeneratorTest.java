@@ -213,4 +213,32 @@ class DictionaryGeneratorTest {
     for (Tokenizer.Token k : toks) assertThat(CodePoints.slice(t, k.start(), k.end())).isEqualTo(k.text());
     assertThat(toks.get(0).start()).isEqualTo(2);
   }
+
+  private static final String PARTICLE_TSV = "col:ID\tcol:rank\tcol:uninomial\tcol:genericName\tcol:specificEpithet\tcol:infraspecificEpithet\n"
+      + "1\tgenus\tSousa\t\t\t\n2\tgenus\tStaphylococcus\t\t\t\n3\tspecies\t\tStaphylococcus\taureus\t\n"
+      // COL has the particle as an epithet of another genus, and the dictionary alone would take it
+      + "4\tspecies\t\tAus\tda\t\n5\tspecies\t\tAus\tde\t\n6\tspecies\t\tAus\tvan\t\n";
+
+  private static List<String> particleNames(boolean speciesEpithetRule, String text) throws Exception {
+    ColDictionary d = ColDictionaryBuilder.fromNameUsageTsv(new java.io.StringReader(PARTICLE_TSV), "1", CommonWords.of(List.of()));
+    Document doc = new Document("d", "en", List.of(new Block("b1", BlockType.PARAGRAPH, 0, text, List.of(), List.of())), null);
+    List<Candidate> cs = new DictionaryGenerator(d, speciesEpithetRule).generate(doc, FlatText.of(doc), new GenerationContext(null));
+    assertSpans(text, cs);
+    return cs.stream().map(Candidate::verbatim).toList();
+  }
+
+  @Test
+  void abbreviationNeverStartsInsideANumber() throws Exception {
+    // production: the page range "293S\u2013301S. aureus" read as the abbreviated name "S. aureus"
+    assertThat(particleNames(true, "Advances in Nutrition. 2015;6:293S\u2013301S. aureus 10.3945.")).isEmpty();
+    assertThat(particleNames(true, "Immune evasion by S. aureus was shown.")).containsExactly("S. aureus");
+  }
+
+  @Test
+  void authorParticleIsNoEpithet() throws Exception {
+    for (boolean rule : new boolean[] {true, false}) {
+      assertThat(particleNames(rule, "Sousa da Silva, A. W. & Vranken, W. F. wrote it.")).as("rule " + rule).containsExactly("Sousa");
+      assertThat(particleNames(rule, "Sousa van Dijk and Sousa de Vries.")).as("rule " + rule).containsExactly("Sousa", "Sousa");
+    }
+  }
 }

@@ -41,7 +41,7 @@ public class AuthorshipAttacher {
   private static final Set<String> DOTLESS = Set.of("cf", "aff", "nr", "gr");
   private static final Set<String> NOV = Set.of("nov.", "nov", "n.", "nova", "novum", "n.sp.", "sp.nov.");
 
-  private static final String LOWER_PARTICLE = "(?:(?:de|van|von|der|den|di|da|du|le|la|del|zu|ter)\\s)*";
+  private static final String LOWER_PARTICLE = "(?:(?:" + String.join("|", NameShape.PARTICLES) + ")\\s)*";
   private static final String SURNAME = LOWER_PARTICLE + "\\p{Lu}[\\p{L}'’\\-]+";
   // an abbreviated author ending in a dot: "L.", "Benth.", "Hook.f.", "A.Gray"
   private static final String ABBR = "(?:\\p{Lu}\\.\\s?){0,3}" + LOWER_PARTICLE + "\\p{Lu}[\\p{L}'’\\-]*\\.(?:f\\.|fil\\.)?";

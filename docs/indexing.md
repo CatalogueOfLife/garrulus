@@ -19,6 +19,12 @@ genus only a method word ends the name ("S. doi" is dropped, "C. alba" stays). T
 publisher-tagged names never pass through it. `speciesEpithetRule: false` in the pipeline config switches it off
 (`SpeciesEpithetRule`).
 
+Two rules of the name grammar (`NameShape`) have no switch. An abbreviated genus never starts right after a letter or a
+digit, so the page range "293S–301S. aureus" is no "S. aureus"; the dictionary and SHAPE generators skip it and the
+`EpithetGuard` drops a gnfinder candidate that starts so. An author particle (de, van, von, der, den, di, da, du, le, la,
+del, zu, ter) is never an epithet, even when COL has it as one: "Sousa da Silva, A. W." has the genus Sousa, and the guard
+cuts gnfinder's "Sousa da" to "Sousa" as for a rejected species epithet.
+
 ## Matching and index
 
 - `indexer` matching and index (ADR-0005):

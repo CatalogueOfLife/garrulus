@@ -100,4 +100,29 @@ class NameShapeTest {
     assertThat(span("Carabus nigrus montanus Smith")).isEqualTo("Carabus nigrus montanus");
     assertThat(span("Carabus sp. 1")).isEqualTo("Carabus");
   }
+
+  @Test
+  void anAbbreviationNeverStartsInsideAWordOrANumber() {
+    int[] cps = "pages 301S. aureus, aS. aureus, 12 S. aureus, (S. aureus), S. aureus".codePoints().toArray();
+    int digit = "pages 301".length();
+    int letter = "pages 301S. aureus, a".length();
+    int spaced = "pages 301S. aureus, aS. aureus, 12 ".length();
+    int paren = "pages 301S. aureus, aS. aureus, 12 S. aureus, (".length();
+    assertThat(NameShape.startsAbbreviation(cps, digit)).isFalse();
+    assertThat(NameShape.startsAbbreviation(cps, letter)).isFalse();
+    assertThat(NameShape.startsAbbreviation(cps, spaced)).isTrue();
+    assertThat(NameShape.startsAbbreviation(cps, paren)).isTrue();
+    assertThat(NameShape.startsAbbreviation(cps, 0)).isTrue();
+  }
+
+  @Test
+  void anAuthorParticleIsNoEpithetEvenWhenTheRulesTakeEveryWord() {
+    assertThat(NameShape.PARTICLES).containsExactlyInAnyOrder("de", "van", "von", "der", "den", "di", "da", "du", "le", "la", "del",
+        "zu", "ter");
+    for (String t : List.of("Sousa da Silva", "Sousa van Dijk", "Sousa den Hartog", "Sousa del Rio", "Sousa ter Braak")) {
+      assertThat(span(t)).as(t).isEqualTo("Sousa");
+      assertThat(follow(t).epithets()).as(t).isZero();
+    }
+    assertThat(span("Sousa alba da Silva")).isEqualTo("Sousa alba");
+  }
 }

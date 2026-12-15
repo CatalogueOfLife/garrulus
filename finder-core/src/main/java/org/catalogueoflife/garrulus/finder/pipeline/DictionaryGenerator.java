@@ -93,6 +93,10 @@ public class DictionaryGenerator implements CandidateGenerator {
       }
       int next = i + 1;
       if (NameShape.isAbbreviation(w)) {
+        if (!NameShape.startsAbbreviation(cps, t.start())) {
+          i = next;
+          continue;
+        }
         NameShape.Run r = NameShape.follow(cps, toks, i, rules);
         if (r.epithets() > 0) {
           out.add(candidate(b, cps, t.start(), r.endCp(), DictHit.EPITHET, false));

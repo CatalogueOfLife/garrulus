@@ -181,4 +181,11 @@ class ShapeGeneratorTest {
   void referencesAreSkipped() {
     assertThat(candidates(BlockType.REFERENCE, "Carabus nigrus Smith")).isEmpty();
   }
+
+  @Test
+  void anAbbreviatedGenusNeverStartsInsideANumber() {
+    // production: the page range "293S\u2013301S. aureus" read as the abbreviated name "S. aureus"
+    assertThat(run("Advances in Nutrition. 2015;6:293S\u2013301S. aureus 10.3945.")).isEmpty();
+    assertThat(run("Immune evasion by S. aureus was shown.")).containsExactly("S. aureus");
+  }
 }

@@ -99,6 +99,7 @@ public class EpithetGuard {
     List<Token> toks = Tokenizer.tokens(c.verbatim());
     if (toks.size() < 2) return c;
     boolean abbreviatedGenus = NameShape.isAbbreviation(toks.get(0).text());
+    if (abbreviatedGenus && !NameShape.startsAbbreviation(bt.cps(), c.start())) return null; // "301S. aureus", a page range
     int i = 1;
     while (i < toks.size() && NameShape.isCapitalised(toks.get(i).text())) i++; // a subgenus
     int cut = -1;
@@ -110,7 +111,11 @@ public class EpithetGuard {
       String w = t.text();
       int at = c.start() + t.start();
       int atEnd = c.start() + t.end();
-      if (NameShape.STOP.contains(w) || bt.markers().at(at)) {
+      if (NameShape.PARTICLES.contains(w)) {
+        // an author particle ("Sousa da Silva") is no epithet, whatever the switch; gnfinder's odds were for the pair
+        cut = j;
+        ruleCut = bare == 0;
+      } else if (NameShape.STOP.contains(w) || bt.markers().at(at)) {
         cut = j;
       } else if (NameShape.RANK_MARKERS.contains(w)) {
         afterMarker = true;

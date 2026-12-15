@@ -180,6 +180,22 @@ final class NameShape {
     return !t.isEmpty() && Character.isUpperCase(t.codePointAt(0));
   }
 
+  /**
+   * Particles of author surnames ("Sousa da Silva", "van Dijk"). Never an epithet, even when COL has one of them as an
+   * epithet of some genus, and with the species-epithet rule switched off.
+   */
+  static final Set<String> PARTICLES = Set.of("de", "van", "von", "der", "den", "di", "da", "du", "le", "la", "del", "zu", "ter");
+
+  /**
+   * An abbreviated genus ("S.") starts a name only where no letter or digit stands right before it: not in a page range
+   * ("293S–301S. aureus"), a locus or a number with a unit.
+   */
+  static boolean startsAbbreviation(int[] cps, int start) {
+    if (start <= 0) return true;
+    int before = cps[start - 1];
+    return !Character.isLetter(before) && !Character.isDigit(before);
+  }
+
   static boolean isAbbreviation(String t) {
     return t.endsWith(".");
   }
@@ -345,9 +361,12 @@ final class NameShape {
     return signs == 1;
   }
 
-  /** Qualifiers and infrageneric rank words are never an epithet themselves ("Lepiota sect. based on", "Solenopsis gr"). */
+  /**
+   * Qualifiers and infrageneric rank words are never an epithet themselves ("Lepiota sect. based on", "Solenopsis gr"),
+   * nor are the author {@link #PARTICLES} ("Sousa da Silva").
+   */
   private static boolean notEpithet(String w) {
-    return QUALIFIERS.contains(w) || INFRAGENERIC_MARKERS.contains(w);
+    return QUALIFIERS.contains(w) || INFRAGENERIC_MARKERS.contains(w) || PARTICLES.contains(w);
   }
 
   private static String withoutDot(String t) {

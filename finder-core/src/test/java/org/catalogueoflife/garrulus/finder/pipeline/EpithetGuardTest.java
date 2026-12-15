@@ -148,4 +148,28 @@ class EpithetGuardTest {
     assertThat(r.candidates()).containsExactly(dictionary);
     assertThat(r.trimmed()).isEqualTo(1);
   }
+
+  @Test
+  void anAuthorParticleIsCutToTheGenusEvenWithTheRuleOff() {
+    // production: gnfinder read the author "Sousa da Silva, A. W." as the binomial "Sousa da"
+    String t = "Sousa da Silva, A. W. wrote it.";
+    for (EpithetGuard guard : List.of(GUARD, new EpithetGuard(DICT, false))) {
+      Document d = new Document("d", "en", List.of(new Block("b1", BlockType.PARAGRAPH, 0, t, List.of(), List.of())), Map.of());
+      List<Candidate> out = guard.apply(List.of(gn(t, "Sousa da", 2)), d).candidates();
+      assertThat(out).extracting(Candidate::verbatim).containsExactly("Sousa");
+      assertThat(out.get(0).name()).isEqualTo("Sousa");
+      assertThat(out.get(0).generator()).isEqualTo(Generator.GNFINDER);
+      assertThat(out.get(0).features()).containsEntry("cardinality", 1).doesNotContainKey("oddsLog10");
+    }
+  }
+
+  @Test
+  void anAbbreviatedGenusInsideANumberIsDropped() {
+    String t = "Advances in Nutrition. 2015;6:293S\u2013301S. aureus 10.3945. Then S. aureus grew.";
+    Candidate page = gn(t, "S. aureus", 2);
+    assertThat(guard(t, page)).isEmpty();
+    int s = CodePoints.toCodePoint(t, t.indexOf("S. aureus grew"));
+    Candidate prose = new Candidate("b1", s, s + 9, "S. aureus", "S. aureus", Generator.GNFINDER, Map.of("cardinality", 2));
+    assertThat(guard(t, prose)).containsExactly(prose);
+  }
 }
