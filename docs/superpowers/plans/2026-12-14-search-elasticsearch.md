@@ -28,7 +28,7 @@ reads the rows to show from Postgres by id, as today.
 - Alias `garrulus-works-v<SearchSchema.VERSION>`; physical index `garrulus-works-v<N>-<yyyyMMdd-HHmmss>` (UTC). VERSION starts at 1.
 - Never more than two copies of Garrulus index data: a build runs at 0 replicas and sets every LIVE index under the
   prefix to 0 replicas first; the replica goes back to 1 only after the old index is deleted.
-- Same answers as the SQL of `SearchMapper.xml` at commit `e2993e51`: list order `listDate desc, missing last, then id
+- Same answers as the SQL of `SearchMapper.xml` at commit `01c6fbeb`: list order `listDate desc, missing last, then id
   desc`; total exact (`track_total_hits: true`); facets: zero counts dropped, order count desc then value ascending as
   text, at most 100, `''` for none; `hasActs`/`hasNames` facet values `"true"`/`"false"`.
 - No public API, OpenAPI or SPA change. Admin only: `GET /api/admin/search`, `POST /api/admin/search/rebuild`, the Index tab.
