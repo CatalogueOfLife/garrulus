@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * <p>{@link #tick} (every {@code garrulus.search.sync-interval}, on the {@link SchedulerConfig#SEARCH} scheduler;
  * nothing with {@code garrulus.search.sync-enabled} false) syncs the LIVE index of this schema version through the
  * alias, batch after batch while a full batch ({@code garrulus.search.sync-batch} rows) comes back, then deletes the
- * outbox rows that every index of this version (the LIVE one and every BUILDING one) has passed. It takes the
+ * outbox rows that every LIVE and BUILDING index of any version has passed ({@link #purge}). It takes the
  * {@link SearchWriteLock} for each batch and reads the LIVE row again under it, and for the purge: a rebuild's swap,
  * which holds the lock too, waits at most one batch, and a batch after the swap reads and moves the new LIVE row's
  * cursor, never the retired one's. Without a LIVE row of this version it does nothing
@@ -160,10 +160,11 @@ public class SearchSync {
     if (rows.isEmpty()) return new Batch(0, 0);
     Set<Long> ids = new LinkedHashSet<>();
     for (OutboxRow r : rows) ids.add(r.workId());
-    Map<Long, WorkDoc> docs = loader.load(ids);
 
     WorkDocWriter.WriteResult result;
+    // the permit first: while the service is held down the batch is refused before its documents are read
     try (Permit permit = register.acquire(SERVICE)) {
+      Map<Long, WorkDoc> docs = loader.load(ids);
       try {
         result = writer.write(client, target, ids, docs, requireAlias);
       } catch (RuntimeException e) {
@@ -198,15 +199,19 @@ public class SearchSync {
   }
 
   /**
-   * Deletes the outbox rows that this version's LIVE index and every BUILDING index of this version have passed (an
-   * older build of this version may still stand behind a newer one); builds of other versions keep nothing.
+   * Deletes the outbox rows that every LIVE and every BUILDING index under the prefix, of any schema version, has
+   * passed: an older build may still stand behind a newer one, and the LIVE index of another version (the older one
+   * between the two steps of a schema change, frozen while this indexer runs) resumes from its own cursor after a
+   * rollback to its indexer. Nothing without a LIVE index of this version (the rows stay for the build that comes).
    */
   private void purge() {
     SearchIndexRow live = state.live(SearchSchema.VERSION);
     if (live == null) return;
     OutboxPos min = live.cursor();
-    for (SearchIndexRow building : state.byState("BUILDING")) {
-      if (building.schemaVersion() == SearchSchema.VERSION && before(building.cursor(), min)) min = building.cursor();
+    for (String s : List.of("LIVE", "BUILDING")) {
+      for (SearchIndexRow r : state.byState(s)) {
+        if (SearchSchema.ours(props.index(), r.name()) && before(r.cursor(), min)) min = r.cursor();
+      }
     }
     if (min.equals(purgedTo)) return;
     state.purgeOutbox(min);

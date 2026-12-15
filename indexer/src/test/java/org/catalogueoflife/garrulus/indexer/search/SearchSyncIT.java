@@ -221,6 +221,35 @@ class SearchSyncIT extends AbstractPostgresIT {
     assertThat(row().cursor()).isNotEqualTo(before.cursor());
   }
 
+  @Test
+  void aRefusedPermitLoadsNothingFromPostgres() {
+    work("Notloaded");
+    AtomicInteger loads = new AtomicInteger();
+    WorkDocLoader counting = new WorkDocLoader(ctx.getBean(org.catalogueoflife.garrulus.store.search.SearchDocMapper.class)) {
+      @Override
+      public java.util.Map<Long, org.catalogueoflife.garrulus.search.doc.WorkDoc> load(java.util.Collection<Long> ids) {
+        loads.incrementAndGet();
+        return super.load(ids);
+      }
+    };
+    ElasticsearchClient dead = new ElasticsearchClient(new Rest5ClientTransport(
+        Rest5Client.builder(List.of(URI.create("http://127.0.0.1:9"))).build(), new Jackson3JsonpMapper()));
+    URI base = URI.create("http://127.0.0.1:9");
+    Service service = new Service("ELASTICSEARCH", "Elasticsearch", base, Set.of(Service.authority(base)),
+        URI.create("http://127.0.0.1:9/_cluster/health"), Duration.ofSeconds(30), false);
+    ServiceRegister register = new ServiceRegister(List.of(service), 1, true, clock, ServiceListener.NONE);
+    SearchSync broken = new SearchSync(state, counting, writer, dead, props, new SearchWriteLock(), register, clock);
+
+    assertThat(broken.tick()).isZero();
+    assertThat(register.state("ELASTICSEARCH").state()).isEqualTo("DOWN");
+    assertThat(loads).hasValue(1);
+    // held down: every tick is refused before it reads a document from Postgres
+    assertThat(broken.tick()).isZero();
+    assertThat(broken.tick()).isZero();
+    assertThat(row().lastError()).contains("down");
+    assertThat(loads).hasValue(1);
+  }
+
   private static final String BULK_ERROR = "{\"error\":{\"root_cause\":[{\"type\":\"%1$s\",\"reason\":\"r\"}],"
       + "\"type\":\"%1$s\",\"reason\":\"r\"},\"status\":%2$d}";
 
@@ -367,16 +396,13 @@ class SearchSyncIT extends AbstractPostgresIT {
   }
 
   @Test
-  void everyBuildingIndexOfThisVersionKeepsItsOutboxRows() {
+  void everyBuildingIndexKeepsItsOutboxRows() {
     OutboxPos start = row().cursor();
     String older = SearchSchema.newIndexName(PREFIX, Instant.now().plusSeconds(60));
     state.insertIndex(older, SearchSchema.VERSION, start, null);
     long first = work("Firstheld");
     String newer = SearchSchema.newIndexName(PREFIX, Instant.now().plusSeconds(120));
     state.insertIndex(newer, SearchSchema.VERSION, lastOutbox(), null);
-    // the newest BUILDING row is one of another version: it keeps nothing back
-    String otherVersion = PREFIX + "-v" + (SearchSchema.VERSION + 1) + "-20990101-000000";
-    state.insertIndex(otherVersion, SearchSchema.VERSION + 1, start, null);
     long second = work("Secondheld");
 
     assertThat(sync.tick()).isEqualTo(2);
@@ -384,11 +410,37 @@ class SearchSyncIT extends AbstractPostgresIT {
     assertThat(outboxRows(first)).isEqualTo(1);
     assertThat(outboxRows(second)).isEqualTo(1);
 
-    // without the builds of this version, the other version's build holds nothing
+    // a build of another version keeps its rows as well
     jdbc.update("DELETE FROM search_index WHERE name IN (?, ?)", older, newer);
+    String otherVersion = PREFIX + "-v" + (SearchSchema.VERSION + 1) + "-20990101-000000";
+    state.insertIndex(otherVersion, SearchSchema.VERSION + 1, start, null);
+    assertThat(sync.tick()).isZero();
+    assertThat(outboxRows(first)).isEqualTo(1);
+    assertThat(outboxRows(second)).isEqualTo(1);
+
+    // without any build, the rows the live index has passed go
+    jdbc.update("DELETE FROM search_index WHERE name = ?", otherVersion);
     assertThat(sync.tick()).isZero();
     assertThat(outboxRows(first)).isZero();
     assertThat(outboxRows(second)).isZero();
+  }
+
+  @Test
+  void aLiveIndexOfAnotherVersionKeepsItsOutboxRows() {
+    // between the two steps of a schema change the older version's index is live and frozen: after a rollback to the
+    // older indexer it resumes from its own cursor, so the rows after it must still be there
+    String older = PREFIX + "-v" + (SearchSchema.VERSION - 1) + "-20200101-000000";
+    state.insertIndex(older, SearchSchema.VERSION - 1, row().cursor(), null);
+    state.setState(older, "LIVE", null);
+    long w = work("Rollbackheld");
+    assertThat(sync.tick()).isEqualTo(1);
+    assertThat(outboxRows(w)).isEqualTo(1);
+    assertThat(row().cursor()).isEqualTo(lastOutbox());
+
+    // once it is retired, nothing holds the rows any more
+    state.setState(older, "RETIRED", null);
+    assertThat(sync.tick()).isZero();
+    assertThat(outboxRows(w)).isZero();
   }
 
   private int outboxRows(long work) {
