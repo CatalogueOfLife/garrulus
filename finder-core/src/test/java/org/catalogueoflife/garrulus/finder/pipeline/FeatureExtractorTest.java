@@ -323,9 +323,86 @@ class FeatureExtractorTest {
     assertThat(cf.capsInMixedCase()).isTrue();
     assertThat(cf.symbolNearby()).isTrue();
     assertThat(cf.termWordFollows() || cf.listedWithNonNames() || cf.listedWithNames() || cf.authorPosition() || cf.product())
-        .as("filled by later tasks").isFalse();
+        .as("none of them applies here").isFalse();
     CandidateFeatures plain = f(block("Records of Carabus in Europe."), cand(block("Records of Carabus in Europe."), "Carabus"));
     assertThat(plain.capsInMixedCase()).isFalse();
     assertThat(plain.symbolNearby()).isFalse();
+  }
+
+  /** What COL knows in the list tests. */
+  private static final Set<String> COL_NAMES = Set.of("Borago", "Crataegus", "Fraxinus", "Scopus", "Sousa");
+
+  /**
+   * The features of {@code span} in a one-block document whose candidates are {@code span} and {@code others}, with
+   * {@link #COL_NAMES} as the COL names.
+   */
+  private static CandidateFeatures features(String text, String span, String... others) {
+    Block b = block(text);
+    List<int[]> spans = new java.util.ArrayList<>();
+    spans.add(new int[] {text.indexOf(span), endOf(text, span)});
+    for (String o : others) spans.add(new int[] {text.indexOf(o), endOf(text, o)});
+    FeatureExtractor fx = new FeatureExtractor(doc(b), 1, 40, DocumentEvidence.EMPTY,
+        org.catalogueoflife.garrulus.finder.dict.Lexicon.EMPTY,
+        new FeatureExtractor.ListContext(Map.of(b.id(), spans), COL_NAMES::contains));
+    return fx.features(cand(b, span));
+  }
+
+  private static int[] cps(String text) {
+    return text.codePoints().toArray();
+  }
+
+  /** The end of the first {@code word} in {@code text}, which is ASCII here, so chars are code points. */
+  private static int endOf(String text, String word) {
+    return text.indexOf(word) + word.length();
+  }
+
+  @Test
+  void listCompany() {
+    assertThat(features("PubMed, Scopus, and Web of Science", "Scopus").listedWithNonNames()).isTrue();
+    assertThat(features("PubMed, Scopus, and Web of Science", "Scopus").listedWithNames()).isFalse();
+    assertThat(features("Borago, Crataegus, and Fraxinus were", "Fraxinus").listedWithNames()).isTrue();
+    assertThat(features("Borago, Crataegus, and Fraxinus were", "Fraxinus").listedWithNonNames()).isFalse();
+  }
+
+  @Test
+  void listCompanyCountsCandidates() {
+    // Lofego is no COL name, but a candidate
+    assertThat(features("Sousa, Lofego, and Gondim Jr.", "Sousa", "Lofego").listedWithNames()).isTrue();
+    assertThat(features("Sousa, Lofego, and Gondim Jr.", "Sousa", "Lofego").listedWithNonNames()).isFalse();
+    assertThat(features("Sousa, Lofego, and Gondim Jr.", "Sousa").listedWithNonNames()).isTrue();
+    // both kinds of neighbour
+    CandidateFeatures both = features("PubMed, Scopus, and Fraxinus", "Scopus");
+    assertThat(both.listedWithNames()).isTrue();
+    assertThat(both.listedWithNonNames()).isTrue();
+    // without a list context nothing is listed
+    Block b = block("PubMed, Scopus, and Web of Science");
+    CandidateFeatures none = f(b, cand(b, "Scopus"));
+    assertThat(none.listedWithNames() || none.listedWithNonNames()).isFalse();
+  }
+
+  @Test
+  void termWordFollows() {
+    String multiplex = "a Multiplex PCR Pneumonia Panel";
+    String database = "the Scopus database, the";
+    String umbretta = "Scopus umbretta nests";
+    assertThat(FeatureExtractor.termWordFollows(cps(multiplex), endOf(multiplex, "Multiplex"))).isTrue();
+    assertThat(FeatureExtractor.termWordFollows(cps(database), endOf(database, "Scopus"))).isTrue();
+    assertThat(FeatureExtractor.termWordFollows(cps(umbretta), endOf(umbretta, "Scopus"))).isFalse();
+    String glued = "the Scopus-database";
+    assertThat(FeatureExtractor.termWordFollows(cps(glued), endOf(glued, "Scopus"))).as("whitespace only").isFalse();
+    assertThat(features(database, "Scopus").termWordFollows()).isTrue();
+  }
+
+  @Test
+  void authorPosition() {
+    // candidates: "Daidalotarsonemus annonae" and "Sousa"
+    assertThat(features("identified: Daidalotarsonemus annonae Sousa, Lofego, and Gondim Jr.", "Sousa",
+        "Daidalotarsonemus annonae").authorPosition()).isTrue();
+    assertThat(features("In coastal Sousa populations", "Sousa").authorPosition()).isFalse();
+    // after a one-word candidate, or not right after the candidate
+    assertThat(features("the genus Delphinus Sousa", "Sousa", "Delphinus").authorPosition()).isFalse();
+    assertThat(features("Daidalotarsonemus annonae, Sousa", "Sousa", "Daidalotarsonemus annonae").authorPosition()).isFalse();
+    assertThat(features("Daidalotarsonemus annonae Sousa Lofego", "Sousa Lofego", "Daidalotarsonemus annonae").authorPosition())
+        .as("a multi-word span").isFalse();
   }
 }

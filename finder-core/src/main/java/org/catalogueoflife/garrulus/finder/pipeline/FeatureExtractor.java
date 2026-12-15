@@ -55,12 +55,20 @@ import java.util.Set;
  *   <li>{@code capsInMixedCase}: the span's first word has at least two letters and no lower-case letter, and fewer than
  *       half of the block's words of two letters or more are in capitals ({@link #capsInMixedCase(int[], int, int)}).</li>
  *   <li>{@code symbolNearby}: {@link DocumentEvidence#symbolNearby}.</li>
- *   <li>{@code termWordFollows}, {@code listedWithNonNames}, {@code listedWithNames}, {@code authorPosition},
- *       {@code product}: not computed yet, always false.</li>
+ *   <li>{@code termWordFollows}: the word right after the span, separated from it by whitespace only, is a method word of
+ *       {@link TermWords} ("Multiplex PCR", "Scopus database").</li>
+ *   <li>{@code listedWithNonNames}, {@code listedWithNames}: a one-word span is an item of an enumeration
+ *       ({@link Enumerations}), and the first word of the item before or after it starts no candidate and is no COL genus
+ *       or uninomial ("PubMed, Scopus, and Web of Science"), or it starts a candidate or is a COL name ("Borago,
+ *       Crataegus, and Fraxinus"). Both may hold. False without a {@link ListContext}.</li>
+ *   <li>{@code authorPosition}: a one-word span starts, after whitespace only, where a candidate of more than one word
+ *       of the same block ends ("Daidalotarsonemus annonae Sousa"). False without a {@link ListContext}.</li>
+ *   <li>{@code product}: not computed yet, always false.</li>
  * </ul>
  */
 public final class FeatureExtractor {
-  private static final Set<Integer> OPENERS = Set.of((int) '(', (int) '[', (int) '{', (int) '"', (int) '\'', (int) '“',
+  /** Opening brackets and quotes. */
+  static final Set<Integer> OPENERS = Set.of((int) '(', (int) '[', (int) '{', (int) '"', (int) '\'', (int) '“',
       (int) '‘', (int) '«', (int) '„');
 
   /** Words that follow a place name (English; the corpora are mostly English). */
@@ -95,6 +103,10 @@ public final class FeatureExtractor {
   private final int actMaxDistance;
   private final DocumentEvidence evidence;
   private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
+  private final ListContext lists;
+  /** Per block: where the candidates start, and where those of more than one word end. */
+  private final Map<String, Set<Integer>> candidateStarts;
+  private final Map<String, Set<Integer>> multiWordEnds;
   /** The act markers of each block, found on first use. */
   private final Map<String, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch>> acts = new HashMap<>();
 
@@ -116,12 +128,31 @@ public final class FeatureExtractor {
     this(doc, namesInDoc, actMaxDistance, evidence, org.catalogueoflife.garrulus.finder.dict.Lexicon.EMPTY);
   }
 
+  /**
+   * The other candidates of the document and what COL knows, for {@code listedWithNonNames}, {@code listedWithNames} and
+   * {@code authorPosition}.
+   *
+   * @param candidateSpans the {@code [start, end)} of the parsed candidates, by block id
+   * @param colName a COL genus or uninomial, as written
+   */
+  record ListContext(Map<String, List<int[]>> candidateSpans, java.util.function.Predicate<String> colName) {
+    /** Nothing known (single calls, tests): the three features are false. */
+    static final ListContext EMPTY = new ListContext(Map.of(), w -> false);
+  }
+
   /** @param lexicon author surnames and places, for {@code surname} and {@code place} */
   FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
                    org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon) {
+    this(doc, namesInDoc, actMaxDistance, evidence, lexicon, ListContext.EMPTY);
+  }
+
+  /** @param lists the candidates' spans and the COL names, for the list features and {@code authorPosition} */
+  FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
+                   org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon, ListContext lists) {
     this.actMaxDistance = actMaxDistance;
     this.evidence = evidence;
     this.lexicon = lexicon;
+    this.lists = lists;
     Map<String, Block> byId = new HashMap<>();
     Map<String, int[]> cps = new HashMap<>();
     long tokens = 0;
@@ -134,6 +165,17 @@ public final class FeatureExtractor {
     this.blocks = byId;
     this.codePoints = cps;
     this.density = tokens == 0 ? 0 : 100.0 * namesInDoc / tokens;
+    Map<String, Set<Integer>> starts = new HashMap<>();
+    Map<String, Set<Integer>> ends = new HashMap<>();
+    lists.candidateSpans().forEach((blockId, spans) -> {
+      int[] c = cps.get(blockId);
+      for (int[] s : spans) {
+        starts.computeIfAbsent(blockId, id -> new java.util.HashSet<>()).add(s[0]);
+        if (c != null && hasSpace(c, s[0], s[1])) ends.computeIfAbsent(blockId, id -> new java.util.HashSet<>()).add(s[1]);
+      }
+    });
+    this.candidateStarts = starts;
+    this.multiWordEnds = ends;
   }
 
   /** The features of one candidate; convenient for single calls, the pipeline uses one instance per document. */
@@ -151,6 +193,14 @@ public final class FeatureExtractor {
     Set<Generator> gens = c.generators();
     Double odds = f.get("oddsLog10") instanceof Number n ? n.doubleValue() : null;
     DictHit hit = f.get("dictHit") instanceof DictHit h ? h : DictHit.NONE;
+    boolean listedWithNonNames = false;
+    boolean listedWithNames = false;
+    Set<Integer> starts = candidateStarts.getOrDefault(b.id(), Set.of());
+    for (int[] n : lists == ListContext.EMPTY ? List.<int[]>of() : Enumerations.neighbours(cps, c.start(), c.end())) {
+      boolean name = starts.contains(n[0]) || lists.colName().test(new String(cps, n[0], n[1] - n[0]));
+      listedWithNames |= name;
+      listedWithNonNames |= !name;
+    }
     return new CandidateFeatures(
         c.exactGenerators().contains(Generator.ITALIC) || NameShape.allItalic(b, cps, c.start(), c.end()),
         c.exactGenerators().contains(Generator.TAXON_MARKUP),
@@ -182,7 +232,42 @@ public final class FeatureExtractor {
         exampleCueBefore(cps, c.start()),
         capsInMixedCase(b.id(), cps, c.start(), c.end()),
         evidence.symbolNearby(p),
-        false, false, false, false, false);
+        termWordFollows(cps, c.end()),
+        listedWithNonNames,
+        listedWithNames,
+        authorPosition(cps, c.start(), c.end(), multiWordEnds.getOrDefault(b.id(), Set.of())),
+        false);
+  }
+
+  /** The word right after the span, after whitespace only, is a method word of {@link TermWords} ("Multiplex PCR"). */
+  static boolean termWordFollows(int[] cps, int end) {
+    String w = wordAfter(cps, end);
+    return w != null && TermWords.is(w);
+  }
+
+  /**
+   * A one-word span starts, after whitespace only, where a candidate of more than one word ends: the place of an author
+   * ("Daidalotarsonemus annonae Sousa").
+   *
+   * @param multiWordEnds the ends of the block's candidates that hold whitespace
+   */
+  static boolean authorPosition(int[] cps, int start, int end, Set<Integer> multiWordEnds) {
+    if (multiWordEnds.isEmpty() || hasSpace(cps, start, end)) return false;
+    int i = Math.min(start, cps.length);
+    int ws = 0;
+    while (i > 0 && isSpace(cps[i - 1])) {
+      i--;
+      ws++;
+    }
+    return ws > 0 && multiWordEnds.contains(i);
+  }
+
+  /** cps[start, end) holds whitespace. */
+  private static boolean hasSpace(int[] cps, int start, int end) {
+    for (int k = Math.max(0, start); k < Math.min(end, cps.length); k++) {
+      if (isSpace(cps[k])) return true;
+    }
+    return false;
   }
 
   /** Per block: most of its words of two letters or more are in capitals, see {@link #capsInMixedCase(int[], int, int)}. */
@@ -270,9 +355,16 @@ public final class FeatureExtractor {
     int wordEnd = i + 1;
     while (i > 0 && (Character.isLetter(cps[i - 1]) || cps[i - 1] == '-')) i--;
     String w = new String(cps, i, wordEnd - i);
-    // a common word is capitalised only for the start of a sentence ("The Broscini"); mid-sentence it is a name ("Saudi")
-    boolean ordinaryStart = Ordinary.WORDS.contains(w) && sentenceInitial(cps, i);
-    return w.length() >= 2 && Character.isUpperCase(w.codePointAt(0)) && !ordinaryStart && RankWords.rank(w).isEmpty();
+    return w.length() >= 2 && Character.isUpperCase(w.codePointAt(0)) && !ordinaryAtSentenceStart(cps, i, w)
+        && RankWords.rank(w).isEmpty();
+  }
+
+  /**
+   * The word {@code w} at {@code start} is a common word (of the five languages) at the start of a sentence: capitalised
+   * only for that ("The Broscini"); mid-sentence a capitalised word is a name ("Saudi").
+   */
+  static boolean ordinaryAtSentenceStart(int[] cps, int start, String w) {
+    return Ordinary.WORDS.contains(w) && sentenceInitial(cps, start);
   }
 
   /** A cue that examples follow, at the end of the text before a span. */
@@ -326,17 +418,22 @@ public final class FeatureExtractor {
 
   /** The word right after the span, after whitespace only, is a {@link #GROUP_WORDS group word} or a rank word. */
   static boolean groupWordFollows(int[] cps, int end) {
+    String w = wordAfter(cps, end);
+    return w != null && (GROUP_WORDS.contains(w.toLowerCase(java.util.Locale.ROOT)) || RankWords.rank(w).isPresent());
+  }
+
+  /** The word right after the span, a run of letters after whitespace only; null if there is none. */
+  private static @org.jspecify.annotations.Nullable String wordAfter(int[] cps, int end) {
     int i = Math.max(0, end);
     int ws = 0;
     while (i < cps.length && isSpace(cps[i])) {
       i++;
       ws++;
     }
-    if (ws == 0 || i >= cps.length || !Character.isLetter(cps[i])) return false;
+    if (ws == 0 || i >= cps.length || !Character.isLetter(cps[i])) return null;
     int start = i;
     while (i < cps.length && Character.isLetter(cps[i])) i++;
-    String w = new String(cps, start, i - start);
-    return GROUP_WORDS.contains(w.toLowerCase(java.util.Locale.ROOT)) || RankWords.rank(w).isPresent();
+    return new String(cps, start, i - start);
   }
 
   /**
@@ -450,16 +547,8 @@ public final class FeatureExtractor {
   }
 
   static boolean placeWordFollows(int[] cps, int end) {
-    int i = Math.max(0, end);
-    int ws = 0;
-    while (i < cps.length && isSpace(cps[i])) {
-      i++;
-      ws++;
-    }
-    if (ws == 0 || i >= cps.length || !Character.isLetter(cps[i])) return false;
-    int start = i;
-    while (i < cps.length && Character.isLetter(cps[i])) i++;
-    return PLACE_WORDS.contains(new String(cps, start, i - start).toLowerCase(java.util.Locale.ROOT));
+    String w = wordAfter(cps, end);
+    return w != null && PLACE_WORDS.contains(w.toLowerCase(java.util.Locale.ROOT));
   }
 
 
@@ -490,7 +579,7 @@ public final class FeatureExtractor {
     return space && (c == '.' || c == '!' || c == '?');
   }
 
-  private static boolean isSpace(int c) {
+  static boolean isSpace(int c) {
     return Character.isWhitespace(c) || Character.isSpaceChar(c);
   }
 }

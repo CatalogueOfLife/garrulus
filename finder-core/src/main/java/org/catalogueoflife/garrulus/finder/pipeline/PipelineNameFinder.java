@@ -105,7 +105,8 @@ import java.util.Set;
  * judge rejected that candidate (a lone genus such as the surname "Sousa"), the expansion is undone, in accepted and
  * rejected mentions alike: name and hint {@code canonical} are the abbreviation ("S. cerevisiae"), and there is no
  * {@code expandedFrom}. It stays, without {@code expandedFrom}, when another accepted candidate that is no expansion
- * itself has the same genus ("Sousa chinensis" elsewhere in the document). Ids are
+ * itself has the same genus ("Sousa chinensis" elsewhere in the document). A name that a rank word before it names
+ * ("the genus Sousa", feature {@code rankWordAgrees}) carries hint {@code rankWord} = {@code true}. Ids are
  * m1…, a1…, c1… in document order (contexts by block, then
  * position); rejected candidates, returned only with {@link FinderOptions#includeRejected()}, are r1… and carry no act
  * or context. Diagnostics (all counts as strings): {@code candidates} merged spans, {@code unparsed} dropped by the
@@ -188,6 +189,7 @@ public class PipelineNameFinder implements NameFinder {
   private final ContextExtractor contextExtractor;
   private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
   private final java.util.function.Predicate<String> knownWord;
+  private final java.util.function.Predicate<String> colName;
   private final FinderInfo info;
 
   /** Uses the default common word lists for the suffix rules. */
@@ -228,6 +230,7 @@ public class PipelineNameFinder implements NameFinder {
     this.actTagger = new ActTagger(cfg.actMaxDistance());
     this.contextExtractor = new ContextExtractor(dict);
     this.knownWord = dict::isKnownWord;
+    this.colName = w -> dict.isGenus(w) || dict.isUninomial(w);
     this.lexicon = org.catalogueoflife.garrulus.finder.dict.Lexicon.load(cfg.lexicon());
     this.info = new FinderInfo(NAME, version(), cfg.configHash(), dict.releaseKey());
   }
@@ -248,8 +251,12 @@ public class PipelineNameFinder implements NameFinder {
     return cfg;
   }
 
-  /** A parsed candidate with its outcome; verdict is null for certain names. */
-  private record Judged(ParsedCandidate p, double confidence, @Nullable JudgeVerdict verdict) {}
+  /**
+   * A parsed candidate with its outcome; verdict is null for certain names.
+   *
+   * @param f its features, null for the genus word of a new species, which was never a candidate
+   */
+  private record Judged(ParsedCandidate p, @Nullable CandidateFeatures f, double confidence, @Nullable JudgeVerdict verdict) {}
 
   /**
    * One candidate of a {@link Prepared} document, as the judge sees it.
@@ -405,7 +412,12 @@ public class PipelineNameFinder implements NameFinder {
     CommonWords words = commonWords(doc.language());
     // SHAPE proposes every name-shaped word; only candidates with other evidence count as names for the density
     int namesInDoc = (int) parsed.stream().filter(p -> !p.c().generators().equals(Set.of(Generator.SHAPE))).count();
-    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed), lexicon);
+    Map<String, List<int[]>> spans = new HashMap<>();
+    for (ParsedCandidate p : parsed) {
+      spans.computeIfAbsent(p.c().blockId(), id -> new ArrayList<>()).add(new int[] {p.c().start(), p.c().end()});
+    }
+    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed), lexicon,
+        new FeatureExtractor.ListContext(spans, colName));
     List<CandidateFeatures> features = new ArrayList<>(parsed.size());
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {
@@ -501,11 +513,11 @@ public class PipelineNameFinder implements NameFinder {
       CandidateFeatures f = prepared.features.get(i);
       if (prepared.certain[i]) {
         certain++;
-        outcome[i] = new Judged(p, prepared.confidence[i], null);
+        outcome[i] = new Judged(p, f, prepared.confidence[i], null);
         ok[i] = true;
       } else {
         JudgeVerdict v = judge.judge(p, f);
-        outcome[i] = new Judged(p, v.score(), v);
+        outcome[i] = new Judged(p, f, v.score(), v);
         ok[i] = v.accepted();
       }
       (ok[i] ? accepted : rejected).add(outcome[i]);
@@ -515,7 +527,8 @@ public class PipelineNameFinder implements NameFinder {
       int s = prepared.sourceOf[i];
       if (s < 0) continue;
       if (prepared.certain[i]) certain++;
-      (ok[s] ? accepted : rejected).add(new Judged(prepared.parsed.get(i), outcome[s].confidence(), outcome[s].verdict()));
+      (ok[s] ? accepted : rejected).add(new Judged(prepared.parsed.get(i), prepared.features.get(i), outcome[s].confidence(),
+          outcome[s].verdict()));
     }
     Set<MergedCandidate> undone = undoneExpansions(prepared, ok, accepted);
     List<ParsedCandidate> names = accepted.stream().map(Judged::p).toList();
@@ -529,7 +542,7 @@ public class PipelineNameFinder implements NameFinder {
     for (Judged j : accepted) judgedOf.putIfAbsent(j.p(), j);
     for (var g : actResult.genera().entrySet()) {
       Judged species = judgedOf.get(g.getValue());
-      if (species != null) accepted.add(new Judged(g.getKey(), species.confidence(), null));
+      if (species != null) accepted.add(new Judged(g.getKey(), null, species.confidence(), null));
     }
     Map<String, String> ctxIds = new HashMap<>();
     List<ClassificationContext> contexts = renumberContexts(doc, ctxResult.contexts(), ctxIds);
@@ -674,6 +687,7 @@ public class PipelineNameFinder implements NameFinder {
       hints.put("caseFrom", idBySpan.get(s));
     }
     if (genusOf != null) hints.put("genusOf", genusOf);
+    if (j.f() != null && j.f().rankWordAgrees()) hints.put("rankWord", "true");
     NameKind kind = ParserStage.isAbbreviated(c.verbatim()) ? NameKind.ABBREVIATED : p.kind();
     String verbatim = prepared.verbatim(c.blockId(), c.start(), c.end(), c.verbatim());
     return new Mention(id, c.blockId(), c.start(), c.end(), verbatim, name, kind, p.rank(), c.authorship(),

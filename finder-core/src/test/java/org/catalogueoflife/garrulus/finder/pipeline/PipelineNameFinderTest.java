@@ -526,6 +526,22 @@ class PipelineNameFinderTest {
   }
 
   @Test
+  void rankWordHint() {
+    for (String text : List.of("The genus Sousa is revised.", "Sousa is revised.")) {
+      int at = text.indexOf("Sousa");
+      Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(at, at + 5, Style.ITALIC)));
+      PipelineNameFinder f = finder(new RecordedGnfinder().nothingIn(d));
+      FinderResult r = f.finish(f.prepare(d, FinderOptions.defaults()), judgeAll(false));
+      Mention sousa = named(r, "Sousa").getFirst();
+      if (text.startsWith("The genus")) {
+        assertThat(sousa.hints()).containsEntry("rankWord", "true");
+      } else {
+        assertThat(sousa.hints()).doesNotContainKey("rankWord");
+      }
+    }
+  }
+
+  @Test
   void compoundActWithDottedEt() {
     // the exact dev string; the compound "gen. et. sp. nov." is GEN_NOV for the genus word and SP_NOV for the species,
     // and "gen" is no epithet
