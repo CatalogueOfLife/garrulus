@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /** The journal facts of the search are read once and then by the minute's refresh, never by a request. */
 class JournalFactsRefreshIT extends AbstractPostgresIT {
@@ -19,6 +20,7 @@ class JournalFactsRefreshIT extends AbstractPostgresIT {
   @Autowired JdbcTemplate jdbc;
   @Autowired SearchDocMapper mapper;
   @Autowired JournalFactsRefresh scheduled;
+  @Autowired ThreadPoolTaskScheduler taskScheduler;
 
   @AfterEach
   void clean() {
@@ -44,5 +46,11 @@ class JournalFactsRefreshIT extends AbstractPostgresIT {
     assertThat(every.fixedDelay()).isEqualTo(60);
     assertThat(every.timeUnit()).isEqualTo(TimeUnit.SECONDS);
     assertThat(scheduled).isNotNull();
+  }
+
+  @Test
+  void aLongDigestRunLeavesASchedulerThreadForTheRefresh() {
+    // every @Scheduled method of web shares Spring Boot's scheduler; the digest job may hold one thread for many minutes
+    assertThat(taskScheduler.getPoolSize()).isEqualTo(2);
   }
 }

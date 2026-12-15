@@ -1043,7 +1043,8 @@ cannot be rebuilt from it.
   `names` (nested, one per `work_name` row outside the references) and `refNames` (the name ids of reference-only rows).
   No journal fields: `web` resolves `level`, `subfield`, `oa` and `country` to journal ids at query time and filters on
   `source`. `JournalFacts` holds them for the followed journals and every journal with a listed work (not the registry's
-  candidates), read from Postgres by `web`'s `JournalFactsRefresh` every minute (on its scheduler, the first time at start);
+  candidates), read from Postgres by `web`'s `JournalFactsRefresh` every minute (on its scheduler, the first time at start; `web`'s
+  scheduler has two threads, `spring.task.scheduling.pool.size`, so a long digest run never holds the refresh up);
   a request reads Postgres only when nothing was ever read, and a failed refresh keeps the facts it has (one WARN a minute).
   Level `''` (NONE or unmeasured, or no journal) is asked in the shorter of two equal forms, the works of no measured journal
   or those of an unmeasured journal or of none, in the filter and the facet alike. ES returns work ids; `web` loads the

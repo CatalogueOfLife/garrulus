@@ -21,6 +21,13 @@ spring:
       mail.smtp.connectiontimeout: 10000
       mail.smtp.timeout: 30000
       mail.smtp.writetimeout: 30000
+  task:
+    scheduling:
+      # every @Scheduled method of web shares this scheduler (Spring Boot's default is one thread): the digest job may
+      # hold a thread for many minutes, and the second keeps the search's journal facts refresh and reader heartbeat
+      # and the mail jobs on time meanwhile
+      pool:
+        size: 2
   session:
     # Spring Session JDBC; its tables come from the V7 migration, never from framework auto-init
     timeout: 30d
