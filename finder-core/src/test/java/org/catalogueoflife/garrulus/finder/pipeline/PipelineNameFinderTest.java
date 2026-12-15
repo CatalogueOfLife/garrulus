@@ -79,6 +79,8 @@ class PipelineNameFinderTest {
       121\taccepted\tGlyptostroboxylon tenerum (Kraus) Conwentz\tspecies\t\tGlyptostroboxylon\t\ttenerum\t\tbotanical\tGlyptostroboxylon\t\t\t\tPlantae\t
       122\taccepted\tFrullania Raddi\tgenus\tFrullania\t\t\t\t\tbotanical\t\t\t\t\tPlantae\t
       123\taccepted\tFrullania intumescens (Lehm. & Lindenb.) Lehm. & Lindenb.\tspecies\t\tFrullania\t\tintumescens\t\tbotanical\tFrullania\t\t\t\tPlantae\t
+      124\taccepted\tSousa Gray, 1866\tgenus\tSousa\t\t\t\t\tzoological\t\tDelphinidae\t\t\tAnimalia\t
+      125\taccepted\tSaccharomyces cerevisiae Meyen\tspecies\t\tSaccharomyces\t\tcerevisiae\t\tbotanical\tSaccharomyces\t\t\t\tFungi\t
       """;
   private static final ColDictionary DICT;
   private static final NameParserRust PARSER = new NameParserRust();
@@ -740,6 +742,52 @@ class PipelineNameFinderTest {
     assertThat(r.mentions()).extracting(Mention::name)
         .containsExactlyElementsOf(cs.stream().filter(PipelineNameFinder.PreparedCandidate::certain)
             .map(PipelineNameFinder.PreparedCandidate::name).toList());
+  }
+
+  /** A judge that accepts every candidate, or every candidate but the uninomials. */
+  private static CandidateJudge judgeAll(boolean rejectUninomials) {
+    return new CandidateJudge() {
+      @Override
+      public String name() {
+        return rejectUninomials ? "rejectUninomials" : "all";
+      }
+
+      @Override
+      public JudgeVerdict judge(ParsedCandidate c, CandidateFeatures feat) {
+        boolean ok = !rejectUninomials || c.kind() != NameKind.UNINOMIAL;
+        return new JudgeVerdict(name(), ok ? 1 : 0, ok, null);
+      }
+    };
+  }
+
+  @Test
+  void expansionFromARejectedSourceIsUndone() {
+    // production: "S. cerevisiae" became "Sousa cerevisiae" after the surname Sousa; here the source follows the abbreviation
+    String text = "Yeast (S. cerevisiae) was grown, as Sousa recommends.";
+    Document d = doc(block("b1", BlockType.PARAGRAPH, text, new StyleSpan(7, 20, Style.ITALIC),
+        new StyleSpan(text.indexOf("Sousa"), text.indexOf("Sousa") + 5, Style.ITALIC)));
+    PipelineNameFinder f = finder(new RecordedGnfinder().nothingIn(d));
+    PipelineNameFinder.Prepared prepared = f.prepare(d, FinderOptions.defaults());
+    assertThat(prepared.candidates()).extracting(PipelineNameFinder.PreparedCandidate::name)
+        .as("the italic lone genus is a source").contains("Sousa", "Sousa cerevisiae");
+
+    FinderResult r = f.finish(prepared, judgeAll(true));
+    assertThat(r.mentions()).extracting(Mention::name).doesNotContain("Sousa");
+    Mention m = r.mentions().stream().filter(x -> x.verbatim().equals("S. cerevisiae")).findFirst().orElseThrow();
+    assertThat(m.name()).isEqualTo("S. cerevisiae");
+    assertThat(m.hints()).containsEntry("canonical", "S. cerevisiae").doesNotContainKey("expandedFrom");
+    assertThat(m.kind()).isEqualTo(NameKind.ABBREVIATED);
+    // just as an abbreviation that never had a source
+    Document alone = doc(block("b1", BlockType.PARAGRAPH, "Yeast (S. cerevisiae) was grown.", new StyleSpan(7, 20, Style.ITALIC)));
+    Mention never = finder(new RecordedGnfinder().nothingIn(alone)).find(alone, FinderOptions.defaults()).mentions().getFirst();
+    assertThat(List.of(m.name(), m.hints(), m.kind(), m.rank())).isEqualTo(List.of(never.name(), never.hints(), never.kind(), never.rank()));
+
+    // an accepted source keeps the expansion
+    FinderResult kept = f.finish(prepared, judgeAll(false));
+    Mention source = kept.mentions().stream().filter(x -> x.verbatim().equals("Sousa")).findFirst().orElseThrow();
+    Mention expanded = kept.mentions().stream().filter(x -> x.verbatim().equals("S. cerevisiae")).findFirst().orElseThrow();
+    assertThat(expanded.name()).isEqualTo("Sousa cerevisiae");
+    assertThat(expanded.hints()).containsEntry("expandedFrom", source.id());
   }
 
   private static FinderResult withoutTiming(FinderResult r) {

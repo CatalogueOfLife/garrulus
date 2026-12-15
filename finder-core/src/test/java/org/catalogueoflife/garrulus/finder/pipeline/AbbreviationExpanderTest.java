@@ -72,6 +72,37 @@ class AbbreviationExpanderTest {
     return l.stream().map(MergedCandidate::name).toList();
   }
 
+  /** An expander whose dictionary knows exactly these binomials. */
+  private static AbbreviationExpander pairs(String... binomials) {
+    Set<String> known = Set.of(binomials);
+    return new AbbreviationExpander((g, e) -> known.contains(g + " " + e));
+  }
+
+  private static List<MergedCandidate> expandWith(AbbreviationExpander exp, MergedCandidate... cs) {
+    List<MergedCandidate> l = List.of(cs);
+    return exp.expand(l, docOf(l));
+  }
+
+  /** A lone COL genus gnfinder saw, not italic: how "Scopus" (the database) and "Sousa" (the surname) read. */
+  private static MergedCandidate lone(String genus) {
+    MergedCandidate c = c("b1", genus, GENUS, null);
+    Set<Generator> gd = Set.of(Generator.GNFINDER, Generator.DICTIONARY);
+    return new MergedCandidate(c.blockId(), c.start(), c.end(), genus, genus, gd, gd, GENUS, null, null);
+  }
+
+  private static MergedCandidate italicLone(String genus) {
+    MergedCandidate c = c("b1", genus, GENUS, null);
+    return new MergedCandidate(c.blockId(), c.start(), c.end(), genus, genus, ITALIC_GENUS, ITALIC_GENUS, GENUS, null, null);
+  }
+
+  private static MergedCandidate binomial(String name) {
+    return c("b1", name, Map.of("dictHit", DictHit.BINOMIAL), null);
+  }
+
+  private static MergedCandidate abbr(String name) {
+    return c("b1", name);
+  }
+
   @Test
   void expandsFromPrecedingGenus() {
     var in = List.of(c("b1", "Carabus auratus"), c("b1", "C. nigrus"));
@@ -186,14 +217,15 @@ class AbbreviationExpanderTest {
         List.of(new StyleSpan(10, 17, Style.ITALIC)), List.of());
     var cs = List.of(at(b, "Carabus", ITALIC_GENUS, GENUS), at(b, "C. nigrus", Set.of(Generator.DICTIONARY), Map.of()));
     assertThat(EXP.expand(cs, doc(b)).get(1).name()).isEqualTo("Carabus nigrus");
-    // italics as a style span are enough, so is gnfinder or markup on exactly the genus
+    // italics as a style span are enough, so is markup on exactly the genus; gnfinder only with the COL pair
     var styled = List.of(at(b, "Carabus", Set.of(Generator.DICTIONARY), GENUS), cs.get(1));
     assertThat(EXP.expand(styled, doc(b)).get(1).name()).isEqualTo("Carabus nigrus");
+    Block plain = new Block("b1", BlockType.PARAGRAPH, 0, b.text(), List.of(), List.of());
     for (Generator g : List.of(Generator.GNFINDER, Generator.TAXON_MARKUP)) {
-      Block plain = new Block("b1", BlockType.PARAGRAPH, 0, b.text(), List.of(), List.of());
       var supported = List.of(at(plain, "Carabus", Set.of(g, Generator.DICTIONARY), GENUS), at(plain, "C. nigrus",
           Set.of(Generator.DICTIONARY), Map.of()));
-      assertThat(EXP.expand(supported, doc(plain)).get(1).name()).as("%s", g).isEqualTo("Carabus nigrus");
+      AbbreviationExpander exp = g == Generator.GNFINDER ? pairs("Carabus nigrus") : EXP;
+      assertThat(exp.expand(supported, doc(plain)).get(1).name()).as("%s", g).isEqualTo("Carabus nigrus");
     }
   }
 
@@ -232,11 +264,11 @@ class AbbreviationExpanderTest {
   @ValueSource(strings = {"Camacho et al. 2009", "Camacho et al., 2009", "Camacho & Smith", "Camacho, 2009", "Camacho, J.",
       "Camacho, Smith & Jones", "Camacho 2009", "Camacho (2009)"})
   void loneGenusFollowedByACitationIsNoSource(String citation) {
-    // gnfinder sees "Camacho" exactly and it is in COL, but what follows is an author citation
+    // gnfinder sees "Camacho" exactly and it is in COL, even with the pair, but what follows is an author citation
     Block b = new Block("b1", BlockType.PARAGRAPH, 0, "As shown by " + citation + ", C. nigrus is common.", List.of(), List.of());
     var cs = List.of(at(b, "Camacho", Set.of(Generator.GNFINDER, Generator.DICTIONARY), GENUS),
         at(b, "C. nigrus", Set.of(Generator.DICTIONARY), Map.of()));
-    assertThat(EXP.expand(cs, doc(b)).get(1).name()).isEqualTo("C. nigrus");
+    assertThat(pairs("Camacho nigrus").expand(cs, doc(b)).get(1).name()).isEqualTo("C. nigrus");
   }
 
   @Test
@@ -267,6 +299,38 @@ class AbbreviationExpanderTest {
   void epithetMatchCanComeFromAFollowingSource() {
     var out = expand(List.of(c("b1", "Calosoma sycophanta"), c("b2", "C. nigrus"), c("b3", "Carabus nigrus")));
     assertThat(out.get(1).name()).isEqualTo("Carabus nigrus");
+  }
+
+  @Test
+  void loneGenusNeedsTheColPair() {
+    // production: "S. aureus" became "Scopus aureus" after the database Scopus; gnfinder on the lone word is not enough
+    assertThat(expandWith(EXP, lone("Scopus"), abbr("S. aureus"))).extracting(MergedCandidate::name)
+        .containsExactly("Scopus", "S. aureus");
+    assertThat(expandWith(pairs("Sousa chinensis"), lone("Sousa"), abbr("S. chinensis"))).extracting(MergedCandidate::name)
+        .contains("Sousa chinensis");
+  }
+
+  @Test
+  void colPairBeatsABinomialOfAnotherGenus() {
+    assertThat(expandWith(pairs("Sousa chinensis", "Scopus umbretta"), binomial("Scopus umbretta"), lone("Sousa"),
+        abbr("S. chinensis"))).extracting(MergedCandidate::name).containsExactly("Scopus umbretta", "Sousa", "Sousa chinensis");
+  }
+
+  @Test
+  void italicLoneGenusOrANewSpeciesStillExpand() {
+    assertThat(expandWith(EXP, italicLone("Carabus"), abbr("C. newi"))).extracting(MergedCandidate::name).contains("Carabus newi");
+    Set<Generator> gd = Set.of(Generator.GNFINDER, Generator.DICTIONARY);
+    for (String text : List.of("The genus Carabus is revised. C. newi sp. nov. is described.",
+        "The genus Carabus is revised. C. newi Smith, sp. nov. is described.")) {
+      Block b = new Block("b1", BlockType.PARAGRAPH, 0, text, List.of(), List.of());
+      var cs = List.of(at(b, "Carabus", gd, GENUS), at(b, "C. newi", Set.of(Generator.DICTIONARY), Map.of()));
+      assertThat(EXP.expand(cs, doc(b))).extracting(MergedCandidate::name).as(text).contains("Carabus newi");
+    }
+    // a new-name act marker after another name, or across a sentence, does not count
+    Block b = new Block("b1", BlockType.PARAGRAPH, 0, "The genus Carabus is revised. C. newi. Two sp. nov. are described.",
+        List.of(), List.of());
+    var cs = List.of(at(b, "Carabus", gd, GENUS), at(b, "C. newi", Set.of(Generator.DICTIONARY), Map.of()));
+    assertThat(EXP.expand(cs, doc(b))).extracting(MergedCandidate::name).containsExactly("Carabus", "C. newi");
   }
 
   @Test

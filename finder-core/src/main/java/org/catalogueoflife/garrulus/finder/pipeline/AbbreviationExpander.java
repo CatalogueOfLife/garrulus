@@ -29,32 +29,37 @@ import java.util.regex.Pattern;
  * <p>Sources are candidates starting with a full capitalised genus word that are binomials or trinomials (a subgenus in
  * parentheses after the genus is skipped: "Carabus (Platycarabus) depressus"), or lone words whose {@code dictHit} is
  * GENUS. A bare uninomial of a higher rank ("Carabidae") is not a source. Abbreviated names are never sources themselves.
- * A lone genus is a source only with evidence that it is a name: italic (generator or style span), publisher markup or
- * gnfinder on exactly its span; and never when an author citation follows it, which is how author names that are also
- * COL genera read ("Camacho et al. 2009", {@code "Camacho & Smith"}, "Camacho, 2009", "Camacho, J.", "Camacho (2009)").
+ * A lone genus is never a source when an author citation follows it, which is how author names that are also COL genera
+ * read ("Camacho et al. 2009", {@code "Camacho & Smith"}, "Camacho, 2009", "Camacho, J.", "Camacho (2009)"). Otherwise it
+ * is a source for an abbreviation only if it is italic (generator or style span) or publisher-tagged on exactly its span,
+ * if COL knows its pair with the abbreviation's species epithet ("S. chinensis" after a lone Sousa: Sousa chinensis), or if
+ * a new-name act marker follows the abbreviation, directly or after an authorship ("C. newi Smith, sp. nov.", read as
+ * {@link SpeciesEpithetRule#newNameActAfter} reads it). gnfinder alone is not enough: it takes the database "Scopus" and
+ * the surname "Sousa" for genera, and "S. aureus" became "Scopus aureus".
  *
- * <p>Choice, in this order: sources whose epithet equals the abbreviation's epithet ("P. telopeae" takes
- * "Pestalotiopsis telopeae"; for a trinomial abbreviation the infraspecific epithet), then binomial or trinomial sources,
- * then lone genera. Within the first of these groups that has a match, the most recent preceding source is used; if none
- * precedes, the first following one. If two different matching genera of that group occur in the same block before the
- * abbreviation it is ambiguous, unless COL knows the pair of exactly one of those genera with the abbreviation's epithet
- * ("N. antonii" after Nitzschia and Navicula takes Navicula when COL has Navicula antonii but no Nitzschia antonii; not
- * for a trinomial abbreviation): then the most recent preceding source of that genus is used. Otherwise it stays
- * unexpanded with feature {@code abbrevAmbiguous=true}. Matching genera in different, earlier blocks do not make it
- * ambiguous. An expansion rewrites {@code name} only and records the original in
- * feature {@code expandedFrom}; verbatim, offsets, qualifier and authorship are untouched; feature
+ * <p>Choice, in this order: for an abbreviation with a full species epithet ("S. chinensis", "N. amphibia var. minor"),
+ * if COL knows the pair of some matching genera with that epithet, only the sources of those genera compete ("S.
+ * chinensis" takes a lone Sousa over Scopus umbretta, "N. antonii" after Nitzschia and Navicula takes Navicula when COL has
+ * Navicula antonii but no Nitzschia antonii). Then sources whose epithet equals the abbreviation's epithet ("P. telopeae"
+ * takes "Pestalotiopsis telopeae"; for a trinomial abbreviation the infraspecific epithet), then binomial or trinomial
+ * sources, then lone genera. Within the first of these groups that has a match, the most recent preceding source is used;
+ * if none precedes, the first following one. If two different matching genera of that group occur in the same block
+ * before the abbreviation it is ambiguous and stays unexpanded with feature {@code abbrevAmbiguous=true}. Matching genera
+ * in different, earlier blocks do not make it ambiguous. The judge may still reject the source (a lone "Sousa" that is a
+ * surname): {@link PipelineNameFinder} then undoes the expansion. An expansion rewrites {@code name} only and records the
+ * original in feature {@code expandedFrom}; verbatim, offsets, qualifier and authorship are untouched; feature
  * {@code expandedFromSpan} (a {@link Span}) points at the source candidate.
  */
 public class AbbreviationExpander {
   /** Tested with a full genus and a species epithet: COL knows the binomial (as {@code ColDictionary.isBinomial}). */
   private final BiPredicate<String, String> knownBinomial;
 
-  /** Without a dictionary: an abbreviation after two matching genera in its block always stays ambiguous. */
+  /** Without a dictionary: no pair is known, so a lone genus needs italics, markup or a new-name act marker. */
   public AbbreviationExpander() {
     this((genus, epithet) -> false);
   }
 
-  /** @param knownBinomial decides a tie of genera in one block, see the class documentation */
+  /** @param knownBinomial whether COL knows a genus-epithet pair, see the class documentation */
   public AbbreviationExpander(BiPredicate<String, String> knownBinomial) {
     this.knownBinomial = knownBinomial;
   }
@@ -65,8 +70,9 @@ public class AbbreviationExpander {
   private static final Pattern SUBGENUS = Pattern.compile("\\(\\p{Lu}\\p{Ll}+\\)");
   private static final Pattern EPITHET = Pattern.compile("\\p{Ll}[\\p{Ll}-]+");
 
+  /** @param marked a lone genus that is italic or publisher-tagged, a source for any abbreviation */
   private record Source(int index, String blockId, int start, int end, String genus, @Nullable String species,
-                        @Nullable String infra) {
+                        @Nullable String infra, boolean marked) {
     boolean lone() {
       return species == null;
     }
@@ -85,6 +91,7 @@ public class AbbreviationExpander {
     Map<String, Block> blocks = new HashMap<>();
     doc.blocks().forEach(b -> blocks.putIfAbsent(b.id(), b));
     Map<String, int[]> codePoints = new HashMap<>();
+    Map<String, NameShape.Markers> markers = new HashMap<>();
     // sources by the first code point of their genus: an abbreviation only ever matches genera with its initial
     Map<Integer, List<Source>> byInitial = new HashMap<>();
     for (int i = 0; i < docOrder.size(); i++) {
@@ -93,7 +100,7 @@ public class AbbreviationExpander {
     }
     List<MergedCandidate> out = new ArrayList<>(docOrder.size());
     for (int i = 0; i < docOrder.size(); i++) {
-      out.add(expandOne(i, docOrder.get(i), byInitial));
+      out.add(expandOne(i, docOrder.get(i), byInitial, blocks, codePoints, markers));
     }
     return out;
   }
@@ -106,23 +113,34 @@ public class AbbreviationExpander {
       Block b = blocks.get(c.blockId());
       if (b == null) return null;
       int[] cps = codePoints.computeIfAbsent(b.id(), k -> b.text().codePoints().toArray());
-      if (!nameEvidence(c, b, cps) || Citations.citationFollows(cps, c.end())) return null;
-      return new Source(index, c.blockId(), c.start(), c.end(), t[0], null, null);
+      if (Citations.citationFollows(cps, c.end())) return null;
+      return new Source(index, c.blockId(), c.start(), c.end(), t[0], null, null, marked(c, b, cps));
     }
     int e = SUBGENUS.matcher(t[1]).matches() ? 2 : 1;
     if (e >= t.length || !EPITHET.matcher(t[e]).matches()) return null;
     String infra = t.length > e + 1 && EPITHET.matcher(t[t.length - 1]).matches() ? t[t.length - 1] : null;
-    return new Source(index, c.blockId(), c.start(), c.end(), t[0], t[e], infra);
+    return new Source(index, c.blockId(), c.start(), c.end(), t[0], t[e], infra, false);
   }
 
-  /** Italic (generator or style span), publisher markup or gnfinder on exactly the span. */
-  private static boolean nameEvidence(MergedCandidate c, Block b, int[] cps) {
+  /** Italic (generator or style span) or publisher markup on exactly the span. */
+  private static boolean marked(MergedCandidate c, Block b, int[] cps) {
     Set<Generator> exact = c.exactGenerators();
-    return exact.contains(Generator.ITALIC) || exact.contains(Generator.TAXON_MARKUP) || exact.contains(Generator.GNFINDER)
+    return exact.contains(Generator.ITALIC) || exact.contains(Generator.TAXON_MARKUP)
         || NameShape.allItalic(b, cps, c.start(), c.end());
   }
 
-  private MergedCandidate expandOne(int index, MergedCandidate c, Map<Integer, List<Source>> byInitial) {
+  /** A new-name act marker follows the abbreviation {@code c}, see {@link SpeciesEpithetRule#newNameActAfter}. */
+  private static boolean newNameActAfter(MergedCandidate c, Map<String, Block> blocks, Map<String, int[]> codePoints,
+                                         Map<String, NameShape.Markers> markers) {
+    Block b = blocks.get(c.blockId());
+    if (b == null) return false;
+    int[] cps = codePoints.computeIfAbsent(b.id(), k -> b.text().codePoints().toArray());
+    return SpeciesEpithetRule.newNameActAfter(cps, c.end(), markers.computeIfAbsent(b.id(), k -> NameShape.actMarkers(cps)));
+  }
+
+  private MergedCandidate expandOne(int index, MergedCandidate c, Map<Integer, List<Source>> byInitial,
+                                    Map<String, Block> blocks, Map<String, int[]> codePoints,
+                                    Map<String, NameShape.Markers> markers) {
     String[] t = c.name().trim().split("\\s+");
     if (t.length < 2 || !ABBR_GENUS.matcher(t[0]).matches()) return c;
     String genusAbbr = t[0].substring(0, t[0].length() - 1);
@@ -135,13 +153,22 @@ public class AbbreviationExpander {
       return c;
     }
 
+    String epithet = t[consumed];
+    // the species epithet COL is asked about; a trinomial abbreviation has none (and no lone genus can serve it)
+    Predicate<String> knownPair = speciesAbbr != null ? g -> false : g -> knownBinomial.test(g, epithet);
+    Boolean newName = null; // computed once, when a lone genus without italics or markup needs it
     List<Source> matching = new ArrayList<>();
     for (Source s : byInitial.getOrDefault(genusAbbr.codePointAt(0), List.of())) {
       if (!s.genus().startsWith(genusAbbr)) continue;
       if (speciesAbbr != null && (s.species() == null || !s.species().startsWith(speciesAbbr))) continue;
+      if (s.lone() && !s.marked() && !knownPair.test(s.genus())) {
+        if (newName == null) newName = newNameActAfter(c, blocks, codePoints, markers);
+        if (!newName) continue;
+      }
       matching.add(s);
     }
-    String epithet = t[consumed];
+    List<Source> known = matching.stream().filter(s -> knownPair.test(s.genus())).toList();
+    if (!known.isEmpty()) matching = known;
     Predicate<Source> sameEpithet = speciesAbbr == null ? s -> epithet.equals(s.species()) : s -> epithet.equals(s.infra());
     for (Predicate<Source> group : List.of(sameEpithet, s -> !s.lone(), s -> true)) {
       List<Source> tier = matching.stream().filter(group).toList();
@@ -150,8 +177,11 @@ public class AbbreviationExpander {
     return c;
   }
 
-  /** The most recent preceding source of {@code tier}, else the first following one; see the class documentation. */
-  private MergedCandidate choose(int index, MergedCandidate c, String[] t, int consumed, @Nullable String speciesAbbr,
+  /**
+   * The most recent preceding source of {@code tier}, else the first following one; see the class documentation. Two
+   * genera in the block before the abbreviation make it ambiguous: a pair COL knows has already narrowed the tier.
+   */
+  private static MergedCandidate choose(int index, MergedCandidate c, String[] t, int consumed, @Nullable String speciesAbbr,
                                         List<Source> tier) {
     Source chosen = null;
     Set<String> sameBlockGenera = new LinkedHashSet<>();
@@ -161,16 +191,6 @@ public class AbbreviationExpander {
       if (s.blockId().equals(c.blockId())) sameBlockGenera.add(s.genus());
     }
     if (sameBlockGenera.size() > 1) {
-      String epithet = t[consumed];
-      List<String> known = speciesAbbr != null ? List.of()
-          : sameBlockGenera.stream().filter(g -> knownBinomial.test(g, epithet)).toList();
-      if (known.size() == 1) {
-        for (Source s : tier) {
-          if (s.index() >= index) break;
-          if (s.genus().equals(known.getFirst())) chosen = s;
-        }
-        return expanded(c, t, consumed, speciesAbbr, chosen);
-      }
       Map<String, Object> f = new LinkedHashMap<>(c.features());
       f.put("abbrevAmbiguous", true);
       return c.withName(c.name(), f);

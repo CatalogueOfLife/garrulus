@@ -168,3 +168,28 @@ The rule removes 18 and 41 false binomials ("Raphia palms", "Elasmopus found", "
 negative, in mode B only. All names, rule on: Pensoft dev A tp 26,007, fp 1,061, fn 1,109 (off: 25,964, 1,075, 1,152);
 Pensoft dev B tp 6,667, fp 1,023, fn 1,056 (off: 6,666, 1,062, 1,057); curated dev unchanged. Keeping a new name with an
 authorship before its marker ("Xus alba Smith, sp. nov.") changes none of these counts.
+
+### Abbreviation expansion (Task 6)
+
+A lone genus expands an abbreviation only with a COL pair, italics, markup or a new-name act marker; a COL pair wins over
+other genera; an expansion from a rejected source is undone (`docs/indexing.md`, "Abbreviation expansion"). Defaults,
+dictionary 317037, label `task6`, against the rule-on run above (label `rule-on3`); the same jar without this change
+(label `pre-task6`) gives exactly the `rule-on3` counts. STRICT; mode B is `--cache-only`, per document, so there a
+name counts by its text and an expansion changes the score.
+
+| Target | Row | tp / fp / fn before | tp / fp / fn after |
+|---|---|---:|---:|
+| Curated dev A | names | 191 / 2 / 15 | 191 / 2 / 15 |
+| Pensoft dev A | names | 26,007 / 1,061 / 1,109 | 26,007 / 1,061 / 1,109 |
+| Pensoft dev B | names | 6,667 / 1,023 / 1,056 | 6,766 / 798 / 957 |
+| Pensoft dev B | kind:ABBREVIATED | 1,382 / 329 / 376 | 1,481 / 104 / 277 |
+
+BINOMIAL and UNINOMIAL rows are unchanged on all three targets, and so is every row of curated dev A and Pensoft dev A:
+span scoring does not look at the name. There the change shows in "name correct" (matched spans whose gold has a full
+name): Pensoft dev A abbreviations 7,032 of 7,674 before, 7,304 after (all kinds 20,754 and 21,026 of 21,621). Curated
+gold has no full names.
+
+In mode B 15 documents gain and 3 lose. `phytokeys.248.130311` loses 9 names ("G. hollrungii", "G. stipulata"): the
+expander reads "Garcinia section Discostigma" as a binomial with the epithet "section", it is the nearest source, and
+the judge rejects it, so the expansions are undone. `zookeys.1244.148112` and `zookeys.1251.145353` lose one each to the
+COL pair: "C. penglai" takes Candidiopotamon (COL has Candidiopotamon penglai), not the document's Cantopotamon.

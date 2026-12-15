@@ -25,6 +25,18 @@ digit, so the page range "293S–301S. aureus" is no "S. aureus"; the dictionary
 del, zu, ter) is never an epithet, even when COL has it as one: "Sousa da Silva, A. W." has the genus Sousa, and the guard
 cuts gnfinder's "Sousa da" to "Sousa" as for a rejected species epithet.
 
+## Abbreviation expansion (finder)
+
+An abbreviated genus ("S. aureus") is expanded from a full genus found elsewhere in the document (`AbbreviationExpander`).
+A binomial or trinomial is always a source. A lone genus is one only if it is italic or publisher-tagged, if COL knows its
+pair with the abbreviation's epithet ("S. chinensis" after a lone Sousa: Sousa chinensis), or if a new-name act marker
+follows the abbreviation, read as for the species-epithet rule ("C. newi Smith, sp. nov."). gnfinder alone is not enough:
+it takes the database "Scopus" and the surname "Sousa" for genera ("Scopus aureus", "Sousa cerevisiae"). Among the
+matching genera, those whose pair COL knows go first: "S. chinensis" takes Sousa, not the Scopus of "Scopus umbretta".
+Then the old order: the same epithet, binomials, lone genera; the nearest preceding source, else the first following one;
+two genera in the abbreviation's block before it leave it unexpanded. When the judge rejects the source, the expansion is
+undone: the mention keeps the abbreviated name and canonical form, with no `expandedFrom` hint.
+
 ## Matching and index
 
 - `indexer` matching and index (ADR-0005):
