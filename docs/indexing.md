@@ -4,10 +4,14 @@ Finding and matching names, the XR switch, backfill, reprocessing, identifier lo
 
 ## Species-epithet rule (finder)
 
-Outside italics, a common word of the document's language (English when unknown) or a method word (`TermWords`:
-data, records, serum, doi, PCR, ...) right after a genus is no species epithet: "Scopus data" is the genus Scopus. The
-pair is kept when COL knows it, when an act marker follows the word ("Xus alba sp. nov."), or when the same pair is
-italic or followed by an act marker elsewhere in the document (a new species COL cannot know yet). After an abbreviated
+Outside italics, a common word of the document's language (English for an unknown language or one without a list) or a
+method word (`TermWords`: data, records, serum, doi, PCR, ...) right after a genus is no species epithet: "Scopus data"
+is the genus Scopus. The pair is kept when COL knows it or when an act marker follows the word: any marker right after it
+("Xus alba sp. nov."), or a new-name marker (sp., gen., comb., nom., stat. nov. and the like) within 40 code points after
+an optional comma and an authorship ("Xus alba Smith, sp. nov.", "Xus alba (Smith) Jones, comb. nov."); the authorship
+holds no ordinary lower-case word, only capitalised words, initials, years, punctuation, brackets, "&" and its
+connectors (et al., ex, in, f., and, the name particles). It is also kept when the same pair is italic or followed by
+such a marker elsewhere in the document (a new species COL cannot know yet). After an abbreviated
 genus only a method word ends the name ("S. doi" is dropped, "C. alba" stays). The dictionary generator, SHAPE and the
 `EpithetGuard` (gnfinder's spans) apply it; a gnfinder pair cut to its genus loses its `oddsLog10`. Italic and
 publisher-tagged names never pass through it. `speciesEpithetRule: false` in the pipeline config switches it off

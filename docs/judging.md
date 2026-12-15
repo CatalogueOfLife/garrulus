@@ -166,4 +166,5 @@ document. With the rule off every names score equals the baseline above.
 
 The rule removes 18 and 41 false binomials ("Raphia palms", "Elasmopus found", "Nasus obvious") and adds one false
 negative, in mode B only. All names, rule on: Pensoft dev A tp 26,007, fp 1,061, fn 1,109 (off: 25,964, 1,075, 1,152);
-Pensoft dev B tp 6,667, fp 1,023, fn 1,056 (off: 6,666, 1,062, 1,057); curated dev unchanged.
+Pensoft dev B tp 6,667, fp 1,023, fn 1,056 (off: 6,666, 1,062, 1,057); curated dev unchanged. Keeping a new name with an
+authorship before its marker ("Xus alba Smith, sp. nov.") changes none of these counts.

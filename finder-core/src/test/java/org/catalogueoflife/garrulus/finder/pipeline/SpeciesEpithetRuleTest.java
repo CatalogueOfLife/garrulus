@@ -105,6 +105,23 @@ class SpeciesEpithetRuleTest {
   }
 
   @Test
+  void newSpeciesStaysWithAnAuthorshipBeforeItsMarker() {
+    // review: plain abstracts often put the authorship, or a comma, between the new name and "sp. nov."
+    assertThat(dictionaryNames("Xus alba Smith, sp. nov. is described.")).containsExactly("Xus alba");
+    assertThat(dictionaryNames("Xus alba, sp. nov. is described.")).containsExactly("Xus alba");
+    assertThat(dictionaryNames("Xus alba (Smith) Jones, comb. nov. is proposed.")).containsExactly("Xus alba");
+    assertThat(dictionaryNames("Xus alba Smith & de Vries [2020], sp. nov. is described.")).containsExactly("Xus alba");
+    // and the act vouches for the plain occurrences elsewhere
+    assertThat(dictionaryNames("Xus alba Smith, sp. nov. is described. Xus alba differs.")).containsExactly("Xus alba", "Xus alba");
+  }
+
+  @Test
+  void anOrdinaryWordBeforeTheMarkerIsNoAuthorship() {
+    assertThat(dictionaryNames("Scopus data and Xus major sp. nov. were compared.")).containsExactly("Scopus", "Xus major");
+    assertThat(dictionaryNames("Scopus data were used. Xus major sp. nov. is described.")).containsExactly("Scopus", "Xus major");
+  }
+
+  @Test
   void anItalicPairVouchesForItsPlainOccurrences() {
     assertThat(dictionaryNames("en", italic("Xus alba"), " is new. Plain Xus alba differs.")).containsExactly("Xus alba", "Xus alba");
     // without the italic occurrence the plain one is cut
@@ -133,6 +150,8 @@ class SpeciesEpithetRuleTest {
   void vouchedPairsAreItalicOrBeforeAnActMarker() {
     Document d = doc("en", italic("Xus alba"), " and ", italic("Carabus"), " data; Fraxinus showing sp. nov., Scopus data.");
     assertThat(SpeciesEpithetRule.vouchedPairs(d)).containsExactlyInAnyOrder("Xus alba", "Fraxinus showing");
+    Document authored = doc("en", "Xus alba (Smith) Jones, comb. nov. and Scopus data, Fraxinus showing sp. nov.");
+    assertThat(SpeciesEpithetRule.vouchedPairs(authored)).containsExactlyInAnyOrder("Xus alba", "Fraxinus showing");
   }
 
   @Test

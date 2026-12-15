@@ -77,7 +77,7 @@ public final class FeatureExtractor {
       org.catalogueoflife.garrulus.finder.api.ActType.HIGHER_NOV, org.catalogueoflife.garrulus.finder.api.ActType.COMB_NOV,
       org.catalogueoflife.garrulus.finder.api.ActType.NOM_NOV, org.catalogueoflife.garrulus.finder.api.ActType.STAT_NOV);
   /** Lower-case words an authorship may hold: name particles, "ex", "in", "et al.", "f." (filius). */
-  private static final Set<String> GAP_PARTICLES = Set.of("de", "van", "von", "der", "den", "da", "du", "la", "le", "del", "di",
+  static final Set<String> GAP_PARTICLES = Set.of("de", "van", "von", "der", "den", "da", "du", "la", "le", "del", "di",
       "ex", "in", "et", "al", "f", "fil", "y", "e");
   /** At most this many words between a name and its act marker. */
   private static final int MAX_GAP_WORDS = 8;
@@ -303,11 +303,19 @@ public final class FeatureExtractor {
    * "Huang", "Smith & Jones, 2020" and "(L.) DC." are; "differs from Xus" is not.
    */
   static boolean authorshipGap(int[] cps, int from, int to) {
+    return authorshipGap(cps, from, to, GAP_PARTICLES, false);
+  }
+
+  /**
+   * {@link #authorshipGap(int[], int, int)} with other lower-case words allowed and, if {@code brackets}, also "[" and "]"
+   * between the words ("Smith [1850]").
+   */
+  static boolean authorshipGap(int[] cps, int from, int to, Set<String> particles, boolean brackets) {
     int words = 0;
     int i = from;
     while (i < to) {
       int c = cps[i];
-      if (isSpace(c) || c == ',' || c == '(' || c == ')' || c == '&' || c == '.') {
+      if (isSpace(c) || c == ',' || c == '(' || c == ')' || c == '&' || c == '.' || brackets && (c == '[' || c == ']')) {
         i++;
         continue;
       }
@@ -317,7 +325,7 @@ public final class FeatureExtractor {
       String w = new String(cps, s, i - s);
       if (++words > MAX_GAP_WORDS) return false;
       boolean ok = Character.isUpperCase(w.codePointAt(0)) || w.matches("\\d{4}[a-z]?")
-          || GAP_PARTICLES.contains(w.toLowerCase(java.util.Locale.ROOT));
+          || particles.contains(w.toLowerCase(java.util.Locale.ROOT));
       if (!ok) return false;
     }
     return true;

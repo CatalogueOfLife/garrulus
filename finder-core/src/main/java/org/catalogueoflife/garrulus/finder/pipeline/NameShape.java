@@ -94,8 +94,11 @@ final class NameShape {
   /** A {@link Rules#speciesEpithet()} that takes every word: italics, publisher markup and the rule switched off. */
   static final BiPredicate<String, Token> ANY_SPECIES_EPITHET = (genus, epithet) -> true;
 
-  /** Where act markers start in a text, by code-point offset, and which of them describe a new subspecies or variety. */
-  record Markers(BitSet any, BitSet newInfraspecific) {
+  /**
+   * Where act markers start in a text, by code-point offset, which of them describe a new subspecies or variety, and which
+   * a new name ({@link FeatureExtractor#NEW_ACTS}).
+   */
+  record Markers(BitSet any, BitSet newInfraspecific, BitSet newName) {
     boolean at(int cp) {
       return cp >= 0 && any.get(cp);
     }
@@ -124,11 +127,13 @@ final class NameShape {
   static Markers actMarkers(int[] cps) {
     BitSet any = new BitSet();
     BitSet infra = new BitSet();
+    BitSet newName = new BitSet();
     for (ActPatterns.ActMatch m : ActPatterns.find(new String(cps, 0, cps.length))) {
       any.set(m.start());
       if (m.type() == ActType.SSP_NOV || m.type() == ActType.VAR_NOV) infra.set(m.start());
+      if (FeatureExtractor.NEW_ACTS.contains(m.type())) newName.set(m.start());
     }
-    return new Markers(any, infra);
+    return new Markers(any, infra, newName);
   }
 
   /** The first non-whitespace offset at or after {@code from} satisfies {@code at}, with at least one whitespace between. */
