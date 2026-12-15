@@ -929,7 +929,7 @@ class PipelineNameFinderTest {
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("LLM judge not implemented");
     assertThatThrownBy(() -> new PipelineConfig(d.judgeWeights(), d.judgeBias(), d.judgeThreshold(), d.certainOdds(),
         d.maxChunkCodePoints(), d.actMaxDistance(), d.enabledGenerators(), true, d.epoch(), d.lexicon(),
-        d.speciesEpithetRule()))
+        d.speciesEpithetRule(), d.products()))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("LLM judge not implemented");
   }
 

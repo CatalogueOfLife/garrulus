@@ -77,8 +77,14 @@ Booleans, 1 or 0:
   weight of the first from punishing a genus cut out of a false pair. Both may hold, one for each side.
 - `authorPosition`: a one-word span starts, after whitespace only, where a candidate of more than one word ends
   ("Daidalotarsonemus annonae Sousa").
-- `product`: the span's first word is in the reviewed list of product, database and gene-family names that are also COL
-  genera (Scopus, Xenium, Multiplex). Not computed yet.
+- `product`: the span's first word, unless it is an abbreviation, is in the reviewed list of product, database and
+  gene-family names that are also COL genera, case ignored ("Scopus", "Scopus umbretta", "OSCA"; not "S. umbretta"). It
+  is evidence, not a block: the weight comes from the training. The list is the resource
+  `finder-core/src/main/resources/org/catalogueoflife/garrulus/finder/dict/product-words-v1.txt` (`ProductWords`): one
+  word per line, a trailing `#` comment says what it is. Its first 12 words come from the production cases of
+  `docs/false-hits.md` and the homonym census; it holds no word of the falsehits test split. To grow it, copy it to
+  `product-words-v2.txt`, add the words and set the pipeline config key `products` to `product-words-v2`: the changed
+  list has a new name and so a new `configHash`. A feature weight still counts 0 until a training gives it one.
 
 Enumerations: items are separated by ",", ", and", ", or", "and", "or" or "&"; an item starts with a capitalised word.
 The item after is its first word, right after the separator. The item before is walked back from the separator, past

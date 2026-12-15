@@ -41,10 +41,14 @@ import java.util.TreeMap;
  * @param speciesEpithetRule outside italics a common word of the document's language or a {@link TermWords method word}
  *     right after a genus is no species epithet, unless COL knows the pair, an act marker follows or the document vouches
  *     for the pair elsewhere ({@link SpeciesEpithetRule}); false restores the grammar without that rule
+ * @param products the {@link org.catalogueoflife.garrulus.finder.dict.ProductWords} resource of product, database and
+ *     gene-family names ("product-words-v1"), the evidence of the {@code product} feature; a changed list gets a new
+ *     name, so it changes the {@link #configHash()}
  */
 public record PipelineConfig(Map<String, Double> judgeWeights, double judgeBias, double judgeThreshold, double certainOdds,
                              int maxChunkCodePoints, int actMaxDistance, Set<Generator> enabledGenerators,
-                             boolean llmJudgeEnabled, int epoch, String lexicon, boolean speciesEpithetRule) {
+                             boolean llmJudgeEnabled, int epoch, String lexicon, boolean speciesEpithetRule,
+                             String products) {
   static final String DEFAULTS = "pipeline-defaults.json";
   private static final String LLM = "LLM judge not implemented: llmJudgeEnabled must be false";
   private static final JsonMapper MAPPER = FinderJson.mapper().rebuild()
@@ -60,6 +64,7 @@ public record PipelineConfig(Map<String, Double> judgeWeights, double judgeBias,
     if (actMaxDistance < 0) throw new IllegalArgumentException("actMaxDistance must not be negative");
     if (epoch < 0) throw new IllegalArgumentException("epoch must not be negative");
     if (lexicon == null || lexicon.isBlank()) throw new IllegalArgumentException("lexicon is required");
+    if (products == null || products.isBlank()) throw new IllegalArgumentException("products is required");
     if (!(judgeThreshold >= 0 && judgeThreshold <= 1)) throw new IllegalArgumentException("judgeThreshold must be in [0, 1]");
     // sorted and enum-ordered, so equal configs serialise (and hash) identically whatever the input order
     judgeWeights = Collections.unmodifiableMap(new TreeMap<>(judgeWeights));

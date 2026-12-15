@@ -343,7 +343,8 @@ class FeatureExtractorTest {
     for (String o : others) spans.add(new int[] {text.indexOf(o), endOf(text, o)});
     FeatureExtractor fx = new FeatureExtractor(doc(b), 1, 40, DocumentEvidence.EMPTY,
         org.catalogueoflife.garrulus.finder.dict.Lexicon.EMPTY,
-        new FeatureExtractor.ListContext(Map.of(b.id(), spans), COL_NAMES::contains));
+        new FeatureExtractor.ListContext(Map.of(b.id(), spans), COL_NAMES::contains),
+        org.catalogueoflife.garrulus.finder.dict.ProductWords.load("product-words-v1"));
     return fx.features(cand(b, span));
   }
 
@@ -415,5 +416,18 @@ class FeatureExtractorTest {
     assertThat(features("Daidalotarsonemus annonae, Sousa", "Sousa", "Daidalotarsonemus annonae").authorPosition()).isFalse();
     assertThat(features("Daidalotarsonemus annonae Sousa Lofego", "Sousa Lofego", "Daidalotarsonemus annonae").authorPosition())
         .as("a multi-word span").isFalse();
+  }
+
+  @Test
+  void product() {
+    assertThat(features("indexed in Scopus between 2010", "Scopus").product()).isTrue();
+    // evidence, not a block: the first word of a binomial counts
+    assertThat(features("the hamerkop Scopus umbretta nests", "Scopus umbretta").product()).isTrue();
+    assertThat(features("S. umbretta nests", "S. umbretta").product()).isFalse();
+    assertThat(features("the OSCA family", "OSCA").product()).as("any case").isTrue();
+    assertThat(features("a Carabus nigrus", "Carabus nigrus").product()).isFalse();
+    // without a list (single calls, tests) the feature is false
+    Block b = block("indexed in Scopus between 2010");
+    assertThat(f(b, cand(b, "Scopus")).product()).isFalse();
   }
 }

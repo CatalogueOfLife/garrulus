@@ -64,7 +64,9 @@ import java.util.Set;
  *       False without a {@link ListContext}.</li>
  *   <li>{@code authorPosition}: a one-word span starts, after whitespace only, where a candidate of more than one word
  *       of the same block ends ("Daidalotarsonemus annonae Sousa"). False without a {@link ListContext}.</li>
- *   <li>{@code product}: not computed yet, always false.</li>
+ *   <li>{@code product}: the span's first word, unless an abbreviation, is in the reviewed
+ *       {@link org.catalogueoflife.garrulus.finder.dict.ProductWords} list ("Scopus", "Scopus umbretta", "OSCA"); evidence,
+ *       not a block. False without a list.</li>
  * </ul>
  */
 public final class FeatureExtractor {
@@ -105,6 +107,7 @@ public final class FeatureExtractor {
   private final DocumentEvidence evidence;
   private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
   private final ListContext lists;
+  private final org.catalogueoflife.garrulus.finder.dict.ProductWords products;
   /** Per block: where the candidates start, and where those of more than one word end. */
   private final Map<String, Set<Integer>> candidateStarts;
   private final Map<String, Set<Integer>> multiWordEnds;
@@ -150,6 +153,14 @@ public final class FeatureExtractor {
   /** @param lists the candidates' spans and the COL names, for the list features and {@code authorPosition} */
   FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
                    org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon, ListContext lists) {
+    this(doc, namesInDoc, actMaxDistance, evidence, lexicon, lists, org.catalogueoflife.garrulus.finder.dict.ProductWords.EMPTY);
+  }
+
+  /** @param products the reviewed product, database and gene-family names, for {@code product} */
+  FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
+                   org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon, ListContext lists,
+                   org.catalogueoflife.garrulus.finder.dict.ProductWords products) {
+    this.products = products;
     this.actMaxDistance = actMaxDistance;
     this.evidence = evidence;
     this.lexicon = lexicon;
@@ -239,7 +250,7 @@ public final class FeatureExtractor {
         listedWithNonNames,
         listedWithNames,
         authorPosition(cps, c.start(), c.end(), multiWordEnds.getOrDefault(b.id(), Set.of())),
-        false);
+        products.contains(firstWord(c)));
   }
 
   /** The word right after the span, after whitespace only, is a method word of {@link TermWords} ("Multiplex PCR"). */

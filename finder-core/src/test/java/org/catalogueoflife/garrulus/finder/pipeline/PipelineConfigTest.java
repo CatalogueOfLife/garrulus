@@ -22,4 +22,16 @@ class PipelineConfigTest {
     assertThat(PipelineConfig.defaults().speciesEpithetRule()).isTrue();
     assertThat(PipelineConfig.load("{\"speciesEpithetRule\":false}").configHash()).isNotEqualTo(PipelineConfig.defaults().configHash());
   }
+
+  @Test
+  void productsDefaultsToTheFirstListAndIsPartOfTheHash() {
+    assertThat(PipelineConfig.defaults().products()).isEqualTo("product-words-v1");
+    assertThat(PipelineConfig.load("{\"products\":\"x\"}").configHash()).isNotEqualTo(PipelineConfig.defaults().configHash());
+  }
+
+  @Test
+  void productsIsRequired() {
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> PipelineConfig.load("{\"products\":\" \"}"))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("products");
+  }
 }

@@ -188,6 +188,7 @@ public class PipelineNameFinder implements NameFinder {
   private final ActTagger actTagger;
   private final ContextExtractor contextExtractor;
   private final org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon;
+  private final org.catalogueoflife.garrulus.finder.dict.ProductWords products;
   private final java.util.function.Predicate<String> knownWord;
   private final java.util.function.Predicate<String> colName;
   private final FinderInfo info;
@@ -232,6 +233,7 @@ public class PipelineNameFinder implements NameFinder {
     this.knownWord = dict::isKnownWord;
     this.colName = w -> dict.isGenus(w) || dict.isUninomial(w);
     this.lexicon = org.catalogueoflife.garrulus.finder.dict.Lexicon.load(cfg.lexicon());
+    this.products = org.catalogueoflife.garrulus.finder.dict.ProductWords.load(cfg.products());
     this.info = new FinderInfo(NAME, version(), cfg.configHash(), dict.releaseKey());
   }
 
@@ -417,7 +419,7 @@ public class PipelineNameFinder implements NameFinder {
       spans.computeIfAbsent(p.c().blockId(), id -> new ArrayList<>()).add(new int[] {p.c().start(), p.c().end()});
     }
     FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed), lexicon,
-        new FeatureExtractor.ListContext(spans, colName));
+        new FeatureExtractor.ListContext(spans, colName), products);
     List<CandidateFeatures> features = new ArrayList<>(parsed.size());
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {

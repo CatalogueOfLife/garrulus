@@ -1,0 +1,16 @@
+# Product, database, platform, supplier and gene-family names that are also COL genera.
+# Source: the production cases of docs/false-hits.md and the homonym census of 2026-12-15.
+# Holds no word of the falsehits test split. One word per line, written as a genus; "#" starts a comment.
+# A changed list gets a new file (product-words-v2.txt) and the pipeline config key "products", so its configHash changes.
+Scopus     # bibliographic database
+Multiplex  # multiplex assays, e.g. multiplex PCR
+Osca       # OSCA gene family
+Akoya      # Akoya Biosciences, imaging platform
+Elyra      # Zeiss Elyra microscope
+Fasta      # FASTA sequence format and tools
+Midea      # appliance maker
+Pricella   # cell-culture supplier
+Seminis    # seed company
+Simoa      # single-molecule array assay
+Tanita     # body-composition scales
+Tocris     # Tocris Bioscience, reagents
