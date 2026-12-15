@@ -1,6 +1,7 @@
 package org.catalogueoflife.garrulus.store.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -213,18 +214,20 @@ class SearchStateMapperIT extends AbstractPostgresIT {
   void failures() {
     state.recordFailure(7L, "works-v3-a", "bad mapping");
     state.recordFailure(8L, "works-v3-a", "other");
-    state.recordFailure(7L, "works-v3-b", "again");
+    state.recordFailure(7L, "works-v3-a", "again");
     List<SearchFailureRow> rows = state.failures(10);
     assertThat(rows).hasSize(2);
     SearchFailureRow seven = rows.stream().filter(r -> r.workId() == 7L).findFirst().orElseThrow();
-    assertThat(seven.indexName()).isEqualTo("works-v3-b");
+    assertThat(seven.indexName()).isEqualTo("works-v3-a");
     assertThat(seven.error()).isEqualTo("again");
     assertThat(seven.at()).isNotNull();
     assertThat(state.failures(1)).hasSize(1);
 
-    // only the rows of the index named: 7 now belongs to index b
+    // only the rows of the index named
+    state.recordFailure(7L, "works-v3-b", "refused by b too");
     state.clearFailures("works-v3-a", List.of(7L, 9L));
-    assertThat(state.failures(10)).extracting(SearchFailureRow::workId).containsExactlyInAnyOrder(7L, 8L);
+    assertThat(state.failures(10)).extracting(SearchFailureRow::workId, SearchFailureRow::indexName)
+        .containsExactlyInAnyOrder(tuple(7L, "works-v3-b"), tuple(8L, "works-v3-a"));
     state.clearFailures("works-v3-b", List.of(7L, 9L));
     assertThat(state.failures(10)).extracting(SearchFailureRow::workId).containsExactly(8L);
     state.clearFailures("works-v3-a", List.of());
@@ -234,5 +237,20 @@ class SearchStateMapperIT extends AbstractPostgresIT {
     state.recordFailure(9L, "works-v3-b", "kept");
     assertThat(state.deleteFailures("works-v3-a")).isEqualTo(1);
     assertThat(state.failures(10)).extracting(SearchFailureRow::workId).containsExactly(9L);
+  }
+
+  @Test
+  void twoIndicesRefusingOneWorkKeepARowEach() {
+    // the live index's sync and a build refuse the same work: neither overwrites the other's row
+    state.recordFailure(7L, "works-v3-live", "refused by the live index");
+    state.recordFailure(7L, "works-v3-build", "refused by the build");
+    assertThat(state.failures(10)).extracting(SearchFailureRow::indexName, SearchFailureRow::error)
+        .containsExactlyInAnyOrder(tuple("works-v3-live", "refused by the live index"),
+            tuple("works-v3-build", "refused by the build"));
+
+    // the swap deletes the old index's rows: the new index's refusal of the same work stays
+    assertThat(state.deleteFailures("works-v3-live")).isEqualTo(1);
+    assertThat(state.failures(10)).extracting(SearchFailureRow::indexName, SearchFailureRow::workId)
+        .containsExactly(tuple("works-v3-build", 7L));
   }
 }

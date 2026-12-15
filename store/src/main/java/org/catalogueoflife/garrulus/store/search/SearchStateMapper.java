@@ -65,7 +65,7 @@ public interface SearchStateMapper {
 
   List<SearchReaderRow> readers();
 
-  /** Records the failure of the work, replacing an earlier one. */
+  /** Records the index's failure of the work, replacing an earlier one of the same index (another index's stays). */
   void recordFailure(@Param("workId") long workId, @Param("index") String index, @Param("error") String error);
 
   /**

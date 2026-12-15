@@ -48,12 +48,14 @@ CREATE TABLE search_reader (
   seen_at timestamptz NOT NULL
 );
 
--- Works the index refused (a bad document), for the admin page; cleared when the work is indexed.
+-- Works an index refused (a bad document), for the admin page; cleared when the work is written to that index, and
+-- deleted with the index. One row per work and index: the live index's sync and a build may refuse the same work.
 CREATE TABLE search_failure (
-  work_id bigint PRIMARY KEY,
+  work_id bigint NOT NULL,
   index_name text NOT NULL,
   error text NOT NULL,
-  at timestamptz NOT NULL DEFAULT now()
+  at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (work_id, index_name)
 );
 
 -- SEARCH_REBUILD refuses a build the cluster's disk cannot hold and says so to the admins; SEARCH_SCALE_TEST writes

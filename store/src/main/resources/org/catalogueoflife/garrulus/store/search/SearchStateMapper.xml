@@ -145,7 +145,7 @@
 
   <insert id="recordFailure">
     INSERT INTO search_failure (work_id, index_name, error) VALUES (#{workId}, #{index}, #{error})
-    ON CONFLICT (work_id) DO UPDATE SET index_name = excluded.index_name, error = excluded.error, at = now()
+    ON CONFLICT (work_id, index_name) DO UPDATE SET error = excluded.error, at = now()
   </insert>
 
   <delete id="clearFailures">
@@ -161,6 +161,6 @@
   </delete>
 
   <select id="failures" resultMap="failure">
-    SELECT work_id, index_name, error, at FROM search_failure ORDER BY at DESC, work_id LIMIT #{limit}
+    SELECT work_id, index_name, error, at FROM search_failure ORDER BY at DESC, work_id, index_name LIMIT #{limit}
   </select>
 </mapper>

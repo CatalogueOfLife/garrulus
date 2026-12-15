@@ -45,6 +45,26 @@ describe('SearchIndexSection', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('listsAWorkThatTwoIndicesRefusedOnceForEach', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      server.use(http.get('/api/admin/search', () => HttpResponse.json(status({
+        failures: [
+          { workId: 77, index: 'garrulus-v1-20261201-000000', error: 'refused by the live index', at: '2026-12-14T13:00:00Z' },
+          { workId: 77, index: 'garrulus-v1-20261215-080000', error: 'refused by the build', at: '2026-12-14T13:01:00Z' },
+        ],
+      }))));
+      renderApp(<SearchIndexSection />);
+      expect(await screen.findByText('refused by the live index')).toBeInTheDocument();
+      expect(screen.getByText('refused by the build')).toBeInTheDocument();
+      expect(screen.getAllByText('77')).toHaveLength(2);
+      // one key per work and index: React finds no two rows with the same key
+      expect(errors.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('same key'))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('saysSoWhenElasticsearchCouldNotBeReadAndStillShowsThePostgresParts', async () => {
     server.use(http.get('/api/admin/search', () => HttpResponse.json(status({
       esError: 'Elasticsearch cannot be reached or did not answer', nodes: null,

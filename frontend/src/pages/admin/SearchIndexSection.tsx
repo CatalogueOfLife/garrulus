@@ -86,7 +86,7 @@ export function SearchIndexSection({ pollMs = POLL_MS }: { pollMs?: number }) {
           <div className={classes.tableWrap}><table className={classes.table}>
             <thead><tr><th className={classes.num}>Work</th><th>Index</th><th>Error</th><th>When</th></tr></thead>
             <tbody>{d.failures.map((f) => (
-              <tr key={f.workId}>
+              <tr key={`${f.index}:${f.workId}`}>
                 <td className={classes.num}>{f.workId}</td>
                 <td className={classes.mono}>{f.index}</td>
                 <td className={classes.mono}>{f.error}</td>
