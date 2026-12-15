@@ -98,8 +98,9 @@ and the named list, and only while its in-memory figures are warm.
 
 - Alias `garrulus-works-v<N>` per schema version N (prefix `garrulus.search.index`); physical indices
   `garrulus-works-v<N>-<yyyyMMdd-HHmmss>`. Searches go to the alias of the app's own version. A rebuild creates a new
-  physical index and moves the alias with one `_aliases` call (remove old, add new). Garrulus touches only indices whose
-  name starts with the prefix plus `-`.
+  physical index and moves the alias with one `_aliases` call (remove old, add new). Garrulus touches only indices named
+  exactly `<prefix>-v<N>-<stamp>` or `<prefix>-scale-<stamp>` and the alias `<prefix>-v<N>` (final review: a prefix plus
+  `-` alone would match another installation's `garrulus-works-dev-…`).
 - Five primary shards, one replica (`garrulus.search.shards`, read when an index is created, so a change takes a
   rebuild): two shard copies on each of the five data nodes, 6 to 12 GB a shard at the target size. One shard would run
   every facet on one thread; five run it in parallel. Facets stay exact: the small ones (code, group, level, language, year, the booleans) have fewer values than the
@@ -154,7 +155,8 @@ Listed = `work.state IN ('INDEXED','NOTIFIED')`; no other work is in the index.
   `mainSubjectOnly`; a group with `mentionedIn` (main subjects of the group's members in that part); acts on a target
   (`actsOnNames`); `hasSpecies`.
 - **Journal filters at query time.** `web` keeps a map of every journal's id, level, subfields, OA model and country
-  (thousands of rows), loaded from Postgres and refreshed every minute. A `level`, `subfield`, `oa` or `country` filter
+  (thousands of rows), loaded from Postgres and refreshed every minute (final review: only followed journals and those
+  with a listed work, refreshed by a scheduled job, never by a request). A `level`, `subfield`, `oa` or `country` filter
   becomes a terms query on `source` with the ids that match. `level` with `none` also matches works without a journal,
   as the SQL's `LEFT JOIN` does today. The `level` facet is a terms aggregation on `source` over all journals, summed
   per level in `web`.
