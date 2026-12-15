@@ -1032,16 +1032,22 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
 The public work search runs on Elasticsearch only (2026-12-14, ADR-0016, spec
 `docs/superpowers/specs/2026-12-14-search-elasticsearch-design.md`; Markus: nothing over 1 s, goal under 100 ms, no
 Postgres fallback). The cluster is the CoL one (hosts in the private deploy repo, never in this one); Garrulus creates,
-writes and deletes only indices whose name starts with `garrulus.search.index` plus `-` (`SearchSchema.ours`). Postgres stays the
-source of truth: the index holds nothing that cannot be rebuilt from it.
+writes and deletes only indices named exactly `<prefix>-v<N>-<yyyyMMdd-HHmmss>` or `<prefix>-scale-<yyyyMMdd-HHmmss>` and the
+alias `<prefix>-v<N>` (`SearchSchema.ours`, prefix `garrulus.search.index`), so another installation whose prefix starts with
+ours plus `-` (`garrulus-works-dev`) is never touched. Postgres stays the source of truth: the index holds nothing that
+cannot be rebuilt from it.
 
 - **What is in ES:** one document per listed work (state `INDEXED` or `NOTIFIED`), `_id` the work id, `_source` off. Work
   fields (`source`, `year`, `listDate`, `feedDate`, `codes`, `taxgroups`, `hasActs`, `hasNames`, `language`, `identifiers`,
   `actTypes`, ...), `text` (title, English title, cleaned JATS abstract else the plain one: what `work.fts` indexed),
   `names` (nested, one per `work_name` row outside the references) and `refNames` (the name ids of reference-only rows).
-  No journal fields: `web` resolves `level`, `subfield`, `oa` and `country` to journal ids at query time (`JournalFacts`, read
-  from Postgres, refreshed every minute) and filters on `source`. ES returns work ids; `web` loads the summaries by id from Postgres
-  and keeps ES's order. `works-index.json` holds mapping and settings.
+  No journal fields: `web` resolves `level`, `subfield`, `oa` and `country` to journal ids at query time and filters on
+  `source`. `JournalFacts` holds them for the followed journals and every journal with a listed work (not the registry's
+  candidates), read from Postgres by `web`'s `JournalFactsRefresh` every minute (on its scheduler, the first time at start);
+  a request reads Postgres only when nothing was ever read, and a failed refresh keeps the facts it has (one WARN a minute).
+  Level `''` (NONE or unmeasured, or no journal) is asked in the shorter of two equal forms, the works of no measured journal
+  or those of an unmeasured journal or of none, in the filter and the facet alike. ES returns work ids; `web` loads the
+  summaries by id from Postgres and keeps ES's order. `works-index.json` holds mapping and settings.
 - **Served from ES** (`WorkSearch`): `/api/works` (list, total, every facet, `q`), `/api/taxa/{colId}/works`, the journal
   page's year counts, recent works and languages (`/api/sources/{id}`) and the public feeds (`/feeds/{taxon,source,name,taxgroup}/`).
   Same sort as before: `listDate` descending, then id descending (feeds: `feedDate`). Totals are exact (`track_total_hits`).
@@ -1060,24 +1066,35 @@ source of truth: the index holds nothing that cannot be rebuilt from it.
   cursor; a long writing transaction delays the sync by its length. `SearchSync` (indexer, `garrulus.search.sync-interval` 2s
   on its own scheduler thread `SchedulerConfig.SEARCH`, `garrulus.search.sync-batch` 1000; `garrulus.search.sync-enabled`
   false switches the sync, the bootstrap, the retirement and the two handlers off, as the indexer ITs do) reads rows after
-  the LIVE index's cursor (`search_index`), builds the documents of their distinct works from Postgres (a work that is no
-  longer listed is deleted from the index), sends one bulk, then stores the cursor; a full batch loops at once. It holds
-  `SearchWriteLock` per batch (a rebuild's swap waits at most one batch), purges the outbox rows every index of this version has
-  passed, and never throws: a failure leaves the cursor, is stored as `search_index.last_error` and logged at most once
-  a minute, and an outage is reported to the register as `ELASTICSEARCH` (30 s hold). While ES is down the outbox waits
-  and nothing else is held up. A document ES refuses for good goes to `search_failure` (shown on the admin page) and the
-  cursor moves on. A change shows in search within about 3 s (ES refresh 1 s).
+  the LIVE index's cursor (`search_index`), takes the register's `ELASTICSEARCH` permit (held down: nothing is read from
+  Postgres), builds the documents of their distinct works from Postgres (a work that is no longer listed is deleted from the
+  index), writes them, then stores the cursor; a full batch loops at once. `WorkDocWriter` sends a write in bulks under
+  16 MB (each document serialized once and measured; one larger than that goes alone), well below the cluster's
+  `http.max_content_length`; a 413 all the same splits the bulk in half, and a single document refused with 413 is a refusal
+  of that work, not an outage. It holds `SearchWriteLock` per batch (a rebuild's swap waits at most one batch), purges the
+  outbox rows that every LIVE and BUILDING index under the prefix, of any schema version, has passed (the older version's
+  frozen LIVE index resumes from its own cursor after a rollback), and never throws: a failure leaves the cursor, is stored
+  as `search_index.last_error` and logged at most once a minute, and an outage is reported to the register as
+  `ELASTICSEARCH` (30 s hold). While ES is down the outbox waits and nothing else is held up. A document ES refuses for good
+  goes to `search_failure` (one row per work and index, shown on the admin page) and the cursor moves on. A change shows in
+  search within about 3 s (ES refresh 1 s).
 - **`SEARCH_REBUILD`** (`{}` or `{"batch":2000}`, batch at most 10000; admin, `POST /api/admin/search/rebuild`; bootstrap
   key `search-rebuild:v<VERSION>`, queued at start of the indexer when its schema version has no live index or no alias;
   continuations always at LIVE; ES unavailable defers a task 5 minutes without an attempt): never more than two copies of the
   index on the shared cluster (about 60% full). The start refuses (non-retryable) a third copy (this version and an older one both
   LIVE), a disk that the new copy would push past the cluster's low watermark (`DiskCheck`: the largest live index's
   primaries plus 20%, spread over the data nodes; admin notice `SEARCH_DISK_LOW`), and does nothing while a build runs.
-  Otherwise it sets FAILED any BUILDING row no task holds, deletes the indices under the prefix that are neither live nor the
-  alias target, drops every live index to 0 replicas, creates the new index (0 replicas, refresh off), and writes every listed
-  work in id order in batches; the finish catches up through the outbox from the build's start, sets refresh 1 s, waits for
-  green, then under the write lock drains the last rows, moves the alias with one `_aliases` call and marks the index LIVE
-  (the old one RETIRED), deletes the old index and raises the new one to 1 replica. While a build of a new schema version
+  Otherwise, holding `SearchBuildLock` (JVM-local; one indexer runs) throughout, it sets FAILED any BUILDING row no task
+  holds (a conditional update on the key it read: a build whose batch recorded a new key meanwhile is left alone and the
+  start does nothing), deletes the indices under the prefix that are neither live, nor a build, nor the alias target, writes
+  the new BUILDING row, then drops every live index to 0 replicas and creates the new index (0 replicas, refresh off; a
+  failure there sets the row FAILED), and writes every listed work in id order in batches; the finish catches up through the
+  outbox from the build's start (before each batch the row must still be BUILDING and the index there, else the task fails
+  for good and the build is FAILED: nothing ever writes to a missing index), sets refresh 1 s, waits for green, then under
+  the write lock drains the last rows, moves the alias with one `_aliases` call and marks the index LIVE (the old one
+  RETIRED); then, holding `SearchBuildLock` (never with the write lock), it deletes the old index and raises the new one to
+  1 replica unless a build has started; `SearchRetirement` checks and raises under the same lock. A build whose index is
+  gone is FAILED with its `search_failure` rows deleted. While a build of a new schema version
   runs, the older version's index is frozen (the new indexer no longer syncs it). While a build runs, search reads single
   copies. No rollback task: a bad index is fixed by rebuilding. A rebuild within one version (better processing) needs no deploy.
 - **Schema version and the two-step deploy.** `SearchSchema.VERSION` (1) is bumped by hand whenever the mapping or the
@@ -1530,7 +1547,8 @@ when no text is served, one body `snippets` entry per name (never title, abstrac
 ("sp. nov.") are not stored: `abstractActs` and the `acts` of text blocks and snippets find them again with
 `ActPatterns` (in `finder-api`), each going to the nearest name before it with that act, as `ActTagger` does. `q`
 searches the title, the English title and the same abstract, JATS first (the index's `text` field, analysed like `work.fts`'s
-`simple` configuration; `q` keeps `websearch_to_tsquery` words, quoted phrases, `or` and `-word`; `workMatches` still reads `work.fts`). `/api/works/{id}` also carries `provenance`: `layers` (per harvest layer that saw the work, in the order first seen: layer, label, first seen, a record link built from the work's identifiers (null without one), roles `metadata`/`abstract`/`fulltext`) and top-level `abstract` and `fulltext`, which name a top-up or content route that is no layer (Europe PMC, PMC, ...) or a layer that has no line (e.g. Crossref for a BLR-created work); `content.source_url` is never exposed, a work stored before sightings has empty `layers`, and the work page shows it as "Sources" (hidden when `layers` is empty). Against a manual run on 18080, start Vite with a scratch config whose
+`simple` configuration; `q` keeps `websearch_to_tsquery` words, quoted phrases, `or` and `-word`; `workMatches` still reads `work.fts`; at most 500
+characters, a longer `q` is a 400: Elasticsearch's clause limit would otherwise answer it as "search is unavailable"). `/api/works/{id}` also carries `provenance`: `layers` (per harvest layer that saw the work, in the order first seen: layer, label, first seen, a record link built from the work's identifiers (null without one), roles `metadata`/`abstract`/`fulltext`) and top-level `abstract` and `fulltext`, which name a top-up or content route that is no layer (Europe PMC, PMC, ...) or a layer that has no line (e.g. Crossref for a BLR-created work); `content.source_url` is never exposed, a work stored before sightings has empty `layers`, and the work page shows it as "Sources" (hidden when `layers` is empty). Against a manual run on 18080, start Vite with a scratch config whose
 proxy targets `http://localhost:18080` on another port (never edit `vite.config.ts` for it).
 
 ## Accounts and alerts (M4, `web`)
