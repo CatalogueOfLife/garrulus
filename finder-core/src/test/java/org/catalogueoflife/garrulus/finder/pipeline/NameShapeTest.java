@@ -14,7 +14,7 @@ class NameShapeTest {
     List<Token> toks = Tokenizer.tokens(cps);
     NameShape.Markers markers = NameShape.actMarkers(cps);
     NameShape.Rules rules = new NameShape.Rules(w -> true, t -> true, NameShape.subgenusRule(null, null), markers::at,
-        end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt));
+        end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt), NameShape.ANY_SPECIES_EPITHET);
     return NameShape.follow(cps, toks, 0, rules);
   }
 

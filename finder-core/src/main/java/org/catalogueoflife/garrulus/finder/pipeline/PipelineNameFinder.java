@@ -204,15 +204,18 @@ public class PipelineNameFinder implements NameFinder {
     }
     this.gnfinder = gn;
     List<Gen> gens = new ArrayList<>();
-    if (on.contains(Generator.SHAPE)) gens.add(new Gen(new ShapeGenerator(dict, common), EnumSet.of(Generator.SHAPE)));
-    if (on.contains(Generator.DICTIONARY)) gens.add(new Gen(new DictionaryGenerator(dict), EnumSet.of(Generator.DICTIONARY)));
+    boolean speciesRule = cfg.speciesEpithetRule();
+    if (on.contains(Generator.SHAPE)) gens.add(new Gen(new ShapeGenerator(dict, common, speciesRule), EnumSet.of(Generator.SHAPE)));
+    if (on.contains(Generator.DICTIONARY)) {
+      gens.add(new Gen(new DictionaryGenerator(dict, speciesRule), EnumSet.of(Generator.DICTIONARY)));
+    }
     if (on.contains(Generator.SUFFIX)) gens.add(new Gen(new SuffixRuleGenerator(common), EnumSet.of(Generator.SUFFIX)));
     if (on.contains(Generator.ITALIC) || on.contains(Generator.TAXON_MARKUP)) {
       gens.add(new Gen(new MarkupGenerator(dict), EnumSet.of(Generator.ITALIC, Generator.TAXON_MARKUP)));
     }
     this.generators = List.copyOf(gens);
     this.otuGenerator = on.contains(Generator.OTU) ? new OtuIdentifierGenerator() : null;
-    this.epithetGuard = new EpithetGuard(dict);
+    this.epithetGuard = new EpithetGuard(dict, speciesRule);
     this.allCaps = new AllCapsNames(dict);
     this.authorship = new AuthorshipAttacher(parser, dict::isKnownWord);
     this.abbreviations = new AbbreviationExpander(dict::isBinomial);

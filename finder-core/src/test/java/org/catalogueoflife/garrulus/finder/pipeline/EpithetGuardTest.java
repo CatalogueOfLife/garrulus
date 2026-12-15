@@ -23,12 +23,13 @@ class EpithetGuardTest {
   private static final String TSV = "col:ID\tcol:rank\tcol:uninomial\tcol:genericName\tcol:specificEpithet\tcol:infraspecificEpithet\n"
       + "1\tspecies\t\tAphrodes\tbicincta\t\n2\tsubspecies\t\tCarabus\tnigrus\tmontanus\n3\tvariety\t\tRosa\tcanina\tglandulosa\n"
       + "4\tspecies\t\tAus\ts\t\n5\tspecies\t\tAus\tn\t\n6\tspecies\t\tAus\tlarvae\t\n7\tspecies\t\tLupinus\tgrandiflorus\tconfertiflora\n";
+  private static final ColDictionary DICT;
   private static final EpithetGuard GUARD;
 
   static {
     try {
-      ColDictionary d = ColDictionaryBuilder.fromNameUsageTsv(new StringReader(TSV), "1", CommonWords.of(List.of()));
-      GUARD = new EpithetGuard(d);
+      DICT = ColDictionaryBuilder.fromNameUsageTsv(new StringReader(TSV), "1", CommonWords.of(List.of()));
+      GUARD = new EpithetGuard(DICT);
     } catch (IOException e) {
       throw new ExceptionInInitializerError(e);
     }
@@ -112,6 +113,30 @@ class EpithetGuardTest {
     Candidate[] cs = {gn(t, "Carabus nigrus montanus", 3), gn(t, "Rosa canina var. glandulosa", 3), gn(t, "Ophelia yangi", 2),
         gn(t, "Carabus (Megodontus) nigrus", 2)};
     assertThat(guard(t, cs)).containsExactly(cs);
+  }
+
+  @Test
+  void gnfinderPairCutToItsGenusLosesTheOdds() {
+    String t = "A bibliometric analysis of Scopus data for 2010.";
+    Candidate c = guard(t, gn(t, "Scopus data", 2)).get(0);
+    assertThat(c.verbatim()).isEqualTo("Scopus");
+    assertThat(c.name()).isEqualTo("Scopus");
+    assertThat(c.generator()).isEqualTo(Generator.GNFINDER);
+    assertThat(c.features()).doesNotContainKey("oddsLog10").containsEntry("cardinality", 1);
+  }
+
+  @Test
+  void methodWordAfterAnAbbreviationDropsTheCandidate() {
+    String t = "Advances in Nutrition. 2015;6:293S–301 S. doi: 10.3945.";
+    assertThat(guard(t, gn(t, "S. doi", 2))).isEmpty();
+  }
+
+  @Test
+  void ruleOffKeepsTheCommonWordPair() {
+    String t = "A bibliometric analysis of Scopus data for 2010.";
+    Candidate c = gn(t, "Scopus data", 2);
+    Document d = new Document("d", "en", List.of(new Block("b1", BlockType.PARAGRAPH, 0, t, List.of(), List.of())), Map.of());
+    assertThat(new EpithetGuard(DICT, false).apply(List.of(c), d).candidates()).containsExactly(c);
   }
 
   @Test

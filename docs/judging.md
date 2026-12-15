@@ -151,3 +151,19 @@ Reports: `eval/reports/2026-12-15-pipeline-base317037-{curated,pensoft}-{dev,tes
 
 The falsehits baseline follows once its gold exists (`eval/corpus/falsehits` has none yet); it will be run from the same
 jar snapshot (production's finder, before the changes).
+
+### Species-epithet rule (Task 4)
+
+Gate of the rule (`docs/indexing.md`, "Species-epithet rule"): the same jar run with `speciesEpithetRule` off and on,
+dictionary 317037, gnfinder v1.5.0. Binomial row of the reports (`kind:BINOMIAL`), STRICT; mode B is `--cache-only`, per
+document. With the rule off every names score equals the baseline above.
+
+| Target | fp off | fn off | fp on | fn on |
+|---|---:|---:|---:|---:|
+| Curated dev A | 0 | 1 | 0 | 1 |
+| Pensoft dev A | 497 | 66 | 479 | 66 |
+| Pensoft dev B | 435 | 309 | 394 | 310 |
+
+The rule removes 18 and 41 false binomials ("Raphia palms", "Elasmopus found", "Nasus obvious") and adds one false
+negative, in mode B only. All names, rule on: Pensoft dev A tp 26,007, fp 1,061, fn 1,109 (off: 25,964, 1,075, 1,152);
+Pensoft dev B tp 6,667, fp 1,023, fn 1,056 (off: 6,666, 1,062, 1,057); curated dev unchanged.

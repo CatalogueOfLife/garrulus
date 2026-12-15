@@ -56,5 +56,6 @@
   ],
   "llmJudgeEnabled": false,
   "epoch": 1,
-  "lexicon": "lexicon-v2"
+  "lexicon": "lexicon-v2",
+  "speciesEpithetRule": true
 }

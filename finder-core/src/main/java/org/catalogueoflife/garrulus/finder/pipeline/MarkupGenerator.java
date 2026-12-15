@@ -96,7 +96,8 @@ public class MarkupGenerator implements CandidateGenerator {
     List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
     // token offsets are relative to the italic span; markers and the look-ahead use the whole block
     NameShape.Rules rules = new NameShape.Rules(x -> x.length() >= 3, t -> dict.isEpithet(t.text()), subgenus,
-        k -> markers.at(from + k), end -> NameShape.followedBy(full, from + end, markers::newInfraspecificAt));
+        k -> markers.at(from + k), end -> NameShape.followedBy(full, from + end, markers::newInfraspecificAt),
+        NameShape.ANY_SPECIES_EPITHET);
     int i = 0;
     while (i < toks.size()) {
       Token t = toks.get(i);

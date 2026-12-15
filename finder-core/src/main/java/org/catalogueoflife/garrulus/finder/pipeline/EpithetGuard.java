@@ -6,6 +6,7 @@ import org.catalogueoflife.garrulus.finder.api.Generator;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionary;
 import org.catalogueoflife.garrulus.finder.dict.CommonWords;
 import org.catalogueoflife.garrulus.finder.pipeline.Tokenizer.Token;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,13 +23,16 @@ import java.util.Map;
  *   <li>is a {@link NameShape#STOP} word or starts an act marker ("gen. nov."), at any epithet position;</li>
  *   <li>is a one-letter species epithet, unless it abbreviates the species after an abbreviated genus ("L. g.
  *       confertiflora");</li>
+ *   <li>is a species epithet the {@link SpeciesEpithetRule} rejects, when it is on: outside italics a common word of the
+ *       document's language or a {@link TermWords method word} of a pair COL does not know ("Scopus data"). gnfinder's
+ *       odds were for a pair that is none, so the candidate loses its {@code oddsLog10} and has {@code cardinality} 1;</li>
  *   <li>is a bare infraspecific epithet (a second lower-case word without a rank marker before it) that has fewer than
  *       three letters, is no COL epithet, or is, outside italics, a common English word ("larvae", "recorded"). A bare
  *       non-italic "Parus major minor" therefore loses its third word.</li>
  * </ul>
  * A bare infraspecific word right before a new subspecies or variety marker ("Carabus nigrus novella ssp. nov.") is never
  * cut. A rank marker left at the end is cut too, and a candidate left with an abbreviated genus only ("H.") is dropped. The
- * species epithet is not checked against the dictionary, so new species stay. Candidates of other generators pass
+ * species epithet is not checked against the dictionary otherwise, so new species stay. Candidates of other generators pass
  * unchanged; they follow these rules when they are generated.
  *
  * <p>A trimmed candidate keeps its features, with {@code cardinality} lowered by the epithets removed. Its name loses as
@@ -43,15 +47,26 @@ public class EpithetGuard {
 
   private final ColDictionary dict;
   private final CommonWords english;
+  private final boolean speciesEpithetRule;
 
-  /** Uses the default English common word list. */
+  /** Uses the default English common word list for bare infraspecific epithets, with the species-epithet rule on. */
   public EpithetGuard(ColDictionary dict) {
-    this(dict, NameShape.english());
+    this(dict, true);
   }
 
-  public EpithetGuard(ColDictionary dict, CommonWords english) {
+  /** @param speciesEpithetRule whether the {@link SpeciesEpithetRule} applies */
+  public EpithetGuard(ColDictionary dict, boolean speciesEpithetRule) {
+    this(dict, NameShape.english(), speciesEpithetRule);
+  }
+
+  /**
+   * @param english ordinary English words, never a bare infraspecific epithet outside italics
+   * @param speciesEpithetRule whether the {@link SpeciesEpithetRule} applies, with the common words of the document's language
+   */
+  public EpithetGuard(ColDictionary dict, CommonWords english, boolean speciesEpithetRule) {
     this.dict = dict;
     this.english = english;
+    this.speciesEpithetRule = speciesEpithetRule;
   }
 
   public Result apply(List<Candidate> candidates, Document doc) {
@@ -60,6 +75,7 @@ public class EpithetGuard {
     Map<String, BlockText> texts = new HashMap<>();
     List<Candidate> out = new ArrayList<>(candidates.size());
     int trimmed = 0;
+    SpeciesEpithetRule rule = null;
     for (Candidate c : candidates) {
       Block b = blocks.get(c.blockId());
       if (c.generator() != Generator.GNFINDER || b == null) {
@@ -70,7 +86,8 @@ public class EpithetGuard {
         int[] cps = b.text().codePoints().toArray();
         return new BlockText(b, cps, NameShape.actMarkers(cps));
       });
-      Candidate g = guard(c, bt);
+      if (rule == null && speciesEpithetRule) rule = SpeciesEpithetRule.of(dict, doc);
+      Candidate g = guard(c, bt, rule);
       if (g != c) trimmed++;
       if (g != null) out.add(g);
     }
@@ -78,7 +95,7 @@ public class EpithetGuard {
   }
 
   /** The candidate itself if valid, a shorter one, or null if nothing is left. */
-  private Candidate guard(Candidate c, BlockText bt) {
+  private Candidate guard(Candidate c, BlockText bt, @Nullable SpeciesEpithetRule rule) {
     List<Token> toks = Tokenizer.tokens(c.verbatim());
     if (toks.size() < 2) return c;
     boolean abbreviatedGenus = NameShape.isAbbreviation(toks.get(0).text());
@@ -87,6 +104,7 @@ public class EpithetGuard {
     int cut = -1;
     int bare = 0;
     boolean afterMarker = false;
+    boolean ruleCut = false;
     for (int j = i; j < toks.size() && cut < 0; j++) {
       Token t = toks.get(j);
       String w = t.text();
@@ -104,7 +122,12 @@ public class EpithetGuard {
         int len = w.codePointCount(0, w.length());
         if (bare == 0) {
           boolean speciesAbbreviation = abbreviatedGenus && atEnd < bt.cps().length && bt.cps()[atEnd] == '.';
-          if (len < 2 && !speciesAbbreviation) cut = j;
+          if (len < 2 && !speciesAbbreviation) {
+            cut = j;
+          } else if (rule != null && !rule.keeps(toks.get(0).text(), new Token(at, atEnd, w), bt.block(), bt.cps(), bt.markers())) {
+            cut = j;
+            ruleCut = true;
+          }
         } else if (!NameShape.followedBy(bt.cps(), atEnd, bt.markers()::newInfraspecificAt)) {
           boolean italic = NameShape.allItalic(bt.block(), bt.cps(), at, atEnd);
           if (len < 3 || !dict.isEpithet(w) || (!italic && english.contains(w))) cut = j;
@@ -132,6 +155,11 @@ public class EpithetGuard {
         : NameShape.collapse(verbatim);
     Map<String, Object> f = new LinkedHashMap<>(c.features());
     if (f.get("cardinality") instanceof Number n) f.put("cardinality", Math.max(1, n.intValue() - removedEpithets));
+    if (ruleCut) {
+      // gnfinder's odds were for the pair; what is left is the genus
+      f.remove("oddsLog10");
+      f.put("cardinality", 1);
+    }
     return new Candidate(c.blockId(), c.start(), c.start() + end, verbatim, name, c.generator(), f);
   }
 }

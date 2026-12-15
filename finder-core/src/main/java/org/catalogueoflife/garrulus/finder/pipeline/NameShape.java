@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -84,9 +85,14 @@ final class NameShape {
    * @param newInfraspecificAfter whether, after whitespace, an SSP_NOV or VAR_NOV marker follows the token that ends at an
    *                              offset (the generator looks in its whole text, also past the italics): that bare word is
    *                              the new subspecies or variety and is kept whatever {@code bareInfraspecific} says
+   * @param speciesEpithet whether a word that passes {@code epithet} may be the specific epithet after the genus (the text
+   *                       of the run's first token), see {@link SpeciesEpithetRule}; the run ends before one it rejects
    */
   record Rules(Predicate<String> epithet, Predicate<Token> bareInfraspecific, Predicate<String> subgenus, IntPredicate markerAt,
-               IntPredicate newInfraspecificAfter) {}
+               IntPredicate newInfraspecificAfter, BiPredicate<String, Token> speciesEpithet) {}
+
+  /** A {@link Rules#speciesEpithet()} that takes every word: italics, publisher markup and the rule switched off. */
+  static final BiPredicate<String, Token> ANY_SPECIES_EPITHET = (genus, epithet) -> true;
 
   /** Where act markers start in a text, by code-point offset, and which of them describe a new subspecies or variety. */
   record Markers(BitSet any, BitSet newInfraspecific) {
@@ -210,12 +216,14 @@ final class NameShape {
    * crassimanus"); both are taken into the run only when an epithet follows. A hybrid sign before a capitalised word is a
    * hybrid formula ("Mentha aquatica × M. spicata") and ends the run. Right after the genus (no subgenus), a rank word of
    * {@link #INFRAGENERIC_MARKERS} with an optional dot and a capitalised name of three letters or more make an infrageneric
-   * name ("Lepiota sect. Lepiota", "Scutellaria Ser. Javanicae"), which ends the run; no epithet follows it.
+   * name ("Lepiota sect. Lepiota", "Scutellaria Ser. Javanicae"), which ends the run; no epithet follows it. The specific
+   * epithet, also after a subgenus, qualifier or hybrid sign, must pass {@link Rules#speciesEpithet()} too.
    */
   static Run follow(int[] cps, List<Token> toks, int i, Rules rules) {
     int n = toks.size();
     int k = i;
     int end = toks.get(i).end();
+    String genus = toks.get(i).text();
     boolean sub = false;
     boolean abbreviatedSub = false;
     if (k + 1 < n) {
@@ -250,7 +258,7 @@ final class NameShape {
     while (count < 2 && k + 1 < n) {
       Token t = toks.get(k + 1);
       if (count == 0) {
-        if (hybridSign(cps, end, t.start()) && specificEpithet(t, rules)) {
+        if (hybridSign(cps, end, t.start()) && specificEpithet(genus, t, rules)) {
           first = k + 1;
           k++;
           end = t.end();
@@ -263,7 +271,7 @@ final class NameShape {
           int mEnd = t.end();
           boolean qual = QUALIFIERS.contains(t.text());
           if (qual && mEnd < cps.length && cps[mEnd] == '.') mEnd++;
-          if ((qual || t.text().equals("x")) && spaceGap(cps, mEnd, e.start()) && specificEpithet(e, rules)) {
+          if ((qual || t.text().equals("x")) && spaceGap(cps, mEnd, e.start()) && specificEpithet(genus, e, rules)) {
             first = k + 2;
             k += 2;
             end = e.end();
@@ -294,6 +302,8 @@ final class NameShape {
       boolean ok = isLowerWord(w) && !STOP.contains(w) && !notEpithet(w) && len >= 2 && rules.epithet().test(w);
       if (ok && count > 0 && !rules.newInfraspecificAfter().test(t.end())) {
         ok = len >= 3 && rules.bareInfraspecific().test(t);
+      } else if (ok && count == 0) {
+        ok = rules.speciesEpithet().test(genus, t);
       }
       if (ok) {
         if (first < 0) first = k + 1;
@@ -309,11 +319,14 @@ final class NameShape {
     return new Run(k, end, sub, count, first, false, qualifier, hybrid);
   }
 
-  /** A word that may be the specific epithet: lower case, not a function word, two letters or more, and passing the rule. */
-  private static boolean specificEpithet(Token t, Rules rules) {
+  /**
+   * A word that may be the specific epithet after {@code genus}: lower case, not a function word, two letters or more, and
+   * passing the rules.
+   */
+  private static boolean specificEpithet(String genus, Token t, Rules rules) {
     String w = t.text();
     return isLowerWord(w) && !STOP.contains(w) && !notEpithet(w) && w.codePointCount(0, w.length()) >= 2 && rules.epithet().test(w)
-        && !rules.markerAt().test(t.start());
+        && !rules.markerAt().test(t.start()) && rules.speciesEpithet().test(genus, t);
   }
 
   /** Whitespace, then one hybrid sign (U+00D7), then optional whitespace in cps[from, to). */

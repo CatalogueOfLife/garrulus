@@ -2,6 +2,17 @@
 
 Finding and matching names, the XR switch, backfill, reprocessing, identifier lookups, languages and salience (ADR-0005, ADR-0007, ADR-0010).
 
+## Species-epithet rule (finder)
+
+Outside italics, a common word of the document's language (English when unknown) or a method word (`TermWords`:
+data, records, serum, doi, PCR, ...) right after a genus is no species epithet: "Scopus data" is the genus Scopus. The
+pair is kept when COL knows it, when an act marker follows the word ("Xus alba sp. nov."), or when the same pair is
+italic or followed by an act marker elsewhere in the document (a new species COL cannot know yet). After an abbreviated
+genus only a method word ends the name ("S. doi" is dropped, "C. alba" stays). The dictionary generator, SHAPE and the
+`EpithetGuard` (gnfinder's spans) apply it; a gnfinder pair cut to its genus loses its `oddsLog10`. Italic and
+publisher-tagged names never pass through it. `speciesEpithetRule: false` in the pipeline config switches it off
+(`SpeciesEpithetRule`).
+
 ## Matching and index
 
 - `indexer` matching and index (ADR-0005):

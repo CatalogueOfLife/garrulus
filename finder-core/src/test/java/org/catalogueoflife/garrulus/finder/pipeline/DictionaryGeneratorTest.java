@@ -160,6 +160,21 @@ class DictionaryGeneratorTest {
   }
 
   @Test
+  void commonWordAfterAGenusIsNoEpithetUnlessTheRuleIsOff() throws Exception {
+    // production: "Scopus data"; COL has "data" as an epithet of another genus
+    String rows = "1\tgenus\tScopus\t\t\t\n2\tspecies\t\tAus\tdata\t\n";
+    String t = "A bibliometric analysis of Scopus data for 2010.";
+    List<Candidate> on = runWith(rows, t);
+    assertThat(on).extracting(Candidate::verbatim).containsExactly("Scopus");
+    assertThat(on.get(0).features().get("dictHit")).isEqualTo(DictHit.GENUS);
+    ColDictionary d = ColDictionaryBuilder.fromNameUsageTsv(new java.io.StringReader(HEADER + rows), "1", CommonWords.of(List.of()));
+    Document doc = new Document("d", "en", List.of(new Block("b1", BlockType.PARAGRAPH, 0, t, List.of(), List.of())), null);
+    List<Candidate> off = new DictionaryGenerator(d, false).generate(doc, FlatText.of(doc), new GenerationContext(null));
+    assertThat(off).extracting(Candidate::verbatim).containsExactly("Scopus data");
+    assertThat(off.get(0).features().get("dictHit")).isEqualTo(DictHit.EPITHET);
+  }
+
+  @Test
   void higherTaxonInParenthesesIsNoSubgenus() throws Exception {
     // dev: "Luperomorpha (Chrysomelidae)", "Mentha (Lamiaceae)", "Zoraptera (Insecta)", "Russia (G)", "Anchieta (PACA)"
     assertThat(run("Carabus (Carabidae) are beetles")).extracting(Candidate::verbatim).containsExactly("Carabus", "Carabidae");

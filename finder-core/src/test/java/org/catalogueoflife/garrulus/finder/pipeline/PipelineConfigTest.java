@@ -16,4 +16,10 @@ class PipelineConfigTest {
     assertThat(b.withOverrides("{\"epoch\": 1}")).isEqualTo(a);
     assertThat(b.configHash()).isNotEqualTo(a.configHash());
   }
+
+  @Test
+  void speciesEpithetRuleDefaultsToTrueAndIsPartOfTheHash() {
+    assertThat(PipelineConfig.defaults().speciesEpithetRule()).isTrue();
+    assertThat(PipelineConfig.load("{\"speciesEpithetRule\":false}").configHash()).isNotEqualTo(PipelineConfig.defaults().configHash());
+  }
 }

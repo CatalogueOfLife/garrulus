@@ -38,10 +38,13 @@ import java.util.TreeMap;
  *     {@code pipeline-defaults.json} after a finder-core change makes the indexer reprocess every work
  * @param lexicon the {@link org.catalogueoflife.garrulus.finder.dict.Lexicon} resource of author surnames and places
  *     ("lexicon-v2"); a changed resource gets a new name, so it changes the {@link #configHash()}
+ * @param speciesEpithetRule outside italics a common word of the document's language or a {@link TermWords method word}
+ *     right after a genus is no species epithet, unless COL knows the pair, an act marker follows or the document vouches
+ *     for the pair elsewhere ({@link SpeciesEpithetRule}); false restores the grammar without that rule
  */
 public record PipelineConfig(Map<String, Double> judgeWeights, double judgeBias, double judgeThreshold, double certainOdds,
                              int maxChunkCodePoints, int actMaxDistance, Set<Generator> enabledGenerators,
-                             boolean llmJudgeEnabled, int epoch, String lexicon) {
+                             boolean llmJudgeEnabled, int epoch, String lexicon, boolean speciesEpithetRule) {
   static final String DEFAULTS = "pipeline-defaults.json";
   private static final String LLM = "LLM judge not implemented: llmJudgeEnabled must be false";
   private static final JsonMapper MAPPER = FinderJson.mapper().rebuild()

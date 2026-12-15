@@ -8,11 +8,13 @@ import org.catalogueoflife.garrulus.finder.dict.CommonWords;
 import org.catalogueoflife.garrulus.finder.dict.DictHit;
 import org.catalogueoflife.garrulus.finder.doc.FlatText;
 import org.catalogueoflife.garrulus.finder.pipeline.Tokenizer.Token;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -28,20 +30,34 @@ import java.util.function.Predicate;
  * <p>A bare infraspecific epithet (no rank marker before it) must be a COL epithet of three letters or more and, outside
  * italics, no common English word ("Carabus nigrus recorded", "... larvae"). The trade-off: a bare, non-italic "Parus major
  * minor" loses its third word. Italic and rank-marked infraspecific epithets are not affected.
+ *
+ * <p>With the {@link SpeciesEpithetRule} on, a specific epithet outside italics that is a common word of the document's
+ * language or a {@link TermWords method word} ends the name before it unless COL knows the pair, an act marker follows or
+ * the document vouches for the pair elsewhere: "Scopus data" is the genus Scopus.
  */
 public class DictionaryGenerator implements CandidateGenerator {
   private final ColDictionary dict;
   private final CommonWords english;
+  private final boolean speciesEpithetRule;
 
-  /** Uses the default English common word list for the bare infraspecific rule. */
+  /** Uses the default English common word list for the bare infraspecific rule, with the species-epithet rule on. */
   public DictionaryGenerator(ColDictionary dict) {
-    this(dict, NameShape.english());
+    this(dict, true);
   }
 
-  /** @param english ordinary English words, never a bare infraspecific epithet outside italics */
-  public DictionaryGenerator(ColDictionary dict, CommonWords english) {
+  /** @param speciesEpithetRule whether the {@link SpeciesEpithetRule} applies */
+  public DictionaryGenerator(ColDictionary dict, boolean speciesEpithetRule) {
+    this(dict, NameShape.english(), speciesEpithetRule);
+  }
+
+  /**
+   * @param english ordinary English words, never a bare infraspecific epithet outside italics
+   * @param speciesEpithetRule whether the {@link SpeciesEpithetRule} applies, with the common words of the document's language
+   */
+  public DictionaryGenerator(ColDictionary dict, CommonWords english, boolean speciesEpithetRule) {
     this.dict = dict;
     this.english = english;
+    this.speciesEpithetRule = speciesEpithetRule;
   }
 
   @Override
@@ -53,17 +69,20 @@ public class DictionaryGenerator implements CandidateGenerator {
   public List<Candidate> generate(Document doc, FlatText flat, GenerationContext ctx) {
     List<Candidate> out = new ArrayList<>();
     Predicate<String> subgenus = NameShape.subgenusRule(dict, ctx == null ? null : ctx.codeHint());
-    for (Block b : doc.blocks()) scan(b, subgenus, out);
+    SpeciesEpithetRule rule = speciesEpithetRule ? SpeciesEpithetRule.of(dict, doc) : null;
+    for (Block b : doc.blocks()) scan(b, subgenus, rule, out);
     return out;
   }
 
-  private void scan(Block b, Predicate<String> subgenus, List<Candidate> out) {
+  private void scan(Block b, Predicate<String> subgenus, @Nullable SpeciesEpithetRule rule, List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
     NameShape.Markers markers = NameShape.actMarkers(cps);
+    BiPredicate<String, Token> species = rule == null ? NameShape.ANY_SPECIES_EPITHET
+        : (genus, t) -> rule.keeps(genus, t, b, cps, markers);
     NameShape.Rules rules = new NameShape.Rules(dict::isEpithet,
         t -> dict.isEpithet(t.text()) && (!english.contains(t.text()) || NameShape.allItalic(b, cps, t.start(), t.end())),
-        subgenus, markers::at, end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt));
+        subgenus, markers::at, end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt), species);
     int i = 0;
     while (i < toks.size()) {
       Token t = toks.get(i);

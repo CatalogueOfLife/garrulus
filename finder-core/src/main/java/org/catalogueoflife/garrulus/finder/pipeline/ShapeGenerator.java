@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -45,17 +46,28 @@ import java.util.function.Predicate;
  * languages ("Rafflesia adalah") the list cannot tell them from ordinary words. An all-caps word that is an ordinary word
  * as well is no candidate. A name above genus
  * (COL's rank, else a rank suffix: "Carabidae", "Broscini") that is no genus as well takes no epithet ("Carabidae genome").
- * {@link LatinShape#SCIENCE_WORDS} are never an epithet, even when COL lists them.
+ * {@link LatinShape#SCIENCE_WORDS} are never an epithet, even when COL lists them. With the {@link SpeciesEpithetRule} on,
+ * a specific epithet follows it as in the dictionary generator ("Scopus data" is the genus Scopus).
  */
 public class ShapeGenerator implements CandidateGenerator {
   private final ColDictionary dict;
   private final CommonWords common;
   private final CommonWords english = NameShape.english();
+  private final boolean speciesEpithetRule;
 
-  /** @param common ordinary words, never an unknown epithet nor, unless COL knows them, a start */
+  /** With the species-epithet rule on. */
   public ShapeGenerator(ColDictionary dict, CommonWords common) {
+    this(dict, common, true);
+  }
+
+  /**
+   * @param common ordinary words, never an unknown epithet nor, unless COL knows them, a start
+   * @param speciesEpithetRule whether the {@link SpeciesEpithetRule} applies, with the common words of the document's language
+   */
+  public ShapeGenerator(ColDictionary dict, CommonWords common, boolean speciesEpithetRule) {
     this.dict = dict;
     this.common = common;
+    this.speciesEpithetRule = speciesEpithetRule;
   }
 
   @Override
@@ -70,8 +82,9 @@ public class ShapeGenerator implements CandidateGenerator {
     Predicate<String> subgenus = NameShape.subgenusRule(dict, code);
     // unknown Latin-shaped epithets only where a common word list can tell them from the language's own words
     boolean latin = PipelineNameFinder.hasCommonWords(doc.language());
+    SpeciesEpithetRule rule = speciesEpithetRule ? SpeciesEpithetRule.of(dict, doc) : null;
     for (Block b : doc.blocks()) {
-      if (b.type() != BlockType.REFERENCE) scan(b, subgenus, code, latin, out);
+      if (b.type() != BlockType.REFERENCE) scan(b, subgenus, code, latin, rule, out);
     }
     return out;
   }
@@ -88,16 +101,19 @@ public class ShapeGenerator implements CandidateGenerator {
     return SuffixRules.rankFor(w, code).map(Rank::isSuprageneric).orElse(false);
   }
 
-  private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, boolean latin, List<Candidate> out) {
+  private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, boolean latin, @Nullable SpeciesEpithetRule rule,
+                    List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
     NameShape.Markers markers = NameShape.actMarkers(cps);
     List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts =
         org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text());
+    BiPredicate<String, Token> species = rule == null ? NameShape.ANY_SPECIES_EPITHET
+        : (genus, t) -> rule.keeps(genus, t, b, cps, markers);
     NameShape.Rules rules = new NameShape.Rules(w -> epithet(w, latin),
         t -> dict.isEpithet(t.text()) && !LatinShape.SCIENCE_WORDS.contains(t.text())
             && (!english.contains(t.text()) || NameShape.allItalic(b, cps, t.start(), t.end())),
-        subgenus, markers::at, end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt));
+        subgenus, markers::at, end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt), species);
     int i = 0;
     while (i < toks.size()) {
       Token t = toks.get(i);
