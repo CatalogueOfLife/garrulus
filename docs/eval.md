@@ -18,6 +18,9 @@ org.catalogueoflife.garrulus.eval.EvalCli <command> ...` from the repository roo
   `rebuild-pensoft`). `eval/corpus/curated` holds the manifest and the hand-fixed gold `gold.jsonl.gz` (imported
   2026-11-18 by `ls-import --out eval/corpus/curated/gold.jsonl.gz` from the Label Studio project "Garrulus curated": 111
   documents, 860 names, 109 acts, 21 main-subject names).
+  - Curated abstracts whose licence does not allow storing the text are stored without it and re-fetched from OpenAlex
+    on every read (the SHA-256 checks the text). The answers are kept in `eval/work/openalex-cache/works/<OpenAlex id>.json`
+    and read from there when present, so a run needs no network once they exist (the files can also be written with curl).
   - `ls-export` writes the Label Studio tasks (`eval/work/curated-tasks.json`, not committed). Its pre-tags are the union
     of italics, gnfinder and pipeline, rejected pipeline candidates included, each region scored (judge score, else
     1.0). It needs gnfinder and the dictionary.

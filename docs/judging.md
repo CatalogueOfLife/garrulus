@@ -135,16 +135,19 @@ Names, STRICT. Mode B is the cached PDF path (`--cache-only`, GROBID's TEI from 
 
 | Corpus | Split | Mode | Documents | P | R | F1 | tp | fp | fn |
 |---|---|---|---|---|---|---|---|---|---|
+| Curated | dev | A | 30 | .990 | .927 | .957 | 191 | 2 | 15 |
+| Curated | test | A | 80 | .978 | .899 | .937 | 629 | 14 | 71 |
 | Pensoft | dev | A | 100 | .960 | .958 | .959 | 25,964 | 1,075 | 1,152 |
 | Pensoft | test | A | 200 | .963 | .954 | .958 | 37,375 | 1,420 | 1,820 |
 | Pensoft | dev | B | 97 | .863 | .863 | .863 | 6,666 | 1,062 | 1,057 |
 | Pensoft | test | B | 196 | .810 | .796 | .803 | 8,898 | 2,090 | 2,282 |
 
 Mode B scores the documents with a cached PDF: 3 of the 100 dev and 4 of the 200 test documents have none and are
-skipped.
+skipped. The curated dev split has 31 documents, one fewer is scored: OpenAlex has changed the abstract of
+`openalex:W4413897306` since its annotation (the text's SHA-256 no longer fits), so the eval leaves it out. The curated
+test split scores all 80.
 
-Reports: `eval/reports/2026-12-15-pipeline-base317037-pensoft-{dev,test}-{A-STRICT,B-STRICT-doc}.*`.
+Reports: `eval/reports/2026-12-15-pipeline-base317037-{curated,pensoft}-{dev,test}-{A-STRICT,B-STRICT-doc}.*`.
 
-Still to come, each from the same jar snapshot (production's finder, before the changes): the curated dev and test
-baselines (mode A) and the falsehits baseline, which follows once its gold exists (`eval/corpus/falsehits` has none
-yet).
+The falsehits baseline follows once its gold exists (`eval/corpus/falsehits` has none yet); it will be run from the same
+jar snapshot (production's finder, before the changes).

@@ -220,7 +220,8 @@ public class EvalCli implements Runnable {
   static org.catalogueoflife.garrulus.eval.corpus.TextRefetcher refetcher() {
     HttpClient http = PensoftFetcher.defaultClient();
     return new org.catalogueoflife.garrulus.eval.corpus.RoutingRefetcher(
-        new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY"))),
+        new org.catalogueoflife.garrulus.eval.corpus.OpenAlexAbstractRefetcher(new OpenAlexClient(http, System.getenv("OPENALEX_API_KEY")),
+            Path.of("eval/work/openalex-cache")),
         new org.catalogueoflife.garrulus.eval.corpus.LiveAbstractRefetcher(org.catalogueoflife.garrulus.eval.corpus.GarrulusClient.defaults(http)));
   }
 

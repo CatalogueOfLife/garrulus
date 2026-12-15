@@ -73,4 +73,35 @@ class OpenAlexAbstractRefetcherTest {
     assertThatThrownBy(() -> new OpenAlexAbstractRefetcher(new OpenAlexClient(http, null, wm.baseUrl())).refetch(stored))
         .hasMessageContaining("openalex:W9");
   }
+
+  private GoldDocument textless() {
+    Document original = OpenAlexAbstracts.document(work(), Map.of());
+    return new GoldDocument("openalex:W42", "curated", "dev", "cc-by-nc", true, GoldDocument.textHash(original), original,
+        List.of(), List.of(), List.of(), Set.of()).withoutText();
+  }
+
+  @Test
+  void aCachedAnswerIsUsedWithoutAnyHttpCall() throws Exception {
+    java.nio.file.Files.createDirectories(dir.resolve("works"));
+    java.nio.file.Files.writeString(dir.resolve("works").resolve("W42.json"), WORK);
+    // the server is not asked: nothing is stubbed, so a call would fail with HTTP 404
+    wm.resetAll();
+    HttpClient http = HttpClient.newHttpClient();
+    String text = new OpenAlexAbstractRefetcher(new OpenAlexClient(http, null, wm.baseUrl()), dir).refetch(textless());
+    assertThat(text).contains("Ophelia yangi is new a new species");
+    wm.verify(0, getRequestedFor(urlPathEqualTo("/works/W42")));
+  }
+
+  @Test
+  void aFetchedAnswerIsWrittenAndReused() throws Exception {
+    wm.resetAll();
+    wm.stubFor(get(urlPathEqualTo("/works/W42")).willReturn(okJson(WORK)));
+    HttpClient http = HttpClient.newHttpClient();
+    OpenAlexAbstractRefetcher refetcher = new OpenAlexAbstractRefetcher(new OpenAlexClient(http, null, wm.baseUrl()), dir);
+    String first = refetcher.refetch(textless());
+    assertThat(dir.resolve("works").resolve("W42.json")).isRegularFile();
+    String second = refetcher.refetch(textless());
+    assertThat(second).isEqualTo(first);
+    wm.verify(1, getRequestedFor(urlPathEqualTo("/works/W42")));
+  }
 }
