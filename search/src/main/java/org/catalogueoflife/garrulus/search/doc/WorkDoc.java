@@ -23,4 +23,11 @@ import org.jspecify.annotations.Nullable;
 public record WorkDoc(long id, @Nullable Long source, @Nullable Integer year, @Nullable LocalDate listDate,
     Instant feedDate, @Nullable LocalDate publicationDate, Instant firstSeen, List<String> codes,
     List<String> taxgroups, boolean hasActs, boolean hasNames, @Nullable String language, List<String> identifiers,
-    List<String> actTypes, String text, List<WorkDocNames> names, List<String> refNames) {}
+    List<String> actTypes, String text, List<WorkDocNames> names, List<String> refNames) {
+
+  /** The same document under another id (the scale test writes copies of the works under offset ids). */
+  public WorkDoc withId(long newId) {
+    return new WorkDoc(newId, source, year, listDate, feedDate, publicationDate, firstSeen, codes, taxgroups, hasActs,
+        hasNames, language, identifiers, actTypes, text, names, refNames);
+  }
+}

@@ -56,11 +56,12 @@ CREATE TABLE search_failure (
   at timestamptz NOT NULL DEFAULT now()
 );
 
--- SEARCH_REBUILD refuses a build the cluster's disk cannot hold and says so to the admins.
+-- SEARCH_REBUILD refuses a build the cluster's disk cannot hold and says so to the admins; SEARCH_SCALE_TEST writes
+-- its measurements as a notice.
 ALTER TABLE admin_notice DROP CONSTRAINT admin_notice_kind_check;
 ALTER TABLE admin_notice ADD CONSTRAINT admin_notice_kind_check CHECK (kind IN ('LAYER_FAILING','LAYER_RECOVERED',
   'LAYER_STILL_FAILING','ROUTE_RESTART_CAP','REGISTRATIONS_WAITING','PDF_STORE_FULL',
-  'HTML_ADAPTER_BROKEN','HTML_ADAPTER_QUIET','SEARCH_DISK_LOW'));
+  'HTML_ADAPTER_BROKEN','HTML_ADAPTER_QUIET','SEARCH_DISK_LOW','SEARCH_SCALE_TEST'));
 
 -- A work row: queued when it is listed (INDEXED, NOTIFIED) and inserted or deleted, or when its state changes to or
 -- from listed, or when a column of the search document changes (what SearchMapper selects: the 15 below). The
