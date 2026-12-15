@@ -44,8 +44,8 @@ one question for Markus; the language findings L1 to L3 there are fixed). M7 (ju
 judge is in `pipeline-defaults.json`, a local LLM judge was measured and stays off (`docs/m7-judging.md`); false hits seen in production are collected in `docs/m7-false-hits.md`. M6e (per-site
 HTML adapters, five of them, no routes seeded: ADR-0014) is built locally; its dev check is `docs/m6e-dev-check.md` (GBIF
 checklist only, each step with Markus's go-ahead). The public work search moved from Postgres to Elasticsearch on the CoL
-cluster (2026-12-14, ADR-0016, the `search` module, "Search (Elasticsearch)" below): built locally, schema version 1; the
-scale test (`SEARCH_SCALE_TEST`) and the two-step deploy wait for Markus's go-ahead.
+cluster (2026-12-14, ADR-0016, the `search` module, "Search (Elasticsearch)" below): deployed 2026-12-15, schema version 1
+(1.15M works, 1.5 GB a copy, built in 10 minutes); the scale test (`SEARCH_SCALE_TEST`) and V34 wait for Markus's go-ahead.
 
 ## Commands
 
@@ -1106,8 +1106,9 @@ cannot be rebuilt from it.
   in its message, and deploys in two steps** (Jenkins `TARGET`): (1) `indexer`: it builds `v<N>` beside `v<N-1>`, which the old `web` keeps
   searching, fast but frozen; (2) when `GET /api/admin/search` shows `v<N>` live, `web`. `web` writes its version to
   `search_reader` every minute (`SearchReaderHeartbeat`); `SearchRetirement` (every minute) deletes the older version's index
-  and raises the new one to 1 replica once the new `web` has been seen and no old one for 10 minutes. The first deploy is the
-  same two steps. A `web` whose version has no alias answers search with 503 (so `TARGET=all` on a bump costs search until the
+  and raises the new one to 1 replica once the new `web` has been seen and no old one for 10 minutes. The first deploy
+  (2026-12-15) was the same two steps, but the old `web` had no Index tab: the alias `garrulus-works-v1` on the cluster
+  (`_cat/aliases`) was the signal. A `web` whose version has no alias answers search with 503 (so `TARGET=all` on a bump costs search until the
   build is live, nothing worse). A deploy that leaves `VERSION` alone is `TARGET=all` as ever.
 - **When ES fails:** the search endpoints answer 503 `{"status":503,"error":"search is unavailable"}` (`ApiErrors`; the feeds
   answer 503 with no body, `FeedController`), never a reason, and the SPA shows its error state; one WARN a minute from
