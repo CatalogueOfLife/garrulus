@@ -162,7 +162,8 @@ on 2026-11-15), install them from a CLB backend checkout: `mvn -q -DskipTests -p
   `GROBID`, `GROBID_INSTITUTIONAL` (not when it is GROBID's authority), `LIBRETRANSLATE` and `ELASTICSEARCH` (the work
   search's cluster: the first URL of `garrulus.search.es-urls`, test request `/_cluster/health`, registered whenever the property is set (the `application.yml` always sets it), hold
   30 s through `GARRULUS_SERVICES_ELASTICSEARCH_HOLD` (`garrulus.services.elasticsearch.hold`) instead of 10 minutes, since
-  the search sync tries again on its next tick; only the indexer's calls report to it, `SearchSync` and the rebuild: a
+  the search sync tries again on its next tick; only the indexer's `SearchSync` reports to it (the rebuild's catch-up too, which runs through `syncBatch`; the rebuild's own
+  batch writes, finish and index administration do not, so a DOWN hold does not fail-fast them): a
   failure is a connection failure before the status line or a 502, 503 or 504 (`SearchOutcome`); a 429, a plain 500, a
   refused request and a bulk item error are answers, and a programming error says nothing). Journal sites, OAI
   repositories, feeds, Magtech, HTML sites and Pensoft's per-journal hosts are never in it; two services never share an

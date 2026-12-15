@@ -59,7 +59,7 @@ precomputing in Postgres (any other filter stays at 0.5 to 2 s). Behaviour and c
 ## Consequences
 
 - **No fallback.** When Elasticsearch is down, or `web` finds no index of its version, search answers 503 (a feed answers 503
-  without a body) and the SPA shows its error state. The `ELASTICSEARCH` service on the Status page shows the indexer's view.
+  without a body) and the SPA shows its error state. The `ELASTICSEARCH` service on the Status page shows the search sync's view (only `SearchSync` reports to the register).
   Elasticsearch is now a second store to keep in step and a service to depend on.
 - **At most two copies.** While a build runs the live index has one copy, so a node lost then takes part of the index away
   until the build is done: the trade ChecklistBank makes too. The new index has one replica again after the swap.
