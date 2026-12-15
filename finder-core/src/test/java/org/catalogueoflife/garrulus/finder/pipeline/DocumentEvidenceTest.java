@@ -116,4 +116,31 @@ class DocumentEvidenceTest {
     assertThat(e.supported(binomial)).isFalse();
     assertThat(e.lowercaseElsewhere(binomial)).isFalse();
   }
+
+  private static boolean symbol(String text, String span) {
+    Block b = block(text);
+    ParsedCandidate c = lone(b, span, 0);
+    return DocumentEvidence.of(doc(b), List.of(c)).symbolNearby(c);
+  }
+
+  @Test
+  void symbolNearby() {
+    assertThat(symbol("The OSCA family; BpOSCA1.2 interacts.", "OSCA")).isTrue();
+    assertThat(symbol("CsOSCA genes and the OSCA family.", "OSCA")).isTrue();
+    assertThat(symbol("The OSCA family of Betula.", "OSCA")).isFalse();
+    assertThat(symbol("COSCA and OSCA-like and OSCA.", "OSCA")).isFalse();
+    assertThat(symbol("Carabus1 and Carabus.", "Carabus")).isFalse();
+  }
+
+  @Test
+  void symbolNearbyTakesTheSymbolFromItsPunctuationAndOtherShapes() {
+    assertThat(symbol("The OSCA family (BpOSCA1.2), and more.", "OSCA")).isTrue();
+    assertThat(symbol("The OSCA1 gene and the OSCA family.", "OSCA")).isTrue();
+    assertThat(symbol("The AtOSCA gene and the OSCA family.", "OSCA")).isTrue();
+    assertThat(symbol("The OSCA family and XxyzzOSCA1.", "OSCA")).as("a prefix of at most four letters").isFalse();
+    assertThat(symbol("The OSCA family and OsOSCA-like.", "OSCA")).isFalse();
+    assertThat(symbol("The OSCA family and TheOSCA.", "OSCA")).as("a prefix of one to four letters with a lower-case one").isTrue();
+    assertThat(symbol("The OS family and BpOS1.", "OS")).as("at least three letters").isFalse();
+    assertThat(symbol("The Osca family and BpOsca1.", "Osca")).as("the word is in capitals").isFalse();
+  }
 }

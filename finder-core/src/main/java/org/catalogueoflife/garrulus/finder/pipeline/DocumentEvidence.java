@@ -23,13 +23,15 @@ import java.util.Set;
  *       publisher-tagged one-word candidate at another span ("Pilumnus is ..." next to "Pilumnus vespertilio").</li>
  *   <li>{@link #lowercaseElsewhere}: the word, lower-cased, occurs in the document as a lower-case token outside the
  *       multi-word candidates ("Peridium black" next to "the peridium"): it is an ordinary word there.</li>
+ *   <li>{@link #symbolNearby}: the candidate's first word is in capitals and another token of the document is built on it,
+ *       a gene or protein symbol ("OSCA" next to "BpOSCA1.2").</li>
  * </ul>
  * A multi-word candidate (no abbreviation) is supported by its genus word vouched for elsewhere, or by its full name
  * that a new-name act follows elsewhere ("Longipediperdon spineum" after "Longipediperdon Wang gen. nov."). A word or
  * name that a new-name act follows is vouched for too. Multi-word candidates are never lower-case words.
  */
 final class DocumentEvidence {
-  static final DocumentEvidence EMPTY = new DocumentEvidence(Map.of(), Map.of(), Set.of());
+  static final DocumentEvidence EMPTY = new DocumentEvidence(Map.of(), Map.of(), Set.of(), Set.of());
 
   private record Span(String blockId, int start, int end) {}
 
@@ -40,11 +42,15 @@ final class DocumentEvidence {
   /** Full names (whitespace collapsed) that a new-name act follows somewhere, with those spans. */
   private final Map<String, List<Span>> introduced;
   private final Set<String> lowercase;
+  /** The whitespace-delimited tokens of the document, without the punctuation at their ends. */
+  private final Set<String> tokens;
 
-  private DocumentEvidence(Map<String, List<Span>> support, Map<String, List<Span>> introduced, Set<String> lowercase) {
+  private DocumentEvidence(Map<String, List<Span>> support, Map<String, List<Span>> introduced, Set<String> lowercase,
+                           Set<String> tokens) {
     this.support = support;
     this.introduced = introduced;
     this.lowercase = lowercase;
+    this.tokens = tokens;
   }
 
   static DocumentEvidence of(Document doc, List<ParsedCandidate> parsed) {
@@ -79,14 +85,36 @@ final class DocumentEvidence {
       }
     }
     Set<String> lowercase = new HashSet<>();
+    Set<String> tokens = new HashSet<>();
     for (Block b : doc.blocks()) {
+      for (String t : b.text().split("\\s+")) {
+        t = trimPunctuation(t);
+        if (!t.isEmpty()) tokens.add(t);
+      }
       List<int[]> inside = multiWordSpans.getOrDefault(b.id(), List.of());
       for (Token t : Tokenizer.tokens(b.text())) {
         if (!NameShape.isLowerWord(t.text()) || within(inside, t)) continue;
         lowercase.add(t.text());
       }
     }
-    return new DocumentEvidence(support, introduced, lowercase);
+    return new DocumentEvidence(support, introduced, lowercase, tokens);
+  }
+
+  /** The token without the characters at its ends that are no letter or digit ("(BpOSCA1.2)," gives "BpOSCA1.2"). */
+  private static String trimPunctuation(String t) {
+    int from = 0;
+    int to = t.length();
+    while (from < to) {
+      int c = t.codePointAt(from);
+      if (Character.isLetterOrDigit(c)) break;
+      from += Character.charCount(c);
+    }
+    while (to > from) {
+      int c = t.codePointBefore(to);
+      if (Character.isLetterOrDigit(c)) break;
+      to -= Character.charCount(c);
+    }
+    return t.substring(from, to);
   }
 
   private static boolean multiWord(String verbatim) {
@@ -134,5 +162,49 @@ final class DocumentEvidence {
   boolean lowercaseElsewhere(ParsedCandidate p) {
     String word = p.c().verbatim().strip();
     return !multiWord(word) && lowercase.contains(word.toLowerCase(Locale.ROOT));
+  }
+
+  /** Most letters of a symbol's prefix. */
+  private static final int MAX_PREFIX = 4;
+  /** The fewest letters of the word a symbol is built on. */
+  private static final int MIN_SYMBOL_LETTERS = 3;
+
+  /**
+   * The first word W of the candidate is in capitals, with at least three letters, and some other token of the document
+   * is W with a prefix of one to four letters that has a lower-case letter and/or a suffix that starts with a digit: the
+   * gene symbols "BpOSCA1.2", "CsOSCA" and "OSCA1" make "OSCA" a gene family. Not "COSCA" (a prefix without a lower-case
+   * letter) and not "OSCA-like" (a suffix that starts with no digit).
+   */
+  boolean symbolNearby(ParsedCandidate p) {
+    String verbatim = p.c().verbatim().strip();
+    int end = 0;
+    while (end < verbatim.length()) {
+      int c = verbatim.codePointAt(end);
+      if (!Character.isLetter(c)) break;
+      end += Character.charCount(c);
+    }
+    String w = verbatim.substring(0, end);
+    if (w.codePointCount(0, w.length()) < MIN_SYMBOL_LETTERS || !w.codePoints().allMatch(Character::isUpperCase)) return false;
+    for (String t : tokens) {
+      if (!t.equals(w) && builtOn(t, w)) return true;
+    }
+    return false;
+  }
+
+  private static boolean builtOn(String token, String w) {
+    for (int i = token.indexOf(w); i >= 0; i = token.indexOf(w, i + 1)) {
+      String prefix = token.substring(0, i);
+      String suffix = token.substring(i + w.length());
+      boolean prefixOk = !prefix.isEmpty() && symbolPrefix(prefix);
+      boolean suffixOk = !suffix.isEmpty() && Character.isDigit(suffix.codePointAt(0));
+      if ((prefixOk || prefix.isEmpty()) && (suffixOk || suffix.isEmpty()) && (prefixOk || suffixOk)) return true;
+    }
+    return false;
+  }
+
+  /** One to four letters, one of them lower case ("Bp", "Cs", "At"). */
+  private static boolean symbolPrefix(String prefix) {
+    return prefix.codePointCount(0, prefix.length()) <= MAX_PREFIX && prefix.codePoints().allMatch(Character::isLetter)
+        && prefix.codePoints().anyMatch(Character::isLowerCase);
   }
 }

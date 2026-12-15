@@ -289,4 +289,43 @@ class FeatureExtractorTest {
     // the per-document form gives the same features
     assertThat(new FeatureExtractor(doc(a, b), 2).features(c)).isEqualTo(FeatureExtractor.features(c, doc(a, b), 2));
   }
+
+  private static boolean caps(String text, String span) {
+    int[] cps = text.codePoints().toArray();
+    int start = text.indexOf(span);
+    return FeatureExtractor.capsInMixedCase(cps, start, start + span.length());
+  }
+
+  @Test
+  void capsInMixedCase() {
+    assertThat(caps("Genome-wide identification of the OSCA family in Betula platyphylla", "OSCA")).isTrue();
+    assertThat(caps("EFFECT OF CARABUS EXTRACTS ON GROWTH", "CARABUS")).isFalse();     // Review Focus 2
+    assertThat(caps("Records of Carabus in Europe", "Carabus")).isFalse();
+    assertThat(caps("Vitamin C in Rosa", "C")).isFalse();
+  }
+
+  @Test
+  void capsInMixedCaseCountsHalfOfTheBlockAsCaps() {
+    // 2 of 4 words of two letters or more are in capitals: not fewer than half
+    assertThat(caps("The OSCA family GENES", "OSCA")).isFalse();
+    assertThat(caps("The OSCA family genes", "OSCA")).isTrue();
+    // a span that starts in a word with lower-case letters, and a word of capitals and digits
+    assertThat(caps("The OsOSCA family of genes", "OsOSCA")).isFalse();
+    assertThat(caps("The OSCA1 family of genes", "OSCA1")).isTrue();
+  }
+
+  @Test
+  void capsInMixedCaseAndSymbolNearbyReachTheFeatures() {
+    Block b = block("The OSCA family; BpOSCA1.2 interacts in plants.");
+    ParsedCandidate c = cand(b, "OSCA");
+    DocumentEvidence e = DocumentEvidence.of(doc(b), List.of(c));
+    CandidateFeatures cf = new FeatureExtractor(doc(b), 1, 40, e).features(c);
+    assertThat(cf.capsInMixedCase()).isTrue();
+    assertThat(cf.symbolNearby()).isTrue();
+    assertThat(cf.termWordFollows() || cf.listedWithNonNames() || cf.listedWithNames() || cf.authorPosition() || cf.product())
+        .as("filled by later tasks").isFalse();
+    CandidateFeatures plain = f(block("Records of Carabus in Europe."), cand(block("Records of Carabus in Europe."), "Carabus"));
+    assertThat(plain.capsInMixedCase()).isFalse();
+    assertThat(plain.symbolNearby()).isFalse();
+  }
 }

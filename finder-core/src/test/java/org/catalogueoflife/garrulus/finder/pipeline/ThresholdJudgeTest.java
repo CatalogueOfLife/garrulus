@@ -155,4 +155,26 @@ class ThresholdJudgeTest {
   void generatorCountIsNormalisedByTheFiveNameGenerators() {
     assertThat(ThresholdJudge.NAME_GENERATORS).isEqualTo(5);
   }
+
+  @Test
+  void judgeKnowsTheNewFeatures() {
+    assertThat(ThresholdJudge.FEATURES).containsSubsequence("exampleCueBefore", "capsInMixedCase", "symbolNearby",
+        "termWordFollows", "listedWithNonNames", "listedWithNames", "authorPosition", "product");
+  }
+
+  @Test
+  void aFeatureWithoutAWeightChangesNoScore() {
+    CandidateFeatures with = new CandidateFeatures(false, false, false, null, DictHit.NONE, false, false, 0, BlockType.PARAGRAPH,
+        false, false, 1, 0, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false,
+        true, true, true, true, true, true, true);
+    assertThat(ThresholdJudge.vector(with)).containsEntry("capsInMixedCase", 1.0).containsEntry("symbolNearby", 1.0)
+        .containsEntry("termWordFollows", 1.0).containsEntry("listedWithNonNames", 1.0).containsEntry("listedWithNames", 1.0)
+        .containsEntry("authorPosition", 1.0).containsEntry("product", 1.0);
+    assertThat(ThresholdJudge.vector(plain())).containsEntry("capsInMixedCase", 0.0).containsEntry("product", 0.0);
+    ThresholdJudge j = new ThresholdJudge(Map.of("italic", 2.0), -1.0, 0.5);
+    assertThat(j.score(with)).isEqualTo(j.score(plain()));
+    // a weight for one of them is known, and counts
+    ThresholdJudge weighted = new ThresholdJudge(Map.of("capsInMixedCase", -2.0), 0.0, 0.5);
+    assertThat(weighted.score(with)).isCloseTo(logistic(-2.0), within(1e-12));
+  }
 }

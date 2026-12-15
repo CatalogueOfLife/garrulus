@@ -30,7 +30,8 @@ import java.util.TreeSet;
  *       {@code initialBefore}, {@code groupWordFollows}, {@code newActFollows}, {@code classificationParens}, {@code docSupport},
  *       {@code docLowercase}, {@code surname}, {@code place},
  *       {@code rankWordAgrees}, {@code properNounBefore},
- *       {@code exampleCueBefore}: 1 or 0</li>
+ *       {@code exampleCueBefore}, {@code capsInMixedCase}, {@code symbolNearby}, {@code termWordFollows},
+ *       {@code listedWithNonNames}, {@code listedWithNames}, {@code authorPosition}, {@code product}: 1 or 0</li>
  * </ul>
  * A weight that is not given is 0. A weight for an unknown feature name is an error, so typos fail at startup.
  */
@@ -81,6 +82,13 @@ public final class ThresholdJudge implements CandidateJudge {
     f.add("rankWordAgrees");
     f.add("properNounBefore");
     f.add("exampleCueBefore");
+    f.add("capsInMixedCase");
+    f.add("symbolNearby");
+    f.add("termWordFollows");
+    f.add("listedWithNonNames");
+    f.add("listedWithNames");
+    f.add("authorPosition");
+    f.add("product");
     FEATURES = Collections.unmodifiableSet(f);
   }
 
@@ -156,6 +164,13 @@ public final class ThresholdJudge implements CandidateJudge {
     v.put("rankWordAgrees", bit(f.rankWordAgrees()));
     v.put("properNounBefore", bit(f.properNounBefore()));
     v.put("exampleCueBefore", bit(f.exampleCueBefore()));
+    v.put("capsInMixedCase", bit(f.capsInMixedCase()));
+    v.put("symbolNearby", bit(f.symbolNearby()));
+    v.put("termWordFollows", bit(f.termWordFollows()));
+    v.put("listedWithNonNames", bit(f.listedWithNonNames()));
+    v.put("listedWithNames", bit(f.listedWithNames()));
+    v.put("authorPosition", bit(f.authorPosition()));
+    v.put("product", bit(f.product()));
     return v;
   }
 

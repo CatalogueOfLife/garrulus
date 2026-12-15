@@ -52,6 +52,11 @@ import java.util.Set;
  *       probably a place name (issue #1).</li>
  *   <li>{@code shapeStrong}, {@code shapeLatinEpithet}: the {@link ShapeGenerator} features of the same name, only when
  *       SHAPE proposed exactly this span.</li>
+ *   <li>{@code capsInMixedCase}: the span's first word has at least two letters and no lower-case letter, and fewer than
+ *       half of the block's words of two letters or more are in capitals ({@link #capsInMixedCase(int[], int, int)}).</li>
+ *   <li>{@code symbolNearby}: {@link DocumentEvidence#symbolNearby}.</li>
+ *   <li>{@code termWordFollows}, {@code listedWithNonNames}, {@code listedWithNames}, {@code authorPosition},
+ *       {@code product}: not computed yet, always false.</li>
  * </ul>
  */
 public final class FeatureExtractor {
@@ -174,7 +179,65 @@ public final class FeatureExtractor {
         firstWord(c) != null && lexicon.isPlace(firstWord(c)),
         rankWordAgrees(cps, c.start(), p.rank()),
         properNounBefore(cps, c.start(), c.end()),
-        exampleCueBefore(cps, c.start()));
+        exampleCueBefore(cps, c.start()),
+        capsInMixedCase(b.id(), cps, c.start(), c.end()),
+        evidence.symbolNearby(p),
+        false, false, false, false, false);
+  }
+
+  /** Per block: most of its words of two letters or more are in capitals, see {@link #capsInMixedCase(int[], int, int)}. */
+  private final Map<String, Boolean> mostlyCaps = new HashMap<>();
+
+  private boolean capsInMixedCase(String blockId, int[] cps, int start, int end) {
+    return allCapsWord(cps, start, end) && !mostlyCaps.computeIfAbsent(blockId, id -> mostlyAllCaps(cps));
+  }
+
+  /**
+   * The span's first word has at least two letters and no lower-case letter, and fewer than half of the words of two
+   * letters or more in the block {@code cps} are in capitals: one word in capitals in ordinary mixed-case text ("the OSCA
+   * family"). The opposite case, a block in capitals, is {@link AllCapsNames}' business.
+   */
+  static boolean capsInMixedCase(int[] cps, int start, int end) {
+    return allCapsWord(cps, start, end) && !mostlyAllCaps(cps);
+  }
+
+  /** The first word of the span, a run of letters and digits, has at least two letters and none of them is lower case. */
+  private static boolean allCapsWord(int[] cps, int start, int end) {
+    int i = Math.max(0, start);
+    int to = Math.min(end, cps.length);
+    int upper = 0;
+    while (i < to && Character.isLetterOrDigit(cps[i])) {
+      if (Character.isLowerCase(cps[i])) return false;
+      if (Character.isUpperCase(cps[i])) upper++;
+      i++;
+    }
+    return upper >= 2;
+  }
+
+  /** At least half of the words of two letters or more, runs of letters and digits, are in capitals. */
+  private static boolean mostlyAllCaps(int[] cps) {
+    int words = 0;
+    int caps = 0;
+    int i = 0;
+    while (i < cps.length) {
+      if (!Character.isLetterOrDigit(cps[i])) {
+        i++;
+        continue;
+      }
+      int letters = 0;
+      int upper = 0;
+      boolean lower = false;
+      while (i < cps.length && Character.isLetterOrDigit(cps[i])) {
+        if (Character.isLetter(cps[i])) letters++;
+        if (Character.isUpperCase(cps[i])) upper++;
+        if (Character.isLowerCase(cps[i])) lower = true;
+        i++;
+      }
+      if (letters < 2) continue;
+      words++;
+      if (!lower && upper >= 2) caps++;
+    }
+    return words > 0 && 2 * caps >= words;
   }
 
   /** The first word of the span as printed, null for an abbreviation ("C. nigrus"). */

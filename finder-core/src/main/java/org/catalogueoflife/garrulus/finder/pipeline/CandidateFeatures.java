@@ -25,6 +25,15 @@ import org.jspecify.annotations.Nullable;
  * @param rankWordAgrees the rank word right before the span names the candidate's rank ("subfamily Lycosinae")
  * @param properNounBefore a one-word span follows a capitalised word that is no common or rank word ("Saudi Arabia")
  * @param exampleCueBefore an example cue stands right before the span ("e.g. Myxococcus", "such as Neisseria")
+ * @param capsInMixedCase the span's first word is in capitals in a block that is mostly in mixed case ("the OSCA family")
+ * @param symbolNearby the document holds a symbol built on the span's all-caps first word ("BpOSCA1.2", "CsOSCA", "OSCA1")
+ * @param termWordFollows the word after the span is a method, product, data or gene word ("Multiplex PCR", "Scopus database")
+ * @param listedWithNonNames a one-word span is an item of an enumeration whose neighbour is a capitalised word that is no name
+ *     ("PubMed, Scopus, and Web of Science")
+ * @param listedWithNames a one-word span is an item of an enumeration whose neighbour is a name ("Borago, Crataegus, and Fraxinus")
+ * @param authorPosition a one-word span stands where an authorship stands, after a multi-word candidate or a lower-case word
+ *     that follows a capitalised one ("Daidalotarsonemus annonae Sousa")
+ * @param product the span's first word is in the list of product, database and gene-family names that are also COL genera
  */
 public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
                                 DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
@@ -32,7 +41,23 @@ public record CandidateFeatures(boolean italic, boolean taxonMarkup, boolean ran
                                 int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
                                 boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
                                 boolean classificationParens, boolean docSupport, boolean docLowercase, boolean surname,
-                                boolean place, boolean rankWordAgrees, boolean properNounBefore, boolean exampleCueBefore) {
+                                boolean place, boolean rankWordAgrees, boolean properNounBefore, boolean exampleCueBefore,
+                                boolean capsInMixedCase, boolean symbolNearby, boolean termWordFollows,
+                                boolean listedWithNonNames, boolean listedWithNames, boolean authorPosition, boolean product) {
+
+  /** Without the false-hit features (false). */
+  public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,
+                           DictHit dictHit, boolean suffixRule, boolean ambiguousWord, double docNameDensity,
+                           BlockType blockType, boolean sentenceInitial, boolean authorshipFollows, int generatorCount,
+                           int partialSupport, boolean placeWordFollows, boolean shapeStrong, boolean shapeLatinEpithet,
+                           boolean citationFollows, boolean initialBefore, boolean groupWordFollows, boolean newActFollows,
+                           boolean classificationParens, boolean docSupport, boolean docLowercase, boolean surname,
+                           boolean place, boolean rankWordAgrees, boolean properNounBefore, boolean exampleCueBefore) {
+    this(italic, taxonMarkup, rankWordBefore, gnfinderOdds, dictHit, suffixRule, ambiguousWord, docNameDensity, blockType,
+        sentenceInitial, authorshipFollows, generatorCount, partialSupport, placeWordFollows, shapeStrong, shapeLatinEpithet,
+        citationFollows, initialBefore, groupWordFollows, newActFollows, classificationParens, docSupport, docLowercase,
+        surname, place, rankWordAgrees, properNounBefore, exampleCueBefore, false, false, false, false, false, false, false);
+  }
 
   /** Without exampleCueBefore (false). */
   public CandidateFeatures(boolean italic, boolean taxonMarkup, boolean rankWordBefore, @Nullable Double gnfinderOdds,

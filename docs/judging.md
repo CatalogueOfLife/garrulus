@@ -54,6 +54,30 @@ since it targets a real error class of the live index.
 the deploy enqueues `REPROCESS_NAMES {"all":true}` (`garrulus.finder.rollout-on-start`). Every named work is found again
 with the trained judge.
 
+## Features for the false hits
+
+Seven features of `ThresholdJudge.FEATURES` follow `exampleCueBefore`, for the wrong names of `docs/false-hits.md`
+(design: `docs/superpowers/specs/2026-12-15-false-hits-design.md`, section 3). The vector holds all seven; a feature
+whose weight is not in `pipeline-defaults.json` counts 0, so they change no score until a training gives them one.
+Booleans, 1 or 0:
+
+- `capsInMixedCase`: the span's first word has two or more letters and no lower-case one, and fewer than half of the
+  words of two letters or more in its block are in capitals ("the OSCA family"; not a title in capitals, which
+  `AllCapsNames` handles).
+- `symbolNearby`: the first word is in capitals with three or more letters, and the document holds a token built on it
+  with a prefix of one to four letters with a lower-case one and/or a suffix that starts with a digit ("BpOSCA1.2",
+  "CsOSCA", "OSCA1"; not "COSCA", not "OSCA-like"). Punctuation at the ends of a token does not count.
+- `termWordFollows`: the word right after the span is a method, product, data or gene word ("Multiplex PCR", "Scopus
+  database", "OSCA genes"). Not computed yet: always 0.
+- `listedWithNonNames`: a one-word span is an item of an enumeration and a neighbouring item starts with a capitalised
+  word that no generator proposed and COL does not know ("PubMed, Scopus, and Web of Science"). Not computed yet.
+- `listedWithNames`: the same, but the neighbouring item is a candidate or a COL name ("Borago, Crataegus, and
+  Fraxinus"). It keeps the weight of the first from punishing a genus cut out of a false pair. Not computed yet.
+- `authorPosition`: a one-word span stands right after a multi-word candidate, or after a lower-case word that follows a
+  capitalised one ("Daidalotarsonemus annonae Sousa"). Not computed yet.
+- `product`: the span's first word is in the reviewed list of product, database and gene-family names that are also COL
+  genera (Scopus, Xenium, Multiplex). Not computed yet.
+
 ## A local LLM on the gray zone
 
 `eval llm-judge` (`LlmJudgeEval`) lets an Ollama model decide the candidates the trained judge scores between 0.2 and
