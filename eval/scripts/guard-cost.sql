@@ -1,7 +1,7 @@
 -- Cost of the genus guard on production (read-only; Markus runs it, the standby is fine: one statement, no temp tables).
 -- Genus uninomials that are main subjects today and that the guard would demote, judged from stored data: no multi-word
--- name of the genus in the work outside references, and no mention of the genus outside references that has an act or is
--- italic or publisher-tagged. The guard's fourth support, a rank word naming the genus, is stored only after the rollout,
+-- name of the genus in the work outside references, and no mention of the genus outside references that has an act, a
+-- qualifier ("sp.", "spp.") or is italic or publisher-tagged. The guard's fourth support, a rank word naming the genus, is stored only after the rollout,
 -- so `demoted` is an upper bound. Returns up to 50 random demoted rows; every row repeats the two totals.
 -- `SET work_mem = '256MB';` in the session speeds up the hashes.
 WITH gm AS MATERIALIZED (      -- genus uninomials that are main subjects
@@ -16,11 +16,12 @@ unsup AS MATERIALIZED (        -- main-subject genera without such a name in the
   SELECT gm.work_id, gm.name_id, gm.name
   FROM gm LEFT JOIN sp ON sp.work_id = gm.work_id AND sp.genus = gm.name
   WHERE sp.work_id IS NULL),
-mk AS MATERIALIZED (           -- of those, the ones a mention supports (act, italics, publisher markup)
+mk AS MATERIALIZED (           -- of those, the ones a mention supports (act, qualifier, italics, publisher markup)
   SELECT DISTINCT m.work_id, m.name_string_id AS name_id
   FROM mention m JOIN unsup u ON u.work_id = m.work_id AND u.name_id = m.name_string_id
   WHERE m.block_type <> 'REFERENCE'
-    AND (m.act_type IS NOT NULL OR m.evidence->'generators' ?| array['ITALIC','TAXON_MARKUP'])),
+    AND (m.act_type IS NOT NULL OR nullif(btrim(m.qualifier), '') IS NOT NULL
+         OR m.evidence->'generators' ?| array['ITALIC','TAXON_MARKUP'])),
 demoted AS MATERIALIZED (
   SELECT u.work_id, u.name
   FROM unsup u LEFT JOIN mk ON mk.work_id = u.work_id AND mk.name_id = u.name_id
