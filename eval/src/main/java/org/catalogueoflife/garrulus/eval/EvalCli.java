@@ -990,8 +990,7 @@ public class EvalCli implements Runnable {
           documents.add(d);
         }
       } else {
-        documents.add(readSplit(corpus, null).stream().filter(g -> g.docId().equals(doc)).findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("No document " + doc + " in " + corpus)).document());
+        documents.add(storedDocument(corpus, doc).document());
       }
       for (var d : documents) {
         var report = org.catalogueoflife.garrulus.eval.tune.Explain.report(finder, d, pattern);
@@ -1001,6 +1000,20 @@ public class EvalCli implements Runnable {
       }
       return 0;
     }
+  }
+
+  /**
+   * One document of a corpus for {@code explain}, from the stored gold: the other documents are neither re-fetched nor
+   * checked, and a document of the test split is refused (its text and verdicts are never shown). A document stored
+   * without text is re-fetched.
+   */
+  static GoldDocument storedDocument(Path corpus, String docId) {
+    GoldDocument g = CorpusStore.readStored(corpus.resolve("gold.jsonl.gz")).stream().filter(d -> d.docId().equals(docId)).findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("No document " + docId + " in " + corpus));
+    if ("test".equals(g.split())) {
+      throw new IllegalArgumentException(docId + " is in the test split; explain shows dev and train documents only");
+    }
+    return g.textRetained() ? g : CorpusStore.refetched(g, refetcher());
   }
 
   @Command(name = "live-select", mixinStandardHelpOptions = true,

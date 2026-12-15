@@ -58,4 +58,25 @@ class EvalCliRunTest {
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> EvalCli.Compare.read(file))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("predates per-document counts");
   }
+
+  @Test
+  void explainShowsDevAndTrainDocumentsButRefusesTest(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+    var block = new org.catalogueoflife.garrulus.finder.api.Block("b1", org.catalogueoflife.garrulus.finder.api.BlockType.ABSTRACT, 0,
+        "We searched Scopus.", java.util.List.of(), java.util.List.of());
+    java.util.function.BiFunction<String, String, org.catalogueoflife.garrulus.eval.corpus.GoldDocument> doc = (id, split) -> {
+      var d = new org.catalogueoflife.garrulus.finder.api.Document(id, "en", java.util.List.of(block), java.util.Map.of());
+      return new org.catalogueoflife.garrulus.eval.corpus.GoldDocument(id, "curated", split, "CC-BY", true,
+          org.catalogueoflife.garrulus.eval.corpus.GoldDocument.textHash(d), d, java.util.List.of(), java.util.List.of(),
+          java.util.List.of(), java.util.Set.of());
+    };
+    org.catalogueoflife.garrulus.eval.corpus.CorpusStore.write(dir.resolve("gold.jsonl.gz"),
+        java.util.List.of(doc.apply("d-dev", "dev"), doc.apply("d-train", "train"), doc.apply("d-test", "test")));
+    assertThat(EvalCli.storedDocument(dir, "d-dev").docId()).isEqualTo("d-dev");
+    assertThat(EvalCli.storedDocument(dir, "d-train").docId()).isEqualTo("d-train");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> EvalCli.storedDocument(dir, "d-test"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("d-test is in the test split; explain shows dev and train documents only");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> EvalCli.storedDocument(dir, "nope"))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No document nope");
+  }
 }

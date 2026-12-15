@@ -116,6 +116,11 @@ public final class CorpusStore {
     return out;
   }
 
+  /** One stored document with its text re-fetched and checked against its SHA-256 (as {@link #read} does for each). */
+  public static GoldDocument refetched(GoldDocument stored, TextRefetcher refetcher) {
+    return stored.withText(refetcher.refetch(stored));
+  }
+
   static String flat(GoldDocument d) {
     return FlatText.of(d.document()).text();
   }

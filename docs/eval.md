@@ -70,7 +70,8 @@ org.catalogueoflife.garrulus.eval.EvalCli <command> ...` from the repository roo
     contributed (value times weight, largest first). The finder is the defaults plus `FINDER_CONFIG`, so the score is
     the production one; `--match` keeps the candidates whose verbatim or name contains a match. A work is read from the
     API (its full text when served, else title and abstract with Crossref's JATS if reachable; nothing is cached) and
-    needs gnfinder like `run`. Use it to see why a false hit is accepted and to check a fix.
+    needs gnfinder like `run`. A `--corpus` document is read from the stored gold, and one of the test split is refused
+    (explain shows dev and train documents only). Use it to see why a false hit is accepted and to check a fix.
   - `gold-fix --corpus eval/corpus/curated [--annotated <LS export>] [--dry-run]` applies the hand fixes listed in
     `<corpus>/gold-fixes.tsv` (add, remove, respan, authorship; spans named by text and occurrence, never offsets) and
     writes the gold back; run it after every `ls-import` of that corpus. With `--annotated` (the Label Studio export the

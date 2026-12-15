@@ -62,4 +62,11 @@ class ExplainTest {
     assertThat(s).contains("ABSTRACT", "Scopus", "UNINOMIAL", "We searched [Scopus] for records.", "dictHit.GENUS");
     assertThat(s).containsPattern("judged:(ACCEPT|reject)");
   }
+
+  @Test
+  void theReportCarriesTheContextWindow() {
+    List<String> report = Explain.report(finder, doc("We searched Scopus for records."), Pattern.compile("Scopus"));
+    assertThat(report).hasSize(1);
+    assertThat(report.get(0)).contains("We searched [Scopus] for records.");
+  }
 }
