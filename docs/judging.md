@@ -122,3 +122,29 @@ Pensoft F1. `qwen3:30b-a3b` (about 20 GB loaded) does not fit next to the stack 
 
 **Decision: the production LLM judge is not built.** The trained judge carries the M7 gain at no cost. Revisit with a
 GPU, a much faster small model (measure its quality on the gold first), or a gold set where the LLM gains clearly more.
+
+## False hits (2026-12)
+
+The baselines before any change for the false hits (`docs/false-hits.md`). Production's finder (config
+`cea3e8b1`, the trained judge `base-final3`) on the new COL dictionary 317037, `run --finder pipeline --match STRICT
+--label base317037`. Dictionary 316691, which the earlier numbers used, is lost. 317037 gives the same Pensoft test
+mode A score as `base-final3` on 316691 (.958), so the dictionary swap alone moves nothing there. Later steps of this
+work are compared with these rows (`compare --base <report.json> --new <report.json>`).
+
+Names, STRICT. Mode B is the cached PDF path (`--cache-only`, GROBID's TEI from the cache, scored per document).
+
+| Corpus | Split | Mode | Documents | P | R | F1 | tp | fp | fn |
+|---|---|---|---|---|---|---|---|---|---|
+| Pensoft | dev | A | 100 | .960 | .958 | .959 | 25,964 | 1,075 | 1,152 |
+| Pensoft | test | A | 200 | .963 | .954 | .958 | 37,375 | 1,420 | 1,820 |
+| Pensoft | dev | B | 97 | .863 | .863 | .863 | 6,666 | 1,062 | 1,057 |
+| Pensoft | test | B | 196 | .810 | .796 | .803 | 8,898 | 2,090 | 2,282 |
+
+Mode B scores the documents with a cached PDF: 3 of the 100 dev and 4 of the 200 test documents have none and are
+skipped.
+
+Reports: `eval/reports/2026-12-15-pipeline-base317037-pensoft-{dev,test}-{A-STRICT,B-STRICT-doc}.*`.
+
+Still to come, each from the same jar snapshot (production's finder, before the changes): the curated dev and test
+baselines (mode A) and the falsehits baseline, which follows once its gold exists (`eval/corpus/falsehits` has none
+yet).
