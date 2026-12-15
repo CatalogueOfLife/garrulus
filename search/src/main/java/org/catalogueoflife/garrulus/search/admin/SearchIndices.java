@@ -217,6 +217,12 @@ public class SearchIndices {
         all.total().store() == null ? 0 : all.total().store().sizeInBytes());
   }
 
+  /** The number of documents of the index: for the works index its works (nested name documents are not counted). */
+  public long count(String name) {
+    checked(name);
+    return call("counting " + name, () -> client.count(c -> c.index(name)).count());
+  }
+
   /** The disks of the nodes that hold shards, in bytes. */
   public List<NodeDisk> nodeDisks() {
     List<AllocationRecord> records = call("reading the node disks", () -> client.cat()

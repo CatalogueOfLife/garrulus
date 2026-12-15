@@ -4,6 +4,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import java.time.Clock;
 import org.catalogueoflife.garrulus.search.SearchProperties;
 import org.catalogueoflife.garrulus.search.SearchSchema;
+import org.catalogueoflife.garrulus.search.admin.SearchIndices;
 import org.catalogueoflife.garrulus.search.query.JournalFacts;
 import org.catalogueoflife.garrulus.search.query.WorkSearch;
 import org.catalogueoflife.garrulus.store.search.SearchDocMapper;
@@ -27,5 +28,11 @@ public class SearchBeans {
   WorkSearch workSearch(@Qualifier("searchClient") ElasticsearchClient client, JournalFacts facts,
       SearchProperties props) {
     return new WorkSearch(client, facts, SearchSchema.alias(props.index()));
+  }
+
+  /** Index sizes and node disks for the admin Index tab (reads only), on the client with the short socket timeout. */
+  @Bean
+  SearchIndices searchIndices(@Qualifier("searchClient") ElasticsearchClient client, SearchProperties props) {
+    return new SearchIndices(client, props.index());
   }
 }

@@ -24,6 +24,16 @@ export function NestedTable({ title, data, link, note }: {
   );
 }
 
+/** A byte count in binary units (1024), one decimal from KB up. */
+export function bytesText(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  let v = n / 1024;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+  return `${v.toFixed(1)} ${units[u]}`;
+}
+
 /** Seconds as "0.7 s", "12 s", "3.5 min", "2.1 h". */
 export function seconds(s: number | null | undefined): string {
   if (s === null || s === undefined) return '';

@@ -106,6 +106,17 @@ class SearchIndicesIT extends AbstractSearchIT {
   }
 
   @Test
+  void countsTheDocumentsOfAnIndexAndRefusesOtherNames() throws IOException {
+    indices.create(a, 1, Map.of());
+    assertThat(indices.count(a)).isZero();
+    client.index(i -> i.index(a).id("1").document(Map.of("id", 1, "year", 2020)));
+    indices.refresh(a);
+    assertThat(indices.count(a)).isEqualTo(1);
+    assertThatThrownBy(() -> indices.count("clbprod")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> indices.count(props.index() + "-*")).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void deleteRemovesTheIndexAndIsIdempotent() {
     indices.create(a, 1, Map.of());
     indices.delete(a);

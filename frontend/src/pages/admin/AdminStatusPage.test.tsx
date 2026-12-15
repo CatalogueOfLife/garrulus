@@ -11,6 +11,10 @@ describe('AdminStatusPage', () => {
     server.use(
       http.get('/api/admin/http', () => HttpResponse.json({ hours: 24, periods: 0, hosts: [], steps: [] })),
       http.get('/api/admin/services', () => HttpResponse.json([])),
+      http.get('/api/admin/search', () => HttpResponse.json({
+        alias: 'garrulus-v1', version: 1, live: null, building: null, outbox: { rows: 0, oldestSeconds: 0 },
+        failures: [], nodes: [], esError: null,
+      })),
     );
   });
   it('opensOnServicesAndSwitchesTabs', async () => {
@@ -32,6 +36,8 @@ describe('AdminStatusPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Index' }));
     expect(await screen.findByRole('heading', { name: 'Works by state and text level' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'XR releases' })).toBeInTheDocument();
+    // the search index section sits above the tables of the Index tab
+    expect(screen.getByRole('heading', { name: 'Search index' })).toBeInTheDocument();
   });
   it('statusPageShowsFeedLead', async () => {
     const base = { tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [] };

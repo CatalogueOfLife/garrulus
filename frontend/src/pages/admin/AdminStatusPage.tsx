@@ -9,7 +9,8 @@ import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, errMessage } from './adminUi';
 import { ServicesSection } from './ServicesSection';
-import { NestedTable, seconds, useTabParam } from './adminTables';
+import { NestedTable, bytesText, seconds, useTabParam } from './adminTables';
+import { SearchIndexSection } from './SearchIndexSection';
 import { tierLabel } from '../../ui/tierLabel';
 
 /**
@@ -138,16 +139,6 @@ export function feedLeadText(l: FeedLead | null | undefined): string {
   return `Feeds: first for ${l.works} works in 28 days, median ${Math.round(l.medianHours)} h ahead${p90}; ${l.onlyFeed} only in feeds`;
 }
 
-/** A byte count in binary units (1024), one decimal from KB up. */
-export function bytesText(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
-  let v = n / 1024;
-  let u = 0;
-  while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
-  return `${v.toFixed(1)} ${units[u]}`;
-}
-
 /**
  * The PDF route's trees (files, size), this month's growth, today's downloads (live and backfill caps apart), and the
  * hosts it asked most: tried, ok, refused (robots.txt, search=no) and skipped (TDM reservations, skipped hosts).
@@ -204,14 +195,17 @@ export function AdminStatusPage() {
           </>
         ))}</Tabs.Panel>
         <Tabs.Panel value="http"><OutboundHttp /></Tabs.Panel>
-        <Tabs.Panel value="index">{status((d) => (
+        <Tabs.Panel value="index">
+          <SearchIndexSection />
+          {status((d) => (
           <>
             <NestedTable title="Works by state and text level" data={d.works} />
             <RowsTable title="XR releases" rows={d.xrReleases} />
             <RowsTable title="Backfill runs" rows={d.backfillRuns} />
             <RowsTable title="Finder rollouts" rows={d.finderRollouts} />
           </>
-        ))}</Tabs.Panel>
+        ))}
+        </Tabs.Panel>
         <Tabs.Panel value="pdf">{status((d) => (d.pdf ? <PdfStore pdf={d.pdf} />
           : <p className={classes.muted}>No PDF route figures.</p>))}</Tabs.Panel>
         <Tabs.Panel value="licences">{status((d) => <UnmappedLicences rows={d.unmappedLicences ?? []} />)}</Tabs.Panel>

@@ -919,6 +919,27 @@ export interface ServiceStatus {
 export const getAdminServices = () => getAdmin<ServiceStatus[]>('/api/admin/services');
 /** Asks the indexer to test a service now (202; 404 when unknown or not in the register). */
 export const testAdminService = (id: string) => send<{ id: string }>('POST', `/api/admin/services/${encodeURIComponent(id)}/test`);
+/** An outbox position: the writing transaction's id and the row's sequence number. */
+export interface SearchCursor { xid: number; seq: number }
+/** The live Elasticsearch index; `docs` (works) and the sizes are null when Elasticsearch could not be read. */
+export interface SearchLive {
+  name: string; docs: number | null; primaryBytes: number | null; totalBytes: number | null;
+  created: string; cursor: SearchCursor; swappedAt: string | null; syncedAt: string | null; lastError: string | null;
+}
+/** The index being built: `builtUntilId` of `maxListedId` is its progress through the work ids. */
+export interface SearchBuilding { name: string; builtUntilId: number; maxListedId: number; docs: number; created: string }
+export interface SearchFailure { workId: number; index: string; error: string; at: string }
+export interface SearchNode { node: string; totalBytes: number; usedBytes: number; availBytes: number }
+/** The search index for the admin Index tab; the Postgres parts always come, `nodes` and the live sizes only with `esError` null. */
+export interface AdminSearch {
+  alias: string; version: number; live: SearchLive | null; building: SearchBuilding | null;
+  /** Rows after the live index's cursor and the age of the oldest in seconds. */
+  outbox: { rows: number; oldestSeconds: number };
+  failures: SearchFailure[]; nodes: SearchNode[] | null; esError: string | null;
+}
+export const getAdminSearch = () => getAdmin<AdminSearch>('/api/admin/search');
+/** Queues a search index rebuild (202 `{id}`; one already queued answers its id). */
+export const rebuildSearch = () => send<{ id: number }>('POST', '/api/admin/search/rebuild');
 /** The indexer's outbound HTTP summed over the last `hours` (1 to 168). */
 export const getAdminHttp = (hours = 24) => getAdmin<HttpSummary>(`/api/admin/http?hours=${hours}`);
 /** The unmapped licence values an admin ignored, most seen first. */

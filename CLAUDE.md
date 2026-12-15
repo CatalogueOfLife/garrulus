@@ -1358,6 +1358,13 @@ curl ... -d '{"type":"BACKFILL","payload":{"fromYear":2020,"toYear":2024,"files"
   releases, backfill runs, finder rollouts), PDFs and Licences; `/api/admin/status` is asked only by a tab that shows it.
   Only COUNT/GROUP BY queries, but they scan the whole task and work tables, which grow with the backlog: poll it every
   few minutes, not in a tight loop.
+- `GET /api/admin/search` (admin Status page, "Index" tab, `SearchIndexSection`): `{"alias","version","live":{name,docs (works),
+  primaryBytes,totalBytes,created,cursor:{xid,seq},swappedAt,syncedAt,lastError}|null,"building":{name,builtUntilId,maxListedId,
+  docs,created}|null,"outbox":{rows,oldestSeconds},"failures":[newest 50],"nodes":[{node,totalBytes,usedBytes,availBytes}]|null,
+  "esError"}`. The outbox is counted after the live row's cursor (after position 0:0 without one). The Postgres parts always
+  answer; when Elasticsearch fails `esError` is a short reason, `nodes` is null and the live `docs`/sizes are null.
+  `POST /api/admin/search/rebuild` queues `SEARCH_REBUILD {}` at LIVE (key `search-rebuild:manual`, 202 `{"id"}`; a queued one
+  answers its own id). Neither is in `openapi.yaml` (admin endpoints are not).
 - `GET /api/admin/services`: the rows of `service_status` (id, name, url, state, since, lastOkAt, lastFailureAt, lastError,
   nextTry, holdSeconds, testRequestedAt, testedAt, testResult, inRegister), DOWN first, then by name.
   `POST /api/admin/services/{id}/test` (admin token, or admin session with XSRF) sets `test_requested_at` for the indexer's
