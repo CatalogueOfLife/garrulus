@@ -126,7 +126,7 @@ public class AdminSourceController {
   private final SourceRouteMapper routes;
   private final TaskQueue queue;
   private final AdminAccess access;
-  private static final Set<String> SORTS = Set.of("score", "title", "id");
+  private static final Set<String> SORTS = Set.of("score", "title", "id", "works", "acts");
   /** The proposal values the list filters by. */
   private static final List<String> PROPOSALS = List.of("FOLLOW", "EXCLUDE", "UNFOLLOW");
   /** The levels an admin may pin. */
@@ -212,7 +212,7 @@ public class AdminSourceController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level is TAXONOMIC, SPECIES, BROAD, NONE or UNMEASURED");
     }
     if (sort != null && !SORTS.contains(sort)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort is score, title or id");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort is score, title, id, works or acts");
     }
     // true/false as Spring reads a boolean (1/0, yes/no, on/off, any case; blank is none) or one proposal value
     String wanted = proposal == null || proposal.isBlank() ? null : proposal.strip().toUpperCase(java.util.Locale.ROOT);

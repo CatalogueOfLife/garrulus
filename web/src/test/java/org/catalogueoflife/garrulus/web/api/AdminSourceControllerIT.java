@@ -639,6 +639,26 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void sortsByWorksHeldAndByActShare() throws Exception {
+    long few = candidate("Few", 0.5f, "DOAJ", "DE");
+    long many = candidate("Many", 0.1f, "DOAJ", "DE");
+    long none = candidate("None", 0.9f, "DOAJ", "DE");
+    for (int i = 0; i < 3; i++) {
+      jdbc.update("INSERT INTO work (doi, title, year, state, origin, source_id) VALUES (?, 'w', 2024, 'INDEXED', 'LIVE', ?)",
+          "10.9/many" + i, i == 0 ? few : many);
+    }
+    jdbc.update("INSERT INTO work (doi, title, year, state, origin, source_id) VALUES ('10.9/many3', 'w', 2024, 'INDEXED', 'LIVE', ?)", many);
+    jdbc.update("UPDATE source SET act_share = 0.4 WHERE id = ?", few);
+    jdbc.update("UPDATE source SET act_share = 0.05 WHERE id = ?", many);
+
+    JsonNode byWorks = items("?tier=CANDIDATE&sort=works");
+    assertThat(byWorks).extracting(n -> n.path("id").asLong()).containsExactly(many, few, none);
+    assertThat(byWorks).extracting(n -> n.path("works").asLong()).containsExactly(3L, 1L, 0L);
+    // the act share, highest first; a journal never measured last
+    assertThat(items("?tier=CANDIDATE&sort=acts")).extracting(n -> n.path("id").asLong()).containsExactly(few, many, none);
+  }
+
+  @Test
   void filtersByOriginCountryAndRegistered() throws Exception {
     long de = candidate("De", 0.5f, "DOAJ", "DE");
     long br = candidate("Br", 0.4f, "PKP_BEACON", "BR");

@@ -5,7 +5,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The admin list of sources: each filter is optional. {@code dormant}, {@code revival}, {@code registered} and
  * {@code proposal} (the level's proposal) select true or, with false, the others. {@code sort} is {@code score},
- * {@code title} or {@code id}. A country is matched case-insensitively. {@code q} finds a title containing it
+ * {@code title}, {@code id}, {@code works} (the works held, most first) or {@code acts} (the level's act share, highest
+ * first). A country is matched case-insensitively. {@code q} finds a title containing it
  * (case-insensitively), an ISSN or ISSN-L (with or without the hyphen) or an OpenAlex id (also as a URL).
  * {@code site} ({@link SiteQuery#of} of {@code q}, null for a plain term) adds the journals whose homepage or route
  * URL it names. {@code missingRoute} (a route layer such as {@code FEED}) keeps the journals without a working route of

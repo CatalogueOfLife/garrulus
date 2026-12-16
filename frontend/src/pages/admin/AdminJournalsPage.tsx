@@ -38,6 +38,13 @@ const LEVELS = [
   { value: '', label: 'Any' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'SPECIES', label: 'Species' },
   { value: 'BROAD', label: 'Broad' }, { value: 'NONE', label: 'None' }, { value: 'UNMEASURED', label: 'Not measured' },
 ];
+/** The list's orders; without a choice the server lists candidates by score, other tiers by id (the order added). */
+const SORTS = [
+  { value: 'score', label: 'Score' }, { value: 'title', label: 'Title' }, { value: 'works', label: 'Works held' },
+  { value: 'acts', label: 'Act share' }, { value: 'id', label: 'Added' },
+];
+const sortOf = (p: URLSearchParams) => p.get('sort') ?? (tierOf(p) === 'CANDIDATE' ? 'score' : 'id');
+
 /** The tiers the bulk action sets, with the button's label. */
 const BULK: { tier: Tier; label: string }[] = [
   { tier: 'FOLLOWED', label: 'Follow' }, { tier: 'CANDIDATE', label: 'Make candidate' }, { tier: 'EXCLUDED', label: 'Exclude' },
@@ -108,7 +115,7 @@ export function SampleTitles({ titles }: { titles: { title: string; names: numbe
   );
 }
 
-const COLUMNS = 10;
+const COLUMNS = 11;
 
 function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onSelect: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
@@ -130,6 +137,7 @@ function Row({ s, selected, onSelect }: { s: AdminSource; selected: boolean; onS
         </td>
         <td>{s.level ? <>{levelFigures(s)} <PinnedBadge s={s} /></> : <span className={classes.muted}>{levelLabel(null)}</span>}</td>
         <td>{Object.entries(s.routes).map(([k, n]) => <span key={k} className={classes.chip}>{k}:{n}</span>)}</td>
+        <td className={classes.num}>{s.works ?? '–'}</td>
         <td className={classes.num}>{fmt(s.candidateScore, 2)}</td>
         <td>{flagsOf(s).map((f) => <span key={f.t} className={f.red ? classes.flagRed : classes.flag}>{f.t}</span>)}</td>
       </tr>
@@ -511,7 +519,9 @@ export function AdminJournalsPage() {
     n.delete('offset');
     return n;
   }, { replace: true });
-  const q = useQuery({ queryKey: ['admin', 'sources', f], queryFn: () => listAdminSources({ ...f, sort: f.tier === 'CANDIDATE' ? 'score' : undefined }) });
+  // the sort stays out of the filter: a bulk action and a selection never depend on it
+  const sort = params.get('sort') ?? (f.tier === 'CANDIDATE' ? 'score' : undefined);
+  const q = useQuery({ queryKey: ['admin', 'sources', f, sort], queryFn: () => listAdminSources({ ...f, sort }) });
   const offset = f.offset ?? 0;
   const [selected, setSelected] = useState<Map<number, string>>(new Map());
   // a selection belongs to one filter (it may span its pages): a bulk action never changes journals no longer listed
@@ -531,12 +541,20 @@ export function AdminJournalsPage() {
       <LookupBox />
       <PossibleDuplicates />
       <SampleCalibration />
-      <div className={classes.filters}>
+      <div className={classes.filters} style={{ marginBottom: 'var(--gr-space-2)' }}>
         <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
           onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
+        <Checkbox label="Registered only" checked={params.get('registered') === '1'} onChange={(e) => set('registered', e.target.checked ? '1' : null)}
+          title="Journals a user asked for: added by a registration, or with one that is not withdrawn" />
+        <Checkbox label="Revival proposals only" checked={params.get('revival') === '1'} onChange={(e) => set('revival', e.target.checked ? '1' : null)}
+          title="Ceased journals with signs of life since, and excluded ones a user registered again in the last 90 days" />
+      </div>
+      <div className={classes.filters}>
         <NativeSelect label="Tier" value={tierOf(params)} onChange={(e) => set('tier', e.target.value)}
           data={[...TIERS.map((t) => ({ value: t, label: tierLabel(t) })), { value: ANY_TIER, label: 'Any' }]} />
+        <NativeSelect label="Level" value={f.level ?? ''} onChange={(e) => set('level', e.target.value)} data={LEVELS} />
+        <NativeSelect label="Proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
         <NativeSelect label="Origin" value={f.origin ?? ''} onChange={(e) => set('origin', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...ORIGINS]} />
         <TextInput label="Country" value={country} maxLength={2} w={90}
@@ -547,10 +565,7 @@ export function AdminJournalsPage() {
           onChange={(e) => set('missing', e.target.value)} data={[{ value: '', label: '–' }, ...ROUTE_LAYERS]} />
         <NativeSelect label="Has a homepage" value={params.get('homepage') ?? ''} onChange={(e) => set('homepage', e.target.value)}
           data={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
-        <Checkbox label="Registered only" checked={params.get('registered') === '1'} onChange={(e) => set('registered', e.target.checked ? '1' : null)} />
-        <NativeSelect label="Level" value={f.level ?? ''} onChange={(e) => set('level', e.target.value)} data={LEVELS} />
-        <NativeSelect label="Proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
-        <Checkbox label="Revival proposals only" checked={params.get('revival') === '1'} onChange={(e) => set('revival', e.target.checked ? '1' : null)} />
+        <NativeSelect label="Sort by" value={sortOf(params)} onChange={(e) => set('sort', e.target.value)} data={SORTS} />
       </div>
       <QueryState query={q}>
         {q.data && (
@@ -562,7 +577,7 @@ export function AdminJournalsPage() {
               <table className={classes.table}>
                 <thead><tr>
                   <th><Checkbox aria-label="Select all on this page" checked={allOnPage} onChange={(e) => select(pageItems, e.currentTarget.checked)} /></th>
-                  <th>Title</th><th>Country</th><th>Origin</th><th>Signals</th><th>Sample</th><th>Level</th><th>Routes</th><th className={classes.num}>Score</th><th>Flags</th>
+                  <th>Title</th><th>Country</th><th>Origin</th><th>Signals</th><th>Sample</th><th>Level</th><th>Routes</th><th className={classes.num}>Works</th><th className={classes.num}>Score</th><th>Flags</th>
                 </tr></thead>
                 <tbody>{q.data.items.map((s) => <Row key={s.id} s={s} selected={selected.has(s.id)} onSelect={(on) => select([s], on)} />)}</tbody>
               </table>

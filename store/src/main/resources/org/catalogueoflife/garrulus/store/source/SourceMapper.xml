@@ -551,6 +551,10 @@
     <choose>
       <when test="f.sort == 'score'">s.candidate_score DESC NULLS LAST, s.id</when>
       <when test="f.sort == 'title'">lower(s.title), s.id</when>
+      <!-- the works Garrulus holds, most first: counted for every journal of the filter (index-only on work_source_idx) -->
+      <when test="f.sort == 'works'">(SELECT count(*) FROM work w WHERE w.source_id = s.id) DESC, s.id</when>
+      <!-- the act share the level was measured from, highest first, unmeasured last -->
+      <when test="f.sort == 'acts'">s.act_share DESC NULLS LAST, s.id</when>
       <otherwise>s.id</otherwise>
     </choose>
     LIMIT #{limit} OFFSET #{offset}

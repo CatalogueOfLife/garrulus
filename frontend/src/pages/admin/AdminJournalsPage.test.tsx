@@ -226,6 +226,26 @@ describe('AdminJournalsPage', () => {
     await waitFor(() => expect(seen.at(-1)?.get('revival')).toBe('true'));
     expect(seen.at(-1)?.has('tier')).toBe(false);
   });
+  it('sortsByTheChosenOrderAndShowsWorks', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 1, items: [item(1, 'Revista A', { works: 1234 })] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    expect(await screen.findByText('1234')).toBeInTheDocument();
+    // candidates come by score until another order is chosen
+    expect((screen.getByLabelText('Sort by') as HTMLSelectElement).value).toBe('score');
+    const user = userEvent.setup();
+    for (const [label, value] of [['Works held', 'works'], ['Act share', 'acts'], ['Title', 'title']]) {
+      await user.selectOptions(screen.getByLabelText('Sort by'), label);
+      await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe(value));
+    }
+    // another tier keeps the chosen order
+    await user.selectOptions(screen.getByLabelText('Tier'), 'Followed');
+    await waitFor(() => expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED'));
+    expect(seen.at(-1)?.get('sort')).toBe('title');
+  });
   it('filtersByMissingRouteAndHomepage', async () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/admin/sources', ({ request }) => {

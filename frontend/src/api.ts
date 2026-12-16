@@ -677,6 +677,8 @@ export interface AdminSource {
    */
   speciesPerWork?: number | null; namesPerWork?: number | null; actShare?: number | null;
   levelMeasuredAt?: string | null;
+  /** The works Garrulus holds of the journal (list rows and detail). */
+  works?: number;
 }
 export interface AdminSignal { origin: string; firstSeen: string; lastSeen: string; detail: Record<string, unknown> }
 export interface AdminRegistration {

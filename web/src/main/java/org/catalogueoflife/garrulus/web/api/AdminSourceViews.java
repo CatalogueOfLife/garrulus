@@ -22,6 +22,7 @@ import org.catalogueoflife.garrulus.store.source.AdminSourceFlags;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.source.SourceWorkCount;
 import org.catalogueoflife.garrulus.web.api.AdminRegistrationController.AdminRegistrationView;
 import org.catalogueoflife.garrulus.web.api.AdminRouteController.RouteView;
 import org.catalogueoflife.garrulus.web.api.public_.dto.SourceRef;
@@ -60,6 +61,7 @@ public class AdminSourceViews {
    * A journal in the admin list and detail. {@code level} is the journal's level (null: not measured), {@code levelSetBy}
    * MEASURED or ADMIN (a pin), {@code levelBasis} INDEX or SAMPLE, {@code levelWorks} the works or articles counted,
    * {@code speciesPerWork}, {@code namesPerWork} (any rank but OTU) and {@code actShare} the figures it was measured from and {@code levelMeasuredAt} when.
+   * {@code works} is the number of works Garrulus holds of the journal.
    */
   public record SourceView(long id, @Nullable String openalexId, String title, String tier, boolean active,
       @Nullable Instant onboardedAt, @Nullable Instant lastHarvested, @Nullable Integer worksPerYear,
@@ -69,7 +71,7 @@ public class AdminSourceViews {
       Map<String, Long> routes, int registrations, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
       @Nullable Long continuedBy, @Nullable String homepage, @Nullable String level, @Nullable String levelSetBy,
       @Nullable String levelBasis, @Nullable Integer levelWorks, @Nullable Float speciesPerWork,
-      @Nullable Float namesPerWork, @Nullable Float actShare, @Nullable Instant levelMeasuredAt) {}
+      @Nullable Float namesPerWork, @Nullable Float actShare, @Nullable Instant levelMeasuredAt, long works) {}
 
   /**
    * One follow state of the calibration: its journals, those with a usable newest sample ({@code sampled}), the
@@ -151,14 +153,16 @@ public class AdminSourceViews {
         .collect(Collectors.toMap(AdminSourceFlags::id, Function.identity()));
     Map<Long, SourceSample> latest = list.isEmpty() ? Map.of() : samples.latestFor(list.stream().map(Source::id)
         .toList()).stream().collect(Collectors.toMap(SourceSample::sourceId, Function.identity()));
-    return list.stream().map(s -> view(s, flags.get(s.id()), latest.get(s.id()))).toList();
+    Map<Long, Long> works = list.isEmpty() ? Map.of() : sources.countWorks(list.stream().map(Source::id).toList())
+        .stream().collect(Collectors.toMap(SourceWorkCount::sourceId, SourceWorkCount::works));
+    return list.stream().map(s -> view(s, flags.get(s.id()), latest.get(s.id()), works.getOrDefault(s.id(), 0L))).toList();
   }
 
   public SourceView view(Source s) {
     return views(List.of(s)).getFirst();
   }
 
-  private SourceView view(Source s, @Nullable AdminSourceFlags f, @Nullable SourceSample sample) {
+  private SourceView view(Source s, @Nullable AdminSourceFlags f, @Nullable SourceSample sample, long works) {
     return new SourceView(s.id(), s.openalexId(), s.title(), s.tier(), Boolean.TRUE.equals(s.active()),
         s.onboardedAt(), s.lastHarvested(), s.worksPerYear(), s.issnL(), s.issns() == null ? List.of() : s.issns(),
         s.origin(), s.country(), s.publisher(), s.candidateScore(), s.publicationStatus(),
@@ -166,7 +170,7 @@ public class AdminSourceViews {
         f == null ? List.of() : f.signalOrigins(), sample == null ? null : SampleView.of(sample),
         f == null ? Collections.emptyMap() : f.routes(), f == null ? 0 : f.registrations(), s.ceasedReason(),
         s.lastIssueYear(), s.continuedBy(), s.homepage(), s.level(), s.levelSetBy(), s.levelBasis(), s.levelWorks(),
-        s.speciesPerWork(), s.namesPerWork(), s.actShare(), s.levelMeasuredAt());
+        s.speciesPerWork(), s.namesPerWork(), s.actShare(), s.levelMeasuredAt(), works);
   }
 
   public SourceAdminDetail detail(Source s) {

@@ -4,7 +4,10 @@ Listing, editing, adding and merging journals.
 
 - `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&level=&revival=&missingRoute=&homepage=&sort=&limit=&offset=`
   lists sources as `{"total":n,"items":[…]}` (limit at most 500,
-  default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title` or `id`; `q`
+  default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title`, `id` (the default
+  otherwise), `works` (the works Garrulus holds, most first; counted for every journal of the filter) or `acts` (the act
+  share the level was measured from, highest first, unmeasured last); `registered=true` keeps the journals a user asked
+  for (origin `REGISTERED`, or a registration that is not withdrawn), `false` the others; `q`
   finds a title containing it, an ISSN or ISSN-L with or without the hyphen, or an OpenAlex id, also as a URL, and (M6d phase 4) a web address (`http(s)://…` or one bare token with a dot,
   `SiteQuery`) finds the journals whose homepage or a route's `url`/`base`/`site` it names (scheme, `www.`, case, trailing slash
   ignored; the host alone finds every journal on it, a path finds the journal at or above it); the
@@ -12,7 +15,7 @@ Listing, editing, adding and merging journals.
   the journals without a PENDING, VERIFIED or ACTIVE route of that layer, a BROKEN or PAUSED one counting as missing, and
   `homepage=true|false` those with or without a homepage: the page's "Without a working route" and "Has a homepage"). An item
   carries origin, country, candidate score, the origins of its signals, its newest sample, its routes by status, the
-  number of registrations, its level with the figures it was measured from, and the proposals, which are shown and never
+  number of registrations, the number of works Garrulus holds of it (`works`), its level with the figures it was measured from, and the proposals, which are shown and never
   applied: `proposal` (from the level, ADR-0009 amendment 2026-12-13: a candidate measured `TAXONOMIC`, `SPECIES` or `BROAD`
   gets `FOLLOW`, a candidate measured `NONE` `EXCLUDE`, a followed journal measured `NONE` `UNFOLLOW` (the admin chooses
   candidate or excluded); an excluded, an unmeasured or a followed journal above `NONE` has none; `proposal=true|false` (also
