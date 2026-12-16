@@ -265,10 +265,23 @@ class RegistrationResolverIT extends AbstractPostgresIT {
     // each request carries the Garrulus user agent
     verify(getRequestedFor(urlPathEqualTo("/start")).withHeader("User-Agent", matching("Garrulus/.*")));
 
-    // more than three redirects
+    // more than six redirects
     stubFor(get(urlPathEqualTo("/loop")).willReturn(temporaryRedirect("/loop")));
     assertThat(identify(w, register("URL", journal(w) + "/loop")).reason()).isEqualTo("PAGE_UNREACHABLE");
-    verify(4, getRequestedFor(urlPathEqualTo("/loop")));
+    verify(7, getRequestedFor(urlPathEqualTo("/loop")));
+  }
+
+  @Test
+  void fiveRedirectsAreFollowed(WireMockRuntimeInfo w) {
+    // as nature.com sends a visitor without cookies through its login server and back
+    for (int i = 0; i < 5; i++) {
+      stubFor(get(urlPathEqualTo("/c" + i)).willReturn(i == 1 ? seeOther("/c2") : temporaryRedirect("/c" + (i + 1))));
+    }
+    stubFor(get(urlPathEqualTo("/c5")).willReturn(ok("<p>ISSN 1175-5326</p>").withHeader("Content-Type", "text/html")));
+    SourceRegistration r = identify(w, register("URL", journal(w) + "/c0"));
+    assertThat(r.state()).isEqualTo("IDENTIFIED");
+    assertThat(r.reason()).isNull();
+    verify(1, getRequestedFor(urlPathEqualTo("/c5")));
   }
 
   @Test

@@ -153,7 +153,8 @@ A user-supplied URL and the hosts of discovered routes are hostile input. Layers
   embedded IPv4** (refused when that is private, metadata or special); refusing the whole NAT64 prefix would block every
   fetch on a DNS64 network. `web` applies the same rule to admin-added routes.
 - **`JournalPage`** (the registration fetch) uses its own Apache HttpClient with the DNS answer **pinned to the checked
-  addresses** (no rebinding), follows at most 3 redirects by hand with every hop checked, bounds status and header
+  addresses** (no rebinding), follows at most 6 redirects by hand with every hop checked (3 until 2026-12-16: nature.com sends a visitor without
+  cookies through its login server and back, five hops), bounds status and header
   lines (8 KB, 100 headers), accepts `text/html` only, at most 2 MB, one **60 s deadline for the whole exchange**, no
   retries. The page is scanned linearly (`PageMarkup`: first 512 KB, tags at most 4 KB, 2 s budget; else
   `LOOKUP_FAILED`), no backtracking regex on hostile input; the title is capped at 500 code points.

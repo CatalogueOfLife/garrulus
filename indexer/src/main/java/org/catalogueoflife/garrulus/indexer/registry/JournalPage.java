@@ -66,7 +66,8 @@ import org.springframework.stereotype.Component;
 public class JournalPage {
 
   private static final Logger LOG = LoggerFactory.getLogger(JournalPage.class);
-  static final int MAX_REDIRECTS = 3;
+  /** Six: a site without cookies may send a visitor through a login server and back (nature.com takes five hops). */
+  static final int MAX_REDIRECTS = 6;
   static final int MAX_BYTES = 2 * 1024 * 1024;
   static final Duration DEADLINE = Duration.ofSeconds(60);
   private static final Timeout CONNECT = Timeout.ofSeconds(10);
