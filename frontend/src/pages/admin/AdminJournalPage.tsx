@@ -13,7 +13,7 @@ import { NotFound, retryUnlessNotFound } from '../../ui/NotFound';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { CONFIG_EXAMPLE, OptOut, QueryState, ROUTE_LAYERS, SafeUrl, errMessage } from './adminUi';
-import { PinnedBadge, SampleTitles, flagsOf, levelFigures } from './AdminJournalsPage';
+import { PinnedBadge, SampleTitles, flagsOf, levelFigures, proposalWords } from './AdminJournalsPage';
 import { MergeDialog, sideOfSource, type MergeSide } from './MergeDialog';
 import { MIN_YEAR, SuccessorDialog, yearProblem } from './SuccessorDialog';
 import { RouteActions } from './RouteActions';
@@ -413,7 +413,12 @@ export function AdminJournalPage() {
     <QueryState query={q}>
       {d && s && (
         <div>
-          <p><Link to="/admin/journals">All journals</Link></p>
+          <p>
+            <Link to="/admin/journals">All journals</Link>{' · '}
+            {s.tier === 'FOLLOWED' && s.active
+              ? <Link to={`/source/${s.id}`}>Public page: its works, with filters</Link>
+              : <span className={classes.muted}>No public page: only an active followed journal has one</span>}
+          </p>
           <Title key={s.title} title={s.title} save={(t) => patch({ title: t })} busy={patchM.isPending} />
           <p>
             {[s.issns.join(', '), s.publisher, s.country && `${countryName(s.country)} (${s.country})`].filter(Boolean).join(' · ')}<br />
@@ -433,14 +438,20 @@ export function AdminJournalPage() {
           <p>
             Level: {levelFigures(s)} <PinnedBadge s={s} />{s.levelMeasuredAt && s.level ? ` · measured ${when(s.levelMeasuredAt)}` : ''}
           </p>
-          {s.proposal && <p>Proposal: {s.proposal.toLowerCase()}. Nothing is applied until you act below.</p>}
+          {s.proposal && <p>Proposal: {proposalWords(s.proposal)}. Nothing is applied until you act below.</p>}
           <div className={classes.actions}>
-            <Button loading={patchM.isPending} onClick={() => patch({ tier: 'FOLLOWED', active: true })}>Follow</Button>
+            {/* only the actions that change something: Follow also reactivates an inactive followed journal */}
+            {!(s.tier === 'FOLLOWED' && s.active) && (
+              <Button loading={patchM.isPending} onClick={() => patch({ tier: 'FOLLOWED', active: true })}>Follow</Button>
+            )}
             {s.tier !== 'CANDIDATE' && (
               <ConfirmButton variant="outline" question="Stop following this journal? A candidate is sampled but not harvested." confirmLabel="Yes, make candidate"
                 loading={patchM.isPending} onConfirm={() => patch({ tier: 'CANDIDATE' })}>Make candidate</ConfirmButton>
             )}
-            <ConfirmButton question="Exclude this journal?" confirmLabel="Yes, decline" color="red" onConfirm={() => patch({ tier: 'EXCLUDED' })}>Decline</ConfirmButton>
+            {s.tier !== 'EXCLUDED' && (
+              <ConfirmButton question="Exclude this journal? An excluded journal is neither sampled nor harvested." confirmLabel="Yes, exclude" color="red"
+                loading={patchM.isPending} onConfirm={() => patch({ tier: 'EXCLUDED' })}>Exclude</ConfirmButton>
+            )}
             <Button variant="outline" loading={sampleM.isPending} onClick={() => sampleM.mutate()}>Sample now</Button>
           </div>
           {problem && <Alert color="red">{problem}</Alert>}

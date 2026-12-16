@@ -29,6 +29,17 @@ describe('AdminJournalPage', () => {
     await waitFor(() => expect(body).toEqual({ tier: 'FOLLOWED', active: true }));
     expect(xsrf).toBe('tok123');
   });
+  it('linksTheFollowedJournalsPublicPage', async () => {
+    useDetail(detail({ source: { ...detail().source, tier: 'FOLLOWED', active: true } }));
+    page();
+    expect(await screen.findByRole('link', { name: /Public page/ })).toHaveAttribute('href', '/source/5');
+  });
+  it('namesNoPublicPageForACandidate', async () => {
+    useDetail();
+    page();
+    expect(await screen.findByText(/No public page/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Public page/ })).toBeNull();
+  });
   it('rendersHarvestedTextAsText', async () => {
     useDetail();
     page();
@@ -38,16 +49,36 @@ describe('AdminJournalPage', () => {
     expect(screen.queryByRole('link', { name: 'open' })).toBeNull();
     expect(screen.getByText(/javascript:alert\(1\)/)).toBeInTheDocument();
   });
-  it('declineAsksFirst', async () => {
+  it('excludeAsksFirst', async () => {
     useDetail();
     let calls = 0; let body: unknown;
     server.use(http.patch('/api/admin/sources/5', async ({ request }) => { calls++; body = await request.json(); return HttpResponse.json(detail().source); }));
     page();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+    await user.click(await screen.findByRole('button', { name: 'Exclude' }));
     expect(calls).toBe(0);
-    await user.click(screen.getByRole('button', { name: 'Yes, decline' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, exclude' }));
     await waitFor(() => expect(body).toEqual({ tier: 'EXCLUDED' }));
+  });
+  it('hidesTheTierActionThatIsCurrent', async () => {
+    const tierButtons = () => ['Follow', 'Make candidate', 'Exclude'].filter((n) => screen.queryByRole('button', { name: n }));
+    const at = async (tier: string, active: boolean) => {
+      useDetail(detail({ source: { ...detail().source, tier, active } }));
+      const { unmount } = page();
+      await screen.findByRole('heading', { level: 1 });
+      const shown = tierButtons();
+      unmount();
+      return shown;
+    };
+    expect(await at('FOLLOWED', true)).toEqual(['Make candidate', 'Exclude']);
+    expect(await at('FOLLOWED', false)).toEqual(['Follow', 'Make candidate', 'Exclude']);
+    expect(await at('CANDIDATE', false)).toEqual(['Follow', 'Exclude']);
+    expect(await at('EXCLUDED', false)).toEqual(['Follow', 'Make candidate']);
+  });
+  it('namesTheUnfollowProposalStopFollowing', async () => {
+    useDetail(detail({ source: { ...detail().source, tier: 'FOLLOWED', active: true, proposal: 'UNFOLLOW' } }));
+    page();
+    expect(await screen.findByText(/Proposal: stop following\./)).toBeInTheDocument();
   });
   it('makeCandidateAsksFirst', async () => {
     useDetail(detail({ source: { ...detail().source, tier: 'FOLLOWED', active: true } }));

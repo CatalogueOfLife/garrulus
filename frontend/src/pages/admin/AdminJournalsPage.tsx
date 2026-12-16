@@ -20,10 +20,16 @@ const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP
 const TIERS = ['CANDIDATE', 'FOLLOWED', 'EXCLUDED'];
 /** The URL value of the "any tier" choice: no tier filter (dormancy and revival proposals are not candidates). */
 const ANY_TIER = 'ANY';
+/**
+ * A proposal in words. The server's UNFOLLOW (a followed journal measured NONE) reads "stop following": the admin settles it
+ * with "Make candidate" or "Exclude", and "unfollow" is what a user does with their own alerts.
+ */
+export const proposalWords = (p: string) => ({ FOLLOW: 'follow', EXCLUDE: 'exclude', UNFOLLOW: 'stop following' } as Record<string, string>)[p] ?? p.toLowerCase();
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The proposal filter: `1` any proposal, else one value (a candidate's FOLLOW or EXCLUDE, a followed journal's UNFOLLOW). */
 const PROPOSALS = [
   { value: '', label: 'Any' }, { value: '1', label: 'Any proposal' },
-  { value: 'FOLLOW', label: 'Follow' }, { value: 'EXCLUDE', label: 'Exclude' }, { value: 'UNFOLLOW', label: 'Unfollow' },
+  ...['FOLLOW', 'EXCLUDE', 'UNFOLLOW'].map((v) => ({ value: v, label: capital(proposalWords(v)) })),
 ];
 /** The tier a proposal is made for: a candidate follows or is excluded, a followed journal is unfollowed. */
 const PROPOSAL_TIER: Record<string, Tier> = { FOLLOW: 'CANDIDATE', EXCLUDE: 'CANDIDATE', UNFOLLOW: 'FOLLOWED' };
@@ -69,7 +75,7 @@ export const flagsOf = (s: AdminSource) => [
   s.dormant && { t: 'dormant', red: false },
   s.revival && { t: 'revival', red: false },
   s.publicationStatus === 'CEASED' && { t: 'ceased', red: true },
-  s.proposal && { t: `${s.proposal.toLowerCase()} proposal`, red: false },
+  s.proposal && { t: `${proposalWords(s.proposal)} proposal`, red: false },
 ].filter(Boolean) as { t: string; red: boolean }[];
 
 /**
@@ -150,7 +156,7 @@ function SampleCalibration() {
             <>
               <p className={classes.muted}>
                 Proposals now: follow {q.data.proposals.FOLLOW ?? 0} candidates, exclude {q.data.proposals.EXCLUDE ?? 0} candidates,
-                unfollow {q.data.proposals.UNFOLLOW ?? 0} followed journals.
+                stop following {q.data.proposals.UNFOLLOW ?? 0} followed journals.
               </p>
               <div className={classes.tableWrap}>
                 <table className={classes.table}>

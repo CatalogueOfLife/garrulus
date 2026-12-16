@@ -64,11 +64,11 @@ describe('AdminJournalsPage', () => {
     }));
     renderApp(<AdminJournalsPage />, '/admin/journals');
     await waitFor(() => expect(seen).toHaveLength(1));
-    await userEvent.setup().selectOptions(screen.getByLabelText('Proposal'), 'Unfollow');
+    await userEvent.setup().selectOptions(screen.getByLabelText('Proposal'), 'Stop following');
     await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('UNFOLLOW'));
     // a followed journal's proposal lists the followed tier
     expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED');
-    expect(await screen.findByText('unfollow proposal')).toBeInTheDocument();
+    expect(await screen.findByText('stop following proposal')).toBeInTheDocument();
   });
   it('filtersByLevel', async () => {
     const seen: URLSearchParams[] = [];
@@ -197,7 +197,7 @@ describe('AdminJournalsPage', () => {
     expect(within(core).getByText('236')).toBeInTheDocument();
     expect(within(core).getByText('300')).toBeInTheDocument(); // species
     expect(within(core).getByText('200')).toBeInTheDocument(); // not measured
-    expect(screen.getByText(/Proposals now/)).toHaveTextContent('follow 336 candidates, exclude 900 candidates, unfollow 12 followed journals');
+    expect(screen.getByText(/Proposals now/)).toHaveTextContent('follow 336 candidates, exclude 900 candidates, stop following 12 followed journals');
   });
   it('filtersByOrigin', async () => {
     const seen: string[] = [];
