@@ -25,7 +25,10 @@ import org.jspecify.annotations.Nullable;
  * 512 KB ({@link PageMarkup}) within {@link #PARSE_BUDGET}; a page that takes longer throws {@link PageMarkup.TooSlow}.
  *
  * @param page the address the page was read from
- * @param title {@code citation_journal_title} or {@code og:site_name}, at most {@value #MAX_TITLE} code points
+ * @param title {@code citation_journal_title}, else {@code og:site_name}, at most {@value #MAX_TITLE} code points; on a
+ *     page below its site's root {@code og:title} comes before {@code og:site_name}, which there often names the
+ *     publisher's platform ("Nature" on www.nature.com/npjsoilecol/), unless it is a generic page title such as "Home"
+ *     ({@link #pageTitle})
  * @param issns at most {@value #MAX_ISSNS}: from the {@code citation_issn}, {@code prism.issn}, {@code prism.eissn} and
  *     {@code dc.identifier} metas, else the first {@value #TEXT_ISSNS} in the text, else from a Magtech path
  *     ({@code /EN/<ISSN>/…}); empty when the page names none
@@ -135,7 +138,7 @@ public record PageFacts(URI page, @Nullable String title, List<String> issns, Si
     if (feed != null) {
       hints.add(new RouteHint("FEED", FinderJson.mapper().writeValueAsString(Map.of("url", feed.toString()))));
     }
-    return new PageFacts(uri, cap(firstOf(metas, "citation_journal_title", "og:site_name")), issns, kind, ojsBase,
+    return new PageFacts(uri, cap(title(uri, metas)), issns, kind, ojsBase,
         feeds, List.copyOf(hints));
   }
 
@@ -260,6 +263,42 @@ public record PageFacts(URI page, @Nullable String title, List<String> issns, Si
     if (title == null) return null;
     String t = title.replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
     return t.codePointCount(0, t.length()) <= MAX_TITLE ? t : t.substring(0, t.offsetByCodePoints(0, MAX_TITLE));
+  }
+
+  /** Page titles that name no journal: {@code og:title} of a journal's home or about page. */
+  private static final Set<String> GENERIC_TITLES = Set.of("home", "homepage", "home page", "welcome", "index",
+      "start", "main", "about", "about us", "about the journal", "journal home", "journal homepage");
+  /** The separators of a page title's parts ("Home | Journal X", "Journal of X – Publisher"). */
+  private static final Pattern TITLE_PARTS = Pattern.compile("\\s+[|–—:-]\\s+");
+
+  /** The journal's title as the page gives it (see {@link PageFacts#title()}). */
+  static @Nullable String title(URI uri, Map<String, List<String>> metas) {
+    String citation = firstOf(metas, "citation_journal_title");
+    if (citation != null) return citation;
+    String site = firstOf(metas, "og:site_name");
+    String path = uri.getRawPath();
+    if (path != null && !path.isEmpty() && !path.equals("/")) {
+      String page = pageTitle(firstOf(metas, "og:title"), site);
+      if (page != null) return page;
+    }
+    return site;
+  }
+
+  /**
+   * {@code og:title} as a journal title: its parts without the generic ones ("Home") and without the site's own name;
+   * the one part left, the whole title when several are left, null when none is (the site's name then stands).
+   */
+  static @Nullable String pageTitle(@Nullable String ogTitle, @Nullable String site) {
+    if (ogTitle == null) return null;
+    String t = ogTitle.replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
+    String siteName = site == null ? "" : site.replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
+    List<String> left = new ArrayList<>();
+    for (String part : TITLE_PARTS.split(t)) {
+      String q = part.strip();
+      if (q.isEmpty() || GENERIC_TITLES.contains(q.toLowerCase(Locale.ROOT)) || q.equalsIgnoreCase(siteName)) continue;
+      left.add(q);
+    }
+    return left.isEmpty() ? null : left.size() == 1 ? left.getFirst() : t;
   }
 
   private static @Nullable String firstOf(Map<String, List<String>> metas, String... names) {

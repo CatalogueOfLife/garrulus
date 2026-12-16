@@ -83,6 +83,26 @@ class JournalMatcherTest {
   }
 
   @Test
+  void theDifferentIssnsOfThePageDropATitleOrRouteMatch() {
+    journal(31, "Nature", "https://www.nature.com/nature", "0028-0836", "1476-4687");
+    journal(32, "Untitled", null);
+    when(sources.idsByTitle("Nature")).thenReturn(List.of(31L, 32L));
+    URI page = URI.create("https://www.nature.com/npjsoilecol/");
+    // the page names an ISSN Nature does not hold: the title alone does not make it Nature's; a journal without ISSNs stays
+    assertThat(reasons(matcher.match(facts(page.toString(), "Nature", List.of("3091-2814"), null), page, List.of(), Map.of())))
+        .containsOnlyKeys(32L);
+    // without an ISSN on the page the title still counts
+    assertThat(reasons(matcher.match(facts(page.toString(), "Nature", List.of(), null), page, List.of(), Map.of())))
+        .containsOnlyKeys(31L, 32L);
+    // its works in the feed hold it
+    when(works.sourcesByDois(anyList())).thenReturn(List.of(Map.of("source_id", 31L, "n", 3L)));
+    Feed feed = new Feed(Feed.Kind.RSS2, "x", List.of(item("10.1038/x")));
+    URI rss = URI.create("https://www.nature.com/npjsoilecol.rss");
+    assertThat(reasons(matcher.match(facts(page.toString(), "Nature", List.of("3091-2814"), null), page, List.of(rss),
+        Map.of(rss, feed)))).containsKey(31L);
+  }
+
+  @Test
   void homepageHostCountsWhenFewJournalsShareIt() {
     journal(3, "Gamma", "https://www.j.example.org/");
     when(sources.listByHomepageHost("j.example.org")).thenReturn(List.of(byId.get(3L)));

@@ -21,6 +21,42 @@ class PageFactsTest {
     return f.feedLinks().stream().map(URI::toString).toList();
   }
 
+  /** A page with these metas (property for og:, name for the others). */
+  private static String metas(String... kv) {
+    StringBuilder b = new StringBuilder("<html><head>");
+    for (int i = 0; i < kv.length; i += 2) {
+      String attr = kv[i].startsWith("og:") ? "property" : "name";
+      b.append("<meta ").append(attr).append("=\"").append(kv[i]).append("\" content=\"").append(kv[i + 1]).append("\">");
+    }
+    return b.append("</head><body></body></html>").toString();
+  }
+
+  @Test
+  void belowTheRootTheOgTitleNamesTheJournalNotThePlatform() {
+    // www.nature.com/npjsoilecol/: og:site_name is the platform's brand
+    String nature = metas("og:site_name", "Nature", "og:title", "npj Soil Ecology", "prism.issn", "3091-2814");
+    assertThat(PageFacts.read(URI.create("https://www.nature.com/npjsoilecol/"), nature).title()).isEqualTo("npj Soil Ecology");
+    // at the root the site's name stands
+    assertThat(PageFacts.read(URI.create("https://www.nature.com/"), nature).title()).isEqualTo("Nature");
+    // citation_journal_title always comes first
+    assertThat(PageFacts.read(URI.create("https://p.example.org/j/"),
+        metas("citation_journal_title", "Journal of X", "og:title", "Something else")).title()).isEqualTo("Journal of X");
+  }
+
+  @Test
+  void anOgTitleLosesItsGenericPartsAndTheSitesName() {
+    URI page = URI.create("https://p.example.org/journal/x/");
+    assertThat(PageFacts.read(page, metas("og:site_name", "Journal X", "og:title", "Home | Journal X")).title())
+        .isEqualTo("Journal X");
+    assertThat(PageFacts.read(page, metas("og:site_name", "Publisher", "og:title", "Home – Journal of X")).title())
+        .isEqualTo("Journal of X");
+    assertThat(PageFacts.read(page, metas("og:site_name", "Springer", "og:title", "Journal of X - Springer")).title())
+        .isEqualTo("Journal of X");
+    assertThat(PageFacts.read(page, metas("og:site_name", "Journal X", "og:title", "About the journal")).title())
+        .isEqualTo("Journal X");
+    assertThat(PageFacts.read(page, metas("og:title", "Home")).title()).isNull();
+  }
+
   @Test
   void ojsPageGivesBaseOaiHintAndGatewayFirst() throws IOException {
     URI uri = URI.create("https://ojs.example.org/index.php/jie/issue/current");

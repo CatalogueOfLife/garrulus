@@ -146,7 +146,8 @@ function Result({ l }: { l: Lookup }) {
         {matches.length === 0 ? <p className={classes.muted}>No known journal.</p> : (
           <ul>{matches.map((m) => <MatchSection key={m.sourceId} m={m} r={r} onNote={(n) => { setProblem(null); setNote(n); }} onError={onError} />)}</ul>
         )}
-        {matches.length === 0 && (
+        {/* a journal is new to Garrulus unless a match holds the page's ISSN: a title or a shared host may name another */}
+        {!matches.some((m) => m.reasons.includes('issn') || m.reasons.includes('issn-l')) && (
           <Button size="xs" variant="outline"
             onClick={() => navigate('/admin/journals', { state: { prefill: prefillOf(r) } })}>New journal from this site…</Button>
         )}

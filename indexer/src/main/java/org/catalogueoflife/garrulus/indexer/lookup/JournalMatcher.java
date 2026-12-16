@@ -38,6 +38,9 @@ import org.springframework.stereotype.Component;
  *       has its {@link JournalTitleKey};</li>
  *   <li>{@code feed-dois}: DOIs of the parsed feeds' items are works of the journal ({@link Match#doiHits()}).</li>
  * </ul>
+ * A page that names ISSNs contradicts a journal with ISSNs of its own, none of them the page's: such a journal is dropped
+ * unless an ISSN (through {@code issn_link}) or its works in the feeds hold it, so a platform's brand in a title or a
+ * shared route URL ("Nature" on www.nature.com/npjsoilecol/) names no journal.
  * At most {@value #MAX} journals, by number of reasons, then DOI hits, then id. Ceased or excluded journals are kept:
  * the report shows their status.
  */
@@ -181,6 +184,8 @@ public class JournalMatcher {
       }
     }
 
+    if (!issns.isEmpty()) found.values().removeIf(f -> contradicted(f, issns));
+
     List<Found> all = new ArrayList<>(found.values());
     all.sort(Comparator.comparingInt((Found f) -> -f.reasons.size())
         .thenComparingInt(f -> -f.doiHits)
@@ -190,6 +195,21 @@ public class JournalMatcher {
       out.add(new Match(f.source, List.copyOf(f.reasons), f.doiHits));
     }
     return out;
+  }
+
+  /** A journal the page's ISSNs speak against: its own ISSNs are none of them, and no ISSN or feed DOI holds it. */
+  static boolean contradicted(Found f, Set<String> pageIssns) {
+    if (f.reasons.contains("issn") || f.reasons.contains("issn-l") || f.doiHits > 0) return false;
+    Set<String> own = new LinkedHashSet<>();
+    if (f.source.issns() != null) {
+      for (String s : f.source.issns()) {
+        String n = Issn.normalise(s);
+        if (n != null) own.add(n);
+      }
+    }
+    String l = Issn.normalise(f.source.issnL());
+    if (l != null) own.add(l);
+    return !own.isEmpty() && own.stream().noneMatch(pageIssns::contains);
   }
 
   private static Found add(Map<Long, Found> found, Source s, String reason) {

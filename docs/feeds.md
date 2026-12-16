@@ -114,13 +114,13 @@ The feed layer, publisher feeds, site lookup, feed templates and feed discovery 
   `feed-templates.tsv` rows filled from the page and the matched journals, a WordPress `/feed/`) → fetch and parse →
   match journals (`JournalMatcher`, at most 5, reasons `issn`, `issn-l`, `homepage-host` (only when at most 3 journals
   share the host), `homepage-path` (platform hosts), `route-url`, `title`, `feed-dois`; CEASED and EXCLUDED shown with
-  their status) → `FeedCheck` per feed and journal → recommend (feeds that pass for the best match: DOIs, then abstracts,
+  their status; a page that names ISSNs drops a journal with other ISSNs that no ISSN or feed DOI holds) → `FeedCheck` per feed and journal → recommend (feeds that pass for the best match: DOIs, then abstracts,
   then items; never a publisher feed). Report keys: `page`, `matches`, `feeds`, `otherRoutes` (OAI and Magtech hints, never FEED), `notChecked`, `failed`.
   Endpoints: `POST /api/admin/lookups {"url","force"}` (202 `{"id"}`; 400 `{"error"}` when the URL fails
   `RouteConfigCheck.urlProblem`; the same normalised URL within an hour returns that lookup unless `force` or it
   FAILED: a failed lookup is never reused), `GET
-  /api/admin/lookups/{id}`, `GET /api/admin/lookups?limit=` (1 to 100, default 20). The Journals page has "Look up a
-  website", the result is `/admin/lookups/<id>` ("Waiting in the queue" while QUEUED) with "Add as feed route" (a journal's
+  /api/admin/lookups/{id}`, `GET /api/admin/lookups?limit=` (1 to 100, default 20). The Journals page has the lookup as the first tab
+  ("Website") of "Add a journal", the result is `/admin/lookups/<id>` ("Waiting in the queue" while QUEUED) with "Add as feed route" (a journal's
   feed), "Add as publisher feed" (a `multiJournal` feed that was read, `POST /api/admin/routes`; once per feed, not per
   matched journal) and the OAI/Magtech/new-journal actions (the existing endpoints).
 

@@ -113,6 +113,21 @@ describe('AdminLookupPage', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('Bulletin of Examples');
   });
 
+  it('newJournalIsOfferedUnlessAMatchHoldsTheIssn', async () => {
+    const r = result() as unknown as Required<LookupResult>;
+    // the default match holds the page's ISSN: no new journal
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    const { unmount } = page();
+    expect(await screen.findByRole('button', { name: 'Add ★ as feed route to Bulletin of Examples' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New journal from this site/ })).toBeNull();
+    unmount();
+    // a match by title and route URL only: the page may be another journal's
+    r.matches[0] = { ...r.matches[0], reasons: ['route-url', 'title'] };
+    server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('DONE', { result: r }))));
+    page();
+    expect(await screen.findByRole('button', { name: /New journal from this site/ })).toBeInTheDocument();
+  });
+
   it('failedLookupShowsReason', async () => {
     server.use(http.get('/api/admin/lookups/3', () => HttpResponse.json(lookup('FAILED', { reason: 'robots.txt disallows this page' }))));
     page();
@@ -241,9 +256,11 @@ describe('LookupBox', () => {
       <Route path="/admin/journals" element={<AdminJournalsPage />} />
       <Route path="/admin/lookups/:id" element={<AdminLookupPage />} />
     </Routes>, '/admin/journals');
+    const user = userEvent.setup();
+    // the lookup is the first tab of "Add a journal"
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
     expect(await screen.findByRole('link', { name: /old\.example\.org/ })).toHaveAttribute('href', '/admin/lookups/2');
     expect(screen.getByText(/Old Journal/)).toBeInTheDocument();
-    const user = userEvent.setup();
     await user.type(screen.getByLabelText('Website address'), 'https://www.example-journal.org/');
     await user.click(screen.getByRole('button', { name: 'Look up' }));
     await waitFor(() => expect(body).toEqual({ url: 'https://www.example-journal.org/', force: false }));
@@ -255,6 +272,7 @@ describe('LookupBox', () => {
     server.use(http.post('/api/admin/lookups', () => HttpResponse.json({ error: 'url does not resolve (nope.example.org)' }, { status: 400 })));
     renderApp(<Routes><Route path="/admin/journals" element={<AdminJournalsPage />} /></Routes>, '/admin/journals');
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
     await user.type(await screen.findByLabelText('Website address'), 'https://nope.example.org/');
     await user.click(screen.getByRole('button', { name: 'Look up' }));
     expect(await screen.findByText('url does not resolve (nope.example.org)')).toBeInTheDocument();

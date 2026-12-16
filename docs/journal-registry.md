@@ -125,7 +125,9 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   whole fetch (a timer cancels it); no retries. The page is read by a linear scanner (`PageMarkup`: first 512 KB, tags
   ≤ 4 KB, 2 s budget, else `LOOKUP_FAILED`). ISSNs (at most 4) from `citation_issn`/`prism.issn`/`prism.eissn`/
   `dc.identifier` metas, else the first 3 in the text, else a Magtech path `/CN|EN/<ISSN>/`; title (≤ 500 code points)
-  from `citation_journal_title` or `og:site_name`; "Powered by Beijing Magtech" or the Magtech path gives a `MAGTECH`
+  from `citation_journal_title`, else `og:site_name`, but on a page below the site's root `og:title` first (without
+  generic parts such as "Home" and the site's own name: `og:site_name` there often names the platform, "Nature" on
+  `www.nature.com/npjsoilecol/`); "Powered by Beijing Magtech" or the Magtech path gives a `MAGTECH`
   route hint `{"site","issn"}`, an OJS generator meta an `OAI` hint on `<journal>/oai`; the page's feed link adds a `FEED` hint `{"url"}` (the OJS gateway `/rss`, else the first `rel=alternate` feed; only a feed on the page's own host, case and `www.` ignored, never on an excluded host or a trusted authority (R12); never a WordPress `/feed/` or `?feed=` query feed), so a registration can carry several hints, all stored PENDING and fetched by nothing before the promotion. Reasons: `DOI_UNKNOWN`,
   `ADDRESS_NOT_PUBLIC`, `ADDRESS_UNKNOWN`, `PAGE_UNREACHABLE`, `NO_ISSN_FOUND`, `LOOKUP_FAILED` (any non-outage lookup
   error; state `NOT_IDENTIFIED`). Else an offer (origin `REGISTERED`, signal key = registration id, detail

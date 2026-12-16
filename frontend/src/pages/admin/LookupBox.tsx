@@ -13,10 +13,10 @@ function refusal(e: unknown): string | undefined {
 }
 
 /**
- * "Look up a website": an address to the indexer's site lookup (journals it belongs to, feeds, routes), then the result
- * page; below it the recent lookups, which are kept for a week.
+ * The "Website" tab of "Add a journal": an address to the indexer's site lookup (journals it belongs to, feeds, routes),
+ * then the result page; below it the recent lookups, which are kept for a week.
  */
-export function LookupBox() {
+export function LookupBox({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [url, setUrl] = useState('');
@@ -26,12 +26,12 @@ export function LookupBox() {
   });
   const recent = useQuery({ queryKey: ['admin', 'lookups'], queryFn: () => listLookups(10) });
   return (
-    <section className={classes.section} aria-label="Look up a website">
-      <h2>Look up a website</h2>
+    <div>
       <form className={classes.actions} style={{ alignItems: 'flex-end' }}
         onSubmit={(e) => { e.preventDefault(); if (url.trim()) start.mutate(); }}>
         <TextInput label="Website address" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} w={420} maxLength={2000} />
         <Button type="submit" loading={start.isPending} disabled={url.trim() === ''}>Look up</Button>
+        <Button variant="subtle" onClick={onClose}>Close</Button>
       </form>
       {start.isError && <Alert color="red">{refusal(start.error) ?? errMessage(start.error)}</Alert>}
       {recent.data && recent.data.length > 0 && (
@@ -45,6 +45,6 @@ export function LookupBox() {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }

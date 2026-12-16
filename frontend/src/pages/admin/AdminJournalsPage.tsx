@@ -152,12 +152,11 @@ const LEVEL_COLUMNS = ['TAXONOMIC', 'SPECIES', 'BROAD', 'NONE', 'UNMEASURED'] as
  * The calibration of the levels: per follow state the species per article of the newest samples (percentiles), how many
  * have acts at the taxonomic share, the journals by level and by proposal, so the thresholds can be checked. Read only when opened.
  */
-function SampleCalibration() {
-  const [open, setOpen] = useState(false);
+function SampleCalibration({ open }: { open: boolean }) {
   const q = useQuery({ queryKey: ['admin', 'sample-stats'], queryFn: getAdminSampleStats, enabled: open });
+  if (!open) return null;
   return (
-    <section>
-      <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Sample calibration</Button>
+    <section className={classes.section} aria-label="Sample calibration">
       {open && (
         <QueryState query={q}>
           {q.data && (
@@ -303,14 +302,15 @@ const similarLinks = (js: { id: number; title: string; tier: string; issns?: str
 ));
 
 /**
- * Adds a journal: by its OpenAlex id, by ISSN and title for one OpenAlex does not have, or by title and homepage for one
- * with neither, with an optional harvest route (ADD_SOURCE in the indexer). A journal that already holds the ISSN, or
- * the title and homepage host, is named with a link instead.
+ * Adds a journal: from its website (the site lookup, whose result offers a new journal prefilled here, a route for a
+ * known journal or a publisher feed), by its OpenAlex id, by ISSN and title for one OpenAlex does not have, or by title
+ * and homepage for one with neither, with an optional harvest route (ADD_SOURCE in the indexer). A journal that already
+ * holds the ISSN, or the title and homepage host, is named with a link instead.
  */
 function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void; prefill?: JournalPrefill }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(prefill !== undefined);
-  const [by, setBy] = useState<'issn' | 'openalex' | 'site'>(prefill?.by ?? 'issn');
+  const [by, setBy] = useState<'website' | 'issn' | 'openalex' | 'site'>(prefill?.by ?? 'website');
   const [issn, setIssn] = useState(prefill?.by === 'issn' ? prefill.issn : '');
   const [title, setTitle] = useState(prefill?.title ?? '');
   const [openalexId, setOpenalexId] = useState('');
@@ -366,8 +366,18 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
   return (
     <section className={classes.section} aria-label="Add a journal">
       <h2>Add a journal</h2>
-      <SegmentedControl value={by} onChange={(v) => { setBy(v as 'issn' | 'openalex' | 'site'); setResult(null); asked.current++; setSimilar([]); }}
-        data={[{ value: 'issn', label: 'ISSN and title' }, { value: 'openalex', label: 'OpenAlex id' }, { value: 'site', label: 'No ISSN' }]} />
+      <SegmentedControl value={by} onChange={(v) => { setBy(v as typeof by); setResult(null); asked.current++; setSimilar([]); }}
+        data={[{ value: 'website', label: 'Website' }, { value: 'issn', label: 'ISSN and title' }, { value: 'openalex', label: 'OpenAlex id' },
+          { value: 'site', label: 'No ISSN' }]} />
+      {by === 'website' ? (
+        <>
+          <LookupBox onClose={() => { setOpen(false); setResult(null); }} />
+          <p className={classes.muted}>
+            The site lookup reads the page and its feeds and names the journals Garrulus knows for it. From its result: a new
+            journal (prefilled here), a feed or other route for a known journal, or a publisher feed of several journals.
+          </p>
+        </>
+      ) : (<>
       <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
         {by === 'issn' ? (
           <>
@@ -402,6 +412,7 @@ function AddJournal({ onQueued, prefill }: { onQueued: (search: string) => void;
             ? 'For a journal with neither ISSN nor OpenAlex id. The route is optional, but without a route (and without an ISSN) nothing is harvested: there is no Crossref pass to fall back on. Add one on the journal\'s page later. A route is verified once the journal is followed, and its onboarding pass onboards the journal.'
             : 'The journal is read from OpenAlex, with its ISSNs and title.'}
       </p>
+      </>)}
       {by !== 'openalex' && similar.length > 0 && (
         <Alert color="orange">
           Garrulus already has:{' '}
@@ -457,9 +468,8 @@ function DuplicateGroupView({ g, dismissed, onMerge, onDismiss, busy }: {
  * "Not duplicates" per group (it leaves the list), and "Show dismissed" to list those groups again with "Undo" only
  * (a group marked as not duplicates offers no merge).
  */
-function PossibleDuplicates() {
+function PossibleDuplicates({ open }: { open: boolean }) {
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [sides, setSides] = useState<{ from: MergeSide; into: MergeSide } | null>(null);
   const [problem, setProblem] = useState<ReactNode>(null);
@@ -469,12 +479,10 @@ function PossibleDuplicates() {
     onSuccess: () => { setProblem(null); client.invalidateQueries({ queryKey: ['admin', 'duplicates'] }); },
     onError: (e) => setProblem(errMessage(e)),
   });
+  if (!open) return null;
   return (
-    <section className={classes.section}>
-      <Group>
-        <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Possible duplicates</Button>
-        {open && <Switch label="Show dismissed" checked={dismissed} onChange={(e) => { setDismissed(e.currentTarget.checked); setProblem(null); }} />}
-      </Group>
+    <section className={classes.section} aria-label="Possible duplicates">
+      <Switch label="Show dismissed" checked={dismissed} onChange={(e) => { setDismissed(e.currentTarget.checked); setProblem(null); }} />
       {open && (
         <QueryState query={q}>
           {q.data && (q.data.length === 0
@@ -504,6 +512,8 @@ export function AdminJournalsPage() {
   const prefill = (useLocation().state as { prefill?: JournalPrefill } | null)?.prefill;
   const f = filterOf(params);
   const [country, setCountry] = useState(f.country ?? '');
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [text, setText] = useState(f.q ?? '');
   const set = (k: string, v: string | null) => setParams((old) => {
     const n = new URLSearchParams(old);
@@ -538,9 +548,12 @@ export function AdminJournalsPage() {
     <div>
       <h1 className={styles.pageTitle}>Journals</h1>
       <AddJournal prefill={prefill} onQueued={(search) => { setText(search); set('q', search); }} />
-      <LookupBox />
-      <PossibleDuplicates />
-      <SampleCalibration />
+      <Group mt="md">
+        <Button variant="outline" aria-expanded={duplicatesOpen} onClick={() => setDuplicatesOpen(!duplicatesOpen)}>Possible duplicates</Button>
+        <Button variant="outline" aria-expanded={calibrationOpen} onClick={() => setCalibrationOpen(!calibrationOpen)}>Sample calibration</Button>
+      </Group>
+      <PossibleDuplicates open={duplicatesOpen} />
+      <SampleCalibration open={calibrationOpen} />
       <div className={classes.filters} style={{ marginBottom: 'var(--gr-space-2)' }}>
         <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
           onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}

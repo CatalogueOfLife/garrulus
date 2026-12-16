@@ -290,6 +290,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const add = screen.getByRole('button', { name: 'Add' });
     expect(add).toBeDisabled();
     await user.type(screen.getByLabelText('ISSN'), '0253-116X');
@@ -305,6 +306,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     await user.type(screen.getByLabelText('ISSN'), '0253-116X');
     await user.type(screen.getByLabelText('Title', { selector: 'input' }), 'LBB');
     await user.click(screen.getByRole('button', { name: 'Add' }));
@@ -317,6 +319,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('OpenAlex id'));
     await user.type(form.getByRole('textbox', { name: 'OpenAlex id' }), 'S4393913985');
@@ -331,6 +334,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('No ISSN'));
     expect(form.queryByLabelText('ISSN')).not.toBeInTheDocument();
@@ -367,6 +371,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('No ISSN'));
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoo Taxa');
@@ -384,6 +389,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('No ISSN'));
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoo Taxa');
@@ -455,6 +461,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('No ISSN'));
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
@@ -481,6 +488,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('No ISSN'));
     const title = form.getByLabelText('Title', { selector: 'input' });
@@ -553,6 +561,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
     await user.click(form.getByLabelText('ISSN'));
@@ -578,6 +587,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.type(form.getByLabelText('ISSN'), '1175-5326');
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
@@ -601,6 +611,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.type(form.getByLabelText('ISSN'), '1175-5326');
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
@@ -618,6 +629,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.type(form.getByLabelText('ISSN'), '1175-5326');
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
@@ -683,6 +695,7 @@ describe('AdminJournalsPage', () => {
     renderApp(<AdminJournalsPage />, '/admin/journals');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add a journal' }));
+    await user.click(screen.getByText('ISSN and title'));
     const form = within(screen.getByRole('region', { name: 'Add a journal' }));
     await user.click(form.getByText('No ISSN'));
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zootaxa');
