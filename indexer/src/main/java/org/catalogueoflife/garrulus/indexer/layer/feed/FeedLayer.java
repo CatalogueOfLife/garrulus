@@ -484,7 +484,7 @@ public class FeedLayer implements HarvestLayer {
         w.metaLayer(), w.abstractJatsSource(), w.accessLayer(), w.languageSource(), w.titleLang(), w.abstractLang(),
         w.titleEn(), w.titleEnKind());
     return new HarvestedWork(copy, hw.layer(), hw.ids(), hw.declaredLanguage(), hw.texts(), hw.titleLang(),
-        hw.abstractLang(), hw.pdfCandidates());
+        hw.abstractLang(), hw.pdfCandidates(), hw.licenceValues());
   }
 
   private static @Nullable String text(JsonNode n, String field) {

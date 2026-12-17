@@ -35,4 +35,12 @@
   <select id="listByWork" resultMap="result">
     SELECT * FROM content WHERE work_id = #{workId} ORDER BY id
   </select>
+
+  <select id="retainedRefs" resultType="int">
+    SELECT count(*) FROM content WHERE retained AND (raw_sha256 = #{sha256} OR doc_sha256 = #{sha256})
+  </select>
+
+  <update id="setRetention" flushCache="true">
+    UPDATE content SET license = #{license}, retained = #{retained} WHERE id = #{id}
+  </update>
 </mapper>

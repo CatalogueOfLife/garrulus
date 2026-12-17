@@ -223,9 +223,10 @@ class FeedItemsTest {
   void licenceFromFirstRightsValueThatMaps() throws IOException {
     assertThat(map("blogger-atom.xml", 0).work().license()).isEqualTo("cc-by"); // "Creative Commons Attribution 4.0"
     assertThat(map("ojs-rss1.xml", 0).work().license()).isNull(); // "Copyright (c) 2026 Example Press"
-    assertThat(mapXml("<title>x y z</title><dc:rights>(c) Press</dc:rights>"
-        + "<dc:rights>https://creativecommons.org/licenses/by-nc/4.0/</dc:rights><prism:copyright>CC BY 4.0</prism:copyright>")
-        .work().license()).isEqualTo("cc-by-nc");
+    HarvestedWork two = mapXml("<title>x y z</title><dc:rights>(c) Press</dc:rights>"
+        + "<dc:rights>https://creativecommons.org/licenses/by-nc/4.0/</dc:rights><prism:copyright>CC BY 4.0</prism:copyright>");
+    assertThat(two.work().license()).isEqualTo("cc-by-nc");
+    assertThat(two.licenceValues()).startsWith("(c) Press", "https://creativecommons.org/licenses/by-nc/4.0/");
     assertThat(mapXml("<title>x y z</title><dc:rights>Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 "
         + "International License</dc:rights>").work().license()).isEqualTo("cc-by-nc-nd");
     assertThat(mapXml("<title>x y z</title><dc:rights>CC0 1.0</dc:rights>").work().license()).isEqualTo("cc0");

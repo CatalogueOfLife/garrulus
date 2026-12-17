@@ -67,6 +67,14 @@ public interface WorkPdfMapper {
 
   int delete(@Param("workId") long workId, @Param("sha256") String sha256);
 
+  /**
+   * The work's stored PDFs fetched from a candidate of this origin ({@code work_pdf_link} by URL) with licence
+   * {@code from} (null matches null) take {@code to}.
+   */
+  int relicense(@Param("workId") long workId, @Param("origin") String origin,
+      @Param("from") @org.jspecify.annotations.Nullable String from,
+      @Param("to") @org.jspecify.annotations.Nullable String to);
+
   List<StoreSize> sizes();
 
   /** Bytes fetched at or after {@code since}, both stores; a file several works share counts once. */

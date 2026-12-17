@@ -16,6 +16,9 @@ public interface BlobStore {
 
   boolean exists(String sha256);
 
+  /** Removes the blob; false when there was none. The caller makes sure nothing references it any more. */
+  boolean delete(String sha256);
+
   static String sha256(byte[] bytes) {
     try {
       return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));

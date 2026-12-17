@@ -97,6 +97,12 @@
     DELETE FROM work_pdf WHERE work_id = #{workId} AND sha256 = #{sha256}
   </delete>
 
+  <update id="relicense" flushCache="true">
+    UPDATE work_pdf p SET licence = #{to} FROM work_pdf_link l
+    WHERE p.work_id = #{workId} AND l.work_id = p.work_id AND l.url = p.url AND l.origin = #{origin}
+      AND p.licence IS NOT DISTINCT FROM #{from}
+  </update>
+
   <select id="sizes" resultMap="size">
     SELECT store, count(*) AS files, COALESCE(sum(bytes), 0) AS bytes
     FROM (SELECT DISTINCT store, sha256, bytes FROM work_pdf) f GROUP BY store ORDER BY store

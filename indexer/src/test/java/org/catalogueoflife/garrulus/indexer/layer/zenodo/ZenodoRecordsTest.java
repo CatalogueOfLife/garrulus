@@ -65,6 +65,9 @@ class ZenodoRecordsTest {
     assertThat(hw.work().issue()).isEqualTo("60");
     assertThat(hw.work().pages()).isEqualTo("1-8");
     assertThat(hw.work().license()).isEqualTo("cc-by-nc-nd");
+    assertThat(hw.licenceValues()).isNotEmpty();
+    assertThat(org.catalogueoflife.garrulus.indexer.content.LicencePolicy.layerLicence(
+        org.catalogueoflife.garrulus.store.work.Layer.ZENODO, hw.licenceValues())).isEqualTo("cc-by-nc-nd");
     assertThat(hw.work().publicationDate()).isEqualTo(LocalDate.of(2022, 12, 31));
   }
 

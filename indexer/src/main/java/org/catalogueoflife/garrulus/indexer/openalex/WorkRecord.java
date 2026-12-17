@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * The work fields a harvest fills from OpenAlex (or, for the JATS abstract, from Crossref). {@code pdfCandidates} are
  * the links the record gives to the article's PDF (URLs as the source wrote them; {@code PdfLinks} normalises them).
  */
+/** {@code licenceValues}: the raw licence values of the record, in its order ({@code license} is their code). */
 public record WorkRecord(
     @Nullable String openalexId,
     @Nullable String doi,
@@ -33,10 +34,12 @@ public record WorkRecord(
     @Nullable String pmcid,
     @Nullable Boolean openalexHasTei,
     @Nullable String sourceOpenalexId,
-    List<PdfCandidate> pdfCandidates) {
+    List<PdfCandidate> pdfCandidates,
+    List<String> licenceValues) {
 
   public WorkRecord {
     pdfCandidates = pdfCandidates == null ? List.of() : List.copyOf(pdfCandidates);
+    licenceValues = licenceValues == null ? List.of() : List.copyOf(licenceValues);
   }
 
   public Work toWork(@Nullable Long sourceId, String origin) {
@@ -63,6 +66,6 @@ public record WorkRecord(
   public WorkRecord with(@Nullable String jats, @Nullable String fallbackDoi) {
     return new WorkRecord(openalexId, doi == null ? fallbackDoi : doi, title, publicationDate, year, volume, issue,
         pages, authors, type, language, oaStatus, license, bestOaUrl, abstractText, jats == null ? abstractJats : jats,
-        pmcid, openalexHasTei, sourceOpenalexId, pdfCandidates);
+        pmcid, openalexHasTei, sourceOpenalexId, pdfCandidates, licenceValues);
   }
 }

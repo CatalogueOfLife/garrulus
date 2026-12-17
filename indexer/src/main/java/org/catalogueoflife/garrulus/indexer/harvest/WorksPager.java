@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.harvest;
 
+import org.catalogueoflife.garrulus.indexer.licence.LicenceValues;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -61,10 +62,12 @@ public class WorksPager {
   private final ParallelTexts parallelTexts;
   private final TeiRecheck teiRecheck;
   private final PdfLinks pdfLinks;
+  private final LicenceValues licenceValues;
 
   public WorksPager(OpenAlexClient client, WorkUpsert upsert, TaskQueue queue, TransactionTemplate tx,
       WorkSightingMapper sightings, LanguageService languages, WorkTextMapper texts, WorkMapper workMapper,
-      ParallelTexts parallelTexts, TeiRecheck teiRecheck, PdfLinks pdfLinks) {
+      ParallelTexts parallelTexts, TeiRecheck teiRecheck, PdfLinks pdfLinks, LicenceValues licenceValues) {
+    this.licenceValues = licenceValues;
     this.pdfLinks = pdfLinks;
     this.teiRecheck = teiRecheck;
     this.workMapper = workMapper;
@@ -98,7 +101,7 @@ public class WorksPager {
       seen++;
       Long sourceId = rec.sourceOpenalexId() == null ? null : sourceIds.get(rec.sourceOpenalexId());
       if (store(rec.toWork(sourceId, origin), Layer.OPENALEX, rec.identifiers(), contentPriority, null, null,
-          List.of(), null, null, rec.pdfCandidates())) {
+          List.of(), null, null, rec.pdfCandidates(), Map.of(Layer.OPENALEX, rec.licenceValues()))) {
         created++;
       }
     }
@@ -155,6 +158,19 @@ public class WorksPager {
   public boolean store(Work work, Layer layer, List<Identifier> ids, TaskPriority contentPriority,
       @Nullable Layer alsoSeenBy, @Nullable String declaredLanguage, List<TextIn> textVersions,
       @Nullable String titleLang, @Nullable String abstractLang, List<PdfCandidate> pdfCandidates) {
+    return store(work, layer, ids, contentPriority, alsoSeenBy, declaredLanguage, textVersions, titleLang, abstractLang,
+        pdfCandidates, Map.of());
+  }
+
+  /**
+   * As above; {@code licenceValues} are the raw licence values of the record by the layer that gave them (the record's
+   * layer, and {@code alsoSeenBy} when that layer's record came along), kept for the work in the same transaction
+   * ({@link LicenceValues}). A layer missing from the map keeps what it gave before.
+   */
+  public boolean store(Work work, Layer layer, List<Identifier> ids, TaskPriority contentPriority,
+      @Nullable Layer alsoSeenBy, @Nullable String declaredLanguage, List<TextIn> textVersions,
+      @Nullable String titleLang, @Nullable String abstractLang, List<PdfCandidate> pdfCandidates,
+      Map<Layer, List<String>> licenceValues) {
     if (TitleText.isPlaceholder(work.title())) {
       // not yet a record of the article: neither stored nor merged into one ("Title Pending 26137")
       LOG.debug("Skipping {} record {} with the placeholder title \"{}\"", layer, work.doi(), work.title());
@@ -165,6 +181,8 @@ public class WorksPager {
       if (alsoSeenBy != null) sightings.sight(r.id(), alsoSeenBy.name(), work.sourceId());
       recordLanguage(r.id(), work, layer, declaredLanguage, textVersions, titleLang, abstractLang);
       pdfLinks.add(r.id(), pdfCandidates);
+      Instant now = Instant.now();
+      licenceValues.forEach((l, values) -> this.licenceValues.record(r.id(), l, values, now));
       if (r.created()) {
         queue.enqueue(RESOLVE_CONTENT, "{\"workId\":" + r.id() + "}", contentPriority, "content:" + r.id());
       } else {
@@ -174,6 +192,11 @@ public class WorksPager {
       enqueueMerge(queue, r, contentPriority);
       return r.created();
     }));
+  }
+
+  /** Keeps the layer's raw licence values for the work ({@link LicenceValues}); for writers that upsert themselves. */
+  public void recordLicenceValues(long workId, Layer layer, List<String> values) {
+    licenceValues.record(workId, layer, values, Instant.now());
   }
 
   /**

@@ -258,8 +258,9 @@ public class CrossrefHarvestHandler implements TaskHandler {
       String jats = known.abstractJats() == null || WorkUpsert.FEED_JATS.equals(known.abstractJatsSource())
           ? rec.abstractJats() : null;
       // its PDF links are candidates too, whoever created the work
-      pager.store(jatsOnly(doi, jats), Layer.CROSSREF, CrossrefWorks.identifiers(rec), TaskPriority.LIVE, null, null,
-          List.of(), null, null, rec.pdfCandidates());
+      // its licence fills a missing one (merge ranks) and its values are kept with the work
+      pager.store(jatsOnly(doi, jats, rec.license()), Layer.CROSSREF, CrossrefWorks.identifiers(rec), TaskPriority.LIVE,
+          null, null, List.of(), null, null, rec.pdfCandidates(), Map.of(Layer.CROSSREF, rec.licenceValues()));
       return false;
     }
     Optional<JsonNode> oa = Optional.empty();
@@ -292,7 +293,8 @@ public class CrossrefHarvestHandler implements TaskHandler {
           // the metadata is OpenAlex's, so the record enters under that layer
           return pager.store(full.toWork(oaSource != null ? oaSource : sourceId, origin), Layer.OPENALEX,
               CrossrefWorks.identifiers(full), priority(origin), Layer.CROSSREF, null, texts, null, null,
-              Stream.concat(rec.pdfCandidates().stream(), full.pdfCandidates().stream()).toList());
+              Stream.concat(rec.pdfCandidates().stream(), full.pdfCandidates().stream()).toList(),
+              Map.of(Layer.OPENALEX, full.licenceValues(), Layer.CROSSREF, rec.licenceValues()));
         }
       } catch (IllegalArgumentException | IllegalStateException e) {
         LOG.warn("Unreadable OpenAlex record for {}, using the Crossref metadata: {}", doi, e.toString());
@@ -300,7 +302,7 @@ public class CrossrefHarvestHandler implements TaskHandler {
     }
     String origin = origin(crossrefLatest);
     return pager.store(rec.toWork(sourceId, origin), Layer.CROSSREF, CrossrefWorks.identifiers(rec), priority(origin), null, null,
-        texts, null, null, rec.pdfCandidates());
+        texts, null, null, rec.pdfCandidates(), Map.of(Layer.CROSSREF, rec.licenceValues()));
   }
 
   /**
@@ -317,8 +319,8 @@ public class CrossrefHarvestHandler implements TaskHandler {
     return "LIVE".equals(origin) ? TaskPriority.LIVE : TaskPriority.BACKFILL;
   }
 
-  static Work jatsOnly(String doi, String jats) {
-    return new Work(null, null, doi, null, null, null, null, null, null, null, null, null, null, null, null, null,
+  static Work jatsOnly(String doi, @Nullable String jats, @Nullable String license) {
+    return new Work(null, null, doi, null, null, null, null, null, null, null, null, null, null, null, license, null,
         null, null, null, null, null, null, null, null, null, null, jats, null, null, null, null,
         jats == null ? null : "CROSSREF", null);
   }

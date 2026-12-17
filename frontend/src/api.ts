@@ -950,6 +950,45 @@ export const listIgnoredLicences = () => getAdmin<UnmappedLicence[]>('/api/admin
 export const setLicenceIgnored = (origin: string, value: string, ignored: boolean) =>
   send<UnmappedLicence>('PATCH', '/api/admin/licences', { origin, value, ignored });
 
+/** The codes a licence page can be mapped to (the indexer's licence codes). */
+export const LICENCE_CODES = [
+  'cc-by', 'cc-by-sa', 'cc-by-nd', 'cc-by-nc', 'cc-by-nc-sa', 'cc-by-nc-nd', 'cc0', 'public-domain', 'ogl', 'boai',
+] as const;
+/** A journal policy page mapped to a licence code (licence_page); SUSPENDED maps to nothing until confirmed. */
+export interface LicencePage {
+  pageKey: string; code: string; state: 'ACTIVE' | 'SUSPENDED'; readUrl: string; selector?: string | null;
+  policyText: string; policyHash?: string | null; note?: string | null; confirmedBy?: string | null;
+  confirmedAt?: string | null; created: string; lastCheckAt?: string | null;
+  lastCheckOutcome?: 'SAME' | 'CHANGED' | 'NO_POLICY' | 'UNREACHABLE' | 'BASELINE' | null;
+  lastCheckText?: string | null; lastCheckHash?: string | null; unreachableSince?: string | null; suspendedAt?: string | null;
+}
+/** A change of a licence page: by an admin (ORCID iD or `token`) or the monthly `check`. */
+export interface LicencePageEvent {
+  id: number; pageKey: string; at: string; actor: string;
+  action: 'CREATED' | 'CONFIRMED' | 'RECODED' | 'REMOVED' | 'SUSPENDED' | 'BASELINE';
+  oldCode?: string | null; newCode?: string | null; policyHash?: string | null; note?: string | null;
+}
+/** A read of a licence page by the indexer: DONE with the policy text it found, or FAILED with the reason. */
+export interface LicencePageRead {
+  id: number; url: string; selector?: string | null; state: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
+  reason?: string | null; finalUrl?: string | null; policyText?: string | null; policyHash?: string | null;
+  requestedBy?: string | null; created: string; finished?: string | null;
+}
+export const listLicencePages = () => getAdmin<LicencePage[]>('/api/admin/licence-pages');
+export const licencePageEvents = (page: string) =>
+  getAdmin<LicencePageEvent[]>(`/api/admin/licence-pages/events?page=${encodeURIComponent(page)}`);
+/** Asks the indexer to read a page (202 `{id}`); poll `getLicencePageRead`. */
+export const readLicencePage = (url: string, selector?: string | null) =>
+  send<{ id: number }>('POST', '/api/admin/licence-pages/reads', { url, selector: selector || null });
+export const getLicencePageRead = (id: number) => getAdmin<LicencePageRead>(`/api/admin/licence-pages/reads/${id}`);
+/** Maps a page to a code or recodes it, with a finished read's text as its confirmed policy. */
+export const saveLicencePage = (v: { page?: string | null; code: string; readId: number; note?: string | null }) =>
+  send<LicencePage>('PUT', '/api/admin/licence-pages', v);
+/** Confirms a page after a check: the last check's text becomes its policy and the page is active again. */
+export const confirmLicencePage = (page: string) => send<LicencePage>('POST', '/api/admin/licence-pages/confirm', { page });
+export const removeLicencePage = (page: string) =>
+  send<void>('DELETE', `/api/admin/licence-pages?page=${encodeURIComponent(page)}`);
+
 export type TaskState = 'QUEUED' | 'RUNNING' | 'DONE' | 'DEAD';
 export interface AdminTask {
   id: number; type: string; payload: unknown; priority: string; state: TaskState; attempts: number; runAfter: string;

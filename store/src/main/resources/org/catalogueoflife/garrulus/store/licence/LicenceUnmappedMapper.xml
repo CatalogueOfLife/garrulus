@@ -46,4 +46,8 @@
     UPDATE licence_unmapped SET ignored_at = <choose><when test="ignored">COALESCE(ignored_at, now())</when><otherwise>NULL</otherwise></choose>
     WHERE origin = #{origin} AND value = #{value}
   </update>
+  <delete id="deleteByPage" flushCache="true">
+    DELETE FROM licence_unmapped
+    WHERE lower(regexp_replace(regexp_replace(value, '^[a-z]+://|[?#].*$', '', 'gi'), '/+$', '')) = #{pageKey}
+  </delete>
 </mapper>

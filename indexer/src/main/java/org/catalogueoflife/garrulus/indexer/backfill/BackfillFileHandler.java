@@ -138,7 +138,7 @@ public class BackfillFileHandler implements TaskHandler {
   }
 
   /** A kept work with its identifiers. */
-  private record Kept(Work work, List<Identifier> ids, List<PdfCandidate> pdfCandidates) {
+  private record Kept(Work work, List<Identifier> ids, List<PdfCandidate> pdfCandidates, List<String> licenceValues) {
   }
 
   /** The order in which {@link WorkUpsert} takes its title locks: source, year, title key, then DOI. */
@@ -199,7 +199,7 @@ public class BackfillFileHandler implements TaskHandler {
       }
       if (r.openalexId() == null && r.doi() == null) return null;
       if (TitleText.isPlaceholder(r.title())) return null; // not yet a record of the article
-      return new Kept(r.toWork(sourceId, "BACKFILL"), r.identifiers(), r.pdfCandidates());
+      return new Kept(r.toWork(sourceId, "BACKFILL"), r.identifiers(), r.pdfCandidates(), r.licenceValues());
     }
 
     /**
@@ -217,6 +217,7 @@ public class BackfillFileHandler implements TaskHandler {
           if (id.isEmpty()) continue;
           pager.recordLanguage(id.get(), k.work(), Layer.OPENALEX, null, List.of());
           pdfLinks.add(id.get(), k.pdfCandidates()); // an existing work is never changed, so it gets none
+          pager.recordLicenceValues(id.get(), Layer.OPENALEX, k.licenceValues());
           queue.enqueue(WorksPager.RESOLVE_CONTENT, "{\"workId\":" + id.get() + "}", TaskPriority.BACKFILL,
               "content:" + id.get());
           c++;

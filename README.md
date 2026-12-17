@@ -65,6 +65,9 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - The TDM Reservation Protocol (W3C TDMRep): a `tdm-reservation` header or meta tag, or `/.well-known/tdmrep.json`,
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
 - HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later.
+- A journal policy page deposited as an article's licence counts only after an admin has read and mapped it; it is
+  read again monthly and only its policy text is compared. A changed or vanished policy suspends the mapping: full text
+  under it is no longer kept or served until an admin reviews the page.
 - A major service (Crossref, Europe PMC, OpenAlex, ...) found down, after 3 failures in a row (a 502, 503 or 504, or no
   connection; a 500 or a 429 is an answer), is not asked again for its hold (10 minutes by default); after it one request
   tests it.
@@ -285,6 +288,7 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_SPOOL_DIR` | `garrulus.content.spool-dir` | `./data/spool` | Folder of closed full text waiting for the name finder. |
 | `GARRULUS_SPOOL_MAX_AGE` | `garrulus.content.spool-max-age` | `14d` | Spooled texts older than this are deleted. |
 | `GARRULUS_CONTENT_OPEN_LICENCES` | `garrulus.content.open-licences` | `cc-by,cc-by-sa,cc0,public-domain,ogl,boai` | Licences under which full text is kept and served. |
+| `GARRULUS_LICENCES_PAGE_CHECK_CRON` | `garrulus.licences.page-check-cron` | `0 0 4 1 * *` | Monthly check of the mapped licence pages (UTC; behind the harvest switch; `-` = off). |
 | `GARRULUS_CONTENT_EUROPEPMC_PROBE_TTL` | `garrulus.content.europepmc-probe.ttl` | `3d` | How long a Europe PMC answer per DOI is kept. |
 | `GARRULUS_NCBI_IDCONV_ENABLED` | `garrulus.ncbi.idconv.enabled` | `true` | NCBI's PMC ID Converter gives the PMCID of a DOI when Europe PMC is down or too slow, so the PMC bucket route goes on without it. |
 | `NCBI_EMAIL` | `garrulus.ncbi.email` | blank | Contact address sent to NCBI as its `email` parameter (asked of programmatic users; optional). |

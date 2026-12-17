@@ -98,6 +98,7 @@ public class OpenAlexRecheckHandler implements TaskHandler {
       Work merge = null;
       List<Identifier> ids = List.of();
       List<PdfCandidate> pdfs = List.of();
+      List<String> licenceValues = List.of();
       if (oa.isPresent()) {
         try {
           WorkRecord rec = OpenAlexWorks.parse(oa.get()).with(null, w.doi());
@@ -109,6 +110,7 @@ public class OpenAlexRecheckHandler implements TaskHandler {
             merge = rec.toWork(sourceId, "LIVE");
             ids = rec.identifiers();
             pdfs = rec.pdfCandidates();
+            licenceValues = rec.licenceValues();
           }
         } catch (RuntimeException e) {
           LOG.warn("Unreadable OpenAlex record for {}: {}", w.doi(), e.toString());
@@ -117,11 +119,13 @@ public class OpenAlexRecheckHandler implements TaskHandler {
       Work in = merge;
       List<Identifier> inIds = ids;
       List<PdfCandidate> inPdfs = pdfs;
+      List<String> inLicences = licenceValues;
       tx.executeWithoutResult(status -> {
         if (in != null) {
           WorkUpsert.UpsertResult r = upsert.upsert(in, Layer.OPENALEX, inIds);
           pager.recordLanguage(r.id(), in, Layer.OPENALEX, null, List.of());
           pdfLinks.add(r.id(), inPdfs); // OpenAlex's locations may name PDFs the Crossref-only work had no link to
+          pager.recordLicenceValues(r.id(), Layer.OPENALEX, inLicences);
           WorksPager.enqueueAbstractResolve(queue, r, task.priority()); // OpenAlex may bring the first abstract
           teiRecheck.enqueue(r); // or the TEI that was not there when the work was resolved
           WorksPager.enqueueMerge(queue, r, task.priority());

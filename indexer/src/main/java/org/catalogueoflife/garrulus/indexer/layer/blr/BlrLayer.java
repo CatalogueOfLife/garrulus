@@ -134,7 +134,7 @@ public class BlrLayer implements HarvestLayer {
       if (blr != null) ids.add(blr);
       WorkRecord rec = CrossrefWorks.parse(item.get());
       out.add(new HarvestedWork(rec.toWork(source.id(), null), Layer.BLR, ids, null, List.of(), null, null,
-          rec.pdfCandidates()));
+          rec.pdfCandidates(), rec.licenceValues()));
     }
     return new LayerPage(out, next(job, page, pageNo, top), calls, skipped);
   }

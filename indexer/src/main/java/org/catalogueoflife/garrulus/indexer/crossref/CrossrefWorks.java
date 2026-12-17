@@ -16,6 +16,7 @@ import org.catalogueoflife.garrulus.store.content.PdfCandidate;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 import org.catalogueoflife.garrulus.store.work.TitleText;
+import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.WorkUpsert;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +54,7 @@ public final class CrossrefWorks {
     return new WorkRecord(null, doi, TitleText.clean(first(w, "title")), date, year, text(w, "volume"), text(w, "issue"),
         text(w, "page"), authors(w.path("author")), "journal-article".equals(text(w, "type")) ? "article" : text(w, "type"),
         null, null, licenseNoted(w.path("license"), doi), null, null, text(w, "abstract"), null, null, null,
-        pdfCandidates(w.path("link"), license(w.path("license"))));
+        pdfCandidates(w.path("link"), license(w.path("license"))), licenceValues(w.path("license")));
   }
 
   /**
@@ -120,13 +121,22 @@ public final class CrossrefWorks {
     return code;
   }
 
-  /** {@code cc-by}, {@code cc-by-sa}, {@code cc0}, {@code public-domain}, {@code ogl} … from a CC or OGL licence URL. */
+  /**
+   * {@code cc-by}, {@code cc-by-sa}, {@code cc0}, {@code public-domain}, {@code ogl} … from the first licence URL that
+   * maps ({@link LicencePolicy#layerLicence}).
+   */
   static @Nullable String license(JsonNode licenses) {
+    return LicencePolicy.layerLicence(Layer.CROSSREF, licenceValues(licenses));
+  }
+
+  /** Every {@code license[].URL} of the item, in its order. */
+  public static List<String> licenceValues(JsonNode licenses) {
+    List<String> out = new ArrayList<>();
     for (JsonNode l : licenses) {
-      String code = LicencePolicy.urlCode(l.path("URL").asString(null));
-      if (code != null) return code;
+      String url = l.path("URL").asString(null);
+      if (url != null && !url.isBlank()) out.add(url);
     }
-    return null;
+    return out;
   }
 
   private static String authors(JsonNode authors) {

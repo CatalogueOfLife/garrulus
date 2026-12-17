@@ -42,8 +42,6 @@ public final class OaiRecordMapper {
   static final String DC = "http://purl.org/dc/elements/1.1/";
   private static final Pattern DATE = Pattern.compile("^(\\d{4})(?:-(\\d{2})(?:-(\\d{2}))?)?.*$", Pattern.DOTALL);
   /** A Creative Commons licence named in words: "CC BY 4.0", "CC-BY-NC-SA 3.0 Unported", "CC0 1.0". */
-  private static final Pattern CC_TEXT = Pattern.compile(
-      "^cc[ -]?(0|by(?:[ -](?:nc|nd|sa))*)(?:[ -]v?\\d\\.\\d)?(?: (?:international|unported))?$");
   /** A title that starts with a series name: "Linzer biologische Beiträge / Synopsis of …" (also ":"). */
   private static final Pattern SERIES_PREFIX = Pattern.compile("^(.+?)\\s*(?:/|:)\\s+(.+)$", Pattern.DOTALL);
 
@@ -86,7 +84,7 @@ public final class OaiRecordMapper {
     List<PdfCandidate> pdfs = new ArrayList<>();
     for (String u : p.pdfs) pdfs.add(new PdfCandidate(u, "OAI", p.license, false));
     return Optional.of(new HarvestedWork(w, Layer.OAI, ids, p.language, p.texts, LanguageCodes.normalise(p.titleLang),
-        LanguageCodes.normalise(p.abstractLang), pdfs));
+        LanguageCodes.normalise(p.abstractLang), pdfs, p.rights));
   }
 
   private static final class Parsed {
@@ -174,14 +172,8 @@ public final class OaiRecordMapper {
         if (clean != null) p.texts.add(new TextIn("ABSTRACT", lang(d), "PARALLEL", clean));
       }
     }
-    for (Element rt : elements(dc, DC, "rights")) {
-      p.rights.add(rt.getTextContent());
-      String l = rightsLicense(rt.getTextContent().strip());
-      if (l != null) {
-        p.license = l;
-        break;
-      }
-    }
+    for (Element rt : elements(dc, DC, "rights")) p.rights.add(rt.getTextContent());
+    p.license = LicencePolicy.layerLicence(Layer.OAI, p.rights);
     p.language = firstText(dc, DC, "language");
     return p;
   }
@@ -340,12 +332,7 @@ public final class OaiRecordMapper {
    * for anything else.
    */
   static @Nullable String rightsLicense(@Nullable String value) {
-    String l = license(value);
-    if (l != null || value == null) return l;
-    if ("ogl".equals(LicencePolicy.normalise(value.replaceAll("\\s+", " ")))) return "ogl";
-    Matcher m = CC_TEXT.matcher(value.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " "));
-    if (!m.matches()) return null;
-    return m.group(1).equals("0") ? "cc0" : "cc-" + m.group(1).replace(' ', '-');
+    return LicencePolicy.oaiRights(value);
   }
 
   /**
@@ -444,12 +431,8 @@ public final class OaiRecordMapper {
         String href = l.getAttributeNS("http://www.w3.org/1999/xlink", "href");
         if (href.isEmpty()) href = l.getAttribute("xlink:href");
         p.rights.add(href.isEmpty() ? l.getTextContent() : href);
-        String lic = license(href);
-        if (lic != null) {
-          p.license = lic;
-          break;
-        }
       }
+      p.license = LicencePolicy.layerLicence(Layer.OAI, p.rights);
     }
     String lang = article.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang");
     p.language = lang.isEmpty() ? null : lang;

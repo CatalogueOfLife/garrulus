@@ -19,6 +19,7 @@ import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.Layer;
 import org.catalogueoflife.garrulus.store.work.Work;
+import org.catalogueoflife.garrulus.store.licence.WorkLicenceMapper;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.catalogueoflife.garrulus.store.work.WorkMerger;
 import org.slf4j.Logger;
@@ -58,10 +59,13 @@ public class MergeWorksHandler implements TaskHandler {
   private final LanguageEvidenceMapper evidence;
   private final WorkTextMapper texts;
   private final LanguageService languages;
+  private final WorkLicenceMapper workLicences;
 
   public MergeWorksHandler(WorkMapper works, WorkIdentifierMapper identifiers, WorkSightingMapper sightings,
       ContentMapper contents, HitMapper hits, TaskQueue queue, TransactionTemplate tx, LanguageEvidenceMapper evidence,
-      WorkTextMapper texts, LanguageService languages, PdfLinkMapper pdfLinks, WorkPdfMapper pdfs, PdfStore pdfStore) {
+      WorkTextMapper texts, LanguageService languages, PdfLinkMapper pdfLinks, WorkPdfMapper pdfs, PdfStore pdfStore,
+      WorkLicenceMapper workLicences) {
+    this.workLicences = workLicences;
     this.evidence = evidence;
     this.texts = texts;
     this.languages = languages;
@@ -109,6 +113,7 @@ public class MergeWorksHandler implements TaskHandler {
     WorkMerger.Merged merged = WorkMerger.merge(survivor, other, layer);
     int ids = identifiers.moveAll(otherId, survivorId);
     int sights = sightings.moveAll(otherId, survivorId);
+    workLicences.moveWork(otherId, survivorId); // a layer's values the survivor has win, as its sighting does
     int moved = contents.moveContents(otherId, survivorId);
     // a closed PDF of the younger whose file was removed by hand is not moved, nor its candidate: on the survivor it
     // would stop every later PDF fetch (a closed PDF that is gone is never fetched again)

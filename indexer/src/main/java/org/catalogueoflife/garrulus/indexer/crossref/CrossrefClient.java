@@ -173,6 +173,43 @@ public class CrossrefClient {
     return found;
   }
 
+  /**
+   * The licence URLs Crossref holds per DOI of the list ({@link DoiBatching#key}; a DOI Crossref does not know is absent,
+   * one without a licence maps to an empty list): one {@code /works?filter=doi:a,doi:b,…&select=DOI,license} request. A
+   * list of several DOIs must hold only {@link DoiBatching#batchable batchable} ones; a single other DOI is asked by
+   * {@link #work}.
+   */
+  public Map<String, List<String>> licences(List<String> dois) {
+    Map<String, List<String>> out = new LinkedHashMap<>();
+    if (dois.isEmpty()) return out;
+    if (dois.size() == 1 && !DoiBatching.batchable(dois.getFirst())) {
+      work(dois.getFirst()).ifPresent(w -> out.put(DoiBatching.key(dois.getFirst()),
+          CrossrefWorks.licenceValues(w.path("license"))));
+      return out;
+    }
+    StringBuilder f = new StringBuilder();
+    for (String d : dois) f.append(f.isEmpty() ? "" : ",").append("doi:").append(d);
+    String q = "?filter=" + enc(f.toString()) + "&rows=" + dois.size() + "&select=DOI,license"
+        + (mailto == null ? "" : "&mailto=" + enc(mailto));
+    URI uri = URI.create(base + "/works" + q);
+    HttpResponse<byte[]> resp = http.get(uri, Map.of("Accept", "application/json"));
+    int status = resp.statusCode();
+    URI safe = PoliteHttp.redact(uri);
+    if (status < 200 || status >= 300) {
+      throw new HttpProblem(safe, status, status >= 500 || status == 429, "HTTP " + status + " from Crossref: " + safe,
+          null);
+    }
+    try {
+      for (JsonNode i : FinderJson.mapper().readTree(resp.body()).path("message").path("items")) {
+        String d = i.path("DOI").asString("");
+        if (!d.isBlank()) out.put(DoiBatching.key(d), CrossrefWorks.licenceValues(i.path("license")));
+      }
+    } catch (RuntimeException e) {
+      throw new HttpProblem(safe, status, false, "Unreadable Crossref response: " + safe, e);
+    }
+    return out;
+  }
+
   /** One journal by ISSN ({@code /journals/{issn}}: title, publisher, ISSN); empty when Crossref does not know it. */
   public Optional<JsonNode> journal(String issn) {
     String path = base + "/journals/" + enc(issn);

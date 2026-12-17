@@ -83,6 +83,17 @@ public class AdminAccess {
     return currentUser.require();
   }
 
+  /**
+   * Who acted, for a record of admin changes: the ORCID iD of the admin session, else {@code token}. Call after
+   * {@link #check}.
+   */
+  public String actor(@Nullable String tokenHeader) {
+    Long id = requester(tokenHeader);
+    if (id == null) return "token";
+    AppUser user = accounts.findById(id);
+    return user != null && user.orcid() != null ? user.orcid() : "user:" + id;
+  }
+
   private static @Nullable String rawHeader() {
     if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes a) {
       return a.getRequest().getHeader(AdminOrcids.TOKEN_HEADER);

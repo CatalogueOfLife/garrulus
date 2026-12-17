@@ -24,6 +24,9 @@ public interface LicenceUnmappedMapper {
       @Param("limit") int limit);
 
   /** Marks a value as ignored (now) or not; returns the rows changed (0 for an unknown value). */
+  /** Deletes the rows whose value is a URL of this licence page ({@link LicenceKeys#pageKey}): the page is mapped. */
+  int deleteByPage(@Param("pageKey") String pageKey);
+
   int setIgnored(@Param("origin") String origin, @Param("value") String value, @Param("ignored") boolean ignored);
 
   /** The value, or null. */

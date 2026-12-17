@@ -63,4 +63,13 @@ public class FileBlobStore implements BlobStore {
   public boolean exists(String sha256) {
     return Files.exists(path(sha256));
   }
+
+  @Override
+  public boolean delete(String sha256) {
+    try {
+      return Files.deleteIfExists(path(sha256));
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
 }

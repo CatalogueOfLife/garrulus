@@ -93,6 +93,15 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
 
 - Task types: `SEED_SOURCES`, `ADD_SOURCE`, `MERGE_SOURCE` (see journal-admin.md, "Merging journals"), `ONBOARD_SOURCE`, `HARVEST_OPENALEX` (`window` LIVE or SWEEP),
   `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks: see pdf-route.md). Only onboarded FOLLOWED sources are harvested.
+- Licence task types (content.md, "Licence values and pages"): `LICENCE_REINTERPRET` (`{"page":"<key>"}` or `{}`;
+  queued by web after a licence page change, by the monthly page check and at the indexer's start once per build) →
+  `LICENCE_APPLY` (`{"workIds":[…],"withhold":bool}`, REPROCESS, 500 works a task); `LICENCE_PAGE_READ`
+  (`{"readId"}`, LIVE, an admin's read of a page); `LICENCE_PAGE_CHECK` (`{}`, monthly, key
+  `licence-page-check:<yyyy-MM>`); the one-off admin `LICENCE_BACKFILL` (`{"afterId":0,"batch":100}`, BACKGROUND,
+  only with Markus's go-ahead after the V34 deploy): asks Crossref for the licences of the works stored before licence
+  values were kept, 100 DOIs a request (`/works?filter=doi:…&select=DOI,license`, polite pool), keeps their `CROSSREF`
+  values, queues `LICENCE_APPLY` for the works whose licence they change and continues per batch (key
+  `licence-backfill:<afterId>`); works without a DOI are skipped, other layers fill their values on their next harvest.
 - Index task types (M3): `FIND_NAMES` (`workId`) → `MATCH_NAMES` (`workId`) → the work is `INDEXED`; `XR_CHECK` (`{}`),
   `REBUILD_STATS`, `CATEGORISE_SOURCES`, `EVALUATE_HITS` (`workId`; enqueued after a work is `INDEXED` and by `RESCORE_SALIENCE` for works with a new main subject: writes `hit` rows for matching subscriptions once per subscription, work and kind; `NOTIFIED` is unused), `RESCORE_SALIENCE` (`{"afterId":0,"batch":500,"all":false}`: recomputes salience, main subject and the work's codes/taxgroups/has_acts from stored mentions and the current ubiquity, placements untouched, continues per batch at REPROCESS; targeted at works with a name whose ubiquity penalty moved by more than 0.05 since `name_ubiquity.scored_share`, `REBUILD_STATS` enqueues it when there is one; admin `{"all":true}` rescores everything, e.g. after changing salience properties), the one-off admin `CLEAN_TITLES` (`{"afterId":0,"batch":1000}`: runs `TitleText.clean`, which the harvest applies to every incoming title (entities decoded, markup stripped, whitespace collapsed), over the stored work titles in id order, continues per batch at REPROCESS, writes only changed titles; a named work whose document changes with its title gets `FIND_NAMES` at REPROCESS) and the admin-only `FIND_PENDING` (`{"limit":n}`, default 100), which enqueues
   `FIND_NAMES` for up to n `CONTENT_RESOLVED` works the finder never saw, highest work id first. The queue runs by

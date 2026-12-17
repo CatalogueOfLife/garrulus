@@ -92,6 +92,9 @@ public interface WorkMapper {
   /** Sets the title and bumps modified; nothing else changes. */
   int setTitle(@Param("id") long id, @Param("title") @Nullable String title);
 
+  /** Sets the work's licence alone (a licence value read anew); the other access fields stay. */
+  int setLicense(@Param("id") long id, @Param("license") @Nullable String license);
+
   /**
    * Sets {@code title_lang} and {@code abstract_lang}, the language a layer gave the work's own title and abstract
    * when it is not the article's (Magtech's English feed). A null argument leaves the stored value as it is. Returns

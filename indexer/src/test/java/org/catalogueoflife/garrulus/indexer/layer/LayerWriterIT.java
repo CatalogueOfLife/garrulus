@@ -70,6 +70,23 @@ class LayerWriterIT extends AbstractPostgresIT {
   }
 
   @Test
+  void layerWriterStoresTheRawLicenceValues() {
+    // a copyright statement names no licence and is left out; a publisher's terms page is kept (it may be mapped)
+    HarvestedWork hw = harvested("10.5555/lic1", today().minusDays(3)).withLicenceValues(List.of(
+        "Copyright (c) 2026 A", "https://publisher.example/terms", " https://creativecommons.org/licenses/by/4.0/ "));
+    writer.store(hw, LayerMode.LIVE, TaskPriority.LIVE);
+    long id = count("SELECT id FROM work WHERE doi = '10.5555/lic1'");
+    assertThat(jdbc.queryForList("SELECT l.layer || ' ' || l.ord || ' ' || v.value FROM work_licence l "
+        + "JOIN licence_value v ON v.id = l.value_id WHERE l.work_id = ? ORDER BY l.ord", String.class, id))
+        .containsExactly("OAI 0 https://publisher.example/terms", "OAI 1 https://creativecommons.org/licenses/by/4.0/");
+    java.sql.Timestamp seen = jdbc.queryForObject("SELECT max(seen) FROM work_licence WHERE work_id = ?",
+        java.sql.Timestamp.class, id);
+    writer.store(hw, LayerMode.LIVE, TaskPriority.LIVE); // unchanged: not rewritten
+    assertThat(jdbc.queryForObject("SELECT max(seen) FROM work_licence WHERE work_id = ?", java.sql.Timestamp.class,
+        id)).isEqualTo(seen);
+  }
+
+  @Test
   void layerWriterStoresCandidates() {
     HarvestedWork hw = harvested("10.5555/pdf1", today().minusDays(3));
     HarvestedWork with = new HarvestedWork(hw.work(), hw.layer(), hw.ids(), null, List.of(), null, null, List.of(

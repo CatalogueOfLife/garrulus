@@ -106,7 +106,9 @@ class DataCiteRecordsTest {
   void licenceFromTheIdentifierWhenTheUriIsNone() throws IOException {
     ObjectNode r = (ObjectNode) record("dc-bullshf.json", 0).deepCopy();
     r.path("attributes").withArray("rightsList").addObject().put("rightsIdentifier", "cc0-1.0");
-    assertThat(DataCiteRecords.toHarvested(r, 7L, TYPES, null).work().license()).isEqualTo("cc0");
+    HarvestedWork hw = DataCiteRecords.toHarvested(r, 7L, TYPES, null);
+    assertThat(hw.work().license()).isEqualTo("cc0");
+    assertThat(hw.licenceValues()).contains("cc0-1.0");
   }
 
   @Test

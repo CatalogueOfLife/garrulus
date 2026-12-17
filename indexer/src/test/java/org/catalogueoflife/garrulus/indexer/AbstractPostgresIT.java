@@ -36,6 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "garrulus.finder.url=",
     "garrulus.finder.dictionary=",
     "garrulus.finder.rollout-on-start=false",
+    "garrulus.licences.reinterpret-on-start=false",
     "garrulus.openalex.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.openalex.content.base-url=" + AbstractPostgresIT.UNROUTABLE,
     "garrulus.openalex.api-key=",

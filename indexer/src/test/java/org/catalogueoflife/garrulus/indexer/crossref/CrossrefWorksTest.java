@@ -34,6 +34,7 @@ class CrossrefWorksTest {
     assertEquals("503-515", w.pages());
     assertEquals("article", w.type());
     assertEquals("cc-by", w.license());
+    assertEquals(java.util.List.of("http://creativecommons.org/licenses/by/3.0/"), w.licenceValues());
     assertNull(w.openalexId());
     assertNull(w.openalexHasTei());
     assertNull(w.sourceOpenalexId());
@@ -92,6 +93,17 @@ class CrossrefWorksTest {
         "{\"title\":[\"Same\"],\"original-title\":[\"Same\"]}")).isEmpty());
     assertTrue(CrossrefWorks.texts(FinderJson.mapper().readTree("{\"title\":[\"T\"],\"original-title\":[]}")).isEmpty());
     assertTrue(CrossrefClient.SELECT.contains("original-title"));
+  }
+
+  @Test
+  void everyLicenceUrlIsKeptInOrder() {
+    JsonNode n = FinderJson.mapper().readTree("{\"DOI\":\"10.1/X\",\"title\":[\"T\"],\"license\":["
+        + "{\"URL\":\"https://www.elsevier.com/tdm/userlicense/1.0/\"},"
+        + "{\"URL\":\"http://creativecommons.org/licenses/by-nc/4.0/\"}]}");
+    WorkRecord w = CrossrefWorks.parse(n);
+    assertEquals(java.util.List.of("https://www.elsevier.com/tdm/userlicense/1.0/",
+        "http://creativecommons.org/licenses/by-nc/4.0/"), w.licenceValues());
+    assertEquals("cc-by-nc", w.license());
   }
 
   @Test

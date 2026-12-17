@@ -87,14 +87,15 @@ public final class ZenodoRecords {
     JsonNode journal = record.path("custom_fields").path("journal:journal");
     String description = m.path("description").asString(null);
     String abs = isCitationLine(description, title) ? null : FeedAbstracts.toJats(description, title);
-    String license = license(m.path("rights"), doi != null ? doi.value() : zenodo == null ? null : zenodo.value());
+    List<String> licenceValues = licenceValues(m.path("rights"));
+    String license = license(licenceValues, doi != null ? doi.value() : zenodo == null ? null : zenodo.value());
     String declared = declaredLanguage(m.path("languages"));
     Work w = new Work(null, null, doi == null ? null : doi.value(), sourceId, title, date, year,
         text(journal, "volume"), text(journal, "issue"), text(journal, "pages"), authors(m.path("creators")),
         "article", LanguageCodes.normalise(declared), null, license, null, null, null, null, null, null, null, null,
         null, null, null, abs, null, null, null, null, abs == null ? null : "ZENODO", null);
     return new HarvestedWork(w, Layer.ZENODO, ids, declared, List.<TextIn>of(), null, null,
-        pdfCandidates(record, license));
+        pdfCandidates(record, license), licenceValues);
   }
 
   /**
@@ -197,25 +198,23 @@ public final class ZenodoRecords {
     return FinderJson.mapper().writeValueAsString(out);
   }
 
-  /** The code of the first of {@code metadata.rights[]} that is one ({@code id}, else the licence URL); else null. */
-  private static @Nullable String license(JsonNode rights, @Nullable String example) {
+  /** The raw values of {@code metadata.rights[]} in order: each entry's {@code id}, then its licence URL. */
+  static List<String> licenceValues(JsonNode rights) {
     List<String> values = new ArrayList<>();
     for (JsonNode r : rights) {
       String id = text(r, "id");
-      if (id != null) {
-        String n = LicencePolicy.normalise(id);
-        if (LicencePolicy.isCode(n)) return n;
-        values.add(id);
-      }
+      if (id != null) values.add(id);
       String url = text(r.path("props"), "url");
-      if (url != null) {
-        String code = LicencePolicy.urlCode(url);
-        if (code != null) return code;
-        values.add(url);
-      }
+      if (url != null) values.add(url);
     }
-    LicenceMisses.noteAll(LicenceMisses.ZENODO, values, example);
-    return null;
+    return values;
+  }
+
+  /** The code of the first of {@code metadata.rights[]} that is one ({@code id}, else the licence URL); else null. */
+  private static @Nullable String license(List<String> values, @Nullable String example) {
+    String code = LicencePolicy.layerLicence(Layer.ZENODO, values);
+    if (code == null) LicenceMisses.noteAll(LicenceMisses.ZENODO, values, example);
+    return code;
   }
 
   /** The first {@code metadata.languages[].id} (ISO 639-3, "eng"), raw; the work stores it normalised. */

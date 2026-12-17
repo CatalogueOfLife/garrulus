@@ -86,6 +86,11 @@ export function ProtocolsPage() {
           Full text is kept and shown only under an open licence. For other papers, Garrulus keeps the names it found
           and short snippets.
         </li>
+        <li>
+          When your articles name a journal policy page as their licence, an editor reads that page before Garrulus
+          counts its licence. Garrulus reads it again once a month and compares only the policy text. If the policy
+          changes or disappears, Garrulus stops keeping the full text until an editor has read the page again.
+        </li>
       </ul>
       <p>
         Questions about your journal: see <Link to="/about#contact">Contact</Link>.

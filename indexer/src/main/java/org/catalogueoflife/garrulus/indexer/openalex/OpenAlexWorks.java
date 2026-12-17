@@ -64,7 +64,8 @@ public final class OpenAlexWorks {
         pmcid(text(w.path("ids"), "pmcid")),
         w.path("has_content").path("grobid_xml").asBoolean(false),
         shortId(text(w.path("primary_location").path("source"), "id")),
-        pdfCandidates(w.path("locations")));
+        pdfCandidates(w.path("locations")),
+        license == null || license.isBlank() ? List.of() : List.of(license.strip()));
   }
 
   /**

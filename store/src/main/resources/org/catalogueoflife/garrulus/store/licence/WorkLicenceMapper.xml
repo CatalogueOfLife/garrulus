@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.licence.WorkLicenceMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.licence.WorkLicence">
+    <constructor>
+      <arg column="work_id" javaType="_long"/>
+      <arg column="layer" javaType="string"/>
+      <arg column="ord" javaType="_short"/>
+      <arg column="value_id" javaType="_int"/>
+      <arg column="value" javaType="string"/>
+      <arg column="seen" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <select id="forWork" resultMap="result">
+    SELECT l.work_id, l.layer, l.ord, l.value_id, v.value, l.seen
+    FROM work_licence l JOIN licence_value v ON v.id = l.value_id
+    WHERE l.work_id = #{workId} ORDER BY l.layer, l.ord
+  </select>
+
+  <delete id="deleteLayer">
+    DELETE FROM work_licence WHERE work_id = #{workId} AND layer = #{layer}
+  </delete>
+
+  <insert id="insert">
+    INSERT INTO work_licence (work_id, layer, ord, value_id, seen) VALUES (#{workId}, #{layer}, #{ord}, #{valueId}, #{seen})
+  </insert>
+
+  <select id="worksWithValue" resultType="long">
+    SELECT DISTINCT work_id FROM work_licence WHERE value_id = #{valueId} AND work_id &gt; #{afterWorkId}
+    ORDER BY work_id LIMIT #{limit}
+  </select>
+
+  <update id="moveWork">
+    WITH dropped AS (
+      DELETE FROM work_licence f WHERE f.work_id = #{fromWork}
+        AND EXISTS (SELECT 1 FROM work_licence t WHERE t.work_id = #{toWork} AND t.layer = f.layer)
+      RETURNING 1
+    )
+    UPDATE work_licence f SET work_id = #{toWork} WHERE f.work_id = #{fromWork}
+      AND NOT EXISTS (SELECT 1 FROM work_licence t WHERE t.work_id = #{toWork} AND t.layer = f.layer)
+  </update>
+</mapper>

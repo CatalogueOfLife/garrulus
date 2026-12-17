@@ -291,16 +291,8 @@ public class PdfRoute implements ContentRoute {
     return Optional.empty();
   }
 
-  /**
-   * The licence the full text is given under: the fetch licence when it and the work's are both open; else the work's
-   * when it has one that is not open; else the fetch licence when that is not open; else none (an open fetch licence
-   * of a work without one: closed).
-   */
   private @Nullable String governing(@Nullable String fetch, @Nullable String work) {
-    boolean fetchOpen = policy.isOpen(fetch);
-    if (fetchOpen && policy.isOpen(work)) return fetch;
-    if (work != null && !policy.isOpen(work)) return work;
-    return fetchOpen ? null : fetch;
+    return policy.governing(fetch, work);
   }
 
   private static boolean open(WorkPdf p) {

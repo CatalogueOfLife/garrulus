@@ -150,13 +150,14 @@ public final class DataCiteRecords {
     String first = text(container, "firstPage");
     String last = text(container, "lastPage");
     String pages = first == null ? null : last == null || last.equals(first) ? first : first + "-" + last;
-    String license = license(a.path("rightsList"), doi.value(), countLicences);
+    List<String> licenceValues = licenceValues(a.path("rightsList"));
+    String license = license(licenceValues, doi.value(), countLicences);
     Work w = new Work(null, null, doi.value(), sourceId, title, date, year, text(container, "volume"),
         text(container, "issue"), pages, authors(a.path("creators")), "article", language, null, license, null,
         null, null, null, null, null, null, null, null, null, null, abs, null, null, null, null,
         abs == null ? null : "DATACITE", null);
     return new HarvestedWork(w, Layer.DATACITE, List.of(doi), declared, texts, titleLang, absLang,
-        pdfCandidates(a, license));
+        pdfCandidates(a, license), licenceValues);
   }
 
   /**
@@ -249,25 +250,25 @@ public final class DataCiteRecords {
     return FinderJson.mapper().writeValueAsString(out);
   }
 
-  /** The code of the first of {@code rightsList[]} that gives one: the {@code rightsUri}s, then the identifiers. */
-  private static @Nullable String license(JsonNode rights, String example, boolean count) {
+  /** The raw values of {@code rightsList[]}: every {@code rightsUri}, then every {@code rightsIdentifier}. */
+  static List<String> licenceValues(JsonNode rights) {
     List<String> values = new ArrayList<>();
     for (JsonNode r : rights) {
       String url = text(r, "rightsUri");
-      if (url == null) continue;
-      String code = LicencePolicy.urlCode(url);
-      if (code != null) return code;
-      values.add(url);
+      if (url != null) values.add(url);
     }
     for (JsonNode r : rights) {
       String id = text(r, "rightsIdentifier");
-      if (id == null) continue;
-      String n = LicencePolicy.normalise(id);
-      if (LicencePolicy.isCode(n)) return n;
-      values.add(id);
+      if (id != null) values.add(id);
     }
-    if (count) LicenceMisses.noteAll(LicenceMisses.DATACITE, values, example);
-    return null;
+    return values;
+  }
+
+  /** The code of the first of {@code rightsList[]} that gives one: the {@code rightsUri}s, then the identifiers. */
+  private static @Nullable String license(List<String> values, String example, boolean count) {
+    String code = LicencePolicy.layerLicence(Layer.DATACITE, values);
+    if (code == null && count) LicenceMisses.noteAll(LicenceMisses.DATACITE, values, example);
+    return code;
   }
 
   private static @Nullable String text(JsonNode n, String field) {

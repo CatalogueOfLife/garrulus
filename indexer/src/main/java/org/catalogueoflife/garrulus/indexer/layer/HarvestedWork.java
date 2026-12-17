@@ -14,14 +14,28 @@ import org.jspecify.annotations.Nullable;
  * {@code texts} are further versions of its title and abstract. {@code titleLang} and {@code abstractLang} are the
  * language of the work's own title and abstract when the layer knows it (they are not the article's language when the
  * layer delivers a translation, as Magtech's English feed does). {@code pdfCandidates} are the links the record gives to the
- * article's PDF (any licence; {@link LayerWriter} stores them with the work).
+ * article's PDF (any licence; {@link LayerWriter} stores them with the work). {@code licenceValues} are the raw licence
+ * values of the record in its order ({@code work.license()} is the layer's reading of them); {@link LayerWriter} keeps
+ * them for the work ({@code work_licence}).
  */
 public record HarvestedWork(Work work, Layer layer, List<Identifier> ids, @Nullable String declaredLanguage,
-    List<TextIn> texts, @Nullable String titleLang, @Nullable String abstractLang, List<PdfCandidate> pdfCandidates) {
+    List<TextIn> texts, @Nullable String titleLang, @Nullable String abstractLang, List<PdfCandidate> pdfCandidates,
+    List<String> licenceValues) {
 
   public HarvestedWork {
     texts = texts == null ? List.of() : List.copyOf(texts);
     pdfCandidates = pdfCandidates == null ? List.of() : List.copyOf(pdfCandidates);
+    licenceValues = licenceValues == null ? List.of() : List.copyOf(licenceValues);
+  }
+
+  public HarvestedWork(Work work, Layer layer, List<Identifier> ids, @Nullable String declaredLanguage,
+      List<TextIn> texts, @Nullable String titleLang, @Nullable String abstractLang, List<PdfCandidate> pdfCandidates) {
+    this(work, layer, ids, declaredLanguage, texts, titleLang, abstractLang, pdfCandidates, List.of());
+  }
+
+  /** This record with its raw licence values. */
+  public HarvestedWork withLicenceValues(List<String> values) {
+    return new HarvestedWork(work, layer, ids, declaredLanguage, texts, titleLang, abstractLang, pdfCandidates, values);
   }
 
   public HarvestedWork(Work work, Layer layer, List<Identifier> ids, @Nullable String declaredLanguage,
@@ -34,7 +48,7 @@ public record HarvestedWork(Work work, Layer layer, List<Identifier> ids, @Nulla
     if (more.isEmpty()) return this;
     List<PdfCandidate> all = new java.util.ArrayList<>(pdfCandidates);
     all.addAll(more);
-    return new HarvestedWork(work, layer, ids, declaredLanguage, texts, titleLang, abstractLang, all);
+    return new HarvestedWork(work, layer, ids, declaredLanguage, texts, titleLang, abstractLang, all, licenceValues);
   }
 
   public HarvestedWork(Work work, Layer layer, List<Identifier> ids, @Nullable String declaredLanguage,

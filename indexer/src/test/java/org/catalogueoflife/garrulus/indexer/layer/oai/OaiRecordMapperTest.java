@@ -108,9 +108,11 @@ class OaiRecordMapperTest {
         + "<dc:rights>https://creativecommons.org/licenses/by-nc/4.0/</dc:rights></oai_dc:dc>";
     OaiRecord r = new OaiRecord("oai:journal.example.org:12", false, null, List.of(),
         OaiPmhClient.parse(xml.getBytes(StandardCharsets.UTF_8)).getDocumentElement(), "oai_dc");
-    Work w = OaiRecordMapper.toHarvested(r, 1L).orElseThrow().work();
+    HarvestedWork hw = OaiRecordMapper.toHarvested(r, 1L).orElseThrow();
+    Work w = hw.work();
     assertThat(w.doi()).isEqualTo("10.5555/first.one");
     assertThat(w.license()).isEqualTo("cc-by-nc");
+    assertThat(hw.licenceValues()).containsExactly("https://creativecommons.org/licenses/by-nc/4.0/");
   }
 
   @Test

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.licence.LicencePageMapper">
+
+  <resultMap id="page" type="org.catalogueoflife.garrulus.store.licence.LicencePage">
+    <constructor>
+      <arg column="page_key" javaType="string"/>
+      <arg column="code" javaType="string"/>
+      <arg column="state" javaType="string"/>
+      <arg column="read_url" javaType="string"/>
+      <arg column="selector" javaType="string"/>
+      <arg column="policy_text" javaType="string"/>
+      <arg column="policy_hash" javaType="string"/>
+      <arg column="note" javaType="string"/>
+      <arg column="confirmed_by" javaType="string"/>
+      <arg column="confirmed_at" javaType="java.time.Instant"/>
+      <arg column="created" javaType="java.time.Instant"/>
+      <arg column="last_check_at" javaType="java.time.Instant"/>
+      <arg column="last_check_outcome" javaType="string"/>
+      <arg column="last_check_text" javaType="string"/>
+      <arg column="last_check_hash" javaType="string"/>
+      <arg column="unreachable_since" javaType="java.time.Instant"/>
+      <arg column="suspended_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="event" type="org.catalogueoflife.garrulus.store.licence.LicencePageEvent">
+    <constructor>
+      <arg column="id" javaType="java.lang.Long"/>
+      <arg column="page_key" javaType="string"/>
+      <arg column="at" javaType="java.time.Instant"/>
+      <arg column="actor" javaType="string"/>
+      <arg column="action" javaType="string"/>
+      <arg column="old_code" javaType="string"/>
+      <arg column="new_code" javaType="string"/>
+      <arg column="policy_hash" javaType="string"/>
+      <arg column="note" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="cols">page_key, code, state, read_url, selector, policy_text, policy_hash, note, confirmed_by, confirmed_at,
+    created, last_check_at, last_check_outcome, last_check_text, last_check_hash, unreachable_since, suspended_at</sql>
+
+  <select id="all" resultMap="page">
+    SELECT <include refid="cols"/> FROM licence_page ORDER BY page_key
+  </select>
+
+  <select id="get" resultMap="page">
+    SELECT <include refid="cols"/> FROM licence_page WHERE page_key = #{pageKey}
+  </select>
+
+  <insert id="upsert">
+    INSERT INTO licence_page (page_key, code, state, read_url, selector, policy_text, policy_hash, note, confirmed_by,
+      confirmed_at, last_check_at, last_check_outcome, last_check_text, last_check_hash, unreachable_since, suspended_at)
+    VALUES (#{p.pageKey}, #{p.code}, #{p.state}, #{p.readUrl}, #{p.selector}, #{p.policyText}, #{p.policyHash},
+      #{p.note}, #{p.confirmedBy}, #{p.confirmedAt}, #{p.lastCheckAt}, #{p.lastCheckOutcome}, #{p.lastCheckText},
+      #{p.lastCheckHash}, #{p.unreachableSince}, #{p.suspendedAt})
+    ON CONFLICT (page_key) DO UPDATE SET code = EXCLUDED.code, state = EXCLUDED.state, read_url = EXCLUDED.read_url,
+      selector = EXCLUDED.selector, policy_text = EXCLUDED.policy_text, policy_hash = EXCLUDED.policy_hash,
+      note = EXCLUDED.note, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = EXCLUDED.confirmed_at,
+      last_check_at = EXCLUDED.last_check_at, last_check_outcome = EXCLUDED.last_check_outcome,
+      last_check_text = EXCLUDED.last_check_text, last_check_hash = EXCLUDED.last_check_hash,
+      unreachable_since = EXCLUDED.unreachable_since, suspended_at = EXCLUDED.suspended_at
+  </insert>
+
+  <delete id="delete">
+    DELETE FROM licence_page WHERE page_key = #{pageKey}
+  </delete>
+
+  <update id="recordCheck">
+    UPDATE licence_page SET last_check_at = #{at}, last_check_outcome = #{outcome},
+      last_check_text = COALESCE(#{text}, last_check_text), last_check_hash = COALESCE(#{hash}, last_check_hash),
+      unreachable_since = #{unreachableSince}
+    WHERE page_key = #{pageKey}
+  </update>
+
+  <update id="setBaseline">
+    UPDATE licence_page SET policy_text = #{text}, policy_hash = #{hash} WHERE page_key = #{pageKey}
+  </update>
+
+  <update id="suspend">
+    UPDATE licence_page SET state = 'SUSPENDED', suspended_at = COALESCE(suspended_at, #{at}) WHERE page_key = #{pageKey}
+  </update>
+
+  <update id="confirm">
+    UPDATE licence_page SET state = 'ACTIVE', suspended_at = NULL, unreachable_since = NULL, policy_text = #{text},
+      policy_hash = #{hash}, confirmed_by = #{by}, confirmed_at = #{at}
+    WHERE page_key = #{pageKey}
+  </update>
+
+  <insert id="addEvent">
+    INSERT INTO licence_page_event (page_key, at, actor, action, old_code, new_code, policy_hash, note)
+    VALUES (#{e.pageKey}, #{e.at}, #{e.actor}, #{e.action}, #{e.oldCode}, #{e.newCode}, #{e.policyHash}, #{e.note})
+  </insert>
+
+  <select id="events" resultMap="event">
+    SELECT id, page_key, at, actor, action, old_code, new_code, policy_hash, note FROM licence_page_event
+    WHERE page_key = #{pageKey} ORDER BY at, id
+  </select>
+</mapper>

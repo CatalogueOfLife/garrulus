@@ -69,10 +69,12 @@ class OpenAlexWorksTest {
          "best_oa_location":{"license":"public-domain","version":"submittedVersion","is_oa":true},
          "primary_location":{"license":null,"version":"publishedVersion","is_oa":false}}""");
     assertNull(OpenAlexWorks.parse(n).license());
+    assertEquals(java.util.List.of(), OpenAlexWorks.parse(n).licenceValues());
     JsonNode published = FinderJson.mapper().readTree("""
         {"id":"https://openalex.org/W2","best_oa_location":{"license":"cc-by","version":"publishedVersion"},
          "primary_location":{"license":null}}""");
     assertEquals("cc-by", OpenAlexWorks.parse(published).license());
+    assertEquals(java.util.List.of("cc-by"), OpenAlexWorks.parse(published).licenceValues());
   }
 
   @Test

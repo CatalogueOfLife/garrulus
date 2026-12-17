@@ -61,6 +61,9 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
     jdbc.update("INSERT INTO work_identifier (work_id, scheme, value, first_layer) VALUES (?, 'PMID', '77', 'OPENALEX')", b);
     jdbc.update("INSERT INTO work_sighting (work_id, layer) VALUES (?, 'OPENALEX')", b);
     jdbc.update("INSERT INTO work_sighting (work_id, layer) VALUES (?, 'BLR')", a);
+    int v = jdbc.queryForObject("INSERT INTO licence_value (value) VALUES ('merge-test cc-by') ON CONFLICT (value) "
+        + "DO UPDATE SET value = EXCLUDED.value RETURNING id", Integer.class);
+    jdbc.update("INSERT INTO work_licence (work_id, layer, ord, value_id) VALUES (?, 'OPENALEX', 0, ?)", b, v);
 
     handler.handle(task(a, b));
 
@@ -70,6 +73,7 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
         .containsEntry("meta_layer", "OPENALEX");
     assertThat(count("SELECT count(*) FROM work_identifier WHERE work_id = ? AND scheme = 'PMID'", a)).isEqualTo(1);
     assertThat(count("SELECT count(*) FROM work_sighting WHERE work_id = ?", a)).isEqualTo(2);
+    assertThat(count("SELECT count(*) FROM work_licence WHERE work_id = ? AND layer = 'OPENALEX'", a)).isEqualTo(1);
   }
 
   @Test

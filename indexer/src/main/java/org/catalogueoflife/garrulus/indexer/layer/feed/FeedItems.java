@@ -58,10 +58,6 @@ public final class FeedItems {
       "nov", "dec");
 
   /** {@code Creative Commons Attribution-NonCommercial 4.0 International} and the like, without the version. */
-  private static final Pattern CC_WORDS = Pattern.compile(
-      "^(?:creative commons )?attribution((?:[\\s,-]+(?:non-?commercial|no-?derivatives?|no-?derivs|share-?alike))*)"
-          + "(?:\\s+v?\\d\\.\\d)?(?:\\s+(?:international|unported|generic|licen[cs]e|public))*$");
-
   private FeedItems() {}
 
   /** Items dated further ahead than this many days (an issue date) are placed by their first-seen day (HitWindow). */
@@ -92,7 +88,7 @@ public final class FeedItems {
         null, null, null, null, null, null, null, null, abs, null, null, null, null, abs == null ? null : "FEED", null);
     List<PdfCandidate> pdfs = new ArrayList<>();
     for (java.net.URI u : item.pdfLinks()) pdfs.add(new PdfCandidate(u.toString(), "FEED", w.license(), false));
-    return new HarvestedWork(w, Layer.FEED, ids, null, List.of(), null, null, pdfs);
+    return new HarvestedWork(w, Layer.FEED, ids, null, List.of(), null, null, pdfs, item.rights());
   }
 
   // ---- title ----
@@ -219,29 +215,8 @@ public final class FeedItems {
 
   // ---- licence ----
 
-  /** The code of the first rights value that maps to a licence; null when none does. */
+  /** The code of the first rights value that maps to a licence ({@link LicencePolicy#feedRights}); null when none does. */
   private static @Nullable String licence(List<String> rights) {
-    for (String r : rights) {
-      String code = licenceCode(r);
-      if (code != null) return code;
-    }
-    return null;
-  }
-
-  private static @Nullable String licenceCode(String value) {
-    String v = value.strip().replaceAll("\\s+", " ");
-    if (v.isEmpty()) return null;
-    if (v.regionMatches(true, 0, "http", 0, 4)) return LicencePolicy.urlCode(v);
-    String code = LicencePolicy.normalise(v);
-    if (LicencePolicy.isCode(code)) return code;
-    String words = v.toLowerCase(Locale.ROOT).replaceAll("\\s*\\([^)]*\\)", "").strip();
-    Matcher m = CC_WORDS.matcher(words);
-    if (!m.matches()) return null;
-    String terms = m.group(1);
-    StringBuilder sb = new StringBuilder("cc-by");
-    if (terms.contains("noncommercial") || terms.contains("non-commercial")) sb.append("-nc");
-    if (terms.contains("noderiv") || terms.contains("no-deriv")) sb.append("-nd");
-    if (terms.contains("sharealike") || terms.contains("share-alike")) sb.append("-sa");
-    return sb.toString();
+    return LicencePolicy.layerLicence(Layer.FEED, rights);
   }
 }

@@ -313,6 +313,9 @@ garrulus:
     config: ${FINDER_CONFIG:}
   blobs:
     dir: ${GARRULUS_BLOBS_DIR:./data/blobs}
+  licences:
+    # the monthly check of mapped licence pages (LICENCE_PAGE_CHECK; UTC, behind garrulus.harvest.enabled, - = off)
+    page-check-cron: ${GARRULUS_LICENCES_PAGE_CHECK_CRON:0 0 4 1 * *}
   content:
     # transient store of full text that may not be kept, until FIND_NAMES has run; purged after spool-max-age
     spool-dir: ${GARRULUS_SPOOL_DIR:./data/spool}

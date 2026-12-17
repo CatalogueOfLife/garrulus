@@ -29,3 +29,6 @@
 .subRow td { border-bottom: 1px solid var(--gr-rule-soft); padding-top: 0; color: var(--gr-grey); font-size: var(--gr-type-small-size); }
 .tight td, .tight th { border-bottom: none; }
 .sampleTitles { margin: 4px 0; padding-left: 1.5em; font-size: var(--gr-type-small-size); }
+.policyText { font-family: var(--gr-font-text); white-space: pre-wrap; max-height: 40vh; overflow: auto; border-left: 2px solid var(--gr-rule-soft); padding-left: var(--gr-space-3); margin: var(--gr-space-3) 0; }
+.policyText del { color: var(--gr-red); }
+.policyText ins { text-decoration: underline; text-decoration-color: var(--gr-red); }

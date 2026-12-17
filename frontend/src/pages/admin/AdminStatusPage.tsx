@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Button, Tabs } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type FeedLead, type HttpStatRow, type PdfStatus, type UnmappedLicence,
+  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type AdminStatus, type FeedLead, type HttpStatRow, type PdfStatus, type UnmappedLicence,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
@@ -11,13 +11,14 @@ import { QueryState, errMessage } from './adminUi';
 import { ServicesSection } from './ServicesSection';
 import { NestedTable, bytesText, seconds, useTabParam } from './adminTables';
 import { SearchIndexSection } from './SearchIndexSection';
+import { LicencePagesSection } from './LicencePagesSection';
 import { tierLabel } from '../../ui/tierLabel';
 
 /**
  * The licence values the indexer could not map. A value that names no licence to map (a publisher's terms page, a
  * copyright notice) is ignored: still counted, no longer listed here; the ignored ones can be shown and listed again.
  */
-function UnmappedLicences({ rows }: { rows: UnmappedLicence[] }) {
+function UnmappedLicences({ rows, onMap }: { rows: UnmappedLicence[]; onMap?: (url: string) => void }) {
   const client = useQueryClient();
   const [showIgnored, setShowIgnored] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -37,8 +38,12 @@ function UnmappedLicences({ rows }: { rows: UnmappedLicence[] }) {
       <tbody>{list.map((l) => (
         <tr key={`${l.origin} ${l.value}`}><td>{l.origin}</td><td className={classes.mono}>{l.value}</td>
           <td className={classes.num}>{l.seen}</td><td>{l.lastSeen.slice(0, 10)}</td><td>{l.example ?? ''}</td>
-          <td><Button size="compact-xs" variant="default" disabled={mark.isPending}
-            onClick={() => mark.mutate({ l, ignored: ignore })}>{ignore ? 'Ignore' : 'List again'}</Button></td></tr>))}</tbody>
+          <td><div className={classes.actions}>
+            {onMap && /^https?:\/\//i.test(l.value) && (
+              <Button size="compact-xs" variant="default" onClick={() => onMap(l.value)}>Map</Button>)}
+            <Button size="compact-xs" variant="default" disabled={mark.isPending}
+              onClick={() => mark.mutate({ l, ignored: ignore })}>{ignore ? 'Ignore' : 'List again'}</Button>
+          </div></td></tr>))}</tbody>
     </table></div>
   );
   return (
@@ -59,6 +64,17 @@ function UnmappedLicences({ rows }: { rows: UnmappedLicence[] }) {
         </QueryState>
       )}
     </section>
+  );
+}
+
+/** The Licences tab: the mapped licence pages above the unmapped values; "Map" on an unmapped URL opens the map dialog. */
+function LicencesTab({ status }: { status: (body: (d: AdminStatus) => ReactNode) => ReactNode }) {
+  const [mapUrl, setMapUrl] = useState<string | null>(null);
+  return (
+    <>
+      <LicencePagesSection mapUrl={mapUrl} onMapClosed={() => setMapUrl(null)} />
+      {status((d) => <UnmappedLicences rows={d.unmappedLicences ?? []} onMap={setMapUrl} />)}
+    </>
   );
 }
 
@@ -208,7 +224,7 @@ export function AdminStatusPage() {
         </Tabs.Panel>
         <Tabs.Panel value="pdf">{status((d) => (d.pdf ? <PdfStore pdf={d.pdf} />
           : <p className={classes.muted}>No PDF route figures.</p>))}</Tabs.Panel>
-        <Tabs.Panel value="licences">{status((d) => <UnmappedLicences rows={d.unmappedLicences ?? []} />)}</Tabs.Panel>
+        <Tabs.Panel value="licences"><LicencesTab status={status} /></Tabs.Panel>
       </Tabs>
     </div>
   );

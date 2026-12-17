@@ -46,6 +46,11 @@ public interface PdfLinkMapper {
   /** Deletes one candidate of a work. Returns the rows deleted. */
   int delete(@Param("workId") long workId, @Param("url") String url);
 
+  /** The work's candidates of this origin with licence {@code from} (null matches null) take {@code to}. */
+  int relicense(@Param("workId") long workId, @Param("origin") String origin,
+      @Param("from") @org.jspecify.annotations.Nullable String from,
+      @Param("to") @org.jspecify.annotations.Nullable String to);
+
   /**
    * A work {@code PDF_PENDING} may queue: {@code due} when it has a candidate never tried or one {@code DOWN} or
    * {@code CAPPED} last tried before the retry time; else it only has a stored PDF (whose TEI the caller checks on

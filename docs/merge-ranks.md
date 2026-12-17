@@ -37,7 +37,12 @@ Equal ranks (EUROPEPMC and DATACITE; OAI, JSTAGE and MAGTECH; BLR and ZENODO; FE
   never erases a value; a value fills a null whatever the rank.
 - **Title, once named:** from the state `NAMES_FOUND` on, the title is frozen (the stored mentions point into it).
   Titles in other languages and machine translations are `work_text` rows (ORIGINAL, PARALLEL, MACHINE), not merged.
-- **Access** (the `access` rank): open-access status, licence, best open-access URL.
+- **Access** (the `access` rank): open-access status, licence, best open-access URL. The raw licence values behind the
+  licence are kept per layer (`work_licence`, in the record's order; copyright statements left out): each layer's
+  licence is `LicencePolicy.layerLicence` of its values, and when the reading of a value changes the work's licence is
+  computed again from them: the best-ranked layer with a licence, the latest among equal ranks, which is where the
+  merge arrives (`docs/content.md`, "Licence values and pages"). A Crossref record of a work that is already known
+  brings its JATS abstract and its licence, which fills a missing one.
 - **Fill only, never replaced:** OpenAlex id, DOI, journal (`source_id`), PMCID, OpenAlex check time.
 - **Never merged from a layer:** the language. It is decided from evidence by `LanguageDecider`, where a declared
   language counts in this order: MAGTECH, JSTAGE, SCIELO, OAI, EUROPEPMC, then any other layer.

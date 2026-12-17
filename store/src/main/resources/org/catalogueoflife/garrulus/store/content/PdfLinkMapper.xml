@@ -86,6 +86,11 @@
     DELETE FROM work_pdf_link WHERE work_id = #{workId} AND url = #{url}
   </delete>
 
+  <update id="relicense" flushCache="true">
+    UPDATE work_pdf_link SET licence = #{to}
+    WHERE work_id = #{workId} AND origin = #{origin} AND licence IS NOT DISTINCT FROM #{from}
+  </update>
+
   <update id="moveAll" flushCache="true">
     UPDATE work_pdf_link l SET work_id = #{to} WHERE l.work_id = #{from}
       AND NOT EXISTS (SELECT 1 FROM work_pdf_link t WHERE t.work_id = #{to} AND t.url = l.url)

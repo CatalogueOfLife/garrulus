@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.licence.LicencePageReadMapper">
+
+  <resultMap id="read" type="org.catalogueoflife.garrulus.store.licence.LicencePageRead">
+    <constructor>
+      <arg column="id" javaType="_long"/>
+      <arg column="url" javaType="string"/>
+      <arg column="selector" javaType="string"/>
+      <arg column="state" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="final_url" javaType="string"/>
+      <arg column="policy_text" javaType="string"/>
+      <arg column="policy_hash" javaType="string"/>
+      <arg column="requested_by" javaType="string"/>
+      <arg column="created" javaType="java.time.Instant"/>
+      <arg column="finished" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <select id="create" resultType="long" flushCache="true">
+    INSERT INTO licence_page_read (url, selector, requested_by) VALUES (#{url}, #{selector}, #{by}) RETURNING id
+  </select>
+
+  <select id="get" resultMap="read">
+    SELECT id, url, selector, state, reason, final_url, policy_text, policy_hash, requested_by, created, finished
+    FROM licence_page_read WHERE id = #{id}
+  </select>
+
+  <update id="start">
+    UPDATE licence_page_read SET state = 'RUNNING' WHERE id = #{id} AND state IN ('QUEUED', 'RUNNING')
+  </update>
+
+  <update id="finish">
+    UPDATE licence_page_read SET state = #{state}, reason = #{reason}, final_url = #{finalUrl}, policy_text = #{text},
+      policy_hash = #{hash}, finished = #{at}
+    WHERE id = #{id}
+  </update>
+
+  <delete id="purgeBefore">
+    DELETE FROM licence_page_read WHERE created &lt; #{before}
+  </delete>
+</mapper>

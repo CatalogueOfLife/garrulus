@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.licence.LicenceValueMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.licence.LicenceValue">
+    <constructor>
+      <arg column="id" javaType="_int"/>
+      <arg column="value" javaType="string"/>
+      <arg column="code" javaType="string"/>
+      <arg column="page_key" javaType="string"/>
+      <arg column="interpreted_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <select id="idForRead" resultType="_int" flushCache="true">
+    WITH ins AS (
+      INSERT INTO licence_value (value, code, page_key, interpreted_at) VALUES (#{value}, #{code}, #{pageKey}, #{at})
+      ON CONFLICT (value) DO NOTHING RETURNING id
+    )
+    SELECT id FROM ins UNION ALL SELECT id FROM licence_value WHERE value = #{value} LIMIT 1
+  </select>
+
+  <select id="all" resultMap="result">
+    SELECT id, value, code, page_key, interpreted_at FROM licence_value ORDER BY id
+  </select>
+
+  <select id="byPage" resultMap="result">
+    SELECT id, value, code, page_key, interpreted_at FROM licence_value WHERE page_key = #{pageKey} ORDER BY id
+  </select>
+
+  <update id="setCode">
+    UPDATE licence_value SET code = #{code}, page_key = #{pageKey}, interpreted_at = #{at} WHERE id = #{id}
+  </update>
+</mapper>
