@@ -66,7 +66,9 @@ import tools.jackson.databind.node.ArrayNode;
  * <p>Skipped: an unknown, CEASED or EXCLUDED source, and a source whose latest sample is younger than 365 days unless
  * the payload has {@code "force":true} (a duplicate delivery) or that sample lacks the species count (taken before
  * levels, with articles). A finder that is not ready or down, CLB, or a route that is down defers the task by 30
- * minutes without using an attempt. Without a finder the handler is not enabled and its tasks wait.
+ * minutes without using an attempt. A journal that cannot be measured yet ({@link SampleFetcher.Sample#measured}: it has an
+ * unverified (PENDING) HTML route of its own, an HTML route whose site switch is off, or articles without abstracts and no
+ * way to read their PDFs, and no other route gave 5 articles) gets no row, so a later night samples it again. Without a finder the handler is not enabled and its tasks wait.
  */
 @Component
 public class SampleSourceHandler implements TaskHandler {
@@ -151,6 +153,12 @@ public class SampleSourceHandler implements TaskHandler {
       throw new ServiceOutageException("finder", clock.instant().plus(OUTAGE_DELAY));
     }
     SampleFetcher.Sample sample = fetcher.fetch(s);
+    if (!sample.measured()) {
+      // an unverified or switched-off HTML route, or no PDF text to be had: no row, so that a later night samples it
+      LOG.info("SAMPLE_SOURCE: source {} ({}) cannot be measured yet (its HTML route is unverified or switched off, or "
+          + "no PDF text can be had); no sample is stored", id, s.title());
+      return;
+    }
     SourceSample row = sample.articles().isEmpty() ? empty(id) : aggregate(id, sample);
     boolean candidate = "CANDIDATE".equals(s.tier());
     // a followed journal with enough indexed works is measured by the index: its sample is calibration only

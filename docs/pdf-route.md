@@ -142,8 +142,9 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
 (ZOBODAT) from its PDF when the site gives no abstract: `GrobidSamplePdfText`, the same rules as the route above, nothing
 kept. The PDF is downloaded, read by the local GROBID and dropped: no `work_pdf` or `work_pdf_link` row, no PDF or TEI
 file, no `.unreadable` mark, no work. The text is GROBID's abstract when it found one, else the first 3,000 characters of
-the body paragraphs, either cut at a word boundary at or below 3,000 characters. Rules: no GROBID (`grobid-url`) or
-`enabled=false` reads nothing (the article counts with its title only); excluded hosts (zobodat.at only with
+the body paragraphs, either cut at a word boundary at or below 3,000 characters. Rules: no GROBID (`grobid-url`), `enabled=false`
+or a GROBID whose version request fails for good (until restart) reads nothing and the sampling says the journal cannot be
+measured (no row stored); a TDMRep file that fails for good skips that article (title only); excluded hosts (zobodat.at only with
 `garrulus.zobodat.enabled`, a redirect hop onto one too), TDM reservations, skipped hosts and robots.txt are not asked;
 the download counts in `api_usage` `PDF` (or `PDF_HOST:<key>` for a host in `host-daily-caps`) like the route's, and a
 spent cap defers the sampling task to the next UTC day; the host's in-flight slot is waited for 3 s, busy leaves the

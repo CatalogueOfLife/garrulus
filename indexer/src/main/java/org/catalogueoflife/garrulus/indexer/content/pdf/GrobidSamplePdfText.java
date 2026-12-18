@@ -47,9 +47,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>The request follows the PDF route's rules, each with the answer the sample can use:
  * <ul>
- *   <li>off ({@link SamplePdfText.Result#NONE}, nothing sent) without a GROBID ({@code garrulus.content.pdf.*}) or
- *       when the PDF route is switched off; for an excluded host ({@code garrulus.discovery.feeds.exclude-hosts},
- *       zobodat.at only with {@code garrulus.zobodat.enabled}, a redirect hop onto one too), a TDM reservation, a host
+ *   <li>without a GROBID ({@code garrulus.content.pdf.*}), with the PDF route switched off or with a GROBID whose version
+ *       request fails for good: {@link SamplePdfText.Result#UNAVAILABLE}, nothing sent (no text can be had, the
+ *       journal is not measured); {@link SamplePdfText.Result#NONE}, nothing sent, for an excluded host ({@code garrulus.discovery.feeds.exclude-hosts},
+ *       zobodat.at only with {@code garrulus.zobodat.enabled}, a redirect hop onto one too), a TDM reservation (or a TDMRep file that fails for good: that item only), a host
  *       skipped after refusals, or robots.txt and {@code search=no};</li>
  *   <li>the download counts under the same daily cap as the PDF route ({@code api_usage} {@code PDF}, or
  *       {@code PDF_HOST:<key>} for a host in {@code host-daily-caps}); when it is spent the task is deferred to the next
@@ -108,15 +109,20 @@ public class GrobidSamplePdfText implements SamplePdfText {
 
   @Override
   public Result text(URI pdf) {
-    if (grobid == null || grobidBroken) return Result.NONE;
+    if (grobid == null || grobidBroken) return Result.UNAVAILABLE; // no text can be had: the journal is not measured
     String key = CrawlPolicy.hostKey(pdf);
     if (key == null) return Result.NONE;
     try {
       if (blocked(pdf)) return Result.NONE;
     } catch (HostBusy e) {
       return Result.LATER; // the slot of a limited host was not free for its TDMRep file or robots.txt: nothing sent
+    } catch (HttpProblem e) {
+      if (e.retryable()) throw e;
+      LOG.info("Sampling: the PDF {} is skipped, its host's TDMRep file is no use: {}", PoliteHttp.redact(pdf),
+          e.getMessage());
+      return Result.NONE; // this item only
     }
-    grobidUp(); // nothing is downloaded while GROBID is down
+    if (!grobidUp()) return Result.UNAVAILABLE; // nothing is downloaded while GROBID is down
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     String capKey = props.hostCapKey(pdf.getHost());
@@ -255,10 +261,15 @@ public class GrobidSamplePdfText implements SamplePdfText {
     hosts.pdfRefused(hostKey, props.hostRefusals(), clock.instant().plus(PdfRoute.HOST_SKIP));
   }
 
-  /** GROBID's version (cached an hour) before any download: down is a {@link ServiceOutageException}. */
-  private void grobidUp() {
+  /**
+   * GROBID's version (cached an hour) before any download: down is a {@link ServiceOutageException}; a version request
+   * that fails for good (a wrong URL) switches the sampling of PDFs off until restart and gives false (no text can be
+   * had).
+   */
+  private boolean grobidUp() {
     try {
       grobid.version();
+      return true;
     } catch (HttpProblem e) {
       if (!e.retryable()) {
         if (!grobidBroken) {
@@ -266,7 +277,7 @@ public class GrobidSamplePdfText implements SamplePdfText {
           LOG.warn("Sampling of PDFs off until restart: GROBID at {} does not tell its version ({})",
               props.grobidUrl(), e.getMessage());
         }
-        throw e;
+        return false;
       }
       throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
     }

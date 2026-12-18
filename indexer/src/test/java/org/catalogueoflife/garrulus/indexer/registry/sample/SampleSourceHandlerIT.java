@@ -327,6 +327,81 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     assertThat(count("work_pdf")).isEqualTo(pdfRows);
   }
 
+  /** A candidate with one HTML route (the fake site) of this status; the other routes give nothing. */
+  private long htmlCandidate(String openalexId, String status, SampleFetcherTest.FakeSite site) {
+    long id = candidate(openalexId);
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE', origin = 'ZOBODAT' WHERE id = ?", id);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'HTML', '{\"adapter\":\"fake\"}'::jsonb, ?, 'SEED')", id, status);
+    int year = LocalDate.now(ZoneOffset.UTC).getYear() - 8;
+    site.issue("v1", year, SampleFetcherTest.entry("Pdf one", year, null, "http://site.invalid/1.pdf"),
+        SampleFetcherTest.entry("Pdf two", year, null, "http://site.invalid/2.pdf"),
+        SampleFetcherTest.entry("Pdf three", year, null, "http://site.invalid/3.pdf"),
+        SampleFetcherTest.entry("Pdf four", year, null, "http://site.invalid/4.pdf"),
+        SampleFetcherTest.entry("Pdf five", year, null, "http://site.invalid/5.pdf"));
+    return id;
+  }
+
+  private boolean due(long id) {
+    return samples.dueForSampling(java.time.Instant.now().minus(SampleScheduler.RESAMPLE_AFTER),
+        LocalDate.now(ZoneOffset.UTC).getYear() - 2, LevelProperties.DEFAULTS.minWorks(), 1000).contains(id);
+  }
+
+  private static final SamplePdfText PDF_TEXT = uri -> SamplePdfText.Result.of("Text of " + uri.getPath() + ". " + ABS);
+
+  @Test
+  void aPendingHtmlRouteStoresNoRowAndTheJournalIsDueAgain(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubNoOtherRoutes();
+    SampleFetcherTest.FakeSite site = new SampleFetcherTest.FakeSite();
+    long id = htmlCandidate("S8", "PENDING", site);
+    assertThat(due(id)).isTrue();
+
+    handler(w, finder, site, PDF_TEXT).handle(task(id));
+
+    assertThat(samples.latest(id)).isNull(); // no row, not even an empty one
+    assertThat(site.listings).isZero(); // the unverified route is never read
+    assertThat(due(id)).isTrue(); // the nightly scheduler takes it again
+    // once the route is verified the journal is measured
+    jdbc.update("UPDATE source_route SET status = 'VERIFIED' WHERE source_id = ?", id);
+    handler(w, finder, site, PDF_TEXT).handle(task(id));
+    assertThat(samples.latest(id).route()).isEqualTo("HTML");
+    assertThat(due(id)).isFalse();
+  }
+
+  @Test
+  void aSwitchedOffAdapterStoresNoRowAndSendsNothing(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubNoOtherRoutes();
+    SampleFetcherTest.FakeSite site = new SampleFetcherTest.FakeSite();
+    site.off = true;
+    long id = htmlCandidate("S9", "VERIFIED", site);
+    java.util.List<String> asked = new java.util.ArrayList<>();
+
+    handler(w, finder, site, uri -> {
+      asked.add(uri.toString());
+      return SamplePdfText.Result.of("x");
+    }).handle(task(id));
+
+    assertThat(samples.latest(id)).isNull();
+    assertThat(asked).isEmpty();
+    assertThat(due(id)).isTrue();
+    assertThat(sources.get(id).candidateScoredAt()).isNull(); // not rescored either
+  }
+
+  @Test
+  void noPdfTextToBeHadStoresNoRow(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubNoOtherRoutes();
+    SampleFetcherTest.FakeSite site = new SampleFetcherTest.FakeSite();
+    long id = htmlCandidate("S10", "VERIFIED", site);
+
+    handler(w, finder, site, uri -> SamplePdfText.Result.UNAVAILABLE).handle(task(id));
+
+    assertThat(samples.latest(id)).isNull(); // five bare titles would be scored on another scale
+    assertThat(due(id)).isTrue();
+  }
+
   @Test
   void unverifiedOrBrokenOaiRouteIsNeverFetched(WireMockRuntimeInfo w) throws Exception {
     stubClb();

@@ -314,7 +314,41 @@ class GrobidSamplePdfTextIT extends AbstractPostgresIT {
     pdfAt("/pdf/n.pdf", "sample-no-grobid");
     PdfProperties none = new PdfProperties(true, "", 104_857_600L, 5000, 5, "");
     SamplePdfText.Result r = sampler(none, http, ExcludedHosts.of(), false).text(URI.create(site(w) + "/pdf/n.pdf"));
-    assertThat(r).isEqualTo(SamplePdfText.Result.NONE);
+    assertThat(r).isEqualTo(SamplePdfText.Result.UNAVAILABLE); // no text can be had: the journal is not measured
     assertThat(getAllServeEvents()).isEmpty();
+    PdfProperties off = new PdfProperties(false, w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, 5, "");
+    assertThat(sampler(off, http, ExcludedHosts.of(), false).text(URI.create(site(w) + "/pdf/n.pdf")))
+        .isEqualTo(SamplePdfText.Result.UNAVAILABLE);
+  }
+
+  @Test
+  void aGrobidThatFailsForGoodIsUnavailableAndNothingIsDownloaded(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo(VERSION)).willReturn(aResponse().withStatus(404)));
+    pdfAt("/pdf/g.pdf", "sample-grobid-404");
+    GrobidSamplePdfText s = sampler(props(w, 5000), http, ExcludedHosts.of(), false);
+    assertThat(s.text(URI.create(site(w) + "/pdf/g.pdf"))).isEqualTo(SamplePdfText.Result.UNAVAILABLE);
+    assertThat(s.text(URI.create(site(w) + "/pdf/g.pdf"))).isEqualTo(SamplePdfText.Result.UNAVAILABLE); // off until restart
+    verify(0, getRequestedFor(urlEqualTo("/pdf/g.pdf")));
+    assertThat(usageOf("PDF")).isZero();
+  }
+
+  @Test
+  void aTdmRepFileThatFailsForGoodSkipsThatItemOnly(WireMockRuntimeInfo w) {
+    grobid(PdfRouteIT.tei());
+    pdfAt("/pdf/good.pdf", "sample-tdm-good");
+    pdfAt("/pdf/bad.pdf", "sample-tdm-bad");
+    TdmRep tdm = new TdmRep(http, tdmRows, Clock.systemUTC()) {
+      @Override
+      public boolean reserved(URI uri, Duration slotWait) {
+        if (uri.getPath().contains("bad")) throw new org.catalogueoflife.garrulus.indexer.http.HttpProblem(uri, 400,
+            false, "TDMRep file no use", null);
+        return false;
+      }
+    };
+    GrobidSamplePdfText s = new GrobidSamplePdfText(props(w, 5000), http, tdm, crawlHosts, usage, Clock.systemUTC(),
+        word -> false, ServiceRegister.NONE, ExcludedHosts.of(), new ZobodatProperties(false));
+    assertThat(s.text(URI.create(site(w) + "/pdf/bad.pdf"))).isEqualTo(SamplePdfText.Result.NONE);
+    assertThat(s.text(URI.create(site(w) + "/pdf/good.pdf")).text()).isEqualTo(ABSTRACT);
+    verify(0, getRequestedFor(urlEqualTo("/pdf/bad.pdf")));
   }
 }

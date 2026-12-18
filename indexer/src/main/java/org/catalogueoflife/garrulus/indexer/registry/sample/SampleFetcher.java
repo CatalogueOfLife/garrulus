@@ -81,8 +81,14 @@ public class SampleFetcher {
    * The route the articles came from ({@code CROSSREF}, {@code OAI}, {@code EUROPEPMC}, {@code OPENALEX},
    * {@code HTML}), or null.
    */
-  public record Sample(@Nullable String route, List<SampleArticle> articles) {
+  public record Sample(@Nullable String route, List<SampleArticle> articles, boolean measured) {
     static final Sample NONE = new Sample(null, List.of());
+    /** The journal could not be measured now: the handler stores no row, so a later night samples it again. */
+    static final Sample NOT_MEASURED = new Sample(null, List.of(), false);
+
+    public Sample(@Nullable String route, List<SampleArticle> articles) {
+      this(route, articles, true);
+    }
   }
 
   private final CrossrefClient crossref;
@@ -123,21 +129,25 @@ public class SampleFetcher {
     LocalDate from = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusYears(YEARS);
     List<String> issns = issns(s);
     Sample best = Sample.NONE;
+    boolean[] gap = {false};
     for (String route : List.of("CROSSREF", "OAI", "EUROPEPMC", "OPENALEX", "HTML")) {
-      List<SampleArticle> got = read(route, s, issns, from);
+      List<SampleArticle> got = read(route, s, issns, from, gap);
       if (got.size() >= ENOUGH) return new Sample(route, got);
       if (got.size() > best.articles().size()) best = new Sample(route, got);
     }
-    return best;
+    // no route reached ENOUGH and an HTML route could not be read yet (unverified, its site switched off, no PDF text
+    // to be had): what the others gave is no measure of the journal, and a stored row would keep it from being
+    // sampled for a year
+    return gap[0] ? Sample.NOT_MEASURED : best;
   }
 
-  private List<SampleArticle> read(String route, Source s, List<String> issns, LocalDate from) {
+  private List<SampleArticle> read(String route, Source s, List<String> issns, LocalDate from, boolean[] gap) {
     try {
       return switch (route) {
         case "CROSSREF" -> issns.isEmpty() ? List.of() : crossref(issns, from);
         case "OAI" -> oai(s, from);
         case "EUROPEPMC" -> issns.isEmpty() ? List.of() : europePmc(issns, from);
-        case "HTML" -> html(s);
+        case "HTML" -> html(s, gap);
         default -> s.openalexId() == null ? List.of() : openAlex(s.openalexId(), from);
       };
     } catch (BudgetExhaustedException e) {
@@ -230,25 +240,35 @@ public class SampleFetcher {
    * is its abstract when the site gives one, else the text of its PDF ({@link SamplePdfText}: GROBID's abstract, else
    * the first 3,000 characters of the body), read transiently. An article whose PDF could not be asked now (its host's
    * slot was busy) is left out and the next newest takes its place; when that leaves fewer than {@value #ENOUGH} the
-   * task is deferred, because a poor sample would stand for a year. An adapter whose site switch is off gives no
-   * sample and no error, and no request.
+   * task is deferred, because a poor sample would stand for a year.
+   *
+   * <p>{@code gap[0]} is set when the journal cannot be measured yet, whatever the other routes give: it has an HTML route
+   * of its own making that is still PENDING (not verified yet; a route that registration or discovery found waits for
+   * the journal's promotion and does not count), a route whose adapter is switched off (no request is sent, no error),
+   * or articles without abstracts when no PDF text can be had ({@link SamplePdfText.Result#unavailable}: no GROBID).
    */
-  private List<SampleArticle> html(Source s) {
+  private List<SampleArticle> html(Source s, boolean[] gap) {
     if (html == null) return List.of();
+    List<SampleArticle> found = List.of();
     for (SourceRoute r : routes.forSource(s.id())) {
-      if (!"HTML".equals(r.layer()) || !Set.of("VERIFIED", "ACTIVE").contains(r.status())) continue;
-      List<SampleArticle> got = htmlRoute(s, r);
-      if (!got.isEmpty()) return got;
+      if (!"HTML".equals(r.layer())) continue;
+      if ("PENDING".equals(r.status())) {
+        if (!Set.of("REGISTERED", "DISCOVERED").contains(r.origin())) gap[0] = true;
+        continue;
+      }
+      if (!Set.of("VERIFIED", "ACTIVE").contains(r.status()) || !found.isEmpty()) continue;
+      found = htmlRoute(s, r, gap);
     }
-    return List.of();
+    return found;
   }
 
-  private List<SampleArticle> htmlRoute(Source s, SourceRoute route) {
+  private List<SampleArticle> htmlRoute(Source s, SourceRoute route, boolean[] gap) {
     List<Entry> entries;
     try {
       entries = html.sample(route, ENOUGH + HTML_SPARE);
     } catch (AdapterSwitchedOff off) {
       LOG.info("Sampling source {}: HTML route {} is not read: {}", s.id(), route.id(), off.getMessage());
+      gap[0] = true;
       return List.of();
     } catch (IOException e) {
       LOG.info("Sampling source {}: HTML route {} failed, skipped: {}", s.id(), route.id(), e.toString());
@@ -268,6 +288,12 @@ public class SampleFetcher {
       String text = null;
       if (e.pdfUrl() != null) {
         SamplePdfText.Result r = pdfText.text(e.pdfUrl());
+        if (r.unavailable()) {
+          LOG.info("Sampling source {}: HTML route {} has no abstracts and no PDF text can be had", s.id(),
+              route.id());
+          gap[0] = true;
+          return List.of();
+        }
         if (r.later()) {
           later++;
           continue;

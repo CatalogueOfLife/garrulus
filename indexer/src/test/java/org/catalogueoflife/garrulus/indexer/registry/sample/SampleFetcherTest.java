@@ -131,6 +131,10 @@ class SampleFetcherTest {
   }
 
   private SampleFetcher fetcher() {
+    return fetcher(pdfs);
+  }
+
+  private SampleFetcher fetcher(SamplePdfText pdfText) {
     SourceRouteMapper routes = (SourceRouteMapper) Proxy.newProxyInstance(getClass().getClassLoader(),
         new Class<?>[] {SourceRouteMapper.class}, (proxy, method, args) -> {
           if (method.getName().equals("forSource")) return List.copyOf(routeList);
@@ -138,7 +142,7 @@ class SampleFetcherTest {
         });
     HtmlLayer html = new HtmlLayer(null, routes, null, null, null, new SiteAdapters(List.of(site)), CLOCK, 50, 2000);
     return new SampleFetcher(null, null, null, null, routes, new HarvestOutage(Duration.ofMinutes(30), CLOCK), CLOCK,
-        "http://epmc.invalid", html, pdfs);
+        "http://epmc.invalid", html, pdfText);
   }
 
   static Entry entry(String title, int year, String abs, String pdf) {
@@ -241,8 +245,48 @@ class SampleFetcherTest {
     SampleFetcher.Sample s = fetcher().fetch(journal);
     assertThat(s.route()).isNull();
     assertThat(s.articles()).isEmpty();
+    assertThat(s.measured()).isFalse(); // its verification is still to come: no row, a later night samples it
     assertThat(site.listings).isZero();
     assertThat(pdfs.asked).isEmpty();
+  }
+
+  @Test
+  void aPendingRouteThatWaitsForThePromotionIsNoGap() {
+    // found by registration or discovery: it waits for an admin, and the journal is measured by its other routes
+    for (String origin : List.of("REGISTERED", "DISCOVERED")) {
+      routeList.set(0, new SourceRoute(1, 7L, "HTML", "{\"adapter\":\"fake\"}", "PENDING", origin, null, null, null,
+          null, null, Instant.parse("2026-01-01T00:00:00Z")));
+      assertThat(fetcher().fetch(journal).measured()).as(origin).isTrue();
+    }
+  }
+
+  @Test
+  void aBrokenOrPausedRouteIsNoGap() {
+    for (String status : List.of("BROKEN", "PAUSED")) {
+      routeList.set(0, route(1, "HTML", status));
+      assertThat(fetcher().fetch(journal).measured()).as(status).isTrue();
+    }
+  }
+
+  @Test
+  void noPdfTextToBeHadMeansNotMeasured() {
+    site.issue("v2", 2025, entry("A", 2025, null, "http://site.invalid/a.pdf"),
+        entry("B", 2025, null, "http://site.invalid/b.pdf"), entry("C", 2025, null, "http://site.invalid/c.pdf"),
+        entry("D", 2025, null, "http://site.invalid/d.pdf"), entry("E", 2025, null, "http://site.invalid/e.pdf"));
+    SampleFetcher f = fetcher(uri -> SamplePdfText.Result.UNAVAILABLE);
+    SampleFetcher.Sample s = f.fetch(journal);
+    assertThat(s.measured()).isFalse(); // five bare titles would be scored on another scale
+    assertThat(s.articles()).isEmpty();
+  }
+
+  @Test
+  void articlesWithAbstractsNeedNoPdfText() {
+    site.issue("v2", 2025, entry("A", 2025, "<p>" + LONG + "</p>", "http://site.invalid/a.pdf"),
+        entry("B", 2025, "<p>" + LONG + "</p>", null), entry("C", 2025, "<p>" + LONG + "</p>", null),
+        entry("D", 2025, "<p>" + LONG + "</p>", null), entry("E", 2025, "<p>" + LONG + "</p>", null));
+    SampleFetcher.Sample s = fetcher(uri -> SamplePdfText.Result.UNAVAILABLE).fetch(journal);
+    assertThat(s.measured()).isTrue();
+    assertThat(s.articles()).hasSize(5);
   }
 
   @Test
@@ -252,6 +296,7 @@ class SampleFetcherTest {
     SampleFetcher.Sample s = fetcher().fetch(journal);
     assertThat(s.route()).isNull();
     assertThat(s.articles()).isEmpty();
+    assertThat(s.measured()).isFalse(); // no row: the journal is sampled once the switch is on
     assertThat(pdfs.asked).isEmpty();
   }
 
