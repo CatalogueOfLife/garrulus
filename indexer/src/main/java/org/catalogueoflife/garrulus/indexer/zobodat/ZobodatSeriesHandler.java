@@ -391,7 +391,7 @@ public class ZobodatSeriesHandler implements TaskHandler {
       List<Source> found = identity.findAll(issns);
       if (!found.isEmpty()) {
         // the journal the series is mapped to stays when the ISSNs find it among others
-        journal = found.stream().filter(f -> current != null && f.id() == current).findFirst().orElse(found.getFirst());
+        journal = found.stream().filter(f -> current != null && current.equals(f.id())).findFirst().orElse(found.getFirst());
         outcome = "ISSN";
       }
     }

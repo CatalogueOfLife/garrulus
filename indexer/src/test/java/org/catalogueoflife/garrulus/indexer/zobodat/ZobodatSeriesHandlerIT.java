@@ -666,6 +666,8 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
   @Test
   void aRemapPrefersTheCurrentJournal(WireMockRuntimeInfo w) throws Exception {
     stubSite();
+    // ids above the Long cache (-128..127), as in production: an id comparison by reference would fail here
+    jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('source', 'id'), GREATEST(1000, (SELECT coalesce(max(id), 0) FROM source)))", Long.class);
     long lower = journal("Some other Carinthia", "CANDIDATE", "1111-1111"); // the lower id
     long current = journal("Carinthia II", "CANDIDATE"); // no ISSN: found by its title
     ZobodatSeriesHandler h = handler(w, true);
