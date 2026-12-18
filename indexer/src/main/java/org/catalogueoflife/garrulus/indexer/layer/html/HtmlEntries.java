@@ -17,9 +17,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Maps an {@link Entry} to a work of the {@link Layer#HTML} layer: the title cleaned like every layer's, a DOI and the
- * article URL as identifiers (the PDF URL stands in only when there is neither, so the work can be found again), the
- * year always and the publication date only when it is complete, and the abstract as JATS with italics kept. The pages
- * of a journal site are closed: no licence is set.
+ * article URL as identifiers, with the identifiers the site itself gives (the PDF URL stands in only when there is
+ * none of these, so the work can be found again), the year always and the publication date only when it is complete,
+ * and the abstract as JATS with italics kept. The pages of a journal site are closed: no licence is set.
  */
 public final class HtmlEntries {
 
@@ -27,8 +27,8 @@ public final class HtmlEntries {
 
   /**
    * @return the work, or null for an entry without a title or without an identifier to find the work again by (no DOI,
-   *     no article URL and no PDF URL): the composite {@code v<volume>p<page>a<author>} key of {@link Entry#key()} is
-   *     the framework's state key only, a work stored under it alone would be inserted again on every visit
+   *     no site identifier, no article URL and no PDF URL): the composite {@code v<volume>p<page>a<author>} key of
+   *     {@link Entry#key()} is the framework's state key only, a work stored under it alone would be inserted again on every visit
    */
   public static @Nullable HarvestedWork toHarvested(Entry e, long sourceId) {
     String title = TitleText.clean(e.title());
@@ -37,9 +37,12 @@ public final class HtmlEntries {
     List<Identifier> ids = new ArrayList<>();
     Identifier doi = IdScheme.id(IdScheme.DOI, e.doi());
     if (doi != null) ids.add(doi);
+    for (Identifier i : e.identifiers()) {
+      if (!ids.contains(i)) ids.add(i);
+    }
     Identifier article = IdScheme.id(IdScheme.URL, e.articleUrl() == null ? null : e.articleUrl().toString());
     if (article != null) ids.add(article);
-    if (doi == null && article == null) {
+    if (doi == null && article == null && e.identifiers().isEmpty()) {
       Identifier pdf = IdScheme.id(IdScheme.URL, e.pdfUrl() == null ? null : e.pdfUrl().toString());
       if (pdf != null) ids.add(pdf);
     }

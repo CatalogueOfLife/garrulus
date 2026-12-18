@@ -2,8 +2,9 @@
 
 Several layers can describe the same article: Crossref, OpenAlex, Europe PMC, an OAI repository, a feed, and others.
 They are joined into one work through shared identifiers (`WorkUpsert`, ADR-0008; the weak `URL` match only within one
-journal, ADR-0013). This page says which layer's value a work keeps, field by field. The code is
-`store/.../work/WorkMerger.java` (`merge`), the ranks are `store/.../work/Layer.java`.
+journal, ADR-0013; a record without a DOI also by journal, year, volume and first page, ADR-0008). This page says
+which layer's value a work keeps, field by field. The code is `store/.../work/WorkMerger.java` (`merge`), the ranks are
+`store/.../work/Layer.java`.
 
 **Keep this page up to date.** Change it in the same commit as `Layer`, `WorkMerger`, `jatsRank`/`textRank`, the
 language order or the top-up rules. `MergeRanksDocTest` (store) fails when the table below differs from `Layer`.

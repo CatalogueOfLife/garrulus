@@ -80,7 +80,7 @@ routes of harvestable sources, one `LIVE` job per route, and sit behind the mast
 
 - `work_identifier` (`work_id`, `scheme`, `value`, `first_layer`, `first_seen`), unique on (`scheme`, `value`).
   Schemes: `DOI`, `OPENALEX`, `OAI`, `PMID`, `PMCID`, `BLR`, `MAGTECH` (the spec's `PLAZI`, `ZOOBANK`, `BHL_PART` come
-  with M6c). Values are normalised per scheme. A DOI must match `^10\.\d{4,9}/\S+$`, which is the rule, so
+  with M6c; `ZOBODAT` follows, amendment below). Values are normalised per scheme. A DOI must match `^10\.\d{4,9}/\S+$`, which is the rule, so
   `10.1/X` is not a DOI. `work.doi` and `work.openalex_id` stay as columns and are mirrored into the table; V16 drops the
   V1 check that one of them is set, and the upsert requires at least one identifier row instead. V16 back-fills the
   rows from the existing columns and tolerates duplicates.
@@ -108,6 +108,24 @@ routes of harvestable sources, one `LIVE` job per route, and sit behind the mast
 - `work_sighting` (`work_id`, `layer`, `source_id`, `first_seen`), one row per work and layer. A sighting means "this
   layer saw the work", not "this layer owns its metadata": Crossref records its sighting also for works it stored through
   OpenAlex enrichment. The journal of a work is always `work.source_id`, never the sighting's.
+
+### Amendment 2026-12-18: the volume and page rule
+
+A site that lists no DOI and joins a German and an English title in one string (ZOBODAT) is not found again by the
+title rule among the works Crossref or OpenAlex hold with a DOI. `WorkUpsert` therefore has a **last rule after the
+title rule**, for every layer: a record **without a DOI** joins the work of the same `source_id` and `year` whose
+`volume` starts with the same number (`38_2` is 38) and whose `pages` start with the same first page (`1045 - 1059`
+and `1045-1059` are 1045). When both have authors the first family names (as for the title rule) must agree.
+- The work may hold a DOI (the record only adds its identifiers); a record that carries a DOI never uses the rule, so it
+  cannot join two DOIs.
+- **Ambiguity**: more than one candidate joins none (a new work is made); a record without a parseable volume number or
+  first page never uses the rule.
+- The candidate query filters by `source_id` and `year` first (`work_source_year_idx`), then by the two numbers; no new
+  index.
+- The `ZOBODAT` identifier scheme (digits, `publikation_articles.php?id=N`) is a strong identifier and found again by the
+  strong-id rule. An HTML `Entry` may carry such identifiers; its key is the first of them (after the DOI).
+- Known limit: the rule takes no advisory lock, so two concurrent records of one page may both miss an uncommitted work;
+  the HTML adapters visit one issue at a time.
 
 ### Field precedence
 

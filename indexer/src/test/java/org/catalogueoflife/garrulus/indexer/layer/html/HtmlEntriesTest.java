@@ -93,6 +93,34 @@ class HtmlEntriesTest {
   }
 
   @Test
+  void extraIdentifiers() {
+    Identifier zo = IdScheme.id(IdScheme.ZOBODAT, "4711");
+    Entry e = new Entry("T", List.of("Doe, J."), "3", null, "10-12", null, null, null,
+        URI.create("https://www.zobodat.at/publikation_articles.php?id=4711"), URI.create("https://example.org/p.pdf"),
+        null, List.of(zo));
+    assertThat(e.identifiers()).containsExactly(zo);
+    // the entry key is the identifier, before the URLs; a DOI still comes first
+    assertThat(e.key()).isEqualTo("4711");
+    Entry withDoi = new Entry("T", List.of(), null, null, null, null, null, "10.1234/abc", null, null, null, List.of(zo));
+    assertThat(withDoi.key()).isEqualTo("10.1234/abc");
+    // the 11-argument constructor has none
+    assertThat(thin("T").identifiers()).isEmpty();
+    assertThat(e.hash()).isNotEqualTo(new Entry("T", List.of("Doe, J."), "3", null, "10-12", null, null, null,
+        URI.create("https://www.zobodat.at/publikation_articles.php?id=4711"), URI.create("https://example.org/p.pdf"),
+        null).hash());
+
+    HarvestedWork h = HtmlEntries.toHarvested(e, SOURCE);
+    assertThat(values(h, IdScheme.ZOBODAT)).containsExactly("4711");
+    assertThat(values(h, IdScheme.URL)).containsExactly("https://www.zobodat.at/publikation_articles.php?id=4711");
+    assertThat(values(h, IdScheme.DOI)).isEmpty();
+    // an identifier is enough to store an entry that has no URL at all
+    HarvestedWork only = HtmlEntries.toHarvested(
+        new Entry("T", List.of(), null, null, null, null, null, null, null, null, null, List.of(zo)), SOURCE);
+    assertThat(only).isNotNull();
+    assertThat(values(only, IdScheme.ZOBODAT)).containsExactly("4711");
+  }
+
+  @Test
   void hashChangesWithAnyField() {
     Entry a = thin("One");
     assertThat(a.hash()).hasSize(64).isEqualTo(thin("One").hash());

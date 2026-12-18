@@ -409,6 +409,117 @@ class WorkUpsertIT extends AbstractPostgresIT {
         .isEqualTo(id);
   }
 
+  private static Work vp(String doi, Long sourceId, int year, String title, String firstAuthor, String volume,
+      String pages) {
+    Work w = rec(doi, sourceId, year, title, firstAuthor);
+    return new Work(null, null, w.doi(), sourceId, title, null, (short) year, volume, null, pages, w.authors(), null,
+        null, null, null, null, null, null, "LIVE", null, null, null, null, null, null, null, null, null, null, null,
+        null, null, null);
+  }
+
+  private static Identifier zobodat(String raw) {
+    return IdScheme.id(IdScheme.ZOBODAT, raw);
+  }
+
+  @Test
+  void volumePageJoinsDoiWork() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var cr = upsert.upsert(vp("10.1234/vp-a", src, 2006, "Neue Arten der Gattung Aus", "Jane Doe", "38", "1045-1059"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-a")));
+    var zo = upsert.upsert(vp(null, src, 2006, "Neue Arten der Gattung Aus - New species of the genus Aus from Peru",
+        "Doe, J.", "38_2", "1045 - 1059"), Layer.HTML, ids(zobodat("4711")));
+    assertThat(zo.id()).isEqualTo(cr.id());
+    assertThat(zo.created()).isFalse();
+    assertThat(zo.duplicateOf()).isNull();
+    assertThat(identifiers.list(cr.id())).containsExactlyInAnyOrder(new Identifier("DOI", "10.1234/vp-a"),
+        new Identifier("ZOBODAT", "4711"));
+    assertThat(works.get(cr.id()).doi()).isEqualTo("10.1234/vp-a");
+    // found again by its own identifier
+    assertThat(upsert.upsert(vp(null, src, 2006, "Neue Arten", null, null, null), Layer.HTML, ids(zobodat("4711"))).id())
+        .isEqualTo(cr.id());
+  }
+
+  @Test
+  void volumePageJoinsDoiLessWorkAndFirstPageIsTheLeadingNumber() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var a = upsert.upsert(vp(null, src, 2010, "Erste Fassung des Titels", "Jane Doe", "12", " 77-90"), Layer.OAI,
+        ids(oai("oai:repo.example:vp-b")));
+    var b = upsert.upsert(vp(null, src, 2010, "Ganz anderer Titel in zwei Sprachen", null, "12", "77"), Layer.HTML,
+        ids(zobodat("4712")));
+    assertThat(b.id()).isEqualTo(a.id());
+    // another first page, another volume, no page or no volume: nothing joins
+    assertThat(upsert.upsert(vp(null, src, 2010, "Noch ein Titel eins", null, "12", "78-90"), Layer.HTML,
+        ids(zobodat("4713"))).id()).isNotEqualTo(a.id());
+    assertThat(upsert.upsert(vp(null, src, 2010, "Noch ein Titel zwei", null, "13", "77"), Layer.HTML,
+        ids(zobodat("4714"))).id()).isNotEqualTo(a.id());
+    assertThat(upsert.upsert(vp(null, src, 2010, "Noch ein Titel drei", null, "12", null), Layer.HTML,
+        ids(zobodat("4715"))).id()).isNotEqualTo(a.id());
+    assertThat(upsert.upsert(vp(null, src, 2010, "Noch ein Titel vier", null, null, "77"), Layer.HTML,
+        ids(zobodat("4716"))).id()).isNotEqualTo(a.id());
+    assertThat(upsert.upsert(vp(null, src, 2010, "Noch ein Titel fuenf", null, "12", "S77"), Layer.HTML,
+        ids(zobodat("4717"))).id()).isNotEqualTo(a.id());
+  }
+
+  @Test
+  void volumePageDifferentAuthorNoJoin() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var cr = upsert.upsert(vp("10.1234/vp-c", src, 2006, "Neue Arten der Gattung Bus", "Jane Doe", "38", "1045-1059"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-c")));
+    var zo = upsert.upsert(vp(null, src, 2006, "Ein anderer Titel", "Roe, J.", "38", "1045-1059"), Layer.HTML,
+        ids(zobodat("4721")));
+    assertThat(zo.id()).isNotEqualTo(cr.id());
+    assertThat(zo.created()).isTrue();
+  }
+
+  @Test
+  void volumePageOtherYearNoJoin() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    long other = source();
+    var cr = upsert.upsert(vp("10.1234/vp-d", src, 2006, "Neue Arten der Gattung Cus", "Jane Doe", "38", "1045-1059"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-d")));
+    assertThat(upsert.upsert(vp(null, src, 2007, "Ein anderer Titel", "Doe, J.", "38", "1045-1059"), Layer.HTML,
+        ids(zobodat("4731"))).id()).isNotEqualTo(cr.id());
+    assertThat(upsert.upsert(vp(null, other, 2006, "Ein anderer Titel", "Doe, J.", "38", "1045-1059"), Layer.HTML,
+        ids(zobodat("4732"))).id()).isNotEqualTo(cr.id());
+  }
+
+  @Test
+  void volumePageNeverJoinsARecordWithADoi() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var a = upsert.upsert(vp("10.1234/vp-e1", src, 2006, "Neue Arten der Gattung Dus", "Jane Doe", "38", "1045-1059"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-e1")));
+    var b = upsert.upsert(vp("10.1234/vp-e2", src, 2006, "Ein anderer Titel", "Jane Doe", "38", "1045-1059"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-e2")));
+    assertThat(b.id()).isNotEqualTo(a.id());
+    assertThat(b.duplicateOf()).isNull();
+    // a DOI-less work with the same page: a record with a DOI does not use this rule either
+    var c = upsert.upsert(vp(null, src, 2005, "Ein dritter Titel", "Jane Doe", "40", "1-10"), Layer.OAI,
+        ids(oai("oai:repo.example:vp-e3")));
+    var d = upsert.upsert(vp("10.1234/vp-e4", src, 2005, "Ein vierter ganz anderer Titel", "Jane Doe", "40", "1-10"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-e4")));
+    assertThat(d.id()).isNotEqualTo(c.id());
+  }
+
+  @Test
+  void volumePageAmbiguousNoJoin() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var a = upsert.upsert(vp("10.1234/vp-f1", src, 2006, "Erster Titel des Bandes", "Jane Doe", "38", "1045-1059"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-f1")));
+    var b = upsert.upsert(vp("10.1234/vp-f2", src, 2006, "Zweiter Titel des Bandes", "Jane Doe", "38", "1045-1050"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-f2")));
+    // same first page 1045 in the same volume: two candidates, a join would pick one of them blindly
+    var zo = upsert.upsert(vp(null, src, 2006, "Dritter Titel des Bandes", "Doe, J.", "38", "1045 - 1052"), Layer.HTML,
+        ids(zobodat("4741")));
+    assertThat(zo.id()).isNotEqualTo(a.id()).isNotEqualTo(b.id());
+    assertThat(zo.created()).isTrue();
+  }
+
   @Test
   void genericTitlesNeverMatch() {
     WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);

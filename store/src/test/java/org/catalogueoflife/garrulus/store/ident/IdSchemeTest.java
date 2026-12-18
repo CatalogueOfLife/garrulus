@@ -59,6 +59,20 @@ class IdSchemeTest {
   }
 
   @Test
+  void zobodatDigitsAndLink() {
+    assertThat(IdScheme.ZOBODAT.normalise(" 123456 ")).isEqualTo("123456");
+    assertThat(IdScheme.ZOBODAT.normalise("12a")).isNull();
+    assertThat(IdScheme.ZOBODAT.normalise("")).isNull();
+    assertThat(IdScheme.ZOBODAT.label()).isEqualTo("ZOBODAT");
+    assertThat(IdScheme.ZOBODAT.entities()).containsExactly(IdScheme.Entity.WORK);
+    assertThat(IdScheme.ZOBODAT.url(IdScheme.Entity.WORK, "123456"))
+        .isEqualTo("https://www.zobodat.at/publikation_articles.php?id=123456");
+    assertThat(IdScheme.ZOBODAT.url(IdScheme.Entity.SOURCE, "123456")).isNull();
+    assertThat(IdScheme.of("ZOBODAT")).isSameAs(IdScheme.ZOBODAT);
+    assertThat(IdScheme.builtIns()).contains(IdScheme.ZOBODAT);
+  }
+
+  @Test
   void zenodoIdFromUrlsAndOai() {
     assertThat(IdScheme.ZENODO.normalise("https://zenodo.org/records/123")).isEqualTo("123");
     assertThat(IdScheme.ZENODO.normalise("https://zenodo.org/record/123")).isEqualTo("123");

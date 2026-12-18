@@ -14,24 +14,34 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One article of an issue page as the site gives it. {@code abstractHtml} keeps italics. An entry is identified by its
- * {@link #key()}; {@link #hash()} tells a later visit whether the site changed it.
+ * {@link #key()}; {@link #hash()} tells a later visit whether the site changed it. {@code identifiers} are the site's
+ * own ids of the article (ZOBODAT's article id, say), stored with the work beside its DOI and URL.
  */
 public record Entry(String title, List<String> authors, @Nullable String volume, @Nullable String issue,
     @Nullable String pages, @Nullable PartialDate date, @Nullable String abstractHtml, @Nullable String doi,
-    @Nullable URI articleUrl, @Nullable URI pdfUrl, @Nullable String language) {
+    @Nullable URI articleUrl, @Nullable URI pdfUrl, @Nullable String language, List<Identifier> identifiers) {
 
   public Entry {
     authors = authors == null ? List.of() : List.copyOf(authors);
+    identifiers = identifiers == null ? List.of() : identifiers.stream().filter(java.util.Objects::nonNull).toList();
+  }
+
+  /** An entry without site identifiers. */
+  public Entry(String title, List<String> authors, @Nullable String volume, @Nullable String issue,
+      @Nullable String pages, @Nullable PartialDate date, @Nullable String abstractHtml, @Nullable String doi,
+      @Nullable URI articleUrl, @Nullable URI pdfUrl, @Nullable String language) {
+    this(title, authors, volume, issue, pages, date, abstractHtml, doi, articleUrl, pdfUrl, language, List.of());
   }
 
   /**
-   * The normalised DOI, else the normalised article URL, else the normalised PDF URL, else
-   * {@code v<volume>p<first page>a<first author>} (the first page is the part of {@code pages} before a dash); null when
-   * none of them exists, and then the entry cannot be stored or found again.
+   * The normalised DOI, else the value of the first of the site's identifiers, else the normalised article URL, else
+   * the normalised PDF URL, else {@code v<volume>p<first page>a<first author>} (the first page is the part of
+   * {@code pages} before a dash); null when none of them exists, and then the entry cannot be stored or found again.
    */
   public @Nullable String key() {
     Identifier d = IdScheme.id(IdScheme.DOI, doi);
     if (d != null) return d.value();
+    if (!identifiers.isEmpty()) return identifiers.getFirst().value();
     String u = WebUrls.normalise(articleUrl == null ? null : articleUrl.toString());
     if (u != null) return u;
     u = WebUrls.normalise(pdfUrl == null ? null : pdfUrl.toString());
@@ -66,6 +76,7 @@ public record Entry(String title, List<String> authors, @Nullable String volume,
     add(sb, articleUrl == null ? null : articleUrl.toString());
     add(sb, pdfUrl == null ? null : pdfUrl.toString());
     add(sb, language);
+    for (Identifier i : identifiers) add(sb, i.scheme() + ":" + i.value());
     try {
       return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException e) {

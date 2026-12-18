@@ -73,6 +73,10 @@ public final class IdScheme {
     return m.matches() ? m.group(1).toLowerCase(Locale.ROOT) + ":" + m.group(2) : null;
   }, Map.of(Entity.WORK, "https://{0}/EN/abstract/abstract{1}.shtml"), 100, true);
 
+  /** The article id of ZOBODAT (publikation_articles.php?id=N): strong, a journal site's own stable id for the article. */
+  public static final IdScheme ZOBODAT = builtin("ZOBODAT", "ZOBODAT", WORK_ONLY, raw -> digits(raw),
+      Map.of(Entity.WORK, "https://www.zobodat.at/publikation_articles.php?id={v}"), 115, true);
+
   /**
    * An article's web page. A weak identifier: the same page can serve several articles (an issue page) and one address
    * can belong to different journals, so it matches works of one journal only ({@code WorkUpsert}).
@@ -124,7 +128,7 @@ public final class IdScheme {
   }, Map.of(Entity.SOURCE, "https://doaj.org/toc/{v}"), 90, true);
 
   private static final List<IdScheme> ALL = List.of(DOI, CROSSREF, OPENALEX, OAI, PMID, PMCID, BIODIVERSITY_PMC, BLR,
-      PLAZI, BHL_PART, ZENODO, JSTAGE, MAGTECH, URL, ISSN, ISSN_L, CROSSREF_JOURNAL, WIKIDATA, IPNI_PUB, BPH, BHL_TITLE, DOAJ);
+      PLAZI, BHL_PART, ZENODO, JSTAGE, MAGTECH, ZOBODAT, URL, ISSN, ISSN_L, CROSSREF_JOURNAL, WIKIDATA, IPNI_PUB, BPH, BHL_TITLE, DOAJ);
 
   /** The schemes the code knows; the registry adds extras to these. */
   public static List<IdScheme> builtIns() {

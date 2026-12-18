@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
@@ -27,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * a DOI-less record that shares a page with an earlier article of its journal joins it, which is why the OAI mapper
  * leaves out listing pages), then a title
  * match (same source, same year, same {@link TitleKey}, the same first-author family name when both have authors,
- * never between two different DOIs; a record without a DOI joins nothing when the candidates hold two DOIs). Upserts
+ * never between two different DOIs; a record without a DOI joins nothing when the candidates hold two DOIs), then, for
+ * a record without a DOI, the journal, year, volume and first page ({@link #byVolumePage}). Upserts
  * of the same title in the same source and year are serialised by a transaction-level advisory lock. A found row is locked ({@code FOR UPDATE}, so run the upsert inside the caller's
  * transaction) and merged field by field by layer precedence ({@link WorkMerger}); otherwise the record is inserted.
  * Every upsert then adds the record's identifiers and one sighting per layer. The work's DOI, OpenAlex id and PMCID
@@ -246,7 +249,10 @@ public class WorkUpsert {
       List<Long> ids = weakInSource(all, w);
       found = ids.isEmpty() ? null : ids.getFirst();
     }
-    return found != null ? found : byTitle(w, slot);
+    if (found == null) {
+      found = byTitle(w, slot);
+    }
+    return found != null ? found : byVolumePage(w, all);
   }
 
   private @Nullable Long byIds(List<Identifier> all, Predicate<Identifier> scheme) {
@@ -316,6 +322,48 @@ public class WorkUpsert {
       }
     }
     return dois.size() > 1 ? null : first;
+  }
+
+  private static final Pattern LEADING_NUMBER = Pattern.compile("^\\s*(\\d+)");
+
+  /** The digits at the start of the text ({@code "1045 - 1059"} gives 1045, {@code "38_2"} 38), else null. */
+  private static @Nullable String leadingNumber(@Nullable String text) {
+    if (text == null) {
+      return null;
+    }
+    Matcher m = LEADING_NUMBER.matcher(text);
+    return m.find() ? m.group(1).replaceFirst("^0+(?=\\d)", "") : null;
+  }
+
+  /**
+   * The work of the record's journal, year, volume and first page, for a record without a DOI (the last rule: a site
+   * such as ZOBODAT lists no DOI and joins a German and an English title in one string, so the title rule misses the
+   * work Crossref or OpenAlex holds). The volume is its first number ({@code 38_2} is 38), the first page the digits
+   * at the start of the pages; a record without either never uses the rule. When both have authors their first family
+   * names must agree. The work may hold a DOI (the record adds its identifiers); a record that carries any DOI never
+   * uses the rule, so two DOIs are never joined. More than one candidate is ambiguous and joins none.
+   */
+  private @Nullable Long byVolumePage(Work w, List<Identifier> all) {
+    Short year = w.year() != null ? w.year()
+        : w.publicationDate() == null ? null : (short) w.publicationDate().getYear();
+    String volume = leadingNumber(w.volume());
+    String page = leadingNumber(w.pages());
+    if (w.sourceId() == null || year == null || volume == null || page == null || !dois(all, w.doi()).isEmpty()) {
+      return null;
+    }
+    String author = FirstAuthor.family(w.authors());
+    Long first = null;
+    for (WorkMapper.TitleCandidate c : mapper.findByVolumePage(w.sourceId(), year, volume, page)) {
+      String other = FirstAuthor.family(c.authors());
+      if (author != null && other != null && !author.equals(other)) {
+        continue;
+      }
+      if (first != null) {
+        return null; // ambiguous
+      }
+      first = c.id();
+    }
+    return first;
   }
 
   /**
