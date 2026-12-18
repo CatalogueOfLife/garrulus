@@ -55,7 +55,7 @@ public final class AnubisSolver {
 
   public static final Duration DEFAULT_TIME_LIMIT = Duration.ofSeconds(30);
   public static final int DEFAULT_MAX_DIFFICULTY = 6;
-  static final String PASS_PATH = "/.within.website/x/cmd/anubis/api/pass-challenge";
+  public static final String PASS_PATH = "/.within.website/x/cmd/anubis/api/pass-challenge";
   private static final java.util.Set<String> POW = java.util.Set.of("fast", "slow");
   private static final Pattern BASE_PREFIX = Pattern.compile("(/[A-Za-z0-9._~-]+)*");
   private static final JsonMapper JSON = JsonMapper.builder().build();

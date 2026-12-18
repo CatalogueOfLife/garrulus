@@ -187,6 +187,23 @@ class PoliteHttpChallengeTest {
     }
   }
 
+  @Test
+  void challengeStepIsNoRobotsBypass(WireMockRuntimeInfo w) {
+    anubis();
+    String base = w.getHttpBaseUrl();
+    // a host that is not consented, even on the pass path
+    PoliteHttp other = http("zobodat.at", Map.of());
+    assertThrows(IllegalArgumentException.class,
+        () -> other.challengeStep(URI.create(base + PASS + "?id=x"), Map.of(), null));
+    // a consented host, another path
+    PoliteHttp http = http("localhost", Map.of());
+    assertThrows(IllegalArgumentException.class,
+        () -> http.challengeStep(URI.create(base + "/some/page?x=1"), Map.of(), null));
+    assertThrows(IllegalArgumentException.class,
+        () -> http.challengeStep(URI.create(base + "/robots-disallowed/" + PASS.substring(1) + "/x"), Map.of(), null));
+    assertEquals(0, findAll(getRequestedFor(urlPathMatching(".*"))).size());
+  }
+
   private static int requestsTo(String path) {
     return findAll(getRequestedFor(urlPathEqualTo(path))).size();
   }

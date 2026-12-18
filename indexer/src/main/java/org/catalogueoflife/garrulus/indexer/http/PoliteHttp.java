@@ -702,9 +702,16 @@ public class PoliteHttp {
   /**
    * The answer to a bot challenge ({@link AnubisSolver}): one exchange as {@link #getOnce}, but a redirect is returned
    * as it is, spaced and limited on the host's limiter and in-flight slot ({@code slotWait} as in {@code get}, null:
-   * as long as it takes) and exempt from the crawling policy ({@link #ANUBIS_CHANNEL}).
+   * as long as it takes) and exempt from the crawling policy ({@link #ANUBIS_CHANNEL}). Refused with an {@link
+   * IllegalArgumentException}, nothing sent, for any URL but the pass-challenge path of a host in {@code
+   * garrulus.http.challenge-hosts}.
    */
   public HttpResponse<byte[]> challengeStep(URI uri, Map<String, String> headers, @Nullable Duration slotWait) {
+    // not a way around robots.txt: only the pass-challenge request of a consented host, nothing else
+    String path = uri.getPath() == null ? "" : uri.getPath();
+    if (!challenges.hosts().consented(uri) || !path.endsWith(AnubisSolver.PASS_PATH)) {
+      throw new IllegalArgumentException("not the pass-challenge request of a consented host: " + redact(uri));
+    }
     return once(uri, headers, NONE_REFUSED, ANUBIS_CHANNEL, false, slotWait);
   }
 
