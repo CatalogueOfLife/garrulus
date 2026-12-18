@@ -209,6 +209,32 @@ class CollectionMapperIT extends AbstractPostgresIT {
         String.class, c1, s7)).isEqualTo("ADMIN");
   }
 
+  /**
+   * A membership of the loser in a collection that excludes the survivor is not copied; the loser's exclusions move to the
+   * survivor (unless it is a member there) without a duplicate key, so an admin's removal survives the merge.
+   */
+  @Test
+  void mergeRespectsAndMovesExclusions() {
+    long c1 = curated(), c2 = curated(), c3 = curated(), c4 = curated();
+    long keep = journal("Merge keep excl"), away = journal("Merge away excl");
+    collections.exclude(c1, keep);
+    collections.addMember(c1, away, "ZOBODAT"); // the survivor is excluded there: not copied
+    collections.exclude(c2, away);               // only the loser excluded: moves to the survivor
+    collections.exclude(c3, away);
+    collections.exclude(c3, keep);               // both excluded: one row for the survivor
+    collections.exclude(c4, away);
+    collections.addMember(c4, keep, "ADMIN");    // the survivor is a member: its membership stands
+    sources.moveToHolder(away, keep);
+    assertThat(collections.memberIds(c1)).isEmpty();
+    assertThat(collections.exclusions(c1)).containsExactly(keep);
+    assertThat(collections.exclusions(c2)).containsExactly(keep);
+    assertThat(collections.exclusions(c3)).containsExactly(keep);
+    assertThat(collections.exclusions(c4)).isEmpty();
+    assertThat(collections.memberIds(c4)).containsExactly(keep);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM collection_exclusion WHERE source_id = ?", Integer.class, away))
+        .isZero();
+  }
+
   @Test
   void subscriptionTypeCollectionAccepted() {
     long user = user();

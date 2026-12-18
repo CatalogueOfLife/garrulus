@@ -199,6 +199,8 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
   (its members follow the journals' websites), 404 for an unknown collection or journal, and for a DELETE of a journal that
   is no member. An added journal is an `ADMIN` member and its exclusion is lifted. Removing an `ADMIN` member only removes
   it; removing a `RULE` or `ZOBODAT` member also records an exclusion, so the rule or the ZOBODAT job never adds it again.
+  A merge or fold moves the removed journal's memberships to the survivor (not into a collection that excludes the
+  survivor) and its exclusions too (not where the survivor is a member), so an admin's removal outlives the merge.
 - `POST /api/admin/sources/bulk-collection` `{collection, action: "ADD"|"REMOVE", ids:[…]}` or `{…, filter:{…}, expected}`
   (the journal list's filter as for `bulk-tier`: 409 `{"total"}` when it no longer holds `expected`, at most 5000) does the
   same for many journals and answers `{"changed","unchanged","failed":[{id,error}]}`. 404 for an unknown collection, 409 for

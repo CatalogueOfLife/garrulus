@@ -312,14 +312,23 @@
     rd AS (UPDATE source_redirect SET to_id = #{to} WHERE to_id = #{from} RETURNING 1),
     cm AS (
       INSERT INTO collection_source (collection_id, source_id, origin, added_at)
-      SELECT collection_id, #{to}, origin, added_at FROM collection_source WHERE source_id = #{from}
+      SELECT m.collection_id, #{to}, m.origin, m.added_at FROM collection_source m WHERE m.source_id = #{from}
+        AND NOT EXISTS (SELECT 1 FROM collection_exclusion e WHERE e.collection_id = m.collection_id
+                        AND e.source_id = #{to})
       ON CONFLICT DO NOTHING
       RETURNING 1),
     cd AS (DELETE FROM collection_source WHERE source_id = #{from} RETURNING 1),
+    ce AS (
+      INSERT INTO collection_exclusion (collection_id, source_id)
+      SELECT e.collection_id, #{to} FROM collection_exclusion e WHERE e.source_id = #{from}
+        AND NOT EXISTS (SELECT 1 FROM collection_source t WHERE t.collection_id = e.collection_id AND t.source_id = #{to})
+      ON CONFLICT DO NOTHING
+      RETURNING 1),
+    ced AS (DELETE FROM collection_exclusion WHERE source_id = #{from} RETURNING 1),
     zs AS (UPDATE zobodat_series SET source_id = #{to} WHERE source_id = #{from} RETURNING 1)
     SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM c) + (SELECT count(*) FROM sm) + (SELECT count(*) FROM rg)
       + (SELECT count(*) FROM cv) + (SELECT count(*) FROM ws) + (SELECT count(*) FROM sb) + (SELECT count(*) FROM cb)
-      + (SELECT count(*) FROM rd) + (SELECT count(*) FROM cd) + (SELECT count(*) FROM zs)
+      + (SELECT count(*) FROM rd) + (SELECT count(*) FROM cd) + (SELECT count(*) FROM ced) + (SELECT count(*) FROM zs)
   </select>
 
   <delete id="deleteFoldable" flushCache="true">
