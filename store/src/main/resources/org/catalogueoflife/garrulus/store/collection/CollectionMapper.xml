@@ -66,6 +66,10 @@
     ORDER BY lower(c.title), c.id
   </select>
 
+  <select id="memberOrigin" resultType="string">
+    SELECT origin FROM collection_source WHERE collection_id = #{collectionId} AND source_id = #{sourceId}
+  </select>
+
   <insert id="addMember" flushCache="true">
     INSERT INTO collection_source (collection_id, source_id, origin) VALUES (#{collectionId}, #{sourceId}, #{origin})
     ON CONFLICT DO NOTHING

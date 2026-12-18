@@ -236,6 +236,30 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void adminListFiltersByCollection() throws Exception {
+    jdbc.update("DELETE FROM collection WHERE slug IN ('listcol', 'emptycol')");
+    long a = source("S20", "Inside A", "FOLLOWED", true, true);
+    long b = source("S21", "Inside B", "CANDIDATE", false, false);
+    source("S22", "Outside", "FOLLOWED", true, true);
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('listcol', 'List') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO collection (slug, title) VALUES ('emptycol', 'Empty')");
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ADMIN'), (?, ?, 'RULE')",
+        c, a, c, b);
+    // every member, public or not
+    JsonNode page = JSON.readTree(call("GET", "/api/admin/sources?collection=listcol", null, "test-token").body());
+    assertThat(page.path("total").asInt()).isEqualTo(2);
+    assertThat(page.path("items")).extracting(n -> n.path("id").asLong()).containsExactly(a, b);
+    // with the other filters (AND)
+    page = JSON.readTree(call("GET", "/api/admin/sources?collection=listcol&tier=FOLLOWED", null, "test-token").body());
+    assertThat(page.path("total").asInt()).isEqualTo(1);
+    assertThat(JSON.readTree(call("GET", "/api/admin/sources?collection=emptycol", null, "test-token").body())
+        .path("total").asInt()).isZero();
+    // an unknown slug is a 400, as on the public list
+    assertThat(call("GET", "/api/admin/sources?collection=nope", null, "test-token").statusCode()).isEqualTo(400);
+    jdbc.update("DELETE FROM collection WHERE slug IN ('listcol', 'emptycol')");
+  }
+
+  @Test
   void listFiltersAndPages() throws Exception {
     source("S10", "Zootaxa", "FOLLOWED", true, true);
     source("S11", "ZooKeys", "FOLLOWED", true, false);

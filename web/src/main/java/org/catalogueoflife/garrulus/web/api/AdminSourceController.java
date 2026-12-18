@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.catalogueoflife.garrulus.store.collection.Collection;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
 import org.catalogueoflife.garrulus.store.ident.Issn;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.registry.IssnLinkMapper;
@@ -99,6 +101,13 @@ public class AdminSourceController {
   /** What "Apply to all" did: journals changed, journals already at the tier, and the ones that failed with why. */
   public record BulkTierResult(int changed, int unchanged, List<Map<String, Object>> failed) {}
 
+  /**
+   * "Add to / remove from a collection" for many journals: {@code collection} (a slug), {@code action} ({@code ADD} or
+   * {@code REMOVE}) and either {@code ids} or, as for "Apply to all", {@code filter} with the {@code expected} total.
+   */
+  public record BulkCollectionRequest(@Nullable String collection, @Nullable String action, @Nullable List<Long> ids,
+      @Nullable Map<String, String> filter, @Nullable Long expected) {}
+
   /** The listing: the total of the filter and one page. */
   public record SourcePage(long total, List<SourceView> items) {}
 
@@ -134,7 +143,7 @@ public class AdminSourceController {
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
   /** The filters "Apply to all" takes: the admin list's query parameters without sort and paging. */
   private static final Set<String> BULK_FILTERS = Set.of("tier", "active", "q", "origin", "country",
-      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage", "level");
+      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage", "level", "collection");
   static final int MAX_BULK = 5000;
 
   private final SourceStatusService status;
@@ -145,11 +154,15 @@ public class AdminSourceController {
   private final IssnLinkMapper links;
   private final SourceDistinctMapper distinct;
   private final TransactionTemplate tx;
+  private final CollectionMapper collections;
+  private final CollectionMembership membership;
 
   public AdminSourceController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue, AdminAccess access,
       SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock,
       ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links, SourceDistinctMapper distinct,
-      TransactionTemplate tx) {
+      TransactionTemplate tx, CollectionMapper collections, CollectionMembership membership) {
+    this.collections = collections;
+    this.membership = membership;
     this.tx = tx;
     this.links = links;
     this.distinct = distinct;
@@ -180,6 +193,7 @@ public class AdminSourceController {
       @RequestParam(required = false) @Nullable String missingRoute,
       @RequestParam(required = false) @Nullable Boolean homepage,
       @RequestParam(required = false) @Nullable String level,
+      @RequestParam(required = false) @Nullable String collection,
       @RequestParam(required = false) @Nullable String sort,
       @RequestParam(defaultValue = "100") int limit,
       @RequestParam(defaultValue = "0") int offset) {
@@ -188,7 +202,7 @@ public class AdminSourceController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
     }
     AdminSourceQuery f = query(tier, active, q, origin, country, publicationStatus, dormant, registered, proposal,
-        revival, missingRoute, homepage, level, sort);
+        revival, missingRoute, homepage, level, collection, sort);
     return new SourcePage(sources.adminCount(f), views.views(sources.adminList(f, limit, offset)));
   }
 
@@ -196,7 +210,8 @@ public class AdminSourceController {
   private AdminSourceQuery query(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
       @Nullable String origin, @Nullable String country, @Nullable String publicationStatus, @Nullable Boolean dormant,
       @Nullable Boolean registered, @Nullable String proposal, @Nullable Boolean revival, @Nullable String missingRoute,
-      @Nullable Boolean homepage, @Nullable String level, @Nullable String sort) {
+      @Nullable Boolean homepage, @Nullable String level, @Nullable String collection,
+      @Nullable String sort) {
     if (tier != null && !TIERS.contains(tier)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown tier " + tier);
     }
@@ -221,16 +236,20 @@ public class AdminSourceController {
     if (wanted != null && anyProposal == null && !PROPOSALS.contains(wanted)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "proposal is true, false or one of " + PROPOSALS);
     }
+    String slug = collection == null || collection.isBlank() ? null : collection.strip();
+    if (slug != null && collections.bySlug(slug) == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown collection " + slug);
+    }
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
     return new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
         : country.strip(), publicationStatus, dormant, registered, anyProposal, revival, missingRoute, homepage,
-        SiteQuery.of(q), order, anyProposal == null ? wanted : null, wantedLevel);
+        SiteQuery.of(q), order, anyProposal == null ? wanted : null, wantedLevel, slug);
   }
 
   /**
    * "Apply to all": sets {@code tier} on every journal the admin list's {@code filter} holds (its query parameters
    * as strings: tier, active, q, origin, country, publicationStatus, dormant, registered, proposal, revival,
-   * missingRoute, homepage, level), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
+   * missingRoute, homepage, level, collection), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
    * transaction of its own, so a promotion onboards and verifies routes as a single one does. {@code expected} is the
    * total the admin saw: when the filter now holds another number the answer is 409 {@code {"total"}} and nothing is
    * changed. At most {@value #MAX_BULK} journals; a journal already at the tier is left alone; a failing one is
@@ -256,7 +275,7 @@ public class AdminSourceController {
     AdminSourceQuery f = query(text(m, "tier"), bool(m, "active"), text(m, "q"), text(m, "origin"),
         text(m, "country"), text(m, "publicationStatus"), bool(m, "dormant"), bool(m, "registered"),
         text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), text(m, "level"),
-        "id");
+        text(m, "collection"), "id");
     long total = sources.adminCount(f);
     if (total != req.expected()) {
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("total", total));
@@ -290,6 +309,82 @@ public class AdminSourceController {
       }
     }
     return ResponseEntity.ok(new BulkTierResult(changed, unchanged, failed));
+  }
+
+  /**
+   * Adds journals to a curated collection or removes them ({@link CollectionMembership}): the journals {@code ids}
+   * names, or every journal the admin list's {@code filter} holds (as {@link #bulkTier}, with {@code expected}, the
+   * total the admin saw: another number is a 409 {@code {"total"}} and nothing changes; at most {@value #MAX_BULK}).
+   * 404 for an unknown collection, 409 for a DOMAIN collection. A journal that is no member (REMOVE) or already one
+   * (ADD) is {@code unchanged}; an unknown journal is reported in {@code failed} and the others go on.
+   */
+  @PostMapping("/api/admin/sources/bulk-collection")
+  public ResponseEntity<Object> bulkCollection(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestBody BulkCollectionRequest req) {
+    access.check(given);
+    boolean add = "ADD".equals(req.action());
+    if (!add && !"REMOVE".equals(req.action())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action is ADD or REMOVE");
+    }
+    if (req.collection() == null || req.collection().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "collection (a slug) is required");
+    }
+    if ((req.ids() == null) == (req.filter() == null)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "give ids or filter, not both");
+    }
+    if (req.filter() != null && req.expected() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expected (the total shown) is required with filter");
+    }
+    List<Long> ids;
+    if (req.ids() != null) {
+      ids = req.ids().stream().filter(java.util.Objects::nonNull).distinct().toList();
+      if (ids.size() > MAX_BULK) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "at most " + MAX_BULK + " journals at once");
+      }
+    } else {
+      for (String k : req.filter().keySet()) {
+        if (!BULK_FILTERS.contains(k)) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown filter " + k);
+        }
+      }
+      AdminSourceQuery f = bulkQuery(req.filter());
+      long total = sources.adminCount(f);
+      if (total != req.expected()) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("total", total));
+      }
+      if (total > MAX_BULK) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "at most " + MAX_BULK + " journals at once");
+      }
+      ids = new ArrayList<>();
+      for (int off = 0; off < total; off += MAX_LIMIT) {
+        List<Source> page = sources.adminList(f, MAX_LIMIT, off);
+        page.forEach(s -> ids.add(s.id()));
+        if (page.size() < MAX_LIMIT) break;
+      }
+    }
+    Collection c = collections.bySlug(req.collection().strip());
+    if (c == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no collection " + req.collection());
+    CollectionMembership.curated(c);
+    int changed = 0, unchanged = 0;
+    List<Map<String, Object>> failed = new ArrayList<>();
+    for (long id : ids) {
+      if (sources.get(id) == null) {
+        failed.add(Map.of("id", id, "error", "no such journal"));
+        continue;
+      }
+      boolean did = tx.execute(t -> add ? membership.add(c, id) : membership.remove(c, id));
+      if (did) changed++;
+      else unchanged++;
+    }
+    return ResponseEntity.ok(new BulkTierResult(changed, unchanged, failed));
+  }
+
+  private AdminSourceQuery bulkQuery(Map<String, String> m) {
+    return query(text(m, "tier"), bool(m, "active"), text(m, "q"), text(m, "origin"),
+        text(m, "country"), text(m, "publicationStatus"), bool(m, "dormant"), bool(m, "registered"),
+        text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), text(m, "level"),
+        text(m, "collection"), "id");
   }
 
   private static @Nullable String text(Map<String, String> m, String key) {

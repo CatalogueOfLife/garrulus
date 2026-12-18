@@ -95,6 +95,15 @@ class CollectionMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void memberOriginOfAMemberOrNull() {
+    long c = curated();
+    long s1 = journal("Org A1"), s2 = journal("Org A2");
+    collections.addMember(c, s1, "ZOBODAT");
+    assertThat(collections.memberOrigin(c, s1)).isEqualTo("ZOBODAT");
+    assertThat(collections.memberOrigin(c, s2)).isNull();
+  }
+
+  @Test
   void replaceMembersSkipsExclusions() {
     long c = curated();
     long s1 = journal("Rep E1"), s3 = journal("Rep E3"), s4 = journal("Rep E4");

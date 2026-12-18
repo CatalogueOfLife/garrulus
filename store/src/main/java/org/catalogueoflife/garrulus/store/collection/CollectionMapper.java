@@ -42,6 +42,9 @@ public interface CollectionMapper {
   /** The collections the journal is a member of, sorted by title. */
   List<Collection> forSource(@Param("sourceId") long sourceId);
 
+  /** The origin of the journal's membership, or null when it is not a member. */
+  @Nullable String memberOrigin(@Param("collectionId") long collectionId, @Param("sourceId") long sourceId);
+
   /** Adds a member; a journal that is a member already keeps its row and origin. */
   void addMember(@Param("collectionId") long collectionId, @Param("sourceId") long sourceId, @Param("origin") String origin);
 

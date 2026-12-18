@@ -539,6 +539,8 @@
       <if test="f.level != null"><choose>
         <when test='f.level == "UNMEASURED"'>AND s.level IS NULL</when>
         <otherwise>AND s.level = #{f.level}</otherwise></choose></if>
+      <if test="f.collection != null">AND s.id IN (SELECT cs.source_id FROM collection_source cs
+        JOIN collection c ON c.id = cs.collection_id WHERE c.slug = #{f.collection})</if>
       <if test="f.revival != null">AND <include refid="revivalExpr"/> = #{f.revival}</if>
       <if test="f.missingRoute != null">AND NOT EXISTS (SELECT 1 FROM source_route r WHERE r.source_id = s.id
         AND r.layer = #{f.missingRoute} AND r.status IN ('PENDING', 'VERIFIED', 'ACTIVE'))</if>

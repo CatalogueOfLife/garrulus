@@ -2,7 +2,7 @@
 
 Listing, editing, adding and merging journals.
 
-- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&level=&revival=&missingRoute=&homepage=&sort=&limit=&offset=`
+- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&level=&revival=&missingRoute=&homepage=&collection=&sort=&limit=&offset=`
   lists sources as `{"total":n,"items":[…]}` (limit at most 500,
   default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title`, `id` (the default
   otherwise), `works` (the works Garrulus holds, most first; counted for every journal of the filter) or `acts` (the act
@@ -167,3 +167,34 @@ Listing, editing, adding and merging journals.
   title, homepage and tier set by ADMIN, a MANUAL signal `admin`; the registry needs a key, so it is bypassed; a duplicate found
   again in the transaction is only logged), stores the route PENDING (origin ADMIN) and, for FOLLOWED, verifies it; no
   `IDENTIFY_SOURCE`, no Crossref pass: the route's onboarding pass onboards the journal. The Journals page has the form ("Add a journal"); a journal's page renames it ("Rename").
+
+## Collections
+
+Spec: `docs/superpowers/specs/2026-12-18-collections-design.md`. Admin access as everywhere here (`X-Admin-Token` or an
+admin session). The public side is `GET /api/collections` (`docs/public-api.md`).
+
+- `GET /api/admin/sources?collection=<slug>` lists the member journals of a collection, public or not, with the other filters
+  (AND); an unknown slug is a 400. `collection` is also a key of the bulk `filter`.
+- `GET /api/admin/collections?kind=` lists `{slug, kind, domain, title, description, homepage, titleSetByAdmin, journals}`
+  (`journals` = public members; every collection is listed, also a DOMAIN one without public journals). `GET
+  /api/admin/collections/{slug}` adds `journalIds` (all members), `rules` and `exclusions`; 404 for an unknown slug.
+- `POST /api/admin/collections` `{slug, title, description?, homepage?}` creates a CURATED collection (201 with the detail).
+  The slug is `[a-z0-9]+(-[a-z0-9]+)*`, at most 40 (else 400) and fixed for good; a slug any collection has (a DOMAIN
+  collection's too) is a 409. `homepage` is a link only (never fetched): an http(s) URL. `PATCH
+  /api/admin/collections/{slug}` changes `title`, `description` and `homepage` (a missing field stays, null or blank empties
+  description and homepage; anything else is a 400). On a DOMAIN collection only title and description (a homepage is a 400),
+  and `titleSetByAdmin` becomes true, so the nightly rebuild keeps them. `DELETE` removes the collection with members,
+  rules, exclusions and follows (204).
+- `PUT /api/admin/collections/{slug}/rules` `["springer.com", ...]` replaces the rule domains of a CURATED collection (409
+  for a DOMAIN one): each is trimmed, lower-cased, a leading `www.` dropped, checked as a host name of at least two labels
+  (else 400) and de-duplicated. It queues `REBUILD_COLLECTIONS` `{}` at BACKGROUND (the handler is the indexer's
+  collections rebuild; until it exists the task waits), key `collections:rebuild:<UTC date>`, so a second save the same day
+  while the task waits queues nothing more. `POST /api/admin/collections/rebuild` queues the same task (202 `{id}`).
+- `POST/DELETE /api/admin/collections/{slug}/members/{sourceId}` add or remove one journal (204); 409 on a DOMAIN collection
+  (its members follow the journals' websites), 404 for an unknown collection or journal, and for a DELETE of a journal that
+  is no member. An added journal is an `ADMIN` member and its exclusion is lifted. Removing an `ADMIN` member only removes
+  it; removing a `RULE` or `ZOBODAT` member also records an exclusion, so the rule or the ZOBODAT job never adds it again.
+- `POST /api/admin/sources/bulk-collection` `{collection, action: "ADD"|"REMOVE", ids:[…]}` or `{…, filter:{…}, expected}`
+  (the journal list's filter as for `bulk-tier`: 409 `{"total"}` when it no longer holds `expected`, at most 5000) does the
+  same for many journals and answers `{"changed","unchanged","failed":[{id,error}]}`. 404 for an unknown collection, 409 for
+  a DOMAIN one, 400 for another action, both or neither of `ids` and `filter`, or an unknown filter key.
