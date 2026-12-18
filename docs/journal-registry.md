@@ -152,3 +152,18 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   `garrulus.seed.{core-min-works=20, core-min-share=0.30, broad-min-works=30, broad-min-share=0.50,
   candidate-min-works=10}` (env `GARRULUS_SEED_*`; the names are history: the first is the taxonomy-topic rule, the second
   the wider biodiversity-topic rule).
+
+## Collections by website domain
+
+- `indexer` `REBUILD_COLLECTIONS` (`RebuildCollectionsHandler`, payload `{}`, BACKGROUND): enqueued by `REBUILD_STATS` (dedup
+  `collections:rebuild:<UTC date>`, the key of the admin's too) and by the admin collections API. The domain of a journal is
+  `Domains.of(source.host)`, the public suffix plus one label from the list bundled with crawler-commons (`link.springer.com`
+  gives `springer.com`; null for no host, an IP or an unknown suffix). A domain with at least 3 public journals (active,
+  FOLLOWED) and no DOMAIN collection gets one: slug the domain with dots as hyphens (`springer-com`, `-domain` appended when
+  another collection has that slug; a domain whose slug is over 40 characters or no slug is skipped with a warning), title the
+  domain, description "Journals whose website is on <domain>". Every DOMAIN collection's members (origin `DOMAIN`) become all
+  journals of its domain, public or not, also when that is none: it is never deleted, and an admin's title and description
+  stay (`title_set_by_admin`; a title not set by an admin is put back to the domain). Every CURATED collection with rules gets
+  the journals whose host is a rule domain or below it as members of origin `RULE`; `ADMIN` and `ZOBODAT` members stay. A
+  journal in `collection_exclusion` is never added. One transaction under `pg_advisory_xact_lock`, so two tasks claimed at
+  once run one after the other; a repeat changes nothing.

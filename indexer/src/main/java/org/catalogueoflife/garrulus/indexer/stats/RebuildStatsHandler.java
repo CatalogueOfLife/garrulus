@@ -19,7 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code REBUILD_STATS}, payload {@code {}}, dedup key {@code stats:<date>}. Rebuilds {@code name_ubiquity} (last 5
  * calendar years), {@code taxon_stats} and the language breakdowns {@code taxon_language_stats} and {@code language_stats}, enqueues {@code RESCORE_SALIENCE} (REPROCESS, dedup
  * {@code rescore:changed:<date>}) when a name's ubiquity penalty changed since it was last scored, and enqueues
- * {@code CATEGORISE_SOURCES} with this task's priority and run_after. Every step is a full rebuild, so a repeat is
+ * {@code CATEGORISE_SOURCES} with this task's priority and run_after, and {@code REBUILD_COLLECTIONS} (BACKGROUND, dedup
+ * {@code collections:rebuild:<date>}, the key of the admin's too). Every step is a full rebuild, so a repeat is
  * harmless. The spool is purged by {@code Spool} itself.
  */
 @Component
@@ -64,5 +65,7 @@ public class RebuildStatsHandler implements TaskHandler {
           task.runAfter());
     }
     queue.enqueue("CATEGORISE_SOURCES", "{}", task.priority(), "categorise:" + today, task.runAfter());
+    // the domain collections and rule members follow the journals' hosts and follow states; BACKGROUND like the admin's
+    queue.enqueue("REBUILD_COLLECTIONS", "{}", TaskPriority.BACKGROUND, "collections:rebuild:" + today, task.runAfter());
   }
 }

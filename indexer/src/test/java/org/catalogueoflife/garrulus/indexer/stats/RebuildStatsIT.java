@@ -214,6 +214,9 @@ class RebuildStatsIT extends AbstractPostgresIT {
     // the follow-up inherits the priority and the queue position of its task
     assertThat(((Number) t.get("priority")).intValue()).isEqualTo(TaskPriority.LIVE.code());
     assertThat(((java.sql.Timestamp) t.get("run_after")).toInstant()).isEqualTo(runAfter);
+    var c = jdbc.queryForMap("SELECT priority FROM task WHERE type = 'REBUILD_COLLECTIONS' AND dedup_key = ?",
+        "collections:rebuild:" + date);
+    assertThat(((Number) c.get("priority")).intValue()).isEqualTo(TaskPriority.BACKGROUND.code());
   }
 
   @Test

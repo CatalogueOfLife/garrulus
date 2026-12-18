@@ -69,4 +69,13 @@ public interface CollectionMapper {
 
   /** The excluded journals, ordered by id. */
   List<Long> exclusions(@Param("collectionId") long collectionId);
+
+  /** Every journal that has a website host, ordered by id (a merged-away journal is deleted, so none is left out). */
+  List<SourceHost> sourceHosts();
+
+  /**
+   * Takes the transaction-level advisory lock of the collections rebuild, waiting while another transaction holds it;
+   * call inside a transaction, the lock is released at its end.
+   */
+  void lockRebuild();
 }

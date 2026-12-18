@@ -118,4 +118,14 @@
   <select id="exclusions" resultType="long">
     SELECT source_id FROM collection_exclusion WHERE collection_id = #{collectionId} ORDER BY source_id
   </select>
+
+  <select id="sourceHosts" resultType="org.catalogueoflife.garrulus.store.collection.SourceHost">
+    SELECT s.id AS id, s.host AS host, (s.active AND s.tier = 'FOLLOWED') AS publicJournal
+    FROM source s WHERE s.host IS NOT NULL AND s.host &lt;&gt; '' ORDER BY s.id
+  </select>
+
+  <!-- the key is fixed: 'colrebld' as a number -->
+  <select id="lockRebuild" resultType="int">
+    SELECT count(*) FROM (SELECT pg_advisory_xact_lock(6877114962)) l
+  </select>
 </mapper>
