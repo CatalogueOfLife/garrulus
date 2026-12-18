@@ -275,6 +275,7 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_DISCOVERY_FEEDS_ENABLED` | `garrulus.discovery.feeds.enabled` | `false` | Automatic feed discovery for followed journals (manual discovery works without). |
 | `GARRULUS_DISCOVERY_FEEDS_CRON` | `garrulus.discovery.feeds.cron` | `0 0 2 2 * *` | Monthly feed discovery for journals whose last outcome is old. |
 | `GARRULUS_DISCOVERY_FEEDS_EXCLUDE_HOSTS` | `garrulus.discovery.feeds.exclude-hosts` | `zobodat.at` | Hosts (and their subdomains) nothing is ever fetched from by lookup, feed discovery, templates or registrations. |
+| `GARRULUS_ZOBODAT_ENABLED` | `garrulus.zobodat.enabled` | `false` | Lifts the exclusion of zobodat.at (and its subdomains) for the ZOBODAT route; no other excluded host is affected. Off: nothing is requested from ZOBODAT. |
 | `GARRULUS_CANDIDATES_SAMPLING_ENABLED` | `garrulus.candidates.sampling.enabled` | `true` | Candidate sampling on. |
 | `GARRULUS_CANDIDATES_SAMPLE_CRON` | `garrulus.candidates.sample-cron` | `0 30 1 * * *` | Nightly rescoring and sampling of candidate journals. |
 | `GARRULUS_CANDIDATES_SAMPLE_PER_NIGHT` | `garrulus.candidates.sample-per-night` | `200` | Candidates sampled per night. |
@@ -315,6 +316,7 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_CONTENT_PDF_GROBID_TIMEOUT` | `garrulus.content.pdf.grobid-timeout` | `5m` | Longest time GROBID may take for one PDF. |
 | `GARRULUS_CONTENT_PDF_DAILY_CAP` | `garrulus.content.pdf.daily-cap` | `5000` | PDF downloads per UTC day for live works. |
 | `GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP` | `garrulus.content.pdf.backfill-daily-cap` | `5000` | PDF downloads per UTC day for backfilled works. |
+| `GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS` | `garrulus.content.pdf.host-daily-caps` | blank | PDF downloads per UTC day per host: `host=n,…` by limiter key (a host name, `zobodat.at` for that site and its subdomains); a listed host counts there and not against the two caps above, and a spent cap leaves the candidate `CAPPED`. |
 | `GARRULUS_CONTENT_PDF_PENDING_CRON` | `garrulus.content.pdf.pending-cron` | `0 40 6 * * *` | Daily retry of PDF candidates not tried or down (`-` = off). |
 | `GARRULUS_CONTENT_PDF_PENDING_PER_RUN` | `garrulus.content.pdf.pending-per-run` | `2000` | Works per daily PDF retry. |
 | `GARRULUS_CONTENT_PDF_MAX_STORE_BYTES` | `garrulus.content.pdf.max-store-bytes` | blank | Size cap of both PDF stores, bytes or e.g. `5TB` (blank = none). |

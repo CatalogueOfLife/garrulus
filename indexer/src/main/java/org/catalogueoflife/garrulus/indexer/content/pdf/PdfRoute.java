@@ -31,13 +31,16 @@ import org.catalogueoflife.garrulus.indexer.content.route.OpenAlexTeiRoute;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
+import org.catalogueoflife.garrulus.indexer.http.HostBusy;
 import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
 import org.catalogueoflife.garrulus.indexer.http.TdmRep;
+import org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
 import org.catalogueoflife.garrulus.store.content.WorkPdf;
@@ -73,13 +76,19 @@ import org.springframework.stereotype.Component;
  * again), ranked: an open licence (the candidate's, else the work's) first, then repository copies, then the rest, the
  * landing-page fallback's ({@code LANDING}) last. Per candidate, with its outcome recorded:
  * <ul>
+ *   <li>an excluded host ({@code EXCLUDED_HOST}: {@code garrulus.discovery.feeds.exclude-hosts}, default
+ *       {@code zobodat.at}, which {@code garrulus.zobodat.enabled} lifts; no other) is not asked at all, nor is a
+ *       redirect hop onto one, and asked again once it is no longer excluded;</li>
  *   <li>a host skipped after {@code host-refusals} refusals in a row ({@code HOST_SKIPPED}) or with a TDM reservation
  *       ({@code TDM_RESERVED}) is not asked at all, neither as the candidate's host nor as a redirect target (that hop
  *       is not sent);</li>
  *   <li>the day's cap spent ({@code daily-cap}, {@code api_usage} {@code PDF}; for works of origin {@code BACKFILL}
- *       {@code backfill-daily-cap}, {@code PDF_BACKFILL}; downloads only): the candidate is {@code CAPPED}, nothing is
+ *       {@code backfill-daily-cap}, {@code PDF_BACKFILL}; for a host in {@code host-daily-caps} its own cap,
+ *       {@code PDF_HOST:<key>}, instead of those two; downloads only): the candidate is {@code CAPPED}, nothing is
  *       asked and the task goes on ({@code PDF_PENDING} asks it again a day later); a spent landing-page cap ends the
  *       route without full text;</li>
+ *   <li>the host's in-flight slot not free within 3 seconds ({@code BUSY}, see {@code garrulus.http.max-in-flight}):
+ *       nothing is sent, no cap spent, no refusal; asked again like {@code CAPPED};</li>
  *   <li>one {@link PoliteHttp#get(URI, Map, long)} under the crawling policy: robots.txt ({@code ROBOTS}) and
  *       {@code search=no} ({@code SEARCH_OPT_OUT}) refuse it; a body over {@code max-bytes} is {@code TOO_LARGE};</li>
  *   <li>a TDM reservation seen on the answer (header, start or final URL): the bytes are dropped
@@ -116,6 +125,18 @@ public class PdfRoute implements ContentRoute {
   public static final String BACKFILL_USAGE = "PDF_BACKFILL";
   /** Not asked: the day's cap was spent. Asked again by {@code PDF_PENDING} a day later. */
   public static final String CAPPED = "CAPPED";
+  /**
+   * Not asked: the host is excluded ({@code garrulus.discovery.feeds.exclude-hosts}, {@code zobodat.at} by default; for
+   * zobodat.at until {@code garrulus.zobodat.enabled}). Asked again when the exclusion no longer applies to the host.
+   */
+  public static final String EXCLUDED_HOST = "EXCLUDED_HOST";
+  /**
+   * Not asked: the host's in-flight slot was not free within {@link #SLOT_WAIT} (another request to the host, or a
+   * sibling host of its limiter key, was in flight). No failure and no refusal; asked again like {@code CAPPED}.
+   */
+  public static final String BUSY = "BUSY";
+  /** The {@code api_usage} prefix of a host with a daily cap of its own ({@code host-daily-caps}): {@code PDF_HOST:<key>}. */
+  public static final String HOST_USAGE = "PDF_HOST:";
   public static final String OK = "OK";
   /** Downloaded and stored, not converted yet (GROBID went down meanwhile): the stored copy is converted later. */
   public static final String STORED = "STORED";
@@ -129,6 +150,8 @@ public class PdfRoute implements ContentRoute {
   public static final String NO_TEXT = "NO_TEXT";
   /** The origin of a candidate the landing-page fallback found: tried last. */
   public static final String LANDING = "LANDING";
+  /** How long a download waits for the host's in-flight slot before the candidate is {@code BUSY}. */
+  static final Duration SLOT_WAIT = Duration.ofSeconds(3);
   static final Duration TRIED_WITHIN = Duration.ofDays(30);
   static final Duration HOST_SKIP = Duration.ofDays(30);
   static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
@@ -152,6 +175,8 @@ public class PdfRoute implements ContentRoute {
   private final Predicate<String> isKnownWord;
   private final @Nullable PdfCandidateFallback fallback;
   private final @Nullable GrobidPdfClient grobid;
+  private final ExcludedHosts excluded;
+  private final ZobodatProperties zobodat;
   /** GROBID's version request failed for good: the route is off until restart. */
   private volatile boolean grobidBroken;
 
@@ -159,9 +184,10 @@ public class PdfRoute implements ContentRoute {
   public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
       WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
       ContentMapper contents, LicencePolicy policy, Clock clock, OpenAlexTeiRoute tei,
-      ObjectProvider<PdfCandidateFallback> fallback, ServiceRegister register) {
+      ObjectProvider<PdfCandidateFallback> fallback, ServiceRegister register, ExcludedHosts excluded,
+      ZobodatProperties zobodat) {
     this(props, store, http, tdmRep, links, pdfs, hosts, usage, notices, contents, policy, clock, tei.knownWords(),
-        fallback.getIfAvailable(), register);
+        fallback.getIfAvailable(), register, excluded, zobodat);
   }
 
   public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
@@ -177,6 +203,21 @@ public class PdfRoute implements ContentRoute {
       WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
       ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord,
       @Nullable PdfCandidateFallback fallback, ServiceRegister register) {
+    this(props, store, http, tdmRep, links, pdfs, hosts, usage, notices, contents, policy, clock, isKnownWord, fallback,
+        register, ExcludedHosts.of(), ZobodatProperties.OFF);
+  }
+
+  /**
+   * {@code excluded}: hosts nothing is fetched from ({@code garrulus.discovery.feeds.exclude-hosts}), also as a
+   * redirect hop; {@code zobodat}: its switch lifts the exclusion of zobodat.at and its subdomains only.
+   */
+  public PdfRoute(PdfProperties props, PdfStore store, PoliteHttp http, TdmRep tdmRep, PdfLinkMapper links,
+      WorkPdfMapper pdfs, CrawlHostMapper hosts, ApiUsageMapper usage, AdminNoticeMapper notices,
+      ContentMapper contents, LicencePolicy policy, Clock clock, Predicate<String> isKnownWord,
+      @Nullable PdfCandidateFallback fallback, ServiceRegister register, ExcludedHosts excluded,
+      ZobodatProperties zobodat) {
+    this.excluded = excluded;
+    this.zobodat = zobodat;
     this.props = props;
     this.store = store;
     this.http = http;
@@ -299,11 +340,15 @@ public class PdfRoute implements ContentRoute {
     return "OPEN".equals(p.store());
   }
 
-  /** The candidates not tried within 30 days (a {@code DOWN} or {@code CAPPED} one is tried again), not stored already. */
+  /**
+   * The candidates not tried within 30 days (a {@code DOWN}, {@code CAPPED} or {@code BUSY} one is tried again, and an
+   * {@code EXCLUDED_HOST} one once its host is no longer excluded), not stored already.
+   */
   private List<WorkPdfLink> due(List<WorkPdfLink> all, Set<String> storedUrls) {
     Instant since = clock.instant().minus(TRIED_WITHIN);
     return all.stream().filter(c -> !storedUrls.contains(c.url()))
         .filter(c -> c.outcome() == null || DOWN.equals(c.outcome()) || CAPPED.equals(c.outcome())
+            || BUSY.equals(c.outcome()) || EXCLUDED_HOST.equals(c.outcome()) && !isExcluded(c.url())
             || c.lastTry() == null || c.lastTry().isBefore(since))
         .toList();
   }
@@ -371,8 +416,20 @@ public class PdfRoute implements ContentRoute {
     grobidUp(); // nothing is downloaded while GROBID is down: an outage of the route, the candidate stays as it was
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-    String usageKey = "BACKFILL".equals(w.origin()) ? BACKFILL_USAGE : USAGE;
-    int cap = "BACKFILL".equals(w.origin()) ? props.backfillDailyCap() : props.dailyCap();
+    // a host with a daily cap of its own counts there, apart from the two general caps
+    String capKey = props.hostCapKey(uri.getHost());
+    String usageKey;
+    int cap;
+    if (capKey != null) {
+      usageKey = HOST_USAGE + capKey;
+      cap = props.hostDailyCap(capKey);
+    } else if ("BACKFILL".equals(w.origin())) {
+      usageKey = BACKFILL_USAGE;
+      cap = props.backfillDailyCap();
+    } else {
+      usageKey = USAGE;
+      cap = props.dailyCap();
+    }
     if (usage.reserve(usageKey, today, 1) > cap) {
       usage.reserve(usageKey, today, -1);
       return Attempt.skipped(CAPPED);
@@ -381,14 +438,18 @@ public class PdfRoute implements ContentRoute {
     try {
       // every redirect hop is checked too: a reserved or skipped host is never sent a request
       // and the whole download, body included, must end within download-timeout (a stalled host is DOWN)
-      resp = http.get(uri, ACCEPT, hop -> blocked(hop) != null, props.maxBytes(), props.downloadTimeout());
+      resp = http.get(uri, ACCEPT, hop -> blocked(hop) != null, props.maxBytes(), props.downloadTimeout(), SLOT_WAIT);
     } catch (CrawlRefused e) {
       // refused before the request (robots.txt) or its answer not taken (a search=no header): no download
       usage.reserve(usageKey, today, -1);
       return e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? Attempt.asked(DOWN)
           : Attempt.skipped(e.reason().name());
+    } catch (HostBusy e) {
+      // the host's in-flight slot was not free within SLOT_WAIT: nothing was sent, no download counted, no refusal
+      usage.reserve(usageKey, today, -1);
+      return Attempt.skipped(BUSY);
     } catch (HostRefused e) {
-      // a redirect into a reserved or skipped host: that hop was not sent
+      // a redirect into a reserved, skipped or excluded host: that hop was not sent
       usage.reserve(usageKey, today, -1);
       String why = blocked(e.uri());
       return Attempt.skipped(why != null ? why : HOST_SKIPPED);
@@ -436,14 +497,27 @@ public class PdfRoute implements ContentRoute {
     return new Attempt(conv.outcome(), true, conv.content());
   }
 
+  /** The URL's host is excluded and the ZOBODAT switch does not lift it. */
+  private boolean isExcluded(String url) {
+    try {
+      URI u = new URI(url);
+      return excluded.excluded(u) && !zobodat.lifts(u);
+    } catch (URISyntaxException e) {
+      return false;
+    }
+  }
+
   /**
-   * Why a URL is not asked for a PDF: {@code TDM_RESERVED} (a TDM reservation recorded for its host, whatever the
+   * Why a URL is not asked for a PDF: {@code EXCLUDED_HOST} (the host is excluded, see {@link ExcludedHosts}; only
+   * zobodat.at is lifted, and only by {@code garrulus.zobodat.enabled}), {@code TDM_RESERVED} (a TDM reservation
+   * recorded for its host, whatever the
    * scheme or port, or its origin's TDMRep file reserving it) or {@code HOST_SKIPPED} (skipped after refusals); null
    * when it may be asked. An unavailable TDMRep file is a retryable {@link HttpProblem}.
    */
   private @Nullable String blocked(URI u) {
     String key = CrawlPolicy.hostKey(u);
     if (key == null) return null;
+    if (excluded.excluded(u) && !zobodat.lifts(u)) return EXCLUDED_HOST; // before anything is asked of the host
     if (http.tdmReservedHost(u) || tdmRep.reserved(u)) return TDM_RESERVED;
     Instant skip = hosts.pdfSkipUntil(key);
     return skip != null && skip.isAfter(clock.instant()) ? HOST_SKIPPED : null;

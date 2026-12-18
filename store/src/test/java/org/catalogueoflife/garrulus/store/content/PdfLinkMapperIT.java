@@ -114,18 +114,44 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
         + " 10, 'CLOSED')", stored);
     Instant retryBefore = Instant.now().minus(Duration.ofDays(1));
 
-    List<PdfLinkMapper.PendingWork> all = links.pendingWorks(false, 0, retryBefore, 100);
+    List<PdfLinkMapper.PendingWork> all = links.pendingWorks(false, 0, retryBefore, false, 100);
 
     assertThat(all).extracting(PdfLinkMapper.PendingWork::id)
         .containsExactly(untried, noLevel, downOld, cappedOld, stored, backfill);
     assertThat(all).extracting(PdfLinkMapper.PendingWork::due).containsExactly(true, true, true, true, false, true);
     assertThat(all.get(5).backfill()).isTrue();
     // a page and the next one after its last row
-    List<PdfLinkMapper.PendingWork> first = links.pendingWorks(false, 0, retryBefore, 5);
+    List<PdfLinkMapper.PendingWork> first = links.pendingWorks(false, 0, retryBefore, false, 5);
     assertThat(first).hasSize(5);
-    assertThat(links.pendingWorks(false, stored, retryBefore, 5)).extracting(PdfLinkMapper.PendingWork::id)
+    assertThat(links.pendingWorks(false, stored, retryBefore, false, 5)).extracting(PdfLinkMapper.PendingWork::id)
         .containsExactly(backfill);
-    assertThat(links.pendingWorks(true, backfill, retryBefore, 5)).isEmpty();
+    assertThat(links.pendingWorks(true, backfill, retryBefore, false, 5)).isEmpty();
+  }
+
+  @Test
+  void busyIsRetryDueAndAnExcludedZobodatCandidateOnlyWhenTheSwitchIsOn() {
+    jdbc.update("DELETE FROM work_pdf");
+    jdbc.update("DELETE FROM work_pdf_link");
+    long busyOld = work("NO_TEXT", null, null);
+    long busyNew = work("NO_TEXT", null, null);
+    long zobodat = work("NO_TEXT", null, null);
+    long otherExcluded = work("NO_TEXT", null, null);
+    links.addAll(busyOld, List.of(new PdfCandidate("https://c.example/busy-old.pdf", "OAI", null, false)));
+    links.addAll(busyNew, List.of(new PdfCandidate("https://c.example/busy-new.pdf", "OAI", null, false)));
+    links.addAll(zobodat, List.of(new PdfCandidate("https://www.zobodat.at/pdf/x.pdf", "OPENALEX", null, false)));
+    links.addAll(otherExcluded, List.of(new PdfCandidate("https://notzobodat.at/pdf/y.pdf", "OPENALEX", null, false)));
+    links.setOutcome(busyOld, "https://c.example/busy-old.pdf", "BUSY");
+    links.setOutcome(busyNew, "https://c.example/busy-new.pdf", "BUSY");
+    links.setOutcome(zobodat, "https://www.zobodat.at/pdf/x.pdf", "EXCLUDED_HOST");
+    links.setOutcome(otherExcluded, "https://notzobodat.at/pdf/y.pdf", "EXCLUDED_HOST");
+    jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '2 days' WHERE work_id = ?", busyOld);
+    Instant retryBefore = Instant.now().minus(Duration.ofDays(1));
+
+    assertThat(links.pendingWorks(false, 0, retryBefore, false, 100)).extracting(PdfLinkMapper.PendingWork::id)
+        .containsExactly(busyOld);
+    // the ZOBODAT switch is on: its excluded candidates are due at once, those of other hosts never
+    assertThat(links.pendingWorks(false, 0, retryBefore, true, 100)).extracting(PdfLinkMapper.PendingWork::id)
+        .containsExactly(busyOld, zobodat);
   }
 
   @Test

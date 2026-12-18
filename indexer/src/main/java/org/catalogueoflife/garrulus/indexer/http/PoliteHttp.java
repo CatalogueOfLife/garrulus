@@ -260,7 +260,7 @@ public class PoliteHttp {
    * The key of a host's limiter: the host, {@code *.pensoft.net} for every Pensoft host, {@code zobodat.at} for that
    * site and its subdomains in every channel, {@code channel|host}.
    */
-  static String keyFor(@Nullable String channel, String host) {
+  public static String keyFor(@Nullable String channel, String host) {
     String h = host.toLowerCase(Locale.ROOT);
     if (h.equals(ZOBODAT_KEY) || h.endsWith("." + ZOBODAT_KEY)) return ZOBODAT_KEY;
     channel = limiterChannel(channel);

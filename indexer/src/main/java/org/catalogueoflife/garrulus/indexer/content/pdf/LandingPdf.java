@@ -14,6 +14,8 @@ import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TdmRep;
+import org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.indexer.layer.ArticlePages;
 import org.catalogueoflife.garrulus.indexer.layer.PageMeta;
 import org.catalogueoflife.garrulus.indexer.link.LinkHttp;
@@ -63,13 +65,24 @@ public class LandingPdf implements PdfCandidateFallback {
   private final boolean enabled;
   private final String doiBase;
   private final int dailyCap;
+  private final ExcludedHosts excluded;
+  private final ZobodatProperties zobodat;
+
+  public LandingPdf(PoliteHttp http, TdmRep tdmRep, PdfLinks pdfLinks, PdfLinkMapper links, TextLookupMapper lookups,
+      ApiUsageMapper usage, Clock clock, boolean enabled, String doiBase, int dailyCap) {
+    this(http, tdmRep, pdfLinks, links, lookups, usage, clock, enabled, doiBase, dailyCap, ExcludedHosts.of(),
+        ZobodatProperties.OFF);
+  }
 
   @Autowired
   public LandingPdf(PoliteHttp http, TdmRep tdmRep, PdfLinks pdfLinks, PdfLinkMapper links, TextLookupMapper lookups,
       ApiUsageMapper usage, Clock clock,
       @Value("${garrulus.content.pdf.landing.enabled:true}") boolean enabled,
       @Value("${garrulus.content.pdf.landing.doi-base-url:https://doi.org/}") String doiBase,
-      @Value("${garrulus.content.pdf.landing.daily-cap:2000}") int dailyCap) {
+      @Value("${garrulus.content.pdf.landing.daily-cap:2000}") int dailyCap, ExcludedHosts excluded,
+      ZobodatProperties zobodat) {
+    this.excluded = excluded;
+    this.zobodat = zobodat;
     this.http = http;
     this.tdmRep = tdmRep;
     this.pdfLinks = pdfLinks;
@@ -111,9 +124,12 @@ public class LandingPdf implements PdfCandidateFallback {
     URI start = URI.create(doiBase + "/" + doiPath(w.doi()));
     ArticlePages.Landed page;
     try {
-      // a host with a recorded TDM reservation (any scheme), or a page its TDMRep file reserves, is not read at all: no
+      // an excluded host (garrulus.discovery.feeds.exclude-hosts; zobodat.at is lifted by garrulus.zobodat.enabled) is
+      // never read, not as a redirect hop either; a host with a recorded TDM reservation (any scheme), or a page its
+      // TDMRep file reserves, is not read at all: no
       // PDF could be fetched there; an unavailable TDMRep file is an outage
-      page = ArticlePages.readLanded(http, start, u -> http.tdmReservedHost(u) || tdmRep.reserved(u));
+      page = ArticlePages.readLanded(http, start,
+          u -> excluded.excluded(u) && !zobodat.lifts(u) || http.tdmReservedHost(u) || tdmRep.reserved(u));
     } catch (HostRefused e) {
       LOG.debug("Landing page of work {} is on a TDM-reserved host: {}", w.id(), e.getMessage());
       return null;

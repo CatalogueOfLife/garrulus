@@ -23,6 +23,10 @@ import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,7 +52,9 @@ import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TdmRep;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.content.PdfCandidate;
@@ -105,7 +111,7 @@ class PdfRouteIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM content");
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM crawl_host");
-    jdbc.update("DELETE FROM api_usage WHERE service = 'PDF'");
+    jdbc.update("DELETE FROM api_usage WHERE service = 'PDF' OR service LIKE 'PDF_HOST:%'");
     jdbc.update("DELETE FROM admin_notice WHERE kind = 'PDF_STORE_FULL'");
     store = new PdfStore(blobs);
     http = newHttp();
@@ -1130,5 +1136,217 @@ class PdfRouteIT extends AbstractPostgresIT {
     assertThat(outcome(id, site(w) + "/slow/a.pdf")).isEqualTo("DOWN");
     assertThat(refusals(site(w))).isZero();
     assertThat(outcome(id, other(w) + "/pdf/fast.pdf")).isEqualTo("OK");
+  }
+
+  // ---- excluded hosts, per-host caps, a busy host
+
+  private PdfRoute route(PdfProperties p, PoliteHttp h, ExcludedHosts excluded, boolean zobodatOn) {
+    return new PdfRoute(p, store, h, new TdmRep(h, tdmRows, Clock.systemUTC()), links, pdfs, crawlHosts, usage,
+        notices, contents, policy, Clock.systemUTC(), word -> false, null,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, excluded, new ZobodatProperties(zobodatOn));
+  }
+
+  /**
+   * zobodat.at host names that never leave this machine: the client sends everything to WireMock as its HTTP proxy
+   * (so the names are not resolved by it), and the name check resolves them to loopback.
+   */
+  private PoliteHttp zobodatHttp(WireMockRuntimeInfo w) {
+    HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .proxy(ProxySelector.of(new InetSocketAddress("127.0.0.1", w.getHttpPort()))).build();
+    PublicHost hosts = new PublicHost(name -> new InetAddress[] {InetAddress.getByName("127.0.0.1")},
+        Set.of("zobodat.at", "www.zobodat.at"));
+    CrawlPolicy crawl = new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of());
+    return new PoliteHttp(client, Map.of(), PoliteHttp.userAgent(), Clock.systemUTC(), d -> { },
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, hosts, TrustedAuthorities.NONE, crawl);
+  }
+
+  private int hostUsage(String key) {
+    Map<String, Object> row = usage.get("PDF_HOST:" + key, LocalDate.now(ZoneOffset.UTC));
+    return row == null ? 0 : ((Number) row.get("calls")).intValue();
+  }
+
+  @Test
+  void excludedHostNotFetchedWhileSwitchOff(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/x.pdf", pdf("excluded"));
+    long id = work("cc-by");
+    String url = other(w) + "/pdf/x.pdf"; // localhost plays the excluded host
+    candidate(id, url, "OPENALEX", null, false);
+    PdfRoute r = route(props(w), http, ExcludedHosts.of("localhost"), false);
+
+    assertThat(r.fetch(w(id), null)).isEmpty();
+
+    assertThat(requestsOtherThanGrobid()).isEmpty(); // no PDF, no robots.txt, no TDMRep file
+    assertThat(outcome(id, url)).isEqualTo("EXCLUDED_HOST");
+    assertThat(pdfUsage()).isZero();
+    assertThat(pdfs.forWork(id)).isEmpty();
+  }
+
+  private static List<String> requestsOtherThanGrobid() {
+    return getAllServeEvents().stream().map(e -> e.getRequest().getUrl()).filter(u -> !u.startsWith("/grobid"))
+        .toList();
+  }
+
+  @Test
+  void zobodatNotRequestedWhileSwitchOff(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/z.pdf", pdf("zobodat-off"));
+    long id = work(null);
+    String url = "http://www.zobodat.at/pdf/z.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+
+    assertThat(route(props(w), zobodatHttp(w), ExcludedHosts.of("zobodat.at"), false).fetch(w(id), null)).isEmpty();
+
+    // nothing at all went to the proxy for ZOBODAT: no robots.txt, no TDMRep file, no PDF
+    assertThat(requestsOtherThanGrobid()).isEmpty();
+    assertThat(outcome(id, url)).isEqualTo("EXCLUDED_HOST");
+  }
+
+  @Test
+  void redirectIntoExcludedHostRefused(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/go/e.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/pdf/target.pdf")));
+    pdfAt("/pdf/target.pdf", pdf("excluded-target"));
+    long id = work("cc-by");
+    candidate(id, site(w) + "/go/e.pdf", "OPENALEX", null, false);
+
+    assertThat(route(props(w), http, ExcludedHosts.of("localhost"), false).fetch(w(id), null)).isEmpty();
+
+    verify(1, getRequestedFor(urlEqualTo("/go/e.pdf")));
+    verify(0, getRequestedFor(urlEqualTo("/pdf/target.pdf")));
+    assertThat(outcome(id, site(w) + "/go/e.pdf")).isEqualTo("EXCLUDED_HOST");
+    assertThat(pdfUsage()).isZero(); // the download was not counted
+    assertThat(pdfs.forWork(id)).isEmpty();
+  }
+
+  @Test
+  void zobodatFetchedWhenEnabled(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/z.pdf", pdf("zobodat-on"));
+    long id = work(null);
+    String url = "http://www.zobodat.at/pdf/z.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+
+    assertThat(route(props(w), zobodatHttp(w), ExcludedHosts.of("zobodat.at"), true).fetch(w(id), null)).isPresent();
+
+    verify(1, getRequestedFor(urlEqualTo("/pdf/z.pdf")).withHeader("Host", com.github.tomakehurst.wiremock.client
+        .WireMock.equalTo("www.zobodat.at")));
+    assertThat(outcome(id, url)).isEqualTo("OK");
+  }
+
+  @Test
+  void theSwitchOpensZobodatOnly(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/x.pdf", pdf("other-excluded"));
+    long id = work(null);
+    String url = other(w) + "/pdf/x.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+
+    assertThat(route(props(w), http, ExcludedHosts.of("zobodat.at", "localhost"), true).fetch(w(id), null)).isEmpty();
+
+    assertThat(requestsOtherThanGrobid()).isEmpty();
+    assertThat(outcome(id, url)).isEqualTo("EXCLUDED_HOST");
+  }
+
+  @Test
+  void anExcludedCandidateIsAskedAgainOnceTheSwitchIsOn(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/z.pdf", pdf("zobodat-later"));
+    long id = work(null);
+    String url = "http://www.zobodat.at/pdf/z.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+    PoliteHttp h = zobodatHttp(w);
+
+    assertThat(route(props(w), h, ExcludedHosts.of("zobodat.at"), false).fetch(w(id), null)).isEmpty();
+    assertThat(outcome(id, url)).isEqualTo("EXCLUDED_HOST");
+    // still excluded: tried within 30 days, not looked at again
+    assertThat(route(props(w), h, ExcludedHosts.of("zobodat.at"), false).fetch(w(id), null)).isEmpty();
+
+    assertThat(route(props(w), h, ExcludedHosts.of("zobodat.at"), true).fetch(w(id), null)).isPresent();
+    assertThat(outcome(id, url)).isEqualTo("OK");
+  }
+
+  @Test
+  void hostCapSeparateFromDailyCap(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/1.pdf", pdf("h1"));
+    pdfAt("/pdf/2.pdf", pdf("h2"));
+    pdfAt("/pdf/3.pdf", pdf("h3"));
+    long a = work(null);
+    long b = work(null);
+    long c = work(null);
+    candidate(a, other(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+    candidate(b, other(w) + "/pdf/2.pdf", "OPENALEX", null, false);
+    candidate(c, site(w) + "/pdf/3.pdf", "OPENALEX", null, false);
+    // the general daily cap is 0: only the host with a cap of its own may download
+    PdfRoute r = route(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 0, "").withHostDailyCaps("localhost=1"));
+
+    assertThat(r.fetch(w(a), null)).isPresent();
+    assertThat(r.fetch(w(b), null)).isEmpty(); // the host's cap is spent
+    assertThat(r.fetch(w(c), null)).isEmpty(); // another host: the general cap (0)
+
+    assertThat(outcome(a, other(w) + "/pdf/1.pdf")).isEqualTo("OK");
+    assertThat(outcome(b, other(w) + "/pdf/2.pdf")).isEqualTo("CAPPED");
+    assertThat(outcome(c, site(w) + "/pdf/3.pdf")).isEqualTo("CAPPED");
+    verify(0, getRequestedFor(urlEqualTo("/pdf/2.pdf")));
+    verify(0, getRequestedFor(urlEqualTo("/pdf/3.pdf")));
+    assertThat(hostUsage("localhost")).isEqualTo(1);
+    assertThat(pdfUsage()).isZero(); // the general cap was never spent
+  }
+
+  @Test
+  void hostCapKeyCoversZobodatSubdomains() {
+    PdfProperties p = new PdfProperties(true, "http://x", 1L, 5, 5, "").withHostDailyCaps("zobodat.at=7, ,*.pensoft.net=3");
+    assertThat(p.hostCapKey("www.zobodat.at")).isEqualTo("zobodat.at");
+    assertThat(p.hostCapKey("ZOBODAT.AT")).isEqualTo("zobodat.at");
+    assertThat(p.hostDailyCap("zobodat.at")).isEqualTo(7);
+    assertThat(p.hostCapKey("a.pensoft.net")).isEqualTo("*.pensoft.net");
+    assertThat(p.hostCapKey("example.org")).isNull();
+    assertThat(p.hostCapKey("notzobodat.at")).isNull();
+  }
+
+  @Test
+  void busySlotDefers(WireMockRuntimeInfo w) throws Exception {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/pdf/slow.pdf")).willReturn(aResponse().withHeader("Content-Type", "application/pdf")
+        .withBody(pdf("slow")).withFixedDelay(5000)));
+    pdfAt("/pdf/b.pdf", pdf("busy"));
+    CrawlPolicy crawl = new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of());
+    PoliteHttp limited = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(),
+        Clock.systemUTC(), d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, SITES, TrustedAuthorities.NONE, crawl,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, Map.of("localhost", 1));
+    long id = work(null);
+    String url = other(w) + "/pdf/b.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+    PdfRoute r = route(props(w), limited, ExcludedHosts.of(), false);
+    // robots.txt and the TDMRep file of the origin are read once a day (and wait for the slot like any request):
+    // read them before the slot is held
+    pdfAt("/pdf/warm.pdf", pdf("warm"));
+    long warm = work(null);
+    candidate(warm, other(w) + "/pdf/warm.pdf", "OPENALEX", null, false);
+    assertThat(r.fetch(w(warm), null)).isPresent();
+    int usedBefore = pdfUsage();
+    // one request holds the host's only slot for 5 s
+    java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newSingleThreadExecutor();
+    try {
+      java.util.concurrent.Future<?> holder = ex.submit(() -> limited.get(java.net.URI.create(other(w)
+          + "/pdf/slow.pdf"), Map.of()));
+      Thread.sleep(700);
+
+      assertThat(r.fetch(w(id), null)).isEmpty(); // not a failure, not an outage: asked again later
+
+      assertThat(outcome(id, url)).isEqualTo("BUSY");
+      verify(0, getRequestedFor(urlEqualTo("/pdf/b.pdf")));
+      assertThat(pdfUsage()).isEqualTo(usedBefore); // nothing was sent: the download is not counted
+      assertThat(refusals(other(w))).isZero();
+      holder.get();
+    } finally {
+      ex.shutdownNow();
+    }
+    // BUSY is asked again like CAPPED
+    assertThat(r.fetch(w(id), null)).isPresent();
+    assertThat(outcome(id, url)).isEqualTo("OK");
   }
 }

@@ -17,7 +17,10 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
   (`GARRULUS_CONTENT_PDF_DAILY_CAP`, 5000 downloads a UTC day for works not of origin `BACKFILL`, `api_usage` `PDF`) and
   `backfill-daily-cap` (`GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP`, 5000 for `BACKFILL` works, `api_usage`
   `PDF_BACKFILL`; stored copies count in neither; spent: the candidate is `CAPPED`, nothing is asked and the task goes
-  on without the PDF, `PDF_PENDING` asks it again a day later), `host-refusals` (5), `sync-cron`
+  on without the PDF, `PDF_PENDING` asks it again a day later), `host-daily-caps`
+  (`GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS`, blank: `host=n,...` by limiter key, i.e. a host name, `*.pensoft.net` or
+  `zobodat.at` for that site and its subdomains: such a host's downloads count in `api_usage` `PDF_HOST:<key>` and in
+  neither of the two caps above, spent: `CAPPED` as above; the VM sets `zobodat.at=<n>` for the ZOBODAT pace), `host-refusals` (5), `sync-cron`
   (`0 10 6 * * *` UTC, `-` = off; `GARRULUS_CONTENT_PDF_SYNC_CRON` by relaxed binding), `pending-cron`
   (`GARRULUS_CONTENT_PDF_PENDING_CRON`, `0 40 6 * * *` UTC, `-` = off, behind the harvest switch) with `pending-per-run`
   (`GARRULUS_CONTENT_PDF_PENDING_PER_RUN`, 2000), `max-store-bytes`
@@ -49,13 +52,24 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     unreadable: that candidate is `DOWN`, remembered an hour in memory; configured and trusted service hosts are not
     asked) or with
     `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 401/403/429 or a 2xx
-    HTML page, a 404 is none; skipped 30 days). `ROBOTS` and `SEARCH_OPT_OUT` come from the crawling policy. Other
+    HTML page, a 404 is none; skipped 30 days). `ROBOTS` and `SEARCH_OPT_OUT` come from the crawling policy. Also not
+    asked, before anything else (not even robots.txt or the TDMRep file), is an **excluded host** (`EXCLUDED_HOST`: a host
+    of `garrulus.discovery.feeds.exclude-hosts`, default `zobodat.at`, and its subdomains; a redirect hop onto one is
+    never sent either, and the landing fallback never reads one). Only zobodat.at is lifted, and only while
+    `garrulus.zobodat.enabled` (`GARRULUS_ZOBODAT_ENABLED`, false) is on, so a PDF link to ZOBODAT from OpenAlex, a feed
+    or a DOI is never requested until the consent of ZOBODAT is settled. An `EXCLUDED_HOST` candidate is not tried again
+    while its host stays excluded (like the other skips, 30 days), but is due again at once when the host is no longer
+    excluded: `PdfRoute` takes it into its next run, and `PDF_PENDING` picks up the ones on zobodat.at when the switch
+    is on. A host whose in-flight slot (`garrulus.http.max-in-flight`) is not free within 3 seconds leaves the candidate
+    `BUSY`: nothing is sent, no download is counted against any cap, no refusal and no outage; it is asked again like
+    `CAPPED` (the next run, and `PDF_PENDING` a day later). Other
     outcomes: `STORED` (downloaded and stored, not converted yet: GROBID went down after the download; a later run
     converts the stored copy and sets `OK`), `OK` (converted), `NOT_PDF` (not 2xx and `application/pdf` or a body
     starting `%PDF-`), `DOWN` (5xx, no answer, past `download-timeout`, `ROBOTS_UNAVAILABLE`, the TDMRep file
     unavailable: tried again, and when every candidate asked was down the route is an outage, 30 minutes), `CAPPED`,
     `TOO_LARGE`, `FAILED`, `UNREADABLE` (GROBID 500/204 or not done within `grobid-timeout`), `NO_TEXT` (TEI without a
-    paragraph). A candidate tried within 30 days is skipped, except `DOWN` and `CAPPED` ones. `work_pdf.final_url` (V21)
+    paragraph). A candidate tried within 30 days is skipped, except `DOWN`, `CAPPED` and `BUSY` ones (and an
+    `EXCLUDED_HOST` one whose host is no longer excluded). `work_pdf.final_url` (V21)
     keeps the URL that served the PDF when a redirect led elsewhere. Configured service hosts (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for
     PDFs too, so their TDM header is not read. As for the other non-last-resort routes an outage (GROBID down, all hosts
     down, store full) defers only a reprocess; a live work resolves at abstract level and comes back through the daily
@@ -76,6 +90,10 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     read, no GROBID; it keeps its names), while an OPEN row whose file is gone is repaired from the candidates. A work
     merge does not move such a CLOSED row (nor the younger's candidate of its URL): it deletes them. A copy between the
     trees keeps the file's modification time.
+    The abstract GROBID reads from a closed PDF is not shown: the work's shown abstract comes from its metadata layers
+    and top-ups only, and the closed document is spooled for the finder and never retained as a blob (`web` serves
+    block text from retained documents only), so a host-specific "no abstract" switch is not needed (checked for
+    ZOBODAT, 2026-12-18); only the short snippets around names remain, as for any closed full text.
     GROBID `/api/version` answering 5xx or no answer is an outage; a 4xx or an answer that is no version switches the
     route off until restart (one WARN).
   - Landing fallback (`LandingPdf`, `garrulus.content.pdf.landing.enabled` `GARRULUS_CONTENT_PDF_LANDING_ENABLED` true,
@@ -98,7 +116,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     deleted, missing). `PDF_PENDING` (`{"limit":n}`, default `pending-per-run`, at most 10000; daily by `PdfScheduler`
     at `pending-cron` behind the harvest switch, key `pdf-pending:<date>`, or by admin): `RESOLVE_CONTENT
     {"workId","freeOnly":true}` at REPROCESS (key `resolve:pdf:<id>`) for at most `limit` works that are not `FULLTEXT`
-    and have a candidate never tried, or one `DOWN` or `CAPPED` last tried more than a day ago, or a stored PDF with no
+    and have a candidate never tried, or one `DOWN`, `CAPPED` or `BUSY` last tried more than a day ago (with
+    `garrulus.zobodat.enabled`: or left `EXCLUDED_HOST` on zobodat.at), or a stored PDF with no
     TEI at all and no unreadable mark of the current GROBID version (checked on disk); works not of origin `BACKFILL`
     first, then by id; no continuation (the next run reads what is still due). It needs GROBID's version: down defers
     it 30 minutes, without a GROBID URL it queues nothing. **The first catch-up after the deploy only with Markus's
@@ -111,6 +130,6 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
   - Status: `GET /api/admin/status` reports `pdf`: `stores` (per tree `OPEN`/`CLOSED`: `files` by distinct sha256 and
     `bytes`), `bytesLast30Days` (a file several works share once), `usageToday` (`PDF`, `PDF_BACKFILL`, `PDF_LANDING`
     calls) and `hosts` (the 20 hosts with most candidates tried in 30 days: `tried` = outcomes other than
-    `HOST_SKIPPED`, `TDM_RESERVED` and `CAPPED`, `ok`, `refused` = `ROBOTS`, `SEARCH_OPT_OUT`, `skipped` =
-    `TDM_RESERVED`, `HOST_SKIPPED`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
+    `HOST_SKIPPED`, `TDM_RESERVED`, `EXCLUDED_HOST`, `CAPPED` and `BUSY`, `ok`, `refused` = `ROBOTS`,
+    `SEARCH_OPT_OUT`, `skipped` = `TDM_RESERVED`, `HOST_SKIPPED`, `EXCLUDED_HOST`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
     size is the number to watch against `max-store-bytes` (GBIF's NFS: about 5 TB is fine, Markus 2026-12-09).

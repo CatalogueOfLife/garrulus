@@ -167,6 +167,10 @@ garrulus:
     # a works file that delivers no byte for this long counts as broken off (the task fails and reads it again)
     read-timeout: ${GARRULUS_SNAPSHOT_READ_TIMEOUT:5m}
   # per-host request spacing overrides: garrulus.http.min-interval.<host>=<duration>, e.g. api.crossref.org=500ms
+  zobodat:
+    # the ZOBODAT route (zobodat.at, an excluded host until its consent is settled): false keeps every request to it off;
+    # true lifts the exclusion of that one site and its subdomains (the PDF route and what follows), no other host
+    enabled: ${GARRULUS_ZOBODAT_ENABLED:false}
   http:
     # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
     stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}
@@ -376,6 +380,10 @@ garrulus:
       # PDF_BACKFILL); stored copies do not count. Spent: the candidate is CAPPED, PDF_PENDING asks it a day later
       daily-cap: ${GARRULUS_CONTENT_PDF_DAILY_CAP:5000}
       backfill-daily-cap: ${GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP:5000}
+      # PDF downloads a UTC day per host: host=n,... (limiter keys: a host name, *.pensoft.net, zobodat.at for the site
+      # and its subdomains; api_usage PDF_HOST:<key>). A listed host counts there and not against the two caps above;
+      # spent: the candidate is CAPPED. Blank = none
+      host-daily-caps: ${GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS:}
       # daily PDF_PENDING (UTC, behind garrulus.harvest.enabled; - = off): untried, DOWN/CAPPED a day ago and
       # unconverted works, at most pending-per-run, live works first
       pending-cron: ${GARRULUS_CONTENT_PDF_PENDING_CRON:0 40 6 * * *}

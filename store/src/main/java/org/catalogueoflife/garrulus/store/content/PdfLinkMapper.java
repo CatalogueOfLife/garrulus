@@ -21,9 +21,9 @@ public interface PdfLinkMapper {
 
   /**
    * One host's candidates since a time: {@code tried} (a recorded outcome other than {@code HOST_SKIPPED},
-   * {@code TDM_RESERVED} and {@code CAPPED}: the host was asked or its robots.txt read), {@code ok} (outcome
-   * {@code OK}), {@code refused} (the site said no: {@code ROBOTS}, {@code SEARCH_OPT_OUT}) and {@code skipped} (not
-   * asked: {@code TDM_RESERVED}, {@code HOST_SKIPPED}).
+   * {@code TDM_RESERVED}, {@code EXCLUDED_HOST}, {@code CAPPED} and {@code BUSY}: the host was asked or its robots.txt
+   * read), {@code ok} (outcome {@code OK}), {@code refused} (the site said no: {@code ROBOTS}, {@code SEARCH_OPT_OUT})
+   * and {@code skipped} (not asked: {@code TDM_RESERVED}, {@code HOST_SKIPPED}, {@code EXCLUDED_HOST}).
    */
   record HostOutcome(String host, long tried, long ok, long refused, long skipped) {
   }
@@ -52,8 +52,9 @@ public interface PdfLinkMapper {
       @Param("to") @org.jspecify.annotations.Nullable String to);
 
   /**
-   * A work {@code PDF_PENDING} may queue: {@code due} when it has a candidate never tried or one {@code DOWN} or
-   * {@code CAPPED} last tried before the retry time; else it only has a stored PDF (whose TEI the caller checks on
+   * A work {@code PDF_PENDING} may queue: {@code due} when it has a candidate never tried, one {@code DOWN},
+   * {@code CAPPED} or {@code BUSY} last tried before the retry time, or (only when {@code reopenZobodat}, the ZOBODAT
+   * switch is on) an {@code EXCLUDED_HOST} one on zobodat.at or a subdomain; else it only has a stored PDF (whose TEI the caller checks on
    * disk). {@code backfill}: a work of origin {@code BACKFILL}.
    */
   record PendingWork(long id, boolean backfill, boolean due) {
@@ -64,7 +65,8 @@ public interface PdfLinkMapper {
    * ({@code afterBackfill}, {@code afterId}) in the order: works not of origin {@code BACKFILL} first, then by id.
    */
   List<PendingWork> pendingWorks(@Param("afterBackfill") boolean afterBackfill, @Param("afterId") long afterId,
-      @Param("retryBefore") Instant retryBefore, @Param("limit") int limit);
+      @Param("retryBefore") Instant retryBefore, @Param("reopenZobodat") boolean reopenZobodat,
+      @Param("limit") int limit);
 
   /**
    * Work merge: moves the links of {@code from} to {@code to}, except those whose URL {@code to} has already (those

@@ -254,6 +254,27 @@ class LandingPdfIT extends AbstractPostgresIT {
   }
 
   @Test
+  void excludedLandingHostIsNotRead(WireMockRuntimeInfo w) {
+    // the DOI resolver (localhost) redirects to the landing page on 127.0.0.1, which is excluded
+    stubFor(get(urlEqualTo("/doi/" + DOI)).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", site(w) + "/article/abc")));
+    stubFor(get(urlEqualTo("/article/abc")).willReturn(aResponse().withHeader("Content-Type", "text/html")
+        .withBody("<html><head>" + pdfMeta(site(w) + "/files/abc.pdf") + "</head></html>")));
+    long id = work(DOI, "LIVE");
+    LandingPdf excluded = new LandingPdf(http, new TdmRep(http, tdmRows, Clock.systemUTC()), new PdfLinks(links), links,
+        lookups, usage, Clock.systemUTC(), true, w.getHttpBaseUrl() + "/doi/", 2000,
+        org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts.of("127.0.0.1"),
+        org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties.OFF);
+
+    assertThat(excluded.find(w(id))).isEmpty();
+
+    // the DOI hop was sent, the excluded landing host was not
+    verify(1, getRequestedFor(urlEqualTo("/doi/" + DOI)));
+    verify(0, getRequestedFor(urlEqualTo("/article/abc")));
+    assertThat(links.forWork(id)).isEmpty();
+  }
+
+  @Test
   void reservationOverHttpsHoldsForAnHttpLandingHost(WireMockRuntimeInfo w) {
     crawlHosts.markTdmReserved("https://localhost", Instant.now());
     landingPage(w, DOI, pdfMeta(other(w) + "/files/abc.pdf"));

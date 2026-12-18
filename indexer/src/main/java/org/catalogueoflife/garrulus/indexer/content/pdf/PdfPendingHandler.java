@@ -10,6 +10,7 @@ import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
 import org.catalogueoflife.garrulus.store.content.WorkPdf;
 import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
@@ -30,7 +31,8 @@ import tools.jackson.databind.JsonNode;
  * REPROCESS (key {@code resolve:pdf:<id>}) for at most {@code limit} works without full text that
  * <ul>
  *   <li>have a candidate never tried (stored before the route existed or while it was off),</li>
- *   <li>or one {@code DOWN} or {@code CAPPED} last tried more than a day ago,</li>
+ *   <li>or one {@code DOWN}, {@code CAPPED} or {@code BUSY} last tried more than a day ago,</li>
+ *   <li>or, with {@code garrulus.zobodat.enabled}, one left {@code EXCLUDED_HOST} on zobodat.at,</li>
  *   <li>or a stored PDF without any TEI and not marked unreadable by the current GROBID (it was stored while GROBID
  *       went down; checked on disk),</li>
  * </ul>
@@ -55,16 +57,18 @@ public class PdfPendingHandler implements TaskHandler {
   private final Clock clock;
   private final @Nullable GrobidPdfClient grobid;
   private final int defaultLimit;
+  private final ZobodatProperties zobodat;
 
   public PdfPendingHandler(PdfLinkMapper links, WorkPdfMapper pdfs, PdfStore store, PdfProperties props,
       TaskQueue queue, Clock clock, int defaultLimit) {
-    this(links, pdfs, store, props, queue, clock, defaultLimit, ServiceRegister.NONE);
+    this(links, pdfs, store, props, queue, clock, defaultLimit, ServiceRegister.NONE, ZobodatProperties.OFF);
   }
 
   @Autowired
   public PdfPendingHandler(PdfLinkMapper links, WorkPdfMapper pdfs, PdfStore store, PdfProperties props,
       TaskQueue queue, Clock clock, @Value("${garrulus.content.pdf.pending-per-run:2000}") int defaultLimit,
-      ServiceRegister register) {
+      ServiceRegister register, ZobodatProperties zobodat) {
+    this.zobodat = zobodat;
     this.links = links;
     this.pdfs = pdfs;
     this.store = store;
@@ -99,7 +103,7 @@ public class PdfPendingHandler implements TaskHandler {
     long afterId = 0;
     int queued = 0;
     while (queued < limit) {
-      List<PdfLinkMapper.PendingWork> page = links.pendingWorks(afterBackfill, afterId, retryBefore, PAGE);
+      List<PdfLinkMapper.PendingWork> page = links.pendingWorks(afterBackfill, afterId, retryBefore, zobodat.enabled(), PAGE);
       for (PdfLinkMapper.PendingWork w : page) {
         if (queued >= limit) break;
         if (w.due() || unconverted(w.id(), version)) {
