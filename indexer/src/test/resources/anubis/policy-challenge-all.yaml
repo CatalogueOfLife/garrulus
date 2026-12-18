@@ -1,0 +1,18 @@
+# Anubis policy of AnubisIT: challenges every User-Agent (the default policy only challenges those with "Mozilla",
+# which Garrulus's does not have). /preact/ gets an algorithm Garrulus does not answer.
+bots:
+  - name: preact-path
+    path_regex: ^/preact/
+    action: CHALLENGE
+    challenge:
+      difficulty: 1
+      algorithm: preact
+  - name: everything
+    path_regex: .*
+    action: CHALLENGE
+    challenge:
+      difficulty: 4
+      algorithm: fast
+status_codes:
+  CHALLENGE: 200
+  DENY: 403

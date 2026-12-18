@@ -153,3 +153,32 @@ Sites). The next adapters (Die Orchidee, Avonia, Palaeontos) are decided per nee
   expectations but is not stored; a failed onboarding pass still onboards the journal and queues its route backfill,
   which then fails issue by issue; Taiwania sorts a supplement ("Suppl.") below the numbered issues of its volume, so a
   new supplement listed below the topmost held issue is history to LIVE and waits for a backfill.
+
+## Amendment 2026-12-18: the one answered challenge
+
+"A refusal is never worked around" has one exception: a host whose owner has agreed in writing that Garrulus answers
+its bot challenge, listed in `garrulus.http.challenge-hosts` (empty by default; the VM sets `zobodat.at`, whose
+Anubis the owner welcomed us to solve, an IP allow-list being impossible before 2027). Everything else is unchanged: the
+User-Agent is still Garrulus's own, every request of the exchange goes through `PoliteHttp` (spacing, in-flight slot,
+host checks; not the robots.txt check, the page it answers for passed it), and a challenge page of any other host is a
+refusal exactly as before.
+
+- **What is answered:** Anubis's SHA-256 proof of work (algorithms `fast` and `slow`), as written in `AnubisSolver`
+  from the source of v1.29.0 (the pinned version of `AnubisIT`): the page's `anubis_challenge` JSON gives `randomData`
+  and `difficulty`; the nonce counted from 0 is the first whose hex SHA-256 of `randomData + nonce` starts with that
+  many zeros; `GET <base prefix>/.within.website/x/cmd/anubis/api/pass-challenge?id&response&nonce&redir&elapsedTime`
+  with the verification cookie answers with a 302 and the auth cookie; the original request is then repeated once. A
+  page is a challenge page when it has Anubis's `anubis_challenge` or `anubis_version` script. Any other algorithm
+  (`preact`, `metarefresh`, the wasm ones), a challenge extension, an auth-request deployment, a difficulty above
+  `challenge-max-difficulty` (6) or a search past `challenge-time-limit` (30 s) is not answered.
+- **Cookies** (`ChallengeCookies`): only cookies whose name contains `anubis`, kept in memory per listed host (shared
+  by its subdomains) until their `Max-Age`/`Expires`, sent to consented hosts only, `Secure` ones over https only; never
+  written to the database or the logs. A restart solves again.
+- **Not answered** means a refusal: the challenge page is returned as it is (the HTML route or the PDF route handles it
+  as it handled a challenge page before: a 4xx or an HTML page instead of a PDF), the admin notice `CHALLENGE_UNSOLVED` is
+  written (one a day per host, migration V36) and the host is not solved again for an hour: no retry loop. Anubis denies
+  a client without `Accept-Encoding: gzip` one time in 64 at random with an error page; a page of Anubis without a
+  challenge is therefore asked for once more before it counts.
+- Anubis's default policy challenges only User-Agents containing "Mozilla", which ours does not: ZOBODAT may never
+  challenge us. The IT uses a policy that challenges every User-Agent. A new Anubis version is a new pin after reading its
+  challenge protocol again; an unknown answer fails safe into a refusal and a notice.

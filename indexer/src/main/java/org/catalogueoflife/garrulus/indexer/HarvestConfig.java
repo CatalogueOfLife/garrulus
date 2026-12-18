@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +19,7 @@ import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.blob.FileBlobStore;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
+import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkIdentifierMapper;
 import org.catalogueoflife.garrulus.store.ident.WorkSightingMapper;
 import org.catalogueoflife.garrulus.indexer.backfill.SnapshotClient;
@@ -25,6 +28,10 @@ import org.catalogueoflife.garrulus.indexer.cost.OpenAlexBudget;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
+import org.catalogueoflife.garrulus.indexer.http.challenge.AnubisSolver;
+import org.catalogueoflife.garrulus.indexer.http.challenge.ChallengeHosts;
+import org.catalogueoflife.garrulus.indexer.http.challenge.ChallengeNotices;
+import org.catalogueoflife.garrulus.indexer.http.challenge.Challenges;
 import org.catalogueoflife.garrulus.indexer.http.HttpStats;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
@@ -62,6 +69,8 @@ import org.springframework.core.env.Environment;
 @Configuration
 public class HarvestConfig {
 
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(HarvestConfig.class);
+
   @Bean
   Clock clock() {
     return Clock.systemUTC();
@@ -71,10 +80,31 @@ public class HarvestConfig {
   @Bean
   PoliteHttp politeHttp(Environment env, CrawlPolicy crawl, ServiceRegister services,
       @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes,
-      @Value("${garrulus.http.max-in-flight:}") String maxInFlight) {
+      @Value("${garrulus.http.max-in-flight:}") String maxInFlight,
+      @Value("${garrulus.http.challenge-hosts:}") String challengeHosts,
+      @Value("${garrulus.http.challenge-time-limit:30s}") Duration challengeTimeLimit,
+      @Value("${garrulus.http.challenge-max-difficulty:6}") int challengeMaxDifficulty,
+      AdminNoticeMapper notices) {
+    Challenges challenges = Challenges.of(ChallengeHosts.parse(challengeHosts), Clock.systemUTC(),
+        new AnubisSolver(challengeTimeLimit, challengeMaxDifficulty), challengeNotices(notices, Clock.systemUTC()));
     return new PoliteHttp(httpClient(), intervals(env), PoliteHttp.userAgent(), Clock.systemUTC(),
         d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env), crawl,
-        services, maxInFlight(maxInFlight));
+        services, maxInFlight(maxInFlight), challenges);
+  }
+
+  /** One {@code CHALLENGE_UNSOLVED} admin notice a day per consented host (the key makes a repeat add nothing). */
+  static ChallengeNotices challengeNotices(AdminNoticeMapper notices, Clock clock) {
+    return (host, outcome, detail) -> {
+      LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+      if (notices.insert("CHALLENGE_UNSOLVED", "challenge-unsolved:" + host + ":" + today,
+          "Garrulus: the bot challenge of " + host + " was not answered",
+          "The site " + host + " is listed in garrulus.http.challenge-hosts, but its Anubis bot challenge could not be "
+              + "answered (" + outcome + "): " + detail + ". Requests to the site now get the challenge page, a "
+              + "refusal, and the host is not tried again for an hour. Check the site's Anubis version and policy "
+              + "against AnubisSolver (docs/adr/0014-html-adapters.md).") > 0) {
+        LOG.warn("Anubis challenge of {} not answered ({}): {}", host, outcome, detail);
+      }
+    };
   }
 
   /**

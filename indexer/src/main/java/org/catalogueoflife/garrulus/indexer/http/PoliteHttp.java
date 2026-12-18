@@ -27,6 +27,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
+import org.catalogueoflife.garrulus.indexer.http.challenge.AnubisSolver;
+import org.catalogueoflife.garrulus.indexer.http.challenge.Challenges;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiPmhClient;
 import org.catalogueoflife.garrulus.indexer.service.Permit;
 import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
@@ -74,6 +76,10 @@ public class PoliteHttp {
   static final String ZOBODAT_KEY = "zobodat.at";
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
   static final int MAX_REDIRECTS = 5;
+  /** A page of a consented host is looked at for an Anubis challenge only up to this size (they are a few KiB). */
+  private static final int MAX_CHALLENGE_PAGE = 1 << 20;
+  /** After a challenge that was not answered, the host is not solved again for this long (no retry loop). */
+  static final long SOLVE_PAUSE_MINUTES = 60;
   private static final Set<Integer> REDIRECTS = Set.of(301, 302, 303, 307, 308);
   /** Trusted by the convenience constructors (tests and tools against a local mock server): any port. */
   static final TrustedAuthorities LOOPBACK = TrustedAuthorities.of(Set.of("localhost", "127.0.0.1", "[::1]"));
@@ -91,6 +97,7 @@ public class PoliteHttp {
   private final HttpStats stats = new HttpStats();
   private final ServiceRegister services;
   private final Map<String, Integer> maxInFlight;
+  private final Challenges challenges;
 
   /** The default of {@code garrulus.http.max-response-bytes}: 50 MiB. */
   public static final long DEFAULT_MAX_RESPONSE_BYTES = 52_428_800L;
@@ -143,6 +150,18 @@ public class PoliteHttp {
   public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
       CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, crawl, services,
+        maxInFlight, Challenges.NONE);
+  }
+
+  /**
+   * As above, with {@code challenges}: the consented hosts ({@code garrulus.http.challenge-hosts}) whose bot challenge
+   * is answered (see {@link AnubisSolver}); only their requests carry the challenge cookies.
+   */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges) {
+    this.challenges = challenges;
     this.maxInFlight = Map.copyOf(maxInFlight);
     this.services = services;
     this.crawl = crawl;
@@ -196,14 +215,23 @@ public class PoliteHttp {
    */
   public static final String PENSOFT_CHANNEL = "pensoft";
 
-  /** Channels whose requests are exempt from the crawling policy: OAI-PMH (an invitation to harvest) and Pensoft. */
+  /**
+   * The channel of the answer to a bot challenge ({@link #challengeStep}): exempt from the crawling policy (the page it
+   * answers for passed it) and spaced and limited on the host's own limiter and in-flight slot.
+   */
+  public static final String ANUBIS_CHANNEL = "anubis";
+
+  /**
+   * Channels whose requests are exempt from the crawling policy: OAI-PMH (an invitation to harvest), Pensoft and the
+   * answer to a bot challenge.
+   */
   static boolean crawlExempt(@Nullable String channel) {
-    return OaiPmhClient.CHANNEL.equals(channel) || PENSOFT_CHANNEL.equals(channel);
+    return OaiPmhClient.CHANNEL.equals(channel) || PENSOFT_CHANNEL.equals(channel) || ANUBIS_CHANNEL.equals(channel);
   }
 
-  /** The channel a request is spaced by: {@link #PENSOFT_CHANNEL} shares the host's own limiter. */
+  /** The channel a request is spaced by: {@link #PENSOFT_CHANNEL} and {@link #ANUBIS_CHANNEL} share the host's own limiter. */
   private static @Nullable String limiterChannel(@Nullable String channel) {
-    return PENSOFT_CHANNEL.equals(channel) ? null : channel;
+    return PENSOFT_CHANNEL.equals(channel) || ANUBIS_CHANNEL.equals(channel) ? null : channel;
   }
 
   public static String userAgent() {
@@ -325,7 +353,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, null, null, null);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, null, null, null, true);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -480,12 +508,14 @@ public class PoliteHttp {
       int throttled = 0;
       int failed = 0;
       boolean dnsRetried = false;
+      boolean answered = false; // a bot challenge was answered for this call: asked again once
+      boolean reasked = false; // an Anubis page without a challenge (it denies 1 in 64 at random): asked again once
       String lastHost = String.valueOf(uri.getHost()); // the host whose limiter a pause is pushed onto
       while (true) {
         Duration wait;
         try {
           HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline, x,
-              slotWait);
+              slotWait, true);
           int s = resp.statusCode();
           if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
           // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
@@ -506,6 +536,20 @@ public class PoliteHttp {
             wait = ERROR_BACKOFF[failed++];
           } else {
             permit.ok();
+            String page = challengePage(resp);
+            if (page == null) return resp;
+            // a bot challenge of a consented host: answered once, then the request is repeated once; else the
+            // answer stays what it is (a refusal), with an admin notice
+            if (answered) {
+              unsolved(resp, AnubisSolver.Outcome.FAILED, "still challenged after the challenge was answered");
+            } else if (!AnubisSolver.hasChallenge(page) && !reasked) {
+              // Anubis refuses a client that sends no Accept-Encoding gzip one time in 64, at random, with an error page
+              reasked = true;
+              continue;
+            } else if (answerChallenge(resp, page, slotWait)) {
+              answered = true;
+              continue;
+            }
             return resp;
           }
         } catch (IOException e) {
@@ -620,6 +664,50 @@ public class PoliteHttp {
     if (again) stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
   }
 
+  /** The answer's page as text when it may be an Anubis page of a consented host that is not solved lately. */
+  private @Nullable String challengePage(HttpResponse<byte[]> resp) {
+    URI at = resp.uri();
+    if (at == null || !challenges.hosts().consented(at) || challenges.cookies().solvingBlocked(at)) return null;
+    byte[] body = resp.body();
+    String type = resp.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
+    if (body == null || body.length == 0 || body.length > MAX_CHALLENGE_PAGE || !(type.isEmpty() || type.contains("html"))) {
+      return null;
+    }
+    String html = new String(body, java.nio.charset.StandardCharsets.UTF_8);
+    return AnubisSolver.isChallengePage(html) ? html : null;
+  }
+
+  /**
+   * Solves the challenge on {@code resp} and sends the answer (the cookies are kept by the exchange). False, after an
+   * admin notice and a pause of {@value #SOLVE_PAUSE_MINUTES} minutes for the host, when it is not answered: the
+   * request is not repeated and its answer is returned as it is.
+   */
+  private boolean answerChallenge(HttpResponse<byte[]> resp, String html, @Nullable Duration slotWait) {
+    URI page = resp.uri();
+    AnubisSolver.Result r = challenges.solver().attempt(page, html, this, slotWait);
+    if (r.outcome() == AnubisSolver.Outcome.SOLVED) return true;
+    unsolved(resp, r.outcome(), r.detail());
+    return false;
+  }
+
+  /** A challenge that stays a refusal: the host is not solved again for a while, and the admins are told. */
+  private void unsolved(HttpResponse<byte[]> resp, AnubisSolver.Outcome outcome, String detail) {
+    URI page = resp.uri();
+    challenges.cookies().forget(page);
+    challenges.cookies().blockSolving(page, Duration.ofMinutes(SOLVE_PAUSE_MINUTES));
+    String host = challenges.hosts().entryFor(page);
+    challenges.notices().unsolved(host == null ? String.valueOf(page.getHost()) : host, outcome, detail);
+  }
+
+  /**
+   * The answer to a bot challenge ({@link AnubisSolver}): one exchange as {@link #getOnce}, but a redirect is returned
+   * as it is, spaced and limited on the host's limiter and in-flight slot ({@code slotWait} as in {@code get}, null:
+   * as long as it takes) and exempt from the crawling policy ({@link #ANUBIS_CHANNEL}).
+   */
+  public HttpResponse<byte[]> challengeStep(URI uri, Map<String, String> headers, @Nullable Duration slotWait) {
+    return once(uri, headers, NONE_REFUSED, ANUBIS_CHANNEL, false, slotWait);
+  }
+
   /**
    * One exchange without retries, for a caller that must count every request (the institutional route): spaced,
    * checked and redirected like {@link #get}, but a 429 or 5xx is returned as it is and an I/O failure (an unknown host
@@ -632,12 +720,18 @@ public class PoliteHttp {
 
   /** As {@link #getOnce(URI, Map)}, with the hops {@code refused} names not sent ({@link HostRefused}). */
   public HttpResponse<byte[]> getOnce(URI uri, Map<String, String> headers, Predicate<URI> refused) {
+    return once(uri, headers, refused, null, true, null);
+  }
+
+  private HttpResponse<byte[]> once(URI uri, Map<String, String> headers, Predicate<URI> refused,
+      @Nullable String channel, boolean followRedirects, @Nullable Duration slotWait) {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
-    try (Permit permit = acquire(uri, null)) {
+    try (Permit permit = acquire(uri, channel)) {
       Exchange x = new Exchange(uri, permit);
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, null, x, null);
+        HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxResponseBytes, null, x,
+            slotWait, followRedirects);
         int s = resp.statusCode();
         if (Permit.failureStatus(s)) {
           x.serverError(new HttpProblem(resp.uri() == null ? safe : redact(resp.uri()), s, true,
@@ -665,10 +759,13 @@ public class PoliteHttp {
    * 500 is reported at once, so a body that then fails still counts as an answer. A host that caps its requests in
    * flight is entered before the spacing wait and left when the hop's body is read or its exchange ended (every hop of
    * a redirect chain on its own); {@code slotWait} (null: as long as it takes) limits the wait for it ({@link HostBusy}).
+   * A consented host's request carries its challenge cookies and its answer's are kept ({@link Challenges});
+   * {@code followRedirects} false returns a redirect answer as it is (the answer to a bot challenge).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
       AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, @Nullable Deadline deadline,
-      @Nullable Exchange x, @Nullable Duration slotWait) throws IOException, InterruptedException {
+      @Nullable Exchange x, @Nullable Duration slotWait, boolean followRedirects)
+      throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
@@ -700,6 +797,8 @@ public class PoliteHttp {
         stats.waited(key, slotWaited.plus(limiter.acquire()));
         HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
             .header("User-Agent", userAgent);
+        // the challenge cookies of a consented host, and of no other
+        challenges.cookies().cookieFor(uri).ifPresent(c -> b.header("Cookie", c));
         // the caller's headers may carry a token: they stay on the start authority, only Accept follows a redirect
         boolean sameAuthority = sameAuthority(start, uri);
         headers.forEach((k, v) -> {
@@ -727,7 +826,8 @@ public class PoliteHttp {
       stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
       if (x != null) x.headed(uri, resp.statusCode());
       if (crawled) crawl.observe(uri, resp.headers());
-      URI next = next(uri, resp);
+      if (challenges.hosts().consented(uri)) challenges.cookies().store(uri, resp.headers().allValues("Set-Cookie"));
+      URI next = followRedirects ? next(uri, resp) : null;
       if (next == null) return resp;
       if (hop >= MAX_REDIRECTS) {
         URI safe = redact(start);

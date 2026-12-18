@@ -78,6 +78,13 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   Retry-After or an I/O backoff of a request also pushes the key's limiter, so no request to that key (any thread) starts
   before the pause is over. The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
   fetch (`space`) and `StreamingGet` do not take slots.
+- Answered bot challenges (ADR-0014, amendment 2026-12-18): `garrulus.http.challenge-hosts` (`GARRULUS_HTTP_CHALLENGE_HOSTS`,
+  empty; `host,...`, subdomains included; the VM sets `zobodat.at`) lists the hosts whose owner agreed in writing that
+  Garrulus answers their Anubis challenge. `PoliteHttp.get` then sends the challenge cookies (in memory, `ChallengeCookies`)
+  to those hosts only; on an Anubis page it computes the SHA-256 proof of work (`AnubisSolver`, at most
+  `garrulus.http.challenge-time-limit` 30 s and `challenge-max-difficulty` 6), sends the answer through `challengeStep`
+  (the host's limiter and slot, no robots check) and repeats the request once. Unsolved or unsupported: the challenge
+  page is returned as before, admin notice `CHALLENGE_UNSOLVED` (one a day per host), no new attempt for an hour.
 - `URL` identifier (M6d, scheme `URL`, label "Web page"; `identifier=URL:<value>`): the landing page URL normalised by
   `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
   trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS

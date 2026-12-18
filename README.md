@@ -61,6 +61,11 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - `robots.txt` (RFC 9309) with the agent token `garrulus`, read once a day per site; `Crawl-delay` up to 60 s, else at
   least 5 s between two requests to a journal site.
 - The User-Agent `Garrulus/<version> (+https://www.catalogueoflife.org)` on every request.
+- A site's bot challenge ([Anubis](https://github.com/TecharoHQ/anubis)) is a refusal and is not worked around, with one
+  exception: a site whose owner agreed in writing that Garrulus answers it (`garrulus.http.challenge-hosts`, empty by
+  default). For those hosts only, Garrulus computes the SHA-256 proof of work itself (bounded in time and difficulty,
+  never any other challenge), keeps the token cookie in memory until it expires and sends it to that host only; the
+  User-Agent stays Garrulus's own and the challenge requests obey the same spacing and one-at-a-time limits.
 - `Content-Signal`: `search=no` (in `robots.txt` or a header) stops all reading of the site; `ai-train=no` is recorded.
 - The TDM Reservation Protocol (W3C TDMRep): a `tdm-reservation` header or meta tag, or `/.well-known/tdmrep.json`,
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
@@ -158,6 +163,9 @@ Read by more than one app.
 | `GARRULUS_STATS_CRON` | `garrulus.stats.cron` | `0 30 4 * * *` | Nightly rebuild of the statistics (ubiquity, taxon and language stats). |
 | `GARRULUS_HTTP_STATS_INTERVAL` | `garrulus.http.stats-interval` | `10m` | Period of the outbound HTTP statistics (log line and admin Status page). |
 | `GARRULUS_HTTP_MAX_IN_FLIGHT` | `garrulus.http.max-in-flight` | blank | Hosts that allow only `n` requests in flight at once, whatever the number of workers: `host=n,…`, by limiter key (a host name, `*.pensoft.net`, `zobodat.at` for that site and its subdomains); the VM sets `zobodat.at=1`. Other hosts are only spaced. |
+| `GARRULUS_HTTP_CHALLENGE_HOSTS` | `garrulus.http.challenge-hosts` | blank | Hosts (and their subdomains) whose owner has agreed in writing that Garrulus answers their Anubis bot challenge: `host,…`; for any other host a challenge page stays a refusal. The VM sets `zobodat.at`. |
+| `GARRULUS_HTTP_CHALLENGE_TIME_LIMIT` | `garrulus.http.challenge-time-limit` | `30s` | The longest a proof of work for such a challenge may run; past it the challenge is a refusal with an admin notice (`CHALLENGE_UNSOLVED`, one a day per host). |
+| `GARRULUS_HTTP_CHALLENGE_MAX_DIFFICULTY` | `garrulus.http.challenge-max-difficulty` | `6` | The highest difficulty (leading zero hex digits of the SHA-256) tried; a harder challenge is a refusal with an admin notice. |
 | `GARRULUS_SERVICES_HOLD` | `garrulus.services.hold` | `10m` | How long a major service (Crossref, Europe PMC, OpenAlex, CLB, GROBID, ...) that failed is held down: its requests fail fast and their tasks wait without an attempt; after the hold one request is the test. |
 | `GARRULUS_SERVICES_FAILURES` | `garrulus.services.failures` | `3` | Failures in a row (502, 503 or 504, or no connection; a 500 is an answer) that mark a service down. |
 | `GARRULUS_SERVICES_FAIL_FAST` | `garrulus.services.fail-fast` | `true` | Refuse requests to a service held down; `false` still keeps and shows the states. |

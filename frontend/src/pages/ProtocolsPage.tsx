@@ -69,6 +69,12 @@ export function ProtocolsPage() {
           Every request says who it is: <code>Garrulus/&lt;version&gt; (+https://www.catalogueoflife.org)</code>.
         </li>
         <li>
+          A bot challenge on your site (<a href="https://github.com/TecharoHQ/anubis">Anubis</a>) is a refusal, and Garrulus does not
+          work around it. The one exception is a site whose owner has agreed in writing that Garrulus answers the
+          challenge: there it computes the proof of work itself, under its own User-Agent and within the same spacing
+          and one-at-a-time limits, and keeps the token only in memory.
+        </li>
+        <li>
           A <a href="https://contentsignals.org"><code>Content-Signal</code></a> of <code>search=no</code>, in <code>robots.txt</code> or a header, stops it
           reading your site.
         </li>
