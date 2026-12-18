@@ -107,7 +107,7 @@
   </sql>
 
   <update id="setUnmeasuredUntil">
-    UPDATE source SET sample_unmeasured_until = #{until} WHERE id = #{sourceId}
+    UPDATE source SET sample_unmeasured_until = #{until, jdbcType=TIMESTAMP_WITH_TIMEZONE} WHERE id = #{sourceId}
   </update>
 
   <select id="unmeasuredUntil" resultType="java.time.Instant">
