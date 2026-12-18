@@ -101,6 +101,19 @@
                 AND t.payload ->> 'sourceId' = s.id::text)
   </sql>
 
+  <!-- a journal that could not be measured is not due before sample_unmeasured_until -->
+  <sql id="notUnmeasured">
+    (s.sample_unmeasured_until IS NULL OR s.sample_unmeasured_until &lt;= now())
+  </sql>
+
+  <update id="setUnmeasuredUntil">
+    UPDATE source SET sample_unmeasured_until = #{until} WHERE id = #{sourceId}
+  </update>
+
+  <select id="unmeasuredUntil" resultType="java.time.Instant">
+    SELECT sample_unmeasured_until FROM source WHERE id = #{sourceId}
+  </select>
+
   <select id="dueForSampling" resultType="long">
     SELECT s.id FROM source s
     WHERE s.active AND s.publication_status &lt;&gt; 'CEASED'
@@ -110,6 +123,7 @@
                     AND w.year &gt;= #{fromYear}) &lt; #{minWorks}))
       AND <include refid="notSampledSince"/>
       AND <include refid="noneQueued"/>
+      AND <include refid="notUnmeasured"/>
     ORDER BY (s.tier = 'CANDIDATE' AND <include refid="isRegistered"/>) DESC,
              (s.tier = 'FOLLOWED') DESC,
              NOT EXISTS (SELECT 1 FROM source_sample x2 WHERE x2.source_id = s.id) DESC,
@@ -122,6 +136,7 @@
     WHERE s.tier = #{tier} AND s.active AND s.publication_status &lt;&gt; 'CEASED'
       AND <include refid="notSampledSince"/>
       AND <include refid="noneQueued"/>
+      AND <include refid="notUnmeasured"/>
     ORDER BY random()
     LIMIT #{limit}
   </select>

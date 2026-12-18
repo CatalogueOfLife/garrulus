@@ -126,12 +126,30 @@ public class SampleFetcher {
   }
 
   public Sample fetch(Source s) {
+    return fetch(s, false);
+  }
+
+  /**
+   * The PDF host of an HTML route was busy for too many of its articles ({@link #htmlRoute}): the task is deferred, a
+   * poor sample would stand for a year. The handler counts these deferrals.
+   */
+  public static class PdfHostBusy extends ServiceOutageException {
+    PdfHostBusy(java.time.Instant retryAt) {
+      super("PDF host busy", retryAt);
+    }
+  }
+
+  /**
+   * {@code settle}: the PDF host was busy on {@link SampleSourceHandler#MAX_BUSY_DEFERRALS} earlier tries; an HTML route
+   * then gives what it could read (a smaller sample) instead of deferring again.
+   */
+  public Sample fetch(Source s, boolean settle) {
     LocalDate from = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusYears(YEARS);
     List<String> issns = issns(s);
     Sample best = Sample.NONE;
     boolean[] gap = {false};
     for (String route : List.of("CROSSREF", "OAI", "EUROPEPMC", "OPENALEX", "HTML")) {
-      List<SampleArticle> got = read(route, s, issns, from, gap);
+      List<SampleArticle> got = read(route, s, issns, from, gap, settle);
       if (got.size() >= ENOUGH) return new Sample(route, got);
       if (got.size() > best.articles().size()) best = new Sample(route, got);
     }
@@ -141,13 +159,14 @@ public class SampleFetcher {
     return gap[0] ? Sample.NOT_MEASURED : best;
   }
 
-  private List<SampleArticle> read(String route, Source s, List<String> issns, LocalDate from, boolean[] gap) {
+  private List<SampleArticle> read(String route, Source s, List<String> issns, LocalDate from, boolean[] gap,
+      boolean settle) {
     try {
       return switch (route) {
         case "CROSSREF" -> issns.isEmpty() ? List.of() : crossref(issns, from);
         case "OAI" -> oai(s, from);
         case "EUROPEPMC" -> issns.isEmpty() ? List.of() : europePmc(issns, from);
-        case "HTML" -> html(s, gap);
+        case "HTML" -> html(s, gap, settle);
         default -> s.openalexId() == null ? List.of() : openAlex(s.openalexId(), from);
       };
     } catch (BudgetExhaustedException e) {
@@ -240,14 +259,15 @@ public class SampleFetcher {
    * is its abstract when the site gives one, else the text of its PDF ({@link SamplePdfText}: GROBID's abstract, else
    * the first 3,000 characters of the body), read transiently. An article whose PDF could not be asked now (its host's
    * slot was busy) is left out and the next newest takes its place; when that leaves fewer than {@value #ENOUGH} the
-   * task is deferred, because a poor sample would stand for a year.
+   * task is deferred ({@link PdfHostBusy}), because a poor sample would stand for a year, unless {@code settle}: then
+   * the articles read are the sample (none read: the journal cannot be measured yet).
    *
    * <p>{@code gap[0]} is set when the journal cannot be measured yet, whatever the other routes give: it has an HTML route
    * of its own making that is still PENDING (not verified yet; a route that registration or discovery found waits for
    * the journal's promotion and does not count), a route whose adapter is switched off (no request is sent, no error),
    * or articles without abstracts when no PDF text can be had ({@link SamplePdfText.Result#unavailable}: no GROBID).
    */
-  private List<SampleArticle> html(Source s, boolean[] gap) {
+  private List<SampleArticle> html(Source s, boolean[] gap, boolean settle) {
     if (html == null) return List.of();
     List<SampleArticle> found = List.of();
     for (SourceRoute r : routes.forSource(s.id())) {
@@ -257,12 +277,12 @@ public class SampleFetcher {
         continue;
       }
       if (!Set.of("VERIFIED", "ACTIVE").contains(r.status()) || !found.isEmpty()) continue;
-      found = htmlRoute(s, r, gap);
+      found = htmlRoute(s, r, gap, settle);
     }
     return found;
   }
 
-  private List<SampleArticle> htmlRoute(Source s, SourceRoute route, boolean[] gap) {
+  private List<SampleArticle> htmlRoute(Source s, SourceRoute route, boolean[] gap, boolean settle) {
     List<Entry> entries;
     try {
       entries = html.sample(route, ENOUGH + HTML_SPARE);
@@ -303,7 +323,14 @@ public class SampleFetcher {
       out.add(new SampleArticle(title, text, null));
     }
     if (later > 0 && out.size() < ENOUGH) {
-      throw new ServiceOutageException("PDF host busy", outage.retryAt());
+      if (!settle) throw new PdfHostBusy(outage.retryAt());
+      if (out.isEmpty()) {
+        // not one article read: no measure of the journal, not even a small one
+        gap[0] = true;
+        return out;
+      }
+      LOG.info("Sampling source {}: HTML route {}: the PDF host stayed busy, {} articles are the sample", s.id(),
+          route.id(), out.size());
     }
     return out;
   }

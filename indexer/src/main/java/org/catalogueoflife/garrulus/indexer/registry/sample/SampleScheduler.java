@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
  * {@code sample:<id>:<yyyy-mm-dd>}) for up to {@code garrulus.candidates.sample-per-night} (200) active, not ceased
  * candidates and followed journals with fewer than {@code garrulus.levels.min-works} recent indexed works (their level
  * comes from a sample) that have no sample or one older than 365 days, or whose newest sample lacks the species count
- * (taken before levels): the registered candidates first, then the followed journals, then those never sampled, then
+ * (taken before levels), and that are not marked as not measurable until a later time ({@code
+ * source.sample_unmeasured_until}, 14 days after a sample that could not measure them): the registered candidates first, then the followed journals, then those never sampled, then
  * by score, highest first.
  */
 @Component

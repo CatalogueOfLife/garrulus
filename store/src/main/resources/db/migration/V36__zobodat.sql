@@ -1,5 +1,6 @@
 -- ZOBODAT (docs/archive/specs/2026-12-18-zobodat-route-design.md, docs/adr/0017-zobodat.md): the notice kind of the
--- Anubis exchange, the origin of a journal made from a series, and the series index of the ZOBODAT_SERIES job.
+-- Anubis exchange, the origin of a journal made from a series, the series index of the ZOBODAT_SERIES job, and the
+-- sampling back-off of a journal that cannot be measured yet (its ZOBODAT route waits for verification or the switch).
 
 -- CHALLENGE_UNSOLVED: a consented host's bot challenge (garrulus.http.challenge-hosts) that Garrulus could not answer.
 ALTER TABLE admin_notice DROP CONSTRAINT admin_notice_kind_check;
@@ -43,3 +44,7 @@ CREATE TABLE zobodat_series (
   admin_set boolean NOT NULL DEFAULT false
 );
 CREATE INDEX zobodat_series_source_idx ON zobodat_series (source_id);
+
+-- Sampling: a journal that could not be measured (an unverified or switched-off HTML route of its own, no PDF text to be
+-- had) gets no sample row and is not due again before sample_unmeasured_until (14 days on); a stored sample clears it.
+ALTER TABLE source ADD COLUMN sample_unmeasured_until timestamptz;

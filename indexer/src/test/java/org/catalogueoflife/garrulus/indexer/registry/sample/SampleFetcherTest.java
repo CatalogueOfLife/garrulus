@@ -325,7 +325,32 @@ class SampleFetcherTest {
         entry("B", 2025, null, "http://site.invalid/b.pdf"));
     pdfs.answers.put("http://site.invalid/a.pdf", SamplePdfText.Result.LATER);
     pdfs.answers.put("http://site.invalid/b.pdf", SamplePdfText.Result.LATER);
-    assertThatThrownBy(() -> fetcher().fetch(journal)).isInstanceOf(ServiceOutageException.class);
+    assertThatThrownBy(() -> fetcher().fetch(journal)).isInstanceOf(ServiceOutageException.class)
+        .isInstanceOf(SampleFetcher.PdfHostBusy.class);
+  }
+
+  /** After the handler's last deferral for a busy PDF host, the articles read are the sample. */
+  @Test
+  void settlingTakesTheArticlesRead() {
+    site.issue("v2", 2025, entry("A", 2025, null, "http://site.invalid/a.pdf"),
+        entry("B", 2025, null, "http://site.invalid/b.pdf"), entry("C", 2025, null, null));
+    pdfs.answers.put("http://site.invalid/a.pdf", SamplePdfText.Result.LATER);
+    pdfs.answers.put("http://site.invalid/b.pdf", SamplePdfText.Result.LATER);
+    assertThatThrownBy(() -> fetcher().fetch(journal, false)).isInstanceOf(SampleFetcher.PdfHostBusy.class);
+    SampleFetcher.Sample s = fetcher().fetch(journal, true);
+    assertThat(s.measured()).isTrue();
+    assertThat(s.route()).isEqualTo("HTML");
+    assertThat(s.articles()).extracting(SampleArticle::title).containsExactly("C");
+  }
+
+  /** Not one article read even then: the journal cannot be measured yet (no empty row that would stand for a year). */
+  @Test
+  void settlingWithNothingReadIsNotMeasured() {
+    site.issue("v2", 2025, entry("A", 2025, null, "http://site.invalid/a.pdf"),
+        entry("B", 2025, null, "http://site.invalid/b.pdf"));
+    pdfs.answers.put("http://site.invalid/a.pdf", SamplePdfText.Result.LATER);
+    pdfs.answers.put("http://site.invalid/b.pdf", SamplePdfText.Result.LATER);
+    assertThat(fetcher().fetch(journal, true).measured()).isFalse();
   }
 
   @Test

@@ -87,6 +87,8 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
   @Autowired ApiUsageMapper usage;
   @Autowired TransactionTemplate tx;
   @Autowired JdbcTemplate jdbc;
+  @Autowired org.catalogueoflife.garrulus.store.task.TaskQueue queue;
+  @Autowired org.catalogueoflife.garrulus.store.task.TaskMapper tasks;
 
   Clock clock = Clock.systemUTC();
   Function<Document, FinderResult> findFn;
@@ -168,7 +170,8 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("finder", f));
     ObjectProvider<NameFinder> provider = beans.getBeanProvider(NameFinder.class);
     return new SampleSourceHandler(provider, fetcher, clb, new XrReleaseService(index, clb), sources, samples,
-        new CandidateScorer(signals, samples, sources, new MockEnvironment()), tx, clock, LevelProperties.DEFAULTS);
+        new CandidateScorer(signals, samples, sources, new MockEnvironment()), tx, clock, LevelProperties.DEFAULTS,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, queue);
   }
 
   private static Task task(long sourceId, String extra) {
@@ -361,11 +364,17 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
 
     assertThat(samples.latest(id)).isNull(); // no row, not even an empty one
     assertThat(site.listings).isZero(); // the unverified route is never read
-    assertThat(due(id)).isTrue(); // the nightly scheduler takes it again
-    // once the route is verified the journal is measured
+    // not due for two weeks (no new try every night), then due again
+    assertThat(samples.unmeasuredUntil(id)).isBetween(java.time.Instant.now().plus(Duration.ofDays(13)),
+        java.time.Instant.now().plus(Duration.ofDays(15)));
+    assertThat(due(id)).isFalse();
+    jdbc.update("UPDATE source SET sample_unmeasured_until = now() - interval '1 minute' WHERE id = ?", id);
+    assertThat(due(id)).isTrue();
+    // once the route is verified the journal is measured, and the mark is gone
     jdbc.update("UPDATE source_route SET status = 'VERIFIED' WHERE source_id = ?", id);
     handler(w, finder, site, PDF_TEXT).handle(task(id));
     assertThat(samples.latest(id).route()).isEqualTo("HTML");
+    assertThat(samples.unmeasuredUntil(id)).isNull();
     assertThat(due(id)).isFalse();
   }
 
@@ -385,7 +394,8 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
 
     assertThat(samples.latest(id)).isNull();
     assertThat(asked).isEmpty();
-    assertThat(due(id)).isTrue();
+    assertThat(due(id)).isFalse(); // for two weeks
+    assertThat(samples.unmeasuredUntil(id)).isNotNull();
     assertThat(sources.get(id).candidateScoredAt()).isNull(); // not rescored either
   }
 
@@ -399,7 +409,43 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     handler(w, finder, site, uri -> SamplePdfText.Result.UNAVAILABLE).handle(task(id));
 
     assertThat(samples.latest(id)).isNull(); // five bare titles would be scored on another scale
-    assertThat(due(id)).isTrue();
+    assertThat(due(id)).isFalse(); // for two weeks
+  }
+
+  /**
+   * A busy PDF host defers the task by a successor that counts the deferrals; after the last one the articles read are
+   * the sample.
+   */
+  @Test
+  void aBusyPdfHostDefersThreeTimesThenTheArticlesReadAreTheSample(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubNoOtherRoutes();
+    SampleFetcherTest.FakeSite site = new SampleFetcherTest.FakeSite();
+    long id = htmlCandidate("S11", "VERIFIED", site);
+    // two of the five PDFs answer "later" every time
+    SamplePdfText pdfs = uri -> uri.getPath().endsWith("/1.pdf") || uri.getPath().endsWith("/2.pdf")
+        ? SamplePdfText.Result.LATER : PDF_TEXT.text(uri);
+    jdbc.update("DELETE FROM task");
+
+    handler(w, finder, site, pdfs).handle(task(id));
+    assertThat(samples.latest(id)).isNull();
+    var next = jdbc.queryForMap("SELECT id, payload::text AS p, dedup_key, run_after FROM task "
+        + "WHERE type = 'SAMPLE_SOURCE'");
+    assertThat((String) next.get("p")).contains("\"busy\": 1");
+    assertThat(next.get("dedup_key")).isEqualTo("sample:" + id + ":busy:1");
+    assertThat(next.get("run_after")).isNotNull();
+    assertThat(tasks.get(((Number) next.get("id")).longValue()).priority()).isEqualTo(TaskPriority.BACKFILL);
+    assertThat(due(id)).isFalse(); // a task of it is queued
+
+    handler(w, finder, site, pdfs).handle(task(id, ",\"busy\":2"));
+    assertThat(count("task WHERE dedup_key = 'sample:" + id + ":busy:3'")).isEqualTo(1);
+    assertThat(samples.latest(id)).isNull();
+
+    handler(w, finder, site, pdfs).handle(task(id, ",\"busy\":3"));
+    SourceSample s = samples.latest(id);
+    assertThat(s.route()).isEqualTo("HTML");
+    assertThat(s.articles()).isEqualTo(3); // the three PDFs read
+    assertThat(count("task WHERE dedup_key = 'sample:" + id + ":busy:4'")).isZero();
   }
 
   @Test

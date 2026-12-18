@@ -39,8 +39,10 @@ import org.catalogueoflife.garrulus.store.registry.SourceSampleMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.TitleText;
 import org.catalogueoflife.garrulus.store.work.Work;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -68,7 +70,11 @@ import tools.jackson.databind.node.ArrayNode;
  * levels, with articles). A finder that is not ready or down, CLB, or a route that is down defers the task by 30
  * minutes without using an attempt. A journal that cannot be measured yet ({@link SampleFetcher.Sample#measured}: it has an
  * unverified (PENDING) HTML route of its own, an HTML route whose site switch is off, or articles without abstracts and no
- * way to read their PDFs, and no other route gave 5 articles) gets no row, so a later night samples it again. Without a finder the handler is not enabled and its tasks wait.
+ * way to read their PDFs, and no other route gave 5 articles) gets no row and is not due for sampling for {@value
+ * #UNMEASURED_DAYS} days ({@code source.sample_unmeasured_until}; a stored sample clears it). An HTML route whose PDF
+ * host was busy for too many articles defers the task by a successor task ({@code "busy":n} in the payload, key {@code
+ * sample:<id>:busy:<n>}, at the host's retry time); after {@value #MAX_BUSY_DEFERRALS} such deferrals the articles read
+ * are the sample, smaller as it may be. Without a finder the handler is not enabled and its tasks wait.
  */
 @Component
 public class SampleSourceHandler implements TaskHandler {
@@ -83,6 +89,10 @@ public class SampleSourceHandler implements TaskHandler {
   static final Set<NameKind> SPECIES_KINDS = Set.of(NameKind.BINOMIAL, NameKind.TRINOMIAL, NameKind.ABBREVIATED);
   /** A stored title is cut to this many characters. */
   static final int MAX_TITLE = 300;
+  /** A journal that could not be measured is not due for sampling for so many days. */
+  static final int UNMEASURED_DAYS = 14;
+  /** Deferrals for a busy PDF host before the articles read are taken as the sample. */
+  static final int MAX_BUSY_DEFERRALS = 3;
   private static final Logger LOG = LoggerFactory.getLogger(SampleSourceHandler.class);
 
   private final NameFinder finder;
@@ -97,18 +107,30 @@ public class SampleSourceHandler implements TaskHandler {
   private final LevelProperties levels;
   /** The finder runs, reported to the service register. */
   private final FinderCalls calls;
+  /** For the successor of a task deferred for a busy PDF host; null: the deferral is the dispatcher's (no count). */
+  private final @Nullable TaskQueue queue;
 
   public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
       XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
       TransactionTemplate tx, Clock clock, LevelProperties levels) {
-    this(finder, fetcher, clb, xr, sources, samples, scorer, tx, clock, levels, ServiceRegister.NONE);
+    this(finder, fetcher, clb, xr, sources, samples, scorer, tx, clock, levels, ServiceRegister.NONE, null);
   }
 
-  /** {@code register}: the finder runs report to it ({@link FinderCalls}; fail fast while the service is held down). */
-  @Autowired
   public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
       XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
       TransactionTemplate tx, Clock clock, LevelProperties levels, ServiceRegister register) {
+    this(finder, fetcher, clb, xr, sources, samples, scorer, tx, clock, levels, register, null);
+  }
+
+  /**
+   * {@code register}: the finder runs report to it ({@link FinderCalls}; fail fast while the service is held down).
+   * {@code queue}: the successor of a task deferred for a busy PDF host.
+   */
+  @Autowired
+  public SampleSourceHandler(ObjectProvider<NameFinder> finder, SampleFetcher fetcher, ClbClient clb,
+      XrReleaseService xr, SourceMapper sources, SourceSampleMapper samples, CandidateScorer scorer,
+      TransactionTemplate tx, Clock clock, LevelProperties levels, ServiceRegister register,
+      @Nullable TaskQueue queue) {
     this.finder = finder.getIfAvailable();
     this.calls = new FinderCalls(this.finder, register, clock, OUTAGE_DELAY);
     this.fetcher = fetcher;
@@ -120,6 +142,7 @@ public class SampleSourceHandler implements TaskHandler {
     this.tx = tx;
     this.clock = clock;
     this.levels = levels;
+    this.queue = queue;
   }
 
   @Override
@@ -152,11 +175,25 @@ public class SampleSourceHandler implements TaskHandler {
     if (finder instanceof ReloadableNameFinder r && !r.ready()) {
       throw new ServiceOutageException("finder", clock.instant().plus(OUTAGE_DELAY));
     }
-    SampleFetcher.Sample sample = fetcher.fetch(s);
+    int busy = payload.path("busy").asInt(0);
+    SampleFetcher.Sample sample;
+    try {
+      sample = fetcher.fetch(s, busy >= MAX_BUSY_DEFERRALS);
+    } catch (SampleFetcher.PdfHostBusy e) {
+      if (queue == null) throw e;
+      // a successor counts the deferrals; this task ends
+      String next = "{\"sourceId\":" + id + ",\"busy\":" + (busy + 1)
+          + (payload.path("force").asBoolean(false) ? ",\"force\":true" : "") + "}";
+      queue.enqueue(TYPE, next, task.priority(), "sample:" + id + ":busy:" + (busy + 1), e.retryAt());
+      LOG.info("SAMPLE_SOURCE: source {}: the PDF host is busy, sampled again at {} (deferral {} of {})", id,
+          e.retryAt(), busy + 1, MAX_BUSY_DEFERRALS);
+      return;
+    }
     if (!sample.measured()) {
-      // an unverified or switched-off HTML route, or no PDF text to be had: no row, so that a later night samples it
+      // an unverified or switched-off HTML route, or no PDF text to be had: no row, and no new try for two weeks
+      samples.setUnmeasuredUntil(id, clock.instant().plus(Duration.ofDays(UNMEASURED_DAYS)));
       LOG.info("SAMPLE_SOURCE: source {} ({}) cannot be measured yet (its HTML route is unverified or switched off, or "
-          + "no PDF text can be had); no sample is stored", id, s.title());
+          + "no PDF text can be had); no sample is stored, due again in {} days", id, s.title(), UNMEASURED_DAYS);
       return;
     }
     SourceSample row = sample.articles().isEmpty() ? empty(id) : aggregate(id, sample);
@@ -168,6 +205,7 @@ public class SampleSourceHandler implements TaskHandler {
             < levels.minWorks());
     tx.executeWithoutResult(status -> {
       samples.insert(row);
+      samples.setUnmeasuredUntil(id, null);
       if (candidate) scorer.rescore(id);
       if (measure) {
         sources.writeLevel(id, levels.level(row.speciesPerArticle(), row.namesPerArticle(), row.actShare()),

@@ -12,6 +12,15 @@ public interface SourceSampleMapper {
   /** Inserts the sample (id and sampled_at of the argument are ignored) and returns the generated id. */
   long insert(@Param("o") SourceSample sample);
 
+  /**
+   * The journal could not be measured: not due for sampling before {@code until} ({@code source.sample_unmeasured_until});
+   * null clears it (a sample was stored).
+   */
+  int setUnmeasuredUntil(@Param("sourceId") long sourceId, @Param("until") @Nullable Instant until);
+
+  /** When the journal is due for sampling again after it could not be measured, or null. */
+  @Nullable Instant unmeasuredUntil(@Param("sourceId") long sourceId);
+
   /** The newest sample of the source, or null. */
   @Nullable SourceSample latest(@Param("sourceId") long sourceId);
 
@@ -31,7 +40,8 @@ public interface SourceSampleMapper {
    * Up to {@code limit} ids of the journals to sample tonight: active, not ceased CANDIDATEs, and FOLLOWED journals with
    * fewer than {@code minWorks} indexed works (INDEXED or NOTIFIED) of {@code fromYear} or later, whose level the index
    * cannot measure. Due: no sample newer than {@code sampledBefore}, or a newest sample that read articles but has no
-   * {@code species_per_article} (taken before levels). Not those with a QUEUED or RUNNING SAMPLE_SOURCE task. Order:
+   * {@code species_per_article} (taken before levels). Not those with a QUEUED or RUNNING SAMPLE_SOURCE task, nor those
+   * that could not be measured until their {@code sample_unmeasured_until} has passed. Order:
    * registered candidates, then followed journals, then those never sampled, then candidate score descending (unscored
    * last), then id.
    */

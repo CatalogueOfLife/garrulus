@@ -84,15 +84,20 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   `garrulus.zobodat.enabled`): GROBID's abstract when it found one, else the first 3,000 characters of the body, either cut
   at a word boundary at or below 3,000, so a PDF weighs about as much as an abstract and scores and levels keep one scale.
   A PDF whose host's in-flight slot is busy (3 s) is left out and the next newest article takes its place; when that leaves
-  fewer than 5 the task is deferred 30 minutes (a poor sample would stand for 365 days). A PDF that is no PDF, too large,
+  fewer than 5 the task is deferred 30 minutes (a poor sample would stand for 365 days): `SAMPLE_SOURCE` ends and queues
+  its successor at the retry time (same priority, payload `"busy":n`, key `sample:<id>:busy:<n>`). After 3 such
+  deferrals the articles read are stored as the sample, smaller as it is (a busy host never keeps a journal from being
+  measured, nor retries for ever); none read even then is "not measured" (below). A PDF that is no PDF, too large,
   unreadable or whose host's TDMRep file fails for good counts as an article with its title only (that item, not the route).
   **Not measured, no row:** when no route reached 5 articles and the journal has an HTML route of its own that is still
   PENDING (not verified yet; one found by registration or discovery waits for the promotion and does not count), or whose
   adapter is switched off (`garrulus.zobodat.enabled` off for ZOBODAT: no request, no error, and no deferral, which would
   retry forever), or articles without abstracts while no PDF text can be had (no GROBID configured, the PDF route off, a
   GROBID whose version request fails for good), `SampleFetcher.fetch` returns a "not measured" outcome and `SAMPLE_SOURCE`
-  stores **no `source_sample` row** (and does not rescore), so the nightly scheduler picks the journal again (a stored row,
-  even an empty one, would keep it from being sampled for 365 days and bare titles would be scored on another scale).
+  stores **no `source_sample` row** (and does not rescore; a stored row, even an empty one, would keep it from being
+  sampled for 365 days and bare titles would be scored on another scale). Instead it sets `source.sample_unmeasured_until`
+  to 14 days on (V36): the nightly scheduler (`dueForSampling`, `dueOfTier`) skips the journal until then rather than
+  trying every night, and a stored sample clears it. A task queued by hand still samples at once.
   `with_abstract` counts the articles that have text, which for an HTML route includes PDF text. A finder that is not ready or down, CLB, or any route that is down defers 30
   minutes without an attempt. The score (`CandidateScore`, 0 to 1; weights `garrulus.candidates.score.*`, properties
   only: see `application.yml`) is `0.7 * sample + 0.3 * signals` with a sample of at least 5 articles, else `0.5 * signals`;
