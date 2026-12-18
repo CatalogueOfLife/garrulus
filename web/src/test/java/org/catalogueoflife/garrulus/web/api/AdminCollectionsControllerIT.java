@@ -204,6 +204,31 @@ class AdminCollectionsControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void saveWhileRebuildRunsQueuesAnotherAfterIt() throws Exception {
+    create("pubs");
+    String today = "collections:rebuild:" + LocalDate.now(ZoneOffset.UTC);
+    // a rebuild is running: it has read the old rules already, so the save needs a rebuild of its own
+    assertThat(call("POST", "/api/admin/collections/rebuild", null).statusCode()).isEqualTo(202);
+    jdbc.update("UPDATE task SET state = 'RUNNING' WHERE type = 'REBUILD_COLLECTIONS'");
+    assertThat(call("PUT", "/api/admin/collections/pubs/rules", "[\"springer.com\"]").statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'REBUILD_COLLECTIONS' AND state = 'QUEUED'",
+        Long.class)).isEqualTo(1);
+    assertThat(rebuildTasks()).isEqualTo(2);
+    // further saves and rebuild requests while that one waits collapse into it
+    assertThat(call("PUT", "/api/admin/collections/pubs/rules", "[\"nature.com\"]").statusCode()).isEqualTo(200);
+    assertThat(call("POST", "/api/admin/collections/rebuild", null).statusCode()).isEqualTo(202);
+    assertThat(rebuildTasks()).isEqualTo(2);
+    // the explicit rebuild behaves the same while a rebuild runs
+    jdbc.update("DELETE FROM task");
+    assertThat(call("POST", "/api/admin/collections/rebuild", null).statusCode()).isEqualTo(202);
+    jdbc.update("UPDATE task SET state = 'RUNNING'");
+    assertThat(call("POST", "/api/admin/collections/rebuild", null).statusCode()).isEqualTo(202);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'REBUILD_COLLECTIONS' AND state = 'QUEUED'",
+        Long.class)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT dedup_key FROM task WHERE state = 'RUNNING'", String.class)).isEqualTo(today);
+  }
+
+  @Test
   void patchAndDelete() throws Exception {
     create("pubs");
     HttpResponse<String> r = call("PATCH", "/api/admin/collections/pubs",

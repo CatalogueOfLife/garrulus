@@ -16,8 +16,10 @@ import org.catalogueoflife.garrulus.store.collection.Collection;
 import org.catalogueoflife.garrulus.store.collection.CollectionCount;
 import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.task.TaskState;
 import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -240,9 +242,20 @@ public class AdminCollectionsController {
     return ResponseEntity.accepted().body(Map.of("id", enqueueRebuild()));
   }
 
+  /**
+   * Queues a rebuild that starts after this request. The queue dedups against a RUNNING task too, and a running rebuild
+   * has probably read the rules already, so while the day's key (or a follow-up key) is RUNNING the task goes under the
+   * next key: {@code :next}, {@code :next2}, ... Several requests while one waits collapse into that QUEUED task.
+   */
   private long enqueueRebuild() {
-    return queue.enqueue(REBUILD, "{}", TaskPriority.BACKGROUND,
-        "collections:rebuild:" + LocalDate.now(clock.withZone(ZoneOffset.UTC)));
+    String key = "collections:rebuild:" + LocalDate.now(clock.withZone(ZoneOffset.UTC));
+    String candidate = key;
+    for (int n = 1; n < 100; n++) {
+      Task live = queue.live(candidate);
+      if (live == null || live.state() != TaskState.RUNNING) break;
+      candidate = key + ":next" + (n == 1 ? "" : n);
+    }
+    return queue.enqueue(REBUILD, "{}", TaskPriority.BACKGROUND, candidate);
   }
 
   private Collection find(String slug) {

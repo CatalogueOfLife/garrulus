@@ -189,7 +189,8 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
   for a DOMAIN one): each is trimmed, lower-cased, a leading `www.` dropped, checked as a host name of at least two labels
   (else 400) and de-duplicated. It queues `REBUILD_COLLECTIONS` `{}` at BACKGROUND (the handler is the indexer's
   collections rebuild; until it exists the task waits), key `collections:rebuild:<UTC date>`, so a second save the same day
-  while the task waits queues nothing more. `POST /api/admin/collections/rebuild` queues the same task (202 `{id}`).
+  while that task is QUEUED queues nothing more. While the day's rebuild is RUNNING (it has read the rules already) the new
+  task goes under `…:next` (then `:next2`, ...), so every save is followed by a rebuild that starts after it. `POST /api/admin/collections/rebuild` queues the same task (202 `{id}`).
 - `POST/DELETE /api/admin/collections/{slug}/members/{sourceId}` add or remove one journal (204); 409 on a DOMAIN collection
   (its members follow the journals' websites), 404 for an unknown collection or journal, and for a DELETE of a journal that
   is no member. An added journal is an `ADMIN` member and its exclusion is lifted. Removing an `ADMIN` member only removes
