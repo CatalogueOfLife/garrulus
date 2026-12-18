@@ -37,7 +37,16 @@ public interface ZobodatSeriesMapper {
   void setSource(@Param("seriesId") int seriesId, @Param("sourceId") @Nullable Long sourceId,
       @Param("outcome") String outcome);
 
-  /** Sets only the outcome (a series without volumes, one the site no longer has). */
+  /** The series the index run {@code at} listed (zero: that run did not start yet). */
+  int countSeenAt(@Param("at") Instant at);
+
+  /**
+   * Notes that the series page could not be read on the last attempt (the run went on): {@code error} is kept until the
+   * next successful read, {@code read_at} is now so the same run does not read it again.
+   */
+  void setError(@Param("seriesId") int seriesId, @Param("error") String error);
+
+  /** Sets only the outcome (a series without volumes, one the site no longer has); {@code read_at} is now. */
   void setOutcome(@Param("seriesId") int seriesId, @Param("outcome") String outcome);
 
   /**

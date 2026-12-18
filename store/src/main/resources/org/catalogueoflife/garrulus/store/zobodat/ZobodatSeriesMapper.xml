@@ -18,6 +18,7 @@
       <arg column="last_seen" javaType="java.time.Instant"/>
       <arg column="read_at" javaType="java.time.Instant"/>
       <arg column="last_changed" javaType="java.time.Instant"/>
+      <arg column="error" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -50,7 +51,7 @@
       homepage = #{s.homepage},
       volumes = #{s.volumes, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler},
       newest_year = #{s.newestYear}, oldest_year = #{s.oldestYear}, cease_proposed = #{s.ceaseProposed},
-      read_at = now()
+      read_at = now(), error = NULL
     WHERE series_id = #{s.seriesId}
   </update>
 
@@ -59,8 +60,16 @@
   </update>
 
   <update id="setOutcome" flushCache="true">
-    UPDATE zobodat_series SET outcome = #{outcome} WHERE series_id = #{seriesId}
+    UPDATE zobodat_series SET outcome = #{outcome}, read_at = now() WHERE series_id = #{seriesId}
   </update>
+
+  <update id="setError" flushCache="true">
+    UPDATE zobodat_series SET error = #{error}, read_at = now() WHERE series_id = #{seriesId}
+  </update>
+
+  <select id="countSeenAt" resultType="int">
+    SELECT count(*) FROM zobodat_series WHERE last_seen = #{at}
+  </select>
 
   <update id="ceaseNew" flushCache="true">
     UPDATE source SET publication_status = 'CEASED', ceased_reason = 'UNKNOWN', last_issue_year = #{year},

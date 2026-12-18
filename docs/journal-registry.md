@@ -182,7 +182,12 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   volume pages per task, dedup `zobodat-series:<run>:<id>`) and queues the next. Further pages (`volumes_p=2`, 100 volumes
   each) are read only while the last volume of the page is not before `garrulus.first-year` (2000), so `oldest_year` is the
   oldest year seen. A series the index stops listing keeps its row and is not read; a 404/410 page is `GONE` and the run goes
-  on; any other failure retries the task.
+  on. Any other failure retries the task; on its last attempt (`garrulus.indexer.max-attempts`) or for an error no retry can
+  cure, the failure is kept in `zobodat_series.error` (cleared by the next good read) and the walk goes on with the next series,
+  so one broken series never stops the run. One run at a time and every page read once: `since` is the start task's creation
+  time, so a start task delivered again finds its run stored (`last_seen = since`) and does nothing, a start does nothing
+  while another `ZOBODAT_SERIES` task is live, and a walk task skips a series already read in its run (`read_at >= since`)
+  and only queues the next; the series and the first walk task are stored in one transaction.
 - Mapping to a journal, first rule wins (`outcome`): `ISSN` (`SourceIdentity.findAll`: ISSN-L through the sibling ISSNs, else
   plain ISSN, lowest id; the identity locks are taken); `SERIES` (the series id is mapped already); `TITLE` (the
   `JournalTitleKey` of the title matches exactly one journal of any tier); else a journal is created (`NEW`): origin
@@ -197,6 +202,8 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   `https://www.zobodat.at/`, created by the job when missing and never edited again; member origin `ZOBODAT`; a journal the
   collection excludes is not added again). A series with a volume since the first year gets the route
   `{"adapter":"zobodat","series":N}` on its journal (layer HTML, origin SEED, PENDING; `insertIfAbsent`, so a rerun adds
-  nothing). A series that gained a volume since it was last read, whose journal is FOLLOWED and active and whose route is
-  ACTIVE, gets a LIVE `HARVEST_HTML` for that route (dedup key `harvest:html:r<route>:LIVE:<from>:start`, none while one is
-  live), because the HTML cron does not visit ZOBODAT routes.
+  nothing). A series that gained a volume of the first year or later (or without a year; an old volume newly digitised is no
+  news) since it was last read, whose journal is FOLLOWED and active and whose route is ACTIVE, gets a LIVE `HARVEST_HTML` for
+  that route (dedup key `harvest:html:r<route>:LIVE:<from>:start`, none while one is live), because the HTML cron does not
+  visit ZOBODAT routes. The saved volume list, the mapping, the route and that task are one transaction, so a failure between
+  them loses no signal: the retry finds the volume new again.

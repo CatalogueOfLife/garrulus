@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
  * years seen on the pages read (the oldest is not the series' first year). {@code sourceId} is the journal the series is
  * mapped to. {@code readAt} is null while the series is only listed in the index. {@code outcome} says how the journal
  * was found ({@code ISSN}, {@code SERIES}, {@code TITLE}, {@code NEW}) or why there is none ({@code NO_VOLUMES},
- * {@code GONE}). {@code ceaseProposed}: the newest volume is before {@code garrulus.first-year}.
+ * {@code GONE}). {@code ceaseProposed}: the newest volume is before {@code garrulus.first-year}. {@code error}: why the last attempt to read
+ * the page failed, null after a successful read.
  */
 public record ZobodatSeries(
     int seriesId,
@@ -26,4 +27,5 @@ public record ZobodatSeries(
     Instant firstSeen,
     Instant lastSeen,
     @Nullable Instant readAt,
-    Instant lastChanged) {}
+    Instant lastChanged,
+    @Nullable String error) {}

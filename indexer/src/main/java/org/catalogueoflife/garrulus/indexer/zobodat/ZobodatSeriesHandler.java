@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Pages;
 import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
 import org.catalogueoflife.garrulus.indexer.registry.SourceIdentity;
+import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.SeriesPage;
 import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.SeriesRef;
@@ -115,6 +117,7 @@ public class ZobodatSeriesHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final Clock clock;
   private final int firstYear;
+  private final int maxAttempts;
 
   /** The journals by {@link JournalTitleKey}, loaded once per run (and after 30 minutes), for the title rule. */
   private record Titles(long loaded, Map<String, List<Long>> byKey) {}
@@ -124,7 +127,8 @@ public class ZobodatSeriesHandler implements TaskHandler {
   public ZobodatSeriesHandler(ZobodatProperties props, PoliteHttp http, ZobodatSeriesMapper series, SourceMapper sources,
       SourceIdentity identity, IdentityLocks locks, SourceRouteMapper routes, CollectionMapper collections,
       TaskQueue queue, TaskMapper tasks, TransactionTemplate tx, Clock clock,
-      @Value("${garrulus.first-year:2000}") int firstYear) {
+      @Value("${garrulus.first-year:2000}") int firstYear,
+      @Value("${garrulus.indexer.max-attempts:5}") int maxAttempts) {
     this.props = props;
     this.http = http;
     this.series = series;
@@ -138,6 +142,7 @@ public class ZobodatSeriesHandler implements TaskHandler {
     this.tx = tx;
     this.clock = clock;
     this.firstYear = firstYear;
+    this.maxAttempts = maxAttempts;
   }
 
   @Override
@@ -171,17 +176,31 @@ public class ZobodatSeriesHandler implements TaskHandler {
 
   // ---- the index
 
+  /**
+   * The start of a run. {@code since} comes from the task (its creation time), so a task delivered again yields the same
+   * keys: it finds its run already stored and does nothing. It also does nothing while another {@code ZOBODAT_SERIES} task
+   * is live (a walk under way, a second start): one run at a time, every series page read once.
+   */
   private void readIndex(Task task) throws IOException {
+    if (tasks.countLive(TYPE, null) > 1) {
+      LOG.info("ZOBODAT series run not started: another {} task is queued or running", TYPE);
+      return;
+    }
+    Instant since = (task.created() != null ? task.created() : clock.instant()).truncatedTo(ChronoUnit.MICROS);
+    if (series.countSeenAt(since) > 0) {
+      LOG.info("ZOBODAT series run of {} was started already", since);
+      return;
+    }
     Document index = fetch(base().resolve("publikation_series.php"));
     List<SeriesRef> refs = ZobodatPages.series(index);
     if (refs.isEmpty()) throw new IOException("the ZOBODAT series index lists no series");
-    Instant since = clock.instant();
+    // the series and the first walk task are stored together: a crash between them cannot leave a run with no walk
     tx.executeWithoutResult(s -> {
       for (SeriesRef r : refs) series.seen(r.id(), r.title(), since);
+      enqueueNext(0, since, task.priority());
     });
     titles = null; // the title rule reads the journals as they are at the start of a run
     LOG.info("ZOBODAT series index: {} series listed", refs.size());
-    enqueueNext(0, since, task.priority());
   }
 
   // ---- one series
@@ -192,7 +211,20 @@ public class ZobodatSeriesHandler implements TaskHandler {
       LOG.info("ZOBODAT series run of {} done after series {}", since, cursor);
       return;
     }
-    read(row);
+    if (row.readAt() != null && !row.readAt().isBefore(since)) {
+      LOG.info("ZOBODAT series {} was read in this run already", row.seriesId()); // a task delivered again
+    } else {
+      try {
+        read(row);
+      } catch (IOException | RuntimeException e) {
+        // a series that cannot be read must not stop the run: on the last attempt (or for an error no retry can cure) it is
+        // noted on its row and the walk goes on; before that the task is retried as any task
+        if (task.attempts() < maxAttempts && !TaskDispatcher.nonRetryable(e)) throw e;
+        String error = e.toString();
+        series.setError(row.seriesId(), error.length() <= 500 ? error : error.substring(0, 500));
+        LOG.warn("ZOBODAT series {} ({}) not read, the run goes on: {}", row.seriesId(), row.title(), error);
+      }
+    }
     enqueueNext(row.seriesId(), since, task.priority());
   }
 
@@ -248,25 +280,24 @@ public class ZobodatSeriesHandler implements TaskHandler {
     boolean ceaseProposed = newest != null && newest < firstYear;
     Integer fNewest = newest;
     Integer fOldest = oldest;
-    Result result = tx.execute(s -> {
+    // one transaction: the saved volume list, the mapping, the route and the live harvest of a gained volume stand or fall
+    // together, so a failure in between cannot lose the "new volume" signal (the HTML cron does not visit these routes)
+    tx.executeWithoutResult(s -> {
       ZobodatSeries before = series.get(row.seriesId());
       Set<Integer> known = volumeIds(before);
-      boolean gained = before != null && before.readAt() != null
-          && volumes.stream().anyMatch(v -> !known.contains(v.id()));
+      // a volume of a year before the first year (ZOBODAT digitises old ones all the time) is no news
+      boolean gained = before != null && before.readAt() != null && volumes.stream()
+          .anyMatch(v -> !known.contains(v.id()) && (v.year() == null || v.year() >= firstYear));
       series.saveRead(new ZobodatSeries(row.seriesId(), title, issns, homepage, volumesJson(volumes), fNewest, fOldest,
-          null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged()));
+          null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged(), null));
       if (volumes.isEmpty() && (before == null || before.sourceId() == null)) {
         series.setOutcome(row.seriesId(), "NO_VOLUMES");
-        return new Result(null, false);
+        return;
       }
-      return new Result(map(row.seriesId(), before, title, issns, homepage, fNewest), gained);
+      Long sourceId = map(row.seriesId(), before, title, issns, homepage, fNewest);
+      if (sourceId != null) afterMapping(row.seriesId(), sourceId, fNewest, gained);
     });
-    if (result == null || result.sourceId == null) return;
-    afterMapping(row.seriesId(), result.sourceId, fNewest, result.gained);
   }
-
-  /** The journal id (null for none) and whether the series gained a volume since it was last read. */
-  private record Result(@Nullable Long sourceId, boolean gained) {}
 
   private static Set<Integer> volumeIds(@Nullable ZobodatSeries s) {
     Set<Integer> ids = new HashSet<>();
@@ -377,7 +408,7 @@ public class ZobodatSeriesHandler implements TaskHandler {
     collections.addMember(id, sourceId, ORIGIN);
   }
 
-  /** The route of the series and, for a gained volume, the live harvest; after the mapping is committed. */
+  /** The route of the series and, for a gained volume, the live harvest; inside the transaction of {@link #store}. */
   private void afterMapping(int seriesId, long sourceId, @Nullable Integer newest, boolean gained) {
     if (newest == null || newest < firstYear) return;
     String config = "{\"adapter\":\"zobodat\",\"series\":" + seriesId + "}";

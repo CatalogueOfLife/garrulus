@@ -20,6 +20,7 @@ ALTER TABLE source ADD CONSTRAINT source_origin_check CHECK (origin IN ('SEED_TO
 -- while the page's last volume is not before garrulus.first-year, so oldest_year is not the series' first year).
 -- read_at: when the series page was last read (null: only listed in the index so far). outcome: how the journal was
 -- found: ISSN, SERIES (mapped before), TITLE, NEW (created), NO_VOLUMES (no journal), GONE (the page answered 404).
+-- error: why the last attempt to read the page failed (the run went on), cleared by the next good read.
 -- cease_proposed: the newest volume is before garrulus.first-year (the admin list proposes CEASE for an ACTIVE journal).
 CREATE TABLE zobodat_series (
   series_id integer PRIMARY KEY,
@@ -35,6 +36,7 @@ CREATE TABLE zobodat_series (
   first_seen timestamptz NOT NULL DEFAULT now(),
   last_seen timestamptz NOT NULL DEFAULT now(),
   read_at timestamptz,
-  last_changed timestamptz NOT NULL DEFAULT now()
+  last_changed timestamptz NOT NULL DEFAULT now(),
+  error text
 );
 CREATE INDEX zobodat_series_source_idx ON zobodat_series (source_id);

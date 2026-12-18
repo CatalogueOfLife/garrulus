@@ -89,9 +89,18 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
   }
 
   private ZobodatSeriesHandler handler(WireMockRuntimeInfo w, boolean on) {
+    return handler(w, on, queue);
+  }
+
+  private ZobodatSeriesHandler handler(WireMockRuntimeInfo w, boolean on, TaskQueue q) {
     return new ZobodatSeriesHandler(new ZobodatProperties(on, w.getHttpBaseUrl() + "/", "-"),
-        EuropePmcSearchClientTest.http(), series, sources, identity, locks, routes, collections, queue, tasks, tx, clock,
-        2000);
+        EuropePmcSearchClientTest.http(), series, sources, identity, locks, routes, collections, q, tasks, tx, clock,
+        2000, 5);
+  }
+
+  private static Task task(String payload, int attempts, java.time.Instant created) {
+    return new Task(0, ZobodatSeriesHandler.TYPE, payload, TaskPriority.BACKGROUND, TaskState.RUNNING, attempts, null,
+        null, null, null, null, created);
   }
 
   private static Task task(String payload) {
@@ -405,5 +414,138 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     assertThat(series.get(21115).outcome()).isEqualTo("GONE");
     assertThat(series.get(21115).sourceId()).isNull();
     assertThat(series.get(21619).outcome()).isEqualTo("NEW");
+  }
+
+  // ---- fix round 1
+
+  /** The creation time of the start task: a minute ago, as the database stamps the reads after it. */
+  private final java.time.Instant T0 = java.time.Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+
+  private int requests(String id) {
+    return findAll(getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo(id))).size();
+  }
+
+  /** Runs the chain from the payload of the queued task (the start task already handled by the test). */
+  private void runQueued(ZobodatSeriesHandler h) throws Exception {
+    for (int i = 0; i < 20; i++) {
+      List<Map<String, Object>> next = jdbc.queryForList(
+          "SELECT id, payload::text AS p FROM task WHERE type = 'ZOBODAT_SERIES' AND state = 'QUEUED' ORDER BY id");
+      if (next.isEmpty()) return;
+      jdbc.update("DELETE FROM task WHERE id = ?", next.getFirst().get("id"));
+      h.handle(task((String) next.getFirst().get("p")));
+    }
+  }
+
+  @Test
+  void aFailingSeriesDoesNotStopTheRun(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    // the walk goes by series id: Carinthia II (2853) first, then Hamburg (21115), then the Seidenspinner (21619)
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853")).willReturn(aResponse().withStatus(500)));
+    ZobodatSeriesHandler h = handler(w, true);
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0));
+    String first = jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'ZOBODAT_SERIES'", String.class);
+    jdbc.update("DELETE FROM task");
+    // Carinthia II answers 500: a failure of the task while attempts are left, nothing queued
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> h.handle(task(first, 4, null)));
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+    assertThat(series.get(2853).error()).isNull();
+    // on the last attempt it is noted on the series and the walk goes on
+    h.handle(task(first, 5, null));
+    assertThat(series.get(2853).error()).contains("500");
+    assertThat(series.get(2853).sourceId()).isNull();
+    runQueued(h);
+    assertThat(series.get(21115).sourceId()).isNotNull();
+    assertThat(series.get(21619).sourceId()).isNotNull();
+    assertThat(series.get(21619).error()).isNull();
+  }
+
+  @Test
+  void aStartTaskDeliveredTwiceYieldsOneChain(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0));
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 2, T0)); // delivered again while the first walk task is queued
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'ZOBODAT_SERIES'")).isEqualTo(1);
+    runQueued(h);
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 3, T0)); // and again after the whole run is done
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+    verify(1, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", absent()));
+    assertThat(requests("21115")).isEqualTo(1);
+    assertThat(requests("2853")).isEqualTo(2); // its two pages of volumes
+    assertThat(requests("21619")).isEqualTo(1);
+  }
+
+  @Test
+  void aStartDuringAWalkDoesNothing(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0)); // a walk task is queued
+    resetAllRequests();
+    // the admin starts another run, queued like a start: it is live next to the walk task
+    queue.enqueue(ZobodatSeriesHandler.TYPE, ZobodatSeriesHandler.startPayload(), TaskPriority.BACKGROUND, "admin-start");
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0.plusSeconds(60)));
+    verify(0, getRequestedFor(anyUrl()));
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'ZOBODAT_SERIES'")).isEqualTo(2);
+  }
+
+  @Test
+  void aWalkTaskDeliveredTwiceReadsItsSeriesOnce(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0));
+    String first = jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'ZOBODAT_SERIES'", String.class);
+    jdbc.update("DELETE FROM task");
+    h.handle(task(first, 1, null)); // Carinthia II
+    jdbc.update("UPDATE task SET state = 'DONE'"); // its successor ran and finished meanwhile
+    h.handle(task(first, 2, null)); // the same task again
+    assertThat(requests("2853")).isEqualTo(2); // its two pages, once
+    assertThat(count("SELECT count(*) FROM task WHERE state = 'QUEUED'")).isEqualTo(1); // only the successor, again
+  }
+
+  /** The Seidenspinner is followed with an ACTIVE route; its page then gains the volume the fixture adds. */
+  private ZobodatSeriesHandler followedSeidenspinner(WireMockRuntimeInfo w, TaskQueue q) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true, q);
+    run(h);
+    long id = series.get(21619).sourceId();
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", id);
+    jdbc.update("UPDATE source_route SET status = 'ACTIVE' WHERE source_id = ?", id);
+    jdbc.update("DELETE FROM task");
+    return h;
+  }
+
+  @Test
+  void enqueueFailureKeepsTheNewVolumeSignal(WireMockRuntimeInfo w) throws Exception {
+    java.util.concurrent.atomic.AtomicBoolean fail = new java.util.concurrent.atomic.AtomicBoolean(true);
+    TaskQueue flaky = new TaskQueue(tasks) {
+      @Override
+      public long enqueue(String type, String payloadJson, TaskPriority priority, String dedupKey) {
+        if (type.equals("HARVEST_HTML") && fail.get()) throw new IllegalStateException("queue down");
+        return super.enqueue(type, payloadJson, priority, dedupKey);
+      }
+    };
+    ZobodatSeriesHandler h = followedSeidenspinner(w, flaky);
+    String volumesBefore = series.get(21619).volumes();
+    page("/publikation_series.php", "21619", null, "series-seidenspinner-new.html");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> run(h)).hasMessageContaining("queue down");
+    assertThat(series.get(21619).volumes()).isEqualTo(volumesBefore); // rolled back with the failed enqueue
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+    fail.set(false);
+    jdbc.update("DELETE FROM task");
+    run(h); // the retry sees the volume as new again
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isEqualTo(1);
+  }
+
+  @Test
+  void anOldVolumeIsNoNews(WireMockRuntimeInfo w) throws Exception {
+    ZobodatSeriesHandler h = followedSeidenspinner(w, queue);
+    String page = fixture("series-seidenspinner.html").replace("</ul>",
+        "<li class='result result-list odd'><div class='content'><div class='title'>1950 (1950): Old volume</div>"
+            + "<a href='publikation_volumes.php?id=9001'>x</a></div></li></ul>");
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("21619"))
+        .willReturn(aResponse().withBody(page)));
+    run(h);
+    assertThat(series.get(21619).volumes()).contains("\"id\": 9001");
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
   }
 }
