@@ -164,6 +164,34 @@ class WorkControllerIT extends AbstractPostgresIT {
     }
   }
 
+  /**
+   * A collection whose only members are not public (a candidate without a listed work, as a candidate is not harvested):
+   * an empty list, not an error.
+   */
+  @Test
+  void collectionOfNonPublicJournalsListsNothing() throws Exception {
+    jdbc.update("DELETE FROM source");
+    workOf("10.1/cn1", sourceOfLevel("TAXONOMIC")); // a listed work outside the collection
+    long candidateSource = sourceOfLevel(null);
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE', active = false WHERE id = ?", candidateSource);
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('hidden', 'Hidden') RETURNING id", Long.class);
+    try {
+      jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ZOBODAT')", c,
+          candidateSource);
+      HttpResponse<String> r = get("/api/works?collection=hidden&facet=level");
+      assertThat(r.statusCode()).isEqualTo(200);
+      JsonNode body = JSON.readTree(r.body());
+      assertThat(body.path("total").asInt()).isZero();
+      assertThat(workIds("?collection=hidden")).isEmpty();
+      // no member at all
+      jdbc.update("DELETE FROM collection_source WHERE collection_id = ?", c);
+      assertThat(get("/api/works?collection=hidden").statusCode()).isEqualTo(200);
+      assertThat(workIds("?collection=hidden")).isEmpty();
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
+
   @Test
   void unknownCollection400() throws Exception {
     HttpResponse<String> r = get("/api/works?collection=nope");

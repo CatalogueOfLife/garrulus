@@ -136,6 +136,33 @@ class FeedControllerIT extends AbstractPostgresIT {
     }
   }
 
+  /**
+   * A collection whose only members are not public (a candidate, an inactive journal; neither has a listed work, as a
+   * candidate is not harvested): a valid feed without entries, not an error.
+   */
+  @Test
+  void collectionOfNonPublicJournalsGivesAnEmptyFeed() throws Exception {
+    long candidate = jdbc.queryForObject(
+        "INSERT INTO source (title, tier, origin, active) VALUES ('Cand', 'CANDIDATE', 'MANUAL', true) RETURNING id", Long.class);
+    long inactive = jdbc.queryForObject(
+        "INSERT INTO source (title, tier, origin, active) VALUES ('Off', 'FOLLOWED', 'MANUAL', false) RETURNING id", Long.class);
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('fc-hidden', 'Hidden') RETURNING id", Long.class);
+    try {
+      jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ZOBODAT'), (?, ?, 'ADMIN')",
+          c, candidate, c, inactive);
+      work("Outside paper", LocalDate.now(ZoneOffset.UTC).minusDays(2), source());
+      HttpResponse<String> r = get("/feeds/collection/fc-hidden.atom");
+      assertThat(r.statusCode()).isEqualTo(200);
+      assertThat(r.body()).doesNotContain("Outside paper");
+      assertThat(parse(r.body()).getElementsByTagNameNS(NS, "entry").getLength()).isZero();
+      // a collection without any member too
+      jdbc.update("DELETE FROM collection_source WHERE collection_id = ?", c);
+      assertThat(get("/feeds/collection/fc-hidden.atom").statusCode()).isEqualTo(200);
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
+
   @Test
   void unknownCollectionFeed404() throws Exception {
     assertThat(get("/feeds/collection/nope.atom").statusCode()).isEqualTo(404);
