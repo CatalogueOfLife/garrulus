@@ -76,9 +76,11 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 
 - **REST API** (JSON) under `/api`, described in OpenAPI 3 at `/api/openapi.yaml`. `/api/taxa/**` allows CORS GETs from
   the COL portal.
-- **Atom 1.0 feeds:** `/feeds/{taxon,source,name,taxgroup}/<id>.atom` (filters `mentionedIn`, `hasActs`, `level`) and private
-  feeds per follow, `/feeds/s/<token>.atom`.
-- **Link previews:** Open Graph tags and canonical links on work, name, taxon and journal pages.
+- **Atom 1.0 feeds:** `/feeds/{taxon,source,collection,name,taxgroup}/<id>.atom` (a collection by its slug; filters
+  `mentionedIn`, `hasActs`, `level`) and private feeds per follow, `/feeds/s/<token>.atom`.
+- **Collections:** `/api/collections` and `/api/collections/{slug}` list the named groups of journals (curated ones and
+  the automatic one per website domain); `collection=<slug>` filters `/api/works`, `/api/sources` and `/api/stats/taxa`.
+- **Link previews:** Open Graph tags and canonical links on work, name, taxon, journal and collection pages.
 - **Sign-in:** ORCID (OAuth 2.0) or a link by email. Digest mails carry `List-Unsubscribe` with one-click unsubscribe
   (RFC 8058).
 - **Finder service:** HTTP JSON `POST /v1/find` (also `/v1/find/text`, `/v1/find/jats`), contract
@@ -130,7 +132,7 @@ Read by more than one app.
 | `GARRULUS_REGISTRATIONS_MAIL_CRON` | `garrulus.registrations.mail-cron` | `0 */5 * * * *` | When users are told that a journal they registered was accepted or declined (`-` = off). |
 | `GARRULUS_REGISTRATIONS_ADMIN_NOTE_CRON` | `garrulus.registrations.admin-note-cron` | `0 0 7 * * *` | When the daily admin notice of waiting journal registrations is written. |
 | `GARRULUS_WEB_CORS_ORIGINS` | `garrulus.web.cors-origins` | `https://www.catalogueoflife.org,https://dev.catalogueoflife.org,https://preview.catalogueoflife.org` | Origins allowed to call `/api/taxa/**` from a browser (GET only). |
-| `GARRULUS_WEB_SPA_INDEX` | `garrulus.web.spa-index` | blank | Path of the deployed SPA `index.html`; with it, work, name, taxon and journal pages get link previews (blank = off). |
+| `GARRULUS_WEB_SPA_INDEX` | `garrulus.web.spa-index` | blank | Path of the deployed SPA `index.html`; with it, work, name, taxon, journal and collection pages get link previews (blank = off). |
 | `GARRULUS_SEARCH_TIMEOUT` | `garrulus.search.timeout` | `2s` | Socket timeout of a work search; slower than that is a 503 (the connect timeout is 1 s). |
 
 ### indexer: tasks

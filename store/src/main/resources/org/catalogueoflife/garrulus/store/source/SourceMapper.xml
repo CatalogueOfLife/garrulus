@@ -77,6 +77,9 @@
     <if test="levels != null and !levels.isEmpty()"> AND (level = ANY (#{levels, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler})<if test='levels.contains("")'> OR level IS NULL OR level = 'NONE'</if>)</if>
     <if test="publicationStatus != null"> AND publication_status = #{publicationStatus}</if>
     <if test="q != null"> AND title ILIKE '%' || #{q} || '%'</if>
+    <!-- the member journals of a collection (an unknown slug: none) -->
+    <if test="collection != null"> AND id IN (SELECT cs.source_id FROM collection_source cs
+      JOIN collection c ON c.id = cs.collection_id WHERE c.slug = #{collection})</if>
   </sql>
 
   <select id="listPublic" resultMap="result">

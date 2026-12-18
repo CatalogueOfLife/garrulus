@@ -140,6 +140,39 @@ class WorkControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void collectionFilters() throws Exception {
+    jdbc.update("DELETE FROM source");
+    long in1 = workOf("10.1/ci1", sourceOfLevel("TAXONOMIC"));
+    long in2 = workOf("10.1/ci2", sourceOfLevel("SPECIES"));
+    long out = workOf("10.1/co", sourceOfLevel("BROAD"));
+    long inSource = jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, in1);
+    long inSource2 = jdbc.queryForObject("SELECT source_id FROM work WHERE id = ?", Long.class, in2);
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('zobodat', 'ZOBODAT') RETURNING id", Long.class);
+    try {
+      jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ADMIN'), (?, ?, 'ADMIN')",
+          c, inSource, c, inSource2);
+      assertThat(workIds("?collection=zobodat")).containsExactlyInAnyOrder(in1, in2);
+      assertThat(workIds("?collection=zobodat&level=SPECIES")).containsExactly(in2);
+      assertThat(workIds("?collection=zobodat&source=" + inSource)).containsExactly(in1);
+      assertThat(workIds("?collection=")).containsExactlyInAnyOrder(in1, in2, out); // blank: no filter
+      JsonNode r = JSON.readTree(get("/api/works?collection=zobodat&facet=level").body());
+      assertThat(r.path("total").asInt()).isEqualTo(2);
+      assertThat(r.path("facets").path("level").valueStream().map(n -> n.path("value").asString()).toList())
+          .containsExactlyInAnyOrder("TAXONOMIC", "SPECIES");
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
+
+  @Test
+  void unknownCollection400() throws Exception {
+    HttpResponse<String> r = get("/api/works?collection=nope");
+    assertThat(r.statusCode()).isEqualTo(400);
+    assertThat(r.body()).contains("unknown collection nope");
+    assertThat(get("/api/works?collection=NOPE").body()).contains("unknown collection NOPE");
+  }
+
+  @Test
   void unmeasuredJournalsWorksListedAndFoundByNone() throws Exception {
     jdbc.update("DELETE FROM source");
     long unmeasured = workOf("10.1/lu", sourceOfLevel(null));

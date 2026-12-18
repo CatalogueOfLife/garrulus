@@ -17,6 +17,8 @@ import org.catalogueoflife.garrulus.store.account.Hit;
 import org.catalogueoflife.garrulus.store.account.HitMapper;
 import org.catalogueoflife.garrulus.store.account.Subscription;
 import org.catalogueoflife.garrulus.store.account.SubscriptionMapper;
+import org.catalogueoflife.garrulus.store.collection.Collection;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
 import org.catalogueoflife.garrulus.store.names.NameMapper;
 import org.catalogueoflife.garrulus.store.search.FeedRow;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
@@ -40,7 +42,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriUtils;
 
 /**
- * Atom feeds. Public feeds (taxon, source, name, taxgroup) list the works indexed for the target, published in the last
+ * Atom feeds. Public feeds (taxon, source, collection, name, taxgroup) list the works indexed for the target, published in the last
  * {@code garrulus.feeds.window-days} days, 50 at most, newest first_indexed_at first; {@code mentionedIn},
  * {@code hasActs} and the repeatable {@code level} filter them as on {@code /api/works} ({@code hasActs=true}: works with nomenclatural acts). The private feed
  * {@code /feeds/s/{token}.atom} lists the hits of one subscription, one entry per hit (id {@code /work/{id}#hit-{hitId}},
@@ -57,18 +59,20 @@ public class FeedController {
   private final SearchMapper search;
   private final WorkSearch workSearch;
   private final SourceMapper sources;
+  private final CollectionMapper collections;
   private final NameMapper names;
   private final SubscriptionMapper subscriptions;
   private final HitMapper hits;
   private final String publicUrl;
   private final int windowDays;
 
-  public FeedController(SearchMapper search, WorkSearch workSearch, SourceMapper sources, NameMapper names, SubscriptionMapper subscriptions,
-      HitMapper hits, @Value("${garrulus.public-url}") String publicUrl,
+  public FeedController(SearchMapper search, WorkSearch workSearch, SourceMapper sources, CollectionMapper collections, NameMapper names,
+      SubscriptionMapper subscriptions, HitMapper hits, @Value("${garrulus.public-url}") String publicUrl,
       @Value("${garrulus.feeds.window-days}") int windowDays) {
     this.search = search;
     this.workSearch = workSearch;
     this.sources = sources;
+    this.collections = collections;
     this.names = names;
     this.subscriptions = subscriptions;
     this.hits = hits;
@@ -96,6 +100,20 @@ public class FeedController {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no source " + id);
     }
     return publicFeed("source/" + s.id(), s.title(), filter(null, null, null, s.id(), false, mentionedIn, hasActs, level));
+  }
+
+  @GetMapping("/feeds/collection/{slug}.atom")
+  public ResponseEntity<byte[]> collection(@PathVariable String slug,
+      @RequestParam(name = "mentionedIn", required = false) List<String> mentionedIn,
+      @RequestParam(name = "hasActs", required = false) Boolean hasActs,
+      @RequestParam(name = "level", required = false) List<String> level) {
+    Collection c = collections.bySlug(slug); // the slug as given: no case folding
+    if (c == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no collection " + slug);
+    }
+    WorkFilter f = WorkFilter.builder().collection(c.slug()).mentionedIn(MentionedInParam.parse(mentionedIn)).hasActs(hasActs)
+        .level(LevelParam.parse(level)).build();
+    return publicFeed("collection/" + c.slug(), c.title(), f);
   }
 
   @GetMapping("/feeds/name/{id}.atom")

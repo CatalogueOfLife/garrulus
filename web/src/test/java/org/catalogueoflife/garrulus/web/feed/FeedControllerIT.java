@@ -113,6 +113,35 @@ class FeedControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void collectionFeedListsMemberWorks() throws Exception {
+    long in = source();
+    long out = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) VALUES ('Other', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('fc-zobodat', 'Fc <ZOBODAT>') RETURNING id", Long.class);
+    try {
+      jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ADMIN')", c, in);
+      long a = work("Member paper", LocalDate.now(ZoneOffset.UTC).minusDays(2), in);
+      work("Outside paper", LocalDate.now(ZoneOffset.UTC).minusDays(2), out);
+      long acts = work("Member acts", LocalDate.now(ZoneOffset.UTC).minusDays(2), in);
+      jdbc.update("UPDATE work SET has_acts = true WHERE id = ?", acts);
+      HttpResponse<String> r = get("/feeds/collection/fc-zobodat.atom");
+      assertThat(r.statusCode()).isEqualTo(200);
+      assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("application/atom+xml");
+      assertThat(r.body()).contains("/work/" + a).contains("Member paper").doesNotContain("Outside paper")
+          .contains("/feeds/collection/fc-zobodat.atom").contains("Garrulus: Fc &lt;ZOBODAT&gt;");
+      assertThat(parse(r.body()).getElementsByTagNameNS(NS, "entry").getLength()).isEqualTo(2);
+      String onlyActs = get("/feeds/collection/fc-zobodat.atom?hasActs=true").body();
+      assertThat(onlyActs).contains("Member acts").doesNotContain("Member paper");
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
+
+  @Test
+  void unknownCollectionFeed404() throws Exception {
+    assertThat(get("/feeds/collection/nope.atom").statusCode()).isEqualTo(404);
+  }
+
+  @Test
   void oldPaperNotInFeed() throws Exception {
     long src = source();
     String taxon = "FO" + SEQ.incrementAndGet();

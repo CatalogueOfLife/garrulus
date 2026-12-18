@@ -47,6 +47,19 @@
     WHERE cs.collection_id = #{collectionId} AND s.active AND s.tier = 'FOLLOWED'
   </select>
 
+  <select id="publicMemberIds" resultType="long">
+    SELECT cs.source_id FROM collection_source cs JOIN source s ON s.id = cs.source_id
+    WHERE cs.collection_id = #{collectionId} AND s.active AND s.tier = 'FOLLOWED'
+    ORDER BY cs.source_id
+  </select>
+
+  <select id="publicMemberCounts" resultType="org.catalogueoflife.garrulus.store.collection.CollectionCount">
+    SELECT cs.collection_id AS collectionId, count(*)::int AS journals
+    FROM collection_source cs JOIN source s ON s.id = cs.source_id
+    WHERE s.active AND s.tier = 'FOLLOWED'
+    GROUP BY cs.collection_id
+  </select>
+
   <select id="forSource" resultType="org.catalogueoflife.garrulus.store.collection.Collection">
     SELECT <include refid="cols"/> FROM collection c JOIN collection_source cs ON cs.collection_id = c.id
     WHERE cs.source_id = #{sourceId}

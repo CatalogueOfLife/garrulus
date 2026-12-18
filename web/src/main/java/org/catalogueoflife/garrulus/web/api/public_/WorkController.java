@@ -93,10 +93,12 @@ public class WorkController {
   private final WorkTextMapper texts;
   private final WorkSearch workSearch;
   private final WorkSightingMapper sightings;
+  private final CollectionParam collectionParam;
 
   public WorkController(SearchMapper search, WorkMapper works, SourceMapper sources, ContentMapper contents,
       IndexMapper index, BlobStore blobs, DisciplineMapper disciplines, IdentifierViews identifiers,
-      WorkTextMapper texts, WorkSearch workSearch, WorkSightingMapper sightings) {
+      WorkTextMapper texts, WorkSearch workSearch, WorkSightingMapper sightings, CollectionParam collectionParam) {
+    this.collectionParam = collectionParam;
     this.sightings = sightings;
     this.workSearch = workSearch;
     this.texts = texts;
@@ -126,6 +128,7 @@ public class WorkController {
       @RequestParam(required = false) @Nullable String oa,
       @RequestParam(required = false) @Nullable String country,
       @RequestParam(required = false) @Nullable Long source,
+      @RequestParam(required = false) @Nullable String collection,
       @RequestParam(required = false) @Nullable Integer yearFrom,
       @RequestParam(required = false) @Nullable Integer yearTo,
       @RequestParam(required = false) @Nullable Boolean hasActs,
@@ -158,6 +161,7 @@ public class WorkController {
     WorkFilter f = WorkFilter.builder().taxon(blankToNull(taxon)).name(name).code(code).taxgroup(taxgroup).taxgroupNone(taxgroupNone)
         .subfield(discipline(subfield, discipline)).level(LevelParam.parse(level)).oa(oa)
         .country(blankToNull(country)).source(source == null ? null : sources.survivorOrSelf(source))
+        .collection(collectionParam.check(collection))
         .yearFrom(yearFrom).yearTo(yearTo).hasActs(hasActs).hasNames(hasNames).hasSpecies(hasSpecies)
         .actType(blankToNull(actType)).mainSubjectOnly(mainSubjectOnly).q(blankToNull(q))
         .identifier(identifiers.parseWorkFilter(identifier)).mentionedIn(MentionedInParam.parse(mentionedIn))

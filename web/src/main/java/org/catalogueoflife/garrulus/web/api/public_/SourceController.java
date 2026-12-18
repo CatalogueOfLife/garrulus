@@ -36,8 +36,11 @@ public class SourceController {
   private final WorkController works;
   private final WorkSearch search;
   private final IdentifierViews identifiers;
+  private final CollectionParam collectionParam;
 
-  public SourceController(SourceMapper sources, WorkController works, WorkSearch search, IdentifierViews identifiers) {
+  public SourceController(SourceMapper sources, WorkController works, WorkSearch search, IdentifierViews identifiers,
+      CollectionParam collectionParam) {
+    this.collectionParam = collectionParam;
     this.identifiers = identifiers;
     this.search = search;
     this.sources = sources;
@@ -47,7 +50,9 @@ public class SourceController {
   @GetMapping("/api/sources")
   public SourcePage list(@RequestParam(required = false) String q,
       @RequestParam(name = "level", required = false) List<String> level,
-      @RequestParam(required = false) String publicationStatus, @RequestParam(defaultValue = "20") int limit,
+      @RequestParam(required = false) String publicationStatus,
+      @RequestParam(name = "collection", required = false) String collection,
+      @RequestParam(defaultValue = "20") int limit,
       @RequestParam(defaultValue = "0") int offset) {
     WorkController.checkPaging(limit, offset);
     List<String> levels = LevelParam.parse(level);
@@ -55,9 +60,10 @@ public class SourceController {
       throw WorkController.bad("unknown publicationStatus " + publicationStatus);
     }
     String term = q == null || q.isBlank() ? null : q.strip();
-    List<SourceItem> items = sources.listPublic(term, levels, publicationStatus, limit, offset).stream()
+    String slug = collectionParam.check(collection);
+    List<SourceItem> items = sources.listPublic(term, levels, publicationStatus, slug, limit, offset).stream()
         .map(this::item).toList();
-    return new SourcePage(sources.countPublic(term, levels, publicationStatus), limit, offset, items);
+    return new SourcePage(sources.countPublic(term, levels, publicationStatus, slug), limit, offset, items);
   }
 
   @GetMapping("/api/sources/{id}")

@@ -66,10 +66,10 @@ Environment variables and properties of both apps, the task queue, harvesting by
   `work_list_date(publication_date, first_seen_at)` (V8: the publication date, never later than the UTC day the work was
   first seen; undated last), then id descending.
 - `web` link previews: `GARRULUS_WEB_SPA_INDEX` (`garrulus.web.spa-index`, blank = off) names the deployed SPA
-  `index.html`. With it, `/work/*`, `/name/*`, `/taxon/*` and `/source/*` answer that file with the page's own
-  `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePnewspaperController`; an unknown id is the
+  `index.html`. With it, `/work/*`, `/name/*`, `/taxon/*`, `/source/*` and `/collection/*` answer that file with the page's own
+  `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePreviewController`; an unknown id is the
   unchanged file with 404, so the SPA shows its "not found"). The file is read again when it changes. Apache proxies
-  those four paths to `web` (`ProxyPassMatch` in the vhost); deploy `web` with the variable before the vhost change.
+  those five paths to `web` (`ProxyPassMatch` in the vhost); deploy `web` with the variable before the vhost change.
 - `finder-service`: `FINDER_DICTIONARY` (required), `GNFINDER_URL`, `FINDER_CONFIG` (a JSON file of pipeline overrides),
   `FINDER_SERVICE_PORT` (8095) and `FINDER_SERVICE_ADDRESS` (default `127.0.0.1`, loopback only; `0.0.0.0` to serve
   other hosts). A text or block over 100,000 code points (`maxChunkCodePoints`) is a 413; invalid documents are a 400.

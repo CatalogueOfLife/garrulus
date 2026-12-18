@@ -87,8 +87,8 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
         new TaxonCount("K", "Animalia", "kingdom", 2L), new TaxonCount("PL", "Plantae", "kingdom", 1L));
     assertThat(tree.children(null, null, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
     assertThat(tree.children(null, null, 2025, 2025, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
-    assertThat(tree.children(null, journal, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
-    assertThat(tree.path("G", journal, null, null, true)).extracting(TaxonCount::works).containsExactly(1L, 1L, 1L, 1L);
+    assertThat(tree.children(null, List.of(journal), null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+    assertThat(tree.path("G", List.of(journal), null, null, true)).extracting(TaxonCount::works).containsExactly(1L, 1L, 1L, 1L);
     assertThat(tree.path("PG", null, null, null, true)).extracting(TaxonCount::works).containsExactly(0L, 0L);
   }
 
@@ -100,10 +100,10 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
     long w = work(2025, journal);
     actName(w, sp, "S", "G", "F", "O", "K");
     rebuild();
-    assertThat(tree.children(null, journal, null, null, true)).isEmpty();
+    assertThat(tree.children(null, List.of(journal), null, null, true)).isEmpty();
     ownActs(w);
     rebuild();
-    assertThat(tree.children(null, journal, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
+    assertThat(tree.children(null, List.of(journal), null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
     assertThat(tree.children(null, null, null, null, true)).containsExactly(new TaxonCount("K", "Animalia", "kingdom", 1L));
   }
 
@@ -158,8 +158,8 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
     name(work(2025, journal), sp, false, "S", "G", "F", "O", "K");
     name(work(2025, other), sp, false, "S", "G", "F", "O", "K");
     rebuild();
-    assertThat(tree.children("O", journal, null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 2L));
-    assertThat(tree.children("O", other, null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 1L));
+    assertThat(tree.children("O", List.of(journal), null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 2L));
+    assertThat(tree.children("O", List.of(other), null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 1L));
     assertThat(tree.children("O", null, null, null, false)).containsExactly(new TaxonCount("F", "Araneidae", "family", 3L));
   }
 
@@ -186,7 +186,7 @@ class TaxonTreeMapperIT extends AbstractPostgresIT {
     long journal = source();
     name(work(2024, journal), sp, false, "S", "G", "F", "O", "K");
     rebuild();
-    List<TaxonCount> path = tree.path("G", journal, null, null, false);
+    List<TaxonCount> path = tree.path("G", List.of(journal), null, null, false);
     assertThat(path).extracting(TaxonCount::id).containsExactly("K", "O", "F", "G");
     assertThat(path).extracting(TaxonCount::works).containsOnly(1L);
     assertThat(tree.path("NOPE", null, null, null, false)).isEmpty();

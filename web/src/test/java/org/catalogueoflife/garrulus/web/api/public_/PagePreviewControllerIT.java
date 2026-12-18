@@ -76,4 +76,18 @@ class PagePreviewControllerIT extends AbstractPostgresIT {
       jdbc.update("DELETE FROM source WHERE id = ?", s);
     }
   }
+
+  @Test
+  void collectionPageCarriesItsPreview() throws Exception {
+    jdbc.update("INSERT INTO collection (slug, title, description) VALUES ('prev-zobodat', 'ZOBODAT', 'Series of ZOBODAT.')");
+    try {
+      HttpResponse<String> r = get("/collection/prev-zobodat");
+      assertThat(r.statusCode()).isEqualTo(200);
+      assertThat(r.body()).contains("<title>Garrulus — ZOBODAT</title>").contains("content=\"Series of ZOBODAT.\"")
+          .contains("og:url\" content=\"http://localhost:5173/collection/prev-zobodat\"");
+      assertThat(get("/collection/nope").statusCode()).isEqualTo(404);
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
 }

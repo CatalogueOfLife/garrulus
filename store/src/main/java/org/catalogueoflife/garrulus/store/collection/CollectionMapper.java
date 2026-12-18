@@ -33,6 +33,12 @@ public interface CollectionMapper {
   /** The members that are public: active and FOLLOWED. */
   int publicMemberCount(@Param("collectionId") long collectionId);
 
+  /** The ids of the public members (active and FOLLOWED), ordered by id. */
+  List<Long> publicMemberIds(@Param("collectionId") long collectionId);
+
+  /** The number of public members of each collection that has any; the others are not listed. */
+  List<CollectionCount> publicMemberCounts();
+
   /** The collections the journal is a member of, sorted by title. */
   List<Collection> forSource(@Param("sourceId") long sourceId);
 

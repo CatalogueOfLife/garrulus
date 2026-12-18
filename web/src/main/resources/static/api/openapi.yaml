@@ -28,6 +28,7 @@ tags:
   - name: taxa
   - name: stats
   - name: sources
+  - name: collections
   - name: reference
   - name: account
 paths:
@@ -62,6 +63,7 @@ paths:
         - {name: oa, in: query, schema: {type: string, enum: [DIAMOND, GOLD, HYBRID, CLOSED]}}
         - {name: country, in: query, schema: {type: string}}
         - {name: source, in: query, description: "A journal id; the id of a merged journal filters by its survivor.", schema: {type: integer, format: int64}}
+        - {name: collection, in: query, description: "A collection slug (see /api/collections), as given: the works of its member journals, public or not. An unknown slug is 400, a blank one no filter.", schema: {type: string}}
         - {name: yearFrom, in: query, schema: {type: integer}}
         - {name: yearTo, in: query, schema: {type: integer}}
         - {name: hasActs, in: query, description: "true: only works with a nomenclatural act of their own; with taxon, name or taxgroup the act must be on a name of it (under the taxon, the name itself, a main subject of the group) that meets the other name conditions. false: the other works.", schema: {type: boolean}}
@@ -208,6 +210,7 @@ paths:
       parameters:
         - {name: taxon, in: query, description: "The focus: a COL taxon id. `path` runs from the root to it (from the top when it is not below the root) and `children` are its own. Absent: the root.", schema: {type: string}}
         - {name: source, in: query, description: "A journal id: that journal's tree over all years. Not together with years (400).", schema: {type: integer, format: int64}}
+        - {name: collection, in: query, description: "A collection slug: the tree of its member journals (all of them, public or not) over all years, summed; with `source` too, only that journal if it is a member. Not together with years (400); an unknown slug is 400.", schema: {type: string}}
         - {name: yearFrom, in: query, schema: {type: integer}}
         - {name: yearTo, in: query, schema: {type: integer}}
         - {name: hasActs, in: query, description: "true: count only papers with a nomenclatural act on a name under each taxon (as /api/works with taxon and hasActs=true). false is a 400.", schema: {type: boolean}}
@@ -232,6 +235,7 @@ paths:
           in: query
           description: Only journals still publishing (ACTIVE) or only ceased ones (CEASED); both are listed by default.
           schema: {type: string, enum: [ACTIVE, CEASED]}
+        - {name: collection, in: query, description: "A collection slug (see /api/collections): only its public member journals. An unknown slug is 400.", schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
       responses:
@@ -257,6 +261,41 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SourceDetail"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/collections:
+    get:
+      tags: [collections]
+      summary: Collections of journals
+      description: >-
+        Named groups of journals: curated ones kept by an admin (CURATED) and one per website domain with at least three
+        public journals, rebuilt nightly (DOMAIN). Lists every CURATED collection and the DOMAIN collections that have at
+        least one public journal. `journals` counts the public journals (active, FOLLOWED).
+      operationId: listCollections
+      parameters:
+        - {name: kind, in: query, description: "Only collections of this kind; any other value is 400.", schema: {type: string, enum: [CURATED, DOMAIN]}}
+      responses:
+        "200":
+          description: The collections, by title.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Collection"}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+  /api/collections/{slug}:
+    get:
+      tags: [collections]
+      summary: A collection with the ids of its public journals
+      description: >-
+        The slug is compared as given (they are lower case). A DOMAIN collection without public journals answers here
+        with `journals` 0.
+      operationId: getCollection
+      parameters:
+        - {name: slug, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The collection.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CollectionDetail"}
         "404": {$ref: "#/components/responses/NotFound"}
   /api/sources/register:
     post:
@@ -1096,6 +1135,24 @@ components:
         speciesPerWork: {type: [number, "null"], description: "Species-level names per work, the figure the level was measured from."}
         actShare: {type: [number, "null"], description: "Share of works with a nomenclatural act, the figure the level was measured from."}
         worksPerYear: {type: [integer, "null"]}
+    Collection:
+      type: object
+      required: [slug, kind, domain, title, description, homepage, journals]
+      properties:
+        slug: {type: string, description: "Lower case, fixed once created; the address of the collection and of its feed and follows."}
+        kind: {type: string, enum: [CURATED, DOMAIN]}
+        domain: {type: [string, "null"], description: "The website domain of a DOMAIN collection, e.g. springer.com; null for CURATED."}
+        title: {type: string}
+        description: {type: [string, "null"]}
+        homepage: {type: [string, "null"]}
+        journals: {type: integer, description: "The public member journals (active, FOLLOWED)."}
+    CollectionDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Collection"}
+        - type: object
+          required: [journalIds]
+          properties:
+            journalIds: {type: array, items: {type: integer, format: int64}, description: "The public member journals, by id."}
     SourcePage:
       type: object
       required: [total, limit, offset, results]

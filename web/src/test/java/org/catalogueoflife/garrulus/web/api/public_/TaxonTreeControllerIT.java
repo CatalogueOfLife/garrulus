@@ -139,6 +139,46 @@ class TaxonTreeControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void collectionSumsMembers() throws Exception {
+    spiders();
+    long a = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('A', 'MANUAL') RETURNING id", Long.class);
+    long b = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('B', 'MANUAL') RETURNING id", Long.class);
+    long other = jdbc.queryForObject("INSERT INTO source (title, origin) VALUES ('O', 'MANUAL') RETURNING id", Long.class);
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('zobodat', 'ZOBODAT') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO collection (slug, title) VALUES ('empty', 'Empty')");
+    try {
+      jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ADMIN'), (?, ?, 'ADMIN')",
+          c, a, c, b);
+      for (String id : List.of("K", "P", "C", "O", "F2")) {
+        jdbc.update("INSERT INTO source_taxon_stats (source_id, taxon_id, works) VALUES (?, ?, 2), (?, ?, 3), (?, ?, 7)",
+            a, id, b, id, other, id);
+      }
+      JsonNode t = tree("?collection=zobodat");
+      assertThat(ids(t.path("path"))).containsExactly("F2");
+      assertThat(t.path("path").get(0).path("works").asLong()).isEqualTo(5);
+      // with a journal too, both apply
+      assertThat(tree("?collection=zobodat&source=" + a).path("path").get(0).path("works").asLong()).isEqualTo(2);
+      assertThat(tree("?collection=zobodat&source=" + other).path("path").isEmpty()).isTrue();
+      // an empty collection has an empty tree
+      assertThat(tree("?collection=empty").path("path").isEmpty()).isTrue();
+      assertThat(get("/api/stats/taxa?collection=nope").statusCode()).isEqualTo(400);
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
+
+  @Test
+  void collectionWithYears400() throws Exception {
+    jdbc.update("INSERT INTO collection (slug, title) VALUES ('zobodat', 'ZOBODAT')");
+    try {
+      assertThat(get("/api/stats/taxa?collection=zobodat&yearFrom=2024").statusCode()).isEqualTo(400);
+      assertThat(get("/api/stats/taxa?collection=zobodat&yearTo=2024").statusCode()).isEqualTo(400);
+    } finally {
+      jdbc.update("DELETE FROM collection");
+    }
+  }
+
+  @Test
   void hasActsCountsOnlyPapersWithAnActOnANameUnderEachTaxon() throws Exception {
     spiders();
     // acts only on Salticidae, in 2025: the tree opens down at it

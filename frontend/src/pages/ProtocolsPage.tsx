@@ -103,10 +103,11 @@ export function ProtocolsPage() {
           Life website may call it from the browser.
         </li>
         <li>
-          Atom feeds of new papers for every taxon, name, journal and taxonomic group, and a private feed for each
-          thing you follow.
+          Atom feeds of new papers for every taxon, name, journal, collection of journals and taxonomic group, and a
+          private feed for each thing you follow. The API lists the collections (<code>/api/collections</code>) and
+          filters papers, journals and the taxon tree by one (<code>collection=&lt;slug&gt;</code>).
         </li>
-        <li>Link previews (<a href="https://ogp.me">Open Graph</a>) when you share a paper, name, taxon or journal.</li>
+        <li>Link previews (<a href="https://ogp.me">Open Graph</a>) when you share a paper, name, taxon, journal or collection.</li>
         <li>
           Sign-in with <a href="https://orcid.org">ORCID</a> or a link by email. Every alert mail can be unsubscribed with one click (<a href="https://www.rfc-editor.org/rfc/rfc8058">RFC 8058</a>).
         </li>

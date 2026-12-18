@@ -50,4 +50,16 @@ class PagePreviewTest {
     assertThat(s.codePointCount(0, s.length())).isLessThanOrEqualTo(201);
     assertThat(PagePreviewController.shorten("short")).isEqualTo("short");
   }
+
+  @Test
+  void collectionPreviewHasTitleAndCanonical() {
+    String html = PagePreviewController.withPreview(INDEX,
+        PagePreviewController.collectionPreview("zobodat", "ZOBODAT", "Series hosted by ZOBODAT."), "https://g.app");
+    assertThat(html).contains("<title>Garrulus — ZOBODAT</title>")
+        .contains("<meta name=\"description\" content=\"Series hosted by ZOBODAT.\" />")
+        .contains("<link rel=\"canonical\" href=\"https://g.app/collection/zobodat\" />");
+    // without a description of its own the preview says what a collection is
+    assertThat(PagePreviewController.collectionPreview("x-com", "x.com", null).description())
+        .contains("x.com").contains("journals");
+  }
 }

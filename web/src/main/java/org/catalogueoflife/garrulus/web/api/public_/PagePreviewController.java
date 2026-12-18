@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.catalogueoflife.garrulus.store.collection.Collection;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
 import org.catalogueoflife.garrulus.store.names.NameHit;
 import org.catalogueoflife.garrulus.store.names.NameMapper;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
@@ -30,12 +32,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The SPA's index.html for a work, name, taxon or journal page, with that page's title and description in the
+ * The SPA's index.html for a work, name, taxon, journal or collection page, with that page's title and description in the
  * {@code <title>}, the description and the Open Graph / X tags, plus {@code og:url} and a canonical link. Link previews
  * (Slack, Mastodon, iMessage, ...) read only the static HTML, so without this every page would preview as the site.
  *
  * <p>Off unless {@code garrulus.web.spa-index} names the deployed index.html (the file Apache serves from the
- * docroot); then Apache proxies these four page paths here. Without it every path answers 404 and Apache keeps serving
+ * docroot); then Apache proxies these five page paths here ({@code /work/}, {@code /name/}, {@code /taxon/},
+ * {@code /source/}, {@code /collection/}). Without it every path answers 404 and Apache keeps serving
  * the static file. An unknown id answers the unchanged index.html with status 404, so the SPA still shows its own
  * "not found" page. The file is read again when its modification time changes (a frontend deploy).
  */
@@ -50,17 +53,19 @@ public class PagePreviewController {
   private final SearchMapper search;
   private final WorkMapper works;
   private final SourceMapper sources;
+  private final CollectionMapper collections;
   private final NameMapper names;
   private final @Nullable Path index;
   private final String publicUrl;
   private @Nullable FileTime readAt;
   private @Nullable String html;
 
-  public PagePreviewController(SearchMapper search, WorkMapper works, SourceMapper sources, NameMapper names,
-      @Value("${garrulus.web.spa-index:}") String spaIndex, @Value("${garrulus.public-url}") String publicUrl) {
+  public PagePreviewController(SearchMapper search, WorkMapper works, SourceMapper sources, CollectionMapper collections,
+      NameMapper names, @Value("${garrulus.web.spa-index:}") String spaIndex, @Value("${garrulus.public-url}") String publicUrl) {
     this.search = search;
     this.works = works;
     this.sources = sources;
+    this.collections = collections;
     this.names = names;
     this.index = spaIndex.isBlank() ? null : Path.of(spaIndex);
     this.publicUrl = publicUrl.replaceAll("/+$", "");
@@ -115,6 +120,20 @@ public class PagePreviewController {
     if (s == null || !Boolean.TRUE.equals(s.active()) || !PUBLIC_TIERS.contains(s.tier())) return page(null);
     return page(new Preview(s.title(),
         s.title() + ": recent papers and the scientific names in them, found by Garrulus.", "/source/" + s.id()));
+  }
+
+  @GetMapping("/collection/{slug}")
+  public ResponseEntity<String> collection(@PathVariable String slug) {
+    Collection c = collections.bySlug(slug); // the slug as given, like the API
+    if (c == null) return page(null);
+    return page(collectionPreview(c.slug(), c.title(), c.description()));
+  }
+
+  /** The preview of a collection page: its description, or a sentence about the collection when it has none. */
+  static Preview collectionPreview(String slug, String title, @Nullable String description) {
+    boolean has = description != null && !description.isBlank();
+    return new Preview(title, has ? description : title + ": journals of biodiversity science grouped in one collection,"
+        + " with the scientific names in their papers, found by Garrulus.", "/collection/" + slug);
   }
 
   private ResponseEntity<String> page(@Nullable Preview p) {
