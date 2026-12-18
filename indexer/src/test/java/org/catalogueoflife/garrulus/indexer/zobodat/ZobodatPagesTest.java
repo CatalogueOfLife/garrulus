@@ -173,4 +173,90 @@ class ZobodatPagesTest {
         URI.create("https://www.zobodat.at/publikation_volumes.php?id=77100&articles_p=2"));
     assertThat(ZobodatPages.next(load("volume-seidenspinner.html", base))).isNull();
   }
+
+  /** A volume page of the given citation lines (the site's markup, trimmed): each entry has a Zitat and a PDF link. */
+  private static Document page(String... citations) {
+    StringBuilder b = new StringBuilder("<ul class='search-results-list fancy wide'>");
+    int n = 1;
+    for (String c : citations) {
+      b.append("<li class='result result-list even'><div class='content'><div class='title'>").append(c)
+          .append("</div><div><a href='publikation_articles.php?id=").append(n)
+          .append("'>Zitat</a> | <a href='pdf/f").append(n++).append(".pdf'>PDF</a></div></div></li>");
+    }
+    return Jsoup.parse(b.append("</ul>").toString(), SITE.toString());
+  }
+
+  private static List<Article> parse(String series, String label, String... citations) {
+    return ZobodatPages.articles(page(citations), series, label, SITE);
+  }
+
+  @Test
+  void aSeriesNameWithADashIsCutWhole() {
+    List<Article> l = parse("Berichte – Teil 2", "7",
+        "Anna Beispiel (2001): Ein Titel – Zusatz – Berichte – Teil 2 – 7: 5 - 9.",
+        // the label of the volume differs from the one in the line: the series alone still cuts
+        "Anna Beispiel (2001): Noch ein Titel – Berichte – Teil 2 – 0007: 11.");
+    assertThat(l).extracting(Article::title).containsExactly("Ein Titel – Zusatz", "Noch ein Titel");
+    assertThat(l).extracting(Article::pages).containsExactly("5 - 9", "11");
+  }
+
+  @Test
+  void pagesWithAColon() {
+    Article a = parse("Berichte", "7", "Anna Beispiel (2001): Ein Titel – Berichte – 7: 12 - 15: Taf. 2.").get(0);
+    assertThat(a.title()).isEqualTo("Ein Titel");
+    assertThat(a.pages()).isEqualTo("12 - 15: Taf. 2");
+    // also when the label has to be found by the series alone
+    Article b = parse("Berichte", "8", "Anna Beispiel (2001): Ein Titel – Berichte – 7: 12 - 15: Taf. 2.").get(0);
+    assertThat(b.title()).isEqualTo("Ein Titel");
+    assertThat(b.pages()).isEqualTo("12 - 15: Taf. 2");
+  }
+
+  @Test
+  void aNameWithADashInTheSeriesGivenWrongIsSkippedNotHalfCut() {
+    // series differs from the line and has a dash: the last-two-groups rule is not applied; the entry is skipped
+    assertThat(parse("Berichte – Teil 3", "7", "Anna Beispiel (2001): Ein Titel – Berichte – Teil 2 – 7: 5 - 9.")).isEmpty();
+  }
+
+  @Test
+  void anEntryWithoutTheSuffixIsSkipped() {
+    List<Article> l = parse("Berichte", "7",
+        "Anna Beispiel (2001): Ein Titel ohne Zitatende",
+        "Anna Beispiel (2001): Gut – Berichte – 7: 3.");
+    assertThat(l).extracting(Article::id).containsExactly(2);
+  }
+
+  @Test
+  void aTitleWithAYearInBracketsAndAColonIsNotSplit() {
+    Article a = parse("Berichte", "7",
+        "Anna Beispiel, Bernd Muster (2001): Zur Gattung Beispiel (1758): eine Revision – Berichte – 7: 3 - 4.").get(0);
+    assertThat(a.authors()).containsExactly("Anna Beispiel", "Bernd Muster");
+    assertThat(a.year()).isEqualTo(2001);
+    assertThat(a.title()).isEqualTo("Zur Gattung Beispiel (1758): eine Revision");
+  }
+
+  @Test
+  void aBracketedNicknameInTheAuthorsIsKept() {
+    Article a = parse("Berichte", "7", "Anna (Annie) Beispiel (2001): Ein Titel – Berichte – 7: 3.").get(0);
+    assertThat(a.authors()).containsExactly("Anna (Annie) Beispiel");
+    assertThat(a.year()).isEqualTo(2001);
+  }
+
+  @Test
+  void anEntryWithoutTheYearFormIsSkipped() {
+    // no "(year):" up front: the "(1758): " inside the title must not stand in for it
+    List<Article> l = parse("Berichte", "7",
+        "Anna Beispiel: Zur Gattung Beispiel (1758): eine Revision – Berichte – 7: 3 - 4.",
+        "Zur Gattung Beispiel – Berichte – 7: 3 - 4.");
+    assertThat(l).isEmpty();
+  }
+
+  @Test
+  void anIdBeyondTheIntRangeSkipsTheRow() {
+    Document d = Jsoup.parse("<ul><li class='result'><div class='title'>x (2001): T – S – 1: 2.</div>"
+        + "<a href='publikation_articles.php?id=12345678901'>Zitat</a></li></ul>", SITE.toString());
+    assertThat(ZobodatPages.articles(d, "S", "1", SITE)).isEmpty();
+    Document idx = Jsoup.parse("<ul><li class='result'><a href='publikation_series.php?id=12345678901'></a>"
+        + "<div class='title'>A</div></li></ul>");
+    assertThat(ZobodatPages.series(idx)).isEmpty();
+  }
 }

@@ -63,15 +63,24 @@ public final class ZobodatPages {
   public record Article(int id, List<String> authors, @Nullable Integer year, String title, @Nullable String pages,
       @Nullable URI pdf) {}
 
-  private static final Pattern ID = Pattern.compile("[?&]id=(\\d+)");
+  private static final Pattern ID = Pattern.compile("[?&]id=(\\d{1,9})(?!\\d)");
   private static final Pattern ISSN = Pattern.compile("ISSN\\b[^0-9\\n]{0,25}(\\d{4})-?(\\d{3}[\\dXx])");
   /** {@code (2026)}, {@code (2014-2015)} and the empty {@code ()}, followed by the colon after the year. */
   private static final Pattern YEAR_COLON = Pattern.compile("\\(\\s*(?:(\\d{4})(?:\\s*[-–/]\\s*(\\d{4}))?)?\\s*\\):\\s*");
   private static final Pattern VOLUME_YEAR = Pattern.compile("^(.+?)\\s+" + YEAR_COLON.pattern() + "(.*)$", Pattern.DOTALL);
   private static final Pattern VOLUME_PLAIN = Pattern.compile("^(.+?):\\s*(.*)$", Pattern.DOTALL);
-  /** The suffix without the series and label, when those do not match: the last two dashes cut. */
-  private static final Pattern GENERIC_SUFFIX =
-      Pattern.compile("^(.*)\\s–\\s[^–]+?\\s–\\s[^–:]+:\\s*([^:]*?)\\.?\\s*$", Pattern.DOTALL);
+  /**
+   * The head of a citation line: the authors (no colons; a bracket such as a nickname {@code (Max)} is fine), then the first {@code (2026):} or {@code
+   * (2014-2015):} of the line. Anchored at the start, so a {@code (1758): } inside the title is not taken for it.
+   */
+  private static final Pattern ARTICLE_HEAD =
+      Pattern.compile("^((?:[^():]|\\((?!\\s*\\d{4})[^()]*\\))*?)\\s*\\(\\s*(\\d{4})(?:\\s*[-–/]\\s*(\\d{4}))?\\s*\\):\\s*(.*)$", Pattern.DOTALL);
+  /** The suffix of a series name that is given but whose label differs: the label is what follows up to the first colon. */
+  private static final String ANY_LABEL = "\\s[–-]\\s([^:]+?):\\s*(.*?)\\.?\\s*$";
+  /** The last two dashes cut, for a series name the caller gave differently from the citation (no dash in the name). */
+  private static final Pattern LAST_TWO_GROUPS =
+      Pattern.compile("^(.*)\\s–\\s[^–]+?\\s–\\s([^:–]+):\\s*(.*?)\\.?\\s*$", Pattern.DOTALL);
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ZobodatPages.class);
   private static final String COMMA = "\u0001";
 
   /** The series of the index ({@code publikation_series.php}), in page order. */
@@ -110,8 +119,10 @@ public final class ZobodatPages {
    * differently), the last two dashes are cut instead.
    */
   public static List<Article> articles(Document volume, String seriesTitle, String volumeLabel, URI base) {
-    Pattern suffix = Pattern.compile("^(.*)\\s[–-]\\s" + Pattern.quote(seriesTitle) + "\\s[–-]\\s"
+    Pattern exact = Pattern.compile("^(.*)\\s[–-]\\s" + Pattern.quote(seriesTitle) + "\\s[–-]\\s"
         + Pattern.quote(volumeLabel) + ":\\s*(.*?)\\.?\\s*$", Pattern.DOTALL);
+    Pattern seriesOnly = Pattern.compile("^(.*)\\s[–-]\\s" + Pattern.quote(seriesTitle) + ANY_LABEL, Pattern.DOTALL);
+    boolean dashInSeries = seriesTitle.contains(" – ") || seriesTitle.contains(" - ");
     List<Article> out = new ArrayList<>();
     for (Element li : volume.select("li.result")) {
       Element zitat = li.selectFirst("a[href^=publikation_articles.php]");
@@ -119,27 +130,38 @@ public final class ZobodatPages {
       Integer id = zitat == null ? null : id(zitat.attr("href"));
       if (id == null || line == null) continue;
       String text = clean(line.text());
-      List<String> authors = new ArrayList<>();
-      Integer year = null;
-      String rest = text;
-      Matcher y = YEAR_COLON.matcher(text);
-      if (y.find()) {
-        authors = authors(text.substring(0, y.start()), line);
-        year = year(y.group(1), y.group(2));
-        rest = text.substring(y.end());
+      Matcher h = ARTICLE_HEAD.matcher(text);
+      if (!h.matches()) {
+        LOG.warn("ZOBODAT article {} skipped: no '(year):' after the authors in '{}'", id, shorten(text));
+        continue;
       }
-      String title = rest;
-      String pages = null;
-      Matcher s = suffix.matcher(rest);
-      if (s.matches() || (s = GENERIC_SUFFIX.matcher(rest)).matches()) {
-        title = s.group(1).strip();
-        pages = s.group(2).strip().isEmpty() ? null : s.group(2).strip();
+      List<String> authors = authors(h.group(1), line);
+      Integer year = year(h.group(2), h.group(3));
+      String rest = h.group(4);
+      // the exact series and label, else the series alone, else (only for a series without a dash) the last two groups
+      Matcher s = exact.matcher(rest);
+      int pagesGroup = 2;
+      if (!s.matches()) {
+        pagesGroup = 3;
+        s = seriesOnly.matcher(rest);
+        if (!s.matches() && !dashInSeries) s = LAST_TWO_GROUPS.matcher(rest);
       }
+      if (!s.matches()) {
+        LOG.warn("ZOBODAT article {} skipped: no ' – series – label: pages' at the end of '{}'", id, shorten(text));
+        continue;
+      }
+      String title = s.group(1).strip();
+      String pages = s.group(pagesGroup).strip();
       if (title.isBlank()) continue;
       Element pdf = li.selectFirst("a[href^=pdf/], a[href^=/pdf/]");
-      out.add(new Article(id, authors, year, title, pages, pdf == null ? null : resolve(base, pdf.attr("href"))));
+      out.add(new Article(id, authors, year, title, pages.isEmpty() ? null : pages,
+          pdf == null ? null : resolve(base, pdf.attr("href"))));
     }
     return out;
+  }
+
+  private static String shorten(String s) {
+    return s.length() <= 160 ? s : s.substring(0, 160) + "...";
   }
 
   /** The next page of a list (the paginator's next arrow), resolved against the document's own location, or null. */
