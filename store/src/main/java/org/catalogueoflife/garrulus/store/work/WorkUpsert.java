@@ -341,7 +341,9 @@ public class WorkUpsert {
    * work Crossref or OpenAlex holds). The volume is its first number ({@code 38_2} is 38), the first page the digits
    * at the start of the pages; a record without either never uses the rule. When both have authors their first family
    * names must agree. The work may hold a DOI (the record adds its identifiers); a record that carries any DOI never
-   * uses the rule, so two DOIs are never joined. More than one candidate is ambiguous and joins none.
+   * uses the rule, so two DOIs are never joined. A candidate with another id of a scheme the record carries (another
+   * ZOBODAT id, another OAI id) is skipped, neither candidate nor ambiguity. More than one remaining candidate is
+   * ambiguous and joins none.
    */
   private @Nullable Long byVolumePage(Work w, List<Identifier> all) {
     Short year = w.year() != null ? w.year()
@@ -358,12 +360,47 @@ public class WorkUpsert {
       if (author != null && other != null && !author.equals(other)) {
         continue;
       }
+      if (conflictingId(all, c.id())) {
+        continue; // another article of its own site id: neither a candidate nor an ambiguity
+      }
       if (first != null) {
         return null; // ambiguous
       }
       first = c.id();
     }
     return first;
+  }
+
+  /**
+   * True when the work holds a strong identifier (not a URL, not a DOI) of a scheme the record also carries, and none
+   * of its values of that scheme is one of the record's: two ZOBODAT ids (or two OAI ids) are two articles, however
+   * alike their volume and first page.
+   */
+  private boolean conflictingId(List<Identifier> all, long workId) {
+    Set<String> schemes = new HashSet<>();
+    for (Identifier i : all) {
+      if (!weak(i) && !i.scheme().equals(IdScheme.DOI.code())) {
+        schemes.add(i.scheme());
+      }
+    }
+    if (schemes.isEmpty()) {
+      return false;
+    }
+    List<Identifier> theirs = identifiers.list(workId);
+    for (String scheme : schemes) {
+      boolean held = false;
+      boolean same = false;
+      for (Identifier t : theirs) {
+        if (t.scheme().equals(scheme)) {
+          held = true;
+          same |= all.contains(t);
+        }
+      }
+      if (held && !same) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

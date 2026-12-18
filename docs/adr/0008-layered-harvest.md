@@ -118,7 +118,10 @@ title rule**, for every layer: a record **without a DOI** joins the work of the 
 and `1045-1059` are 1045). When both have authors the first family names (as for the title rule) must agree.
 - The work may hold a DOI (the record only adds its identifiers); a record that carries a DOI never uses the rule, so it
   cannot join two DOIs.
-- **Ambiguity**: more than one candidate joins none (a new work is made); a record without a parseable volume number or
+- **Another site id**: a candidate that holds an identifier of a strong scheme the record also carries (not `URL`, not
+  `DOI`) with a different value is skipped, neither candidate nor ambiguity: ZOBODAT 4711 and 4712 on one first page
+  are two short notes, as are two OAI ids. If exactly one candidate remains it joins.
+- **Ambiguity**: more than one remaining candidate joins none (a new work is made); a record without a parseable volume number or
   first page never uses the rule.
 - The candidate query filters by `source_id` and `year` first (`work_source_year_idx`), then by the two numbers; no new
   index.

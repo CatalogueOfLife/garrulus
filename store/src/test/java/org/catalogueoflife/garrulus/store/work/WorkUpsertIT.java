@@ -521,6 +521,44 @@ class WorkUpsertIT extends AbstractPostgresIT {
   }
 
   @Test
+  void volumePageNeverJoinsAWorkWithAnotherSiteId() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var a = upsert.upsert(vp(null, src, 2008, "Kurze Notiz eins", "Jane Doe", "5", "99"), Layer.HTML,
+        ids(zobodat("4751")));
+    var b = upsert.upsert(vp(null, src, 2008, "Kurze Notiz zwei", "Doe, J.", "5", "99"), Layer.HTML,
+        ids(zobodat("4752")));
+    assertThat(b.created()).isTrue();
+    assertThat(b.id()).isNotEqualTo(a.id());
+    assertThat(identifiers.list(a.id())).containsExactly(new Identifier("ZOBODAT", "4751"));
+    // another strong scheme: a DOI-less OAI record with another OAI id
+    var c = upsert.upsert(vp(null, src, 2009, "Kurze Notiz drei", null, "6", "10"), Layer.OAI,
+        ids(oai("oai:repo.example:vp-g1")));
+    var d = upsert.upsert(vp(null, src, 2009, "Kurze Notiz vier", null, "6", "10"), Layer.OAI,
+        ids(oai("oai:repo.example:vp-g2")));
+    assertThat(d.id()).isNotEqualTo(c.id());
+  }
+
+  @Test
+  void volumePageSkipsTheCandidateWithAnotherIdAndJoinsTheOther() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var withId = upsert.upsert(vp(null, src, 2008, "Erste Notiz der Seite", "Jane Doe", "7", "20"), Layer.HTML,
+        ids(zobodat("4761")));
+    var doiWork = upsert.upsert(vp("10.1234/vp-h", src, 2008, "Zweite Notiz der Seite", "Jane Doe", "7", "20-22"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-h")));
+    assertThat(doiWork.id()).isNotEqualTo(withId.id());
+    // two candidates, one holds ZOBODAT 4721: the record (4722) skips it and joins the DOI work
+    var zo = upsert.upsert(vp(null, src, 2008, "Dritte Fassung des Titels", "Doe, J.", "7", "20"), Layer.HTML,
+        ids(zobodat("4762")));
+    assertThat(zo.id()).isEqualTo(doiWork.id());
+    assertThat(identifiers.list(doiWork.id())).containsExactlyInAnyOrder(new Identifier("DOI", "10.1234/vp-h"),
+        new Identifier("ZOBODAT", "4762"));
+    // the same record again finds the DOI work by its identifier; the 4721 work stays alone
+    assertThat(identifiers.list(withId.id())).containsExactly(new Identifier("ZOBODAT", "4761"));
+  }
+
+  @Test
   void genericTitlesNeverMatch() {
     WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
     long src = source();
