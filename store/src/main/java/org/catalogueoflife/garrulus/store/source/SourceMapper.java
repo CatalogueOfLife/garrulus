@@ -271,8 +271,8 @@ public interface SourceMapper {
 
   /**
    * A fold's or merge's moves of the loser's rows in one statement: its routes, raw classifications, samples,
-   * registrations, layer coverage, sightings, follows and {@code continued_by} references move to {@code to} (a route,
-   * a classification scheme, a coverage layer or a follow the holder already has is dropped; its signals move through
+   * registrations, layer coverage, sightings, follows, collection memberships and {@code continued_by} references move to {@code to} (a route,
+   * a classification scheme, a coverage layer, a follow or a collection membership the holder already has is dropped; its signals move through
    * {@code SourceSignalMapper.moveAll}, its ISSNs through {@link #updateIdentity}). A registration that waited as a
    * candidate and lands on an EXCLUDED journal counts as a direct hit on it ({@code tier_at_identification}
    * EXCLUDED): no admin decided anything, so no "declined" mail. Call in a transaction, after {@link #carryAdminData}.
