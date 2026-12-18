@@ -74,7 +74,8 @@ against zobodat.at before it is confirmed and Markus agrees):
   it again (`PUT /api/admin/sources/{id}/zobodat-series`, `docs/journal-admin.md`); the decision is a pin.
 - **The matching rule (amendment to ADR-0008).** ZOBODAT lists no DOI and joins a German and an English title in one
   string, so the title rule rarely finds an article Crossref or OpenAlex holds. A record without a DOI therefore joins the
-  work of the same journal, year, volume number and first page (ambiguity joins none; a different strong identifier of the
+  work of the same journal, year, volume number and first page, and of the same issue when both have one (`38_2` is
+  issue 2; ambiguity joins none; a different strong identifier of the
   same scheme blocks it). `ZOBODAT` is a strong identifier scheme (`publikation_articles.php?id=N`).
 
 ## Consequences

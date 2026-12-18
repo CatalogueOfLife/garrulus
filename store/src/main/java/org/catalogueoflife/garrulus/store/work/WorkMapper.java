@@ -71,12 +71,16 @@ public interface WorkMapper {
   List<TitleCandidate> findByTitleMatch(@Param("sourceId") long sourceId, @Param("year") short year,
       @Param("doiLessOnly") boolean doiLessOnly, @Param("word") String word);
 
+  /** A work in the volume and first page candidate set: id, the authors JSON and the issue. */
+  record VolumePageCandidate(long id, @Nullable String authors, @Nullable String issue) {
+  }
+
   /**
    * Candidates for the volume and first page match, in id order: works of the source and year whose volume starts with
    * the number {@code volume} and whose pages start with the number {@code page} (digits only, no leading zeros; the
    * value after the number is not a digit). Served by {@code work_source_year_idx}.
    */
-  List<TitleCandidate> findByVolumePage(@Param("sourceId") long sourceId, @Param("year") short year,
+  List<VolumePageCandidate> findByVolumePage(@Param("sourceId") long sourceId, @Param("year") short year,
       @Param("volume") String volume, @Param("page") String page);
 
   /**

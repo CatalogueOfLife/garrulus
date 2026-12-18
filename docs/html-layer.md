@@ -104,7 +104,8 @@ Per-site HTML adapters (M6e, ADR-0014).
     come from the volume page (`publikation_volumes.php?id=V`, a paginated one is followed to its end, each page once, at
     most 50), which holds every article, so an article page is never fetched: key and identifier the article id
     (`IdScheme.ZOBODAT`, the work's strong id), article URL `publikation_articles.php?id=N`, PDF candidate, authors, pages, the
-    series page's volume label as volume, the citation's year (the volume's when it has none); no DOI, no abstract. The title
+    series page's volume label as volume and, for a `<vol>_<no>` label, the number after the underscore as issue (`38_2`
+    is issue 2: the volume and page rule of `WorkUpsert` then keeps two issues of a volume apart), the citation's year (the volume's when it has none); no DOI, no abstract. The title
     is cut from the right by the series title and the label (ZOBODAT joins German and English titles and uses " – " itself).
     An article before the first year is skipped; an entry the page shows but `ZobodatPages` cannot read is `unparsed` as
     `article:<id>`. Expectations: no minimum of entries (a volume without articles exists; `VERIFY_ROUTE` still wants entries

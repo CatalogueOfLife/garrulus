@@ -29,6 +29,7 @@ import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.Volume;
 import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
+import org.jspecify.annotations.Nullable;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Component;
@@ -53,7 +54,8 @@ import tools.jackson.databind.JsonNode;
  * visit when a volume of a followed journal is new, so the adapter is always due ({@link #revisit}) and has no cadence
  * (no quiet notice). A volume with no article is no failure (an empty volume exists); {@code VERIFY_ROUTE} still
  * wants entries of the newest volume that has some. A page that is an Anubis page is an {@link IOException} (a refusal,
- * not an empty volume).
+ * not an empty volume). An entry's issue is the number after the underscore of a {@code <vol>_<no>} label ({@code 38_2}
+ * is issue 2), so the volume and page rule of {@code WorkUpsert} can tell two issues of a volume apart.
  */
 @Component
 public class ZobodatAdapter implements SiteAdapter {
@@ -171,12 +173,24 @@ public class ZobodatAdapter implements SiteAdapter {
     for (Article a : articles.values()) {
       if (before(a.year(), ctx)) continue;
       Integer year = a.year() != null ? a.year() : volumeYear;
-      entries.add(new Entry(a.title(), a.authors(), issue.label(), null, a.pages(),
+      entries.add(new Entry(a.title(), a.authors(), issue.label(), issueOf(issue.label()), a.pages(),
           year == null ? null : new PartialDate(year, null, null), null, null,
           site.resolve("publikation_articles.php?id=" + a.id()), a.pdf(), null,
           List.of(IdScheme.id(IdScheme.ZOBODAT, Integer.toString(a.id())))));
     }
     return new IssueEntries(entries, List.copyOf(unparsed));
+  }
+
+  private static final Pattern VOLUME_ISSUE = Pattern.compile("^\\s*\\d+_(\\d+)");
+
+  /**
+   * The issue of a {@code <vol>_<no>} label ({@code 38_2} is issue 2), else null: the volume and page rule of {@code
+   * WorkUpsert} then tells two issues of one volume apart, as their page numbers often start again at 1.
+   */
+  static @Nullable String issueOf(@Nullable String label) {
+    if (label == null) return null;
+    Matcher m = VOLUME_ISSUE.matcher(label);
+    return m.find() ? m.group(1).replaceFirst("^0+(?=\\d)", "") : null;
   }
 
   /**

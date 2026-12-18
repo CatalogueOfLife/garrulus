@@ -93,6 +93,7 @@ class ZobodatAdapterTest {
         + "entomological and other observations");
     assertThat(a.authors()).containsExactly("Ulrich Paukstadt", "Laela Hayati Paukstadt");
     assertThat(a.volume()).isEqualTo("24_5");
+    assertThat(a.issue()).isEqualTo("5"); // the number after the underscore
     assertThat(a.pages()).isEqualTo("43 - 64");
     assertThat(a.date().year()).isEqualTo(2026);
     assertThat(a.doi()).isNull();
@@ -103,6 +104,16 @@ class ZobodatAdapterTest {
     assertThat(a.key()).isEqualTo("555025");
     // the series page (the title the citations end with) is read once more, a cached page in a real visit
     assertThat(ctx.fetched()).contains(URI.create(SITE + "publikation_volumes.php?id=77477"));
+  }
+
+  @Test
+  void issueOfLabel() {
+    assertThat(ZobodatAdapter.issueOf("38_2")).isEqualTo("2");
+    assertThat(ZobodatAdapter.issueOf("24_05")).isEqualTo("5");
+    assertThat(ZobodatAdapter.issueOf("13")).isNull();
+    assertThat(ZobodatAdapter.issueOf("1892")).isNull();
+    assertThat(ZobodatAdapter.issueOf("Suppl_3")).isNull();
+    assertThat(ZobodatAdapter.issueOf(null)).isNull();
   }
 
   @Test

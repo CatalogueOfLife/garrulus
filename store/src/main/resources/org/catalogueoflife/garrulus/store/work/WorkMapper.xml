@@ -221,8 +221,16 @@
 
   <!-- source_id and year come first (work_source_year_idx); the regexps only look at that journal-year's rows. The
        number is digits, so it is safe inside the pattern. -->
-  <select id="findByVolumePage" resultMap="titleCandidate">
-    SELECT id, doi, title, authors::text AS authors FROM work
+  <resultMap id="volumePageCandidate" type="org.catalogueoflife.garrulus.store.work.WorkMapper$VolumePageCandidate">
+    <constructor>
+      <idArg column="id" javaType="_long"/>
+      <arg column="authors" javaType="string"/>
+      <arg column="issue" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="findByVolumePage" resultMap="volumePageCandidate">
+    SELECT id, authors::text AS authors, issue FROM work
     WHERE source_id = #{sourceId} AND year = #{year}
       AND volume ~ ('^[[:space:]]*0*' || #{volume} || '([^0-9]|$)')
       AND pages ~ ('^[[:space:]]*0*' || #{page} || '([^0-9]|$)')

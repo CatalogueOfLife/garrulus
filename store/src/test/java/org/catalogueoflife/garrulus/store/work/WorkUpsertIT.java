@@ -417,6 +417,47 @@ class WorkUpsertIT extends AbstractPostgresIT {
         null, null, null);
   }
 
+  private static Work vpi(String doi, Long sourceId, int year, String title, String firstAuthor, String volume,
+      String issue, String pages) {
+    Work w = vp(doi, sourceId, year, title, firstAuthor, volume, pages);
+    return new Work(null, null, w.doi(), sourceId, title, null, (short) year, volume, issue, pages, w.authors(), null,
+        null, null, null, null, null, null, "LIVE", null, null, null, null, null, null, null, null, null, null, null,
+        null, null, null);
+  }
+
+  /** Two issues of one volume often both start at page 1: the same volume and first page with another issue is no join. */
+  @Test
+  void volumePageDifferentIssueNoJoin() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var cr = upsert.upsert(vpi("10.1234/vp-i1", src, 2007, "Neue Arten der Gattung Cus", "Jane Doe", "38", "1", "1-12"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-i1")));
+    var zo = upsert.upsert(vpi(null, src, 2007, "Ein ganz anderer Titel", "Doe, J.", "38_2", "2", "1 - 20"), Layer.HTML,
+        ids(zobodat("4731")));
+    assertThat(zo.id()).isNotEqualTo(cr.id());
+    assertThat(zo.created()).isTrue();
+    // the same issue, written otherwise, joins
+    var same = upsert.upsert(vpi(null, src, 2007, "Noch ein anderer Titel", "Doe, J.", "38_1", "01", "1 - 12"),
+        Layer.HTML, ids(zobodat("4732")));
+    assertThat(same.id()).isEqualTo(cr.id());
+  }
+
+  /** One side without an issue: the issue check does not apply. */
+  @Test
+  void volumePageOneSideWithoutIssueJoins() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long src = source();
+    var cr = upsert.upsert(vpi("10.1234/vp-i2", src, 2008, "Neue Arten der Gattung Dus", "Jane Doe", "40", null, "33-40"),
+        Layer.CROSSREF, ids(doi("10.1234/vp-i2")));
+    var zo = upsert.upsert(vpi(null, src, 2008, "Ein ganz anderer Titel", "Doe, J.", "40_3", "3", "33 - 40"), Layer.HTML,
+        ids(zobodat("4733")));
+    assertThat(zo.id()).isEqualTo(cr.id());
+    var oai = upsert.upsert(vpi(null, src, 2008, "Ein dritter Titel", null, "41", "2", "5-9"), Layer.OAI,
+        ids(oai("oai:repo.example:vp-i3")));
+    assertThat(upsert.upsert(vpi(null, src, 2008, "Ein vierter Titel", null, "41", null, "5"), Layer.HTML,
+        ids(zobodat("4734"))).id()).isEqualTo(oai.id());
+  }
+
   private static Identifier zobodat(String raw) {
     return IdScheme.id(IdScheme.ZOBODAT, raw);
   }

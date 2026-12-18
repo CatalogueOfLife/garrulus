@@ -115,7 +115,10 @@ A site that lists no DOI and joins a German and an English title in one string (
 title rule among the works Crossref or OpenAlex hold with a DOI. `WorkUpsert` therefore has a **last rule after the
 title rule**, for every layer: a record **without a DOI** joins the work of the same `source_id` and `year` whose
 `volume` starts with the same number (`38_2` is 38) and whose `pages` start with the same first page (`1045 - 1059`
-and `1045-1059` are 1045). When both have authors the first family names (as for the title rule) must agree.
+and `1045-1059` are 1045). When both have authors the first family names (as for the title rule) must agree; when both
+have an issue the issues must agree (their first numbers when both have one, `2` and `02` alike, else the values ignoring
+case), as the pages of each issue of a volume often start at 1: `38_2` page 1 is not `38(1)` page 1. One side without an
+issue joins. The `zobodat` adapter sets the issue from a `<vol>_<no>` label (`38_2` is issue 2). Authors are not required.
 - The work may hold a DOI (the record only adds its identifiers); a record that carries a DOI never uses the rule, so it
   cannot join two DOIs.
 - **Another site id**: a candidate that holds an identifier of a strong scheme the record also carries (not `URL`, not

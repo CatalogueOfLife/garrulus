@@ -340,7 +340,8 @@ public class WorkUpsert {
    * such as ZOBODAT lists no DOI and joins a German and an English title in one string, so the title rule misses the
    * work Crossref or OpenAlex holds). The volume is its first number ({@code 38_2} is 38), the first page the digits
    * at the start of the pages; a record without either never uses the rule. When both have authors their first family
-   * names must agree. The work may hold a DOI (the record adds its identifiers); a record that carries any DOI never
+   * names must agree; when both have an issue the issues must agree ({@link #sameIssue}: the pages of each issue of a
+   * volume often start at 1), one side without an issue joins. The work may hold a DOI (the record adds its identifiers); a record that carries any DOI never
    * uses the rule, so two DOIs are never joined. A candidate with another id of a scheme the record carries (another
    * ZOBODAT id, another OAI id) is skipped, neither candidate nor ambiguity. More than one remaining candidate is
    * ambiguous and joins none.
@@ -355,10 +356,13 @@ public class WorkUpsert {
     }
     String author = FirstAuthor.family(w.authors());
     Long first = null;
-    for (WorkMapper.TitleCandidate c : mapper.findByVolumePage(w.sourceId(), year, volume, page)) {
+    for (WorkMapper.VolumePageCandidate c : mapper.findByVolumePage(w.sourceId(), year, volume, page)) {
       String other = FirstAuthor.family(c.authors());
       if (author != null && other != null && !author.equals(other)) {
         continue;
+      }
+      if (!sameIssue(w.issue(), c.issue())) {
+        continue; // another issue of the volume: neither a candidate nor an ambiguity
       }
       if (conflictingId(all, c.id())) {
         continue; // another article of its own site id: neither a candidate nor an ambiguity
@@ -369,6 +373,22 @@ public class WorkUpsert {
       first = c.id();
     }
     return first;
+  }
+
+  /**
+   * Whether two issues may be the same: true when either is blank; else their first numbers when both have one
+   * ({@code 2} and {@code 02} agree), else the trimmed values ignoring case ({@code Suppl.}).
+   */
+  static boolean sameIssue(@Nullable String a, @Nullable String b) {
+    if (a == null || a.isBlank() || b == null || b.isBlank()) {
+      return true;
+    }
+    String na = leadingNumber(a);
+    String nb = leadingNumber(b);
+    if (na != null && nb != null) {
+      return na.equals(nb);
+    }
+    return a.strip().equalsIgnoreCase(b.strip());
   }
 
   /**
