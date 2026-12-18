@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.zobodat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +18,19 @@ class ZobodatPropertiesTest {
         ZobodatProperties.class).enabled());
     assertTrue(new Binder(new MapConfigurationPropertySource(Map.of("garrulus.zobodat.enabled", "true")))
         .bindOrCreate("garrulus.zobodat", ZobodatProperties.class).enabled());
+  }
+
+  @Test
+  void baseUrlAndCronDefaultsAndBinding() {
+    ZobodatProperties d = new Binder(new MapConfigurationPropertySource(Map.of())).bindOrCreate("garrulus.zobodat",
+        ZobodatProperties.class);
+    assertEquals("https://www.zobodat.at/", d.baseUrl());
+    assertEquals("0 0 3 * * SUN", d.seriesCron());
+    ZobodatProperties set = new Binder(new MapConfigurationPropertySource(Map.of("garrulus.zobodat.base-url", "http://localhost:1/",
+        "garrulus.zobodat.series-cron", "-"))).bindOrCreate("garrulus.zobodat", ZobodatProperties.class);
+    assertEquals("http://localhost:1/", set.baseUrl());
+    assertEquals("-", set.seriesCron());
+    assertEquals("https://www.zobodat.at/", new ZobodatProperties(true).baseUrl());
   }
 
   @Test

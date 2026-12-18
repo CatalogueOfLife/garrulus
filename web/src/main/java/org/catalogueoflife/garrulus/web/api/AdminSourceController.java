@@ -137,7 +137,7 @@ public class AdminSourceController {
   private final AdminAccess access;
   private static final Set<String> SORTS = Set.of("score", "title", "id", "works", "acts");
   /** The proposal values the list filters by. */
-  private static final List<String> PROPOSALS = List.of("FOLLOW", "EXCLUDE", "UNFOLLOW");
+  private static final List<String> PROPOSALS = List.of("FOLLOW", "EXCLUDE", "UNFOLLOW", "CEASE");
   /** The levels an admin may pin. */
   private static final Set<String> LEVELS = Set.of("TAXONOMIC", "SPECIES", "BROAD", "NONE");
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");

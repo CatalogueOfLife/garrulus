@@ -1,0 +1,434 @@
+package org.catalogueoflife.garrulus.indexer.zobodat;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpResponse;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
+import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
+import org.catalogueoflife.garrulus.indexer.layer.html.kit.Pages;
+import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
+import org.catalogueoflife.garrulus.indexer.registry.SourceIdentity;
+import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.SeriesPage;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.SeriesRef;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.Volume;
+import org.catalogueoflife.garrulus.store.collection.Collection;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
+import org.catalogueoflife.garrulus.store.ident.Issn;
+import org.catalogueoflife.garrulus.store.route.SourceRoute;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.JournalTitleKey;
+import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.source.SourceTitle;
+import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskMapper;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.work.Layer;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeries;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeriesMapper;
+import org.jsoup.nodes.Document;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+
+/**
+ * {@code ZOBODAT_SERIES}, BACKGROUND, payload {@code {"cursor":<series id or null>,"since":<ISO instant>}}: the weekly
+ * read of ZOBODAT's series ({@code docs/superpowers/specs/2026-12-18-zobodat-route-design.md}, section 4), a chain of
+ * tasks that each read one series, so every task is short and the one-request-a-second pace of the host spreads over
+ * them.
+ *
+ * <ul>
+ *   <li>The task without a cursor reads the series index ({@code publikation_series.php}), stores every series in
+ *       {@code zobodat_series} (title, {@code last_seen} = the run's start) and queues the walk.
+ *   <li>Every later task reads the next series (by id) that the index listed in this run: its page and, while the last
+ *       volume of the page is not before {@code garrulus.first-year}, the further pages of volumes. It stores header and
+ *       volumes, maps the series to a journal, adds the journal to the collection {@code zobodat}, creates its route and
+ *       queues the next task. A series the index no longer lists is not read.
+ * </ul>
+ *
+ * <p>Mapping, first rule wins: an ISSN of the series matches a journal (ISSN-L through the sibling ISSNs, else plain
+ * ISSN, as the registry's identity); the series id is already mapped; the {@link JournalTitleKey} of the title matches
+ * exactly one journal; else a journal is created (origin {@code ZOBODAT}, CANDIDATE, ISSNs and homepage as the series
+ * gives them; CEASED, reason UNKNOWN and {@code last_issue_year} the newest year when the newest volume is before
+ * {@code garrulus.first-year}). A series with no volume gets no journal (a mapped one keeps its journal). An existing
+ * journal is never re-tiered or ceased: when the newest volume is before the first year, {@code cease_proposed} makes
+ * the admin list propose {@code CEASE} for it while it is ACTIVE.
+ *
+ * <p>The journal joins the curated collection {@code zobodat} (created here when missing, never edited afterwards; a
+ * journal the collection excludes is not added again). A journal with a volume since the first year gets the route
+ * {@code {"adapter":"zobodat","series":N}} (layer HTML, origin SEED, PENDING). A series that gained a volume while its
+ * journal is FOLLOWED and its route ACTIVE queues a LIVE {@code HARVEST_HTML} for that route (the HTML cron does not
+ * visit ZOBODAT routes).
+ *
+ * <p>The task waits (the handler is not {@link #enabled()}) while {@code garrulus.zobodat.enabled} is off: nothing is
+ * requested from zobodat.at then. Idempotent; a series that fails is retried with its task, the run goes on only when it
+ * is read.
+ */
+@Component
+public class ZobodatSeriesHandler implements TaskHandler {
+
+  public static final String TYPE = "ZOBODAT_SERIES";
+  /** The slug of the collection the series' journals join. */
+  public static final String COLLECTION_SLUG = "zobodat";
+  /** The origin of the collection members and of the journals this job creates. */
+  public static final String ORIGIN = "ZOBODAT";
+  /** The dedup key of the first task (the series index). */
+  public static final String START_KEY = "zobodat-series:start";
+
+  static final String ACCEPT_HTML = "text/html, application/xhtml+xml;q=0.9, */*;q=0.1";
+  /** A series page lists 100 volumes; more pages than this (5000 volumes) is a site gone wrong. */
+  static final int MAX_PAGES = 50;
+  static final long TITLES_TTL_MILLIS = 30 * 60 * 1000L;
+  private static final int FIRST_RUN_DAYS = 120;
+  private static final int OVERLAP_DAYS = 3;
+  private static final Logger LOG = LoggerFactory.getLogger(ZobodatSeriesHandler.class);
+
+  private final ZobodatProperties props;
+  private final PoliteHttp http;
+  private final ZobodatSeriesMapper series;
+  private final SourceMapper sources;
+  private final SourceIdentity identity;
+  private final IdentityLocks locks;
+  private final SourceRouteMapper routes;
+  private final CollectionMapper collections;
+  private final TaskQueue queue;
+  private final TaskMapper tasks;
+  private final TransactionTemplate tx;
+  private final Clock clock;
+  private final int firstYear;
+
+  /** The journals by {@link JournalTitleKey}, loaded once per run (and after 30 minutes), for the title rule. */
+  private record Titles(long loaded, Map<String, List<Long>> byKey) {}
+
+  private volatile @Nullable Titles titles;
+
+  public ZobodatSeriesHandler(ZobodatProperties props, PoliteHttp http, ZobodatSeriesMapper series, SourceMapper sources,
+      SourceIdentity identity, IdentityLocks locks, SourceRouteMapper routes, CollectionMapper collections,
+      TaskQueue queue, TaskMapper tasks, TransactionTemplate tx, Clock clock,
+      @Value("${garrulus.first-year:2000}") int firstYear) {
+    this.props = props;
+    this.http = http;
+    this.series = series;
+    this.sources = sources;
+    this.identity = identity;
+    this.locks = locks;
+    this.routes = routes;
+    this.collections = collections;
+    this.queue = queue;
+    this.tasks = tasks;
+    this.tx = tx;
+    this.clock = clock;
+    this.firstYear = firstYear;
+  }
+
+  @Override
+  public String type() {
+    return TYPE;
+  }
+
+  @Override
+  public boolean enabled() {
+    return props.enabled();
+  }
+
+  /** The payload of the task that starts a run: the series index is read first. */
+  public static String startPayload() {
+    return "{\"cursor\":null}";
+  }
+
+  @Override
+  public void handle(Task task) throws IOException {
+    if (!props.enabled()) return; // the dispatcher does not claim the task while the switch is off; defence for a direct call
+    JsonNode p = FinderJson.mapper().readTree(task.payload());
+    JsonNode c = p.path("cursor");
+    if (c.isMissingNode() || c.isNull()) {
+      readIndex(task);
+      return;
+    }
+    String since = p.path("since").asString("");
+    if (since.isBlank()) throw new IllegalArgumentException(TYPE + " needs a since time: " + task.payload());
+    walk(task, c.asInt(), Instant.parse(since));
+  }
+
+  // ---- the index
+
+  private void readIndex(Task task) throws IOException {
+    Document index = fetch(base().resolve("publikation_series.php"));
+    List<SeriesRef> refs = ZobodatPages.series(index);
+    if (refs.isEmpty()) throw new IOException("the ZOBODAT series index lists no series");
+    Instant since = clock.instant();
+    tx.executeWithoutResult(s -> {
+      for (SeriesRef r : refs) series.seen(r.id(), r.title(), since);
+    });
+    titles = null; // the title rule reads the journals as they are at the start of a run
+    LOG.info("ZOBODAT series index: {} series listed", refs.size());
+    enqueueNext(0, since, task.priority());
+  }
+
+  // ---- one series
+
+  private void walk(Task task, int cursor, Instant since) throws IOException {
+    ZobodatSeries row = series.next(cursor, since);
+    if (row == null) {
+      LOG.info("ZOBODAT series run of {} done after series {}", since, cursor);
+      return;
+    }
+    read(row);
+    enqueueNext(row.seriesId(), since, task.priority());
+  }
+
+  private void enqueueNext(int cursor, Instant since, TaskPriority priority) {
+    queue.enqueue(TYPE, "{\"cursor\":" + cursor + ",\"since\":\"" + since + "\"}", priority,
+        "zobodat-series:" + since.toEpochMilli() + ":" + cursor);
+  }
+
+  private void read(ZobodatSeries row) throws IOException {
+    URI url = base().resolve("publikation_series.php?id=" + row.seriesId());
+    SeriesPage head = null;
+    List<Volume> volumes = new ArrayList<>();
+    URI at = url;
+    for (int page = 0; at != null; page++) {
+      if (page >= MAX_PAGES) throw new IOException("series " + row.seriesId() + " has more than " + MAX_PAGES + " pages");
+      Document doc;
+      try {
+        doc = fetch(at);
+      } catch (Gone e) {
+        if (page == 0) {
+          series.setOutcome(row.seriesId(), "GONE");
+          LOG.warn("ZOBODAT series {} ({}): the page is gone ({})", row.seriesId(), row.title(), e.getMessage());
+          return;
+        }
+        throw new IOException(e.getMessage()); // a later page that vanishes is a failure of this read
+      }
+      SeriesPage sp = ZobodatPages.series(doc, at);
+      if (head == null) head = sp;
+      volumes.addAll(sp.volumes());
+      Volume last = sp.volumes().isEmpty() ? null : sp.volumes().getLast();
+      // older volumes are read only while the page still reaches the first year (a volume without a year may be recent)
+      boolean more = sp.next() != null && last != null && (last.year() == null || last.year() >= firstYear);
+      at = more ? sp.next() : null;
+    }
+    store(row, head, volumes);
+  }
+
+  private void store(ZobodatSeries row, SeriesPage head, List<Volume> volumes) {
+    Integer newest = null;
+    Integer oldest = null;
+    for (Volume v : volumes) {
+      if (v.year() == null) continue;
+      if (newest == null || v.year() > newest) newest = v.year();
+      if (oldest == null || v.year() < oldest) oldest = v.year();
+    }
+    String title = head.title().isBlank() ? row.title() : head.title();
+    List<String> issns = new ArrayList<>();
+    for (String i : head.issns()) {
+      String n = Issn.normalise(i);
+      if (n != null && !issns.contains(n)) issns.add(n);
+    }
+    String homepage = head.homepage() == null ? null : head.homepage().toString();
+    boolean ceaseProposed = newest != null && newest < firstYear;
+    Integer fNewest = newest;
+    Integer fOldest = oldest;
+    Result result = tx.execute(s -> {
+      ZobodatSeries before = series.get(row.seriesId());
+      Set<Integer> known = volumeIds(before);
+      boolean gained = before != null && before.readAt() != null
+          && volumes.stream().anyMatch(v -> !known.contains(v.id()));
+      series.saveRead(new ZobodatSeries(row.seriesId(), title, issns, homepage, volumesJson(volumes), fNewest, fOldest,
+          null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged()));
+      if (volumes.isEmpty() && (before == null || before.sourceId() == null)) {
+        series.setOutcome(row.seriesId(), "NO_VOLUMES");
+        return new Result(null, false);
+      }
+      return new Result(map(row.seriesId(), before, title, issns, homepage, fNewest), gained);
+    });
+    if (result == null || result.sourceId == null) return;
+    afterMapping(row.seriesId(), result.sourceId, fNewest, result.gained);
+  }
+
+  /** The journal id (null for none) and whether the series gained a volume since it was last read. */
+  private record Result(@Nullable Long sourceId, boolean gained) {}
+
+  private static Set<Integer> volumeIds(@Nullable ZobodatSeries s) {
+    Set<Integer> ids = new HashSet<>();
+    if (s == null) return ids;
+    for (JsonNode v : FinderJson.mapper().readTree(s.volumes())) ids.add(v.path("id").asInt());
+    return ids;
+  }
+
+  private static String volumesJson(List<Volume> volumes) {
+    ArrayNode a = FinderJson.mapper().createArrayNode();
+    for (Volume v : volumes) {
+      var o = a.addObject();
+      o.put("id", v.id());
+      o.put("label", v.label());
+      if (v.year() == null) o.putNull("year"); else o.put("year", v.year());
+      o.put("title", v.title());
+    }
+    return FinderJson.mapper().writeValueAsString(a);
+  }
+
+  // ---- the journal
+
+  /** Maps the series to its journal (creating one) and records it; inside the transaction of {@link #store}. */
+  private @Nullable Long map(int seriesId, @Nullable ZobodatSeries before, String title, List<String> issns, @Nullable String homepage,
+      @Nullable Integer newest) {
+    Long current = before == null ? null : before.sourceId();
+    String outcome = null;
+    Source journal = null;
+    if (!issns.isEmpty()) {
+      locks.lock(issns, (String) null); // serialises with the registry's offers of the same ISSNs
+      List<Source> found = identity.findAll(issns);
+      if (!found.isEmpty()) {
+        journal = found.getFirst();
+        outcome = "ISSN";
+      }
+    }
+    if (journal == null && current != null) {
+      journal = sources.get(current);
+      outcome = "SERIES";
+    }
+    if (journal == null) {
+      List<Long> ids = titleIds(JournalTitleKey.of(title));
+      if (ids.size() == 1) {
+        journal = sources.get(ids.getFirst());
+        outcome = "TITLE";
+      }
+    }
+    if (journal == null) {
+      journal = create(title, issns, homepage, newest);
+      outcome = "NEW";
+    }
+    long id = journal.id();
+    // a mapping that is unchanged keeps how it was found
+    String kept = before == null ? null : before.outcome();
+    boolean same = current != null && current == id;
+    series.setSource(seriesId, id,
+        same && kept != null && !"NO_VOLUMES".equals(kept) && !"GONE".equals(kept) ? kept : outcome);
+    joinCollection(id);
+    return id;
+  }
+
+  private Source create(String title, List<String> issns, @Nullable String homepage, @Nullable Integer newest) {
+    String issnL = issns.isEmpty() ? null : locks.lock(issns, (String) null);
+    Source row = new Source(null, null, issnL, issns, title, null, null, null, null, null, ORIGIN, null, null, null, null,
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    long id = sources.insertCandidate(row);
+    if (homepage != null) sources.setHomepageIfUnset(id, homepage);
+    if (newest != null && newest < firstYear) series.ceaseNew(id, newest);
+    String key = JournalTitleKey.of(title);
+    Titles t = titles;
+    if (key != null && t != null) t.byKey().computeIfAbsent(key, k -> new ArrayList<>()).add(id);
+    LOG.info("ZOBODAT series {}: journal {} created", title, id);
+    return sources.get(id);
+  }
+
+  private List<Long> titleIds(@Nullable String key) {
+    if (key == null) return List.of();
+    return titles().byKey().getOrDefault(key, List.of());
+  }
+
+  private synchronized Titles titles() {
+    Titles t = titles;
+    long now = clock.millis();
+    if (t == null || now - t.loaded() > TITLES_TTL_MILLIS) {
+      Map<String, List<Long>> byKey = new HashMap<>();
+      for (SourceTitle s : sources.listTitles()) {
+        String k = JournalTitleKey.of(s.title());
+        if (k != null) byKey.computeIfAbsent(k, x -> new ArrayList<>()).add(s.id());
+      }
+      t = new Titles(now, byKey);
+      titles = t;
+    }
+    return t;
+  }
+
+  private void joinCollection(long sourceId) {
+    Collection c = collections.bySlug(COLLECTION_SLUG);
+    long id;
+    if (c == null) {
+      id = collections.insert(new Collection(0, COLLECTION_SLUG, "CURATED", null, "ZOBODAT",
+          "Publication series of ZOBODAT, the Zoological-Botanical Database (zobodat.at), whose literature Garrulus reads"
+              + " with ZOBODAT's agreement.",
+          "https://www.zobodat.at/", false));
+    } else {
+      id = c.id();
+    }
+    if (collections.exclusions(id).contains(sourceId)) return; // an admin removed it: never added again
+    collections.addMember(id, sourceId, ORIGIN);
+  }
+
+  /** The route of the series and, for a gained volume, the live harvest; after the mapping is committed. */
+  private void afterMapping(int seriesId, long sourceId, @Nullable Integer newest, boolean gained) {
+    if (newest == null || newest < firstYear) return;
+    String config = "{\"adapter\":\"zobodat\",\"series\":" + seriesId + "}";
+    routes.insertIfAbsent(new SourceRoute(0, sourceId, Layer.HTML.name(), config, "PENDING", "SEED", null, null, null,
+        null, null, null));
+    if (!gained) return;
+    Source journal = sources.get(sourceId);
+    if (journal == null || !"FOLLOWED".equals(journal.tier()) || !Boolean.TRUE.equals(journal.active())) return;
+    for (SourceRoute r : routes.forSource(sourceId)) {
+      if (!Layer.HTML.name().equals(r.layer()) || !"ACTIVE".equals(r.status()) || !isSeries(r.config(), seriesId)) continue;
+      liveHarvest(r, sourceId);
+    }
+  }
+
+  private static boolean isSeries(String config, int seriesId) {
+    JsonNode c = FinderJson.mapper().readTree(config);
+    return "zobodat".equals(c.path("adapter").asString("")) && c.path("series").asInt(-1) == seriesId;
+  }
+
+  private void liveHarvest(SourceRoute r, long sourceId) {
+    String scope = "r" + r.id();
+    String type = "HARVEST_" + Layer.HTML.name();
+    if (tasks.countLiveJob(type, scope, LayerMode.LIVE.name()) > 0) return; // the running one reads the new volume too
+    LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+    LocalDate from = r.lastOk() == null ? today.minusDays(FIRST_RUN_DAYS)
+        : LocalDate.ofInstant(r.lastOk(), ZoneOffset.UTC).minusDays(OVERLAP_DAYS);
+    queue.enqueue(type, LayerHarvestHandler.firstPayload(scope, r.id(), List.of(sourceId), from, null, LayerMode.LIVE),
+        TaskPriority.LIVE, LayerHarvestHandler.key(Layer.HTML, scope, LayerMode.LIVE, from, null));
+    LOG.info("ZOBODAT route {}: a new volume, live harvest queued", r.id());
+  }
+
+  // ---- the site
+
+  private URI base() {
+    String b = props.baseUrl().strip();
+    return URI.create(b.endsWith("/") ? b : b + "/");
+  }
+
+  /** The page's own 404 or 410: the series is gone, not the run broken. */
+  private static final class Gone extends IOException {
+    Gone(String message) {
+      super(message);
+    }
+  }
+
+  private Document fetch(URI url) throws IOException {
+    HttpResponse<byte[]> resp = http.get(url, Map.of("Accept", ACCEPT_HTML));
+    int status = resp.statusCode();
+    if (status == 404 || status == 410) throw new Gone("HTTP " + status + " from " + PoliteHttp.redact(url));
+    if (status < 200 || status >= 300) throw new IOException("HTTP " + status + " from " + PoliteHttp.redact(url));
+    return Pages.parse(resp.body() == null ? new byte[0] : resp.body(), resp.headers().firstValue("Content-Type").orElse(null),
+        resp.uri() != null ? resp.uri() : url, null);
+  }
+}

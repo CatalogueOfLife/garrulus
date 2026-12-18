@@ -315,10 +315,11 @@
       SELECT collection_id, #{to}, origin, added_at FROM collection_source WHERE source_id = #{from}
       ON CONFLICT DO NOTHING
       RETURNING 1),
-    cd AS (DELETE FROM collection_source WHERE source_id = #{from} RETURNING 1)
+    cd AS (DELETE FROM collection_source WHERE source_id = #{from} RETURNING 1),
+    zs AS (UPDATE zobodat_series SET source_id = #{to} WHERE source_id = #{from} RETURNING 1)
     SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM c) + (SELECT count(*) FROM sm) + (SELECT count(*) FROM rg)
       + (SELECT count(*) FROM cv) + (SELECT count(*) FROM ws) + (SELECT count(*) FROM sb) + (SELECT count(*) FROM cb)
-      + (SELECT count(*) FROM rd) + (SELECT count(*) FROM cd)
+      + (SELECT count(*) FROM rd) + (SELECT count(*) FROM cd) + (SELECT count(*) FROM zs)
   </select>
 
   <delete id="deleteFoldable" flushCache="true">
@@ -464,9 +465,13 @@
   </select>
 
   <!-- the measured level proposes: a candidate FOLLOW (TAXONOMIC, SPECIES, BROAD) or EXCLUDE (NONE), a followed
-       journal measured NONE UNFOLLOW; an excluded journal and a journal not measured have none -->
+       journal measured NONE UNFOLLOW; an excluded journal and a journal not measured have none. CEASE (first): an
+       ACTIVE journal whose ZOBODAT series all end before garrulus.first-year (ZOBODAT_SERIES sets cease_proposed) -->
   <sql id="proposalExpr">
     CASE
+      WHEN s.publication_status = 'ACTIVE'
+        AND EXISTS (SELECT 1 FROM zobodat_series z WHERE z.source_id = s.id AND z.cease_proposed)
+        AND NOT EXISTS (SELECT 1 FROM zobodat_series z WHERE z.source_id = s.id AND NOT z.cease_proposed) THEN 'CEASE'
       WHEN s.tier = 'CANDIDATE' AND s.level IN ('TAXONOMIC', 'SPECIES', 'BROAD') THEN 'FOLLOW'
       WHEN s.tier = 'CANDIDATE' AND s.level = 'NONE' THEN 'EXCLUDE'
       WHEN s.tier = 'FOLLOWED' AND s.level = 'NONE' THEN 'UNFOLLOW'

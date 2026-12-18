@@ -171,6 +171,11 @@ garrulus:
     # the ZOBODAT route (zobodat.at, an excluded host until its consent is settled): false keeps every request to it off;
     # true lifts the exclusion of that one site and its subdomains (the PDF route and what follows), no other host
     enabled: ${GARRULUS_ZOBODAT_ENABLED:false}
+    # the site's address; tests point it at a stub (series index and series pages are read below it)
+    base-url: ${GARRULUS_ZOBODAT_BASE_URL:https://www.zobodat.at/}
+    # weekly ZOBODAT_SERIES (UTC, behind garrulus.harvest.enabled and the switch; - = off): reads the series index and every
+    # series page, maps the series to journals, adds them to the collection zobodat and creates their routes
+    series-cron: ${GARRULUS_ZOBODAT_SERIES_CRON:0 0 3 * * SUN}
   http:
     # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
     stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}

@@ -276,6 +276,8 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_DISCOVERY_FEEDS_CRON` | `garrulus.discovery.feeds.cron` | `0 0 2 2 * *` | Monthly feed discovery for journals whose last outcome is old. |
 | `GARRULUS_DISCOVERY_FEEDS_EXCLUDE_HOSTS` | `garrulus.discovery.feeds.exclude-hosts` | `zobodat.at` | Hosts (and their subdomains) nothing is ever fetched from by lookup, feed discovery, templates or registrations. |
 | `GARRULUS_ZOBODAT_ENABLED` | `garrulus.zobodat.enabled` | `false` | Lifts the exclusion of zobodat.at (and its subdomains) for the ZOBODAT route; no other excluded host is affected. Off: nothing is requested from ZOBODAT. |
+| `GARRULUS_ZOBODAT_BASE_URL` | `garrulus.zobodat.base-url` | `https://www.zobodat.at/` | The address of ZOBODAT; the series index and the series pages are read below it (tests point it at a stub). |
+| `GARRULUS_ZOBODAT_SERIES_CRON` | `garrulus.zobodat.series-cron` | `0 0 3 * * SUN` | Weekly `ZOBODAT_SERIES` (UTC, behind `garrulus.harvest.enabled` and `garrulus.zobodat.enabled`; `-` = off): reads the series index and every series page, maps the series to journals, adds them to the collection `zobodat` and creates their routes. |
 | `GARRULUS_CANDIDATES_SAMPLING_ENABLED` | `garrulus.candidates.sampling.enabled` | `true` | Candidate sampling on. |
 | `GARRULUS_CANDIDATES_SAMPLE_CRON` | `garrulus.candidates.sample-cron` | `0 30 1 * * *` | Nightly rescoring and sampling of candidate journals. |
 | `GARRULUS_CANDIDATES_SAMPLE_PER_NIGHT` | `garrulus.candidates.sample-per-night` | `200` | Candidates sampled per night. |

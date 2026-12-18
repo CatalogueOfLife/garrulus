@@ -1,0 +1,409 @@
+package org.catalogueoflife.garrulus.indexer.zobodat;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
+import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
+import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
+import org.catalogueoflife.garrulus.indexer.registry.SourceIdentity;
+import org.catalogueoflife.garrulus.store.collection.Collection;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
+import org.catalogueoflife.garrulus.store.route.SourceRoute;
+import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
+import org.catalogueoflife.garrulus.store.source.AdminSourceFlags;
+import org.catalogueoflife.garrulus.store.source.Source;
+import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskMapper;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.task.TaskState;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeries;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeriesMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The series job against WireMock serving the hand-made fixtures of {@code src/test/resources/zobodat}: no request is
+ * ever made to zobodat.at. The index lists Hamburg (21115, last volume 1894), Carinthia II (2853, ISSN 0374-6771, two
+ * pages of volumes) and the Seidenspinner (21619).
+ */
+@WireMockTest
+class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
+
+  static final String HAMBURG = "Abhandlungen aus dem Gebiete der Naturwissenschaften Hamburg";
+  static final String SEIDEN = "Beiträge zur Kenntnis der wilden Seidenspinner";
+
+  @Autowired ZobodatSeriesMapper series;
+  @Autowired SourceMapper sources;
+  @Autowired SourceIdentity identity;
+  @Autowired IdentityLocks locks;
+  @Autowired SourceRouteMapper routes;
+  @Autowired CollectionMapper collections;
+  @Autowired TaskQueue queue;
+  @Autowired TaskMapper tasks;
+  @Autowired TransactionTemplate tx;
+  @Autowired Clock clock;
+  @Autowired JdbcTemplate jdbc;
+
+  @BeforeEach
+  void clean() {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+    jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM source");
+  }
+
+  private static String fixture(String name) throws IOException {
+    try (var in = ZobodatSeriesHandlerIT.class.getResourceAsStream("/zobodat/" + name)) {
+      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+  }
+
+  private static void page(String path, String id, String volumesPage, String file) throws IOException {
+    var m = get(urlPathEqualTo(path)).withQueryParam("id", equalTo(id));
+    m = volumesPage == null ? m.withQueryParam("volumes_p", absent()) : m.withQueryParam("volumes_p", equalTo(volumesPage));
+    stubFor(m.willReturn(aResponse().withHeader("Content-Type", "text/html; charset=utf-8").withBody(fixture(file))));
+  }
+
+  /** The index of the three series and their pages. */
+  private static void stubSite() throws IOException {
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", absent())
+        .willReturn(aResponse().withHeader("Content-Type", "text/html; charset=utf-8").withBody(fixture("series-index.html"))));
+    page("/publikation_series.php", "21115", null, "series-hamburg.html");
+    page("/publikation_series.php", "2853", null, "series-carinthia.html");
+    page("/publikation_series.php", "2853", "2", "series-carinthia-p2.html");
+    page("/publikation_series.php", "21619", null, "series-seidenspinner.html");
+  }
+
+  private ZobodatSeriesHandler handler(WireMockRuntimeInfo w, boolean on) {
+    return new ZobodatSeriesHandler(new ZobodatProperties(on, w.getHttpBaseUrl() + "/", "-"),
+        EuropePmcSearchClientTest.http(), series, sources, identity, locks, routes, collections, queue, tasks, tx, clock,
+        2000);
+  }
+
+  private static Task task(String payload) {
+    return new Task(0, ZobodatSeriesHandler.TYPE, payload, TaskPriority.BACKGROUND, TaskState.RUNNING, 1, null, null,
+        null, null, null, null);
+  }
+
+  /** Runs the chain: the start task, then every task a task queued, until none is left. Returns the tasks run. */
+  private int run(ZobodatSeriesHandler h) throws Exception {
+    String payload = ZobodatSeriesHandler.startPayload();
+    int n = 0;
+    while (payload != null && n < 20) {
+      h.handle(task(payload));
+      n++;
+      List<Map<String, Object>> next = jdbc.queryForList(
+          "SELECT id, payload::text AS p FROM task WHERE type = 'ZOBODAT_SERIES' AND state = 'QUEUED' ORDER BY id");
+      payload = null;
+      if (!next.isEmpty()) {
+        payload = (String) next.getFirst().get("p");
+        jdbc.update("DELETE FROM task WHERE id = ?", next.getFirst().get("id"));
+      }
+    }
+    return n;
+  }
+
+  private long journal(String title, String tier, String... issns) {
+    return jdbc.queryForObject("INSERT INTO source (issn_l, issns, title, tier, origin, active) VALUES (?, ?, ?, ?, 'MANUAL', true) "
+        + "RETURNING id", Long.class, issns.length == 0 ? null : issns[0], issns, title, tier);
+  }
+
+  private Source created(String title) {
+    List<Source> all = jdbc.queryForList("SELECT id FROM source WHERE origin = 'ZOBODAT' AND title = ?", Long.class, title)
+        .stream().map(sources::get).toList();
+    assertThat(all).as("journals created for " + title).hasSize(1);
+    return all.getFirst();
+  }
+
+  private long count(String sql) {
+    return jdbc.queryForObject(sql, Long.class);
+  }
+
+  @Test
+  void switchOffNoRequests(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, false);
+    assertThat(h.enabled()).isFalse();
+    h.handle(task(ZobodatSeriesHandler.startPayload()));
+    verify(0, getRequestedFor(anyUrl()));
+    assertThat(count("SELECT count(*) FROM zobodat_series")).isZero();
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+    // the cron queues nothing either: switch off, or the harvest switch off
+    MockEnvironment harvestOn = new MockEnvironment().withProperty("garrulus.harvest.enabled", "true");
+    assertThat(new ZobodatScheduler(new ZobodatProperties(false), queue, tasks, harvestOn).enqueue()).isFalse();
+    assertThat(new ZobodatScheduler(new ZobodatProperties(true), queue, tasks, new MockEnvironment()).enqueue()).isFalse();
+    assertThat(count("SELECT count(*) FROM task")).isZero();
+    assertThat(new ZobodatScheduler(new ZobodatProperties(true), queue, tasks, harvestOn).enqueue()).isTrue();
+    Task started = tasks.get(jdbc.queryForObject("SELECT id FROM task", Long.class));
+    assertThat(started.priority()).isEqualTo(TaskPriority.BACKGROUND);
+    assertThat(started.dedupKey()).isEqualTo(ZobodatSeriesHandler.START_KEY);
+    assertThat(started.payload()).isEqualToIgnoringWhitespace("{\"cursor\":null}");
+    // a run that is still queued is not started again
+    assertThat(new ZobodatScheduler(new ZobodatProperties(true), queue, tasks, harvestOn).enqueue()).isFalse();
+  }
+
+  @Test
+  void newSeriesCreatesCandidate(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    run(handler(w, true));
+    Source s = created(SEIDEN);
+    assertThat(s.tier()).isEqualTo("CANDIDATE");
+    assertThat(s.publicationStatus()).isEqualTo("ACTIVE");
+    assertThat(s.active()).isTrue();
+    assertThat(s.issns()).isEmpty();
+    ZobodatSeries row = series.get(21619);
+    assertThat(row.sourceId()).isEqualTo(s.id());
+    assertThat(row.outcome()).isEqualTo("NEW");
+    assertThat(row.newestYear()).isEqualTo(2026);
+    assertThat(row.oldestYear()).isEqualTo(2015);
+    assertThat(row.volumes()).contains("\"id\": 77477").contains("\"label\": \"24_5\"");
+    assertThat(row.readAt()).isNotNull();
+    // ISSN and homepage of the header go to the journal
+    Source c = created("Carinthia II");
+    assertThat(c.issns()).containsExactly("0374-6771");
+    assertThat(c.homepage()).isEqualTo("http://www.naturwissenschaft-ktn.at");
+  }
+
+  @Test
+  void oldSeriesCreatedCeased(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    run(handler(w, true));
+    Source s = created(HAMBURG);
+    assertThat(s.publicationStatus()).isEqualTo("CEASED");
+    assertThat(s.ceasedReason()).isEqualTo("UNKNOWN");
+    assertThat(s.lastIssueYear()).isEqualTo(1894);
+    assertThat(s.statusSetBy()).isNull();
+    assertThat(s.tier()).isEqualTo("CANDIDATE");
+    assertThat(routes.forSource(s.id())).isEmpty(); // no volume since 2000: no route
+  }
+
+  @Test
+  void issnMapsExistingJournal(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long id = journal("Carinthia 2", "FOLLOWED", "0374-6771");
+    run(handler(w, true));
+    assertThat(series.get(2853).sourceId()).isEqualTo(id);
+    assertThat(series.get(2853).outcome()).isEqualTo("ISSN");
+    Source s = sources.get(id);
+    assertThat(s.tier()).isEqualTo("FOLLOWED"); // never re-tiered
+    assertThat(s.publicationStatus()).isEqualTo("ACTIVE");
+    assertThat(s.title()).isEqualTo("Carinthia 2");
+    assertThat(count("SELECT count(*) FROM source WHERE title = 'Carinthia II'")).isZero();
+    assertThat(routes.forSource(id)).extracting(SourceRoute::config).singleElement().asString().contains("2853");
+  }
+
+  @Test
+  void titleKeyMapsUniqueOnly(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long one = journal("BEITRÄGE zur Kenntnis der wilden Seidenspinner", "CANDIDATE");
+    long carinthia1 = journal("Carinthia II", "CANDIDATE");
+    long carinthia2 = journal("carinthia ii.", "CANDIDATE");
+    run(handler(w, true));
+    // the Seidenspinner key matches one journal: mapped to it
+    assertThat(series.get(21619).sourceId()).isEqualTo(one);
+    assertThat(series.get(21619).outcome()).isEqualTo("TITLE");
+    // the key of Carinthia II matches two (and the series' ISSN none): a journal is created
+    ZobodatSeries c = series.get(2853);
+    assertThat(c.outcome()).isEqualTo("NEW");
+    assertThat(c.sourceId()).isNotIn(carinthia1, carinthia2);
+    assertThat(sources.get(c.sourceId()).origin()).isEqualTo("ZOBODAT");
+  }
+
+  @Test
+  void noVolumesNoJournal(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    page("/publikation_series.php", "21115", null, "series-weevils.html");
+    run(handler(w, true));
+    ZobodatSeries row = series.get(21115);
+    assertThat(row.outcome()).isEqualTo("NO_VOLUMES");
+    assertThat(row.sourceId()).isNull();
+    assertThat(row.issns()).containsExactly("1615-3472");
+    assertThat(row.newestYear()).isNull();
+    assertThat(count("SELECT count(*) FROM source WHERE 'ZOBODAT' = origin AND '1615-3472' = ANY(issns)")).isZero();
+    assertThat(count("SELECT count(*) FROM source")).isEqualTo(2); // Carinthia II and the Seidenspinner
+  }
+
+  @Test
+  void membersOfZobodatCollection(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    run(handler(w, true));
+    Collection c = collections.bySlug("zobodat");
+    assertThat(c).isNotNull();
+    assertThat(c.kind()).isEqualTo("CURATED");
+    assertThat(c.title()).isEqualTo("ZOBODAT");
+    assertThat(c.homepage()).isEqualTo("https://www.zobodat.at/");
+    assertThat(c.description()).contains("ZOBODAT");
+    assertThat(collections.memberIds(c.id())).containsExactlyInAnyOrder(created(HAMBURG).id(), created("Carinthia II").id(),
+        created(SEIDEN).id());
+    assertThat(collections.memberOrigin(c.id(), created(SEIDEN).id())).isEqualTo("ZOBODAT");
+  }
+
+  @Test
+  void adminsCollectionEditsAndExclusionsStay(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long id = collections.insert(new Collection(0, "zobodat", "CURATED", null, "Zobodat (ours)", "Our text", null, true));
+    long excluded = journal("Carinthia II", "CANDIDATE", "0374-6771");
+    collections.exclude(id, excluded);
+    run(handler(w, true));
+    Collection c = collections.bySlug("zobodat");
+    assertThat(c.title()).isEqualTo("Zobodat (ours)");
+    assertThat(c.description()).isEqualTo("Our text");
+    assertThat(series.get(2853).sourceId()).isEqualTo(excluded); // still mapped
+    assertThat(collections.memberIds(id)).doesNotContain(excluded).hasSize(2);
+  }
+
+  @Test
+  void routeCreatedPending(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    run(h); // a second run adds nothing
+    for (int seriesId : new int[] {21619, 2853}) {
+      List<SourceRoute> rs = routes.forSource(series.get(seriesId).sourceId());
+      assertThat(rs).hasSize(1);
+      SourceRoute r = rs.getFirst();
+      assertThat(r.layer()).isEqualTo("HTML");
+      assertThat(r.status()).isEqualTo("PENDING");
+      assertThat(r.origin()).isEqualTo("SEED");
+      assertThat(jdbc.queryForObject("SELECT config->>'adapter' || ':' || (config->>'series') FROM source_route WHERE id = ?",
+          String.class, r.id())).isEqualTo("zobodat:" + seriesId);
+    }
+    assertThat(count("SELECT count(*) FROM source_route")).isEqualTo(2);
+    assertThat(count("SELECT count(*) FROM source")).isEqualTo(3);
+  }
+
+  @Test
+  void newVolumeQueuesLiveHarvest(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    long followed = series.get(21619).sourceId();
+    long route = routes.forSource(followed).getFirst().id();
+    long other = series.get(2853).sourceId(); // stays a candidate with an ACTIVE route
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", followed);
+    jdbc.update("UPDATE source_route SET status = 'ACTIVE' WHERE source_id IN (?, ?)", followed, other);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero(); // the first read queued nothing
+
+    // the Seidenspinner gains a volume, Carinthia II does too (page 1 gets a new volume id)
+    page("/publikation_series.php", "21619", null, "series-seidenspinner-new.html");
+    page("/publikation_series.php", "2853", null, "series-carinthia.html");
+    run(h);
+    List<Map<String, Object>> harvests = jdbc.queryForList("SELECT id, payload::text AS p, dedup_key FROM task WHERE type = 'HARVEST_HTML'");
+    assertThat(harvests).hasSize(1);
+    assertThat(tasks.get(((Number) harvests.getFirst().get("id")).longValue()).priority()).isEqualTo(TaskPriority.LIVE);
+    assertThat((String) harvests.getFirst().get("p")).contains("\"routeId\": " + route).contains("\"mode\": \"LIVE\"");
+    assertThat((String) harvests.getFirst().get("dedup_key")).startsWith("harvest:html:r" + route + ":LIVE:");
+
+    // a third run, nothing new: nothing more is queued
+    jdbc.update("DELETE FROM task");
+    run(h);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+  }
+
+  @Test
+  void newVolumeOfACandidateQueuesNothing(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    jdbc.update("UPDATE source_route SET status = 'ACTIVE'"); // candidates: routes active but not followed
+    page("/publikation_series.php", "21619", null, "series-seidenspinner-new.html");
+    run(h);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+    assertThat(count("SELECT count(*) FROM zobodat_series WHERE last_changed > first_seen AND series_id = 21619")).isEqualTo(1);
+  }
+
+  @Test
+  void existingOldGetsCeaseProposal(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long old = journal(HAMBURG, "FOLLOWED");
+    long current = journal("Carinthia II", "CANDIDATE", "0374-6771");
+    run(handler(w, true));
+    assertThat(series.get(21115).sourceId()).isEqualTo(old);
+    assertThat(series.get(21115).ceaseProposed()).isTrue();
+    Source s = sources.get(old);
+    assertThat(s.publicationStatus()).isEqualTo("ACTIVE"); // proposed, never applied
+    assertThat(s.tier()).isEqualTo("FOLLOWED");
+    assertThat(s.lastIssueYear()).isNull();
+    assertThat(sources.adminFlags(List.of(old, current))).extracting(AdminSourceFlags::proposal).containsExactly("CEASE", null);
+    assertThat(sources.proposalCounts()).containsEntry("CEASE", 1L);
+    // an admin ceasing it ends the proposal
+    sources.setPublicationStatus(old, "CEASED", "UNKNOWN", 1894, null);
+    assertThat(sources.adminFlags(List.of(old))).extracting(AdminSourceFlags::proposal).containsExactly((String) null);
+  }
+
+  @Test
+  void secondPageReadOnlyUntilBefore2000(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    run(handler(w, true));
+    // Carinthia II: page 1 ends in 2025, so page 2 (1892) is read
+    verify(1, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
+        .withQueryParam("volumes_p", equalTo("2")));
+    assertThat(series.get(2853).oldestYear()).isEqualTo(1892);
+    assertThat(series.get(2853).newestYear()).isEqualTo(2026);
+    // Hamburg: page 1 already ends in 1891: its next link is not followed
+    verify(0, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("21115"))
+        .withQueryParam("volumes_p", equalTo("2")));
+    assertThat(series.get(21115).oldestYear()).isEqualTo(1891);
+    // the index once, every series page once: 1 + 3 + 1 requests
+    verify(5, getRequestedFor(anyUrl()));
+  }
+
+  @Test
+  void mergeMovesSeries(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    run(handler(w, true));
+    long from = series.get(21619).sourceId();
+    long to = journal("Survivor", "CANDIDATE");
+    tx.executeWithoutResult(s -> {
+      sources.addRedirect(from, to);
+      sources.moveToHolder(from, to);
+    });
+    assertThat(series.get(21619).sourceId()).isEqualTo(to);
+    assertThat(series.forSource(to)).extracting(ZobodatSeries::seriesId).containsExactly(21619);
+    assertThat(series.forSource(from)).isEmpty();
+    // deleting a journal detaches its series instead of failing
+    jdbc.update("DELETE FROM source WHERE id = ?", to);
+    assertThat(series.get(21619).sourceId()).isNull();
+  }
+
+  @Test
+  void seriesGoneFromTheIndexIsNotRead(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    resetAllRequests();
+    // the index no longer lists Carinthia II
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", absent()).willReturn(aResponse()
+        .withBody(fixture("series-index.html").replaceAll("<li class='result odd'>.*?</li>", ""))));
+    long carinthia = series.get(2853).sourceId();
+    run(h);
+    verify(0, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853")));
+    assertThat(series.get(2853)).isNotNull();
+    assertThat(series.get(2853).sourceId()).isEqualTo(carinthia);
+    assertThat(series.get(2853).lastSeen()).isBefore(series.get(21619).lastSeen());
+  }
+
+  @Test
+  void aSeriesThatIsGoneIsNoted(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("21115")).willReturn(aResponse().withStatus(404)));
+    assertThat(run(handler(w, true))).isEqualTo(5); // the run goes on
+    assertThat(series.get(21115).outcome()).isEqualTo("GONE");
+    assertThat(series.get(21115).sourceId()).isNull();
+    assertThat(series.get(21619).outcome()).isEqualTo("NEW");
+  }
+}

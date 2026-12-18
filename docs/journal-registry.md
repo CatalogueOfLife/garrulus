@@ -167,3 +167,36 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   the journals whose host is a rule domain or below it as members of origin `RULE`; `ADMIN` and `ZOBODAT` members stay. A
   journal in `collection_exclusion` is never added. One transaction under `pg_advisory_xact_lock`, so two tasks claimed at
   once run one after the other; a repeat changes nothing.
+
+## ZOBODAT series
+
+- `indexer` `ZOBODAT_SERIES` (`ZobodatSeriesHandler`, BACKGROUND, payload `{"cursor":<series id or null>,"since":<ISO instant>}`;
+  `docs/superpowers/specs/2026-12-18-zobodat-route-design.md`, section 4): the weekly read of ZOBODAT's publication series
+  (`ZobodatScheduler`, `garrulus.zobodat.series-cron` default `0 0 3 * * SUN`, behind `garrulus.harvest.enabled` and
+  `garrulus.zobodat.enabled`; `ZobodatPages` parses the pages). The handler is not `enabled()` while the switch is off, so the
+  tasks wait and nothing is requested. A chain of tasks: the one without a cursor (dedup `zobodat-series:start`, also queued by
+  an admin) reads `publikation_series.php` under `garrulus.zobodat.base-url`, stores every listed series in `zobodat_series`
+  (V36: `series_id`, title, ISSNs, homepage, `volumes` jsonb newest first, `newest_year`, `oldest_year`, `source_id`,
+  `outcome`, `cease_proposed`, `first_seen`, `last_seen` = the index run, `read_at`, `last_changed`) and queues the walk;
+  every later task reads the next series by id that this run listed (`publikation_series.php?id=N`, one series and its further
+  volume pages per task, dedup `zobodat-series:<run>:<id>`) and queues the next. Further pages (`volumes_p=2`, 100 volumes
+  each) are read only while the last volume of the page is not before `garrulus.first-year` (2000), so `oldest_year` is the
+  oldest year seen. A series the index stops listing keeps its row and is not read; a 404/410 page is `GONE` and the run goes
+  on; any other failure retries the task.
+- Mapping to a journal, first rule wins (`outcome`): `ISSN` (`SourceIdentity.findAll`: ISSN-L through the sibling ISSNs, else
+  plain ISSN, lowest id; the identity locks are taken); `SERIES` (the series id is mapped already); `TITLE` (the
+  `JournalTitleKey` of the title matches exactly one journal of any tier); else a journal is created (`NEW`): origin
+  `ZOBODAT`, CANDIDATE, the series' ISSNs and homepage (`URL:` of the header) if any; when the newest volume is before the
+  first year it is created CEASED, reason UNKNOWN, `last_issue_year` the newest year (`status_set_by` stays empty: the job,
+  not an admin, decided). A series with no volume gets no journal (`NO_VOLUMES`; one mapped before keeps its journal). An
+  existing journal is never re-tiered, ceased or changed: when its ZOBODAT series all end before the first year
+  (`cease_proposed`) and it is ACTIVE, the admin list shows the proposal `CEASE` (`proposal=CEASE`, counted in
+  `sample-stats`), never applied. A journal merge moves `zobodat_series.source_id` to the survivor (`moveToHolder`); deleting a
+  journal detaches its series.
+- Collection and route: every mapped or created journal joins the curated collection `zobodat` (title "ZOBODAT", homepage
+  `https://www.zobodat.at/`, created by the job when missing and never edited again; member origin `ZOBODAT`; a journal the
+  collection excludes is not added again). A series with a volume since the first year gets the route
+  `{"adapter":"zobodat","series":N}` on its journal (layer HTML, origin SEED, PENDING; `insertIfAbsent`, so a rerun adds
+  nothing). A series that gained a volume since it was last read, whose journal is FOLLOWED and active and whose route is
+  ACTIVE, gets a LIVE `HARVEST_HTML` for that route (dedup key `harvest:html:r<route>:LIVE:<from>:start`, none while one is
+  live), because the HTML cron does not visit ZOBODAT routes.

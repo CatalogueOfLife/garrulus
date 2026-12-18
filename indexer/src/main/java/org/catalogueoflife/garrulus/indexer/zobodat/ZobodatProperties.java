@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -12,9 +13,28 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * site and its subdomains, never for another excluded host.
  *
  * @param enabled false (the default) keeps every request to zobodat.at off
+ * @param baseUrl the site's address (tests point it at a stub); the series index and the series pages are read below it
+ * @param seriesCron the weekly {@code ZOBODAT_SERIES} job (UTC, behind {@code garrulus.harvest.enabled} and the switch);
+ *     {@code -} turns the cron off
  */
 @ConfigurationProperties("garrulus.zobodat")
-public record ZobodatProperties(@DefaultValue("false") boolean enabled) {
+public record ZobodatProperties(boolean enabled, String baseUrl, String seriesCron) {
+
+  public static final String DEFAULT_BASE_URL = "https://www.zobodat.at/";
+  public static final String DEFAULT_SERIES_CRON = "0 0 3 * * SUN";
+
+  @ConstructorBinding
+  public ZobodatProperties(@DefaultValue("false") boolean enabled,
+      @DefaultValue(DEFAULT_BASE_URL) String baseUrl, @DefaultValue(DEFAULT_SERIES_CRON) String seriesCron) {
+    this.enabled = enabled;
+    this.baseUrl = baseUrl;
+    this.seriesCron = seriesCron;
+  }
+
+  /** The switch alone, the other values as without configuration. */
+  public ZobodatProperties(boolean enabled) {
+    this(enabled, DEFAULT_BASE_URL, DEFAULT_SERIES_CRON);
+  }
 
   /** The host the switch is about; its subdomains are covered too. */
   public static final String HOST = "zobodat.at";

@@ -748,6 +748,15 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(items("?proposal=true")).extracting(n -> n.path("id").asLong())
         .containsExactlyInAnyOrder(followedNone, candSpecies, candNone);
     assertThat(call("GET", "/api/admin/sources?proposal=MAYBE", null, "test-token").statusCode()).isEqualTo(400);
+    // CEASE (ZOBODAT_SERIES): an ACTIVE journal whose ZOBODAT series all end before the first year
+    jdbc.update("INSERT INTO zobodat_series (series_id, title, source_id, cease_proposed) VALUES (990001, 'Old', ?, true)",
+        followedSpecies);
+    assertThat(proposal(items(""), followedSpecies)).isEqualTo("CEASE");
+    assertThat(items("?proposal=cease")).extracting(n -> n.path("id").asLong()).containsExactly(followedSpecies);
+    jdbc.update("INSERT INTO zobodat_series (series_id, title, source_id, cease_proposed) VALUES (990002, 'Current', ?, false)",
+        followedSpecies);
+    assertThat(proposal(items(""), followedSpecies)).isNull(); // one series is current: no proposal
+    jdbc.update("DELETE FROM zobodat_series WHERE series_id IN (990001, 990002)");
     // shown, never applied
     assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, followedNone))
         .isEqualTo("FOLLOWED");

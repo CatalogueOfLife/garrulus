@@ -85,6 +85,13 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   `garrulus.http.challenge-time-limit` 30 s and `challenge-max-difficulty` 6), sends the answer through `challengeStep`
   (the host's limiter and slot, no robots check) and repeats the request once. Unsolved or unsupported: the challenge
   page is returned as before, admin notice `CHALLENGE_UNSOLVED` (one a day per host), no new attempt for an hour.
+- ZOBODAT series (V36, `ZOBODAT_SERIES`, `docs/journal-registry.md` "ZOBODAT series"): `GARRULUS_ZOBODAT_SERIES_CRON`
+  (`garrulus.zobodat.series-cron`, `0 0 3 * * SUN` UTC, behind `garrulus.harvest.enabled` and `garrulus.zobodat.enabled`)
+  queues the first task of the weekly read of ZOBODAT's series index and series pages (one task per series, so the host's one
+  request a second spreads over the run; no run is started while one is queued or running). It creates the series' journals,
+  adds them to the collection `zobodat` and creates their HTML routes `{"adapter":"zobodat","series":N}` (PENDING); the HTML cron
+  does not visit those routes, the series job queues a LIVE `HARVEST_HTML` for a followed journal's ACTIVE route when its series
+  gained a volume. `GARRULUS_ZOBODAT_BASE_URL` (`garrulus.zobodat.base-url`) is the site's address (tests point it at a stub).
 - `URL` identifier (M6d, scheme `URL`, label "Web page"; `identifier=URL:<value>`): the landing page URL normalised by
   `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
   trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS

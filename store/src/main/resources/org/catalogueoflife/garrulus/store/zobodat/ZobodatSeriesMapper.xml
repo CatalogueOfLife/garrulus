@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.catalogueoflife.garrulus.store.zobodat.ZobodatSeriesMapper">
+
+  <resultMap id="result" type="org.catalogueoflife.garrulus.store.zobodat.ZobodatSeries">
+    <constructor>
+      <idArg column="series_id" javaType="_int"/>
+      <arg column="title" javaType="string"/>
+      <arg column="issns" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
+      <arg column="homepage" javaType="string"/>
+      <arg column="volumes" javaType="string" typeHandler="org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler"/>
+      <arg column="newest_year" javaType="java.lang.Integer"/>
+      <arg column="oldest_year" javaType="java.lang.Integer"/>
+      <arg column="source_id" javaType="java.lang.Long"/>
+      <arg column="outcome" javaType="string"/>
+      <arg column="cease_proposed" javaType="_boolean"/>
+      <arg column="first_seen" javaType="java.time.Instant"/>
+      <arg column="last_seen" javaType="java.time.Instant"/>
+      <arg column="read_at" javaType="java.time.Instant"/>
+      <arg column="last_changed" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="seen" flushCache="true">
+    INSERT INTO zobodat_series (series_id, title, first_seen, last_seen) VALUES (#{seriesId}, #{title}, #{at}, #{at})
+    ON CONFLICT (series_id) DO UPDATE SET last_seen = EXCLUDED.last_seen, title = EXCLUDED.title
+  </insert>
+
+  <select id="get" resultMap="result">
+    SELECT * FROM zobodat_series WHERE series_id = #{seriesId}
+  </select>
+
+  <select id="next" resultMap="result">
+    SELECT * FROM zobodat_series WHERE series_id &gt; #{afterId} AND last_seen &gt;= #{since}
+    ORDER BY series_id LIMIT 1
+  </select>
+
+  <select id="forSource" resultMap="result">
+    SELECT * FROM zobodat_series WHERE source_id = #{sourceId} ORDER BY series_id
+  </select>
+
+  <update id="saveRead" flushCache="true">
+    UPDATE zobodat_series SET
+      last_changed = CASE WHEN (title, issns, homepage, volumes) IS DISTINCT FROM
+          (#{s.title}, #{s.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
+           CAST(#{s.homepage} AS text), #{s.volumes, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler})
+        THEN now() ELSE last_changed END,
+      title = #{s.title},
+      issns = #{s.issns, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler},
+      homepage = #{s.homepage},
+      volumes = #{s.volumes, typeHandler=org.catalogueoflife.garrulus.store.type.JsonbStringTypeHandler},
+      newest_year = #{s.newestYear}, oldest_year = #{s.oldestYear}, cease_proposed = #{s.ceaseProposed},
+      read_at = now()
+    WHERE series_id = #{s.seriesId}
+  </update>
+
+  <update id="setSource" flushCache="true">
+    UPDATE zobodat_series SET source_id = #{sourceId}, outcome = #{outcome} WHERE series_id = #{seriesId}
+  </update>
+
+  <update id="setOutcome" flushCache="true">
+    UPDATE zobodat_series SET outcome = #{outcome} WHERE series_id = #{seriesId}
+  </update>
+
+  <update id="ceaseNew" flushCache="true">
+    UPDATE source SET publication_status = 'CEASED', ceased_reason = 'UNKNOWN', last_issue_year = #{year},
+      status_changed = now(), modified = now()
+    WHERE id = #{sourceId}
+  </update>
+
+</mapper>

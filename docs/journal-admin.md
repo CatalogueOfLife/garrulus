@@ -18,12 +18,14 @@ Listing, editing, adding and merging journals.
   number of registrations, the number of works Garrulus holds of it (`works`), its level with the figures it was measured from, and the proposals, which are shown and never
   applied: `proposal` (from the level, ADR-0009 amendment 2026-12-13: a candidate measured `TAXONOMIC`, `SPECIES` or `BROAD`
   gets `FOLLOW`, a candidate measured `NONE` `EXCLUDE`, a followed journal measured `NONE` `UNFOLLOW` (the admin chooses
-  candidate or excluded); an excluded, an unmeasured or a followed journal above `NONE` has none; `proposal=true|false` (also
-  1/0, yes/no, on/off; blank is none) or one value of `FOLLOW`, `EXCLUDE`, `UNFOLLOW` (any case), else 400) and `level=` (one
+  candidate or excluded; and `CEASE`, which comes first: an ACTIVE journal whose ZOBODAT series (`zobodat_series`) all end before
+  `garrulus.first-year`, found by `ZOBODAT_SERIES` (`docs/journal-registry.md`, "ZOBODAT series"), for the admin to cease with
+  `publicationStatus`); an excluded, an unmeasured or a followed journal above `NONE` has none; `proposal=true|false` (also
+  1/0, yes/no, on/off; blank is none) or one value of `FOLLOW`, `EXCLUDE`, `UNFOLLOW`, `CEASE` (any case), else 400) and `level=` (one
   of `TAXONOMIC`, `SPECIES`, `BROAD`, `NONE`, `UNMEASURED`, any case, else 400; also a key of the bulk filter). Items and the
   detail carry `level`, `levelSetBy`, `levelBasis`, `levelWorks`, `speciesPerWork`, `actShare` and `levelMeasuredAt`, the
   sample view `speciesPerArticle`. `GET /api/admin/sources/sample-stats` is the calibration:
-  `{"tiers":[{tier,journals,sampled,p10..p90,withActs,levels:{TAXONOMIC,SPECIES,BROAD,NONE,UNMEASURED}}],"proposals":{FOLLOW,EXCLUDE,UNFOLLOW}}`
+  `{"tiers":[{tier,journals,sampled,p10..p90,withActs,levels:{TAXONOMIC,SPECIES,BROAD,NONE,UNMEASURED}}],"proposals":{FOLLOW,EXCLUDE,UNFOLLOW,CEASE}}`
   for FOLLOWED and CANDIDATE: `sampled` = journals whose newest sample has `species_per_article` and at least
   `garrulus.levels.min-articles` articles, the percentiles are of species-level names per article of those samples, `withActs`
   counts them at `taxonomic-act-share`; no thresholds in the answer. The Journals page has "Level" and "Proposal" filters, a
