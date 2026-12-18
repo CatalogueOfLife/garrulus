@@ -9,7 +9,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The admin's hand edits of a curated collection's members, shared by the collection endpoints and the journal list's
  * bulk action. A DOMAIN collection's members are rebuilt from the journals' websites and never edited (409). An
- * admin's addition is an {@code ADMIN} member and lifts the journal's exclusion; removing a member the nightly rule or
+ * admin's addition is an {@code ADMIN} member and lifts the journal's exclusion (adding a member the rule or the ZOBODAT
+ * job put there makes it the admin's, so neither the rule's rebuild nor the job takes it away); removing a member the nightly rule or
  * the ZOBODAT job put there also excludes it, so that job never adds it again.
  */
 @Component
@@ -21,11 +22,19 @@ class CollectionMembership {
     this.collections = collections;
   }
 
-  /** Adds the journal; false when it is a member already. 409 for a DOMAIN collection. */
+  /**
+   * Adds the journal as an ADMIN member; a RULE or ZOBODAT member becomes ADMIN. False when it is an ADMIN member
+   * already. 409 for a DOMAIN collection.
+   */
   boolean add(Collection c, long sourceId) {
     curated(c);
     collections.unexclude(c.id(), sourceId);
-    if (collections.memberOrigin(c.id(), sourceId) != null) return false;
+    String origin = collections.memberOrigin(c.id(), sourceId);
+    if ("ADMIN".equals(origin)) return false;
+    if (origin != null) {
+      collections.setMemberOrigin(c.id(), sourceId, "ADMIN");
+      return true;
+    }
     collections.addMember(c.id(), sourceId, "ADMIN");
     return true;
   }

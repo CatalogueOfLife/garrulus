@@ -48,6 +48,10 @@ public interface CollectionMapper {
   /** Adds a member; a journal that is a member already keeps its row and origin. */
   void addMember(@Param("collectionId") long collectionId, @Param("sourceId") long sourceId, @Param("origin") String origin);
 
+  /** Sets the origin of a membership (an admin's add of a RULE or ZOBODAT member makes it ADMIN); 0 when no member. */
+  int setMemberOrigin(@Param("collectionId") long collectionId, @Param("sourceId") long sourceId,
+      @Param("origin") String origin);
+
   void removeMember(@Param("collectionId") long collectionId, @Param("sourceId") long sourceId);
 
   /**

@@ -75,6 +75,10 @@
     ON CONFLICT DO NOTHING
   </insert>
 
+  <update id="setMemberOrigin" flushCache="true">
+    UPDATE collection_source SET origin = #{origin} WHERE collection_id = #{collectionId} AND source_id = #{sourceId}
+  </update>
+
   <delete id="removeMember" flushCache="true">
     DELETE FROM collection_source WHERE collection_id = #{collectionId} AND source_id = #{sourceId}
   </delete>

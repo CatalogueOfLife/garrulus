@@ -148,8 +148,19 @@ function Members({ slug }: { slug: string }) {
   );
 }
 
+/**
+ * Why a collection cannot be deleted (the API answers 409), or null: a website collection and the ZOBODAT collection would
+ * only be made again by their jobs, without the admin's exclusions.
+ */
+export function notDeletable(c: Pick<AdminCollection, 'kind' | 'slug'>): string | null {
+  if (c.kind === 'DOMAIN') return 'A website collection cannot be deleted: the nightly rebuild creates it again from the journals\' websites.';
+  if (c.slug === 'zobodat') return 'The ZOBODAT collection cannot be deleted: the ZOBODAT job fills it. Remove journals instead.';
+  return null;
+}
+
 function Row({ c, open, onOpen, onEdit }: { c: AdminCollection; open: boolean; onOpen: () => void; onEdit: () => void }) {
   const client = useQueryClient();
+  const kept = notDeletable(c);
   const [problem, setProblem] = useState<string | null>(null);
   const del = useMutation({
     mutationFn: () => deleteAdminCollection(c.slug),
@@ -166,12 +177,14 @@ function Row({ c, open, onOpen, onEdit }: { c: AdminCollection; open: boolean; o
         <div className={classes.actions} style={{ margin: 0 }}>
           <Button size="xs" variant="outline" aria-expanded={open} onClick={onOpen}>Members</Button>
           <Button size="xs" variant="outline" onClick={onEdit}>Edit</Button>
-          <ConfirmButton size="xs" variant="subtle" color="red" confirmLabel="Yes, delete" loading={del.isPending} onConfirm={() => del.mutate()}
-            question={c.kind === 'DOMAIN'
-              ? `Delete ${c.title}? The nightly rebuild creates it again.`
-              : `Delete ${c.title}? Its members, rules and follows go with it.`}>
-            Delete
-          </ConfirmButton>
+          {kept ? (
+            <Button size="xs" variant="subtle" color="gray" disabled title={kept} aria-label={`Delete: ${kept}`}>Delete</Button>
+          ) : (
+            <ConfirmButton size="xs" variant="subtle" color="red" confirmLabel="Yes, delete" loading={del.isPending} onConfirm={() => del.mutate()}
+              question={`Delete ${c.title}? Its members, rules and follows go with it.`}>
+              Delete
+            </ConfirmButton>
+          )}
         </div>
         {problem && <Alert color="red">{problem}</Alert>}
       </td>

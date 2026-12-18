@@ -261,6 +261,40 @@ class AdminCollectionsControllerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM collection", Long.class)).isEqualTo(1);
   }
 
+  /** A DOMAIN collection and the ZOBODAT job's collection would only be made again: their DELETE is a 409. */
+  @Test
+  void domainAndZobodatCollectionsAreNotDeleted() throws Exception {
+    domainCollection("springer-com", "springer.com");
+    HttpResponse<String> r = call("DELETE", "/api/admin/collections/springer-com", null);
+    assertThat(r.statusCode()).isEqualTo(409);
+    create("zobodat");
+    long s = source("S1", "A series");
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ZOBODAT')", id("zobodat"), s);
+    r = call("DELETE", "/api/admin/collections/zobodat", null);
+    assertThat(r.statusCode()).isEqualTo(409);
+    assertThat(members("zobodat")).containsExactly(s);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM collection", Long.class)).isEqualTo(2);
+  }
+
+  /** Adding by hand a journal the rule or the ZOBODAT job put there makes it the admin's member. */
+  @Test
+  void addingARuleOrZobodatMemberMakesItAdmin() throws Exception {
+    create("pubs");
+    long rule = source("S1", "By rule"), zob = source("S2", "By zobodat"), admin = source("S3", "By hand");
+    long c = id("pubs");
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'RULE'), (?, ?, 'ZOBODAT'),"
+        + " (?, ?, 'ADMIN')", c, rule, c, zob, c, admin);
+    for (long s : List.of(rule, zob, admin)) {
+      assertThat(call("POST", "/api/admin/collections/pubs/members/" + s, null).statusCode()).isEqualTo(204);
+    }
+    assertThat(jdbc.queryForList("SELECT DISTINCT origin FROM collection_source WHERE collection_id = ?", String.class, c))
+        .containsExactly("ADMIN");
+    assertThat(members("pubs")).containsExactly(rule, zob, admin);
+    // removing it now is the removal of an admin's member: no exclusion
+    assertThat(call("DELETE", "/api/admin/collections/pubs/members/" + zob, null).statusCode()).isEqualTo(204);
+    assertThat(exclusions("pubs")).isEmpty();
+  }
+
   @Test
   void bulkAddByFilter() throws Exception {
     create("pubs");

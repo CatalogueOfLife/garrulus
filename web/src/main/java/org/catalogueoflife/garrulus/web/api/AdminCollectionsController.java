@@ -171,14 +171,33 @@ public class AdminCollectionsController {
     return detail(find(slug));
   }
 
-  /** Deletes the collection with its members, rules, exclusions and follows. 204, or 404. */
+  /**
+   * The collection the indexer's ZOBODAT_SERIES job fills (its {@code ZobodatSeriesHandler.COLLECTION_SLUG}): deleting it
+   * would only see it made again, without the admin's exclusions.
+   */
+  static final String ZOBODAT_SLUG = "zobodat";
+
+  /**
+   * Deletes the collection with its members, rules, exclusions and follows. 204, or 404. 409 for a DOMAIN collection
+   * (the nightly rebuild would make it again from the journals' websites) and for {@code zobodat} (the ZOBODAT job
+   * would make it again, without its exclusions).
+   */
   @DeleteMapping("/api/admin/collections/{slug}")
   @Transactional
   public ResponseEntity<Void> delete(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
       @PathVariable String slug) {
     access.check(given);
-    collections.delete(find(slug).id());
+    Collection c = find(slug);
+    if ("DOMAIN".equals(c.kind())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "a DOMAIN collection cannot be deleted: the nightly rebuild makes it again from the journals' websites");
+    }
+    if (ZOBODAT_SLUG.equals(c.slug())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "the zobodat collection cannot be deleted: the ZOBODAT job fills it and would make it again; remove journals instead");
+    }
+    collections.delete(c.id());
     return ResponseEntity.noContent().build();
   }
 

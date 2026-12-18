@@ -117,8 +117,8 @@ describe('AdminCollectionsPage', () => {
     expect(body).toEqual({ title: 'springer.com', description: 'Springer journals' });
   });
 
-  it('deletesAfterAskingAndNamesTheRebuildForADomainCollection', async () => {
-    useList();
+  it('deletesACuratedCollectionAfterAsking', async () => {
+    useList([coll({ slug: 'pubs', title: 'Publishers' }), springer]);
     const deleted: string[] = [];
     server.use(http.delete('/api/admin/collections/:slug', ({ params }) => {
       deleted.push(String(params.slug));
@@ -131,9 +131,24 @@ describe('AdminCollectionsPage', () => {
     expect(deleted).toHaveLength(0); // asks first
     expect(within(rows[0]).getByText(/members, rules and follows go with it/)).toBeInTheDocument();
     await user.click(within(rows[0]).getByRole('button', { name: 'Yes, delete' }));
-    await waitFor(() => expect(deleted).toEqual(['zobodat']));
-    await user.click(within(rows[1]).getByRole('button', { name: 'Delete' }));
-    expect(within(rows[1]).getByText(/nightly rebuild creates it again/)).toBeInTheDocument();
+    await waitFor(() => expect(deleted).toEqual(['pubs']));
+  });
+
+  it('neverOffersToDeleteTheZobodatOrAWebsiteCollection', async () => {
+    useList();
+    const deleted: string[] = [];
+    server.use(http.delete('/api/admin/collections/:slug', ({ params }) => {
+      deleted.push(String(params.slug));
+      return new HttpResponse(null, { status: 409 });
+    }));
+    renderApp(<AdminCollectionsPage />, '/admin/collections');
+    const rows = await screen.findAllByTestId('collection-row');
+    const zobodat = within(rows[0]).getByRole('button', { name: /^Delete: The ZOBODAT collection cannot be deleted/ });
+    expect(zobodat).toBeDisabled();
+    const website = within(rows[1]).getByRole('button', { name: /^Delete: A website collection cannot be deleted/ });
+    expect(website).toBeDisabled();
+    expect(website).toHaveAttribute('title', expect.stringMatching(/nightly rebuild creates it again/));
+    expect(deleted).toHaveLength(0);
   });
 
   it('queuesTheRebuild', async () => {

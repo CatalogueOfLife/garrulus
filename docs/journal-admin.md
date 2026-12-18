@@ -188,7 +188,9 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
   /api/admin/collections/{slug}` changes `title`, `description` and `homepage` (a missing field stays, null or blank empties
   description and homepage; anything else is a 400). On a DOMAIN collection only title and description (a homepage is a 400),
   and `titleSetByAdmin` becomes true, so the nightly rebuild keeps them. `DELETE` removes the collection with members,
-  rules, exclusions and follows (204).
+  rules, exclusions and follows (204); a DOMAIN collection and the collection `zobodat` are a 409 (the rebuild or the
+  ZOBODAT job would make them again, without the exclusions), and the Collections page shows their Delete disabled with
+  the reason.
 - `PUT /api/admin/collections/{slug}/rules` `["springer.com", ...]` replaces the rule domains of a CURATED collection (409
   for a DOMAIN one): each is trimmed, lower-cased, a leading `www.` dropped, checked as a host name of at least two labels
   (else 400) and de-duplicated. It queues `REBUILD_COLLECTIONS` `{}` at BACKGROUND (the handler is the indexer's
@@ -197,7 +199,8 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
   task goes under `…:next` (then `:next2`, ...), so every save is followed by a rebuild that starts after it. `POST /api/admin/collections/rebuild` queues the same task (202 `{id}`).
 - `POST/DELETE /api/admin/collections/{slug}/members/{sourceId}` add or remove one journal (204); 409 on a DOMAIN collection
   (its members follow the journals' websites), 404 for an unknown collection or journal, and for a DELETE of a journal that
-  is no member. An added journal is an `ADMIN` member and its exclusion is lifted. Removing an `ADMIN` member only removes
+  is no member. An added journal is an `ADMIN` member and its exclusion is lifted; adding one the rule or the ZOBODAT job
+  put there makes it an `ADMIN` member, so neither takes it away again. Removing an `ADMIN` member only removes
   it; removing a `RULE` or `ZOBODAT` member also records an exclusion, so the rule or the ZOBODAT job never adds it again.
   A merge or fold moves the removed journal's memberships to the survivor (not into a collection that excludes the
   survivor) and its exclusions too (not where the survivor is a member), so an admin's removal outlives the merge.
