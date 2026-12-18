@@ -178,6 +178,8 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
 - `GET /api/admin/collections?kind=` lists `{slug, kind, domain, title, description, homepage, titleSetByAdmin, journals}`
   (`journals` = public members; every collection is listed, also a DOMAIN one without public journals). `GET
   /api/admin/collections/{slug}` adds `journalIds` (all members), `rules` and `exclusions`; 404 for an unknown slug.
+  `GET /api/admin/sources/{id}` carries `collections`: `[{slug, title, kind, origin}]` (sorted by title; `origin` ADMIN, RULE, DOMAIN
+  or ZOBODAT), which the journal page lists with add and remove.
 - `POST /api/admin/collections` `{slug, title, description?, homepage?}` creates a CURATED collection (201 with the detail).
   The slug is `[a-z0-9]+(-[a-z0-9]+)*`, at most 40 (else 400) and fixed for good; a slug any collection has (a DOMAIN
   collection's too) is a 409. `homepage` is a link only (never fetched): an http(s) URL. `PATCH
@@ -199,3 +201,10 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
   (the journal list's filter as for `bulk-tier`: 409 `{"total"}` when it no longer holds `expected`, at most 5000) does the
   same for many journals and answers `{"changed","unchanged","failed":[{id,error}]}`. 404 for an unknown collection, 409 for
   a DOMAIN one, 400 for another action, both or neither of `ids` and `filter`, or an unknown filter key.
+
+The admin pages: "Collections" in the admin menu (`/admin/collections`: the table with create, edit, delete and "Rebuild domain
+collections"; "Members" opens one collection, `?open=<slug>`, with its rules, exclusions and members, add and remove for a
+CURATED one only). The Journals page has a Collection filter, bulk "Add to collection…" / "Remove from collection…" (the ticked
+journals, else every journal of the filter) and a Status filter that shows **Active** by default (no `status` in the address
+sends `publicationStatus=ACTIVE`; `status=any` sends none; a search `q`, "Revival proposals only" or a collection turn the
+default off).

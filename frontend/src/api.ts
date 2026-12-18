@@ -715,7 +715,10 @@ export interface AdminSourceDetail {
   feedDiscovery?: AdminFeedDiscovery | null;
   /** OpenAlex source ids merged into this journal (sorted); their works are harvested under it. `[]` or absent for none. */
   aliases?: string[];
+  /** The collections the journal is a member of, with the origin of the membership (ADMIN, RULE, DOMAIN or ZOBODAT). */
+  collections?: AdminCollectionRef[];
 }
+export interface AdminCollectionRef { slug: string; title: string; kind: 'CURATED' | 'DOMAIN'; origin?: string | null }
 export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 'UNCONFIRMED' | 'REFUSED' | 'NO_HOMEPAGE';
 /** What `DISCOVER_FEEDS` found for a journal: the candidates as a site lookup reports them. */
 export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutcome; candidates: LookupFeed[] }
@@ -729,6 +732,8 @@ export interface AdminSourceFilter {
   homepage?: boolean;
   /** One level (TAXONOMIC, SPECIES, BROAD, NONE) or UNMEASURED. */
   level?: string;
+  /** A collection slug: only its member journals, public or not. */
+  collection?: string;
 }
 export interface AdminPatch {
   /** The admin's title, which the monthly seeding then keeps. */
@@ -876,6 +881,22 @@ export function bulkTierAdminSources(f: AdminSourceFilter, tier: Tier, expected:
     if (v !== undefined && v !== '' && k !== 'limit' && k !== 'offset' && k !== 'sort') filter[k] = String(v);
   }
   return send<BulkTierResult>('POST', '/api/admin/sources/bulk-tier', { filter, tier, expected });
+}
+export type BulkCollectionAction = 'ADD' | 'REMOVE';
+/**
+ * Adds journals to a curated collection or removes them: the ticked `ids`, or every journal of the admin list's filter
+ * (`expected` is the total shown; a filter that holds another number answers 409 `{total}` and changes nothing).
+ */
+export function bulkCollectionAdminSources(
+  target: { collection: string; action: BulkCollectionAction } & ({ ids: number[] } | { filter: AdminSourceFilter; expected: number }),
+): Promise<BulkTierResult> {
+  const { collection, action } = target;
+  if ('ids' in target) return send<BulkTierResult>('POST', '/api/admin/sources/bulk-collection', { collection, action, ids: target.ids });
+  const filter: Record<string, string> = {};
+  for (const [k, v] of Object.entries(target.filter)) {
+    if (v !== undefined && v !== '' && k !== 'limit' && k !== 'offset' && k !== 'sort') filter[k] = String(v);
+  }
+  return send<BulkTierResult>('POST', '/api/admin/sources/bulk-collection', { collection, action, filter, expected: target.expected });
 }
 export const sampleAdminSource = (id: number) => send<{ id: number }>('POST', `/api/admin/sources/${id}/sample`);
 /** Queues feed discovery for the journal now (202), whatever the automatic switch says. */
@@ -1055,3 +1076,31 @@ export interface LookupListItem {
 export const createLookup = (url: string, force = false) => send<{ id: number }>('POST', '/api/admin/lookups', { url, force });
 export const getLookup = (id: number | string) => getAdmin<Lookup>(`/api/admin/lookups/${encodeURIComponent(id)}`);
 export const listLookups = (limit = 20) => getAdmin<LookupListItem[]>(`/api/admin/lookups?limit=${limit}`);
+
+/** A collection in the admin list: `journals` are its public members; `titleSetByAdmin` keeps a DOMAIN collection's title through the rebuild. */
+export interface AdminCollection {
+  slug: string; kind: 'CURATED' | 'DOMAIN'; domain?: string | null; title: string; description?: string | null;
+  homepage?: string | null; titleSetByAdmin: boolean; journals: number;
+}
+/** One collection with all its members (`journalIds`, public or not), the rule domains and the journals a rule may not add. */
+export interface AdminCollectionDetail extends AdminCollection { journalIds: number[]; rules: string[]; exclusions: number[] }
+export const listAdminCollections = (kind?: 'CURATED' | 'DOMAIN') =>
+  getAdmin<AdminCollection[]>(kind ? `/api/admin/collections?${new URLSearchParams({ kind })}` : '/api/admin/collections');
+export const getAdminCollection = (slug: string) => getAdmin<AdminCollectionDetail>(`/api/admin/collections/${encodeURIComponent(slug)}`);
+/** A new curated collection (201; 400 for a bad slug, 409 for a taken one). The slug is final. */
+export const createAdminCollection = (c: { slug: string; title: string; description?: string | null; homepage?: string | null }) =>
+  send<AdminCollectionDetail>('POST', '/api/admin/collections', c);
+/** Changes title, description and homepage (a DOMAIN collection: title and description only). */
+export const patchAdminCollection = (slug: string, p: { title?: string; description?: string | null; homepage?: string | null }) =>
+  send<AdminCollectionDetail>('PATCH', `/api/admin/collections/${encodeURIComponent(slug)}`, p);
+export const deleteAdminCollection = (slug: string) => send<void>('DELETE', `/api/admin/collections/${encodeURIComponent(slug)}`);
+/** Replaces the rule domains of a curated collection; the server queues a rebuild. */
+export const setAdminCollectionRules = (slug: string, domains: string[]) =>
+  send<{ rules: string[] }>('PUT', `/api/admin/collections/${encodeURIComponent(slug)}/rules`, domains);
+export const addAdminCollectionMember = (slug: string, sourceId: number) =>
+  send<void>('POST', `/api/admin/collections/${encodeURIComponent(slug)}/members/${sourceId}`);
+/** Removes a member; one a rule or the ZOBODAT job added is also excluded, so it is not added again. */
+export const removeAdminCollectionMember = (slug: string, sourceId: number) =>
+  send<void>('DELETE', `/api/admin/collections/${encodeURIComponent(slug)}/members/${sourceId}`);
+/** Queues the rebuild of the DOMAIN collections and the members of the rules (202 `{id}`). */
+export const rebuildAdminCollections = () => send<{ id: number }>('POST', '/api/admin/collections/rebuild');

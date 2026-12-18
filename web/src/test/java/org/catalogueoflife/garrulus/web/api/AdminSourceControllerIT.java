@@ -1311,6 +1311,27 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(none.path("aliases").size()).isZero();
   }
 
+  @Test
+  void detailListsTheCollectionsWithTheOriginOfTheMembership() throws Exception {
+    long a = titled("Collected", "S2101", "{}");
+    jdbc.update("DELETE FROM collection");
+    long c1 = jdbc.queryForObject("INSERT INTO collection (slug, kind, title) VALUES ('a-pubs', 'CURATED', 'Zeta pubs') RETURNING id", Long.class);
+    long c2 = jdbc.queryForObject("INSERT INTO collection (slug, kind, domain, title) VALUES ('x-com', 'DOMAIN', 'x.com', 'Alpha site') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'RULE'), (?, ?, 'DOMAIN')", c1, a, c2, a);
+    JsonNode d = JSON.readTree(call("GET", "/api/admin/sources/" + a, null, "test-token").body());
+    assertThat(d.path("collections")).hasSize(2);
+    assertThat(d.path("collections").get(0).path("slug").asString()).isEqualTo("x-com");
+    assertThat(d.path("collections").get(0).path("kind").asString()).isEqualTo("DOMAIN");
+    assertThat(d.path("collections").get(0).path("origin").asString()).isEqualTo("DOMAIN");
+    assertThat(d.path("collections").get(1).path("slug").asString()).isEqualTo("a-pubs");
+    assertThat(d.path("collections").get(1).path("title").asString()).isEqualTo("Zeta pubs");
+    assertThat(d.path("collections").get(1).path("origin").asString()).isEqualTo("RULE");
+    JsonNode none = JSON.readTree(call("GET", "/api/admin/sources/" + titled("Alone", null, "{}"), null, "test-token").body());
+    assertThat(none.path("collections").isArray()).isTrue();
+    assertThat(none.path("collections").size()).isZero();
+    jdbc.update("DELETE FROM collection");
+  }
+
   private List<Long> groupOf(String path, long member) throws Exception {
     JsonNode groups = JSON.readTree(call("GET", path, null, "test-token").body());
     for (JsonNode g : groups) {

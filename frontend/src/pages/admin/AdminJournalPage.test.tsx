@@ -743,5 +743,63 @@ describe('AdminJournalPage merge', () => {
       expect(within(dialog).getByRole('link', { name: 'journal 44' })).toHaveAttribute('href', '/admin/journals/44');
     });
   });
+  describe('collections', () => {
+    const member = (slug: string, title: string, kind: 'CURATED' | 'DOMAIN', origin: string) => ({ slug, title, kind, origin });
+    const curated = [
+      { slug: 'zobodat', kind: 'CURATED', title: 'ZOBODAT', journals: 3, titleSetByAdmin: false },
+      { slug: 'zoo-mags', kind: 'CURATED', title: 'Zoo magazines', journals: 1, titleSetByAdmin: false },
+    ];
+    beforeEach(() => { server.use(http.get('/api/admin/collections', () => HttpResponse.json(curated))); });
+    it('listsTheCollectionsWithoutRemovalForADomainOne', async () => {
+      useDetail(detail({ collections: [member('zobodat', 'ZOBODAT', 'CURATED', 'RULE'), member('springer-com', 'springer.com', 'DOMAIN', 'DOMAIN')] }));
+      page();
+      const section = await screen.findByRole('region', { name: 'Collections' });
+      expect(within(section).getByText('ZOBODAT')).toBeInTheDocument();
+      expect(within(section).getByText(/added by a rule/)).toBeInTheDocument();
+      expect(within(section).getByText('springer.com')).toBeInTheDocument();
+      expect(within(section).getByRole('button', { name: 'Remove from ZOBODAT' })).toBeInTheDocument();
+      expect(within(section).queryByRole('button', { name: 'Remove from springer.com' })).toBeNull();
+      expect(within(section).getByText(/follows the journal.s website/)).toBeInTheDocument();
+    });
+    it('saysWhenItIsInNone', async () => {
+      useDetail(detail({ collections: [] }));
+      page();
+      expect(await within(await screen.findByRole('region', { name: 'Collections' })).findByText('In no collection.')).toBeInTheDocument();
+    });
+    it('addsItToACollectionItIsNotInYet', async () => {
+      let first = true;
+      server.use(http.get('/api/admin/sources/5', () => HttpResponse.json(detail({ collections: first ? [member('zobodat', 'ZOBODAT', 'CURATED', 'ADMIN')] : [] }))));
+      const added: string[] = [];
+      server.use(http.post('/api/admin/collections/:slug/members/:id', ({ params }) => {
+        added.push(`${params.slug}/${params.id}`);
+        return new HttpResponse(null, { status: 204 });
+      }));
+      page();
+      const section = await screen.findByRole('region', { name: 'Collections' });
+      const select = await within(section).findByLabelText('Add to a collection');
+      // the one it is in is not offered
+      expect(within(select).queryByRole('option', { name: 'ZOBODAT' })).toBeNull();
+      first = false;
+      const user = userEvent.setup();
+      await user.selectOptions(select, 'Zoo magazines');
+      await user.click(within(section).getByRole('button', { name: 'Add to collection' }));
+      await waitFor(() => expect(added).toEqual(['zoo-mags/5']));
+    });
+    it('removesItAfterAskingAndSaysAnExclusionStays', async () => {
+      useDetail(detail({ collections: [member('zobodat', 'ZOBODAT', 'CURATED', 'ZOBODAT')] }));
+      const removed: string[] = [];
+      server.use(http.delete('/api/admin/collections/:slug/members/:id', ({ params }) => {
+        removed.push(`${params.slug}/${params.id}`);
+        return new HttpResponse(null, { status: 204 });
+      }));
+      page();
+      const user = userEvent.setup();
+      const section = await screen.findByRole('region', { name: 'Collections' });
+      await user.click(within(section).getByRole('button', { name: 'Remove from ZOBODAT' }));
+      expect(removed).toHaveLength(0);
+      expect(within(section).getByText(/It will not be re-added automatically/)).toBeInTheDocument();
+      await user.click(within(section).getByRole('button', { name: 'Yes, remove' }));
+      await waitFor(() => expect(removed).toEqual(['zobodat/5']));
+    });
+  });
 });
-

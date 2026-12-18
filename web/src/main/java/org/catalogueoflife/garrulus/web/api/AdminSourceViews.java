@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
 import org.catalogueoflife.garrulus.store.discipline.ClassificationRawMapper;
 import org.catalogueoflife.garrulus.store.discipline.RawClassification;
 import org.catalogueoflife.garrulus.store.feed.FeedDiscovery;
@@ -103,7 +104,10 @@ public class AdminSourceViews {
       String disciplineSetBy, @Nullable String disciplineSource, List<RawClassification> classifications,
       @Nullable Integer lastIssueYear, @Nullable String ceasedReason, @Nullable SourceRef continuedBy,
       @Nullable LocalDate dormantSince, @Nullable JsonNode dormantEvidence, @Nullable FeedDiscoveryView feedDiscovery,
-      List<String> aliases) {}
+      List<String> aliases, List<CollectionView> collections) {}
+
+  /** A collection the journal is a member of; {@code origin}: ADMIN, RULE, DOMAIN or ZOBODAT. */
+  public record CollectionView(String slug, String title, String kind, @Nullable String origin) {}
 
   /**
    * The journal's last feed discovery ({@code DISCOVER_FEEDS}): when it ran, its outcome ({@code ROUTE_ADDED},
@@ -124,14 +128,16 @@ public class AdminSourceViews {
   private final int minArticles;
   private final float actShare;
   private final SourceAliasMapper aliases;
+  private final CollectionMapper collections;
 
   public AdminSourceViews(SourceMapper sources, SourceSignalMapper signals, SourceSampleMapper samples,
       SourceRouteMapper routes, RegistrationMapper registrations, ClassificationRawMapper classifications,
-      FeedDiscoveryMapper discoveries, SourceAliasMapper aliases,
+      FeedDiscoveryMapper discoveries, SourceAliasMapper aliases, CollectionMapper collections,
       @Value("${garrulus.levels.min-articles:5}") int minArticles,
       @Value("${garrulus.levels.taxonomic-act-share:0.05}") float taxonomicActShare) {
     this.sources = sources;
     this.aliases = aliases;
+    this.collections = collections;
     this.discoveries = discoveries;
     this.signals = signals;
     this.samples = samples;
@@ -184,7 +190,8 @@ public class AdminSourceViews {
         classifications.forSource(s.id()), s.lastIssueYear(), s.ceasedReason(),
         continued == null ? null : new SourceRef(continued.id(), continued.title()), s.dormantSince(),
         s.dormantEvidence() == null ? null : JSON.readTree(s.dormantEvidence()), feedDiscovery(s.id()),
-        aliases.forSource(s.id()));
+        aliases.forSource(s.id()), collections.forSource(s.id()).stream()
+            .map(c -> new CollectionView(c.slug(), c.title(), c.kind(), collections.memberOrigin(c.id(), s.id()))).toList());
   }
 
   private @Nullable FeedDiscoveryView feedDiscovery(long sourceId) {

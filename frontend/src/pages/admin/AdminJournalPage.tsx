@@ -3,7 +3,8 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ApiError, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminSources, patchAdminSource, sampleAdminSource,
+  ApiError, addAdminCollectionMember, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminCollections, listAdminSources,
+  patchAdminSource, removeAdminCollectionMember, sampleAdminSource,
   type AdminLevel, type AdminPatch, type AdminSample, type AdminSource, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
 } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -200,6 +201,61 @@ function LevelSection({ d, patch }: { d: AdminSourceDetail; patch: (p: AdminPatc
         <Button variant="outline" disabled={!pinned} onClick={() => patch({ releaseLevel: true })}>Release pin</Button>
       </div>
     </Section>
+  );
+}
+
+const ORIGIN_WORDS: Record<string, string> = {
+  ADMIN: 'added by an admin', RULE: 'added by a rule', DOMAIN: 'follows the journal’s website', ZOBODAT: 'added by the ZOBODAT job',
+};
+
+/**
+ * The collections the journal is in, with the origin of each membership. A website collection follows the journal's
+ * homepage and is not edited by hand; a curated one can be left, and the journal added to another. Removing a member
+ * a rule or the ZOBODAT job added excludes it from them.
+ */
+function CollectionsSection({ d }: { d: AdminSourceDetail }) {
+  const id = d.source.id;
+  const client = useQueryClient();
+  const [chosen, setChosen] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const curated = useQuery({ queryKey: ['admin', 'collections', 'CURATED'], queryFn: () => listAdminCollections('CURATED') });
+  const refresh = () => {
+    setProblem(null);
+    client.invalidateQueries({ queryKey: ['admin', 'source', String(id)] });
+    client.invalidateQueries({ queryKey: ['admin', 'collection'] });
+    client.invalidateQueries({ queryKey: ['admin', 'collections'] });
+  };
+  const add = useMutation({ mutationFn: (slug: string) => addAdminCollectionMember(slug, id), onSuccess: () => { setChosen(''); refresh(); }, onError: (e) => setProblem(errMessage(e)) });
+  const remove = useMutation({ mutationFn: (slug: string) => removeAdminCollectionMember(slug, id), onSuccess: refresh, onError: (e) => setProblem(errMessage(e)) });
+  const mine = d.collections ?? [];
+  const options = (curated.data ?? []).filter((c) => !mine.some((m) => m.slug === c.slug));
+  return (
+    <section className={classes.section} aria-label="Collections">
+      <h2>Collections</h2>
+      {mine.length === 0 ? <p className={classes.muted}>In no collection.</p> : (
+        <ul>{mine.map((c) => (
+          <li key={c.slug} className={classes.actions}>
+            <Link to={`/admin/collections?open=${encodeURIComponent(c.slug)}`}>{c.title}</Link>
+            <span className={classes.muted}>{c.kind === 'DOMAIN' ? 'website' : 'curated'}, {ORIGIN_WORDS[c.origin ?? ''] ?? c.origin?.toLowerCase() ?? 'member'}</span>
+            {c.kind === 'CURATED' && (
+              <ConfirmButton size="xs" variant="subtle" color="red" confirmLabel="Yes, remove" loading={remove.isPending && remove.variables === c.slug}
+                onConfirm={() => remove.mutate(c.slug)}
+                question={<>Remove this journal from {c.title}? A member that a rule or the ZOBODAT job added is excluded. It will not be re-added automatically.</>}>
+                Remove from {c.title}
+              </ConfirmButton>
+            )}
+          </li>
+        ))}</ul>
+      )}
+      {options.length > 0 && (
+        <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+          <NativeSelect label="Add to a collection" value={chosen} onChange={(e) => setChosen(e.target.value)}
+            data={[{ value: '', label: 'Choose a collection' }, ...options.map((c) => ({ value: c.slug, label: c.title }))]} />
+          <Button loading={add.isPending} disabled={chosen === ''} onClick={() => add.mutate(chosen)}>Add to collection</Button>
+        </div>
+      )}
+      {problem && <Alert color="red">{problem}</Alert>}
+    </section>
   );
 }
 
@@ -476,6 +532,7 @@ export function AdminJournalPage() {
           <FeedDiscoverySection d={d} />
           <LevelSection key={`${s.level ?? ''}|${s.levelSetBy ?? ''}`} d={d} patch={patch} />
           <DisciplinesSection key={d.disciplines.join()} d={d} patch={patch} />
+          <CollectionsSection d={d} />
           <StatusSection key={s.publicationStatus} d={d} patch={patch} busy={patchM.isPending} />
           <MergeSection key={s.id} d={d} />
         </div>

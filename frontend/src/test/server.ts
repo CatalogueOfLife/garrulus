@@ -50,4 +50,7 @@ export const licencePagesHandler = http.get('/api/admin/licence-pages', () => Ht
 /** The collections: none unless a test says otherwise. */
 export const collectionsHandler = http.get('/api/collections', () => HttpResponse.json([]));
 
-export const server = setupServer(signedOut, collectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);
+/** The admin collections: none unless a test says otherwise. */
+export const adminCollectionsHandler = http.get('/api/admin/collections', () => HttpResponse.json([]));
+
+export const server = setupServer(signedOut, collectionsHandler, adminCollectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);

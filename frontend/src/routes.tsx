@@ -21,6 +21,7 @@ import { DesignPage } from './pages/DesignPage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { AdminJournalsPage } from './pages/admin/AdminJournalsPage';
 import { AdminJournalPage } from './pages/admin/AdminJournalPage';
+import { AdminCollectionsPage } from './pages/admin/AdminCollectionsPage';
 import { AdminLookupPage } from './pages/admin/AdminLookupPage';
 import { AdminLayersPage } from './pages/admin/AdminLayersPage';
 import { AdminRoutesPage } from './pages/admin/AdminRoutesPage';
@@ -52,6 +53,7 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/admin/journals" replace />} />
         <Route path="journals" element={<AdminJournalsPage />} />
         <Route path="journals/:id" element={<AdminJournalPage />} />
+        <Route path="collections" element={<AdminCollectionsPage />} />
         <Route path="lookups/:id" element={<AdminLookupPage />} />
         <Route path="routes" element={<AdminRoutesPage />} />
         <Route path="layers" element={<AdminLayersPage />} />

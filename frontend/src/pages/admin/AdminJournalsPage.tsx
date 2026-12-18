@@ -3,9 +3,9 @@ import { Alert, Button, Checkbox, Group, NativeSelect, SegmentedControl, Switch,
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  ApiError, addAdminSource, bulkTierAdminSources, dismissAdminDuplicates, findAdminDuplicates, getAdminSampleStats, listAdminDuplicates, listAdminSources,
-  patchAdminSource, undismissAdminDuplicates,
-  type AdminSource, type AdminSourceFilter, type DuplicateGroup, type DuplicateSource, type Tier,
+  ApiError, addAdminSource, bulkCollectionAdminSources, bulkTierAdminSources, dismissAdminDuplicates, findAdminDuplicates, getAdminSampleStats,
+  listAdminCollections, listAdminDuplicates, listAdminSources, patchAdminSource, undismissAdminDuplicates,
+  type AdminSource, type AdminSourceFilter, type BulkCollectionAction, type DuplicateGroup, type DuplicateSource, type Tier,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
@@ -61,12 +61,22 @@ const fmt = (n?: number | null, d = 1) => (n === null || n === undefined ? '–'
 /** The tier filter in the URL; without one, candidates, unless a search looks for a journal in any tier. */
 const tierOf = (p: URLSearchParams) => p.get('tier') ?? (p.get('q') ? ANY_TIER : 'CANDIDATE');
 
+/** The URL value of the "any status" choice. */
+const ANY_STATUS = 'any';
+/**
+ * The status filter in the URL. Without one, active journals only (ceased ones would flood the list), unless a search,
+ * the revival filter (ceased journals) or a collection is set: then any status.
+ */
+const statusOf = (p: URLSearchParams) =>
+  p.get('status') ?? (p.get('q') || p.get('revival') === '1' || p.get('collection') ? ANY_STATUS : 'ACTIVE');
+
 function filterOf(p: URLSearchParams): AdminSourceFilter {
-  const status = p.get('status');
+  const status = statusOf(p);
   const tier = tierOf(p);
   return {
     tier: tier === ANY_TIER ? undefined : tier, origin: p.get('origin') || undefined, country: p.get('country') || undefined,
     publicationStatus: status === 'ACTIVE' || status === 'CEASED' ? status : undefined,
+    collection: p.get('collection') || undefined,
     dormant: status === 'dormant' ? true : undefined,
     registered: p.get('registered') === '1' ? true : undefined,
     proposal: p.get('proposal') === '1' ? true : PROPOSALS.some((x) => x.value.length > 1 && x.value === p.get('proposal')) ? p.get('proposal')! : undefined,
@@ -288,6 +298,97 @@ function BulkAll({ filter, total }: { filter: AdminSourceFilter; total: number }
           {BULK_EFFECT[asking]}
           <Group mt="xs">
             <Button onClick={() => apply(asking)}>Set all {total} to {tierLabel(asking)}</Button>
+            <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
+          </Group>
+        </Alert>
+      )}
+      {result}
+    </div>
+  );
+}
+
+/** The collection filter: every collection by title (website collections as such), the chosen one even before the list loads. */
+function CollectionSelect({ value, onChange }: { value: string; onChange: (slug: string) => void }) {
+  const q = useQuery({ queryKey: ['admin', 'collections'], queryFn: () => listAdminCollections() });
+  const all = q.data ?? [];
+  const known = all.some((c) => c.slug === value);
+  const curated = all.filter((c) => c.kind === 'CURATED');
+  const sites = all.filter((c) => c.kind === 'DOMAIN');
+  return (
+    <NativeSelect label="Collection" value={value} onChange={(e) => onChange(e.target.value)}
+      data={[
+        { value: '', label: 'Any' },
+        ...(value && !known ? [{ value, label: value }] : []),
+        ...(curated.length ? [{ group: 'Collections', items: curated.map((c) => ({ value: c.slug, label: c.title })) }] : []),
+        ...(sites.length ? [{ group: 'Websites', items: sites.map((c) => ({ value: c.slug, label: c.title })) }] : []),
+      ]} />
+  );
+}
+
+/**
+ * "Add to collection…" and "Remove from collection…" for the ticked journals, or for every journal of the filter when
+ * none is ticked (the server refuses when the filter no longer holds the total shown). Only curated collections take
+ * members by hand. Asks first; removing a member that a rule or the ZOBODAT job added excludes it.
+ */
+function BulkCollection({ selected, filter, total, onDone }: {
+  selected: Map<number, string>; filter: AdminSourceFilter; total: number; onDone: () => void;
+}) {
+  const client = useQueryClient();
+  const q = useQuery({ queryKey: ['admin', 'collections', 'CURATED'], queryFn: () => listAdminCollections('CURATED') });
+  const [slug, setSlug] = useState('');
+  const [asking, setAsking] = useState<BulkCollectionAction | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ReactNode>(null);
+  const collections = q.data ?? [];
+  const chosen = collections.find((c) => c.slug === slug);
+  const ticked = selected.size > 0;
+  const count = ticked ? selected.size : total;
+  const noun = count === 1 ? 'journal' : 'journals';
+  const apply = async (action: BulkCollectionAction) => {
+    if (!chosen) return;
+    setAsking(null);
+    setResult(null);
+    setBusy(true);
+    try {
+      const r = await bulkCollectionAdminSources(ticked
+        ? { collection: chosen.slug, action, ids: [...selected.keys()] }
+        : { collection: chosen.slug, action, filter, expected: total });
+      const done = `${r.changed} ${r.changed === 1 ? 'journal' : 'journals'} changed${r.unchanged > 0 ? `; ${r.unchanged} already were` : ''}`;
+      setResult(r.failed.length === 0
+        ? <Alert mt="sm">{done}.</Alert>
+        : <Alert color="red" mt="sm">{done}; {r.failed.length} failed: {r.failed.map((x) => `${x.title}: ${x.error}`).join('; ')}</Alert>);
+      if (ticked) onDone();
+    } catch (e) {
+      const now = e instanceof ApiError && e.status === 409 ? (e.body as { total?: number } | undefined)?.total : undefined;
+      setResult(<Alert color="red" mt="sm">{now !== undefined
+        ? `Nothing changed: the filter now holds ${now} journals, not ${total}. Check the list and try again.`
+        : errMessage(e)}</Alert>);
+    } finally {
+      setBusy(false);
+      client.invalidateQueries({ queryKey: ['admin', 'sources'] });
+      client.invalidateQueries({ queryKey: ['admin', 'collection'] });
+      client.invalidateQueries({ queryKey: ['admin', 'collections'] });
+    }
+  };
+  if (collections.length === 0 || (total === 0 && !ticked) || (!ticked && total > MAX_BULK)) return result;
+  const scope = ticked ? `${count} selected ${noun}` : `all ${count} ${noun} of this filter, on every page,`;
+  return (
+    <div>
+      <Group mt="sm" align="flex-end">
+        <NativeSelect label="Add to or remove from" value={slug} onChange={(e) => { setSlug(e.target.value); setAsking(null); }}
+          data={[{ value: '', label: 'Choose a collection' }, ...collections.map((c) => ({ value: c.slug, label: c.title }))]} />
+        <Button variant="outline" disabled={!chosen || busy} onClick={() => setAsking('ADD')}>Add to collection…</Button>
+        <Button variant="outline" disabled={!chosen || busy} onClick={() => setAsking('REMOVE')}>Remove from collection…</Button>
+        {busy && <span>Changing {count} {noun}…</span>}
+      </Group>
+      {asking && chosen && (
+        <Alert color="orange" mt="sm">
+          {asking === 'ADD' ? `Add ${scope} to ${chosen.title}?` : `Remove ${scope} from ${chosen.title}?`}{' '}
+          {asking === 'REMOVE' && 'A member that a rule or the ZOBODAT job added is excluded. It will not be re-added automatically.'}
+          <Group mt="xs">
+            <Button onClick={() => apply(asking)}>
+              {asking === 'ADD' ? `Add ${ticked ? '' : 'all '}${count} to ${chosen.title}` : `Remove ${ticked ? '' : 'all '}${count} from ${chosen.title}`}
+            </Button>
             <Button variant="subtle" onClick={() => setAsking(null)}>Cancel</Button>
           </Group>
         </Alert>
@@ -572,8 +673,9 @@ export function AdminJournalsPage() {
           data={[{ value: '', label: 'Any' }, ...ORIGINS]} />
         <TextInput label="Country" value={country} maxLength={2} w={90}
           onChange={(e) => setCountry(e.target.value.toUpperCase())} onBlur={() => set('country', country)} />
-        <NativeSelect label="Status" value={params.get('status') ?? ''} onChange={(e) => set('status', e.target.value)}
-          data={[{ value: '', label: 'Any' }, 'ACTIVE', 'CEASED', 'dormant']} />
+        <NativeSelect label="Status" value={statusOf(params)} onChange={(e) => set('status', e.target.value)}
+          data={[{ value: ANY_STATUS, label: 'Any' }, { value: 'ACTIVE', label: 'Active' }, { value: 'CEASED', label: 'Ceased' }, { value: 'dormant', label: 'Dormant' }]} />
+        <CollectionSelect value={params.get('collection') ?? ''} onChange={(v) => set('collection', v)} />
         <NativeSelect label="Without a working route" value={params.get('missing') ?? ''}
           onChange={(e) => set('missing', e.target.value)} data={[{ value: '', label: '–' }, ...ROUTE_LAYERS]} />
         <NativeSelect label="Has a homepage" value={params.get('homepage') ?? ''} onChange={(e) => set('homepage', e.target.value)}
@@ -586,6 +688,7 @@ export function AdminJournalsPage() {
             <p>{q.data.total} journals</p>
             <BulkTier selected={selected} onDone={() => setSelected(new Map())} />
             {selected.size === 0 && <BulkAll filter={f} total={q.data.total} />}
+            <BulkCollection selected={selected} filter={f} total={q.data.total} onDone={() => setSelected(new Map())} />
             <div className={classes.tableWrap}>
               <table className={classes.table}>
                 <thead><tr>

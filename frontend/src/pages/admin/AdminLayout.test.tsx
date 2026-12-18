@@ -16,5 +16,6 @@ describe('AdminLayout', () => {
     renderApp(<AdminLayout />, '/admin');
     expect(await screen.findByRole('link', { name: 'Layers' })).toHaveAttribute('href', '/admin/layers');
     expect(screen.getByRole('link', { name: 'Routes' })).toHaveAttribute('href', '/admin/routes');
+    expect(screen.getByRole('link', { name: 'Collections' })).toHaveAttribute('href', '/admin/collections');
   });
 });

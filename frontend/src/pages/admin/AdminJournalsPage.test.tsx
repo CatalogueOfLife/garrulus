@@ -155,7 +155,8 @@ describe('AdminJournalsPage', () => {
     expect(posted).toHaveLength(0); // asks first, naming the number
     await user.click(screen.getByRole('button', { name: 'Set all 1200 to Followed' }));
     expect(await screen.findByText(/1199 journals set to Followed; 1 failed: Revista G: no source 7/)).toBeInTheDocument();
-    expect(posted[0]).toEqual({ filter: { tier: 'CANDIDATE', proposal: 'FOLLOW' }, tier: 'FOLLOWED', expected: 1200 });
+    // "all matching" is exactly the filter shown, the Active default included
+    expect(posted[0]).toEqual({ filter: { tier: 'CANDIDATE', proposal: 'FOLLOW', publicationStatus: 'ACTIVE' }, tier: 'FOLLOWED', expected: 1200 });
     // the filter changed meanwhile: nothing is changed and the admin is told
     stale = true;
     await user.click(screen.getByRole('button', { name: 'Follow' }));
@@ -164,6 +165,122 @@ describe('AdminJournalsPage', () => {
     // ticking rows hides it: the bulk action is then the ticked rows'
     await user.click(screen.getByLabelText('Select Revista A'));
     expect(screen.queryByText(/of this filter:/)).toBeNull();
+  });
+  describe('status default', () => {
+    const watch = () => {
+      const seen: URLSearchParams[] = [];
+      server.use(http.get('/api/admin/sources', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ total: 0, items: [] });
+      }));
+      return seen;
+    };
+    it('hidesCeasedJournalsByDefault', async () => {
+      const seen = watch();
+      renderApp(<AdminJournalsPage />, '/admin/journals');
+      await waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen[0].get('publicationStatus')).toBe('ACTIVE');
+      expect(screen.getByLabelText('Status')).toHaveValue('ACTIVE');
+      expect(within(screen.getByLabelText('Status')).getByRole('option', { name: 'Active' })).toBeInTheDocument();
+    });
+    it('anyShowsEveryStatus', async () => {
+      const seen = watch();
+      renderApp(<AdminJournalsPage />, '/admin/journals');
+      await waitFor(() => expect(seen).toHaveLength(1));
+      await userEvent.setup().selectOptions(screen.getByLabelText('Status'), 'Any');
+      await waitFor(() => expect(seen).toHaveLength(2));
+      expect(seen[1].has('publicationStatus')).toBe(false);
+      expect(screen.getByTestId('location')).toHaveTextContent('status=any');
+      expect(screen.getByLabelText('Status')).toHaveValue('any');
+    });
+    it('statusAnyInTheAddressSendsNoStatus', async () => {
+      const seen = watch();
+      renderApp(<AdminJournalsPage />, '/admin/journals?status=any');
+      await waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen[0].has('publicationStatus')).toBe(false);
+    });
+    it('anExplicitStatusIsKept', async () => {
+      const seen = watch();
+      renderApp(<AdminJournalsPage />, '/admin/journals?status=CEASED');
+      await waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen[0].get('publicationStatus')).toBe('CEASED');
+    });
+    it.each([
+      ['a search', '?q=zoo'], ['the revival filter', '?revival=1'], ['a collection', '?collection=zobodat'],
+    ])('doesNotApplyWith%s', async (_n, query) => {
+      const seen = watch();
+      renderApp(<AdminJournalsPage />, `/admin/journals${query}`);
+      await waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen[0].has('publicationStatus')).toBe(false);
+      expect(screen.getByLabelText('Status')).toHaveValue('any');
+    });
+  });
+  describe('collections', () => {
+    const curated = [
+      { slug: 'zobodat', kind: 'CURATED', title: 'ZOBODAT', journals: 3, titleSetByAdmin: false },
+      { slug: 'zoo-mags', kind: 'CURATED', title: 'Zoo magazines', journals: 1, titleSetByAdmin: false },
+    ];
+    beforeEach(() => {
+      server.use(http.get('/api/admin/collections', ({ request }) => {
+        const kind = new URL(request.url).searchParams.get('kind');
+        return HttpResponse.json(kind === 'CURATED' ? curated : [...curated, { slug: 'springer-com', kind: 'DOMAIN', title: 'springer.com', journals: 9, titleSetByAdmin: false }]);
+      }));
+    });
+    it('filtersByCollection', async () => {
+      const seen: URLSearchParams[] = [];
+      server.use(http.get('/api/admin/sources', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ total: 0, items: [] });
+      }));
+      renderApp(<AdminJournalsPage />, '/admin/journals');
+      await waitFor(() => expect(seen).toHaveLength(1));
+      const select = screen.getByLabelText('Collection');
+      await screen.findByRole('option', { name: 'springer.com' });
+      await userEvent.setup().selectOptions(select, 'ZOBODAT');
+      await waitFor(() => expect(seen.at(-1)?.get('collection')).toBe('zobodat'));
+      expect(seen.at(-1)?.has('publicationStatus')).toBe(false);
+    });
+    it('addsTheTickedJournalsToACollection', async () => {
+      const posted: unknown[] = [];
+      server.use(
+        http.get('/api/admin/sources', () => HttpResponse.json({ total: 3, items: [item(1, 'Revista A'), item(2, 'Revista B'), item(3, 'Revista C')] })),
+        http.post('/api/admin/sources/bulk-collection', async ({ request }) => {
+          posted.push(await request.json());
+          return HttpResponse.json({ changed: 1, unchanged: 1, failed: [] });
+        }),
+      );
+      renderApp(<AdminJournalsPage />, '/admin/journals');
+      const user = userEvent.setup();
+      await user.click(await screen.findByLabelText('Select Revista A'));
+      await user.click(screen.getByLabelText('Select Revista B'));
+      await within(await screen.findByLabelText('Add to or remove from')).findByRole('option', { name: 'Zoo magazines' });
+      await user.selectOptions(screen.getByLabelText('Add to or remove from'), 'Zoo magazines');
+      await user.click(screen.getByRole('button', { name: 'Add to collection…' }));
+      expect(posted).toHaveLength(0); // asks first
+      await user.click(screen.getByRole('button', { name: 'Add 2 to Zoo magazines' }));
+      expect(await screen.findByText(/1 journal changed; 1 already were/)).toBeInTheDocument();
+      expect(posted[0]).toEqual({ collection: 'zoo-mags', action: 'ADD', ids: [1, 2] });
+    });
+    it('removesEveryJournalOfTheFilterFromACollection', async () => {
+      const posted: unknown[] = [];
+      server.use(
+        http.get('/api/admin/sources', () => HttpResponse.json({ total: 40, items: [item(1, 'Revista A')] })),
+        http.post('/api/admin/sources/bulk-collection', async ({ request }) => {
+          posted.push(await request.json());
+          return HttpResponse.json({ changed: 40, unchanged: 0, failed: [] });
+        }),
+      );
+      renderApp(<AdminJournalsPage />, '/admin/journals?q=rev');
+      const user = userEvent.setup();
+      await screen.findByText('All 40 journals of this filter:');
+      await within(await screen.findByLabelText('Add to or remove from')).findByRole('option', { name: 'ZOBODAT' });
+      await user.selectOptions(screen.getByLabelText('Add to or remove from'), 'ZOBODAT');
+      await user.click(screen.getByRole('button', { name: 'Remove from collection…' }));
+      expect(screen.getByText(/It will not be re-added automatically/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Remove all 40 from ZOBODAT' }));
+      expect(await screen.findByText(/40 journals changed/)).toBeInTheDocument();
+      expect(posted[0]).toEqual({ collection: 'zobodat', action: 'REMOVE', filter: { q: 'rev' }, expected: 40 });
+    });
   });
   it('showsTheLevelWithItsFigures', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 2, items: [
