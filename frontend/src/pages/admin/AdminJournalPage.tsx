@@ -262,8 +262,8 @@ function CollectionsSection({ d }: { d: AdminSourceDetail }) {
 /**
  * The ZOBODAT series mapped to the journal, with a link to each on zobodat.at (for the admin to open, Garrulus does not
  * call it from here) and the years of the volumes read. "Move" re-points a series to another journal (its route and the
- * ZOBODAT membership go along); "Detach" frees it. The weekly series job maps a detached series again unless something
- * has changed (the series' ISSN or title), so a detach is no ban.
+ * ZOBODAT membership go along); "Detach" frees it and pauses its route. Both are the admin's decision and stay: the weekly
+ * series job does not map the series again, a detached one is not even read; "Release" gives it back to the job's rules.
  */
 function ZobodatSection({ d }: { d: AdminSourceDetail }) {
   const id = d.source.id;
@@ -293,21 +293,27 @@ function ZobodatSection({ d }: { d: AdminSourceDetail }) {
             {z.volumes} {z.volumes === 1 ? 'volume' : 'volumes'}{z.years.length > 0 ? `, years ${z.years.join(', ')}` : ''}
             {z.outcome ? `, found by ${z.outcome}` : ''}{z.ceaseProposed ? ', no volume since the first year' : ''}
             {z.error ? `, last read failed: ${z.error}` : ''}
+            {z.adminSet ? ', fixed here by an admin' : ''}
           </div>
           <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
             <TextInput label="Move to journal (id)" value={target} w={200} onChange={(e) => setTarget(e.target.value)} />
             {targetId === null ? <Button variant="outline" disabled>Move series…</Button> : (
               <ConfirmButton variant="outline" confirmLabel="Yes, move" loading={change.isPending}
                 onConfirm={() => change.mutate({ seriesId: z.seriesId, action: 'MOVE', targetId })}
-                question={<>Move series {z.seriesId} with its route and its ZOBODAT membership to journal {targetId}?</>}>
+                question={<>Move series {z.seriesId} with its route and its ZOBODAT membership to journal {targetId}? The weekly job will keep it there, whatever its ISSN says.</>}>
                 Move series…
               </ConfirmButton>
             )}
             <ConfirmButton variant="outline" color="red" confirmLabel="Yes, detach" loading={change.isPending}
               onConfirm={() => change.mutate({ seriesId: z.seriesId, action: 'DETACH' })}
-              question={<>Detach series {z.seriesId}? The journal and its works stay; it leaves the ZOBODAT collection (and is not added again) when no other series is mapped to it.</>}>
+              question={<>Detach series {z.seriesId}? Its route is paused and the weekly job will not map or read the series again until you release it. The journal and its works stay; it leaves the ZOBODAT collection (and is not added again) when no other series is mapped to it.</>}>
               Detach series…
             </ConfirmButton>
+            {z.adminSet && (
+              <Button variant="subtle" loading={change.isPending} onClick={() => change.mutate({ seriesId: z.seriesId, action: 'RESET' })}>
+                Release series
+              </Button>
+            )}
           </div>
         </li>
       ))}</ul>

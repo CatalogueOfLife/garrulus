@@ -72,7 +72,8 @@ import tools.jackson.databind.node.ArrayNode;
  * ISSN, as the registry's identity); the series id is already mapped; the {@link JournalTitleKey} of the title matches
  * exactly one journal; else a journal is created (origin {@code ZOBODAT}, CANDIDATE, ISSNs and homepage as the series
  * gives them; CEASED, reason UNKNOWN and {@code last_issue_year} the newest year when the newest volume is before
- * {@code garrulus.first-year}). A series with no volume gets no journal (a mapped one keeps its journal). An existing
+ * {@code garrulus.first-year}). A series an admin moved or detached ({@code zobodat_series.admin_set}) is never mapped again: a
+ * moved one stays on its journal, a detached one gets none (no journal, route or collection) and is not even read. A series with no volume gets no journal (a mapped one keeps its journal). An existing
  * journal is never re-tiered or ceased: when the newest volume is before the first year, {@code cease_proposed} makes
  * the admin list propose {@code CEASE} for it while it is ACTIVE.
  *
@@ -217,6 +218,8 @@ public class ZobodatSeriesHandler implements TaskHandler {
     }
     if (row.readAt() != null && !row.readAt().isBefore(since)) {
       LOG.info("ZOBODAT series {} was read in this run already", row.seriesId()); // a task delivered again
+    } else if (row.adminSet() && row.sourceId() == null) {
+      LOG.info("ZOBODAT series {} was detached by an admin: not read", row.seriesId());
     } else {
       try {
         read(row);
@@ -293,7 +296,17 @@ public class ZobodatSeriesHandler implements TaskHandler {
       boolean gained = before != null && before.readAt() != null && volumes.stream()
           .anyMatch(v -> !known.contains(v.id()) && (v.year() == null || v.year() >= firstYear));
       series.saveRead(new ZobodatSeries(row.seriesId(), title, issns, homepage, volumesJson(volumes), fNewest, fOldest,
-          null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged(), null));
+          null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged(), null, false));
+      if (before != null && before.adminSet()) {
+        // an admin's decision stands: a moved series stays on its journal, a detached one gets none (no journal, route or
+        // collection); only a moved one is followed on (route, live harvest of a gained volume)
+        Long held = before.sourceId();
+        if (held != null) {
+          joinCollection(held);
+          afterMapping(row.seriesId(), held, fNewest, gained);
+        }
+        return;
+      }
       if (volumes.isEmpty() && (before == null || before.sourceId() == null)) {
         series.setOutcome(row.seriesId(), "NO_VOLUMES");
         return;

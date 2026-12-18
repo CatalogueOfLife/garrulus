@@ -135,6 +135,12 @@
       AND NOT EXISTS (SELECT 1 FROM source_route t WHERE t.source_id = #{to} AND t.layer = m.layer AND t.config = m.config)
   </update>
 
+  <update id="pauseZobodatRoute" flushCache="true">
+    UPDATE source_route SET status = 'PAUSED', last_error = #{reason}
+    WHERE source_id = #{sourceId} AND layer = 'HTML' AND config->>'adapter' = 'zobodat'
+      AND config->>'series' = CAST(#{seriesId} AS text)
+  </update>
+
   <delete id="deleteZobodatRoute" flushCache="true">
     DELETE FROM source_route WHERE source_id = #{sourceId} AND layer = 'HTML' AND config->>'adapter' = 'zobodat'
       AND config->>'series' = CAST(#{seriesId} AS text)

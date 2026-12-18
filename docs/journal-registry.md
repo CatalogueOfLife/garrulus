@@ -232,4 +232,5 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   visit ZOBODAT routes. The saved volume list, the mapping, the route and that task are one transaction, so a failure between
   them loses no signal: the retry finds the volume new again.
 - An admin corrects a mapping from the journal page: `PUT /api/admin/sources/{id}/zobodat-series` moves a series (with its route and
-  its membership of the collection) to another journal or detaches it (`docs/journal-admin.md`); the next weekly read maps a detached series again.
+  its membership of the collection) to another journal or detaches it (`docs/journal-admin.md`). That is a pin (`zobodat_series.admin_set`): the job never maps such a series again, and
+  does not read a detached one at all, until an admin releases it (`RESET`).

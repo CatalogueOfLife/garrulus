@@ -22,6 +22,8 @@ ALTER TABLE source ADD CONSTRAINT source_origin_check CHECK (origin IN ('SEED_TO
 -- found: ISSN, SERIES (mapped before), TITLE, NEW (created), NO_VOLUMES (no journal), GONE (the page answered 404).
 -- error: why the last attempt to read the page failed (the run went on), cleared by the next good read.
 -- cease_proposed: the newest volume is before garrulus.first-year (the admin list proposes CEASE for an ACTIVE journal).
+-- admin_set: an admin moved or detached the series (PUT /api/admin/sources/{id}/zobodat-series): ZOBODAT_SERIES never maps it again,
+-- a detached one (source_id null) is not read at all, until the admin resets it.
 CREATE TABLE zobodat_series (
   series_id integer PRIMARY KEY,
   title text NOT NULL,
@@ -37,6 +39,7 @@ CREATE TABLE zobodat_series (
   last_seen timestamptz NOT NULL DEFAULT now(),
   read_at timestamptz,
   last_changed timestamptz NOT NULL DEFAULT now(),
-  error text
+  error text,
+  admin_set boolean NOT NULL DEFAULT false
 );
 CREATE INDEX zobodat_series_source_idx ON zobodat_series (source_id);

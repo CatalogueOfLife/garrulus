@@ -1699,6 +1699,10 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(out.path("sourceId").asLong()).isEqualTo(b);
 
     assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isEqualTo(b);
+    // the decision is a pin: the weekly job never maps the series again
+    assertThat(jdbc.queryForObject("SELECT admin_set FROM zobodat_series WHERE series_id = 990101", Boolean.class)).isTrue();
+    assertThat(out.path("adminSet").asBoolean()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT outcome FROM zobodat_series WHERE series_id = 990101", String.class)).isEqualTo("SERIES");
     // the series' route moved, the journal's other routes did not
     assertThat(jdbc.queryForList("SELECT layer FROM source_route WHERE source_id = ?", String.class, b)).containsExactly("HTML");
     assertThat(jdbc.queryForList("SELECT layer FROM source_route WHERE source_id = ?", String.class, a)).containsExactly("OAI");
@@ -1751,12 +1755,46 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(r.statusCode()).isEqualTo(200);
     assertThat(JSON.readTree(r.body()).path("sourceId").isNull()).isTrue();
     assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isNull();
+    assertThat(jdbc.queryForObject("SELECT admin_set FROM zobodat_series WHERE series_id = 990101", Boolean.class)).isTrue();
+    // the series' route no longer harvests: paused (an admin sets it ACTIVE again), the journal's other route is untouched
+    assertThat(jdbc.queryForObject("SELECT status FROM source_route WHERE source_id = ? AND layer = 'HTML'", String.class, a))
+        .isEqualTo("PAUSED");
+    assertThat(jdbc.queryForObject("SELECT last_error FROM source_route WHERE source_id = ? AND layer = 'HTML'", String.class, a))
+        .isEqualTo("the series was detached by an admin");
+    assertThat(jdbc.queryForObject("SELECT status FROM source_route WHERE source_id = ? AND layer = 'OAI'", String.class, a))
+        .isEqualTo("ACTIVE");
     // the membership goes, with an exclusion (as an admin removal records it); journal, works and routes stay
     assertThat(jdbc.queryForObject("SELECT count(*) FROM collection_source", Long.class)).isZero();
     assertThat(jdbc.queryForList("SELECT source_id FROM collection_exclusion WHERE collection_id = ?", Long.class, c)).containsExactly(a);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE id = ?", Long.class, a)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM work WHERE id = ?", Long.class, work)).isEqualTo(1);
     jdbc.update("DELETE FROM work WHERE id = ?", work);
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+  }
+
+  @Test
+  void resetZobodatSeriesClearsThePinOnly() throws Exception {
+    long a = titled("Carinthia", null, "{}");
+    zobodatSeriesOf(a);
+    String path = "/api/admin/sources/" + a + "/zobodat-series";
+    assertThat(call("PUT", path, "{\"seriesId\":990101,\"action\":\"DETACH\"}", "test-token").statusCode()).isEqualTo(200);
+    // a detached series is addressed from any journal
+    long other = titled("Other", null, "{}");
+    HttpResponse<String> r = call("PUT", "/api/admin/sources/" + other + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"RESET\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("adminSet").asBoolean()).isFalse();
+    assertThat(jdbc.queryForObject("SELECT admin_set FROM zobodat_series WHERE series_id = 990101", Boolean.class)).isFalse();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isNull();
+    assertThat(jdbc.queryForObject("SELECT status FROM source_route WHERE source_id = ? AND layer = 'HTML'", String.class, a))
+        .isEqualTo("PAUSED"); // an admin sets the route ACTIVE again
+    // a series mapped to another journal is not reset from here
+    jdbc.update("UPDATE zobodat_series SET source_id = ?, admin_set = true WHERE series_id = 990101", a);
+    assertThat(call("PUT", "/api/admin/sources/" + other + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"RESET\"}", "test-token").statusCode()).isEqualTo(409);
+    assertThat(call("PUT", path, "{\"seriesId\":990101,\"action\":\"RESET\"}", "test-token").statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isEqualTo(a);
     jdbc.update("DELETE FROM zobodat_series");
     jdbc.update("DELETE FROM collection");
   }

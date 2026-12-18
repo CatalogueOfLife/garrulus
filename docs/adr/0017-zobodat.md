@@ -61,8 +61,8 @@ against zobodat.at before it is confirmed and Markus agrees):
   live harvest when a followed journal's series gained a volume, and the end of a route's onboarding queues its own backfill
   from the first year (`RouteBackfill.enqueueRoute`), also for a journal OpenAlex holds. Sampling reads an HTML route
   and the text of up to five PDFs transiently (nothing stored) so candidates are chosen by measurement; a journal that
-  cannot be measured yet gets no sample row. An admin can move a series to another journal or detach it
-  (`PUT /api/admin/sources/{id}/zobodat-series`, `docs/journal-admin.md`).
+  cannot be measured yet gets no sample row. An admin can move a series to another journal, detach it or release
+  it again (`PUT /api/admin/sources/{id}/zobodat-series`, `docs/journal-admin.md`); the decision is a pin.
 - **The matching rule (amendment to ADR-0008).** ZOBODAT lists no DOI and joins a German and an English title in one
   string, so the title rule rarely finds an article Crossref or OpenAlex holds. A record without a DOI therefore joins the
   work of the same journal, year, volume number and first page (ambiguity joins none; a different strong identifier of the
@@ -78,9 +78,9 @@ against zobodat.at before it is confirmed and Markus agrees):
   approved from the sampled candidates.
 - About 500,000 works on one GROBID take months; the downloads are not lost meanwhile. The pace, not the code, is the
   limit.
-- A detached series is mapped again by the next weekly read (its ISSN, title or a new journal), and an ISSN another
-  journal holds overrides a moved series: the admin mapping is a correction, not a pin. A pin would need a column on
-  `zobodat_series`, left for when it is needed.
+- An admin's mapping is a pin (`zobodat_series.admin_set`): MOVE keeps the series (and its route and membership) on the
+  chosen journal whatever its ISSN says, DETACH leaves it with no journal, pauses its route on the old one and stops the job
+  from reading it; both stay until RESET gives the series back to the job's rules.
 - Anubis's default policy challenges only User-Agents containing "Mozilla", which Garrulus's does not; ZOBODAT may never
   challenge it. The written summary asks ZOBODAT for its Anubis version and policy; an unknown answer fails safe into a
   refusal and a notice.

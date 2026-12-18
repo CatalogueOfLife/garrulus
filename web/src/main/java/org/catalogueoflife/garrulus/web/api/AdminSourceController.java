@@ -437,16 +437,22 @@ public class AdminSourceController {
 
   /** The slug of the collection of the ZOBODAT series' journals ({@code ZobodatSeriesHandler.COLLECTION_SLUG}, indexer). */
   static final String ZOBODAT_COLLECTION = "zobodat";
+  /** The {@code last_error} of a route paused because an admin detached its series. */
+  static final String DETACHED_REASON = "the series was detached by an admin";
 
   /**
    * Changes the mapping of a ZOBODAT series that is mapped to journal {@code {id}} ({@code ZOBODAT_SERIES} maps them,
-   * {@code docs/journal-registry.md}). {@code MOVE} re-points the series to {@code targetId} (an existing other journal,
-   * else 400) with its route, and the journal's membership of the collection {@code zobodat} moves along: the target
-   * joins (an exclusion of it is lifted) and the journal the series left is removed, without an exclusion, unless another
-   * series is still mapped to it. {@code DETACH} clears the mapping; the journal leaves the collection with an exclusion,
-   * as an admin's removal does (unless another series is still mapped to it). No journal, work or route is deleted,
-   * except a duplicate route of the same series when the target has one already. 404 for an unknown journal or series,
-   * 409 for a series mapped to another journal, 400 for anything else wrong. Returns the series after the change.
+   * {@code docs/journal-registry.md}); the decision is a pin ({@code zobodat_series.admin_set}): the weekly job never maps
+   * the series again. {@code MOVE} re-points the series to {@code targetId} (an existing other journal, else 400) with its
+   * route, and the journal's membership of the collection {@code zobodat} moves along: the target joins (an exclusion of it
+   * is lifted) and the journal the series left is removed, without an exclusion, unless another series is still mapped to
+   * it. {@code DETACH} clears the mapping, pauses the series' route (nothing harvests it; the route status endpoint can
+   * set it ACTIVE again) and removes the journal from the collection with an exclusion, as an admin's removal does
+   * (unless another series is still mapped to it); the job neither maps nor reads a detached series. {@code RESET} clears
+   * the pin (the weekly job maps the series by its rules again; it also takes a detached series, whatever {@code {id}}),
+   * changing nothing else. No journal or work is deleted, except a duplicate route of the same series when the target
+   * has one already. 404 for an unknown journal or series, 409 for a series mapped to another journal, 400 for anything
+   * else wrong. Returns the series after the change.
    */
   @PutMapping("/api/admin/sources/{id}/zobodat-series")
   public ResponseEntity<Object> zobodatSeries(
@@ -454,8 +460,9 @@ public class AdminSourceController {
       @PathVariable long id, @RequestBody ZobodatSeriesRequest req) {
     access.check(given);
     boolean move = "MOVE".equals(req.action());
-    if (!move && !"DETACH".equals(req.action())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action is MOVE or DETACH");
+    boolean reset = "RESET".equals(req.action());
+    if (!move && !reset && !"DETACH".equals(req.action())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action is MOVE, DETACH or RESET");
     }
     if (req.seriesId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "seriesId is required");
     if (move && req.targetId() == null) {
@@ -472,13 +479,18 @@ public class AdminSourceController {
     ZobodatSeries z = tx.execute(t -> {
       ZobodatSeries before = zobodatSeries.get(seriesId);
       if (before == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no ZOBODAT series " + seriesId);
-      if (before.sourceId() == null || before.sourceId() != id) {
+      boolean releasedDetached = reset && before.sourceId() == null;
+      if (!releasedDetached && (before.sourceId() == null || before.sourceId() != id)) {
         throw new ResponseStatusException(HttpStatus.CONFLICT, "series " + seriesId + " is not mapped to journal " + id);
+      }
+      if (reset) {
+        zobodatSeries.resetAdminSet(seriesId);
+        return zobodatSeries.get(seriesId);
       }
       Collection c = collections.bySlug(ZOBODAT_COLLECTION);
       if (move) {
         long to = req.targetId();
-        zobodatSeries.setSource(seriesId, to, "SERIES");
+        zobodatSeries.moveByAdmin(seriesId, to);
         if (routes.moveZobodatRoute(seriesId, id, to) == 0) routes.deleteZobodatRoute(seriesId, id);
         if (c != null) {
           collections.unexclude(c.id(), to);
@@ -489,6 +501,7 @@ public class AdminSourceController {
         }
       } else {
         zobodatSeries.detach(seriesId);
+        routes.pauseZobodatRoute(seriesId, id, DETACHED_REASON);
         if (c != null && zobodatSeries.forSource(id).isEmpty() && "ZOBODAT".equals(collections.memberOrigin(c.id(), id))) {
           membership.remove(c, id);
         }

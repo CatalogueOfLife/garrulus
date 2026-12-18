@@ -728,6 +728,8 @@ export interface AdminZobodatSeries {
   seriesId: number; title: string; url: string; sourceId: number | null; volumes: number; years: number[];
   newestYear?: number | null; oldestYear?: number | null; outcome?: string | null; ceaseProposed: boolean;
   readAt?: string | null; error?: string | null;
+  /** An admin moved or detached it: the weekly job never maps it again until it is reset. */
+  adminSet?: boolean;
 }
 export interface AdminCollectionRef { slug: string; title: string; kind: 'CURATED' | 'DOMAIN'; origin?: string | null }
 export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 'UNCONFIRMED' | 'REFUSED' | 'NO_HOMEPAGE';
@@ -1110,8 +1112,11 @@ export const setAdminCollectionRules = (slug: string, domains: string[]) =>
   send<{ rules: string[] }>('PUT', `/api/admin/collections/${encodeURIComponent(slug)}/rules`, domains);
 export const addAdminCollectionMember = (slug: string, sourceId: number) =>
   send<void>('POST', `/api/admin/collections/${encodeURIComponent(slug)}/members/${sourceId}`);
-/** Moves a ZOBODAT series, with its route and collection membership, to another journal, or detaches it from this one. */
-export const changeAdminZobodatSeries = (sourceId: number, change: { seriesId: number; action: 'MOVE'; targetId: number } | { seriesId: number; action: 'DETACH' }) =>
+/**
+ * Moves a ZOBODAT series, with its route and collection membership, to another journal, or detaches it from this one (its
+ * route is paused); both stay as decided until `RESET` gives the series back to the weekly job's rules.
+ */
+export const changeAdminZobodatSeries = (sourceId: number, change: { seriesId: number; action: 'MOVE'; targetId: number } | { seriesId: number; action: 'DETACH' | 'RESET' }) =>
   send<AdminZobodatSeries>('PUT', `/api/admin/sources/${sourceId}/zobodat-series`, change);
 /** Removes a member; one a rule or the ZOBODAT job added is also excluded, so it is not added again. */
 export const removeAdminCollectionMember = (slug: string, sourceId: number) =>

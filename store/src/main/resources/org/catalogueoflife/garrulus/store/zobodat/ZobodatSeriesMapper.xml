@@ -19,6 +19,7 @@
       <arg column="read_at" javaType="java.time.Instant"/>
       <arg column="last_changed" javaType="java.time.Instant"/>
       <arg column="error" javaType="string"/>
+      <arg column="admin_set" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
@@ -68,7 +69,15 @@
   </update>
 
   <update id="detach" flushCache="true">
-    UPDATE zobodat_series SET source_id = NULL, outcome = NULL WHERE series_id = #{seriesId}
+    UPDATE zobodat_series SET source_id = NULL, outcome = NULL, admin_set = true WHERE series_id = #{seriesId}
+  </update>
+
+  <update id="moveByAdmin" flushCache="true">
+    UPDATE zobodat_series SET source_id = #{sourceId}, outcome = 'SERIES', admin_set = true WHERE series_id = #{seriesId}
+  </update>
+
+  <update id="resetAdminSet" flushCache="true">
+    UPDATE zobodat_series SET admin_set = false WHERE series_id = #{seriesId}
   </update>
 
   <select id="countSeenAt" resultType="int">

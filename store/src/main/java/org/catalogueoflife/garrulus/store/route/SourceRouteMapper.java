@@ -73,6 +73,12 @@ public interface SourceRouteMapper {
    */
   int moveZobodatRoute(@Param("seriesId") int seriesId, @Param("from") long from, @Param("to") long to);
 
+  /**
+   * Pauses the ZOBODAT route of the series of the journal (status {@code PAUSED}, {@code last_error} {@code reason}), so
+   * nothing harvests it; the admin's route status endpoint can set it ACTIVE again. Returns how many (0 or 1).
+   */
+  int pauseZobodatRoute(@Param("seriesId") int seriesId, @Param("sourceId") long sourceId, @Param("reason") String reason);
+
   /** Deletes the ZOBODAT route of the series of the journal (with its harvest state); returns how many (0 or 1). */
   int deleteZobodatRoute(@Param("seriesId") int seriesId, @Param("sourceId") long sourceId);
 

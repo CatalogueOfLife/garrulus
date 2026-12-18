@@ -210,18 +210,24 @@ ZOBODAT series (V36, `docs/journal-registry.md` "ZOBODAT series", ADR-0017):
   years, newestYear, oldestYear, outcome, ceaseProposed, readAt, error}]` (`url` is the series page on zobodat.at, a link for
   the admin that nothing fetches; `years` the distinct volume years read, newest first; `outcome` how the journal was found,
   `error` why the last read failed). The journal page lists them in a "ZOBODAT" section (absent for a journal without a series).
-- `PUT /api/admin/sources/{id}/zobodat-series` `{seriesId, action: "MOVE"|"DETACH", targetId?}` changes the mapping of a series
-  that is mapped to journal `{id}` and answers the series after the change (200; admin only like the rest). `MOVE` re-points the
-  series to `targetId` (an existing journal other than `{id}`, else 400) and moves the series' route
-  (`{"adapter":"zobodat","series":N}`, with its status and harvest state) and the ZOBODAT collection membership along: the
-  target joins the collection `zobodat` (an exclusion of it is lifted), the journal the series left leaves it without an
-  exclusion, unless another series is still mapped to it; a duplicate route the target has already stays and the one of the
-  old journal is deleted. `DETACH` clears the mapping (`source_id` and `outcome` null) and removes the journal from the
-  collection with an exclusion, as an admin removal does (again unless another series is still mapped to it). Neither deletes a
-  journal or a work, and works already stored stay with their journal. 400 for a missing or unknown `action`, `seriesId` or
-  `targetId`, or a target that is the journal itself; 404 for an unknown journal (a merged one with `mergedInto`) or series; 409 for a series
-  mapped to another journal. A correction, not a pin: the next weekly `ZOBODAT_SERIES` read maps a detached series by its
-  rules again, and an ISSN another journal holds overrides a moved series.
+- `PUT /api/admin/sources/{id}/zobodat-series` `{seriesId, action: "MOVE"|"DETACH"|"RESET", targetId?}` changes the mapping of a series
+  that is mapped to journal `{id}` and answers the series after the change (200; admin only like the rest). The decision is a
+  **pin** (`zobodat_series.admin_set`, shown as `adminSet`): the weekly `ZOBODAT_SERIES` job never maps the series again (not
+  by ISSN, title or as a new journal). `MOVE` re-points the series to `targetId` (an existing journal other than `{id}`, else
+  400) and moves the series' route (`{"adapter":"zobodat","series":N}`, with its status and harvest state) and the ZOBODAT
+  collection membership along: the target joins the collection `zobodat` (an exclusion of it is lifted), the journal the
+  series left leaves it without an exclusion, unless another series is still mapped to it; a duplicate route the target has
+  already stays and the one of the old journal is deleted. The job goes on reading the moved series and its route. `DETACH`
+  clears the mapping (`source_id` and `outcome` null), **pauses the series' route** on the journal (`PAUSED`, `last_error` "the
+  series was detached by an admin"; nothing harvests it, `PATCH /api/admin/routes/{id}` can set it `ACTIVE`) and removes the
+  journal from the collection with an exclusion, as an admin removal does (again unless another series is still mapped to
+  it). The job neither maps nor reads a detached series (no journal, route or collection membership is made). `RESET` clears the
+  pin and nothing else: the next weekly read maps the series by its rules again (a detached one is accepted from any journal's
+  endpoint, since it has none; a paused route stays paused until an admin sets it active). Nothing deletes a journal or a
+  work, and works already stored stay with their journal. 400 for a missing or unknown `action`, `seriesId` or `targetId`, or
+  a target that is the journal itself; 404 for an unknown journal (a merged one with `mergedInto`) or series; 409 for a series
+  mapped to another journal. The journal page's "ZOBODAT" section has Move (by journal id), Detach and, for a pinned series,
+  Release, each asking first.
 
 The admin pages: "Collections" in the admin menu (`/admin/collections`: the table with create, edit, delete and "Rebuild domain
 collections"; "Members" opens one collection, `?open=<slug>`, with its rules, exclusions and members, add and remove for a

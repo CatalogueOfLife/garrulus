@@ -112,11 +112,12 @@ public class AdminSourceViews {
    * A ZOBODAT series mapped to the journal ({@code zobodat_series}): {@code url} is its page on zobodat.at (a link for
    * the admin, never fetched by the web app), {@code volumes} the number of volumes read, {@code years} their distinct
    * years, newest first; {@code outcome} says how the journal was found, {@code error} why the last read failed.
-   * {@code sourceId} is null once the series is detached.
+   * {@code sourceId} is null once the series is detached; {@code adminSet}: an admin moved or detached it, so the weekly
+   * job leaves it alone.
    */
   public record ZobodatSeriesView(int seriesId, String title, String url, @Nullable Long sourceId, int volumes,
       List<Integer> years, @Nullable Integer newestYear, @Nullable Integer oldestYear, @Nullable String outcome,
-      boolean ceaseProposed, @Nullable Instant readAt, @Nullable String error) {
+      boolean ceaseProposed, @Nullable Instant readAt, @Nullable String error, boolean adminSet) {
     static final String SERIES_URL = "https://www.zobodat.at/publikation_series.php?id=";
 
     static ZobodatSeriesView of(ZobodatSeries z) {
@@ -124,7 +125,8 @@ public class AdminSourceViews {
       java.util.TreeSet<Integer> years = new java.util.TreeSet<>(Collections.reverseOrder());
       for (JsonNode v : vols) if (v.path("year").isInt()) years.add(v.path("year").asInt());
       return new ZobodatSeriesView(z.seriesId(), z.title(), SERIES_URL + z.seriesId(), z.sourceId(), vols.size(),
-          List.copyOf(years), z.newestYear(), z.oldestYear(), z.outcome(), z.ceaseProposed(), z.readAt(), z.error());
+          List.copyOf(years), z.newestYear(), z.oldestYear(), z.outcome(), z.ceaseProposed(), z.readAt(), z.error(),
+          z.adminSet());
     }
   }
 

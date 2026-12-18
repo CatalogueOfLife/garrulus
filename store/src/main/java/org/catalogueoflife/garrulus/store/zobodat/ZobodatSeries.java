@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
  * mapped to. {@code readAt} is null while the series is only listed in the index. {@code outcome} says how the journal
  * was found ({@code ISSN}, {@code SERIES}, {@code TITLE}, {@code NEW}) or why there is none ({@code NO_VOLUMES},
  * {@code GONE}). {@code ceaseProposed}: the newest volume is before {@code garrulus.first-year}. {@code error}: why the last attempt to read
- * the page failed, null after a successful read.
+ * the page failed, null after a successful read. {@code adminSet}: an admin moved or detached the series, so the weekly job
+ * never maps it again (a detached one, with no journal, is not read either).
  */
 public record ZobodatSeries(
     int seriesId,
@@ -28,4 +29,5 @@ public record ZobodatSeries(
     Instant lastSeen,
     @Nullable Instant readAt,
     Instant lastChanged,
-    @Nullable String error) {}
+    @Nullable String error,
+    boolean adminSet) {}

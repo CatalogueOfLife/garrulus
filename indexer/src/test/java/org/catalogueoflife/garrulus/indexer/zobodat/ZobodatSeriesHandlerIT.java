@@ -583,4 +583,78 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     assertThat(series.get(21619).volumes()).contains("\"id\": 9001");
     assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
   }
+
+  @Test
+  void aDetachedSeriesStaysDetachedAndIsNotRead(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    long journal = series.get(2853).sourceId();
+    assertThat(series.get(2853).adminSet()).isFalse();
+    // what PUT /api/admin/sources/{id}/zobodat-series DETACH does
+    long collection = collections.bySlug("zobodat").id();
+    tx.executeWithoutResult(s -> {
+      series.detach(2853);
+      routes.pauseZobodatRoute(2853, journal, "the series was detached by an admin");
+      collections.removeMember(collection, journal);
+      collections.exclude(collection, journal);
+    });
+    assertThat(series.get(2853).adminSet()).isTrue();
+    assertThat(routes.forSource(journal)).singleElement().extracting(SourceRoute::status).isEqualTo("PAUSED");
+    long journals = count("SELECT count(*) FROM source");
+
+    run(h);
+    run(h);
+    ZobodatSeries z = series.get(2853);
+    assertThat(z.sourceId()).isNull();
+    assertThat(z.outcome()).isNull();
+    assertThat(z.adminSet()).isTrue();
+    assertThat(count("SELECT count(*) FROM source")).isEqualTo(journals); // no journal created again
+    assertThat(routes.forSource(journal)).singleElement().extracting(SourceRoute::status).isEqualTo("PAUSED");
+    assertThat(count("SELECT count(*) FROM source_route")).isEqualTo(2);
+    assertThat(collections.memberIds(collection)).doesNotContain(journal);
+    // never read again: its page (and the second page) was asked once, in the first run
+    verify(1, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
+        .withQueryParam("volumes_p", absent()));
+    // the other series are read in every run
+    verify(3, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("21619")));
+
+    // reset: the next run maps it by its rules again
+    series.resetAdminSet(2853);
+    run(h);
+    assertThat(series.get(2853).sourceId()).isNotNull();
+    assertThat(series.get(2853).adminSet()).isFalse();
+  }
+
+  @Test
+  void aMovedSeriesStaysOnItsTargetWhateverTheIssnSays(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long issnJournal = journal("Carinthia 2", "FOLLOWED", "0374-6771");
+    long target = journal("Target", "FOLLOWED");
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    assertThat(series.get(2853).sourceId()).isEqualTo(issnJournal);
+    assertThat(series.get(2853).outcome()).isEqualTo("ISSN");
+    // what PUT /api/admin/sources/{id}/zobodat-series MOVE does
+    tx.executeWithoutResult(s -> {
+      series.moveByAdmin(2853, target);
+      routes.moveZobodatRoute(2853, issnJournal, target);
+    });
+
+    run(h);
+    ZobodatSeries z = series.get(2853);
+    assertThat(z.sourceId()).isEqualTo(target); // the ISSN still points at the other journal
+    assertThat(z.outcome()).isEqualTo("SERIES");
+    assertThat(z.adminSet()).isTrue();
+    assertThat(routes.forSource(issnJournal)).isEmpty();
+    assertThat(routes.forSource(target)).singleElement().extracting(SourceRoute::config).asString().contains("2853");
+    assertThat(collections.memberIds(collections.bySlug("zobodat").id())).contains(target);
+    // a moved series is still read: its next run saw its volumes
+    assertThat(z.readAt()).isNotNull();
+
+    // RESET gives it back to the rules: the ISSN wins again
+    series.resetAdminSet(2853);
+    run(h);
+    assertThat(series.get(2853).sourceId()).isEqualTo(issnJournal);
+  }
 }

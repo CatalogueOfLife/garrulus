@@ -855,8 +855,28 @@ describe('AdminJournalPage merge', () => {
       await user.click(within(section).getByRole('button', { name: 'Detach series…' }));
       expect(body).toBeUndefined();
       expect(within(section).getByText(/The journal and its works stay/)).toBeInTheDocument();
+      expect(within(section).getByText(/will not map or read the series again/)).toBeInTheDocument();
       await user.click(within(section).getByRole('button', { name: 'Yes, detach' }));
       await waitFor(() => expect(body).toEqual({ seriesId: 990101, action: 'DETACH' }));
+    });
+    it('releasesAPinnedSeries', async () => {
+      useDetail(detail({ zobodatSeries: [series({ adminSet: true })] }));
+      let body: unknown;
+      server.use(http.put('/api/admin/sources/5/zobodat-series', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(series({ adminSet: false }));
+      }));
+      page();
+      const section = await screen.findByRole('region', { name: 'ZOBODAT' });
+      expect(within(section).getByText(/fixed here by an admin/)).toBeInTheDocument();
+      await userEvent.setup().click(within(section).getByRole('button', { name: 'Release series' }));
+      await waitFor(() => expect(body).toEqual({ seriesId: 990101, action: 'RESET' }));
+    });
+    it('offersNoReleaseForASeriesNoAdminFixed', async () => {
+      useDetail(detail({ zobodatSeries: [series()] }));
+      page();
+      const section = await screen.findByRole('region', { name: 'ZOBODAT' });
+      expect(within(section).queryByRole('button', { name: 'Release series' })).toBeNull();
     });
     it('saysWhyAMoveWasRefused', async () => {
       useDetail(detail({ zobodatSeries: [series()] }));
