@@ -78,6 +78,17 @@ class HarvestConfigTest {
     assertThat(HarvestConfig.hostDelays("")).isEmpty();
   }
 
+  @Test
+  void maxInFlightIsParsed() {
+    assertThat(HarvestConfig.maxInFlight(" Zobodat.at=1, *.pensoft.net = 2 ,"))
+        .containsEntry("zobodat.at", 1).containsEntry("*.pensoft.net", 2).hasSize(2);
+    assertThat(HarvestConfig.maxInFlight("")).isEmpty();
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> HarvestConfig.maxInFlight("zobodat.at"));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> HarvestConfig.maxInFlight("zobodat.at=0"));
+  }
+
   /**
    * Every service base URL has its default in application.yml, so the environment trusts it; a Pensoft journal host is
    * not trusted (the template trusts nothing; the Pensoft route has its own channel).

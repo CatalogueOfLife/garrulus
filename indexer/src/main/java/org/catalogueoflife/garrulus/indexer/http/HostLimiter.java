@@ -3,8 +3,15 @@ package org.catalogueoflife.garrulus.indexer.http;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
 
-/** Spaces request starts for one host by a minimum interval. Thread-safe; share one per host. */
+/**
+ * Spaces request starts for one host by a minimum interval and, when built with a maximum, lets only that many requests
+ * be in flight at once ({@link #enter()}). Thread-safe; share one per host.
+ */
 public class HostLimiter {
 
   /** Sleeping seam so tests need no real waits. */
@@ -17,11 +24,56 @@ public class HostLimiter {
   private final Clock clock;
   private final Sleeper sleeper;
   private Instant nextSlot; // guarded by this
+  private final @Nullable Semaphore inFlight; // null: no limit, no locking
 
   public HostLimiter(Duration minInterval, Clock clock, Sleeper sleeper) {
+    this(minInterval, clock, sleeper, 0);
+  }
+
+  /** {@code maxInFlight} requests at most at once ({@link #enter()}); 0 or less: no limit. */
+  public HostLimiter(Duration minInterval, Clock clock, Sleeper sleeper, int maxInFlight) {
     this.minInterval = minInterval;
     this.clock = clock;
     this.sleeper = sleeper;
+    this.inFlight = maxInFlight > 0 ? new Semaphore(maxInFlight, true) : null;
+  }
+
+  /** The place of one request in flight; close it when the response is read or the stream closed. Idempotent. */
+  public static final class Slot implements AutoCloseable {
+    private static final Slot NONE = new Slot(null);
+
+    private final @Nullable Semaphore semaphore;
+    private final AtomicBoolean closed = new AtomicBoolean();
+
+    private Slot(@Nullable Semaphore semaphore) {
+      this.semaphore = semaphore;
+    }
+
+    @Override
+    public void close() {
+      if (semaphore != null && closed.compareAndSet(false, true)) semaphore.release();
+    }
+  }
+
+  /** True when this limiter caps the requests in flight. */
+  public boolean limited() {
+    return inFlight != null;
+  }
+
+  /**
+   * Blocks until a request may be in flight (at once without a limit; waiting callers are served in order). Close the
+   * slot on every path.
+   */
+  public Slot enter() throws InterruptedException {
+    if (inFlight == null) return Slot.NONE;
+    inFlight.acquire();
+    return new Slot(inFlight);
+  }
+
+  /** As {@link #enter()}, but null when no slot was free within {@code max}. */
+  public @Nullable Slot tryEnter(Duration max) throws InterruptedException {
+    if (inFlight == null) return Slot.NONE;
+    return inFlight.tryAcquire(max.toNanos(), TimeUnit.NANOSECONDS) ? new Slot(inFlight) : null;
   }
 
   public synchronized Duration minInterval() {

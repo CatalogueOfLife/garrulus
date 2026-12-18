@@ -170,6 +170,9 @@ garrulus:
   http:
     # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
     stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}
+    # hosts that allow only n requests in flight at once, whatever the number of workers: host=n,... (limiter keys:
+    # a host name, *.pensoft.net, zobodat.at for the site and its subdomains); the VM sets zobodat.at=1
+    max-in-flight: ${GARRULUS_HTTP_MAX_IN_FLIGHT:}
   # the register of the major services (Crossref, Europe PMC, OpenAlex, CLB, GROBID, ...): after `failures` failures in
   # a row (502, 503, 504, no connection; a 500 is an answer) a service is held down for `hold` and requests to it fail
   # fast (ServiceDown, the task waits without an attempt); after the hold one request is the test. Per service: garrulus.services.<id>.hold, id in

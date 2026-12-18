@@ -70,10 +70,33 @@ public class HarvestConfig {
   /** The default per-host intervals, each overridable as {@code garrulus.http.min-interval.<host>=<duration>}. */
   @Bean
   PoliteHttp politeHttp(Environment env, CrawlPolicy crawl, ServiceRegister services,
-      @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes) {
+      @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes,
+      @Value("${garrulus.http.max-in-flight:}") String maxInFlight) {
     return new PoliteHttp(httpClient(), intervals(env), PoliteHttp.userAgent(), Clock.systemUTC(),
         d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env), crawl,
-        services);
+        services, maxInFlight(maxInFlight));
+  }
+
+  /**
+   * {@code host=n,...}: the hosts (limiter keys: a host name, {@code *.pensoft.net}, {@code zobodat.at}) that allow
+   * only {@code n} requests in flight at once; blank entries skipped.
+   */
+  static Map<String, Integer> maxInFlight(String spec) {
+    Map<String, Integer> m = new HashMap<>();
+    for (String entry : spec.split(",")) {
+      if (entry.isBlank()) continue;
+      int eq = entry.indexOf('=');
+      if (eq <= 0) throw new IllegalArgumentException("garrulus.http.max-in-flight: not host=n: " + entry);
+      int n;
+      try {
+        n = Integer.parseInt(entry.substring(eq + 1).strip());
+      } catch (NumberFormatException e) {
+        throw new IllegalArgumentException("garrulus.http.max-in-flight: not host=n: " + entry, e);
+      }
+      if (n < 1) throw new IllegalArgumentException("garrulus.http.max-in-flight: n must be at least 1: " + entry);
+      m.put(entry.substring(0, eq).strip().toLowerCase(Locale.ROOT), n);
+    }
+    return m;
   }
 
   /**

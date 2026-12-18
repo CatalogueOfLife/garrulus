@@ -157,6 +157,7 @@ Read by more than one app.
 | `GARRULUS_SEARCH_SHARDS` | `garrulus.search.shards` | `5` | Primary shards of a new search index (`SEARCH_REBUILD`); the live index keeps its own until the next rebuild. |
 | `GARRULUS_STATS_CRON` | `garrulus.stats.cron` | `0 30 4 * * *` | Nightly rebuild of the statistics (ubiquity, taxon and language stats). |
 | `GARRULUS_HTTP_STATS_INTERVAL` | `garrulus.http.stats-interval` | `10m` | Period of the outbound HTTP statistics (log line and admin Status page). |
+| `GARRULUS_HTTP_MAX_IN_FLIGHT` | `garrulus.http.max-in-flight` | blank | Hosts that allow only `n` requests in flight at once, whatever the number of workers: `host=n,…`, by limiter key (a host name, `*.pensoft.net`, `zobodat.at` for that site and its subdomains); the VM sets `zobodat.at=1`. Other hosts are only spaced. |
 | `GARRULUS_SERVICES_HOLD` | `garrulus.services.hold` | `10m` | How long a major service (Crossref, Europe PMC, OpenAlex, CLB, GROBID, ...) that failed is held down: its requests fail fast and their tasks wait without an attempt; after the hold one request is the test. |
 | `GARRULUS_SERVICES_FAILURES` | `garrulus.services.failures` | `3` | Failures in a row (502, 503 or 504, or no connection; a 500 is an answer) that mark a service down. |
 | `GARRULUS_SERVICES_FAIL_FAST` | `garrulus.services.fail-fast` | `true` | Refuse requests to a service held down; `false` still keeps and shows the states. |

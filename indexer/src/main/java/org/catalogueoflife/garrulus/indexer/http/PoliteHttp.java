@@ -70,6 +70,8 @@ public class PoliteHttp {
   static final int THROTTLE_RETRIES = 3;
   static final Duration[] ERROR_BACKOFF = {Duration.ofSeconds(2), Duration.ofSeconds(8)};
   static final String PENSOFT_KEY = "*.pensoft.net";
+  /** One limiter for zobodat.at, every subdomain and every channel: the site allows one request at a time. */
+  static final String ZOBODAT_KEY = "zobodat.at";
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
   static final int MAX_REDIRECTS = 5;
   private static final Set<Integer> REDIRECTS = Set.of(301, 302, 303, 307, 308);
@@ -88,6 +90,7 @@ public class PoliteHttp {
   private final CrawlPolicy crawl;
   private final HttpStats stats = new HttpStats();
   private final ServiceRegister services;
+  private final Map<String, Integer> maxInFlight;
 
   /** The default of {@code garrulus.http.max-response-bytes}: 50 MiB. */
   public static final long DEFAULT_MAX_RESPONSE_BYTES = 52_428_800L;
@@ -128,6 +131,19 @@ public class PoliteHttp {
   public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
       CrawlPolicy crawl, ServiceRegister services) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, crawl, services,
+        Map.of());
+  }
+
+  /**
+   * As above, with {@code maxInFlight}: the limiter keys ({@link #keyFor}: a host, {@code *.pensoft.net},
+   * {@code zobodat.at}) that allow that many requests in flight at once, from {@code garrulus.http.max-in-flight}. Any
+   * other key is limited by spacing only.
+   */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight) {
+    this.maxInFlight = Map.copyOf(maxInFlight);
     this.services = services;
     this.crawl = crawl;
     this.hosts = hosts;
@@ -209,12 +225,16 @@ public class PoliteHttp {
     String key = keyFor(null, host);
     return limiters.computeIfAbsent(key,
         k -> new HostLimiter(intervals.getOrDefault(k, loopback(k) ? Duration.ZERO : DEFAULT_INTERVAL), clock,
-            sleeper));
+            sleeper, maxInFlight.getOrDefault(k, 0)));
   }
 
-  /** The key of a host's limiter: the host, {@code *.pensoft.net} for every Pensoft host, {@code channel|host}. */
+  /**
+   * The key of a host's limiter: the host, {@code *.pensoft.net} for every Pensoft host, {@code zobodat.at} for that
+   * site and its subdomains in every channel, {@code channel|host}.
+   */
   static String keyFor(@Nullable String channel, String host) {
     String h = host.toLowerCase(Locale.ROOT);
+    if (h.equals(ZOBODAT_KEY) || h.endsWith("." + ZOBODAT_KEY)) return ZOBODAT_KEY;
     channel = limiterChannel(channel);
     if (channel != null) return channel + "|" + h;
     return h.equals("pensoft.net") || h.endsWith(".pensoft.net") ? PENSOFT_KEY : h;
@@ -226,7 +246,7 @@ public class PoliteHttp {
    * interval (the exact host name), else the default; a null channel is the host's own limiter.
    */
   HostLimiter limiterFor(@Nullable String channel, String host) {
-    if (limiterChannel(channel) == null) return limiterFor(host);
+    if (keyFor(channel, host).equals(keyFor(null, host))) return limiterFor(host);
     String h = host.toLowerCase(Locale.ROOT);
     return limiters.computeIfAbsent(keyFor(channel, h),
         k -> new HostLimiter(intervals.getOrDefault(h, loopback(h) ? Duration.ZERO : DEFAULT_INTERVAL), clock,
@@ -305,7 +325,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, 0, null);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, 0, null, null);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -420,11 +440,27 @@ public class PoliteHttp {
   }
 
   /**
-   * {@code deadline}: a {@link System#nanoTime()} by which the answer must be complete, 0 for none. A service of the
-   * register is asked first (before any wait) and told the outcome, see the class comment.
+   * As {@link #get(URI, Map, String)}, but a host that caps its requests in flight ({@code garrulus.http.max-in-flight})
+   * is waited for at most {@code slotWait} per request sent: past it a {@link HostBusy}, nothing sent. The other
+   * overloads wait for the slot as long as it takes.
    */
+  public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
+      Duration slotWait) {
+    return get(uri, headers, channel, NONE_REFUSED, maxResponseBytes, 0, slotWait);
+  }
+
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused, long maxBytes, long deadline) {
+    return get(uri, headers, channel, refused, maxBytes, deadline, null);
+  }
+
+  /**
+   * {@code deadline}: a {@link System#nanoTime()} by which the answer must be complete, 0 for none. A service of the
+   * register is asked first (before any wait) and told the outcome, see the class comment. {@code slotWait}: how long
+   * to wait for an in-flight slot of a limited host, null for as long as it takes.
+   */
+  private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
+      Predicate<URI> refused, long maxBytes, long deadline, @Nullable Duration slotWait) {
     URI safe = redact(uri);
     try (Permit permit = acquire(uri, channel)) {
       Exchange x = new Exchange(uri, permit);
@@ -436,7 +472,8 @@ public class PoliteHttp {
       while (true) {
         Duration wait;
         try {
-          HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline, x);
+          HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline, x,
+              slotWait);
           int s = resp.statusCode();
           if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
           // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
@@ -568,7 +605,7 @@ public class PoliteHttp {
     try (Permit permit = acquire(uri, null)) {
       Exchange x = new Exchange(uri, permit);
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0, x);
+        HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0, x, null);
         int s = resp.statusCode();
         if (Permit.failureStatus(s)) {
           x.serverError(new HttpProblem(resp.uri() == null ? safe : redact(resp.uri()), s, true,
@@ -593,11 +630,13 @@ public class PoliteHttp {
    * site's hop passes the crawling policy before it is sent and its answer's opt-out headers are read; not for
    * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}). {@code x}
    * (null for robots.txt) learns each hop and its head for the service register; an answer of the start authority below
-   * 500 is reported at once, so a body that then fails still counts as an answer.
+   * 500 is reported at once, so a body that then fails still counts as an answer. A host that caps its requests in
+   * flight is entered before the spacing wait and left when the hop's body is read or its exchange ended (every hop of
+   * a redirect chain on its own); {@code slotWait} (null: as long as it takes) limits the wait for it ({@link HostBusy}).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
       AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, long deadline,
-      @Nullable Exchange x) throws IOException, InterruptedException {
+      @Nullable Exchange x, @Nullable Duration slotWait) throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
@@ -618,29 +657,38 @@ public class PoliteHttp {
         }
       }
       String key = keyFor(channel, uri.getHost());
-      stats.waited(key, limiterFor(channel, uri.getHost()).acquire());
-      HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
-          .header("User-Agent", userAgent);
-      // the caller's headers may carry a token: they stay on the start authority, only Accept follows a redirect
-      boolean sameAuthority = sameAuthority(start, uri);
-      headers.forEach((k, v) -> {
-        if (sameAuthority || "accept".equalsIgnoreCase(k)) b.header(k, v);
-      });
-      long sent = System.nanoTime();
+      HostLimiter limiter = limiterFor(channel, uri.getHost());
+      long sent;
       HttpResponse<byte[]> resp;
-      HttpResponse.BodyHandler<byte[]> handler = info -> {
-        if (x != null) x.head.set(info.statusCode());
-        return REDIRECTS.contains(info.statusCode()) && info.headers().firstValue("Location").isPresent()
-            ? HttpResponse.BodySubscribers.replacing(new byte[0])
-            : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
-            : new LimitedSubscriber(maxBytes, tooLarge);
-      };
+      long entering = System.nanoTime();
+      HostLimiter.Slot slot = enter(limiter, slotWait, uri);
+      Duration slotWaited = limiter.limited() ? Duration.ofNanos(System.nanoTime() - entering) : Duration.ZERO;
       try {
-        resp = deadline == 0 ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
-      } catch (IOException | HttpProblem | InterruptedException e) {
-        if (!(e instanceof InterruptedException)) stats.answered(key, 0, System.nanoTime() - sent);
-        if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)
-        throw e;
+        stats.waited(key, slotWaited.plus(limiter.acquire()));
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
+            .header("User-Agent", userAgent);
+        // the caller's headers may carry a token: they stay on the start authority, only Accept follows a redirect
+        boolean sameAuthority = sameAuthority(start, uri);
+        headers.forEach((k, v) -> {
+          if (sameAuthority || "accept".equalsIgnoreCase(k)) b.header(k, v);
+        });
+        sent = System.nanoTime();
+        HttpResponse.BodyHandler<byte[]> handler = info -> {
+          if (x != null) x.head.set(info.statusCode());
+          return REDIRECTS.contains(info.statusCode()) && info.headers().firstValue("Location").isPresent()
+              ? HttpResponse.BodySubscribers.replacing(new byte[0])
+              : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
+              : new LimitedSubscriber(maxBytes, tooLarge);
+        };
+        try {
+          resp = deadline == 0 ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
+        } catch (IOException | HttpProblem | InterruptedException e) {
+          if (!(e instanceof InterruptedException)) stats.answered(key, 0, System.nanoTime() - sent);
+          if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)
+          throw e;
+        }
+      } finally {
+        slot.close(); // the body is read (or the exchange ended): the next request to the host may go
       }
       // the answer time first: reporting to the register may write to the database
       stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
@@ -655,6 +703,14 @@ public class PoliteHttp {
       }
       uri = next;
     }
+  }
+
+  /** The in-flight slot of a limited host (a no-op one for any other); a {@link HostBusy} past {@code slotWait}. */
+  private HostLimiter.Slot enter(HostLimiter limiter, @Nullable Duration slotWait, URI uri)
+      throws InterruptedException {
+    HostLimiter.Slot slot = slotWait == null ? limiter.enter() : limiter.tryEnter(slotWait);
+    if (slot == null) throw new HostBusy(redact(uri));
+    return slot;
   }
 
   /**
