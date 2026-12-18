@@ -125,6 +125,15 @@ export function SourcePage() {
 
       <IdentifierLinks identifiers={s.identifiers} />
 
+      {s.collections?.length ? (
+        <p className={classes.matchRow}>
+          <span className={classes.matchLabel}>Collections:</span>{' '}
+          {s.collections.map((c, i) => (
+            <span key={c.slug}>{i > 0 ? ', ' : null}<Link to={`/collection/${encodeURIComponent(c.slug)}`}>{c.title}</Link></span>
+          ))}
+        </p>
+      ) : null}
+
       {me.data?.admin ? (
         <p className={classes.more}><Link to={`/admin/journals/${s.id}`}>Admin page</Link></p>
       ) : null}

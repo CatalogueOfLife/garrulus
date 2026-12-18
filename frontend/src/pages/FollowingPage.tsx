@@ -11,13 +11,14 @@ import { EmptyState } from '../ui/EmptyState';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 
-const TYPE_LABEL: Record<Subscription['type'], string> = { TAXON: 'Taxon', SOURCE: 'Journal', NAME: 'Name', TAXGROUP: 'Group' };
+const TYPE_LABEL: Record<Subscription['type'], string> = { TAXON: 'Taxon', SOURCE: 'Journal', NAME: 'Name', TAXGROUP: 'Group', COLLECTION: 'Collection' };
 const PART_LABEL: Record<string, string> = { TITLE: 'title', ABSTRACT: 'abstract', BODY: 'full text' };
 const targetPath = (s: Subscription) => ({
   TAXON: `/taxon/${encodeURIComponent(s.target)}`,
   SOURCE: `/source/${encodeURIComponent(s.target)}`,
   NAME: `/name/${encodeURIComponent(s.target)}`,
   TAXGROUP: `/?taxgroup=${encodeURIComponent(s.target)}`,
+  COLLECTION: `/collection/${encodeURIComponent(s.target)}`,
 })[s.type];
 
 export function FollowingPage() {

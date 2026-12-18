@@ -29,7 +29,7 @@ const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
  * default "Has scientific names" (switching it off counts).
  */
 export function activeFilterCount(f: WorkFilter): number {
-  const on = [f.taxon, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
+  const on = [f.taxon, f.collection, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
   return on.filter(Boolean).length;
 }
 
@@ -104,20 +104,20 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The filters the taxon tree's nightly figures can follow: besides the focus itself only years or one journal. */
-const TREE_KEYS = new Set(['taxon', 'hasNames', 'hasActs', 'offset', 'limit', 'source', 'yearFrom', 'yearTo']);
+/** The filters the taxon tree's nightly figures can follow: besides the focus itself only years, one journal or a collection. */
+const TREE_KEYS = new Set(['taxon', 'hasNames', 'hasActs', 'offset', 'limit', 'source', 'collection', 'yearFrom', 'yearTo']);
 
 /**
  * The scope of the taxon tree for these filters (a year range or a journal, and papers with acts), null when another
  * filter is set. The tree counts papers with an act on a name of each taxon, so it has no count of papers without acts.
  */
-export function treeScope(f: WorkFilter): { source?: string; yearFrom?: string; yearTo?: string; acts?: boolean } | null {
+export function treeScope(f: WorkFilter): { source?: string; collection?: string; yearFrom?: string; yearTo?: string; acts?: boolean } | null {
   for (const [k, v] of Object.entries(f)) {
     if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) continue;
     if (!TREE_KEYS.has(k)) return null;
   }
-  if ((f.source && (f.yearFrom || f.yearTo)) || f.hasNames === 'false' || f.hasActs === 'false') return null;
-  return { source: f.source, yearFrom: f.yearFrom, yearTo: f.yearTo, ...(f.hasActs === 'true' ? { acts: true } : {}) };
+  if (((f.source || f.collection) && (f.yearFrom || f.yearTo)) || f.hasNames === 'false' || f.hasActs === 'false') return null;
+  return { source: f.source, collection: f.collection, yearFrom: f.yearFrom, yearTo: f.yearTo, ...(f.hasActs === 'true' ? { acts: true } : {}) };
 }
 
 export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange }: Props) {

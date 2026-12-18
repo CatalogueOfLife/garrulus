@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Pagination, Skeleton, TextInput } from '@mantine/core';
+import { Alert, Button, CloseButton, Pagination, Skeleton, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, filterFromParams, filterToParams, getTaxGroups, listSources, searchWorks, TAXGROUP_NONE, withNamedDefault, type FacetName, type WorkFilter } from '../api';
+import { ApiError, filterFromParams, filterToParams, getCollection, getTaxGroups, listSources, searchWorks, TAXGROUP_NONE, withNamedDefault, type FacetName, type WorkFilter } from '../api';
 import { withMentionedIn } from '../components/MentionedInFilter';
 import { FollowActions } from '../components/FollowActions';
 import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
@@ -38,6 +38,14 @@ export function SearchPage() {
     placeholderData: (prev) => prev,
   });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
+  // the collection filter's chip names it; until its title arrives (or when it is unknown) the slug stands
+  const collection = useQuery({
+    queryKey: ['collection', filter.collection],
+    queryFn: () => getCollection(filter.collection!),
+    enabled: !!filter.collection,
+    staleTime: 600_000,
+    retry: false,
+  });
   const sources = useQuery({ queryKey: ['sources-total'], queryFn: () => listSources({ limit: 1 }), staleTime: 3600_000 });
   // design Newspaper: the newspaper front page while the search has no query and no filter but a chip's
   const [design] = useDesign();
@@ -105,6 +113,12 @@ export function SearchPage() {
       <p className={classes.count14}>
         {data && data.results.length ? `${data.total.toLocaleString('en')} works` : '\u00a0'}
       </p>
+      {filter.collection ? (
+        <p className={classes.count14}>
+          <span>Collection: {collection.data?.title ?? filter.collection}</span>
+          <CloseButton size="sm" aria-label="Remove collection filter" onClick={() => update({ collection: undefined, offset: undefined })} />
+        </p>
+      ) : null}
       {groupOnly && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
     </HeadRow>
   );

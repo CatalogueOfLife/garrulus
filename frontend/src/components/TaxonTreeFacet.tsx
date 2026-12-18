@@ -20,9 +20,11 @@ function Name({ t }: { t: TaxonCount }) {
  * shows, on one line, and the focus's children below it, each with its number of papers. A child opens it, a taxon on
  * the path goes back up to it, the root (or "All") clears the focus (`onFocus(undefined)`). Nothing shows without taxa.
  */
-export function TaxonTreeFacet({ focus, source, yearFrom, yearTo, acts = false, onFocus, note, side = false }: {
+export function TaxonTreeFacet({ focus, source, collection, yearFrom, yearTo, acts = false, onFocus, note, side = false }: {
   focus?: string;
   source?: string;
+  /** A collection slug: the journals of the collection (not together with years). */
+  collection?: string;
   yearFrom?: string;
   yearTo?: string;
   /** Count only papers with a nomenclatural act on a name under each taxon. */
@@ -37,8 +39,8 @@ export function TaxonTreeFacet({ focus, source, yearFrom, yearTo, acts = false, 
   const [allOf, setAllOf] = useState<string | null>(null);
   const all = allOf === (focus ?? '');
   const q = useQuery({
-    queryKey: ['taxon-tree', focus, source, yearFrom, yearTo, acts, all],
-    queryFn: () => getTaxonTree({ taxon: focus, source, yearFrom, yearTo, acts, all }),
+    queryKey: ['taxon-tree', focus, source, collection, yearFrom, yearTo, acts, all],
+    queryFn: () => getTaxonTree({ taxon: focus, source, collection, yearFrom, yearTo, acts, all }),
     placeholderData: (prev) => prev,
     staleTime: 600_000,
   });

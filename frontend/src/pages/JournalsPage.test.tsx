@@ -99,4 +99,37 @@ describe('JournalsPage', () => {
     renderApp(<JournalsPage />, '/journals');
     expect(await screen.findByRole('link', { name: 'Register a journal' })).toHaveAttribute('href', '/signin?next=%2Fjournals');
   });
+
+  it('offersACollectionSelectOnlyWhenCollectionsExist', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 1, limit: 50, offset: 0, results: [item(7, 'Zootaxa')] });
+    }));
+    const first = renderApp(<JournalsPage />, '/journals');
+    await screen.findByRole('link', { name: 'Zootaxa' });
+    expect(screen.queryByLabelText('Collection')).toBeNull(); // none to choose from: no select
+    first.unmount();
+
+    const col = (slug: string, kind: string, title: string) => ({ slug, kind, domain: null, title, description: null, homepage: null, journals: 3 });
+    server.use(http.get('/api/collections', () => HttpResponse.json([
+      col('zobodat', 'CURATED', 'ZOBODAT'), col('springer-com', 'DOMAIN', 'springer.com'),
+    ])));
+    renderApp(<JournalsPage />, '/journals');
+    const select = await screen.findByLabelText('Collection');
+    const groups = Array.from(select.querySelectorAll('optgroup'));
+    expect(groups.map((g) => g.label)).toEqual(['Collections', 'Websites']);
+    expect(within(groups[0] as HTMLElement).getByRole('option', { name: 'ZOBODAT' })).toHaveValue('zobodat');
+    expect(within(groups[1] as HTMLElement).getByRole('option', { name: 'springer.com' })).toHaveValue('springer-com');
+    expect(screen.queryByText(/^Collections:/)).toBeNull();
+    await userEvent.selectOptions(select, 'zobodat');
+    await waitFor(() => expect(seen.at(-1)?.get('collection')).toBe('zobodat'));
+    expect(screen.getByTestId('location')).toHaveTextContent('collection=zobodat');
+    // the chosen collection is named, with its page one click away
+    expect(screen.getByText(/^Collections:/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ZOBODAT' })).toHaveAttribute('href', '/collection/zobodat');
+    await userEvent.selectOptions(select, '');
+    await waitFor(() => expect(seen.at(-1)?.has('collection')).toBe(false));
+  });
 });
+

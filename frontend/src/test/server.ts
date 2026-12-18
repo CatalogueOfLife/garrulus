@@ -47,4 +47,7 @@ export const taxonTreeHandler = http.get('/api/stats/taxa', () => HttpResponse.j
 /** The admin Status page's licence pages: none unless a test says otherwise. */
 export const licencePagesHandler = http.get('/api/admin/licence-pages', () => HttpResponse.json([]));
 
-export const server = setupServer(signedOut, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);
+/** The collections: none unless a test says otherwise. */
+export const collectionsHandler = http.get('/api/collections', () => HttpResponse.json([]));
+
+export const server = setupServer(signedOut, collectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);

@@ -251,6 +251,19 @@ export interface SourceItem {
   actShare?: number | null;
   worksPerYear?: number | null;
 }
+/** A collection of journals: CURATED by an admin, or DOMAIN (the journals of one publisher website). */
+export interface Collection {
+  slug: string;
+  kind: 'CURATED' | 'DOMAIN';
+  domain?: string | null;
+  title: string;
+  description?: string | null;
+  homepage?: string | null;
+  /** The public member journals. */
+  journals: number;
+}
+export interface CollectionDetail extends Collection { journalIds: number[] }
+export interface CollectionRef { slug: string; title: string }
 export interface SourcePage { total: number; limit: number; offset: number; results: SourceItem[] }
 export interface SourceDetail extends SourceItem {
   issnL?: string | null;
@@ -261,6 +274,8 @@ export interface SourceDetail extends SourceItem {
   recentWorks: WorkSummary[];
   identifiers?: IdentifierLink[];
   languages?: LanguageYear[];
+  /** The collections the journal is a member of, by title. */
+  collections?: CollectionRef[];
 }
 export interface TaxGroup { name: string; parents: string[]; codes: string[]; icon: string }
 export interface Discipline {
@@ -284,6 +299,8 @@ export interface WorkFilter {
   oa?: string;
   country?: string;
   source?: string;
+  /** A collection slug: the works of its member journals. */
+  collection?: string;
   yearFrom?: string;
   yearTo?: string;
   hasActs?: string;
@@ -311,7 +328,7 @@ export type MentionedIn = 'TITLE' | 'ABSTRACT' | 'BODY';
 export const LIST_KEYS = ['mentionedIn', 'language', 'level'] as const;
 
 export const FILTER_KEYS: (Exclude<keyof WorkFilter, 'mentionedIn' | 'language' | 'level'>)[] = [
-  'taxon', 'name', 'code', 'taxgroup', 'subfield', 'oa', 'country', 'source',
+  'taxon', 'name', 'code', 'taxgroup', 'subfield', 'oa', 'country', 'source', 'collection',
   'yearFrom', 'yearTo', 'hasActs', 'hasNames', 'hasSpecies', 'actType', 'mainSubjectOnly', 'q', 'limit', 'offset',
 ];
 
@@ -379,9 +396,9 @@ export const getWork = (id: number | string) => getJson<WorkDetail>(`/api/works/
 export const getName = (id: number | string) => getJson<NameFull>(`/api/names/${encodeURIComponent(id)}`);
 export const searchNames = (q: string, limit = 10) =>
   getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`);
-export function getTaxonTree(q: { taxon?: string; source?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }) {
+export function getTaxonTree(q: { taxon?: string; source?: string; collection?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }) {
   const p = new URLSearchParams();
-  for (const k of ['taxon', 'source', 'yearFrom', 'yearTo'] as const) if (q[k]) p.set(k, q[k]!);
+  for (const k of ['taxon', 'source', 'collection', 'yearFrom', 'yearTo'] as const) if (q[k]) p.set(k, q[k]!);
   // papers with an act on a name of each taxon (the works filter hasActs with a taxon counts the same)
   if (q.acts) p.set('hasActs', 'true');
   if (q.all) p.set('all', 'true');
@@ -390,11 +407,14 @@ export function getTaxonTree(q: { taxon?: string; source?: string; yearFrom?: st
 export const getTaxonStats = (id: string) => getJson<TaxonStats>(`/api/taxa/${encodeURIComponent(id)}/stats`);
 export const getDisciplines = () => getJson<Discipline[]>('/api/vocab/discipline');
 export const getSource = (id: number | string) => getJson<SourceDetail>(`/api/sources/${encodeURIComponent(id)}`);
-export const listSources = (params: { q?: string; level?: string; limit?: number; offset?: number } = {}) => {
+export const listSources = (params: { q?: string; level?: string; collection?: string; limit?: number; offset?: number } = {}) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getJson<SourcePage>(`/api/sources?${p}`);
 };
+export const listCollections = (kind?: Collection['kind']) =>
+  getJson<Collection[]>(kind ? `/api/collections?${new URLSearchParams({ kind })}` : '/api/collections');
+export const getCollection = (slug: string) => getJson<CollectionDetail>(`/api/collections/${encodeURIComponent(slug)}`);
 export const getXr = () => getJson<Xr>('/api/xr');
 /** Facts about the service: the first publication year it keeps (garrulus.first-year). */
 export interface Info { firstYear: number }
@@ -465,7 +485,7 @@ export interface SubscriptionFilters {
 }
 export interface Subscription {
   id: number;
-  type: 'TAXON' | 'SOURCE' | 'NAME' | 'TAXGROUP';
+  type: 'TAXON' | 'SOURCE' | 'NAME' | 'TAXGROUP' | 'COLLECTION';
   target: string;
   label: string;
   mainSubjectOnly: boolean;

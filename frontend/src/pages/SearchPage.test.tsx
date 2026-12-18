@@ -10,6 +10,28 @@ import { isFrontPageFilter } from '../components/FrontPage';
 
 describe('SearchPage in design Archive', () => {
   beforeEach(() => setDesign('archive'));
+  it('showsARemovableCollectionChipAndFiltersByIt', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      xrHandler, taxGroupHandler, sourcesHandler(),
+      http.get('/api/collections/zobodat', () => HttpResponse.json({
+        slug: 'zobodat', kind: 'CURATED', domain: null, title: 'ZOBODAT', description: null, homepage: null, journals: 2, journalIds: [7],
+      })),
+      http.get('/api/works', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
+      }),
+    );
+    renderApp(<SearchPage />, '/?collection=zobodat');
+    expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
+    expect(seen[0].get('collection')).toBe('zobodat');
+    expect(await screen.findByText('Collection: ZOBODAT')).toBeInTheDocument();
+    expect(activeFilterCount({ collection: 'zobodat' })).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove collection filter' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).not.toContain('collection'));
+    await waitFor(() => expect(screen.queryByText('Collection: ZOBODAT')).toBeNull());
+  });
+
   it('filtersRoundTripThroughUrl', async () => {
     const seen: string[] = [];
     server.use(

@@ -3,6 +3,7 @@ import { NotFound } from './ui/NotFound';
 import { SearchPage } from './pages/SearchPage';
 import { NamePage } from './pages/NamePage';
 import { SourcePage } from './pages/SourcePage';
+import { CollectionPage } from './pages/CollectionPage';
 import { TaxonPage } from './pages/TaxonPage';
 import { AccountPage } from './pages/AccountPage';
 import { SignInPage } from './pages/SignInPage';
@@ -34,6 +35,7 @@ export function AppRoutes() {
       <Route path="/name/:id" element={<NamePage />} />
       <Route path="/work/:id" element={<WorkPage />} />
       <Route path="/source/:id" element={<SourcePage />} />
+      <Route path="/collection/:slug" element={<CollectionPage />} />
       <Route path="/signin" element={<SignInPage />} />
       <Route path="/signin/verify" element={<SignInVerifyPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />

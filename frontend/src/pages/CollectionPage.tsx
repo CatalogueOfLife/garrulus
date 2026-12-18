@@ -1,0 +1,76 @@
+import { Alert, Loader, Pagination, Text } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { getCollection, listSources } from '../api';
+import { FollowActions } from '../components/FollowActions';
+import { homepageHost } from '../components/HomepageLink';
+import { JournalRow } from '../components/JournalRow';
+import { Section } from '../components/Section';
+import { DetailHead } from '../ui/DetailHead';
+import { EmptyState } from '../ui/EmptyState';
+import { NotFound, isNotFound, retryUnlessNotFound } from '../ui/NotFound';
+import classes from '../ui/detail.module.css';
+import styles from '../ui/pages.module.css';
+import { usePageTitle } from '../usePageTitle';
+
+const LIMIT = 50;
+
+/** A collection of journals: what it is, its papers, its feed and follow, and its public journals. */
+export function CollectionPage() {
+  const { slug = '' } = useParams();
+  const [page, setPage] = useState(1);
+  const collection = useQuery({ queryKey: ['collection', slug], queryFn: () => getCollection(slug), retry: retryUnlessNotFound });
+  const journals = useQuery({
+    queryKey: ['collection-journals', slug, page],
+    queryFn: () => listSources({ collection: slug, limit: LIMIT, offset: (page - 1) * LIMIT }),
+    enabled: collection.isSuccess,
+    placeholderData: (prev) => prev,
+  });
+  const c = collection.data;
+  usePageTitle(c?.title ?? 'Collection');
+
+  if (collection.isError) {
+    return isNotFound(collection.error)
+      ? <NotFound title="Collection not found">There is no collection at this address.</NotFound>
+      : <Alert color="red">{(collection.error as Error).message}</Alert>;
+  }
+  if (!c) return <Loader size="sm" />;
+  const host = homepageHost(c.homepage);
+  const pages = journals.data ? Math.ceil(journals.data.total / LIMIT) : 0;
+
+  return (
+    <article>
+      <DetailHead
+        title={c.title}
+        parts={[
+          c.kind === 'DOMAIN' ? 'Journals of one website' : null,
+          host && c.homepage && (
+            <a href={c.homepage} target="_blank" rel="noopener noreferrer nofollow" title={c.homepage}>
+              {host}<span aria-hidden="true"> ↗</span>
+            </a>
+          ),
+        ]}
+        actions={<FollowActions type="COLLECTION" target={c.slug} label={c.title} feed={`/feeds/collection/${encodeURIComponent(c.slug)}.atom`} />}
+      />
+      {c.description ? <p>{c.description}</p> : null}
+      <p className={classes.more}><Link to={`/?collection=${encodeURIComponent(c.slug)}`}>Show papers</Link></p>
+
+      <Section title="Journals">
+        {journals.isError ? <Alert color="red">{(journals.error as Error).message}</Alert>
+          : !journals.data ? <Loader size="sm" />
+          : (
+            <>
+              <Text size="sm" c="dimmed" mb="xs">{journals.data.total} {journals.data.total === 1 ? 'journal' : 'journals'}</Text>
+              {journals.data.results.length ? (
+                <ul className={styles.ruled}>
+                  {journals.data.results.map((s) => <JournalRow key={s.id} s={s} />)}
+                </ul>
+              ) : <EmptyState title="No journals yet.">This collection has no public journals.</EmptyState>}
+              {pages > 1 ? <Pagination mt="lg" total={pages} value={page} onChange={setPage} /> : null}
+            </>
+          )}
+      </Section>
+    </article>
+  );
+}

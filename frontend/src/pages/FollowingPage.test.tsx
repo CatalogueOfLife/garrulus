@@ -132,4 +132,16 @@ describe('FollowingPage', () => {
     expect(within(item).getByText('Mentioned in: title, full text')).toBeInTheDocument();
     expect(within(screen.getByText('Plain').closest('li') as HTMLElement).queryByText(/Mentioned in/)).toBeNull();
   });
+
+  it('labelsAndLinksACollectionFollow', async () => {
+    server.use(
+      http.get('/api/me', () => HttpResponse.json(meBody)),
+      http.get('/api/me/subscriptions', () => HttpResponse.json([sub(1, 'ZOBODAT', { type: 'COLLECTION', target: 'zobodat' })])),
+    );
+    renderApp(<FollowingPage />, '/following');
+    const row = (await screen.findByText('ZOBODAT')).closest('li') as HTMLElement;
+    expect(within(row).getByText('Collection')).toBeInTheDocument();
+    expect(within(row).getByRole('link', { name: 'ZOBODAT' })).toHaveAttribute('href', '/collection/zobodat');
+  });
 });
+

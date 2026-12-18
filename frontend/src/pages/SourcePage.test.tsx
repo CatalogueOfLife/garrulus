@@ -336,4 +336,23 @@ describe('SourcePage', () => {
     expect(await screen.findByRole('heading', { name: 'Survivor' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/source/9?mentionedIn=TITLE'));
   });
+
+  it('namesTheCollectionsOfTheJournalOnlyForAMember', async () => {
+    const detail = (over: object) => ({ id: 7, title: 'Zootaxa', subfields: [], taxgroups: [], codes: [], years: [], recentWorks: [], ...over });
+    server.use(taxGroupHandler, http.get('/api/sources/7', () => HttpResponse.json(detail({
+      collections: [{ slug: 'zobodat', title: 'ZOBODAT' }, { slug: 'springer-com', title: 'springer.com' }],
+    }))));
+    const first = renderApp(<Routes><Route path="/source/:id" element={<SourcePage />} /></Routes>, '/source/7');
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    expect(screen.getByText(/^Collections:/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ZOBODAT' })).toHaveAttribute('href', '/collection/zobodat');
+    expect(screen.getByRole('link', { name: 'springer.com' })).toHaveAttribute('href', '/collection/springer-com');
+    first.unmount();
+
+    server.use(http.get('/api/sources/7', () => HttpResponse.json(detail({ collections: [] }))));
+    renderSource();
+    expect(await screen.findByRole('heading', { name: 'Zootaxa' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Collections:/)).toBeNull();
+  });
 });
+

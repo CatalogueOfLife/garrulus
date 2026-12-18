@@ -41,6 +41,9 @@ describe('FilterSidebar', () => {
     // with acts the tree counts papers with an act on a name of each taxon; it has no count of papers without
     expect(treeScope({ hasActs: 'true', yearFrom: '2025' })).toEqual({ yearFrom: '2025', acts: true });
     expect(treeScope({ hasActs: 'false' })).toBeNull();
+    // a collection scopes the tree, but not together with years (the API refuses both)
+    expect(treeScope({ collection: 'zobodat', hasNames: 'all' })).toEqual({ collection: 'zobodat' });
+    expect(treeScope({ collection: 'zobodat', yearFrom: '2025' })).toBeNull();
   });
 
   it('theTaxonTreeSetsTheTaxonFilter', async () => {
