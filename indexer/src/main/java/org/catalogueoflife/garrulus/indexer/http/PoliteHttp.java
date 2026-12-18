@@ -325,7 +325,7 @@ public class PoliteHttp {
   private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, 0, null, null);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, null, null, null);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -403,7 +403,7 @@ public class PoliteHttp {
    * {@link ResponseTooLarge}. Same host checks, crawling policy and retries.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, long maxBytes) {
-    return get(uri, headers, null, NONE_REFUSED, maxBytes, 0);
+    return get(uri, headers, null, NONE_REFUSED, maxBytes, null);
   }
 
   /**
@@ -411,7 +411,7 @@ public class PoliteHttp {
    * even its robots.txt: a {@link HostRefused} whose {@link HostRefused#uri()} is that hop.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes) {
-    return get(uri, headers, null, refused, maxBytes, 0);
+    return get(uri, headers, null, refused, maxBytes, null);
   }
 
   /**
@@ -422,7 +422,17 @@ public class PoliteHttp {
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes,
       Duration deadline) {
-    return get(uri, headers, null, refused, maxBytes, System.nanoTime() + Math.max(1, deadline.toNanos()));
+    return get(uri, headers, null, refused, maxBytes, new Deadline(Math.max(1, deadline.toNanos())), null);
+  }
+
+  /**
+   * As {@link #get(URI, Map, Predicate, long, Duration)}, but a limited host ({@code garrulus.http.max-in-flight}) is
+   * waited for at most {@code slotWait} per request sent: past it a {@link HostBusy}, nothing sent. The wait for a slot
+   * never counts against {@code deadline}.
+   */
+  public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes,
+      Duration deadline, Duration slotWait) {
+    return get(uri, headers, null, refused, maxBytes, new Deadline(Math.max(1, deadline.toNanos())), slotWait);
   }
 
   /** As {@link #get(URI, Map)}, spaced by the channel's own limiter on the host ({@link #limiterFor(String, String)}). */
@@ -436,7 +446,7 @@ public class PoliteHttp {
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused) {
-    return get(uri, headers, channel, refused, maxResponseBytes, 0);
+    return get(uri, headers, channel, refused, maxResponseBytes, null);
   }
 
   /**
@@ -446,21 +456,22 @@ public class PoliteHttp {
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Duration slotWait) {
-    return get(uri, headers, channel, NONE_REFUSED, maxResponseBytes, 0, slotWait);
+    return get(uri, headers, channel, NONE_REFUSED, maxResponseBytes, null, slotWait);
   }
 
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
-      Predicate<URI> refused, long maxBytes, long deadline) {
+      Predicate<URI> refused, long maxBytes, @Nullable Deadline deadline) {
     return get(uri, headers, channel, refused, maxBytes, deadline, null);
   }
 
   /**
-   * {@code deadline}: a {@link System#nanoTime()} by which the answer must be complete, 0 for none. A service of the
+   * {@code deadline}: by when the answer must be complete, null for none (the time spent waiting for an in-flight
+   * slot is not counted). A service of the
    * register is asked first (before any wait) and told the outcome, see the class comment. {@code slotWait}: how long
    * to wait for an in-flight slot of a limited host, null for as long as it takes.
    */
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
-      Predicate<URI> refused, long maxBytes, long deadline, @Nullable Duration slotWait) {
+      Predicate<URI> refused, long maxBytes, @Nullable Deadline deadline, @Nullable Duration slotWait) {
     URI safe = redact(uri);
     try (Permit permit = acquire(uri, channel)) {
       Exchange x = new Exchange(uri, permit);
@@ -469,6 +480,7 @@ public class PoliteHttp {
       int throttled = 0;
       int failed = 0;
       boolean dnsRetried = false;
+      String lastHost = String.valueOf(uri.getHost()); // the host whose limiter a pause is pushed onto
       while (true) {
         Duration wait;
         try {
@@ -478,6 +490,7 @@ public class PoliteHttp {
           if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
           // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
           URI at = resp.uri() == null ? safe : redact(resp.uri());
+          if (resp.uri() != null && resp.uri().getHost() != null) lastHost = resp.uri().getHost();
           if (s == 429 || s == 503) {
             if (throttled >= THROTTLE_RETRIES) {
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe,
@@ -516,7 +529,9 @@ public class PoliteHttp {
           Thread.currentThread().interrupt();
           throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
         }
-        if (deadline != 0 && System.nanoTime() + wait.toNanos() - deadline >= 0) throw pastDeadline(safe, null);
+        if (deadline != null && System.nanoTime() + wait.toNanos() - deadline.at() >= 0) throw pastDeadline(safe, null);
+        // the host asked for (or earns) a pause: no other request to that key starts before it is over either
+        limiterFor(channel, lastHost).delayNextStart(wait);
         sleep(safe, wait);
       }
     }
@@ -578,6 +593,23 @@ public class PoliteHttp {
     }
   }
 
+  /** A total deadline ({@link System#nanoTime()}) that moves out by the time spent waiting for in-flight slots. */
+  private static final class Deadline {
+    private volatile long at;
+
+    Deadline(long nanosFromNow) {
+      this.at = System.nanoTime() + nanosFromNow;
+    }
+
+    long at() {
+      return at;
+    }
+
+    void extend(Duration d) {
+      at += d.toNanos(); // one request thread only
+    }
+  }
+
   private static HttpProblem pastDeadline(URI safe, @Nullable Throwable cause) {
     return new HttpProblem(safe, 0, true, "No complete answer within the deadline: " + safe, cause);
   }
@@ -605,7 +637,7 @@ public class PoliteHttp {
     try (Permit permit = acquire(uri, null)) {
       Exchange x = new Exchange(uri, permit);
       try {
-        HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, 0, x, null);
+        HttpResponse<byte[]> resp = follow(uri, headers, null, tooLarge, false, refused, maxResponseBytes, null, x, null);
         int s = resp.statusCode();
         if (Permit.failureStatus(s)) {
           x.serverError(new HttpProblem(resp.uri() == null ? safe : redact(resp.uri()), s, true,
@@ -635,7 +667,7 @@ public class PoliteHttp {
    * a redirect chain on its own); {@code slotWait} (null: as long as it takes) limits the wait for it ({@link HostBusy}).
    */
   private HttpResponse<byte[]> follow(URI start, Map<String, String> headers, @Nullable String channel,
-      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, long deadline,
+      AtomicBoolean tooLarge, boolean robots, Predicate<URI> refused, long maxBytes, @Nullable Deadline deadline,
       @Nullable Exchange x, @Nullable Duration slotWait) throws IOException, InterruptedException {
     URI uri = start;
     boolean trustedChain = true;
@@ -663,6 +695,7 @@ public class PoliteHttp {
       long entering = System.nanoTime();
       HostLimiter.Slot slot = enter(limiter, slotWait, uri);
       Duration slotWaited = limiter.limited() ? Duration.ofNanos(System.nanoTime() - entering) : Duration.ZERO;
+      if (deadline != null) deadline.extend(slotWaited); // waiting for the slot is no timeout
       try {
         stats.waited(key, slotWaited.plus(limiter.acquire()));
         HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
@@ -681,7 +714,7 @@ public class PoliteHttp {
               : new LimitedSubscriber(maxBytes, tooLarge);
         };
         try {
-          resp = deadline == 0 ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
+          resp = deadline == null ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
         } catch (IOException | HttpProblem | InterruptedException e) {
           if (!(e instanceof InterruptedException)) stats.answered(key, 0, System.nanoTime() - sent);
           if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)
@@ -714,13 +747,13 @@ public class PoliteHttp {
   }
 
   /**
-   * One exchange that must be complete, body included, by {@code deadline} ({@link System#nanoTime()}): past it the
+   * One exchange that must be complete, body included, by {@code deadline}: past it the
    * exchange is cancelled (the connection is closed) and a retryable {@link HttpProblem} thrown.
    */
-  private HttpResponse<byte[]> sendBefore(HttpRequest req, HttpResponse.BodyHandler<byte[]> handler, long deadline,
-      URI uri) throws IOException, InterruptedException {
+  private HttpResponse<byte[]> sendBefore(HttpRequest req, HttpResponse.BodyHandler<byte[]> handler,
+      Deadline deadline, URI uri) throws IOException, InterruptedException {
     URI safe = redact(uri);
-    long left = deadline - System.nanoTime();
+    long left = deadline.at() - System.nanoTime();
     if (left <= 0) throw pastDeadline(safe, null);
     CompletableFuture<HttpResponse<byte[]>> f = client.sendAsync(req, handler);
     try {

@@ -87,6 +87,16 @@ public class HostLimiter {
   }
 
   /**
+   * The next request start is no earlier than now plus {@code wait} (a throttled host's Retry-After or a backoff), for
+   * every caller of this limiter; never moves it earlier.
+   */
+  public synchronized void delayNextStart(Duration wait) {
+    if (wait.isZero() || wait.isNegative()) return;
+    Instant earliest = clock.instant().plus(wait);
+    if (nextSlot == null || nextSlot.isBefore(earliest)) nextSlot = earliest;
+  }
+
+  /**
    * Blocks until minInterval has passed since the previous start. Each caller gets its own slot. Returns how long it
    * waited (zero when the slot was free).
    */

@@ -128,4 +128,66 @@ class PoliteHttpInFlightIT {
     assertNotNull(s, "slot leaked");
     s.close();
   }
+
+  @Test
+  void retryAfterPausesEveryRequestToTheKey(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get("/throttle").inScenario("t").whenScenarioStateIs(com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED)
+        .willReturn(aResponse().withStatus(503).withHeader("Retry-After", "2")).willSetStateTo("done"));
+    stubFor(get("/throttle").inScenario("t").whenScenarioStateIs("done").willReturn(ok("x")));
+    stubFor(get("/ok").willReturn(ok("y")));
+    PoliteHttp h = http(Map.of("localhost", 1));
+    ExecutorService ex = Executors.newFixedThreadPool(2);
+    try {
+      Future<Integer> a = ex.submit(() -> h.get(URI.create(w.getHttpBaseUrl() + "/throttle"), Map.of()).statusCode());
+      Thread.sleep(700); // the 503 is answered, the first thread is waiting out the Retry-After
+      Future<Integer> b = ex.submit(() -> h.get(URI.create(w.getHttpBaseUrl() + "/ok"), Map.of()).statusCode());
+      assertEquals(200, b.get());
+      assertEquals(200, a.get());
+    } finally {
+      ex.shutdownNow();
+    }
+    long throttled = findAll(getRequestedFor(urlEqualTo("/throttle"))).stream()
+        .mapToLong(e -> e.getLoggedDate().getTime()).min().orElseThrow();
+    long other = findAll(getRequestedFor(urlEqualTo("/ok"))).get(0).getLoggedDate().getTime();
+    assertTrue(other - throttled >= 1900, "the other request started " + (other - throttled) + " ms after the 503");
+  }
+
+  @Test
+  void slotWaitIsNoTimeoutForTheDownloadDeadline(WireMockRuntimeInfo w) throws Exception {
+    stubSlow();
+    stubFor(get("/fast").willReturn(ok("z")));
+    PoliteHttp h = http(Map.of("localhost", 1));
+    ExecutorService ex = Executors.newSingleThreadExecutor();
+    try {
+      Future<Integer> first = ex.submit(() -> h.get(URI.create(w.getHttpBaseUrl() + "/slow"), Map.of()).statusCode());
+      Thread.sleep(300);
+      // queued behind the 2 s response for longer than its own 1 s download timeout: still answered
+      assertEquals(200, h.get(URI.create(w.getHttpBaseUrl() + "/fast"), Map.of(), u -> false, 1_000_000L,
+          Duration.ofSeconds(1)).statusCode());
+      assertEquals(200, first.get());
+    } finally {
+      ex.shutdownNow();
+    }
+  }
+
+  @Test
+  void deadlineOverloadWithSlotWaitThrowsHostBusy(WireMockRuntimeInfo w) throws Exception {
+    stubSlow();
+    stubFor(get("/fast").willReturn(ok("z")));
+    PoliteHttp h = http(Map.of("localhost", 1));
+    ExecutorService ex = Executors.newSingleThreadExecutor();
+    try {
+      Future<Integer> first = ex.submit(() -> h.get(URI.create(w.getHttpBaseUrl() + "/slow"), Map.of()).statusCode());
+      Thread.sleep(300);
+      URI fast = URI.create(w.getHttpBaseUrl() + "/fast");
+      assertThrows(HostBusy.class, () -> h.get(fast, Map.of(), u -> false, 1_000_000L, Duration.ofSeconds(1),
+          Duration.ofMillis(200)));
+      assertEquals(200, first.get());
+      assertEquals(0, findAll(getRequestedFor(urlEqualTo("/fast"))).size());
+      assertEquals(200, h.get(fast, Map.of(), u -> false, 1_000_000L, Duration.ofSeconds(1), Duration.ofSeconds(1))
+          .statusCode());
+    } finally {
+      ex.shutdownNow();
+    }
+  }
 }

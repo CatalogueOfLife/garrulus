@@ -73,7 +73,10 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   listed take no lock. The key is the host, `*.pensoft.net`, or `zobodat.at` (the site, every subdomain and every channel
   share one limiter and one slot); a channel limiter of another host is not limited. `PoliteHttp.get(uri, headers,
   channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`; every other call
-  waits as long as it takes. The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
+  waits as long as it takes; the deadline overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF
+  route) likewise, and the time spent waiting for a slot never counts against its `deadline`. A 429 or 5xx backoff, a
+  Retry-After or an I/O backoff of a request also pushes the key's limiter, so no request to that key (any thread) starts
+  before the pause is over. The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
   fetch (`space`) and `StreamingGet` do not take slots.
 - `URL` identifier (M6d, scheme `URL`, label "Web page"; `identifier=URL:<value>`): the landing page URL normalised by
   `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
