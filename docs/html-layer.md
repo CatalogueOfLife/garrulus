@@ -7,10 +7,10 @@ Per-site HTML adapters (M6e, ADR-0014).
   `HtmlVisit`, `HarvestHtmlHandler`) does scheduling, the crawling policy, state, breakage checks and the hand-over to
   works. `Layer.HTML(5, 5)` ranks with `FEED` (`docs/merge-ranks.md`), JATS abstract source `HTML` (rank 1, "any other
   source"); the work's provenance label is "Journal website". **No routes are seeded**: the adapters ship unused, every
-  route is an admin act after a live look. Route config `{"adapter":"<id>"}` plus an optional `"base"` (the site's
+  route is an admin act after a live look (the exception is `zobodat`, whose routes the weekly series job makes). Route config `{"adapter":"<id>"}` plus an optional `"base"` (the site's
   address, a public http(s) URL, overriding the adapter's default; for tests and a moved site); `web` checks only the
   form of the id (`[a-z0-9-]`, 2 to 40 characters) and `base`, the indexer fails an unknown id ("unknown adapter: x").
-  The five adapters (id, site, revisit, newest issues read again, cadence the quiet check expects): `kr-coleoptera`
+  The five adapters of journals' own sites (id, site, revisit, newest issues read again, cadence the quiet check expects): `kr-coleoptera`
   (Koleopterologische Rundschau, kr.coleoptera.at: `/volumes` then a volume page, one `article` per paper, heading split by
   regex, PDF, abstract when the site has it; 7 days, 2, 12 months), `taiwania` (taiwania.ntu.edu.tw: the inline JSON of
   `/allissues`, an issue page for the article ids and per article the RIS export, which carries the Airiti DOI and the
@@ -86,4 +86,34 @@ Per-site HTML adapters (M6e, ADR-0014).
     titles, authors and abstracts; never a real page, all these sites are rights reserved), a unit test with `FakeSiteContext`
     and a test of its expectations; no route, no seed. Never fetched and no adapter: Australasian Journal of Herpetology,
     Folia Conchyliologica, Zoological Systematics (they refuse automated clients), Entomotaxonomia (TDM), Studies and
-    Reports (TLS chain), ZOBODAT, whole-issue-PDF sites, Google Sites (`docs/research/2026-12-09-html-adapter-sites.md`).
+    Reports (TLS chain), whole-issue-PDF sites, Google Sites (`docs/research/2026-12-09-html-adapter-sites.md`). ZOBODAT has its own
+    adapter, below.
+  - The `zobodat` adapter (`ZobodatAdapter`, `docs/superpowers/specs/2026-12-18-zobodat-route-design.md`, section 5; pages parsed by
+    `indexer/.../zobodat/ZobodatPages`): one route per ZOBODAT series, config `{"adapter":"zobodat","series":N}` (`series`, a
+    number, is required), made PENDING by the weekly `ZOBODAT_SERIES` job (`docs/journal-registry.md`); `base` defaults to
+    `garrulus.zobodat.base-url` (`https://www.zobodat.at/`). Issues are the volumes of the series page
+    (`publikation_series.php?id=N`, newest first, key the volume id, label the volume's label such as `24_5`, date its year,
+    a range its last year); the next page of volumes (`volumes_p=2`, 100 to a page) is read only while the last volume of the
+    page is not before `garrulus.first-year` (no ZOBODAT-specific first year), and volumes before it are not issues. Entries
+    come from the volume page (`publikation_volumes.php?id=V`, a paginated one is followed to its end, each page once, at
+    most 50), which holds every article, so an article page is never fetched: key and identifier the article id
+    (`IdScheme.ZOBODAT`, the work's strong id), article URL `publikation_articles.php?id=N`, PDF candidate, authors, pages, the
+    series page's volume label as volume, the citation's year (the volume's when it has none); no DOI, no abstract. The title
+    is cut from the right by the series title and the label (ZOBODAT joins German and English titles and uses " – " itself).
+    An article before the first year is skipped; an entry the page shows but `ZobodatPages` cannot read is `unparsed` as
+    `article:<id>`. Expectations: no minimum of entries (a volume without articles exists; `VERIFY_ROUTE` still wants entries
+    from the newest volume that has some), no author or link fill, parse rate 0.9, key pattern `\d{1,9}`, **no cadence, so
+    never an `HTML_ADAPTER_QUIET`**; 2 volumes read again, `revisit` zero (always due).
+  - The ZOBODAT route's lifecycle: **the HTML cron skips these routes** (`LayerScheduler`, `ZobodatAdapter.isRoute`): the weekly
+    series job queues a LIVE `HARVEST_HTML` for a followed journal's ACTIVE route when its series gained a volume. A new route of
+    an already FOLLOWED journal gets `VERIFY_ROUTE` (BACKGROUND) from the series job; a candidate's route waits for the
+    journal's promotion (which verifies its pending routes, as for every SEED route). A passing verification leaves a ZOBODAT
+    route VERIFIED even for a journal OpenAlex has and has not onboarded (other layers' routes go ACTIVE at once there), so the
+    rollout's onboarding pass runs; **the end of that pass queues `ROUTE_BACKFILL` for that route alone** (`RouteBackfill.enqueueRoute`:
+    from `garrulus.first-year`, BACKFILL priority, also for a journal with an OpenAlex id, where other routes' passes queue
+    nothing; not for a ceased journal, no Crossref history, no probe). The switch `garrulus.zobodat.enabled` off makes
+    `issues`/`entries` throw `AdapterSwitchedOff` (an `IllegalStateException`) before any request: `HtmlLayer` turns it into a
+    `ServiceOutageException` (the task is deferred 6 hours without using an attempt, the run is DEFERRED, the route, `html_route`
+    and the backfill state stay as they are, nothing counts toward BROKEN) and `VERIFY_ROUTE` leaves the route as it is and
+    defers the same way. Requests only through `PoliteHttp` (limiter key `zobodat.at`, the one in-flight slot, the Anubis answer for
+    consented hosts). Tests read hand-made fixtures (`src/test/resources/zobodat`); no request ever goes to zobodat.at.

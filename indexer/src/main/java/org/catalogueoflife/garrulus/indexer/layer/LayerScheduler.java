@@ -10,6 +10,7 @@ import java.util.Set;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.catalogueoflife.garrulus.indexer.layer.coverage.CoverageCheckHandler;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.ProbeEuropePmcHandler;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -123,7 +124,8 @@ public class LayerScheduler {
 
   /**
    * Daily; a site is read only when its adapter's revisit interval has passed since the last visit (the job of a route
-   * that is not due ends at once, without a request).
+   * that is not due ends at once, without a request). The routes of the {@code zobodat} adapter are skipped: the weekly
+   * ZOBODAT series job queues their visits.
    */
   @Scheduled(cron = "${garrulus.layers.html-cron:0 0 7 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-html", lockAtLeastFor = "PT1M")
@@ -146,6 +148,8 @@ public class LayerScheduler {
       // a publisher feed (no journal; the feed layer only) is polled for all its journals, items placed one by one
       boolean publisher = r.sourceId() == null && layer == Layer.FEED;
       if (!publisher && (r.sourceId() == null || !harvestable.contains(r.sourceId()))) continue;
+      // ZOBODAT's routes are read when its weekly series job sees a new volume, not nightly (one request a week a series)
+      if (layer == Layer.HTML && ZobodatAdapter.isRoute(r)) continue;
       String scope = "r" + r.id();
       if (tasks.countLiveJob(type, scope, LayerMode.LIVE.name()) > 0) {
         LOG.info("{} live harvest of route {} not scheduled: the previous one is still queued or running", layer,

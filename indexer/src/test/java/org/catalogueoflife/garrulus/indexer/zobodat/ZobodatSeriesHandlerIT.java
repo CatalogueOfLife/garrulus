@@ -296,6 +296,24 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void routeOfAFollowedJournalIsVerifiedAtOnce(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long followed = journal("Carinthia 2", "FOLLOWED", "0374-6771");
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    long route = routes.forSource(followed).getFirst().id();
+    // the journal is followed: its new PENDING route would otherwise wait for an admin or the monthly re-seed
+    List<Map<String, Object>> verify = jdbc.queryForList(
+        "SELECT payload::text AS p, priority FROM task WHERE type = 'VERIFY_ROUTE' AND dedup_key = ?", "verify-route:" + route);
+    assertThat(verify).hasSize(1);
+    assertThat(((Number) verify.getFirst().get("priority")).intValue()).isEqualTo(TaskPriority.BACKGROUND.code());
+    // candidates wait for their promotion (or the sampling's own rule); a second run queues nothing new
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'")).isEqualTo(1);
+    run(h);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'")).isEqualTo(1);
+  }
+
+  @Test
   void newVolumeQueuesLiveHarvest(WireMockRuntimeInfo w) throws Exception {
     stubSite();
     ZobodatSeriesHandler h = handler(w, true);

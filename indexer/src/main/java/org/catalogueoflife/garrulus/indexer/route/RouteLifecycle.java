@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.ProbeEuropePmcHandler;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter;
 import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -26,7 +27,8 @@ import org.springframework.stereotype.Component;
  *   {@code onboarded_at}. For a journal without an OpenAlex id the route is its only way in: the pass onboards a
  *   wanted journal that is not onboarded yet (and asks Europe PMC about it, {@code PROBE_EUROPEPMC}), and the
  *   journal's history is backfilled through its routes ({@link RouteBackfill}). Journals OpenAlex has get their
- *   history from the snapshot backfill.</li>
+ *   history from the snapshot backfill; the exception is a ZOBODAT route ({@code "adapter":"zobodat"}), which is always
+ *   backfilled from the first year, through that route alone ({@link RouteBackfill#enqueueRoute}).</li>
  *   <li>{@code BACKFILL}: the route's {@code backfilled_at}.</li>
  * </ul>
  * A job without a route changes no route; the end of a Crossref {@code ONBOARDING} pass onboards a wanted journal
@@ -115,7 +117,13 @@ public class RouteLifecycle {
     LOG.info("Route {} ({} of source {}) onboarded", route.id(), route.layer(), route.sourceId());
     if (route.sourceId() == null) return; // a publisher feed has no journal to onboard
     Source s = sources.get(route.sourceId());
-    if (s == null || s.openalexId() != null) return;
+    if (s == null) return;
+    if (s.openalexId() != null) {
+      // OpenAlex's snapshot backfill covers the journal, except for ZOBODAT: its PDFs are the point, and its route is
+      // always read from the first year (the volume-page match keeps that from making duplicates)
+      if (ZobodatAdapter.isRoute(route)) backfill.enqueueRoute(route.id());
+      return;
+    }
     if (s.onboardedAt() == null && wanted(s)) {
       sources.setOnboarded(s.id(), now);
       ProbeEuropePmcHandler.enqueue(queue, s.id());

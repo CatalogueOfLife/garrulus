@@ -114,10 +114,15 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http, MockEnvironment layers) {
+    return handler(w, http, layers, new TestSite());
+  }
+
+  private VerifyRouteHandler handler(WireMockRuntimeInfo w, PoliteHttp http, MockEnvironment layers,
+      SiteAdapter adapter) {
     MockEnvironment env = new MockEnvironment().withProperty("garrulus.http.min-interval.localhost", "0s");
     return new VerifyRouteHandler(http, routes, sources, new OaiLayer(http, routes, sources, env, clock), outage, queue, clock,
         layers, works, identifiers, new HtmlLayer(http, routes, sources, htmlState, notices,
-            new SiteAdapters(List.of(new TestSite())), clock, 50, 2000), htmlState, w.getHttpBaseUrl(),
+            new SiteAdapters(List.of(adapter)), clock, 50, 2000), htmlState, w.getHttpBaseUrl(),
         w.getHttpBaseUrl(), w.getHttpBaseUrl(), w.getHttpBaseUrl());
   }
 
@@ -1092,6 +1097,71 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
     // only the newest issue was read
     verify(1, getRequestedFor(urlPathEqualTo("/issue/2.html")));
     verify(0, getRequestedFor(urlPathEqualTo("/issue/1.html")));
+  }
+
+  // ---- ZOBODAT routes: the real adapter against the hand-made fixtures, served by WireMock ----
+
+  private static void serveZobodat() throws IOException {
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("21619"))
+        .willReturn(aResponse().withHeader("Content-Type", "text/html; charset=utf-8").withBody(zobodatFixture("series-seidenspinner.html"))));
+    stubFor(get(urlPathEqualTo("/publikation_volumes.php")).withQueryParam("id", equalTo("77477"))
+        .willReturn(aResponse().withHeader("Content-Type", "text/html; charset=utf-8").withBody(zobodatFixture("volume-seidenspinner.html"))));
+  }
+
+  private static String zobodatFixture(String name) throws IOException {
+    try (var in = VerifyRouteHandlerIT.class.getResourceAsStream("/zobodat/" + name)) {
+      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+  }
+
+  private long zobodatRoute(WireMockRuntimeInfo w, long sourceId) {
+    return route(sourceId, "HTML", "{\"adapter\":\"zobodat\",\"series\":21619,\"base\":\"" + w.getHttpBaseUrl() + "/\"}");
+  }
+
+  @Test
+  void zobodatRouteVerifiesAgainstTheSeriesPage(WireMockRuntimeInfo w) throws Exception {
+    serveZobodat();
+    long id = zobodatRoute(w, onboarded);
+    var adapter = new org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter(
+        new org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties(true));
+    handler(w, EuropePmcSearchClientTest.http(), new MockEnvironment(), adapter).handle(task(id));
+    SourceRoute r = routes.get(id);
+    assertThat(r.lastError()).isNull();
+    assertThat(r.status()).isEqualTo("VERIFIED");
+    verify(1, getRequestedFor(urlPathEqualTo("/publikation_series.php")));
+    verify(1, getRequestedFor(urlPathEqualTo("/publikation_volumes.php"))); // the newest volume only
+  }
+
+  @Test
+  void zobodatRouteOfAJournalOpenAlexHasStillGetsItsOnboardingPass(WireMockRuntimeInfo w) throws Exception {
+    serveZobodat();
+    long fresh = source("S101", false); // OpenAlex has it, not onboarded: another layer's route would be ACTIVE at once
+    long other = route(fresh, "HTML", "{\"adapter\":\"test-site\",\"base\":\"" + w.getHttpBaseUrl() + "/\"}");
+    serveSite("2");
+    serveIssue("2", 3);
+    handler(w).handle(task(other));
+    assertThat(routes.get(other).status()).isEqualTo("ACTIVE");
+
+    long id = zobodatRoute(w, fresh);
+    var adapter = new org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter(
+        new org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties(true));
+    handler(w, EuropePmcSearchClientTest.http(), new MockEnvironment(), adapter).handle(task(id));
+    // VERIFIED: the rollout's onboarding pass follows, and its end queues the route's backfill from the first year
+    assertThat(routes.get(id).status()).isEqualTo("VERIFIED");
+  }
+
+  @Test
+  void zobodatSwitchOffLeavesTheRouteAsItIsAndDefersTheTask(WireMockRuntimeInfo w) throws Exception {
+    serveZobodat();
+    long id = zobodatRoute(w, onboarded);
+    var off = new org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter(
+        org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties.OFF);
+    assertThatThrownBy(() -> handler(w, EuropePmcSearchClientTest.http(), new MockEnvironment(), off).handle(task(id)))
+        .isInstanceOf(org.catalogueoflife.garrulus.indexer.task.ServiceOutageException.class);
+    SourceRoute r = routes.get(id);
+    assertThat(r.status()).isEqualTo("PENDING");
+    assertThat(r.lastError()).isNull();
+    verify(0, anyRequestedFor(anyUrl()));
   }
 
   @Test

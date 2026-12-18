@@ -99,21 +99,7 @@ public class RouteBackfill implements TaskHandler {
     LocalDate until = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(RouteLifecycle.ONBOARDING_DAYS);
     int n = 0;
     for (SourceRoute r : routes.forSource(sourceId)) {
-      if (!"ACTIVE".equals(r.status()) || (r.backfilledAt() != null && !force)) continue;
-      Layer layer;
-      try {
-        layer = Layer.valueOf(r.layer());
-      } catch (IllegalArgumentException e) {
-        LOG.warn("Route {} has the unknown layer {}; not backfilled", r.id(), r.layer());
-        continue;
-      }
-      if (running("HARVEST_" + layer.name(), "r" + r.id())) {
-        LOG.info("Route {} is being backfilled already", r.id());
-        continue;
-      }
-      queue.enqueue("HARVEST_" + layer.name(), LayerHarvestHandler.firstPayload("r" + r.id(), r.id(),
-          List.of(sourceId), from, until, LayerMode.BACKFILL), TaskPriority.BACKFILL, "route-backfill:" + r.id());
-      n++;
+      if (queueRoute(r, from, until, force)) n++;
     }
     boolean crossref = !CrossrefHistoryLayer.issns(source).isEmpty()
         && (force || sources.crossrefHistoryDone(sourceId) == null)
@@ -125,6 +111,43 @@ public class RouteBackfill implements TaskHandler {
     }
     LOG.info("Route backfill of source {} from {} to {}: {} routes{}", sourceId, from, until, n,
         crossref ? " and the Crossref history" : "");
+  }
+
+  /**
+   * The backfill of one route only ({@link RouteLifecycle} for a route whose journal OpenAlex has: a ZOBODAT route is
+   * backfilled whatever OpenAlex holds, and nothing else of the journal is). Same rules as {@link #enqueue(long)}: an
+   * ACTIVE route not backfilled before, of a journal that has not ceased, not while a pass of it is queued or running.
+   */
+  public void enqueueRoute(long routeId) {
+    SourceRoute r = routes.get(routeId);
+    if (r == null || r.sourceId() == null) return;
+    Source source = sources.get(r.sourceId());
+    if (source == null || "CEASED".equals(source.publicationStatus())) {
+      LOG.info("Route backfill of route {} skipped: the journal is gone or has ceased publication", routeId);
+      return;
+    }
+    LocalDate from = LocalDate.of(firstYear, 1, 1);
+    LocalDate until = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(RouteLifecycle.ONBOARDING_DAYS);
+    queueRoute(r, from, until, false);
+  }
+
+  /** Queues the backfill of the route when it is due; true when it did. */
+  private boolean queueRoute(SourceRoute r, LocalDate from, LocalDate until, boolean force) {
+    if (!"ACTIVE".equals(r.status()) || (r.backfilledAt() != null && !force)) return false;
+    Layer layer;
+    try {
+      layer = Layer.valueOf(r.layer());
+    } catch (IllegalArgumentException e) {
+      LOG.warn("Route {} has the unknown layer {}; not backfilled", r.id(), r.layer());
+      return false;
+    }
+    if (running("HARVEST_" + layer.name(), "r" + r.id())) {
+      LOG.info("Route {} is being backfilled already", r.id());
+      return false;
+    }
+    queue.enqueue("HARVEST_" + layer.name(), LayerHarvestHandler.firstPayload("r" + r.id(), r.id(),
+        List.of(r.sourceId()), from, until, LayerMode.BACKFILL), TaskPriority.BACKFILL, "route-backfill:" + r.id());
+    return true;
   }
 
   /** Whether a page of the job (first or continuation) is QUEUED or RUNNING. */

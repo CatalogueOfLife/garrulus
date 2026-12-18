@@ -29,6 +29,7 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerPage;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.PartialDate;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.html.HtmlIssue;
 import org.catalogueoflife.garrulus.store.html.HtmlRoute;
 import org.catalogueoflife.garrulus.store.html.HtmlStateMapper;
@@ -172,6 +173,8 @@ public class HtmlLayer implements HarvestLayer {
     } catch (ListingUnchanged unchanged) {
       LOG.info("HTML route {} ({}): the listing is unchanged", routeId, adapter.id());
       return new LayerPage(List.of(), null, visit.fetches(), 0, () -> unchanged(route, adapter, before, now));
+    } catch (AdapterSwitchedOff off) {
+      throw deferred(routeId, adapter, off);
     }
 
     String failed = cursor == null ? null : cursor.failed();
@@ -212,6 +215,7 @@ public class HtmlLayer implements HarvestLayer {
       try {
         read = adapter.entries(visit, issue);
       } catch (RuntimeException e) {
+        if (e instanceof AdapterSwitchedOff off) throw deferred(routeId, adapter, off);
         String broken = issueFailure(e);
         if (broken == null) throw e;
         LOG.warn("HTML route {} ({}), issue {}: {}; nothing of it is stored", routeId, adapter.id(), issue.key(),
@@ -282,7 +286,12 @@ public class HtmlLayer implements HarvestLayer {
     SiteAdapter adapter = adapter(cfg);
     if (adapter == null) return unknown(cfg);
     HtmlVisit visit = new HtmlVisit(http, cfg, base(adapter, cfg), firstYear, null);
-    List<IssueRef> listing = distinct(adapter.issues(visit));
+    List<IssueRef> listing;
+    try {
+      listing = distinct(adapter.issues(visit));
+    } catch (AdapterSwitchedOff off) {
+      throw deferred(route.id(), adapter, off);
+    }
     String problem = ExpectationCheck.listing(listing.size(), null);
     if (problem != null) return "listing: " + problem;
     IssueRef newest = listing.getFirst();
@@ -291,6 +300,7 @@ public class HtmlLayer implements HarvestLayer {
     try {
       read = adapter.entries(visit, newest);
     } catch (RuntimeException e) {
+      if (e instanceof AdapterSwitchedOff off) throw deferred(route.id(), adapter, off);
       String broken = issueFailure(e);
       if (broken == null) throw e;
       return "issue " + newest.key() + ": " + broken;
@@ -304,6 +314,7 @@ public class HtmlLayer implements HarvestLayer {
     try {
       read = adapter.entries(visit, next);
     } catch (RuntimeException e) {
+      if (e instanceof AdapterSwitchedOff off) throw deferred(route.id(), adapter, off);
       String broken = issueFailure(e);
       if (broken == null) throw e;
       return "issue " + next.key() + ": " + broken;
@@ -311,6 +322,20 @@ public class HtmlLayer implements HarvestLayer {
     problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of());
     if (problem == null && read.entries().isEmpty()) problem = "no entries";
     return problem == null ? null : "issue " + next.key() + ": " + problem;
+  }
+
+  /** How long a job waits when its adapter's site switch is off (nothing was sent; the switch is an admin's act). */
+  static final Duration SWITCHED_OFF_WAIT = Duration.ofHours(6);
+
+  /**
+   * An adapter that refuses to read because its site's switch is off is no breakage: the job is deferred like one that
+   * meets an outage (no attempt is used, no run counts as failed, the route and {@code html_route} stay as they are, so
+   * nothing counts toward BROKEN), and tries again later.
+   */
+  private ServiceOutageException deferred(long routeId, SiteAdapter adapter, AdapterSwitchedOff off) {
+    Instant retry = clock.instant().plus(SWITCHED_OFF_WAIT);
+    LOG.info("HTML route {} ({}) waits until {}: {}", routeId, adapter.id(), retry, off.getMessage());
+    return new ServiceOutageException(adapter.id() + " adapter", retry, off);
   }
 
   /**

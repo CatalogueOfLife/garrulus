@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
+import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.LayerWriter;
 import org.catalogueoflife.garrulus.indexer.layer.crossref.CrossrefHistoryLayer;
@@ -34,6 +35,7 @@ import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.task.TaskState;
+import org.catalogueoflife.garrulus.store.work.Layer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -202,6 +204,54 @@ class RouteLifecycleIT extends AbstractPostgresIT {
     // the journal OpenAlex has gets neither: the snapshot backfill covers it
     assertThat(count("SELECT count(*) FROM task WHERE dedup_key IN (?, ?, ?)", "route-backfill:" + b,
         "route-backfill:crossref:" + known, "probe-europepmc:" + known)).isZero();
+  }
+
+  private long htmlRoute(long sourceId, String status, String config) {
+    return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'HTML', ?::jsonb, ?, 'SEED') RETURNING id", Long.class, sourceId, config, status);
+  }
+
+  private void onboardingPassEnds(long routeId, long sourceId, String layer) {
+    lifecycle.lastPage(new LayerJob(Layer.valueOf(layer), "r" + routeId, routeId, List.of(sourceId),
+        today().minusDays(120), null, LayerMode.ONBOARDING, 1));
+  }
+
+  @Test
+  void zobodatRouteBackfillsWithOpenAlexId() {
+    long known = source("S5", "FOLLOWED", true);
+    long zobodat = htmlRoute(known, "VERIFIED", "{\"adapter\":\"zobodat\",\"series\":21619}");
+    long other = htmlRoute(known, "VERIFIED", "{\"adapter\":\"bje\"}");
+    long oai = route(known, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
+
+    onboardingPassEnds(other, known, "HTML");
+    // another adapter of a journal OpenAlex has: its history is the snapshot's, nothing is queued
+    assertThat(count("SELECT count(*) FROM task WHERE dedup_key LIKE 'route-backfill:%'")).isZero();
+
+    onboardingPassEnds(zobodat, known, "HTML");
+    assertThat(routes.get(zobodat).status()).isEqualTo("ACTIVE");
+    assertThat(routes.get(zobodat).onboardedAt()).isNotNull();
+    Map<String, Object> t = task("route-backfill:" + zobodat);
+    assertThat(t.get("type")).isEqualTo("HARVEST_HTML");
+    assertThat(((Number) t.get("priority")).intValue()).isEqualTo(TaskPriority.BACKFILL.code());
+    assertThat(payload(t).path("mode").asString()).isEqualTo("BACKFILL");
+    assertThat(payload(t).path("from").asString()).isEqualTo("2000-01-01");
+    // that route only: not the journal's other routes, no Crossref history, no Europe PMC probe
+    assertThat(count("SELECT count(*) FROM task WHERE dedup_key IN (?, ?, ?, ?)", "route-backfill:" + oai,
+        "route-backfill:" + other, "route-backfill:crossref:" + known, "probe-europepmc:" + known)).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE dedup_key LIKE 'route-backfill:%'")).isEqualTo(1);
+
+    // a second pass end (a re-verified, re-onboarded route) queues no second backfill while the first is queued
+    onboardingPassEnds(zobodat, known, "HTML");
+    assertThat(count("SELECT count(*) FROM task WHERE dedup_key = ?", "route-backfill:" + zobodat)).isEqualTo(1);
+  }
+
+  @Test
+  void zobodatRouteOfACeasedJournalIsNotBackfilled() {
+    long known = source("S6", "FOLLOWED", true);
+    jdbc.update("UPDATE source SET publication_status = 'CEASED' WHERE id = ?", known);
+    long zobodat = htmlRoute(known, "VERIFIED", "{\"adapter\":\"zobodat\",\"series\":5}");
+    onboardingPassEnds(zobodat, known, "HTML");
+    assertThat(count("SELECT count(*) FROM task WHERE dedup_key LIKE 'route-backfill:%'")).isZero();
   }
 
   @Test

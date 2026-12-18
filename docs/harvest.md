@@ -90,8 +90,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   queues the first task of the weekly read of ZOBODAT's series index and series pages (one task per series, so the host's one
   request a second spreads over the run; no run is started while one is queued or running). It creates the series' journals,
   adds them to the collection `zobodat` and creates their HTML routes `{"adapter":"zobodat","series":N}` (PENDING); the HTML cron
-  does not visit those routes, the series job queues a LIVE `HARVEST_HTML` for a followed journal's ACTIVE route when its series
-  gained a volume. `GARRULUS_ZOBODAT_BASE_URL` (`garrulus.zobodat.base-url`) is the site's address (tests point it at a stub).
+  does not visit those routes (`LayerScheduler`), the series job queues a LIVE `HARVEST_HTML` for a followed journal's ACTIVE
+  route when its series gained a volume, and a followed journal's new route gets `VERIFY_ROUTE` at once (the adapter and the
+  route's onboarding and backfill: `docs/html-layer.md`). `GARRULUS_ZOBODAT_BASE_URL` (`garrulus.zobodat.base-url`) is the site's address (tests point it at a stub).
 - `URL` identifier (M6d, scheme `URL`, label "Web page"; `identifier=URL:<value>`): the landing page URL normalised by
   `WebUrls` (lower-case scheme and host, default port, fragment, `utm_*`, `af`, `rss`, `source=rss`, `ref=rss` and the
   trailing slash dropped). Feed items and OAI records whose `dc:identifier` is a landing page (not a PDF or an OJS

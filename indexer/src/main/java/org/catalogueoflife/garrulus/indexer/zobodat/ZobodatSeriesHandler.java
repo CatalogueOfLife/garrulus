@@ -21,6 +21,7 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Pages;
 import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
 import org.catalogueoflife.garrulus.indexer.registry.SourceIdentity;
+import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
 import org.catalogueoflife.garrulus.indexer.task.TaskDispatcher;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatPages.SeriesPage;
@@ -412,10 +413,15 @@ public class ZobodatSeriesHandler implements TaskHandler {
   private void afterMapping(int seriesId, long sourceId, @Nullable Integer newest, boolean gained) {
     if (newest == null || newest < firstYear) return;
     String config = "{\"adapter\":\"zobodat\",\"series\":" + seriesId + "}";
-    routes.insertIfAbsent(new SourceRoute(0, sourceId, Layer.HTML.name(), config, "PENDING", "SEED", null, null, null,
-        null, null, null));
-    if (!gained) return;
+    Long created = routes.insertIfAbsent(new SourceRoute(0, sourceId, Layer.HTML.name(), config, "PENDING", "SEED", null,
+        null, null, null, null, null));
     Source journal = sources.get(sourceId);
+    // a followed journal's new route is verified at once, as SEED routes of the seed file are (the promotion of a
+    // candidate verifies its pending routes, so a candidate's route waits for that)
+    if (created != null && VerifyRouteHandler.followed(journal)) {
+      VerifyRouteHandler.enqueue(queue, created, TaskPriority.BACKGROUND);
+    }
+    if (!gained) return;
     if (journal == null || !"FOLLOWED".equals(journal.tier()) || !Boolean.TRUE.equals(journal.active())) return;
     for (SourceRoute r : routes.forSource(sourceId)) {
       if (!Layer.HTML.name().equals(r.layer()) || !"ACTIVE".equals(r.status()) || !isSeries(r.config(), seriesId)) continue;

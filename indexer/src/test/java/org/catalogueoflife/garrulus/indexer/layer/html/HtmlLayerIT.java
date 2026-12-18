@@ -38,6 +38,7 @@ import org.catalogueoflife.garrulus.indexer.layer.html.sites.BjeAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.KrColeopteraAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.TaiwaniaAdapter;
 import org.catalogueoflife.garrulus.indexer.route.RouteLifecycle;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.crawl.CrawlHostMapper;
 import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
@@ -343,12 +344,13 @@ class HtmlLayerIT extends AbstractPostgresIT {
   @Test
   void contextStartsWithTheRealAdapters() {
     // the application's own adapters are found by id, and none of them clashes with the tests' "test-site"
-    assertThat(contextAdapters.ids()).contains("kr-coleoptera", "amm-biol", "taiwania", "bishop-op", "bje").doesNotContain("test-site");
+    assertThat(contextAdapters.ids()).contains("kr-coleoptera", "amm-biol", "taiwania", "bishop-op", "bje", "zobodat").doesNotContain("test-site");
     assertThat(contextAdapters.get("kr-coleoptera")).isInstanceOf(KrColeopteraAdapter.class);
     assertThat(contextAdapters.get("amm-biol")).isInstanceOf(AmmBiolAdapter.class);
     assertThat(contextAdapters.get("taiwania")).isInstanceOf(TaiwaniaAdapter.class);
     assertThat(contextAdapters.get("bishop-op")).isInstanceOf(BishopOpAdapter.class);
     assertThat(contextAdapters.get("bje")).isInstanceOf(BjeAdapter.class);
+    assertThat(contextAdapters.get("zobodat")).isInstanceOf(org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter.class);
     assertThat(contextHandler.type()).isEqualTo("HARVEST_HTML");
   }
 
@@ -702,6 +704,58 @@ class HtmlLayerIT extends AbstractPostgresIT {
     assertThat(r.lastError()).contains("robots.txt");
     assertThat(requests("/issue/1.html")).isZero();
     assertThat(count("SELECT count(*) FROM work")).isZero();
+  }
+
+  /** An adapter whose site switch is off: it refuses to read, as ZOBODAT's does while {@code garrulus.zobodat.enabled} is false. */
+  private static SiteAdapter switchedOff(boolean atEntries) {
+    return new SiteAdapter() {
+      final TestSite site = new TestSite();
+
+      @Override public String id() { return "test-site"; }
+      @Override public URI defaultBase() { return site.defaultBase(); }
+      @Override public Duration revisit() { return Duration.ZERO; }
+      @Override public int reread() { return 1; }
+      @Override public Expectations expect() { return site.expect(); }
+
+      @Override
+      public List<IssueRef> issues(SiteContext ctx) throws IOException {
+        if (!atEntries) throw new AdapterSwitchedOff("the test site is switched off");
+        return site.issues(ctx);
+      }
+
+      @Override
+      public IssueEntries entries(SiteContext ctx, IssueRef issue) {
+        throw new AdapterSwitchedOff("the test site is switched off");
+      }
+    };
+  }
+
+  @Test
+  void aSwitchedOffAdapterDefersTheJobAndBreaksNothing(WireMockRuntimeInfo w) throws Exception {
+    route(w, "ACTIVE", "");
+    serve("/issues.html", listing(issue("2", "2026-11-15")));
+    serve("/issue/2.html", issuePage(entry("21", "10.5555/ex.21", ABSTRACT)));
+    for (boolean atEntries : new boolean[] {false, true}) {
+      HarvestHtmlHandler h = handler(switchedOff(atEntries));
+      for (LayerMode mode : new LayerMode[] {LayerMode.LIVE, LayerMode.ONBOARDING, LayerMode.BACKFILL}) {
+        queue.enqueue(h.type(), LayerHarvestHandler.firstPayload("r" + routeId, routeId, List.of(sourceId),
+            LocalDate.of(2026, 11, 1), null, mode), TaskPriority.LIVE, "html-off-" + atEntries + mode);
+        Task t = queue.claim(Set.of(h.type()), "test", 1).getFirst();
+        // an outage: the dispatcher defers it without using an attempt; the route is not touched
+        assertThatThrownBy(() -> h.handle(t)).isInstanceOf(ServiceOutageException.class)
+            .hasMessageContaining("test-site");
+        queue.complete(t.id(), t.attempts());
+        SourceRoute r = routes.get(routeId);
+        assertThat(r.status()).isEqualTo("ACTIVE");
+        assertThat(r.lastError()).isNull();
+        assertThat(r.backfilledAt()).isNull();
+        assertThat(r.onboardedAt()).isNull();
+        assertThat(state.route(routeId)).isNull(); // no visit, no failed visit, nothing toward BROKEN
+      }
+    }
+    assertThat(count("SELECT count(*) FROM admin_notice")).isZero();
+    assertThat(count("SELECT count(*) FROM work")).isZero();
+    assertThat(runs.recent(10)).allSatisfy(run -> assertThat(run.state()).isEqualTo("DEFERRED"));
   }
 
   @Test

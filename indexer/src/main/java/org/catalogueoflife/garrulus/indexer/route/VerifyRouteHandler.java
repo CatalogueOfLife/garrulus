@@ -23,6 +23,7 @@ import org.catalogueoflife.garrulus.indexer.layer.feed.FeedItem;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedLayer;
 import org.catalogueoflife.garrulus.indexer.layer.feed.FeedPlacement;
 import org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageClient;
 import org.catalogueoflife.garrulus.indexer.layer.jstage.JStageLayer;
 import org.catalogueoflife.garrulus.indexer.layer.magtech.MagtechClient;
@@ -93,7 +94,7 @@ import tools.jackson.databind.JsonNode;
  * <p>A pass sets {@code verified_at} and clears the route's {@code opt_out} (the site was read without a refusal). A
  * PENDING or BROKEN route then becomes ACTIVE when it was onboarded before, or when its journal has an OpenAlex id
  * and is not onboarded yet (the journal's own onboarding covers the 120 days); otherwise VERIFIED, and the nightly
- * rollout gives it its onboarding pass. A feed route is ACTIVE only when its
+ * rollout gives it its onboarding pass (a ZOBODAT route always is VERIFIED: its pass ends with its backfill). A feed route is ACTIVE only when its
  * journal is onboarded, else VERIFIED. A VERIFIED, ACTIVE or PAUSED route keeps
  * its status. A failure, an unusable config included, marks the route BROKEN with the reason. A service that is down
  * defers the task without using an attempt and leaves the route as it is.
@@ -232,6 +233,8 @@ public class VerifyRouteHandler implements TaskHandler {
     try {
       reason = check(route);
     } catch (RuntimeException e) {
+      // an adapter whose site switch is off (ZOBODAT) is no failure: the task waits, the route stays as it is
+      if (e instanceof ServiceOutageException) throw e;
       HttpProblem down = HarvestOutage.retryable(e);
       if (down != null) {
         throw new ServiceOutageException(down.uri() == null ? route.layer() : down.uri().getHost(), outage.retryAt(),
@@ -283,6 +286,8 @@ public class VerifyRouteHandler implements TaskHandler {
     Source s = sources.get(route.sourceId());
     // a feed has no OpenAlex pass behind it: the rollout's one-read pass onboards a journal that is not onboarded yet
     if ("FEED".equals(route.layer())) return s != null && s.onboardedAt() != null ? "ACTIVE" : "VERIFIED";
+    // a ZOBODAT route is onboarded by its own pass whatever OpenAlex has: that pass's end backfills it from the first year
+    if (ZobodatAdapter.isRoute(route)) return "VERIFIED";
     return s != null && s.onboardedAt() == null && s.openalexId() != null ? "ACTIVE" : "VERIFIED";
   }
 
