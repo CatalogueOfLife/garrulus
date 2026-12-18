@@ -179,6 +179,11 @@ refusal exactly as before.
   written (one a day per host, migration V36) and the host is not solved again for an hour: no retry loop. Anubis denies
   a client without `Accept-Encoding: gzip` one time in 64 at random with an error page; a page of Anubis without a
   challenge is therefore asked for once more before it counts.
+- **Amendment 2026-12-18 (final review of ADR-0017):** an unanswered challenge is no longer returned as a page. Any Anubis
+  page that is not answered (the host not listed, solving paused for the hour, the answer failed or unsupported) is a
+  `ChallengeRefused` (non-retryable, status 403): an HTML issue fails and stores nothing, the PDF route counts a refusal.
+  A 200 challenge page had been read as an issue without articles and recorded as read. One solve runs at a time per
+  host, and a failure no longer drops a cookie another request has just won.
 - Anubis's default policy challenges only User-Agents containing "Mozilla", which ours does not: ZOBODAT may never
   challenge us. The IT uses a policy that challenges every User-Agent. A new Anubis version is a new pin after reading its
   challenge protocol again; an unknown answer fails safe into a refusal and a notice.

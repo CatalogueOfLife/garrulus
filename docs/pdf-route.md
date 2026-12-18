@@ -51,8 +51,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     within 60 s (`garrulus.http.tdmrep-timeout`, headers and body) or robots.txt
     unreadable: that candidate is `DOWN`, remembered an hour in memory; configured and trusted service hosts are not
     asked) or with
-    `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 401/403/429 or a 2xx
-    HTML page, a 404 is none; skipped 30 days). `ROBOTS` and `SEARCH_OPT_OUT` come from the crawling policy. Also not
+    `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 401/403/429, an
+    unanswered bot challenge (`ChallengeRefused`, `docs/harvest.md`) or a 2xx HTML page, a 404 is none; skipped 30 days). `ROBOTS` and `SEARCH_OPT_OUT` come from the crawling policy. Also not
     asked, before anything else (not even robots.txt or the TDMRep file), is an **excluded host** (`EXCLUDED_HOST`: a host
     of `garrulus.discovery.feeds.exclude-hosts`, default `zobodat.at`, and its subdomains; a redirect hop onto one is
     never sent either, and the landing fallback never reads one). Only zobodat.at is lifted, and only while
