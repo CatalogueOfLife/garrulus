@@ -6,8 +6,10 @@ import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.search.query.WorkSearch;
 import org.catalogueoflife.garrulus.store.search.WorkFilter;
+import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.web.api.public_.dto.CollectionRef;
 import org.catalogueoflife.garrulus.web.api.public_.dto.SourceDetail;
 import org.catalogueoflife.garrulus.web.api.public_.dto.SourceItem;
 import org.catalogueoflife.garrulus.web.api.public_.dto.SourcePage;
@@ -37,9 +39,11 @@ public class SourceController {
   private final WorkSearch search;
   private final IdentifierViews identifiers;
   private final CollectionParam collectionParam;
+  private final CollectionMapper collections;
 
   public SourceController(SourceMapper sources, WorkController works, WorkSearch search, IdentifierViews identifiers,
-      CollectionParam collectionParam) {
+      CollectionParam collectionParam, CollectionMapper collections) {
+    this.collections = collections;
     this.collectionParam = collectionParam;
     this.identifiers = identifiers;
     this.search = search;
@@ -78,7 +82,8 @@ public class SourceController {
         nn(s.subfields()), nn(s.taxgroups()), shares(s), nn(s.codes()), s.oaModel(), s.country(), s.speciesPerWork(),
         s.actShare(), s.worksPerYear(), s.publicationStatus(), s.ceasedReason(), s.lastIssueYear(), ref(sources, s),
         search.yearCounts(f), works.page(f, RECENT, 0, List.of()).results(), identifiers.source(s),
-        search.sourceLanguages(s.id()), webHomepage(s.homepage()));
+        search.sourceLanguages(s.id()), webHomepage(s.homepage()),
+        collections.forSource(s.id()).stream().map(c -> new CollectionRef(c.slug(), c.title())).toList());
   }
 
   /** The homepage as a link the page may show: an http(s) URL with a host, else null (OpenAlex and DOAJ values are not checked). */

@@ -24,6 +24,7 @@ class SourceControllerIT extends AbstractPostgresIT {
 
   @BeforeEach
   void clean() {
+    jdbc.update("DELETE FROM collection");
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source");
   }
@@ -67,6 +68,26 @@ class SourceControllerIT extends AbstractPostgresIT {
     assertThat(get("/api/sources/" + cand).statusCode()).isEqualTo(404);
     assertThat(get("/api/sources/" + excl).statusCode()).isEqualTo(404);
     assertThat(get("/api/sources/" + inactive).statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void sourceDetailListsItsCollectionsByTitle() throws Exception {
+    long z = collection("zobodat", "ZOBODAT");
+    long sp = collection("springer-com", "springer.com");
+    collection("other", "Other");
+    long in = source("In", "FOLLOWED", true, "TAXONOMIC");
+    long out = source("Out", "FOLLOWED", true, "TAXONOMIC");
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ADMIN'), (?, ?, 'ADMIN')", z, in, sp, in);
+    JsonNode cs = JSON.readTree(get("/api/sources/" + in).body()).path("collections");
+    assertThat(cs.valueStream().map(c -> c.path("slug").asString()).toList()).containsExactly("springer-com", "zobodat");
+    assertThat(cs.get(1).path("title").asString()).isEqualTo("ZOBODAT");
+    JsonNode none = JSON.readTree(get("/api/sources/" + out).body()).path("collections");
+    assertThat(none.isArray()).isTrue();
+    assertThat(none).isEmpty();
+  }
+
+  long collection(String slug, String title) {
+    return jdbc.queryForObject("INSERT INTO collection (slug, kind, title) VALUES (?, 'CURATED', ?) RETURNING id", Long.class, slug, title);
   }
 
   @Test

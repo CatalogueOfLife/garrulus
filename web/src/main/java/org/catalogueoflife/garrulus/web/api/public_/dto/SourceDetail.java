@@ -9,7 +9,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The categorisation fields of a source, its taxgroup shares and its listed works per year and its 10 most recent indexed works;
- * {@code homepage} only when it is an http(s) URL with a host.
+ * {@code homepage} only when it is an http(s) URL with a host;
+ * {@code collections} are the collections the journal is a member of, by title.
  */
 public record SourceDetail(long id, String title, @Nullable String publisher, @Nullable String issnL,
     @Nullable String level, @Nullable String primarySubfield, List<String> subfields, List<String> taxgroups,
@@ -17,4 +18,5 @@ public record SourceDetail(long id, String title, @Nullable String publisher, @N
     @Nullable Float speciesPerWork, @Nullable Float actShare, @Nullable Integer worksPerYear,
     String publicationStatus, @Nullable String ceasedReason, @Nullable Integer lastIssueYear,
     @Nullable SourceRef continuedBy, List<YearCount> years, List<WorkSummary> recentWorks,
-    List<IdentifierLink> identifiers, List<LanguageYear> languages, @Nullable String homepage) {}
+    List<IdentifierLink> identifiers, List<LanguageYear> languages, @Nullable String homepage,
+    List<CollectionRef> collections) {}
