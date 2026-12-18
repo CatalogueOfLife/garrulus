@@ -61,7 +61,9 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     while its host stays excluded (like the other skips, 30 days), but is due again at once when the host is no longer
     excluded: `PdfRoute` takes it into its next run, and `PDF_PENDING` picks up the ones on zobodat.at when the switch
     is on. A host whose in-flight slot (`garrulus.http.max-in-flight`) is not free within 3 seconds leaves the candidate
-    `BUSY`: nothing is sent, no download is counted against any cap, no refusal and no outage; it is asked again like
+    `BUSY`, also when it is the day's first robots.txt or TDMRep read of that origin that waits (the 3 seconds are
+    handed to those reads, `TdmRep.reserved(uri, slotWait)`; nothing is cached from a busy read; other callers keep
+    waiting as long as it takes): nothing is sent, no download is counted against any cap, no refusal and no outage; it is asked again like
     `CAPPED` (the next run, and `PDF_PENDING` a day later). Other
     outcomes: `STORED` (downloaded and stored, not converted yet: GROBID went down after the download; a later run
     converts the stored copy and sets `OK`), `OK` (converted), `NOT_PDF` (not 2xx and `application/pdf` or a body

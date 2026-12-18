@@ -315,7 +315,7 @@ public class PoliteHttp {
   public void checkCrawl(URI uri, Predicate<URI> refused) {
     if (trusted.trusts(uri)) return;
     try {
-      crawl.check(uri, r -> fetchRobots(r, refused), this);
+      crawl.check(uri, r -> fetchRobots(r, refused, null), this);
     } catch (UncheckedIOException e) { // robots.txt's host did not resolve
       URI safe = redact(uri);
       throw new HttpProblem(safe, 0, false, "Unknown host: " + safe, e.getCause());
@@ -345,15 +345,17 @@ public class PoliteHttp {
   /**
    * robots.txt: one GET (spaced, host-checked, redirects followed) without retries and without the crawl check itself;
    * a hop the caller {@code refused} is not sent ({@link HostRefused}, which the request that asked for robots.txt
-   * throws); a body over {@link CrawlPolicy#MAX_ROBOTS_BYTES} is cut there, not refused. A name that does not resolve is an
+   * throws); {@code slotWait} (null: as long as it takes) bounds the wait for the host's in-flight slot ({@link HostBusy}, which
+   * the crawl check lets through uncached); a body over {@link CrawlPolicy#MAX_ROBOTS_BYTES} is cut there, not refused. A name that does not resolve is an
    * {@link UncheckedIOException} around the {@link UnknownHostException}, so that the request that asked for it gets
    * {@link #get}'s second lookup; any other I/O failure a retryable {@link HttpProblem}; an interrupt a non-retryable
    * one with the thread's flag set again.
    */
-  private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused) {
+  private HttpResponse<byte[]> fetchRobots(URI robots, Predicate<URI> refused, @Nullable Duration slotWait) {
     URI safe = redact(robots);
     try {
-      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, null, null, null, true);
+      return follow(robots, Map.of(), null, new AtomicBoolean(), true, refused, maxResponseBytes, null, null, slotWait,
+          true);
     } catch (IOException e) {
       if (unknownHost(e)) throw new UncheckedIOException(e);
       throw new HttpProblem(safe, 0, true, "I/O failure: " + safe, e);
@@ -787,7 +789,7 @@ public class PoliteHttp {
       if (crawled) {
         try {
           // robots.txt is read under the caller's refusals too: its redirect never reaches an excluded host
-          crawl.check(uri, r -> fetchRobots(r, refused), this);
+          crawl.check(uri, r -> fetchRobots(r, refused, slotWait), this);
         } catch (UncheckedIOException e) { // robots.txt's host did not resolve: get() asks once more
           throw e.getCause();
         }

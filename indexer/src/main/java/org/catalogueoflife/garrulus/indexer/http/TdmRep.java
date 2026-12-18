@@ -82,22 +82,31 @@ public class TdmRep {
    * outage of the file is a retryable {@link HttpProblem}.
    */
   public boolean reserved(URI uri) {
+    return reserved(uri, null);
+  }
+
+  /**
+   * As {@link #reserved(URI)}; when the file (and the robots.txt before it) must be read, the wait for a limited host's
+   * in-flight slot is at most {@code slotWait} (null: as long as it takes), past it a {@link HostBusy} and nothing is
+   * cached.
+   */
+  public boolean reserved(URI uri, @Nullable Duration slotWait) {
     if (http.trusts(uri)) return false;
     String key = CrawlPolicy.hostKey(uri);
     if (key == null) return false;
-    Entry e = entry(key);
+    Entry e = entry(key, slotWait);
     if (e.outage() != null) throw e.outage();
     return e.rules() != null && e.rules().reserved(uri);
   }
 
-  private Entry entry(String key) {
+  private Entry entry(String key, @Nullable Duration slotWait) {
     Entry e = entries.get(key);
     if (fresh(e)) return e;
     synchronized (locks.computeIfAbsent(key, k -> new Object())) {
       e = entries.get(key);
       if (fresh(e)) return e;
       if (e == null) e = fromRow(key);
-      if (!fresh(e)) e = fetch(key);
+      if (!fresh(e)) e = fetch(key, slotWait);
       if (e != null) entries.put(key, e);
       return e;
     }
@@ -120,13 +129,15 @@ public class TdmRep {
     }
   }
 
-  private Entry fetch(String key) {
+  private Entry fetch(String key, @Nullable Duration slotWait) {
     URI file = URI.create(key + PATH);
     int status;
     String body = null;
     try {
       // a redirect onto a host that reserved TDM is not followed: no file, no reservation of this origin
-      HttpResponse<byte[]> r = http.get(file, ACCEPT, http::tdmReservedHost, MAX_BYTES, timeout);
+      HttpResponse<byte[]> r = slotWait == null
+          ? http.get(file, ACCEPT, http::tdmReservedHost, MAX_BYTES, timeout)
+          : http.get(file, ACCEPT, http::tdmReservedHost, MAX_BYTES, timeout, slotWait);
       status = r.statusCode();
       if (status >= 200 && status < 300 && r.body() != null) body = new String(r.body(), StandardCharsets.UTF_8);
     } catch (HttpProblem p) {

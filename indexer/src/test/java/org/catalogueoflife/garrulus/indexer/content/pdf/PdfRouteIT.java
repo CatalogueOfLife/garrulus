@@ -1151,6 +1151,10 @@ class PdfRouteIT extends AbstractPostgresIT {
    * (so the names are not resolved by it), and the name check resolves them to loopback.
    */
   private PoliteHttp zobodatHttp(WireMockRuntimeInfo w) {
+    return zobodatHttp(w, Map.of());
+  }
+
+  private PoliteHttp zobodatHttp(WireMockRuntimeInfo w, Map<String, Integer> maxInFlight) {
     HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
         .followRedirects(HttpClient.Redirect.NEVER)
         .proxy(ProxySelector.of(new InetSocketAddress("127.0.0.1", w.getHttpPort()))).build();
@@ -1158,7 +1162,8 @@ class PdfRouteIT extends AbstractPostgresIT {
         Set.of("zobodat.at", "www.zobodat.at"));
     CrawlPolicy crawl = new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of());
     return new PoliteHttp(client, Map.of(), PoliteHttp.userAgent(), Clock.systemUTC(), d -> { },
-        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, hosts, TrustedAuthorities.NONE, crawl);
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, hosts, TrustedAuthorities.NONE, crawl,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, maxInFlight);
   }
 
   private int hostUsage(String key) {
@@ -1321,25 +1326,24 @@ class PdfRouteIT extends AbstractPostgresIT {
     String url = other(w) + "/pdf/b.pdf";
     candidate(id, url, "OPENALEX", null, false);
     PdfRoute r = route(props(w), limited, ExcludedHosts.of(), false);
-    // robots.txt and the TDMRep file of the origin are read once a day (and wait for the slot like any request):
-    // read them before the slot is held
-    pdfAt("/pdf/warm.pdf", pdf("warm"));
-    long warm = work(null);
-    candidate(warm, other(w) + "/pdf/warm.pdf", "OPENALEX", null, false);
-    assertThat(r.fetch(w(warm), null)).isPresent();
-    int usedBefore = pdfUsage();
+    // robots.txt and the TDMRep file of the origin are not cached: their reads wait for the slot at most as long
     // one request holds the host's only slot for 5 s
     java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newSingleThreadExecutor();
     try {
       java.util.concurrent.Future<?> holder = ex.submit(() -> limited.get(java.net.URI.create(other(w)
           + "/pdf/slow.pdf"), Map.of()));
-      Thread.sleep(700);
+      awaitRequest("/pdf/slow.pdf"); // the slot is held now
+      long t0 = System.nanoTime();
 
       assertThat(r.fetch(w(id), null)).isEmpty(); // not a failure, not an outage: asked again later
 
+      // the TDMRep file read for this attempt waited for the slot at most 3 s: no hanging for the 5 s download
+      assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(4800));
+      assertThat(requestsFor("/.well-known/tdmrep.json")).isEmpty();
+
       assertThat(outcome(id, url)).isEqualTo("BUSY");
       verify(0, getRequestedFor(urlEqualTo("/pdf/b.pdf")));
-      assertThat(pdfUsage()).isEqualTo(usedBefore); // nothing was sent: the download is not counted
+      assertThat(pdfUsage()).isZero(); // nothing was sent: the download is not counted
       assertThat(refusals(other(w))).isZero();
       holder.get();
     } finally {
@@ -1348,5 +1352,66 @@ class PdfRouteIT extends AbstractPostgresIT {
     // BUSY is asked again like CAPPED
     assertThat(r.fetch(w(id), null)).isPresent();
     assertThat(outcome(id, url)).isEqualTo("OK");
+  }
+
+  private static void awaitRequest(String path) throws InterruptedException {
+    for (int i = 0; i < 100 && requestsFor(path).isEmpty(); i++) Thread.sleep(50);
+    assertThat(requestsFor(path)).as("request to " + path + " arrived").isNotEmpty();
+  }
+
+  private static List<ServeEvent> requestsFor(String path) {
+    return getAllServeEvents().stream().filter(e -> e.getRequest().getUrl().equals(path)).toList();
+  }
+
+  private static long requestsToHost(String host) {
+    return getAllServeEvents().stream().filter(e -> host.equals(e.getRequest().getHeader("Host"))).count();
+  }
+
+  /**
+   * The zobodat limiter key allows one request in flight; the apex host holds its slot with a slow download while the
+   * attempt is made for www.zobodat.at, whose robots.txt (cached: {@code robotsCached}) and TDMRep file are not read yet.
+   */
+  private void busyOnTheReadsBeforeTheDownload(WireMockRuntimeInfo w, boolean robotsCached) throws Exception {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/pdf/slow.pdf")).willReturn(aResponse().withHeader("Content-Type", "application/pdf")
+        .withBody(pdf("slow")).withFixedDelay(5000)));
+    pdfAt("/pdf/b.pdf", pdf("busy-www"));
+    PoliteHttp limited = zobodatHttp(w, Map.of("zobodat.at", 1));
+    long id = work(null);
+    String url = "http://www.zobodat.at/pdf/b.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+    PdfRoute r = route(props(w), limited, ExcludedHosts.of("zobodat.at"), true);
+    if (robotsCached) limited.checkCrawl(java.net.URI.create(url)); // robots.txt of www read before the slot is held
+    long before = requestsToHost("www.zobodat.at");
+    java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newSingleThreadExecutor();
+    try {
+      java.util.concurrent.Future<?> holder = ex.submit(() -> limited.get(java.net.URI.create(
+          "http://zobodat.at/pdf/slow.pdf"), Map.of()));
+      awaitRequest("/pdf/slow.pdf");
+      long t0 = System.nanoTime();
+
+      assertThat(r.fetch(w(id), null)).isEmpty();
+
+      assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(4800));
+      assertThat(outcome(id, url)).isEqualTo("BUSY");
+      assertThat(requestsToHost("www.zobodat.at")).isEqualTo(before); // no robots.txt, TDMRep file or PDF from it
+      assertThat(pdfUsage()).isZero();
+      assertThat(refusals("http://www.zobodat.at")).isZero();
+      holder.get();
+    } finally {
+      ex.shutdownNow();
+    }
+    assertThat(r.fetch(w(id), null)).isPresent(); // the slot is free again
+    assertThat(outcome(id, url)).isEqualTo("OK");
+  }
+
+  @Test
+  void busySlotDefersTheRobotsAndTdmrepReadsToo(WireMockRuntimeInfo w) throws Exception {
+    busyOnTheReadsBeforeTheDownload(w, false);
+  }
+
+  @Test
+  void busySlotDefersTheTdmrepRead(WireMockRuntimeInfo w) throws Exception {
+    busyOnTheReadsBeforeTheDownload(w, true);
   }
 }

@@ -407,6 +407,9 @@ public class PdfRoute implements ContentRoute {
     String blocked;
     try {
       blocked = blocked(uri);
+    } catch (HostBusy e) {
+      // the slot of a limited host was not free within SLOT_WAIT for its TDMRep file or robots.txt: nothing was sent
+      return Attempt.skipped(BUSY);
     } catch (HttpProblem e) {
       // the host's TDMRep file is unavailable: the candidate's host counts as down, nothing else is asked
       if (e.retryable()) return Attempt.asked(DOWN);
@@ -518,7 +521,7 @@ public class PdfRoute implements ContentRoute {
     String key = CrawlPolicy.hostKey(u);
     if (key == null) return null;
     if (excluded.excluded(u) && !zobodat.lifts(u)) return EXCLUDED_HOST; // before anything is asked of the host
-    if (http.tdmReservedHost(u) || tdmRep.reserved(u)) return TDM_RESERVED;
+    if (http.tdmReservedHost(u) || tdmRep.reserved(u, SLOT_WAIT)) return TDM_RESERVED;
     Instant skip = hosts.pdfSkipUntil(key);
     return skip != null && skip.isAfter(clock.instant()) ? HOST_SKIPPED : null;
   }
