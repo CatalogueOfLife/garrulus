@@ -70,11 +70,23 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   task queued. Due: no sample of the last 365 days, or a newest sample that has articles but no `species_per_article`
   (taken before levels, so it counts as missing; a sample with no articles at all is never due again for that): the
   calibration and the level of journals the index cannot measure (ADR-0009 amendments 2026-12-12 and 2026-12-13). Queue it
-  at `BACKGROUND` (ahead of the history) or `REPROCESS`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years wins (at most 20, newest
+  at `BACKGROUND` (ahead of the history) or `REPROCESS`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years (HTML: of the first year on) wins (at most 20, newest
   first; with none the route with most articles is kept): Crossref by ISSN (`filter=issn:…,from-pub-date:…,type:journal-article`,
   `sort=published&order=desc`), an OAI route of the source (status VERIFIED or ACTIVE: **an unverified (or BROKEN, PAUSED) route's host is
   never fetched**; at most 3 pages from 2 years ago), Europe PMC by ISSN (`FIRST_PDATE`, `P_PDATE_D desc`), OpenAlex by source id
-  (through the budget; a spent budget defers). A finder that is not ready or down, CLB, or any route that is down defers 30
+  (through the budget; a spent budget defers), and last an HTML route (`HtmlLayer.sample`, a VERIFIED or ACTIVE route of
+  any adapter, **a PENDING one is never read**): its newest 5 articles dated `garrulus.first-year` (2000) or later,
+  however old (no two-year window: the series are irregular; at most 5 issue pages are read, newest first, and 3 spare
+  entries are asked for), read through its site adapter. The text of an article is its abstract when the site gives one,
+  else the text of its PDF, fetched **transiently** (`GrobidSamplePdfText`: never stored, no `work_pdf` row, no TEI, no
+  work; counted under the PDF route's daily cap, `PDF` or `PDF_HOST:<key>`, a spent cap defers the task to the next UTC day;
+  excluded hosts, TDM reservations, skipped hosts and robots.txt are respected, zobodat.at only with
+  `garrulus.zobodat.enabled`): GROBID's abstract when it found one, else the first 3,000 characters of the body, either cut
+  at a word boundary at or below 3,000, so a PDF weighs about as much as an abstract and scores and levels keep one scale.
+  A PDF whose host's in-flight slot is busy (3 s) is left out and the next newest article takes its place; when that leaves
+  fewer than 5 the task is deferred 30 minutes (a poor sample would stand for 365 days). A PDF that is no PDF, too large or
+  unreadable counts as an article with its title only. With `garrulus.zobodat.enabled` off a ZOBODAT route gives no sample and
+  no request (the other routes still count, no error). A finder that is not ready or down, CLB, or any route that is down defers 30
   minutes without an attempt. The score (`CandidateScore`, 0 to 1; weights `garrulus.candidates.score.*`, properties
   only: see `application.yml`) is `0.7 * sample + 0.3 * signals` with a sample of at least 5 articles, else `0.5 * signals`;
   signals count distinct origins, Plazi `articles` and COL `references` (**summed over all signal keys** of a source), and a
@@ -136,7 +148,11 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   widening, no fold). Crossref/OpenAlex outages and a spent OpenAlex budget defer.
 - `indexer` routes found by registration or discovery (origin `REGISTERED`/`DISCOVERED`) stay `PENDING` and get no
   `VERIFY_ROUTE` (it skips them) until their journal is FOLLOWED; a promotion to it (admin PATCH in `web`, `ADD_SOURCE`,
-  the seeding) enqueues `VERIFY_ROUTE` for the source's PENDING routes.
+  the seeding) enqueues `VERIFY_ROUTE` for the source's PENDING routes. The exception is the ZOBODAT route (origin `SEED`,
+  not a found origin, so `VERIFY_ROUTE` does not skip it): `ZOBODAT_SERIES` queues `VERIFY_ROUTE` at `BACKGROUND` for a
+  new route of a FOLLOWED **or CANDIDATE** journal, so that a candidate's route is VERIFIED and its sampling can read it
+  (one request for the series page, one for the newest volume). A VERIFIED route of a candidate is not harvested: the
+  nightly rollout takes VERIFIED routes of FOLLOWED journals only, and the promotion leaves a VERIFIED route as it is.
 
 ## Ceased journals and disciplines
 
@@ -202,7 +218,8 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   `https://www.zobodat.at/`, created by the job when missing and never edited again; member origin `ZOBODAT`; a journal the
   collection excludes is not added again). A series with a volume since the first year gets the route
   `{"adapter":"zobodat","series":N}` on its journal (layer HTML, origin SEED, PENDING; `insertIfAbsent`, so a rerun adds
-  nothing). A series that gained a volume of the first year or later (or without a year; an old volume newly digitised is no
+  nothing) and, for a new route of a FOLLOWED or CANDIDATE journal, `VERIFY_ROUTE` at BACKGROUND (a candidate's VERIFIED
+  route is sampled, see "Sampling and score", not harvested). A series that gained a volume of the first year or later (or without a year; an old volume newly digitised is no
   news) since it was last read, whose journal is FOLLOWED and active and whose route is ACTIVE, gets a LIVE `HARVEST_HTML` for
   that route (dedup key `harvest:html:r<route>:LIVE:<from>:start`, none while one is live), because the HTML cron does not
   visit ZOBODAT routes. The saved volume list, the mapping, the route and that task are one transaction, so a failure between

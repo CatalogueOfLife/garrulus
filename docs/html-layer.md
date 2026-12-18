@@ -77,6 +77,12 @@ Per-site HTML adapters (M6e, ADR-0014).
     fewer than the minimum and is not the only issue, the issue after it is read and held to all of them; a 4xx inside
     the issue is the reason); refusals as for a feed. A passing verification **resets `html_route`** (listing count null, failed visits 0; last visit and last
     new issue stay): a site whose listing legitimately shrank must be revivable. The admin ACTIVE override does not reset it.
+  - Sampling (`HtmlLayer.sample`, used by `SampleFetcher`, `docs/journal-registry.md` "Sampling and score"): a dry read of a
+    VERIFIED or ACTIVE route for candidate sampling: the listing, then the newest issues (at most 5, issues dated before
+    `garrulus.first-year` skipped) until `want` entries dated first-year or later are found, newest first by date (an entry
+    without a date has its issue's). Nothing is stored and the adapter's expectations are not checked; a 4xx inside an issue
+    skips that issue; an adapter whose switch is off (`AdapterSwitchedOff`) gives no sample and no request. The adapter's
+    PDF links are read for their text by `GrobidSamplePdfText` (`docs/pdf-route.md`).
   - Coverage monitor and layer health count the layer like the other route layers (no zero-yield FAILING without a DONE run).
   - Adding an adapter: a `@Component` implementing `SiteAdapter` in `layer/html/sites` (id, `defaultBase`, `revisit`,
     `reread`, `expect`, `issues`, `entries`) built on the kit (`layer/html/kit`: `Groups`, `Fields`, `Dates`, `Markup`,

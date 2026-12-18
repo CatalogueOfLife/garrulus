@@ -307,10 +307,27 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
         "SELECT payload::text AS p, priority FROM task WHERE type = 'VERIFY_ROUTE' AND dedup_key = ?", "verify-route:" + route);
     assertThat(verify).hasSize(1);
     assertThat(((Number) verify.getFirst().get("priority")).intValue()).isEqualTo(TaskPriority.BACKGROUND.code());
-    // candidates wait for their promotion (or the sampling's own rule); a second run queues nothing new
-    assertThat(count("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'")).isEqualTo(1);
+    // the candidates' new routes are verified too, so that their sampling can read them; a second run queues nothing new
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'")).isEqualTo(2);
     run(h);
-    assertThat(count("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'")).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'VERIFY_ROUTE'")).isEqualTo(2);
+  }
+
+  @Test
+  void routeOfACandidateIsVerifiedAtOnceToBeSampled(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    run(handler(w, true));
+    for (int seriesId : new int[] {21619, 2853}) {
+      long sourceId = series.get(seriesId).sourceId();
+      assertThat(jdbc.queryForObject("SELECT tier FROM source WHERE id = ?", String.class, sourceId))
+          .isEqualTo("CANDIDATE");
+      long route = routes.forSource(sourceId).getFirst().id();
+      List<Map<String, Object>> verify = jdbc.queryForList(
+          "SELECT priority FROM task WHERE type = 'VERIFY_ROUTE' AND dedup_key = ?", "verify-route:" + route);
+      assertThat(verify).hasSize(1);
+      assertThat(((Number) verify.getFirst().get("priority")).intValue()).isEqualTo(TaskPriority.BACKGROUND.code());
+      assertThat(routes.get(route).status()).isEqualTo("PENDING"); // the task verifies it, this job only queues
+    }
   }
 
   @Test
@@ -486,7 +503,7 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM task WHERE type = 'ZOBODAT_SERIES'")).isEqualTo(1);
     runQueued(h);
     h.handle(task(ZobodatSeriesHandler.startPayload(), 3, T0)); // and again after the whole run is done
-    assertThat(count("SELECT count(*) FROM task")).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'ZOBODAT_SERIES'")).isZero(); // the chain is done
     verify(1, getRequestedFor(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", absent()));
     assertThat(requests("21115")).isEqualTo(1);
     assertThat(requests("2853")).isEqualTo(2); // its two pages of volumes

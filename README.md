@@ -44,7 +44,9 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
   lacks; NCBI's PMC ID Converter (JSON) finds the PMCID of a DOI when Europe PMC is down or too slow), TEI XML (the OpenAlex
   content API, paid and capped, for journals of level Taxonomic; GROBID for PDFs), article PDFs read by a local GROBID (REST), article and DOI landing
   pages (HTML meta: Highwire `citation_*`, Dublin Core, PRISM). Subscriber TDM APIs of Elsevier and Wiley exist and are
-  off.
+  off. Sampling a candidate journal whose site gives no abstracts (a journal-site HTML route) reads the text of up to five
+  of its PDFs through the same GROBID, once and transiently: nothing is stored, the downloads count under the same daily
+  caps and the same host rules (excluded hosts, TDM reservations, robots.txt).
 - **Abstract top-ups:** Europe PMC, Springer Nature Meta API, SciELO ArticleMeta, CiNii Research (all JSON).
 - **Names:** gnfinder (HTTP, JSON), the COL XR as a ColDP zip (dictionary), the ChecklistBank API (JSON matching);
   LibreTranslate (HTTP, JSON) for English titles.
@@ -318,7 +320,7 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_CONTENT_PDF_GROBID_TIMEOUT` | `garrulus.content.pdf.grobid-timeout` | `5m` | Longest time GROBID may take for one PDF. |
 | `GARRULUS_CONTENT_PDF_DAILY_CAP` | `garrulus.content.pdf.daily-cap` | `5000` | PDF downloads per UTC day for live works. |
 | `GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP` | `garrulus.content.pdf.backfill-daily-cap` | `5000` | PDF downloads per UTC day for backfilled works. |
-| `GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS` | `garrulus.content.pdf.host-daily-caps` | blank | PDF downloads per UTC day per host: `host=n,…` by limiter key (a host name, `zobodat.at` for that site and its subdomains); a listed host counts there and not against the two caps above, and a spent cap leaves the candidate `CAPPED`. |
+| `GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS` | `garrulus.content.pdf.host-daily-caps` | blank | PDF downloads per UTC day per host: `host=n,…` by limiter key (a host name, `zobodat.at` for that site and its subdomains); a listed host counts there and not against the two caps above, and a spent cap leaves the candidate `CAPPED` (journal sampling's PDF reads count there too and are deferred a day). |
 | `GARRULUS_CONTENT_PDF_PENDING_CRON` | `garrulus.content.pdf.pending-cron` | `0 40 6 * * *` | Daily retry of PDF candidates not tried or down (`-` = off). |
 | `GARRULUS_CONTENT_PDF_PENDING_PER_RUN` | `garrulus.content.pdf.pending-per-run` | `2000` | Works per daily PDF retry. |
 | `GARRULUS_CONTENT_PDF_MAX_STORE_BYTES` | `garrulus.content.pdf.max-store-bytes` | blank | Size cap of both PDF stores, bytes or e.g. `5TB` (blank = none). |

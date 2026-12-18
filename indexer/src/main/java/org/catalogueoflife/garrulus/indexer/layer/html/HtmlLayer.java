@@ -83,6 +83,9 @@ public class HtmlLayer implements HarvestLayer {
 
   private static final Logger LOG = LoggerFactory.getLogger(HtmlLayer.class);
 
+  /** The most issues a sampling reads, newest first. */
+  static final int SAMPLE_ISSUES = 5;
+
   /** Failed visits in a row that make the route BROKEN. */
   static final int BREAK_AFTER = 2;
 
@@ -322,6 +325,52 @@ public class HtmlLayer implements HarvestLayer {
     problem = ExpectationCheck.check(adapter.expect(), read, Set.of(), Set.of());
     if (problem == null && read.entries().isEmpty()) problem = "no entries";
     return problem == null ? null : "issue " + next.key() + ": " + problem;
+  }
+
+  /**
+   * The newest entries of an HTML route for journal sampling: at most {@code want} entries dated {@code first-year}
+   * or later (an entry without a date has its issue's), newest first, read from the listing's newest issues. Nothing
+   * is stored and nothing is held to the adapter's {@link Expectations}; an issue whose page answers a 4xx is skipped
+   * ({@link #issueFailure}). An unknown adapter gives no entries; an adapter whose site switch is off throws
+   * {@link AdapterSwitchedOff}, and what else the fetches throw (a refusal of the crawling policy, an outage) is the
+   * caller's to judge.
+   */
+  public List<Entry> sample(SourceRoute route, int want) throws IOException {
+    JsonNode cfg = FinderJson.mapper().readTree(route.config());
+    SiteAdapter adapter = adapter(cfg);
+    if (adapter == null) {
+      LOG.info("HTML route {} is not sampled: {}", route.id(), unknown(cfg));
+      return List.of();
+    }
+    HtmlVisit visit = new HtmlVisit(http, cfg, base(adapter, cfg), firstYear, null);
+    List<IssueRef> listing = distinct(adapter.issues(visit));
+    List<Entry> found = new ArrayList<>();
+    Map<Entry, Integer> dates = new java.util.IdentityHashMap<>();
+    int reads = 0;
+    for (IssueRef issue : listing) {
+      if (issue.date() != null && issue.date().year() < firstYear) continue;
+      if (reads++ == SAMPLE_ISSUES) break;
+      IssueEntries read;
+      try {
+        read = adapter.entries(visit, issue);
+      } catch (RuntimeException e) {
+        if (e instanceof AdapterSwitchedOff) throw e;
+        String broken = issueFailure(e);
+        if (broken == null) throw e;
+        LOG.info("HTML route {} ({}) sampling, issue {}: {}", route.id(), adapter.id(), issue.key(), broken);
+        continue;
+      }
+      for (Entry e : read.entries()) {
+        PartialDate d = e.date() != null ? e.date() : issue.date();
+        if (d != null && d.year() < firstYear) continue;
+        found.add(e);
+        dates.put(e, d == null ? 0 : d.year() * 10000 + Math.max(0, d.month() == null ? 0 : d.month()) * 100
+            + Math.max(0, d.day() == null ? 0 : d.day()));
+      }
+      if (found.size() >= want) break;
+    }
+    found.sort(Comparator.comparingInt((Entry e) -> dates.get(e)).reversed()); // stable: the page's order within a date
+    return List.copyOf(found.subList(0, Math.min(want, found.size())));
   }
 
   /** How long a job waits when its adapter's site switch is off (nothing was sent; the switch is an admin's act). */

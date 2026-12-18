@@ -39,6 +39,10 @@ import org.catalogueoflife.garrulus.indexer.finder.ReloadableNameFinder;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClientTest;
+import org.catalogueoflife.garrulus.indexer.content.pdf.SamplePdfText;
+import org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer;
+import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapter;
+import org.catalogueoflife.garrulus.indexer.layer.html.SiteAdapters;
 import org.catalogueoflife.garrulus.indexer.layer.oai.OaiLayer;
 import org.catalogueoflife.garrulus.indexer.match.ClbClient;
 import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
@@ -146,13 +150,20 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
   }
 
   private SampleSourceHandler handler(WireMockRuntimeInfo w, NameFinder f) {
+    return handler(w, f, null, SamplePdfText.OFF);
+  }
+
+  private SampleSourceHandler handler(WireMockRuntimeInfo w, NameFinder f, SiteAdapter site, SamplePdfText pdfs) {
     PoliteHttp http = EuropePmcSearchClientTest.http();
     String base = w.getHttpBaseUrl();
     HarvestOutage outage = new HarvestOutage(Duration.ofMinutes(30), clock);
     OpenAlexBudget budget = new OpenAlexBudget(usage, new BigDecimal("1.00"), new BigDecimal("0.30"), clock);
+    HtmlLayer html = site == null ? null
+        : new HtmlLayer(http, routes, sources, null, null, new SiteAdapters(List.of(site)), clock, 50, 2000);
     SampleFetcher fetcher = new SampleFetcher(http, new CrossrefClient(http, null, base + "/crossref"),
         new OpenAlexClient(http, budget, null, base + "/openalex"),
-        new OaiLayer(http, routes, sources, new MockEnvironment(), clock), routes, outage, clock, base + "/epmc");
+        new OaiLayer(http, routes, sources, new MockEnvironment(), clock), routes, outage, clock, base + "/epmc",
+        html, pdfs);
     ClbClient clb = new ClbClient(http, base + "/clb", outage);
     StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("finder", f));
     ObjectProvider<NameFinder> provider = beans.getBeanProvider(NameFinder.class);
@@ -284,6 +295,36 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
         .withQueryParam("from", equalTo(LocalDate.now(ZoneOffset.UTC).minusYears(2).toString())));
     verify(0, getRequestedFor(urlPathEqualTo("/epmc/rest/search")));
     assertThat(count("work")).isEqualTo(works);
+  }
+
+  @Test
+  void aVerifiedHtmlRouteIsSampledWithTheTextOfItsPdfs(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubNoOtherRoutes();
+    long id = candidate("S7"); // no ISSN: only the HTML route is left
+    jdbc.update("UPDATE source SET tier = 'CANDIDATE', origin = 'ZOBODAT' WHERE id = ?", id);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'HTML', '{\"adapter\":\"fake\"}'::jsonb, 'VERIFIED', 'SEED')", id);
+    SampleFetcherTest.FakeSite site = new SampleFetcherTest.FakeSite();
+    int year = LocalDate.now(ZoneOffset.UTC).getYear() - 8; // far outside the two-year window of the other routes
+    site.issue("v1", year, SampleFetcherTest.entry("Carabus xyzzyus pdf one", year, null, "http://site.invalid/1.pdf"),
+        SampleFetcherTest.entry("Pdf two", year, null, "http://site.invalid/2.pdf"),
+        SampleFetcherTest.entry("Pdf three", year, null, "http://site.invalid/3.pdf"),
+        SampleFetcherTest.entry("No pdf four", year, null, null),
+        SampleFetcherTest.entry("With abstract five", year, "<p>" + ABS + ABS + "</p>", null));
+    SamplePdfText pdfs = uri -> SamplePdfText.Result.of("Text of " + uri.getPath() + ". " + ABS);
+    int works = count("work");
+    int pdfRows = count("work_pdf");
+
+    handler(w, finder, site, pdfs).handle(task(id));
+
+    SourceSample s = samples.latest(id);
+    assertThat(s.route()).isEqualTo("HTML");
+    assertThat(s.articles()).isEqualTo(5);
+    assertThat(s.withAbstract()).isEqualTo(4); // the PDFs' text and the abstract; the article without any has a title only
+    assertThat(s.error()).isNull();
+    assertThat(count("work")).isEqualTo(works); // transient: no work is made
+    assertThat(count("work_pdf")).isEqualTo(pdfRows);
   }
 
   @Test

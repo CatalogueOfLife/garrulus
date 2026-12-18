@@ -78,7 +78,10 @@ import tools.jackson.databind.node.ArrayNode;
  *
  * <p>The journal joins the curated collection {@code zobodat} (created here when missing, never edited afterwards; a
  * journal the collection excludes is not added again). A journal with a volume since the first year gets the route
- * {@code {"adapter":"zobodat","series":N}} (layer HTML, origin SEED, PENDING). A series that gained a volume while its
+ * {@code {"adapter":"zobodat","series":N}} (layer HTML, origin SEED, PENDING) and, for a FOLLOWED or CANDIDATE journal, a
+ * {@code VERIFY_ROUTE} for a new route at BACKGROUND: a followed journal's route is then harvested, a candidate's is
+ * VERIFIED so that its sampling can read it (a verified route of a candidate is not harvested: the rollout takes the
+ * routes of FOLLOWED journals only). A series that gained a volume while its
  * journal is FOLLOWED and its route ACTIVE queues a LIVE {@code HARVEST_HTML} for that route (the HTML cron does not
  * visit ZOBODAT routes).
  *
@@ -416,9 +419,10 @@ public class ZobodatSeriesHandler implements TaskHandler {
     Long created = routes.insertIfAbsent(new SourceRoute(0, sourceId, Layer.HTML.name(), config, "PENDING", "SEED", null,
         null, null, null, null, null));
     Source journal = sources.get(sourceId);
-    // a followed journal's new route is verified at once, as SEED routes of the seed file are (the promotion of a
-    // candidate verifies its pending routes, so a candidate's route waits for that)
-    if (created != null && VerifyRouteHandler.followed(journal)) {
+    // a new route is verified at once, as SEED routes of the seed file are: a followed journal's route to be harvested,
+    // a candidate's to be sampled (SAMPLE_SOURCE reads only VERIFIED or ACTIVE routes). A verified candidate route is
+    // not harvested: the rollout takes the routes of FOLLOWED journals only, and the promotion leaves it as it is
+    if (created != null && journal != null && Set.of("FOLLOWED", "CANDIDATE").contains(journal.tier())) {
       VerifyRouteHandler.enqueue(queue, created, TaskPriority.BACKGROUND);
     }
     if (!gained) return;

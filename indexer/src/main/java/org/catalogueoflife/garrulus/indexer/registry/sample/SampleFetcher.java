@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.registry.sample;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -26,7 +27,12 @@ import org.catalogueoflife.garrulus.indexer.layer.oai.OaiRecordMapper;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
 import org.catalogueoflife.garrulus.indexer.openalex.WorkRecord;
+import org.catalogueoflife.garrulus.indexer.content.pdf.SamplePdfText;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.layer.feed.FeedAbstracts;
+import org.catalogueoflife.garrulus.indexer.layer.html.AdapterSwitchedOff;
+import org.catalogueoflife.garrulus.indexer.layer.html.Entry;
+import org.catalogueoflife.garrulus.indexer.layer.html.HtmlLayer;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -36,6 +42,7 @@ import org.catalogueoflife.garrulus.store.work.Work;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -50,7 +57,10 @@ import tools.jackson.databind.JsonNode;
  *       ago. A PENDING route is a candidate's unverified (possibly user-supplied) address and is never fetched; these
  *       have passed verification, and every request still goes through {@link PoliteHttp};
  *   <li>{@code EUROPEPMC} by ISSN ({@code FIRST_PDATE}, newest first);
- *   <li>{@code OPENALEX} by the source's OpenAlex id (through the budget).
+ *   <li>{@code OPENALEX} by the source's OpenAlex id (through the budget);
+ *   <li>{@code HTML}: a VERIFIED or ACTIVE route read by a site adapter, the newest {@value #ENOUGH} articles from
+ *       {@code garrulus.first-year} on (no two-year window), with a PDF's text for the ones without an abstract (see
+ *       {@link #html}); a PENDING route (a candidate's unverified one) is never read.
  * </ol>
  * When no route reaches {@value #ENOUGH}, the route with the most articles is returned (a small sample, which the score
  * counts as none); with no article at all the route is null. A route that fails for good is skipped; a service that is
@@ -63,9 +73,14 @@ public class SampleFetcher {
   static final int MAX = 20;
   static final int YEARS = 2;
   static final int OAI_PAGES = 3;
+  /** Entries asked of an HTML route beyond {@link #ENOUGH}: spare ones for articles whose PDF could not be asked now. */
+  static final int HTML_SPARE = 3;
   private static final Logger LOG = LoggerFactory.getLogger(SampleFetcher.class);
 
-  /** The route the articles came from ({@code CROSSREF}, {@code OAI}, {@code EUROPEPMC}, {@code OPENALEX}), or null. */
+  /**
+   * The route the articles came from ({@code CROSSREF}, {@code OAI}, {@code EUROPEPMC}, {@code OPENALEX},
+   * {@code HTML}), or null.
+   */
   public record Sample(@Nullable String route, List<SampleArticle> articles) {
     static final Sample NONE = new Sample(null, List.of());
   }
@@ -78,10 +93,20 @@ public class SampleFetcher {
   private final SourceRouteMapper routes;
   private final HarvestOutage outage;
   private final Clock clock;
+  private final @Nullable HtmlLayer html;
+  private final SamplePdfText pdfText;
 
+  /** Without the HTML route (tests of the other routes). */
+  public SampleFetcher(PoliteHttp http, CrossrefClient crossref, OpenAlexClient openAlex, OaiLayer oaiLayer,
+      SourceRouteMapper routes, HarvestOutage outage, Clock clock, String europePmcBase) {
+    this(http, crossref, openAlex, oaiLayer, routes, outage, clock, europePmcBase, null, SamplePdfText.OFF);
+  }
+
+  @Autowired
   public SampleFetcher(PoliteHttp http, CrossrefClient crossref, OpenAlexClient openAlex, OaiLayer oaiLayer,
       SourceRouteMapper routes, HarvestOutage outage, Clock clock,
-      @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcBase) {
+      @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String europePmcBase,
+      HtmlLayer html, SamplePdfText pdfText) {
     this.crossref = crossref;
     this.openAlex = openAlex;
     this.europePmc = new EuropePmcSearchClient(http, europePmcBase);
@@ -90,13 +115,15 @@ public class SampleFetcher {
     this.routes = routes;
     this.outage = outage;
     this.clock = clock;
+    this.html = html;
+    this.pdfText = pdfText;
   }
 
   public Sample fetch(Source s) {
     LocalDate from = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusYears(YEARS);
     List<String> issns = issns(s);
     Sample best = Sample.NONE;
-    for (String route : List.of("CROSSREF", "OAI", "EUROPEPMC", "OPENALEX")) {
+    for (String route : List.of("CROSSREF", "OAI", "EUROPEPMC", "OPENALEX", "HTML")) {
       List<SampleArticle> got = read(route, s, issns, from);
       if (got.size() >= ENOUGH) return new Sample(route, got);
       if (got.size() > best.articles().size()) best = new Sample(route, got);
@@ -110,6 +137,7 @@ public class SampleFetcher {
         case "CROSSREF" -> issns.isEmpty() ? List.of() : crossref(issns, from);
         case "OAI" -> oai(s, from);
         case "EUROPEPMC" -> issns.isEmpty() ? List.of() : europePmc(issns, from);
+        case "HTML" -> html(s);
         default -> s.openalexId() == null ? List.of() : openAlex(s.openalexId(), from);
       };
     } catch (BudgetExhaustedException e) {
@@ -192,6 +220,64 @@ public class SampleFetcher {
     for (Work w : works) {
       add(out, w.title(), w.abstractText(), w.abstractJats());
       if (out.size() == MAX) break;
+    }
+    return out;
+  }
+
+  /**
+   * The newest {@value #ENOUGH} articles of a VERIFIED or ACTIVE HTML route ({@link HtmlLayer#sample}): of
+   * {@code garrulus.first-year} on, however old (no two-year window: the series are irregular). The text of an article
+   * is its abstract when the site gives one, else the text of its PDF ({@link SamplePdfText}: GROBID's abstract, else
+   * the first 3,000 characters of the body), read transiently. An article whose PDF could not be asked now (its host's
+   * slot was busy) is left out and the next newest takes its place; when that leaves fewer than {@value #ENOUGH} the
+   * task is deferred, because a poor sample would stand for a year. An adapter whose site switch is off gives no
+   * sample and no error, and no request.
+   */
+  private List<SampleArticle> html(Source s) {
+    if (html == null) return List.of();
+    for (SourceRoute r : routes.forSource(s.id())) {
+      if (!"HTML".equals(r.layer()) || !Set.of("VERIFIED", "ACTIVE").contains(r.status())) continue;
+      List<SampleArticle> got = htmlRoute(s, r);
+      if (!got.isEmpty()) return got;
+    }
+    return List.of();
+  }
+
+  private List<SampleArticle> htmlRoute(Source s, SourceRoute route) {
+    List<Entry> entries;
+    try {
+      entries = html.sample(route, ENOUGH + HTML_SPARE);
+    } catch (AdapterSwitchedOff off) {
+      LOG.info("Sampling source {}: HTML route {} is not read: {}", s.id(), route.id(), off.getMessage());
+      return List.of();
+    } catch (IOException e) {
+      LOG.info("Sampling source {}: HTML route {} failed, skipped: {}", s.id(), route.id(), e.toString());
+      return List.of();
+    }
+    List<SampleArticle> out = new ArrayList<>();
+    int later = 0;
+    for (Entry e : entries) {
+      if (out.size() == ENOUGH) break;
+      String title = TitleText.clean(e.title());
+      if (title == null || title.isBlank()) continue;
+      String jats = FeedAbstracts.toJats(e.abstractHtml(), title);
+      if (jats != null) {
+        out.add(new SampleArticle(title, null, jats));
+        continue;
+      }
+      String text = null;
+      if (e.pdfUrl() != null) {
+        SamplePdfText.Result r = pdfText.text(e.pdfUrl());
+        if (r.later()) {
+          later++;
+          continue;
+        }
+        text = r.text();
+      }
+      out.add(new SampleArticle(title, text, null));
+    }
+    if (later > 0 && out.size() < ENOUGH) {
+      throw new ServiceOutageException("PDF host busy", outage.retryAt());
     }
     return out;
   }

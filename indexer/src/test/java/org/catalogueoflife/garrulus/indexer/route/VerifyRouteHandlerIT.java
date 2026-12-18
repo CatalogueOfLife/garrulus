@@ -1151,6 +1151,34 @@ class VerifyRouteHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void candidateZobodatRouteVerified(WireMockRuntimeInfo w) throws Exception {
+    serveZobodat();
+    long candidate = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active) "
+        + "VALUES ('Beitraege zur Kenntnis der wilden Seidenspinner', 'CANDIDATE', 'ZOBODAT', true) RETURNING id",
+        Long.class);
+    long id = zobodatRoute(w, candidate); // origin ADMIN here; the series job's is SEED, never a "found" origin
+    jdbc.update("UPDATE source_route SET origin = 'SEED' WHERE id = ?", id);
+    var adapter = new org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter(
+        new org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties(true));
+    try {
+      handler(w, EuropePmcSearchClientTest.http(), new MockEnvironment(), adapter).handle(task(id));
+      SourceRoute r = routes.get(id);
+      assertThat(r.lastError()).isNull();
+      assertThat(r.status()).isEqualTo("VERIFIED"); // so that its sampling reads it
+      assertThat(r.verifiedAt()).isNotNull();
+      verify(1, getRequestedFor(urlPathEqualTo("/publikation_series.php")));
+      verify(1, getRequestedFor(urlPathEqualTo("/publikation_volumes.php")));
+      // but a candidate's route is not harvested: the rollout takes the routes of followed journals only
+      assertThat(routes.listRollout(100)).extracting(SourceRoute::id).doesNotContain(id);
+      jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", candidate);
+      assertThat(routes.listRollout(100)).extracting(SourceRoute::id).contains(id); // promoted: the rollout takes it
+    } finally {
+      jdbc.update("DELETE FROM source_route WHERE source_id = ?", candidate); // other ITs count candidates
+      jdbc.update("DELETE FROM source WHERE id = ?", candidate);
+    }
+  }
+
+  @Test
   void zobodatSwitchOffLeavesTheRouteAsItIsAndDefersTheTask(WireMockRuntimeInfo w) throws Exception {
     serveZobodat();
     long id = zobodatRoute(w, onboarded);
