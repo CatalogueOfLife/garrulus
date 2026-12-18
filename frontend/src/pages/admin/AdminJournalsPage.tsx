@@ -16,7 +16,7 @@ import { CONFIG_EXAMPLE, QueryState, ROUTE_LAYERS, errMessage, type JournalPrefi
 import { levelLabel, tierLabel, tierWord } from '../../ui/tierLabel';
 
 const PAGE = 50;
-const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED'];
+const ORIGINS = ['SEED_TOPIC', 'SEED_LIST', 'DISCOVERED', 'MANUAL', 'DOAJ', 'PKP_BEACON', 'PLAZI', 'COL_REFERENCES', 'BLR', 'REGISTERED', 'FEED', 'ZOBODAT'];
 const TIERS = ['CANDIDATE', 'FOLLOWED', 'EXCLUDED'];
 /** The URL value of the "any tier" choice: no tier filter (dormancy and revival proposals are not candidates). */
 const ANY_TIER = 'ANY';

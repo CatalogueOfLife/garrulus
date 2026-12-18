@@ -339,8 +339,14 @@ describe('AdminJournalsPage', () => {
     }));
     renderApp(<AdminJournalsPage />, '/admin/journals');
     await waitFor(() => expect(seen).toHaveLength(1));
-    await userEvent.setup().selectOptions(screen.getByLabelText('Origin'), 'PLAZI');
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Origin'), 'PLAZI');
     await waitFor(() => expect(seen.at(-1)).toContain('origin=PLAZI'));
+    // the origins of journals made by the feed discovery and the ZOBODAT job
+    await user.selectOptions(screen.getByLabelText('Origin'), 'ZOBODAT');
+    await waitFor(() => expect(seen.at(-1)).toContain('origin=ZOBODAT'));
+    await user.selectOptions(screen.getByLabelText('Origin'), 'FEED');
+    await waitFor(() => expect(seen.at(-1)).toContain('origin=FEED'));
   });
   it('anyTierAndRevivalFilters', async () => {
     const seen: URLSearchParams[] = [];
