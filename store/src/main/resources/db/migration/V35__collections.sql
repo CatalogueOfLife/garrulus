@@ -5,9 +5,10 @@
 -- registrable domain, domain is set and unique. The slug is fixed once created (feeds, follows and links carry it).
 CREATE TABLE collection (
   id bigserial PRIMARY KEY,
-  slug text NOT NULL UNIQUE,
+  slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(slug) <= 40),
   kind text NOT NULL DEFAULT 'CURATED' CHECK (kind IN ('CURATED', 'DOMAIN')),
   domain text UNIQUE,
+  CHECK ((kind = 'DOMAIN') = (domain IS NOT NULL)),
   title text NOT NULL,
   description text,
   homepage text,

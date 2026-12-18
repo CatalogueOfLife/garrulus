@@ -62,6 +62,23 @@ class CollectionMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void kindAndDomainGoTogether() {
+    assertThatCode(() -> collection("DOMAIN", null)).isInstanceOf(Exception.class);
+    assertThatCode(() -> collection("CURATED", "curated-with-domain.org")).isInstanceOf(Exception.class);
+  }
+
+  @Test
+  void slugFormatAndLengthAreChecked() {
+    for (String bad : List.of("Bad_Slug", "-lead", "trail-", "dou--ble", "has space", "",
+        "a".repeat(41))) {
+      assertThatCode(() -> collections.insert(new Collection(0, bad, "CURATED", null, "T", null, null, false)))
+          .as(bad).isInstanceOf(Exception.class);
+    }
+    String ok = "a".repeat(40);
+    assertThat(collections.insert(new Collection(0, ok, "CURATED", null, "T", null, null, false))).isPositive();
+  }
+
+  @Test
   void replaceMembersKeepsAdminMembers() {
     long c = curated();
     long s1 = journal("Rep A1"), s2 = journal("Rep A2"), s3 = journal("Rep A3"), s4 = journal("Rep A4");
