@@ -18,18 +18,25 @@ public final class SubscriptionMatcher {
 
   public static Match match(Subscription s, WorkInfo work, List<WorkNameView> names) {
     if (!s.includeAbstractOnly() && !"FULLTEXT".equals(work.textLevel())) return NO;
-    boolean source = "SOURCE".equals(s.type());
-    if (source && (work.sourceId() == null || !s.target().equals(work.sourceId().toString()))) return NO;
+    // SOURCE and COLLECTION follow a journal or a group of them: membership of the work's journal, not names
+    boolean membership = "SOURCE".equals(s.type()) || "COLLECTION".equals(s.type());
+    if (membership && !isMember(s, work)) return NO;
     List<WorkNameView> hits = names.stream()
-        .filter(n -> source || targetMatches(s, n))
+        .filter(n -> membership || targetMatches(s, n))
         .filter(n -> s.includeReferences() || !n.onlyReference())
         // like the search, a part never counts for a name that only occurs in references
         .filter(n -> s.mentionedIn().isEmpty() || (!n.onlyReference() && n.mentionedIn(s.mentionedIn())))
         .filter(n -> !s.mainSubjectOnly() || n.mainSubject())
         .filter(n -> !s.newNamesOnly() || n.actTypes().length > 0)
         .toList();
-    if (source && !s.mainSubjectOnly() && !s.newNamesOnly() && s.mentionedIn().isEmpty()) return new Match(true, hits);
+    if (membership && !s.mainSubjectOnly() && !s.newNamesOnly() && s.mentionedIn().isEmpty()) return new Match(true, hits);
     return hits.isEmpty() ? NO : new Match(true, hits);
+  }
+
+  private static boolean isMember(Subscription s, WorkInfo work) {
+    if (work.sourceId() == null) return false;
+    return "COLLECTION".equals(s.type()) ? work.collections().contains(s.target())
+        : s.target().equals(work.sourceId().toString());
   }
 
   private static boolean targetMatches(Subscription s, WorkNameView n) {

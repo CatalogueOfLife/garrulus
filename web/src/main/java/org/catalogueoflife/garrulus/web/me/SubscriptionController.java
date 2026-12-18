@@ -16,6 +16,7 @@ import org.catalogueoflife.garrulus.store.account.SubscriptionMapper;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
+import org.catalogueoflife.garrulus.web.api.public_.CollectionParam;
 import org.catalogueoflife.garrulus.web.api.public_.MentionedInParam;
 import org.catalogueoflife.garrulus.web.api.public_.SourceController;
 import org.catalogueoflife.garrulus.web.api.public_.LevelParam;
@@ -44,7 +45,7 @@ public class SubscriptionController {
   static final int MAX_LABEL = 200;
   static final int MAX_TAXON = 50;
   static final int MIN_YEAR = 1750;
-  static final Set<String> TYPES = Set.of("TAXON", "SOURCE", "NAME", "TAXGROUP");
+  static final Set<String> TYPES = Set.of("TAXON", "SOURCE", "NAME", "TAXGROUP", "COLLECTION");
   static final Set<String> FILTER_KEYS =
       Set.of("code", "taxgroup", "subfield", "level", "oa", "country");
   private static final Set<String> CREATE_KEYS = Set.of("type", "target", "label", "mainSubjectOnly", "newNamesOnly",
@@ -56,15 +57,17 @@ public class SubscriptionController {
   private final SubscriptionMapper subscriptions;
   private final SourceMapper sources;
   private final IndexMapper index;
+  private final CollectionParam collectionParam;
   private final CurrentUser currentUser;
   private final Clock clock;
   private final String publicUrl;
 
   public SubscriptionController(SubscriptionMapper subscriptions, SourceMapper sources, IndexMapper index,
-      CurrentUser currentUser, Clock clock, @Value("${garrulus.public-url}") String publicUrl) {
+      CollectionParam collectionParam, CurrentUser currentUser, Clock clock, @Value("${garrulus.public-url}") String publicUrl) {
     this.subscriptions = subscriptions;
     this.sources = sources;
     this.index = index;
+    this.collectionParam = collectionParam;
     this.currentUser = currentUser;
     this.clock = clock;
     this.publicUrl = publicUrl.strip().replaceAll("/+$", "");
@@ -103,7 +106,7 @@ public class SubscriptionController {
     rejectUnknown(body, CREATE_KEYS);
     String type = string(body, "type");
     if (type == null || !TYPES.contains(type)) {
-      throw bad("type is TAXON, SOURCE, NAME or TAXGROUP");
+      throw bad("type is TAXON, SOURCE, NAME, TAXGROUP or COLLECTION");
     }
     String target = target(type, string(body, "target"));
     String label = label(string(body, "label"));
@@ -193,6 +196,14 @@ public class SubscriptionController {
           throw bad("unknown taxgroup " + t);
         }
         return t;
+      }
+      case "COLLECTION" -> {
+        // a slug, as given in the collection filter; the same 400 for an unknown one
+        String slug = collectionParam.check(t);
+        if (slug == null) {
+          throw bad("target is the slug of a collection");
+        }
+        return slug;
       }
       default -> {
         long id;

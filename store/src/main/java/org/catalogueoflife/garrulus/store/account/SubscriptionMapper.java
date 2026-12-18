@@ -70,8 +70,9 @@ public interface SubscriptionMapper {
   int clearMissing(@Param("id") long id, @Param("target") String target);
 
   /**
-   * Unpaused subscriptions of any user whose (type, target) is one of the keys: SOURCE by {@code sourceId}, TAXON by
-   * {@code taxonIds}, NAME by {@code nameIds}, TAXGROUP by {@code taxgroups}. Null or empty key lists match nothing.
+   * Unpaused subscriptions of any user whose (type, target) is one of the keys: SOURCE by {@code sourceId}, COLLECTION
+   * by the collections {@code sourceId} is a member of, TAXON by {@code taxonIds}, NAME by {@code nameIds}, TAXGROUP by
+   * {@code taxgroups}. Null or empty key lists match nothing.
    */
   default List<Subscription> candidates(@Nullable String sourceId, @Nullable List<String> taxonIds,
       @Nullable List<String> nameIds, @Nullable List<String> taxgroups) {

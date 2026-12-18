@@ -59,6 +59,7 @@ proxy targets `http://localhost:18080` on another port (never edit `vite.config.
   `POST /api/auth/logout`), `/api/unsubscribe` and ORCID under `/oauth2`, `/login`, and `/api/admin/**`. XSRF cookie only on those paths.
   Public reads carry no cache headers; `/api/me/**`, `/api/auth/**`, `/login/**` and `/api/admin/**` send
   `Cache-Control: no-store` (ADR-0006).
+- Follow types (`POST /api/me/subscriptions`, `type`): `TAXON`, `SOURCE`, `NAME`, `TAXGROUP` and `COLLECTION` (target = the collection's slug, as `collection=` takes it; an unknown slug is a 400 `unknown collection <slug>`). A COLLECTION follow matches like a SOURCE follow, by membership of the work's journal (any journal in `collection_source`, public or not) and not by names, with the same options (`newNamesOnly`, `mainSubjectOnly`, `mentionedIn`, `level`, `includeReferences`, `includeAbstractOnly`, defaults as for SOURCE). Deleting a collection deletes its follows.
 - Journal registration (M6b Task 9): `POST /api/sources/register` (session and XSRF) with exactly one of `issn`
   (`Issn.normalise`, a bad check digit is a 400), `doi` (≤ 300 characters) or `url` (http(s), a host, no user info,
   ≤ 2000 characters) and an optional `note` (≤ 500); body ≤ 8 KB (413); the 21st within 24 hours is a 429, and so is any

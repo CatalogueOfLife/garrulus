@@ -68,6 +68,10 @@
     WHERE (#{includePaused} OR NOT paused) AND (
       false
       <if test="sourceId != null"> OR (type = 'SOURCE' AND target = #{sourceId})</if>
+      <if test="sourceId != null">
+        OR (type = 'COLLECTION' AND target IN (SELECT c.slug FROM collection c
+            JOIN collection_source cs ON cs.collection_id = c.id WHERE cs.source_id = CAST(#{sourceId} AS bigint)))
+      </if>
       <if test="taxonIds != null and !taxonIds.isEmpty()">
         OR (type = 'TAXON' AND target = ANY(#{taxonIds, typeHandler=org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler}))
       </if>

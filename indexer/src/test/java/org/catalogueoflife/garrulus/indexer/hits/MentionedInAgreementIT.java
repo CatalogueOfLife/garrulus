@@ -153,7 +153,7 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
           List<WorkNameView> views = workNames.get(i).stream()
               .map(x -> new WorkNameView(x.id, "n" + x.id, new String[] {"U1", "TX"}, x.group, x.main, x.ref, new String[0],
                   "MATCH", x.title, x.abs, x.heading, x.body)).toList();
-          boolean matched = SubscriptionMatcher.match(s, new WorkInfo(w, source, "FULLTEXT"), views).matches();
+          boolean matched = SubscriptionMatcher.match(s, new WorkInfo(w, source, "FULLTEXT", List.of()), views).matches();
           assertThat(found).as("%s %s %s main=%s work %d", c.type, c.target, parts, main, i).isEqualTo(matched);
           checked++;
           }
@@ -176,7 +176,7 @@ class MentionedInAgreementIT extends AbstractPostgresIT {
         for (int i : new int[] {5, 6}) {
           var views = workNames.get(i).stream().map(x -> new WorkNameView(x.id, "n" + x.id, new String[] {"U1", "TX"}, x.group,
               x.main, x.ref, new String[0], "MATCH", x.title, x.abs, x.heading, x.body)).toList();
-          assertThat(SubscriptionMatcher.match(sub, new WorkInfo(workIds.get(i), source, "FULLTEXT"), views).matches())
+          assertThat(SubscriptionMatcher.match(sub, new WorkInfo(workIds.get(i), source, "FULLTEXT", List.of()), views).matches())
               .as("work %d %s main=%s", i, parts, main).isFalse();
         }
         // work 1 (index 1) has Coleoptera main in the title: listed for TITLE and for no part

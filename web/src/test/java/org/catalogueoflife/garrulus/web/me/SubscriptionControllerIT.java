@@ -80,6 +80,34 @@ class SubscriptionControllerIT extends AbstractAuthIT {
     assertThat(create(b, "{\"type\":\"TAXON\",\"target\":\"A\",\"label\":\"x\",\"surprise\":1}").statusCode()).isEqualTo(400);
   }
 
+  @Test
+  void followCollection() throws Exception {
+    jdbc.update("INSERT INTO collection (slug, title) VALUES ('fol-coll', 'Fol') ON CONFLICT DO NOTHING");
+    Browser b = newUser();
+    HttpResponse<String> r = create(b, "{\"type\":\"COLLECTION\",\"target\":\" fol-coll \",\"label\":\"Fol\"}");
+    assertThat(r.statusCode()).isEqualTo(201);
+    JsonNode s = body(r);
+    assertThat(s.get("type").asString()).isEqualTo("COLLECTION");
+    assertThat(s.get("target").asString()).isEqualTo("fol-coll");
+    // like a SOURCE follow: membership, so the main subject is not required by default
+    assertThat(s.get("mainSubjectOnly").asBoolean()).isFalse();
+    assertThat(s.get("newNamesOnly").asBoolean()).isFalse();
+    assertThat(create(b, "{\"type\":\"COLLECTION\",\"target\":\"fol-coll\",\"label\":\"Fol\"}").statusCode())
+        .isEqualTo(409);
+    JsonNode list = body(b.get("/api/me/subscriptions"));
+    assertThat(list).hasSize(1);
+    assertThat(list.get(0).get("target").asString()).isEqualTo("fol-coll");
+  }
+
+  @Test
+  void followUnknownCollection400() throws Exception {
+    Browser b = newUser();
+    HttpResponse<String> r = create(b, "{\"type\":\"COLLECTION\",\"target\":\"no-such-coll\",\"label\":\"x\"}");
+    assertThat(r.statusCode()).isEqualTo(400);
+    assertThat(r.body()).contains("unknown collection no-such-coll");
+    assertThat(create(b, "{\"type\":\"COLLECTION\",\"target\":\"\",\"label\":\"x\"}").statusCode()).isEqualTo(400);
+  }
+
   long jdbcUser(Browser b) throws Exception {
     return body(b.get("/api/me")).get("id").asLong();
   }

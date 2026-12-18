@@ -8,8 +8,8 @@ import org.catalogueoflife.garrulus.store.account.Subscription;
 import org.junit.jupiter.api.Test;
 
 class SubscriptionMatcherTest {
-  private static final WorkInfo FULL = new WorkInfo(1, 7L, "FULLTEXT");
-  private static final WorkInfo ABS = new WorkInfo(1, 7L, "ABSTRACT_ONLY");
+  private static final WorkInfo FULL = new WorkInfo(1, 7L, "FULLTEXT", List.of("zobodat"));
+  private static final WorkInfo ABS = new WorkInfo(1, 7L, "ABSTRACT_ONLY", List.of("zobodat"));
 
   private static Subscription sub(String type, String target, boolean main, boolean newNames, boolean abstractOnly,
       boolean refs) {
@@ -38,7 +38,34 @@ class SubscriptionMatcherTest {
   @Test
   void sourceSubscriptionNeverMatchesWorkWithoutSource() {
     var s = sub("SOURCE", "null", false, false, true, false);
-    assertThat(SubscriptionMatcher.match(s, new WorkInfo(1, null, "FULLTEXT"), List.of()).matches()).isFalse();
+    assertThat(SubscriptionMatcher.match(s, new WorkInfo(1, null, "FULLTEXT", List.of()), List.of()).matches()).isFalse();
+  }
+
+  @Test
+  void collectionMatchesMemberWork() {
+    var s = sub("COLLECTION", "zobodat", false, false, true, false);
+    var m = SubscriptionMatcher.match(s, FULL, List.of(name(1, null, false, false), name(2, null, false, true)));
+    assertThat(m.matches()).isTrue();
+    // membership, not names: a work without any name matches too, like a SOURCE follow
+    assertThat(SubscriptionMatcher.match(s, FULL, List.of()).matches()).isTrue();
+  }
+
+  @Test
+  void collectionNoMatchOutside() {
+    var s = sub("COLLECTION", "zobodat", false, false, true, false);
+    assertThat(SubscriptionMatcher.match(s, new WorkInfo(1, 7L, "FULLTEXT", List.of("other")), List.of(name(1, null, true, false))).matches())
+        .isFalse();
+    assertThat(SubscriptionMatcher.match(s, new WorkInfo(1, null, "FULLTEXT", List.of()), List.of(name(1, null, true, false))).matches())
+        .isFalse();
+  }
+
+  @Test
+  void collectionNewNamesOnlyNeedsAct() {
+    var s = sub("COLLECTION", "zobodat", false, true, true, false);
+    assertThat(SubscriptionMatcher.match(s, FULL, List.of(name(1, null, true, false))).matches()).isFalse();
+    var m = SubscriptionMatcher.match(s, FULL, List.of(name(1, null, true, false), name(2, null, true, false, "SP_NOV")));
+    assertThat(m.matches()).isTrue();
+    assertThat(m.names()).extracting(WorkNameView::nameStringId).containsExactly(2L);
   }
 
   @Test
