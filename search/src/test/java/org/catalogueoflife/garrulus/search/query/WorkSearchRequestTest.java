@@ -20,7 +20,7 @@ class WorkSearchRequestTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final WorkSearch search = new WorkSearch(null,
-      new JournalFacts(() -> List.of(new JournalFactRow(1, "TAXONOMIC", List.of(), null, null)), new MutableClock()),
+      new JournalFacts(() -> List.of(new JournalFactRow(1, "TAXONOMIC", List.of(), null, null, List.of())), new MutableClock()),
       "garrulus-works-v1");
 
   private JsonNode request(WorkFilter f, List<String> facets) {
@@ -61,7 +61,7 @@ class WorkSearchRequestTest {
   }
 
   private static JournalFactRow fact(long id, String level) {
-    return new JournalFactRow(id, level, List.of(), null, null);
+    return new JournalFactRow(id, level, List.of(), null, null, List.of());
   }
 
   @Test

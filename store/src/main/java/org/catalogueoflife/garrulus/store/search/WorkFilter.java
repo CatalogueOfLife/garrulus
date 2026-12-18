@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * (true) or without (false) a main-subject name outside the references (work.has_names); {@code hasSpecies} selects
  * works with (true) or without (false) a species-level name (binomial, trinomial, abbreviated) in the title or abstract
  * outside the references, the names the journal levels count; {@code identifier}
- * is a normalised external identifier the work holds (work_identifier). Build it with {@link #builder()}: new filters
+ * is a normalised external identifier the work holds (work_identifier); {@code collection} is a collection's slug and
+ * selects the works of its member journals (collection_source). Build it with {@link #builder()}: new filters
  * add a setter, not a constructor argument at every call site.
  */
 public record WorkFilter(
@@ -25,6 +26,7 @@ public record WorkFilter(
     @Nullable String oa,
     @Nullable String country,
     @Nullable Long source,
+    @Nullable String collection,
     @Nullable Integer yearFrom,
     @Nullable Integer yearTo,
     @Nullable Boolean hasActs,
@@ -52,7 +54,7 @@ public record WorkFilter(
 
   /** The same filter with other parts (an empty list: anywhere). */
   public WorkFilter withMentionedIn(List<String> parts) {
-    return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo,
+    return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, collection, yearFrom, yearTo,
         hasActs, hasNames, hasSpecies, actType, mainSubjectOnly, q, identifier, parts, languages, taxgroupNone, null);
   }
 
@@ -94,6 +96,7 @@ public record WorkFilter(
     private @Nullable String oa;
     private @Nullable String country;
     private @Nullable Long source;
+    private @Nullable String collection;
     private @Nullable Integer yearFrom;
     private @Nullable Integer yearTo;
     private @Nullable Boolean hasActs;
@@ -153,6 +156,12 @@ public record WorkFilter(
 
     public Builder source(@Nullable Long v) {
       this.source = v;
+      return this;
+    }
+
+    /** Only works of the journals in the collection with this slug; an unknown or empty collection matches nothing. */
+    public Builder collection(@Nullable String v) {
+      this.collection = v;
       return this;
     }
 
@@ -222,7 +231,7 @@ public record WorkFilter(
     }
 
     public WorkFilter build() {
-      return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, yearFrom, yearTo, hasActs, hasNames, hasSpecies, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
+      return new WorkFilter(taxon, name, code, taxgroup, subfield, level, oa, country, source, collection, yearFrom, yearTo, hasActs, hasNames, hasSpecies, actType, mainSubjectOnly, q, identifier, mentionedIn, languages, taxgroupNone,
           null);
     }
   }

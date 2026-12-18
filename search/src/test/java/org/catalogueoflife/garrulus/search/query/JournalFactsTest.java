@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class JournalFactsTest {
 
   private static JournalFactRow row(long id, String level, String country, String... subfields) {
-    return new JournalFactRow(id, level, List.of(subfields), null, country);
+    return new JournalFactRow(id, level, List.of(subfields), null, country, List.of());
   }
 
   @Test

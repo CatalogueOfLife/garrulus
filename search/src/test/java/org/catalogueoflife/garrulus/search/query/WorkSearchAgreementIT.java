@@ -74,7 +74,7 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
 
   /** The ids of the fixture rows. */
   static final class Fx {
-    long sTax, sTax2, sSpec, sBroad, sNone, sUnmeasured;
+    long sTax, sTax2, sSpec, sBroad, sNone, sUnmeasured, sMember;
     long nA, nB, nG, nAb, nR, nI, nS, nP, nM;
     long w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14;
   }
@@ -95,7 +95,7 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
 
   @BeforeAll
   void fixtures() {
-    jdbc.execute("TRUNCATE work, source, name_string CASCADE");
+    jdbc.execute("TRUNCATE work, source, name_string, collection CASCADE");
     SearchFixtures.reset(ctx);
 
     fx.sTax = source("TAXONOMIC", new String[] {"1105", "1110"}, "DIAMOND", "DE");
@@ -104,6 +104,19 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
     fx.sBroad = source("BROAD", new String[] {}, "CLOSED", "DE");
     fx.sNone = source("NONE", new String[] {"1110"}, null, "BR");
     fx.sUnmeasured = source(null, new String[] {}, "DIAMOND", null);
+    // a journal without a work, only a member of a collection: the facts must know it
+    fx.sMember = source(null, new String[] {}, null, null);
+
+    // zobodat: a measured journal with several works, another measured one and the member without works; springer: two
+    // others; nothing: no member
+    long zobodat = collection("zobodat");
+    long springer = collection("springer");
+    collection("nothing");
+    member(zobodat, fx.sTax);
+    member(zobodat, fx.sSpec);
+    member(zobodat, fx.sMember);
+    member(springer, fx.sBroad);
+    member(springer, fx.sSpec);
 
     fx.nA = nameString("Carabus nitens", "BINOMIAL", "Coleoptera", "CN", "CAR", "COL", "INS", "ANIM", "ROOT");
     fx.nB = nameString("Carabus auratus", "BINOMIAL", "Coleoptera", "CA", "CAR", "COL", "INS", "ANIM", "ROOT");
@@ -237,7 +250,7 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
     // the fixture has more measured journals than others, so level '' is asked as "of an unmeasured journal or of
     // none"; ten journals without works and level make the others the longer list, "of no measured journal"
     List<JournalFactRow> padded = new ArrayList<>(docMapper.journalFacts());
-    for (int i = 0; i < 10; i++) padded.add(new JournalFactRow(Long.MAX_VALUE - i, null, List.of(), null, null));
+    for (int i = 0; i < 10; i++) padded.add(new JournalFactRow(Long.MAX_VALUE - i, null, List.of(), null, null, List.of()));
     otherNoneForm = new WorkSearch(client, new JournalFacts(() -> padded, new MutableClock()),
         SearchSchema.alias(props.index()));
   }
@@ -250,6 +263,16 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
   private long source(String level, String[] subfields, String oa, String country) {
     return jdbc.queryForObject("INSERT INTO source (title, origin, level, subfields, oa_model, country) "
         + "VALUES ('J', 'MANUAL', ?, ?, ?, ?) RETURNING id", Long.class, level, subfields, oa, country);
+  }
+
+  private long collection(String slug) {
+    return jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES (?, ?) RETURNING id", Long.class, slug,
+        slug);
+  }
+
+  private void member(long collection, long source) {
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ADMIN')", collection,
+        source);
   }
 
   private long nameString(String name, String kind, String group, String... path) {
@@ -424,8 +447,27 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
         c("named + taxgroup Insects + TITLE", x -> b().hasNames(true).taxgroup("Insects").mentionedIn(l("TITLE"))),
         c("named + hasActs", x -> b().hasNames(true).hasActs(true)),
         c("hasSpecies + ABSTRACT", x -> b().hasSpecies(true).mentionedIn(l("ABSTRACT"))),
+        c("collectionOnly", x -> b().collection("zobodat")),
+        c("collection of a journal in two", x -> b().collection("springer")),
+        c("collectionAndSource", x -> b().collection("zobodat").source(x.sTax)),
+        c("collection and a source outside it", x -> b().collection("zobodat").source(x.sTax2)),
+        c("collectionAndTaxon", x -> b().collection("zobodat").taxon("COL")),
+        c("collection + level + language", x -> b().collection("springer").level(l("SPECIES", "BROAD")).languages(l("en", ""))),
+        c("emptyCollection", x -> b().collection("nothing")),
+        c("unknown collection", x -> b().collection("no-such-collection")),
         c("source + yearFrom", x -> b().source(x.sTax).yearFrom(2020)),
         c("code + language + level", x -> b().code("ZOOLOGICAL").languages(l("en", "")).level(l("TAXONOMIC", ""))));
+  }
+
+  @Test
+  void journalFactsListTheCollectionsAndTheMembersWithoutWorks() {
+    var facts = docMapper.journalFacts();
+    assertThat(facts).filteredOn(r -> r.id() == fx.sMember).singleElement()
+        .satisfies(r -> assertThat(r.collections()).containsExactly("zobodat"));
+    assertThat(facts).filteredOn(r -> r.id() == fx.sSpec).singleElement()
+        .satisfies(r -> assertThat(r.collections()).containsExactlyInAnyOrder("zobodat", "springer"));
+    assertThat(facts).filteredOn(r -> r.id() == fx.sTax2).singleElement()
+        .satisfies(r -> assertThat(r.collections()).isEmpty());
   }
 
   @Test
@@ -534,7 +576,7 @@ class WorkSearchAgreementIT extends AbstractSearchIT {
   /** The filter with hasActs set (the record has no builder from a filter). */
   private static WorkFilter withActs(WorkFilter f, boolean hasActs) {
     return new WorkFilter(f.taxon(), f.name(), f.code(), f.taxgroup(), f.subfield(), f.level(), f.oa(), f.country(),
-        f.source(), f.yearFrom(), f.yearTo(), hasActs, f.hasNames(), f.hasSpecies(), f.actType(), f.mainSubjectOnly(),
+        f.source(), f.collection(), f.yearFrom(), f.yearTo(), hasActs, f.hasNames(), f.hasSpecies(), f.actType(), f.mainSubjectOnly(),
         f.q(), f.identifier(), f.mentionedIn(), f.languages(), f.taxgroupNone(), null);
   }
 }

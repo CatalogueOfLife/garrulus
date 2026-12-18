@@ -34,8 +34,8 @@ final class FilterQueries {
   Query of(WorkFilter f) {
     List<Query> clauses = new ArrayList<>();
     for (Query q : new Query[] {code(f), taxgroup(f), taxgroupNone(f), subfield(f), level(f), oa(f), country(f),
-        source(f), yearFrom(f), yearTo(f), hasActs(f), hasActsOnTarget(f), hasNames(f), hasSpecies(f), actType(f),
-        actTypeOnTarget(f), identifier(f), languages(f), q(f), taxon(f), name(f), mainOrParts(f)}) {
+        source(f), collection(f), yearFrom(f), yearTo(f), hasActs(f), hasActsOnTarget(f), hasNames(f), hasSpecies(f),
+        actType(f), actTypeOnTarget(f), identifier(f), languages(f), q(f), taxon(f), name(f), mainOrParts(f)}) {
       if (q != null) clauses.add(q);
     }
     if (clauses.isEmpty()) return Query.of(x -> x.matchAll(m -> m));
@@ -106,6 +106,12 @@ final class FilterQueries {
 
   @Nullable Query source(WorkFilter f) {
     return f.source() == null ? null : term("source", f.source().toString());
+  }
+
+  /** The works of the journals in the collection (the facts' member lists); none for an unknown or empty one. */
+  @Nullable Query collection(WorkFilter f) {
+    String v = f.collection();
+    return v == null ? null : sourceIn(facts.ids(r -> r.collections().contains(v)));
   }
 
   @Nullable Query yearFrom(WorkFilter f) {

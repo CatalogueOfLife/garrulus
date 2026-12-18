@@ -120,6 +120,9 @@
     <if test="f.oa != null"> AND s.oa_model = #{f.oa}</if>
     <if test="f.country != null"> AND s.country = #{f.country}</if>
     <if test="f.source != null"> AND w.source_id = #{f.source}</if>
+    <!-- the journals in the collection; an unknown slug or an empty collection matches nothing -->
+    <if test="f.collection != null"> AND w.source_id IN (SELECT cs.source_id FROM collection_source cs
+      JOIN collection c ON c.id = cs.collection_id WHERE c.slug = #{f.collection})</if>
     <if test="f.yearFrom != null"> <![CDATA[ AND w.year >= #{f.yearFrom} ]]></if>
     <if test="f.yearTo != null"> <![CDATA[ AND w.year <= #{f.yearTo} ]]></if>
     <if test="f.hasActs != null and !f.actTarget()"> AND COALESCE(w.has_acts, false) = #{f.hasActs}</if>

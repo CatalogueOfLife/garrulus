@@ -50,6 +50,7 @@
       <arg column="subfields" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
       <arg column="oa_model" javaType="string"/>
       <arg column="country" javaType="string"/>
+      <arg column="collections" javaType="java.util.List" typeHandler="org.catalogueoflife.garrulus.store.type.StringArrayTypeHandler"/>
     </constructor>
   </resultMap>
 
@@ -110,13 +111,16 @@
     SELECT COALESCE(max(id), 0) FROM work WHERE state IN ('INDEXED', 'NOTIFIED')
   </select>
 
-  <!-- the journals a listed work can be of (work_source_idx), and every followed one: not the registry's candidates
-       and excluded journals without a listed work, which no search can find -->
+  <!-- the journals a listed work can be of (work_source_idx), every followed one and every member of a collection: not
+       the registry's candidates and excluded journals without a listed work, which no search can find -->
   <select id="journalFacts" resultMap="journalFact">
-    SELECT s.id, s.level, s.subfields, s.oa_model, s.country
+    SELECT s.id, s.level, s.subfields, s.oa_model, s.country,
+           ARRAY(SELECT c.slug FROM collection_source cs JOIN collection c ON c.id = cs.collection_id
+                  WHERE cs.source_id = s.id ORDER BY c.slug) AS collections
       FROM source s
      WHERE s.tier = 'FOLLOWED'
         OR EXISTS (SELECT 1 FROM work w WHERE w.source_id = s.id AND w.state IN ('INDEXED', 'NOTIFIED'))
+        OR EXISTS (SELECT 1 FROM collection_source cs WHERE cs.source_id = s.id)
      ORDER BY s.id
   </select>
 </mapper>
