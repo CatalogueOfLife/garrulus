@@ -101,10 +101,13 @@ public class ZobodatAdapter implements SiteAdapter {
     return Duration.ZERO;
   }
 
+  /** The volumes a LIVE visit reads again: the new volume and the one before it (a late article of it is found too). */
+  public static final int REREAD = 2;
+
   /** The new volume and the one before it: a late article of the previous volume is found too. */
   @Override
   public int reread() {
-    return 2;
+    return REREAD;
   }
 
   @Override

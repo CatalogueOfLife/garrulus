@@ -111,9 +111,17 @@ Per-site HTML adapters (M6e, ADR-0014).
     from the newest volume that has some), no author or link fill, parse rate 0.9, key pattern `\d{1,9}`, **no cadence, so
     never an `HTML_ADAPTER_QUIET`**; 2 volumes read again, `revisit` zero (always due).
   - The ZOBODAT route's lifecycle: **the HTML cron skips these routes** (`LayerScheduler`, `ZobodatAdapter.isRoute`): the weekly
-    series job queues a LIVE `HARVEST_HTML` for a followed journal's ACTIVE route when its series gained a volume. A new route of
-    an already FOLLOWED journal gets `VERIFY_ROUTE` (BACKGROUND) from the series job; a candidate's route waits for the
-    journal's promotion (which verifies its pending routes, as for every SEED route). A passing verification leaves a ZOBODAT
+    series job queues a harvest for a followed journal's ACTIVE route when its series gained a volume from the first year on:
+    a LIVE `HARVEST_HTML` when the new volume is among the newest 2 of the listing (what a LIVE visit reads), and the route's
+    BACKFILL (`HARVEST_HTML` mode BACKFILL, BACKGROUND, dedup key `route-backfill:<route id>:<date>`, not while one is queued
+    or running) when it is further down: ZOBODAT digitises older volumes late, and only a BACKFILL reads a volume below the
+    newest that the route does not hold. Nothing counts as gained while the series' stored volume list is empty, and a series
+    page with neither a title nor volumes (or an Anubis page) is a failed read, never data. When a series' ISSNs find
+    another journal than its own (and not its own among them), the series moves there with its route (as an admin's MOVE)
+    and the old journal leaves the collection unless another series still maps to it. A new route of a FOLLOWED or CANDIDATE
+    journal gets `VERIFY_ROUTE` (BACKGROUND) from the series job at once: a followed journal's route is then harvested, a
+    candidate's is VERIFIED so that sampling can read it (the rollout takes the routes of FOLLOWED journals only, so a
+    verified candidate route is not harvested before the journal's promotion). A passing verification leaves a ZOBODAT
     route VERIFIED even for a journal OpenAlex has and has not onboarded (other layers' routes go ACTIVE at once there), so the
     rollout's onboarding pass runs; **the end of that pass queues the backfill of that route alone** (`RouteBackfill.enqueueRoute`: a
     `HARVEST_HTML` in mode BACKFILL, dedup key `route-backfill:<route id>`, from `garrulus.first-year`, BACKFILL priority, also for a journal with an OpenAlex id, where other routes' passes queue

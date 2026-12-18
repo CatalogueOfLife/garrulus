@@ -597,7 +597,7 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", carinthia);
     jdbc.update("UPDATE source_route SET status = 'ACTIVE' WHERE source_id = ?", carinthia);
     ZobodatSeries before = series.get(2853);
-    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
+    var refusal = stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
         .withQueryParam("volumes_p", absent()).atPriority(1)
         .willReturn(aResponse().withHeader("Content-Type", "text/html").withBody("<html><body>Please wait</body></html>")));
     h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0));
@@ -613,8 +613,7 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     assertThat(after.sourceId()).isEqualTo(carinthia);
 
     // the page is back: nothing is new, so no harvest is queued
-    removeStub(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
-        .withQueryParam("volumes_p", absent()).atPriority(1));
+    removeStub(refusal);
     jdbc.update("DELETE FROM task");
     run(h);
     assertThat(series.get(2853).error()).isNull();
@@ -631,6 +630,81 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     run(h);
     assertThat(series.get(21619).volumes()).contains("\"id\"");
     assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+  }
+
+  /**
+   * A volume since the first year that ZOBODAT digitised late, listed below the newest two: a LIVE visit would not read it,
+   * so the route's BACKFILL is queued (BACKGROUND, a dated key), which reads exactly the volumes the route does not hold.
+   */
+  @Test
+  void aLateVolumeBelowTheNewestQueuesTheBackfill(WireMockRuntimeInfo w) throws Exception {
+    ZobodatSeriesHandler h = followedSeidenspinner(w, queue);
+    long route = routes.forSource(series.get(21619).sourceId()).getFirst().id();
+    String page = fixture("series-seidenspinner.html").replace("</ul>",
+        "<li class='result result-list odd'><div class='content'><div class='title'>13_2 (2005): Digitised late</div>"
+            + "<a href='publikation_volumes.php?id=9002'>x</a></div></li></ul>");
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("21619"))
+        .willReturn(aResponse().withHeader("Content-Type", "text/html; charset=utf-8").withBody(page)));
+    run(h);
+    List<Map<String, Object>> harvests = jdbc.queryForList(
+        "SELECT id, payload::text AS p, dedup_key FROM task WHERE type = 'HARVEST_HTML'");
+    assertThat(harvests).hasSize(1); // no LIVE visit: the newest volumes are known
+    Map<String, Object> t = harvests.getFirst();
+    assertThat((String) t.get("p")).contains("\"routeId\": " + route).contains("\"mode\": \"BACKFILL\"")
+        .contains("\"from\": \"2000-01-01\"");
+    assertThat((String) t.get("dedup_key"))
+        .isEqualTo("route-backfill:" + route + ":" + java.time.LocalDate.now(clock.withZone(java.time.ZoneOffset.UTC)));
+    assertThat(tasks.get(((Number) t.get("id")).longValue()).priority()).isEqualTo(TaskPriority.BACKGROUND);
+
+    // read again with nothing new: nothing more is queued
+    jdbc.update("DELETE FROM task");
+    run(h);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+  }
+
+  /** The ISSNs find the journal the series is mapped to among others: the mapping stays. */
+  @Test
+  void aRemapPrefersTheCurrentJournal(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long lower = journal("Some other Carinthia", "CANDIDATE", "1111-1111"); // the lower id
+    long current = journal("Carinthia II", "CANDIDATE"); // no ISSN: found by its title
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    assertThat(series.get(2853).sourceId()).isEqualTo(current);
+    assertThat(series.get(2853).outcome()).isEqualTo("TITLE");
+    jdbc.update("UPDATE source SET issns = '{0374-6771}' WHERE id IN (?, ?)", lower, current);
+    run(h);
+    assertThat(series.get(2853).sourceId()).isEqualTo(current);
+    assertThat(routes.forSource(current)).hasSize(1);
+    assertThat(routes.forSource(lower)).isEmpty();
+  }
+
+  /**
+   * The ISSNs now find another journal: the series moves there with its route (status and id kept, no second route), and
+   * the old journal leaves the collection.
+   */
+  @Test
+  void aRemapMovesTheRouteAndTheMembership(WireMockRuntimeInfo w) throws Exception {
+    stubSite();
+    long old = journal("Carinthia II", "CANDIDATE"); // no ISSN: found by its title
+    ZobodatSeriesHandler h = handler(w, true);
+    run(h);
+    assertThat(series.get(2853).sourceId()).isEqualTo(old);
+    SourceRoute route = routes.forSource(old).getFirst();
+    jdbc.update("UPDATE source_route SET status = 'ACTIVE' WHERE id = ?", route.id());
+    long collection = collections.bySlug("zobodat").id();
+    assertThat(collections.memberIds(collection)).contains(old);
+
+    long issn = journal("Carinthia. II", "FOLLOWED", "0374-6771");
+    run(h);
+    assertThat(series.get(2853).sourceId()).isEqualTo(issn);
+    assertThat(series.get(2853).outcome()).isEqualTo("ISSN");
+    assertThat(routes.forSource(old)).isEmpty();
+    assertThat(routes.forSource(issn)).singleElement().satisfies(r -> {
+      assertThat(r.id()).isEqualTo(route.id());
+      assertThat(r.status()).isEqualTo("ACTIVE");
+    });
+    assertThat(collections.memberIds(collection)).contains(issn).doesNotContain(old);
   }
 
   @Test
@@ -701,9 +775,12 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     // a moved series is still read: its next run saw its volumes
     assertThat(z.readAt()).isNotNull();
 
-    // RESET gives it back to the rules: the ISSN wins again
+    // RESET gives it back to the rules: the ISSN wins again, and the route and the membership move back along
     series.resetAdminSet(2853);
     run(h);
     assertThat(series.get(2853).sourceId()).isEqualTo(issnJournal);
+    assertThat(routes.forSource(target)).isEmpty();
+    assertThat(routes.forSource(issnJournal)).singleElement().extracting(SourceRoute::config).asString().contains("2853");
+    assertThat(collections.memberIds(collections.bySlug("zobodat").id())).contains(issnJournal).doesNotContain(target);
   }
 }

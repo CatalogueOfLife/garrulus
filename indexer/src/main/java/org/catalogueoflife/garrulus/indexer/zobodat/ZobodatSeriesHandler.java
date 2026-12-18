@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.indexer.http.challenge.AnubisSolver;
 import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Pages;
+import org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter;
 import org.catalogueoflife.garrulus.indexer.registry.IdentityLocks;
 import org.catalogueoflife.garrulus.indexer.registry.SourceIdentity;
 import org.catalogueoflife.garrulus.indexer.route.VerifyRouteHandler;
@@ -83,9 +84,12 @@ import tools.jackson.databind.node.ArrayNode;
  * {@code {"adapter":"zobodat","series":N}} (layer HTML, origin SEED, PENDING) and, for a FOLLOWED or CANDIDATE journal, a
  * {@code VERIFY_ROUTE} for a new route at BACKGROUND: a followed journal's route is then harvested, a candidate's is
  * VERIFIED so that its sampling can read it (a verified route of a candidate is not harvested: the rollout takes the
- * routes of FOLLOWED journals only). A series that gained a volume while its
- * journal is FOLLOWED and its route ACTIVE queues a LIVE {@code HARVEST_HTML} for that route (the HTML cron does not
- * visit ZOBODAT routes).
+ * routes of FOLLOWED journals only). A series that gained a volume while its journal is FOLLOWED and its route ACTIVE
+ * queues a harvest of that route (the HTML cron does not visit ZOBODAT routes): LIVE for a new volume among the newest two
+ * of the listing, BACKFILL (BACKGROUND, key {@code route-backfill:<route id>:<date>}) for one further down, which ZOBODAT
+ * digitised late and a LIVE visit would not read. When the ISSNs find another journal than the one the series is mapped
+ * to (and not that one among them), the series moves there with its route, and the old journal leaves the collection
+ * unless another series still maps to it.
  *
  * <p>The task waits (the handler is not {@link #enabled()}) while {@code garrulus.zobodat.enabled} is off: nothing is
  * requested from zobodat.at then. Idempotent; a series that fails is retried with its task, the run goes on only when it
@@ -299,11 +303,7 @@ public class ZobodatSeriesHandler implements TaskHandler {
     // together, so a failure in between cannot lose the "new volume" signal (the HTML cron does not visit these routes)
     tx.executeWithoutResult(s -> {
       ZobodatSeries before = series.get(row.seriesId());
-      Set<Integer> known = volumeIds(before);
-      // a volume of a year before the first year (ZOBODAT digitises old ones all the time) is no news; nor is any volume
-      // of a series whose volumes were never stored (read_at may be set by a failed or GONE read)
-      boolean gained = before != null && before.readAt() != null && !known.isEmpty() && volumes.stream()
-          .anyMatch(v -> !known.contains(v.id()) && (v.year() == null || v.year() >= firstYear));
+      Gained gained = gained(before, volumes);
       series.saveRead(new ZobodatSeries(row.seriesId(), title, issns, homepage, volumesJson(volumes), fNewest, fOldest,
           null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged(), null, false));
       if (before != null && before.adminSet()) {
@@ -323,6 +323,40 @@ public class ZobodatSeriesHandler implements TaskHandler {
       Long sourceId = map(row.seriesId(), before, title, issns, homepage, fNewest);
       if (sourceId != null) afterMapping(row.seriesId(), sourceId, fNewest, gained);
     });
+  }
+
+  /**
+   * What a read gained: {@code top}, a new volume among the newest {@link ZobodatAdapter#REREAD} of the route's listing (the
+   * volumes from the first year on, newest first), which a LIVE visit reads; {@code below}, a new volume further down
+   * (ZOBODAT digitises older volumes late), which only the route's BACKFILL reads.
+   */
+  record Gained(boolean top, boolean below) {
+    static final Gained NONE = new Gained(false, false);
+
+    boolean any() {
+      return top || below;
+    }
+  }
+
+  /**
+   * The volumes of this read that the stored list lacks. A volume of a year before the first year is no news (ZOBODAT
+   * digitises old ones all the time); nor is any volume of a series whose volumes were never stored (its {@code read_at}
+   * may come from a failed or GONE read).
+   */
+  private Gained gained(@Nullable ZobodatSeries before, List<Volume> volumes) {
+    Set<Integer> known = volumeIds(before);
+    if (before == null || before.readAt() == null || known.isEmpty()) return Gained.NONE;
+    boolean top = false;
+    boolean below = false;
+    int position = 0;
+    for (Volume v : volumes) {
+      if (v.year() != null && v.year() < firstYear) continue; // not in the route's listing
+      if (!known.contains(v.id())) {
+        if (position < ZobodatAdapter.REREAD) top = true; else below = true;
+      }
+      position++;
+    }
+    return new Gained(top, below);
   }
 
   private static Set<Integer> volumeIds(@Nullable ZobodatSeries s) {
@@ -356,7 +390,8 @@ public class ZobodatSeriesHandler implements TaskHandler {
       locks.lock(issns, (String) null); // serialises with the registry's offers of the same ISSNs
       List<Source> found = identity.findAll(issns);
       if (!found.isEmpty()) {
-        journal = found.getFirst();
+        // the journal the series is mapped to stays when the ISSNs find it among others
+        journal = found.stream().filter(f -> current != null && f.id() == current).findFirst().orElse(found.getFirst());
         outcome = "ISSN";
       }
     }
@@ -382,7 +417,23 @@ public class ZobodatSeriesHandler implements TaskHandler {
     series.setSource(seriesId, id,
         same && kept != null && !"NO_VOLUMES".equals(kept) && !"GONE".equals(kept) ? kept : outcome);
     joinCollection(id);
+    if (current != null && !same) remapped(seriesId, current, id);
     return id;
+  }
+
+  /**
+   * The series left journal {@code from} for {@code to} (its ISSNs now find another journal): its route moves along with
+   * its status and harvest state, as an admin's MOVE does (a duplicate on {@code to} drops the one of {@code from}), and
+   * {@code from} leaves the collection unless another series is still mapped to it or it is no ZOBODAT member (an
+   * admin's or a rule's member stays).
+   */
+  private void remapped(int seriesId, long from, long to) {
+    if (routes.moveZobodatRoute(seriesId, from, to) == 0) routes.deleteZobodatRoute(seriesId, from);
+    Collection c = collections.bySlug(COLLECTION_SLUG);
+    if (c != null && series.forSource(from).isEmpty() && ORIGIN.equals(collections.memberOrigin(c.id(), from))) {
+      collections.removeMember(c.id(), from);
+    }
+    LOG.info("ZOBODAT series {}: moved from journal {} to journal {} (its ISSNs), with its route", seriesId, from, to);
   }
 
   private Source create(String title, List<String> issns, @Nullable String homepage, @Nullable Integer newest) {
@@ -434,8 +485,11 @@ public class ZobodatSeriesHandler implements TaskHandler {
     collections.addMember(id, sourceId, ORIGIN);
   }
 
-  /** The route of the series and, for a gained volume, the live harvest; inside the transaction of {@link #store}. */
-  private void afterMapping(int seriesId, long sourceId, @Nullable Integer newest, boolean gained) {
+  /**
+   * The route of the series and, for a gained volume, its harvest (LIVE for a new volume among the newest, BACKFILL for
+   * one further down); inside the transaction of {@link #store}.
+   */
+  private void afterMapping(int seriesId, long sourceId, @Nullable Integer newest, Gained gained) {
     if (newest == null || newest < firstYear) return;
     String config = "{\"adapter\":\"zobodat\",\"series\":" + seriesId + "}";
     Long created = routes.insertIfAbsent(new SourceRoute(0, sourceId, Layer.HTML.name(), config, "PENDING", "SEED", null,
@@ -447,11 +501,12 @@ public class ZobodatSeriesHandler implements TaskHandler {
     if (created != null && journal != null && Set.of("FOLLOWED", "CANDIDATE").contains(journal.tier())) {
       VerifyRouteHandler.enqueue(queue, created, TaskPriority.BACKGROUND);
     }
-    if (!gained) return;
+    if (!gained.any()) return;
     if (journal == null || !"FOLLOWED".equals(journal.tier()) || !Boolean.TRUE.equals(journal.active())) return;
     for (SourceRoute r : routes.forSource(sourceId)) {
       if (!Layer.HTML.name().equals(r.layer()) || !"ACTIVE".equals(r.status()) || !isSeries(r.config(), seriesId)) continue;
-      liveHarvest(r, sourceId);
+      if (gained.top()) liveHarvest(r, sourceId);
+      if (gained.below()) backfillHarvest(r, sourceId);
     }
   }
 
@@ -470,6 +525,22 @@ public class ZobodatSeriesHandler implements TaskHandler {
     queue.enqueue(type, LayerHarvestHandler.firstPayload(scope, r.id(), List.of(sourceId), from, null, LayerMode.LIVE),
         TaskPriority.LIVE, LayerHarvestHandler.key(Layer.HTML, scope, LayerMode.LIVE, from, null));
     LOG.info("ZOBODAT route {}: a new volume, live harvest queued", r.id());
+  }
+
+  /**
+   * A new volume below the newest ones (digitised late): a LIVE visit reads only the newest volumes and the new ones above
+   * the topmost it holds, so the route's BACKFILL is queued, which reads exactly the volumes it does not hold from the
+   * first year on. BACKGROUND, key {@code route-backfill:<route id>:<date>}; not while a BACKFILL of the route is queued
+   * or running (it reads the volume too).
+   */
+  private void backfillHarvest(SourceRoute r, long sourceId) {
+    String scope = "r" + r.id();
+    String type = "HARVEST_" + Layer.HTML.name();
+    if (tasks.countLiveJob(type, scope, LayerMode.BACKFILL.name()) > 0) return;
+    LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+    queue.enqueue(type, LayerHarvestHandler.firstPayload(scope, r.id(), List.of(sourceId), LocalDate.of(firstYear, 1, 1),
+        today, LayerMode.BACKFILL), TaskPriority.BACKGROUND, "route-backfill:" + r.id() + ":" + today);
+    LOG.info("ZOBODAT route {}: an older volume was added, its backfill queued", r.id());
   }
 
   // ---- the site

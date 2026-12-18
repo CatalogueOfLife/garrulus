@@ -64,8 +64,10 @@ against zobodat.at before it is confirmed and Markus agrees):
   `ZOBODAT_SERIES` job maps a series to a journal (ISSN, then the series id, then an exact title key, else a new journal of
   origin `ZOBODAT`, CANDIDATE, CEASED when its newest volume is before the first year), adds it to the collection
   `zobodat`, and gives it the HTML route `{"adapter":"zobodat","series":N}`. An existing journal is never re-tiered or
-  ceased by the job: the admin list shows a `CEASE` proposal. The HTML cron skips these routes; the series job queues the
-  live harvest when a followed journal's series gained a volume, and the end of a route's onboarding queues its own backfill
+  ceased by the job: the admin list shows a `CEASE` proposal; a series whose ISSNs come to find another journal moves there
+  with its route, unless they still find its own. The HTML cron skips these routes; the series job queues the
+  live harvest when a followed journal's series gained one of the newest two volumes, the route's backfill when it gained
+  an older one (digitised late, from the first year on, which a live visit would not read), and the end of a route's onboarding queues its own backfill
   from the first year (`RouteBackfill.enqueueRoute`), also for a journal OpenAlex holds. Sampling reads an HTML route
   and the text of up to five PDFs transiently (nothing stored) so candidates are chosen by measurement; a journal that
   cannot be measured yet gets no sample row. An admin can move a series to another journal, detach it or release
