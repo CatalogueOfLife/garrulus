@@ -30,12 +30,16 @@ against zobodat.at before it is confirmed and Markus agrees):
 
 - **The switch.** `garrulus.zobodat.enabled` (`GARRULUS_ZOBODAT_ENABLED`, default false) lifts the exclusion of
   zobodat.at and nothing else: the series job, the `zobodat` adapter, sampling of its routes and PDF downloads run only
-  when it is on, and tasks that need it wait (a deferral that uses no attempt) without a request. `zobodat.at` stays in
+  when it is on, and tasks that need it wait (a deferral that uses no attempt) without a request. Below them, `PoliteHttp`
+  itself refuses zobodat.at and its subdomains while the switch is off (`HostRefused`, nothing sent), so no other path
+  (an admin's route, another adapter, a top-up) can reach the site either. `zobodat.at` stays in
   `exclude-hosts` also afterwards, so site lookup, feed discovery, templates and registrations never fetch it. The PDF
   route had not consulted the excluded hosts at all; it now refuses a link or a redirect hop onto one (zobodat.at only
   with the switch), whatever origin brought the link.
 - **Pace: one at a time, one second.** `garrulus.http.max-in-flight` (`host=n,...`) gives a limiter key a fair
-  semaphore held from before the request until its body is read or it failed; the VM sets `zobodat.at=1`. The key
+  semaphore held from before the request until its body is read or it failed; with the switch on, `zobodat.at` is 1 and
+  its interval at least 1 s whatever the variable says (`HarvestConfig`), so the condition does not depend on a setting
+  that may be forgotten. The key
   `zobodat.at` covers the site, every subdomain and every channel (pages, PDFs, robots.txt, the Anubis exchange), so no
   channel limiter bypasses it; `GARRULUS_CRAWL_HOST_DELAYS` gets `zobodat.at=1s`. The PDF route waits for the slot only
   a few seconds and otherwise defers the candidate (`BUSY`), so ten content workers do not pile up behind one host; HTML
@@ -45,8 +49,11 @@ against zobodat.at before it is confirmed and Markus agrees):
 - **The challenge exception (amendment to ADR-0014).** The one case where a bot challenge is answered: a host in
   `garrulus.http.challenge-hosts` (empty; the VM sets `zobodat.at`), whose owner agreed. Garrulus computes the SHA-256
   proof of work itself, keeps the token cookie in memory only (a restart solves again), sends it to that host only, and
-  keeps its own User-Agent. Every request of the exchange obeys the same spacing and slot. A challenge it cannot solve is
-  a refusal with an admin notice (`CHALLENGE_UNSOLVED`) and no retry loop. Built and tested against a pinned Anubis
+  keeps its own User-Agent. Every request of the exchange obeys the same spacing and slot, and one solve runs at a time.
+  A challenge it cannot solve (or one met while solving is paused for the hour after a failure, or on a host that is not
+  listed) is a refusal, `ChallengeRefused`, never content: an HTML issue fails and stores nothing, so no volume is
+  recorded as read while the site refuses. An unsolved one gives an admin notice (`CHALLENGE_UNSOLVED`) and no retry
+  loop. Built and tested against a pinned Anubis
   container, never against zobodat.at.
 - **Storage.** A ZOBODAT PDF enters the PDF route as a candidate of the HTML layer. With no licence it is kept closed
   (`pdf-closed/`, never served or linked by `web`), and only names, acts and snippets are kept from its text, which is
@@ -72,8 +79,7 @@ against zobodat.at before it is confirmed and Markus agrees):
 
 - Going live is a sequence with Markus's go-ahead each step (spec section 9): ZOBODAT confirms the written summary;
   indexer deployed first (V35, V36), then web; VM environment `GARRULUS_ZOBODAT_ENABLED=true`,
-  `garrulus.http.challenge-hosts=zobodat.at`, `garrulus.http.max-in-flight=zobodat.at=1`,
-  `GARRULUS_CRAWL_HOST_DELAYS` with `zobodat.at=1s`, `garrulus.content.pdf.host-daily-caps=zobodat.at=40000`; one
+  `garrulus.http.challenge-hosts=zobodat.at`, `GARRULUS_CRAWL_HOST_DELAYS` with `zobodat.at=1s`, `garrulus.content.pdf.host-daily-caps=zobodat.at=40000`; one
   `ZOBODAT_SERIES` by hand and a look at the mapping; a pilot with one followed series shown to ZOBODAT; further series
   approved from the sampled candidates.
 - About 500,000 works on one GROBID take months; the downloads are not lost meanwhile. The pace, not the code, is the

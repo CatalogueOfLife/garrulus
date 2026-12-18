@@ -121,5 +121,7 @@ Per-site HTML adapters (M6e, ADR-0014).
     `issues`/`entries` throw `AdapterSwitchedOff` (an `IllegalStateException`) before any request: `HtmlLayer` turns it into a
     `ServiceOutageException` (the task is deferred 6 hours without using an attempt, the run is DEFERRED, the route, `html_route`
     and the backfill state stay as they are, nothing counts toward BROKEN) and `VERIFY_ROUTE` leaves the route as it is and
-    defers the same way. Requests only through `PoliteHttp` (limiter key `zobodat.at`, the one in-flight slot, the Anubis answer for
-    consented hosts). Tests read hand-made fixtures (`src/test/resources/zobodat`); no request ever goes to zobodat.at.
+    defers the same way; below the adapter, `PoliteHttp` refuses zobodat.at while the switch is off (`HostRefused`, nothing
+    sent). Requests only through `PoliteHttp` (limiter key `zobodat.at`, the one in-flight slot, the Anubis answer for
+    consented hosts; an unanswered Anubis page is a `ChallengeRefused`, and `ZobodatAdapter` also takes any page that is an
+    Anubis page as an I/O failure, so a volume read during a refusal is never stored as empty). Tests read hand-made fixtures (`src/test/resources/zobodat`); no request ever goes to zobodat.at.

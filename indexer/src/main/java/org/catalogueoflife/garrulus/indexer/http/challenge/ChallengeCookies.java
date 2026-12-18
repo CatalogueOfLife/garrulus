@@ -35,6 +35,7 @@ public final class ChallengeCookies {
   private final Clock clock;
   private final Map<String, Map<String, Cookie>> byHost = new ConcurrentHashMap<>();
   private final Map<String, Instant> blockedUntil = new ConcurrentHashMap<>();
+  private final Map<String, Long> generations = new ConcurrentHashMap<>();
 
   public ChallengeCookies(ChallengeHosts hosts, Clock clock) {
     this.hosts = hosts;
@@ -80,6 +81,22 @@ public final class ChallengeCookies {
   public void forget(URI uri) {
     String key = hosts.entryFor(uri);
     if (key != null) byHost.remove(key);
+  }
+
+  /**
+   * How often the challenge of the URL's host was answered in this process (0 for a host that is not consented): a
+   * request that read this number before it was sent and is challenged while the number moved on was answered by
+   * another request meanwhile, so it asks again with that request's cookies instead of solving a second time.
+   */
+  public long generation(URI uri) {
+    String key = hosts.entryFor(uri);
+    return key == null ? 0 : generations.getOrDefault(key, 0L);
+  }
+
+  /** Counts an answered challenge of the URL's host; returns the new {@link #generation}. */
+  public long solved(URI uri) {
+    String key = hosts.entryFor(uri);
+    return key == null ? 0 : generations.merge(key, 1L, Long::sum);
   }
 
   /** True while solving is paused for the URL's host after a failure. */

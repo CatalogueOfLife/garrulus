@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.http.ChallengeRefused;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
@@ -91,10 +92,6 @@ class AnubisIT {
         .mapToLong(HttpStatRow::calls).sum();
   }
 
-  private static boolean challengePage(HttpResponse<byte[]> r) {
-    return AnubisSolver.isChallengePage(new String(r.body()));
-  }
-
   @Test
   void solvesAndReusesCookie() {
     PoliteHttp http = http("localhost");
@@ -113,8 +110,8 @@ class AnubisIT {
   @Test
   void notConsentedHostStaysRefused() {
     PoliteHttp http = http("localhost"); // 127.0.0.1 is the same Anubis, but not listed
-    HttpResponse<byte[]> r = http.get(URI.create(base("127.0.0.1") + "/some/page"), Map.of());
-    assertTrue(challengePage(r));
+    // the challenge page is a refusal, never content
+    assertThrows(ChallengeRefused.class, () -> http.get(URI.create(base("127.0.0.1") + "/some/page"), Map.of()));
     assertEquals(1, calls(http)); // nothing answered
     assertTrue(notices.isEmpty());
     target.verify(0, getRequestedFor(urlPathMatching("/.*")));
@@ -123,8 +120,7 @@ class AnubisIT {
   @Test
   void unknownChallengeIsRefusalWithNotice() {
     PoliteHttp http = http("localhost");
-    HttpResponse<byte[]> r = http.get(URI.create(base("localhost") + "/preact/page"), Map.of());
-    assertTrue(challengePage(r)); // returned as it is
+    assertThrows(ChallengeRefused.class, () -> http.get(URI.create(base("localhost") + "/preact/page"), Map.of()));
     assertEquals(1, calls(http));
     assertEquals(1, notices.size());
     assertTrue(notices.get(0).startsWith("localhost UNSUPPORTED "), notices.get(0));

@@ -180,7 +180,7 @@ garrulus:
     # one INFO line this often: requests, waits for the host's slot and answer times per host, time per content route
     stats-interval: ${GARRULUS_HTTP_STATS_INTERVAL:10m}
     # hosts that allow only n requests in flight at once, whatever the number of workers: host=n,... (limiter keys:
-    # a host name, *.pensoft.net, zobodat.at for the site and its subdomains); the VM sets zobodat.at=1
+    # a host name, *.pensoft.net, zobodat.at for the site and its subdomains); zobodat.at is 1 while garrulus.zobodat.enabled is on
     max-in-flight: ${GARRULUS_HTTP_MAX_IN_FLIGHT:}
     # hosts (and their subdomains) whose owner has agreed in writing that Garrulus answers their Anubis bot challenge
     # (SHA-256 proof of work, our own User-Agent, cookies kept in memory): host,host,...; empty = never; the VM sets

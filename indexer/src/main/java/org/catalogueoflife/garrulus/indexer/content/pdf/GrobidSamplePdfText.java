@@ -19,6 +19,7 @@ import org.catalogueoflife.garrulus.indexer.content.route.OpenAlexTeiRoute;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HostBusy;
+import org.catalogueoflife.garrulus.indexer.http.ChallengeRefused;
 import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
@@ -150,7 +151,7 @@ public class GrobidSamplePdfText implements SamplePdfText {
     } catch (ResponseTooLarge e) {
       return Result.NONE;
     } catch (HttpProblem e) {
-      if (e.status() == 429) {
+      if (e.status() == 429 || e instanceof ChallengeRefused) { // an unanswered Anubis page is a refusal too
         String at = e.uri() == null ? null : CrawlPolicy.hostKey(e.uri());
         refused(at != null ? at : key);
         return Result.NONE;

@@ -148,6 +148,23 @@ class ZobodatAdapterTest {
     assertThat(ctx.fetched().stream().filter(u -> u.toString().contains("volumes.php")).count()).isEqualTo(2);
   }
 
+  /**
+   * While the site refuses (its Anubis challenge not answered), a page that comes back as Anubis's page is a failure, never
+   * a volume without articles that would be stored as read.
+   */
+  @Test
+  void anAnubisPageIsAFailureNotAnEmptyVolume() {
+    IssueRef issue = new IssueRef("77477", URI.create(SITE + "publikation_volumes.php?id=77477"), "24_5", null);
+    FakeSiteContext volume = site("21619", 2000)
+        .serve("/publikation_volumes.php?id=77477", "anubis/v1.29.0-challenge.html");
+    assertThatThrownBy(() -> adapter.entries(volume, issue)).isInstanceOf(java.io.IOException.class)
+        .hasMessageContaining("Anubis");
+    FakeSiteContext series = site("21619", 2000)
+        .serve("/publikation_series.php?id=21619", "anubis/v1.29.0-challenge.html");
+    assertThatThrownBy(() -> adapter.issues(series)).isInstanceOf(java.io.IOException.class);
+    assertThatThrownBy(() -> adapter.entries(series, issue)).isInstanceOf(java.io.IOException.class);
+  }
+
   @Test
   void switchOffRefuses() {
     ZobodatAdapter off = new ZobodatAdapter(ZobodatProperties.OFF);

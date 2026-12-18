@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
@@ -45,6 +46,7 @@ import org.catalogueoflife.garrulus.indexer.source.SeedProperties;
 import org.catalogueoflife.garrulus.indexer.stats.LevelProperties;
 import org.catalogueoflife.garrulus.indexer.source.SourceSeeder;
 import org.catalogueoflife.garrulus.indexer.stats.DisciplineService;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.store.registry.SourceSignalMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
@@ -76,7 +78,13 @@ public class HarvestConfig {
     return Clock.systemUTC();
   }
 
-  /** The default per-host intervals, each overridable as {@code garrulus.http.min-interval.<host>=<duration>}. */
+  /**
+   * The default per-host intervals, each overridable as {@code garrulus.http.min-interval.<host>=<duration>}. While
+   * {@code garrulus.zobodat.enabled} is off every request to zobodat.at and its subdomains is refused ({@link
+   * #refusedHosts}); while it is on, zobodat.at allows one request in flight and at least one second between starts,
+   * whatever {@code garrulus.http.max-in-flight} and the intervals say ({@link #maxInFlight(String, boolean)},
+   * {@link #zobodatPace}).
+   */
   @Bean
   PoliteHttp politeHttp(Environment env, CrawlPolicy crawl, ServiceRegister services,
       @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes,
@@ -84,12 +92,29 @@ public class HarvestConfig {
       @Value("${garrulus.http.challenge-hosts:}") String challengeHosts,
       @Value("${garrulus.http.challenge-time-limit:30s}") Duration challengeTimeLimit,
       @Value("${garrulus.http.challenge-max-difficulty:6}") int challengeMaxDifficulty,
-      AdminNoticeMapper notices) {
+      AdminNoticeMapper notices, ZobodatProperties zobodat) {
     Challenges challenges = Challenges.of(ChallengeHosts.parse(challengeHosts), Clock.systemUTC(),
         new AnubisSolver(challengeTimeLimit, challengeMaxDifficulty), challengeNotices(notices, Clock.systemUTC()));
-    return new PoliteHttp(httpClient(), intervals(env), PoliteHttp.userAgent(), Clock.systemUTC(),
-        d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS), trustedAuthorities(env), crawl,
-        services, maxInFlight(maxInFlight), challenges);
+    return new PoliteHttp(httpClient(), zobodatPace(intervals(env), zobodat.enabled()), PoliteHttp.userAgent(),
+        Clock.systemUTC(), d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS),
+        trustedAuthorities(env), crawl, services, maxInFlight(maxInFlight, zobodat.enabled()), challenges,
+        refusedHosts(zobodat));
+  }
+
+  /**
+   * The hosts PoliteHttp refuses for every caller ({@code HostRefused}, nothing sent): zobodat.at and its subdomains
+   * while {@code garrulus.zobodat.enabled} is off, whatever route, adapter or discovery names them; none while it is on.
+   */
+  static Predicate<java.net.URI> refusedHosts(ZobodatProperties zobodat) {
+    return zobodat.enabled() ? u -> false : ZobodatProperties::isZobodat;
+  }
+
+  /** With the ZOBODAT switch on, zobodat.at is spaced at least one second, whatever its configured interval. */
+  static Map<String, Duration> zobodatPace(Map<String, Duration> intervals, boolean zobodatOn) {
+    if (!zobodatOn) return intervals;
+    Map<String, Duration> m = new HashMap<>(intervals);
+    m.merge(ZobodatProperties.HOST, Duration.ofSeconds(1), (a, b) -> a.compareTo(b) >= 0 ? a : b);
+    return m;
   }
 
   /** One {@code CHALLENGE_UNSOLVED} admin notice a day per consented host (the key makes a repeat add nothing). */
@@ -108,8 +133,24 @@ public class HarvestConfig {
   }
 
   /**
-   * {@code host=n,...}: the hosts (limiter keys: a host name, {@code *.pensoft.net}, {@code zobodat.at}) that allow
-   * only {@code n} requests in flight at once; blank entries skipped.
+   * As {@link #maxInFlight(String)}; with the ZOBODAT switch on, zobodat.at allows one request in flight whatever the
+   * configuration says (ZOBODAT's condition does not depend on a variable that may be forgotten).
+   */
+  static Map<String, Integer> maxInFlight(String spec, boolean zobodatOn) {
+    Map<String, Integer> m = maxInFlight(spec);
+    if (zobodatOn) {
+      Integer configured = m.put(ZobodatProperties.HOST, 1);
+      if (configured != null && configured != 1) {
+        LOG.warn("garrulus.http.max-in-flight: zobodat.at={} ignored, ZOBODAT allows one request at a time", configured);
+      }
+    }
+    return m;
+  }
+
+  /**
+   * {@code host=n,...}: the hosts that allow only {@code n} requests in flight at once; blank entries skipped. A host
+   * is read as its limiter key ({@link PoliteHttp#keyFor}: {@code www.zobodat.at} is {@code zobodat.at}, any Pensoft host
+   * {@code *.pensoft.net}).
    */
   static Map<String, Integer> maxInFlight(String spec) {
     Map<String, Integer> m = new HashMap<>();
@@ -124,7 +165,7 @@ public class HarvestConfig {
         throw new IllegalArgumentException("garrulus.http.max-in-flight: not host=n: " + entry, e);
       }
       if (n < 1) throw new IllegalArgumentException("garrulus.http.max-in-flight: n must be at least 1: " + entry);
-      m.put(entry.substring(0, eq).strip().toLowerCase(Locale.ROOT), n);
+      m.put(PoliteHttp.keyFor(null, entry.substring(0, eq).strip()), n);
     }
     return m;
   }

@@ -32,6 +32,7 @@ import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HostBusy;
+import org.catalogueoflife.garrulus.indexer.http.ChallengeRefused;
 import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
@@ -459,8 +460,9 @@ public class PdfRoute implements ContentRoute {
     } catch (ResponseTooLarge e) {
       return Attempt.asked(TOO_LARGE);
     } catch (HttpProblem e) {
-      if (e.status() == 429) {
-        // counted on the host that answered (PoliteHttp names the last hop), as the other refusals
+      if (e.status() == 429 || e instanceof ChallengeRefused) {
+        // counted on the host that answered (PoliteHttp names the last hop), as the other refusals; an Anubis page
+        // that was not answered is one too
         String at = e.uri() == null ? null : CrawlPolicy.hostKey(e.uri());
         refused(at != null ? at : key);
         return Attempt.asked(NOT_PDF);

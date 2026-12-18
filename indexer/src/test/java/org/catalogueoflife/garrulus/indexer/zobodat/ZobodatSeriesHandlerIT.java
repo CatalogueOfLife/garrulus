@@ -584,6 +584,55 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
   }
 
+  // ---- final fix wave
+
+  /**
+   * A series page with neither a title nor volumes (a refusal or an error page served as 200) is a failure: the stored
+   * volumes and ISSNs stay, and the next good read finds no volume "gained".
+   */
+  @Test
+  void aPageWithoutTitleAndVolumesIsAFailureNotData(WireMockRuntimeInfo w) throws Exception {
+    ZobodatSeriesHandler h = followedSeidenspinner(w, queue);
+    long carinthia = series.get(2853).sourceId();
+    jdbc.update("UPDATE source SET tier = 'FOLLOWED' WHERE id = ?", carinthia);
+    jdbc.update("UPDATE source_route SET status = 'ACTIVE' WHERE source_id = ?", carinthia);
+    ZobodatSeries before = series.get(2853);
+    stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
+        .withQueryParam("volumes_p", absent()).atPriority(1)
+        .willReturn(aResponse().withHeader("Content-Type", "text/html").withBody("<html><body>Please wait</body></html>")));
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0));
+    String first = jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'ZOBODAT_SERIES'", String.class);
+    jdbc.update("DELETE FROM task");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> h.handle(task(first, 1, null)))
+        .hasMessageContaining("neither a title nor volumes");
+    h.handle(task(first, 5, null)); // the last attempt: noted, the walk goes on
+    ZobodatSeries after = series.get(2853);
+    assertThat(after.error()).contains("neither a title nor volumes");
+    assertThat(after.volumes()).isEqualTo(before.volumes());
+    assertThat(after.issns()).containsExactly("0374-6771");
+    assertThat(after.sourceId()).isEqualTo(carinthia);
+
+    // the page is back: nothing is new, so no harvest is queued
+    removeStub(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
+        .withQueryParam("volumes_p", absent()).atPriority(1));
+    jdbc.update("DELETE FROM task");
+    run(h);
+    assertThat(series.get(2853).error()).isNull();
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+  }
+
+  /** A series whose volumes were never stored (its read failed, read_at set all the same) gains nothing on its first read. */
+  @Test
+  void aSeriesNeverReadGainsNoVolume(WireMockRuntimeInfo w) throws Exception {
+    ZobodatSeriesHandler h = followedSeidenspinner(w, queue);
+    // as a failed or GONE read leaves it: read_at set, no volumes stored
+    jdbc.update("UPDATE zobodat_series SET volumes = '[]', read_at = now() - interval '1 day' WHERE series_id = 21619");
+    page("/publikation_series.php", "21619", null, "series-seidenspinner-new.html");
+    run(h);
+    assertThat(series.get(21619).volumes()).contains("\"id\"");
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_HTML'")).isZero();
+  }
+
   @Test
   void aDetachedSeriesStaysDetachedAndIsNotRead(WireMockRuntimeInfo w) throws Exception {
     stubSite();

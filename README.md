@@ -48,12 +48,12 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
   of its PDFs through the same GROBID, once and transiently: nothing is stored, the downloads count under the same daily
   caps and the same host rules (excluded hosts, TDM reservations, robots.txt).
 - **ZOBODAT** (zobodat.at, the Zoological-Botanical Database; off until `garrulus.zobodat.enabled`, which waits for
-  ZOBODAT's written confirmation): the site has no feed, OAI or API, so the weekly `ZOBODAT_SERIES` job crawls its
+  ZOBODAT's written confirmation; until then no request of any kind is sent to the site): the site has no feed, OAI or API, so the weekly `ZOBODAT_SERIES` job crawls its
   publication series index and series pages (HTML), and the `zobodat` adapter of the `HTML` layer reads the volume
   and article pages and the article PDFs, from `garrulus.first-year` on (a PDF is read by GROBID for names, acts and
   snippets). Agreed with ZOBODAT on 2026-12-18: Garrulus may use and store the PDFs, never passes them on, and shows
-  snippets only. The pace is one request per second to the site, one at a time across all tasks (`garrulus.http.max-in-flight`,
-  `garrulus.crawl.host-delays`), with a daily cap on PDFs (`garrulus.content.pdf.host-daily-caps`). The site is behind
+  snippets only. The pace is one request per second to the site, one at a time across all tasks (held so while the switch
+  is on, whatever `garrulus.http.max-in-flight` says; `garrulus.crawl.host-delays`), with a daily cap on PDFs (`garrulus.content.pdf.host-daily-caps`). The site is behind
   Anubis: its owner agreed that Garrulus answers the challenge itself (the exception below), and an IP allow-list
   may follow later. The series join the collection `zobodat`.
 - **Abstract top-ups:** Europe PMC, Springer Nature Meta API, SciELO ArticleMeta, CiNii Research (all JSON).
@@ -173,7 +173,7 @@ Read by more than one app.
 | `GARRULUS_SEARCH_SHARDS` | `garrulus.search.shards` | `5` | Primary shards of a new search index (`SEARCH_REBUILD`); the live index keeps its own until the next rebuild. |
 | `GARRULUS_STATS_CRON` | `garrulus.stats.cron` | `0 30 4 * * *` | Nightly rebuild of the statistics (ubiquity, taxon and language stats). |
 | `GARRULUS_HTTP_STATS_INTERVAL` | `garrulus.http.stats-interval` | `10m` | Period of the outbound HTTP statistics (log line and admin Status page). |
-| `GARRULUS_HTTP_MAX_IN_FLIGHT` | `garrulus.http.max-in-flight` | blank | Hosts that allow only `n` requests in flight at once, whatever the number of workers: `host=n,…`, by limiter key (a host name, `*.pensoft.net`, `zobodat.at` for that site and its subdomains); the VM sets `zobodat.at=1`. Other hosts are only spaced. |
+| `GARRULUS_HTTP_MAX_IN_FLIGHT` | `garrulus.http.max-in-flight` | blank | Hosts that allow only `n` requests in flight at once, whatever the number of workers: `host=n,…`, by limiter key (a host name, `*.pensoft.net`, `zobodat.at` for that site and its subdomains; `www.zobodat.at` is read as `zobodat.at`). While `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 whatever this says. Other hosts are only spaced. |
 | `GARRULUS_HTTP_CHALLENGE_HOSTS` | `garrulus.http.challenge-hosts` | blank | Hosts (and their subdomains) whose owner has agreed in writing that Garrulus answers their Anubis bot challenge: `host,…`; for any other host a challenge page stays a refusal. The VM sets `zobodat.at`. |
 | `GARRULUS_HTTP_CHALLENGE_TIME_LIMIT` | `garrulus.http.challenge-time-limit` | `30s` | The longest a proof of work for such a challenge may run; past it the challenge is a refusal with an admin notice (`CHALLENGE_UNSOLVED`, one a day per host). |
 | `GARRULUS_HTTP_CHALLENGE_MAX_DIFFICULTY` | `garrulus.http.challenge-max-difficulty` | `6` | The highest difficulty (leading zero hex digits of the SHA-256) tried; a harder challenge is a refusal with an admin notice. |

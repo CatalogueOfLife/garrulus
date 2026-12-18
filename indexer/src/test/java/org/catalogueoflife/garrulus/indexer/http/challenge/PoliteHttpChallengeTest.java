@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.indexer.TestHttpClients;
+import org.catalogueoflife.garrulus.indexer.http.ChallengeRefused;
 import org.catalogueoflife.garrulus.indexer.http.CrawlPolicy;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
@@ -43,8 +44,11 @@ class PoliteHttpChallengeTest {
   }
 
   private PoliteHttp http(String challengeHosts, Map<String, Duration> intervals) {
-    Challenges c = Challenges.of(ChallengeHosts.parse(challengeHosts), Clock.systemUTC(), new AnubisSolver(),
-        (host, outcome, detail) -> notices.add(host + " " + outcome + " " + detail));
+    return http(challengeHosts, intervals, (host, outcome, detail) -> notices.add(host + " " + outcome + " " + detail));
+  }
+
+  private PoliteHttp http(String challengeHosts, Map<String, Duration> intervals, ChallengeNotices n) {
+    Challenges c = Challenges.of(ChallengeHosts.parse(challengeHosts), Clock.systemUTC(), new AnubisSolver(), n);
     return new PoliteHttp(TestHttpClients.production(), intervals, PoliteHttp.userAgent(), Clock.systemUTC(),
         d -> Thread.sleep(d), PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS),
         TrustedAuthorities.of(java.util.Set.of("localhost", "127.0.0.1")), CrawlPolicy.OFF, ServiceRegister.NONE, Map.of(), c);
@@ -93,19 +97,26 @@ class PoliteHttpChallengeTest {
     }
   }
 
+  /** Trigger 3: a host that is not consented. Its challenge page is a refusal, never content; nothing is solved. */
   @Test
-  void notConsentedHostStaysRefused(WireMockRuntimeInfo w) {
+  void notConsentedHostIsRefused(WireMockRuntimeInfo w) {
     anubis();
     PoliteHttp http = http("zobodat.at", Map.of()); // localhost is not listed
-    HttpResponse<byte[]> r = http.get(uri(w), Map.of());
-    assertEquals(page, new String(r.body())); // the challenge page, as today
+    ChallengeRefused e = assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
+    assertFalse(e.retryable());
+    assertEquals(403, e.status());
+    assertTrue(e.getMessage().contains("challenge-hosts"), e.getMessage());
     assertEquals(0, requestsTo(PASS));
     assertEquals(1, requestsTo("/some/page"));
     assertTrue(notices.isEmpty());
     // and no cookie was kept or sent: a second request is challenged again, still nothing sent
-    http.get(uri(w), Map.of());
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
     assertEquals(0, requestsTo(PASS));
     verify(0, getRequestedFor(urlPathEqualTo("/some/page")).withHeader("Cookie", matching(".+")));
+    // a page that only mentions Anubis is content
+    stubFor(get(urlPathEqualTo("/about")).willReturn(ok("<html>We use anubis_challenge pages</html>")
+        .withHeader("Content-Type", "text/html")));
+    assertEquals(200, http.get(URI.create(w.getHttpBaseUrl() + "/about"), Map.of()).statusCode());
   }
 
   @Test
@@ -113,16 +124,38 @@ class PoliteHttpChallengeTest {
     page = page.replace("\"algorithm\":\"fast\"", "\"algorithm\":\"preact\"");
     anubis();
     PoliteHttp http = http("localhost", Map.of());
-    HttpResponse<byte[]> r = http.get(uri(w), Map.of());
-    assertEquals(page, new String(r.body())); // returned as it is: the caller's refusal handling applies
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of())); // a refusal, never the page
     assertEquals(0, requestsTo(PASS));
     assertEquals(1, requestsTo("/some/page")); // not repeated
     assertEquals(1, notices.size());
     assertTrue(notices.get(0).startsWith("localhost UNSUPPORTED "), notices.get(0));
     // no retry loop: the host is not solved again for a while, and the admins are not told again
-    http.get(uri(w), Map.of());
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
     assertEquals(2, requestsTo("/some/page"));
     assertEquals(1, notices.size());
+  }
+
+  /**
+   * Trigger 2: solving is paused for the hour after a failure. A request in that hour that is challenged is refused at
+   * once (no solve, no pass request, no second notice); one that gets the real page is served.
+   */
+  @Test
+  void whileSolvingIsPausedAChallengeIsRefused(WireMockRuntimeInfo w) {
+    anubis();
+    stubFor(get(urlPathEqualTo(PASS)).atPriority(1).willReturn(aResponse().withStatus(403).withBody("no")));
+    PoliteHttp http = http("localhost", Map.of());
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
+    assertEquals(1, requestsTo(PASS));
+    ChallengeRefused e = assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
+    assertTrue(e.getMessage().contains("paused"), e.getMessage());
+    assertFalse(e.retryable());
+    assertEquals(1, requestsTo(PASS)); // not solved again
+    assertEquals(2, requestsTo("/some/page")); // not asked again either
+    assertEquals(1, notices.size());
+    stubFor(get(urlPathEqualTo("/other")).willReturn(ok("<html>no challenge here</html>")
+        .withHeader("Content-Type", "text/html")));
+    assertEquals("<html>no challenge here</html>",
+        new String(http.get(URI.create(w.getHttpBaseUrl() + "/other"), Map.of()).body()));
   }
 
   @Test
@@ -149,12 +182,65 @@ class PoliteHttpChallengeTest {
     anubis();
     stubFor(get(urlPathEqualTo(PASS)).atPriority(1).willReturn(aResponse().withStatus(403).withBody("no")));
     PoliteHttp http = http("localhost", Map.of());
-    HttpResponse<byte[]> r = http.get(uri(w), Map.of());
-    assertEquals(page, new String(r.body()));
+    // trigger 1: the answer failed
+    ChallengeRefused e = assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
+    assertFalse(e.retryable());
     assertEquals(1, requestsTo(PASS));
     assertEquals(1, requestsTo("/some/page"));
     assertEquals(1, notices.size());
     assertTrue(notices.get(0).startsWith("localhost FAILED "), notices.get(0));
+  }
+
+  /** The detail that comes from the page is cut and stripped of control characters before a notice or a log line. */
+  @Test
+  void pageDerivedDetailIsCapped(WireMockRuntimeInfo w) {
+    page = page.replace("\"algorithm\":\"fast\"", "\"algorithm\":\"" + "x\\n".repeat(400) + "\"");
+    anubis();
+    PoliteHttp http = http("localhost", Map.of());
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
+    assertEquals(1, notices.size());
+    String detail = notices.get(0).substring("localhost UNSUPPORTED ".length());
+    assertTrue(detail.length() <= 300, "detail of " + detail.length() + " characters");
+    assertFalse(detail.contains("\n"));
+  }
+
+  /** A notice that cannot be written (a database error) never fails the call: the caller still sees the refusal. */
+  @Test
+  void aFailingNoticeDoesNotFailTheRequest(WireMockRuntimeInfo w) {
+    anubis();
+    stubFor(get(urlPathEqualTo(PASS)).atPriority(1).willReturn(aResponse().withStatus(403).withBody("no")));
+    PoliteHttp http = http("localhost", Map.of(), (host, outcome, detail) -> {
+      throw new IllegalStateException("database down");
+    });
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
+    // and the host is paused all the same
+    assertTrue(assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of())).getMessage().contains("paused"));
+  }
+
+  /**
+   * Two requests challenged at the same time: one solve, the other waits for it and asks again with its cookie (no
+   * second pass request).
+   */
+  @Test
+  void oneSolveAtATimePerHost(WireMockRuntimeInfo w) throws Exception {
+    anubis();
+    // both requests are answered with the challenge before either is solved
+    stubFor(get(urlPathEqualTo("/some/page")).atPriority(10).willReturn(ok(page).withHeader("Content-Type", "text/html")
+        .withFixedDelay(500)
+        .withHeader("Set-Cookie", VERIFY + "=01a2897f-d8c3-7d28-8574-1970e0613cda; Path=/; Max-Age=1800; SameSite=Lax")));
+    PoliteHttp http = http("localhost", Map.of());
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      var a = pool.submit(() -> new String(http.get(uri(w), Map.of()).body()));
+      var b = pool.submit(() -> new String(http.get(uri(w), Map.of()).body()));
+      assertEquals("<html>the real page</html>", a.get(30, java.util.concurrent.TimeUnit.SECONDS));
+      assertEquals("<html>the real page</html>", b.get(30, java.util.concurrent.TimeUnit.SECONDS));
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals(1, requestsTo(PASS));
+    assertEquals(4, requestsTo("/some/page")); // two challenged, two asked again
+    assertTrue(notices.isEmpty(), notices.toString());
   }
 
   @Test
@@ -165,8 +251,7 @@ class PoliteHttpChallengeTest {
     stubFor(get(urlPathEqualTo(PASS)).willReturn(aResponse().withStatus(302).withHeader("Location", "/some/page?x=1")
         .withHeader("Set-Cookie", AUTH + "=jwt.token.sig; Path=/; Max-Age=604800")));
     PoliteHttp http = http("localhost", Map.of());
-    HttpResponse<byte[]> r = http.get(uri(w), Map.of());
-    assertEquals(page, new String(r.body()));
+    assertThrows(ChallengeRefused.class, () -> http.get(uri(w), Map.of()));
     assertEquals(1, requestsTo(PASS));
     assertEquals(2, requestsTo("/some/page"));
     assertEquals(1, notices.size());

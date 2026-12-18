@@ -66,8 +66,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   also reads each origin's TDMRep file (see pdf-route.md). `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
   `crawl_host` read or write is logged and the policy goes on from memory.
 - One request in flight per host key (`HostLimiter.enter` / `tryEnter`, `PoliteHttp`): a host listed in
-  `garrulus.http.max-in-flight` (`GARRULUS_HTTP_MAX_IN_FLIGHT`, `host=n,...`, empty by default; the VM sets
-  `zobodat.at=1`: ZOBODAT allows 1 s between requests and never parallel ones) has a fair semaphore on its limiter, so
+  `garrulus.http.max-in-flight` (`GARRULUS_HTTP_MAX_IN_FLIGHT`, `host=n,...`, empty by default; each host is read as its
+  limiter key, so `www.zobodat.at=1` limits `zobodat.at`; while `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 and its
+  interval at least 1 s whatever the configuration says: ZOBODAT allows 1 s between requests and never parallel ones) has a fair semaphore on its limiter, so
   workers queue instead of overlapping. A request enters the slot before the spacing wait and leaves it when its body is
   read or the exchange failed, on every path; a redirect chain enters once per hop, on the hop's own key. Hosts not
   listed take no lock. The key is the host, `*.pensoft.net`, or `zobodat.at` (the site, every subdomain and every channel
@@ -83,8 +84,15 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   Garrulus answers their Anubis challenge. `PoliteHttp.get` then sends the challenge cookies (in memory, `ChallengeCookies`)
   to those hosts only; on an Anubis page it computes the SHA-256 proof of work (`AnubisSolver`, at most
   `garrulus.http.challenge-time-limit` 30 s and `challenge-max-difficulty` 6), sends the answer through `challengeStep`
-  (the host's limiter and slot, no robots check) and repeats the request once. Unsolved or unsupported: the challenge
-  page is returned as before, admin notice `CHALLENGE_UNSOLVED` (one a day per host), no new attempt for an hour.
+  (the host's limiter and slot, no robots check) and repeats the request once; one solve at a time per host (a request
+  challenged while another answered the challenge asks again with its cookies). An Anubis page is never content: when the
+  host is not listed, its solving is paused, or the challenge is unsolved or unsupported, `get` throws `ChallengeRefused`
+  (non-retryable, status 403, so an HTML issue fails and stores nothing and the PDF route counts a refusal); an unsolved
+  one also gives the admin notice `CHALLENGE_UNSOLVED` (one a day per host; the page-derived detail cut to 300 characters,
+  a failing notice insert only logged) and pauses solving the host for an hour.
+- zobodat.at refused while `garrulus.zobodat.enabled` is off: `PoliteHttp` refuses that site and its subdomains for every
+  caller (`HostRefused`, non-retryable, nothing sent, not even robots.txt), whatever route, adapter, discovery or admin
+  names them (`HarvestConfig.refusedHosts`); with the switch on it is spaced and limited as above.
 - ZOBODAT series (V36, `ZOBODAT_SERIES`, `docs/journal-registry.md` "ZOBODAT series"): `GARRULUS_ZOBODAT_SERIES_CRON`
   (`garrulus.zobodat.series-cron`, `0 0 3 * * SUN` UTC, behind `garrulus.harvest.enabled` and `garrulus.zobodat.enabled`)
   queues the first task of the weekly read of ZOBODAT's series index and series pages (one task per series, so the host's one

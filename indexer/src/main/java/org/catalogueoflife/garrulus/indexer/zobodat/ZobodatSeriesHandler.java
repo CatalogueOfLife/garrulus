@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
+import org.catalogueoflife.garrulus.indexer.http.challenge.AnubisSolver;
 import org.catalogueoflife.garrulus.indexer.layer.LayerHarvestHandler;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.html.kit.Pages;
@@ -259,7 +260,14 @@ public class ZobodatSeriesHandler implements TaskHandler {
         throw new IOException(e.getMessage()); // a later page that vanishes is a failure of this read
       }
       SeriesPage sp = ZobodatPages.series(doc, at);
-      if (head == null) head = sp;
+      if (head == null) {
+        // a page with neither a title nor volumes is not the series page (a refusal, an error page): a failure, never
+        // data that would empty the stored volumes and ISSNs
+        if (sp.title().isBlank() && sp.volumes().isEmpty()) {
+          throw new IOException("the page of series " + row.seriesId() + " has neither a title nor volumes");
+        }
+        head = sp;
+      }
       volumes.addAll(sp.volumes());
       Volume last = sp.volumes().isEmpty() ? null : sp.volumes().getLast();
       // older volumes are read only while the page still reaches the first year (a volume without a year may be recent)
@@ -292,8 +300,9 @@ public class ZobodatSeriesHandler implements TaskHandler {
     tx.executeWithoutResult(s -> {
       ZobodatSeries before = series.get(row.seriesId());
       Set<Integer> known = volumeIds(before);
-      // a volume of a year before the first year (ZOBODAT digitises old ones all the time) is no news
-      boolean gained = before != null && before.readAt() != null && volumes.stream()
+      // a volume of a year before the first year (ZOBODAT digitises old ones all the time) is no news; nor is any volume
+      // of a series whose volumes were never stored (read_at may be set by a failed or GONE read)
+      boolean gained = before != null && before.readAt() != null && !known.isEmpty() && volumes.stream()
           .anyMatch(v -> !known.contains(v.id()) && (v.year() == null || v.year() >= firstYear));
       series.saveRead(new ZobodatSeries(row.seriesId(), title, issns, homepage, volumesJson(volumes), fNewest, fOldest,
           null, null, ceaseProposed, row.firstSeen(), row.lastSeen(), null, row.lastChanged(), null, false));
@@ -477,12 +486,17 @@ public class ZobodatSeriesHandler implements TaskHandler {
     }
   }
 
+  /** A page of the site; an Anubis page (a refusal that came back as content) is an I/O failure. */
   private Document fetch(URI url) throws IOException {
     HttpResponse<byte[]> resp = http.get(url, Map.of("Accept", ACCEPT_HTML));
     int status = resp.statusCode();
     if (status == 404 || status == 410) throw new Gone("HTTP " + status + " from " + PoliteHttp.redact(url));
     if (status < 200 || status >= 300) throw new IOException("HTTP " + status + " from " + PoliteHttp.redact(url));
-    return Pages.parse(resp.body() == null ? new byte[0] : resp.body(), resp.headers().firstValue("Content-Type").orElse(null),
-        resp.uri() != null ? resp.uri() : url, null);
+    Document doc = Pages.parse(resp.body() == null ? new byte[0] : resp.body(),
+        resp.headers().firstValue("Content-Type").orElse(null), resp.uri() != null ? resp.uri() : url, null);
+    if (AnubisSolver.isChallengePage(doc.outerHtml())) {
+      throw new IOException("ZOBODAT answered an Anubis page instead of " + PoliteHttp.redact(url));
+    }
+    return doc;
   }
 }

@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.indexer.http.challenge.AnubisSolver;
 import org.catalogueoflife.garrulus.indexer.layer.html.AdapterSwitchedOff;
 import org.catalogueoflife.garrulus.indexer.layer.html.Entry;
 import org.catalogueoflife.garrulus.indexer.layer.html.Expectations;
@@ -51,7 +52,8 @@ import tools.jackson.databind.JsonNode;
  * as a deferral, not as breakage). The HTML cron does not visit these routes: the series job queues a {@code LIVE}
  * visit when a volume of a followed journal is new, so the adapter is always due ({@link #revisit}) and has no cadence
  * (no quiet notice). A volume with no article is no failure (an empty volume exists); {@code VERIFY_ROUTE} still
- * wants entries of the newest volume that has some.
+ * wants entries of the newest volume that has some. A page that is an Anubis page is an {@link IOException} (a refusal,
+ * not an empty volume).
  */
 @Component
 public class ZobodatAdapter implements SiteAdapter {
@@ -120,7 +122,7 @@ public class ZobodatAdapter implements SiteAdapter {
     List<IssueRef> out = new ArrayList<>();
     Set<URI> seen = new HashSet<>();
     for (int n = 0; url != null && n < MAX_PAGES && seen.add(url); n++) {
-      SeriesPage page = ZobodatPages.series(ctx.page(url), url);
+      SeriesPage page = ZobodatPages.series(page(ctx, url), url);
       for (Volume v : page.volumes()) {
         if (before(v.year(), ctx)) continue;
         out.add(new IssueRef(Integer.toString(v.id()), site.resolve("publikation_volumes.php?id=" + v.id()), v.label(),
@@ -138,7 +140,7 @@ public class ZobodatAdapter implements SiteAdapter {
     requireOn();
     URI site = site(ctx);
     URI seriesUrl = seriesUrl(site, series(ctx));
-    String seriesTitle = ZobodatPages.series(ctx.page(seriesUrl), seriesUrl).title();
+    String seriesTitle = ZobodatPages.series(page(ctx, seriesUrl), seriesUrl).title();
     if (seriesTitle.isBlank()) throw new IOException("the ZOBODAT series page of the route has no title");
     String label = issue.label() == null ? "" : issue.label();
 
@@ -147,7 +149,7 @@ public class ZobodatAdapter implements SiteAdapter {
     Set<URI> seen = new HashSet<>();
     URI url = issue.url();
     for (int n = 0; url != null && n < MAX_PAGES && seen.add(url); n++) {
-      Document doc = ctx.page(url);
+      Document doc = page(ctx, url);
       Set<Integer> parsed = new HashSet<>();
       for (Article a : ZobodatPages.articles(doc, seriesTitle, label, site)) {
         parsed.add(a.id());
@@ -172,6 +174,18 @@ public class ZobodatAdapter implements SiteAdapter {
           List.of(IdScheme.id(IdScheme.ZOBODAT, Integer.toString(a.id())))));
     }
     return new IssueEntries(entries, List.copyOf(unparsed));
+  }
+
+  /**
+   * A page of the site. An Anubis page (its challenge, or its deny or error page: a refusal that came back as content) is
+   * an I/O failure, never a page without articles: a volume read while the site refuses is not stored as read and empty.
+   */
+  private static Document page(SiteContext ctx, URI url) throws IOException {
+    Document doc = ctx.page(url);
+    if (AnubisSolver.isChallengePage(doc.outerHtml())) {
+      throw new IOException("ZOBODAT answered an Anubis page instead of " + url);
+    }
+    return doc;
   }
 
   private void requireOn() {

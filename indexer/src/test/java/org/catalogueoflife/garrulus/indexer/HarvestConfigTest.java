@@ -1,12 +1,20 @@
 package org.catalogueoflife.garrulus.indexer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.catalogueoflife.garrulus.indexer.http.HostRefused;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.TrustedAuthorities;
+import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
+import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.mock.env.MockEnvironment;
@@ -87,6 +95,75 @@ class HarvestConfigTest {
         () -> HarvestConfig.maxInFlight("zobodat.at"));
     org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
         () -> HarvestConfig.maxInFlight("zobodat.at=0"));
+  }
+
+  /** A host is read as its limiter key: www.zobodat.at=1 limits zobodat.at, a Pensoft journal host *.pensoft.net. */
+  @Test
+  void maxInFlightKeysAreLimiterKeys() {
+    assertThat(HarvestConfig.maxInFlight("www.zobodat.at=1, zookeys.pensoft.net=3"))
+        .containsEntry("zobodat.at", 1).containsEntry("*.pensoft.net", 3).hasSize(2);
+  }
+
+  /** ZOBODAT's one request at a time does not depend on a variable that may be forgotten. */
+  @Test
+  void zobodatIsOneAtATimeWhileTheSwitchIsOn() {
+    assertThat(HarvestConfig.maxInFlight("", true)).containsEntry("zobodat.at", 1).hasSize(1);
+    assertThat(HarvestConfig.maxInFlight("zobodat.at=4, doaj.org=2", true)).containsEntry("zobodat.at", 1)
+        .containsEntry("doaj.org", 2);
+    assertThat(HarvestConfig.maxInFlight("", false)).isEmpty();
+    // and at least a second between starts
+    assertThat(HarvestConfig.zobodatPace(Map.of(), true)).containsEntry("zobodat.at", Duration.ofSeconds(1));
+    assertThat(HarvestConfig.zobodatPace(Map.of("zobodat.at", Duration.ofMillis(200)), true))
+        .containsEntry("zobodat.at", Duration.ofSeconds(1));
+    assertThat(HarvestConfig.zobodatPace(Map.of("zobodat.at", Duration.ofSeconds(3)), true))
+        .containsEntry("zobodat.at", Duration.ofSeconds(3));
+    assertThat(HarvestConfig.zobodatPace(Map.of(), false)).isEmpty();
+    // the PoliteHttp built from them limits every subdomain on the one key
+    PoliteHttp http = new PoliteHttp(HarvestConfig.httpClient(), HarvestConfig.zobodatPace(Map.of(), true),
+        PoliteHttp.userAgent(), java.time.Clock.systemUTC(), d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,
+        new PublicHost(PublicHost.DNS), TrustedAuthorities.NONE, org.catalogueoflife.garrulus.indexer.http.CrawlPolicy.OFF,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, HarvestConfig.maxInFlight("", true));
+    assertThat(http.intervalFor("www.zobodat.at")).isEqualTo(Duration.ofSeconds(1));
+  }
+
+  /**
+   * While the ZOBODAT switch is off, PoliteHttp refuses zobodat.at and its subdomains before anything is sent (not even a
+   * name lookup); with the switch on the request goes its usual way.
+   */
+  @Test
+  void zobodatIsRefusedWhileTheSwitchIsOff() {
+    List<String> lookups = new ArrayList<>();
+    PublicHost recording = new PublicHost(host -> {
+      lookups.add(host);
+      throw new java.net.UnknownHostException(host);
+    });
+    for (boolean on : new boolean[] {false, true}) {
+      PoliteHttp http = new PoliteHttp(HarvestConfig.httpClient(), Map.of(), PoliteHttp.userAgent(),
+          java.time.Clock.systemUTC(), d -> { }, PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, recording,
+          TrustedAuthorities.NONE, org.catalogueoflife.garrulus.indexer.http.CrawlPolicy.OFF,
+          org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, Map.of(),
+          org.catalogueoflife.garrulus.indexer.http.challenge.Challenges.NONE,
+          HarvestConfig.refusedHosts(new ZobodatProperties(on)));
+      for (String url : new String[] {"https://www.zobodat.at/publikation_series.php", "https://zobodat.at/pdf/x.pdf",
+          "https://WWW.ZOBODAT.AT./x"}) {
+        lookups.clear();
+        HttpProblem p = assertThrows(HttpProblem.class, () -> http.get(URI.create(url), Map.of()));
+        if (on) {
+          assertThat(p).isNotInstanceOf(HostRefused.class); // went its way: the name did not resolve here
+          assertThat(lookups).isNotEmpty();
+        } else {
+          assertThat(p).as(url).isInstanceOf(HostRefused.class);
+          assertThat(p.retryable()).isFalse();
+          assertThat(lookups).as(url).isEmpty();
+          assertThrows(HostRefused.class, () -> http.checkCrawl(URI.create(url)));
+        }
+      }
+      // another host is not refused
+      lookups.clear();
+      assertThat(assertThrows(HttpProblem.class, () -> http.get(URI.create("https://notzobodat.at/x"), Map.of())))
+          .isNotInstanceOf(HostRefused.class);
+      assertThat(lookups).isNotEmpty();
+    }
   }
 
   /**

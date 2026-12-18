@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.indexer.http.challenge.AnubisSolver;
 import org.catalogueoflife.garrulus.indexer.http.challenge.Challenges;
@@ -35,6 +36,8 @@ import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The one HTTP entry point for every external service: per-host spacing, the Garrulus user agent
@@ -63,6 +66,13 @@ import org.jspecify.annotations.Nullable;
  * redirect target on another host) no outcome. Only the first outcome counts, so a 429 or 500 followed by 503s within
  * one call is a success. A 5xx or I/O failure whose retry would pass the deadline ends as a passed deadline too, and so
  * gives no outcome either.
+ *
+ * <p>An Anubis page (its bot challenge, or its deny or error page; status 200) is never returned as content by
+ * {@link #get}: the challenge of a host in {@code garrulus.http.challenge-hosts} is answered ({@link AnubisSolver}, one
+ * solve at a time per host) and the request repeated once; when the host is not listed, its solving is paused after a
+ * failure, or the answer fails, the call throws a {@link ChallengeRefused} (non-retryable). The hosts the instance
+ * refuses for every caller (zobodat.at while {@code garrulus.zobodat.enabled} is off) are a {@link HostRefused}, nothing
+ * sent.
  */
 public class PoliteHttp {
 
@@ -74,12 +84,17 @@ public class PoliteHttp {
   static final String PENSOFT_KEY = "*.pensoft.net";
   /** One limiter for zobodat.at, every subdomain and every channel: the site allows one request at a time. */
   static final String ZOBODAT_KEY = "zobodat.at";
+  private static final Logger LOG = LoggerFactory.getLogger(PoliteHttp.class);
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
   static final int MAX_REDIRECTS = 5;
   /** A page of a consented host is looked at for an Anubis challenge only up to this size (they are a few KiB). */
   private static final int MAX_CHALLENGE_PAGE = 1 << 20;
   /** After a challenge that was not answered, the host is not solved again for this long (no retry loop). */
   static final long SOLVE_PAUSE_MINUTES = 60;
+  /** The most characters of a page-derived text (the solver's detail) that go into an admin notice or a log line. */
+  static final int MAX_NOTICE_DETAIL = 300;
+  /** The bytes every Anubis page carries (its {@code anubis_challenge} or {@code anubis_version} script): a cheap first test. */
+  private static final byte[] ANUBIS_MARK = "anubis_".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
   private static final Set<Integer> REDIRECTS = Set.of(301, 302, 303, 307, 308);
   /** Trusted by the convenience constructors (tests and tools against a local mock server): any port. */
   static final TrustedAuthorities LOOPBACK = TrustedAuthorities.of(Set.of("localhost", "127.0.0.1", "[::1]"));
@@ -98,6 +113,9 @@ public class PoliteHttp {
   private final ServiceRegister services;
   private final Map<String, Integer> maxInFlight;
   private final Challenges challenges;
+  private final Predicate<URI> refusedHosts;
+  /** One solve at a time per consented host (its {@code ChallengeHosts} entry). */
+  private final Map<String, ReentrantLock> solving = new ConcurrentHashMap<>();
 
   /** The default of {@code garrulus.http.max-response-bytes}: 50 MiB. */
   public static final long DEFAULT_MAX_RESPONSE_BYTES = 52_428_800L;
@@ -161,6 +179,20 @@ public class PoliteHttp {
   public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
       CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, crawl, services,
+        maxInFlight, challenges, NONE_REFUSED);
+  }
+
+  /**
+   * As above, with {@code refusedHosts}: the hosts this instance never sends a request to, for any caller (production:
+   * zobodat.at and its subdomains while {@code garrulus.zobodat.enabled} is off). Such a start URL or redirect hop is a
+   * {@link HostRefused}, nothing sent, not even its robots.txt.
+   */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges,
+      Predicate<URI> refusedHosts) {
+    this.refusedHosts = refusedHosts;
     this.challenges = challenges;
     this.maxInFlight = Map.copyOf(maxInFlight);
     this.services = services;
@@ -313,6 +345,7 @@ public class PoliteHttp {
    * {@link HostRefused}, and the URL is not fetched.
    */
   public void checkCrawl(URI uri, Predicate<URI> refused) {
+    if (refusedHosts.test(uri)) throw new HostRefused(redact(uri));
     if (trusted.trusts(uri)) return;
     try {
       crawl.check(uri, r -> fetchRobots(r, refused, null), this);
@@ -511,6 +544,7 @@ public class PoliteHttp {
       int failed = 0;
       boolean dnsRetried = false;
       boolean answered = false; // a bot challenge was answered for this call: asked again once
+      long solvedGen = 0; // the answer count of the host after that answer
       boolean reasked = false; // an Anubis page without a challenge (it denies 1 in 64 at random): asked again once
       String lastHost = String.valueOf(uri.getHost()); // the host whose limiter a pause is pushed onto
       while (true) {
@@ -538,21 +572,32 @@ public class PoliteHttp {
             wait = ERROR_BACKOFF[failed++];
           } else {
             permit.ok();
-            String page = challengePage(resp);
+            String page = anubisPage(resp);
             if (page == null) return resp;
-            // a bot challenge of a consented host: answered once, then the request is repeated once; else the
-            // answer stays what it is (a refusal), with an admin notice
+            // an Anubis page (its challenge, or its deny or error page) is never content: a host that is not
+            // consented, or whose solving is paused, or whose challenge is not answered, refuses the request
+            URI pageUri = resp.uri();
+            if (!challenges.hosts().consented(pageUri)) {
+              throw new ChallengeRefused(at, "the host is not in garrulus.http.challenge-hosts");
+            }
             if (answered) {
-              unsolved(resp, AnubisSolver.Outcome.FAILED, "still challenged after the challenge was answered");
-            } else if (!AnubisSolver.hasChallenge(page) && !reasked) {
+              stillChallenged(pageUri, solvedGen);
+              throw new ChallengeRefused(at, "still challenged after the challenge was answered");
+            }
+            if (challenges.cookies().solvingBlocked(pageUri)) {
+              throw new ChallengeRefused(at, "solving is paused after a challenge that was not answered");
+            }
+            if (!AnubisSolver.hasChallenge(page) && !reasked) {
               // Anubis refuses a client that sends no Accept-Encoding gzip one time in 64, at random, with an error page
               reasked = true;
               continue;
-            } else if (answerChallenge(resp, page, slotWait)) {
-              answered = true;
-              continue;
             }
-            return resp;
+            // answered once (or by another request meanwhile), then the request is repeated once
+            long gen = answerChallenge(pageUri, page, slotWait, x.challengeGen);
+            if (gen < 0) throw new ChallengeRefused(at, "the challenge was not answered");
+            answered = true;
+            solvedGen = gen;
+            continue;
           }
         } catch (IOException e) {
           if (tooLarge.get()) throw new ResponseTooLarge(safe, maxBytes, e);
@@ -592,6 +637,8 @@ public class PoliteHttp {
     final Permit permit;
     volatile @Nullable URI hop;
     final AtomicInteger head = new AtomicInteger();
+    /** The {@link ChallengeCookies#generation} of the last hop's consented host when it was sent. */
+    volatile long challengeGen;
 
     Exchange(URI start, Permit permit) {
       this.start = start;
@@ -666,39 +713,97 @@ public class PoliteHttp {
     if (again) stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
   }
 
-  /** The answer's page as text when it may be an Anubis page of a consented host that is not solved lately. */
-  private @Nullable String challengePage(HttpResponse<byte[]> resp) {
-    URI at = resp.uri();
-    if (at == null || !challenges.hosts().consented(at) || challenges.cookies().solvingBlocked(at)) return null;
+  /**
+   * The answer's page as text when it is an Anubis page (its challenge, or its deny or error page, of any host), else
+   * null: an HTML (or untyped) body of at most {@value #MAX_CHALLENGE_PAGE} bytes that carries Anubis's page template.
+   */
+  private static @Nullable String anubisPage(HttpResponse<byte[]> resp) {
     byte[] body = resp.body();
     String type = resp.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
     if (body == null || body.length == 0 || body.length > MAX_CHALLENGE_PAGE || !(type.isEmpty() || type.contains("html"))) {
       return null;
     }
+    if (!contains(body, ANUBIS_MARK)) return null;
     String html = new String(body, java.nio.charset.StandardCharsets.UTF_8);
     return AnubisSolver.isChallengePage(html) ? html : null;
   }
 
-  /**
-   * Solves the challenge on {@code resp} and sends the answer (the cookies are kept by the exchange). False, after an
-   * admin notice and a pause of {@value #SOLVE_PAUSE_MINUTES} minutes for the host, when it is not answered: the
-   * request is not repeated and its answer is returned as it is.
-   */
-  private boolean answerChallenge(HttpResponse<byte[]> resp, String html, @Nullable Duration slotWait) {
-    URI page = resp.uri();
-    AnubisSolver.Result r = challenges.solver().attempt(page, html, this, slotWait);
-    if (r.outcome() == AnubisSolver.Outcome.SOLVED) return true;
-    unsolved(resp, r.outcome(), r.detail());
+  private static boolean contains(byte[] body, byte[] mark) {
+    outer:
+    for (int i = 0; i <= body.length - mark.length; i++) {
+      for (int j = 0; j < mark.length; j++) {
+        if (body[i + j] != mark[j]) continue outer;
+      }
+      return true;
+    }
     return false;
   }
 
-  /** A challenge that stays a refusal: the host is not solved again for a while, and the admins are told. */
-  private void unsolved(HttpResponse<byte[]> resp, AnubisSolver.Outcome outcome, String detail) {
-    URI page = resp.uri();
+  /** The lock of one solve at a time for the page's consented host. */
+  private ReentrantLock solveLock(URI page) {
+    return solving.computeIfAbsent(String.valueOf(challenges.hosts().entryFor(page)), k -> new ReentrantLock());
+  }
+
+  /**
+   * Answers the challenge on {@code html} (the cookies are kept by the exchange), one solve at a time per host. Returns
+   * the host's answer count after the answer, or -1 when it is not answered: then (after an admin notice) the host is not
+   * solved again for {@value #SOLVE_PAUSE_MINUTES} minutes. {@code sentGen}: the answer count when the challenged request
+   * was sent; when another request answered the challenge since, nothing is solved and its count is returned (the
+   * request is asked again with its cookies), and when another request failed to answer it since, -1 without a notice.
+   */
+  private long answerChallenge(URI page, String html, @Nullable Duration slotWait, long sentGen)
+      throws InterruptedException {
+    ReentrantLock lock = solveLock(page);
+    lock.lockInterruptibly();
+    try {
+      long now = challenges.cookies().generation(page);
+      if (now != sentGen) return now;
+      if (challenges.cookies().solvingBlocked(page)) return -1;
+      AnubisSolver.Result r = challenges.solver().attempt(page, html, this, slotWait);
+      if (r.outcome() == AnubisSolver.Outcome.SOLVED) return challenges.cookies().solved(page);
+      unsolved(page, r.outcome(), r.detail());
+      return -1;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * The request is still challenged after its challenge was answered (count {@code solvedGen}): a refusal of the host,
+   * unless another request answered the challenge again since, whose fresh cookies stay.
+   */
+  private void stillChallenged(URI page, long solvedGen) throws InterruptedException {
+    ReentrantLock lock = solveLock(page);
+    lock.lockInterruptibly();
+    try {
+      if (challenges.cookies().generation(page) != solvedGen) return;
+      unsolved(page, AnubisSolver.Outcome.FAILED, "still challenged after the challenge was answered");
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * A challenge that stays a refusal: the host is not solved again for a while, and the admins are told. The detail
+   * comes from the page: cut to {@value #MAX_NOTICE_DETAIL} characters without control characters; a notice that cannot
+   * be written (a database error) is logged and never fails the request.
+   */
+  private void unsolved(URI page, AnubisSolver.Outcome outcome, String detail) {
     challenges.cookies().forget(page);
     challenges.cookies().blockSolving(page, Duration.ofMinutes(SOLVE_PAUSE_MINUTES));
     String host = challenges.hosts().entryFor(page);
-    challenges.notices().unsolved(host == null ? String.valueOf(page.getHost()) : host, outcome, detail);
+    try {
+      challenges.notices().unsolved(host == null ? String.valueOf(page.getHost()) : host, outcome, clip(detail));
+    } catch (RuntimeException e) {
+      LOG.warn("The notice of the unanswered bot challenge of {} could not be written: {}", host, e.toString());
+    }
+  }
+
+  /** A page-derived text for a notice or a log line: control characters as spaces, at most {@value #MAX_NOTICE_DETAIL} characters. */
+  static String clip(@Nullable String detail) {
+    if (detail == null) return "";
+    String d = detail.replaceAll("\\p{Cntrl}", " ");
+    return d.length() <= MAX_NOTICE_DETAIL ? d : d.substring(0, MAX_NOTICE_DETAIL - 1) + "…";
   }
 
   /**
@@ -779,8 +884,9 @@ public class PoliteHttp {
     boolean trustedChain = true;
     for (int hop = 0; ; hop++) {
       if (x != null) x.sending(uri);
-      // the caller's excluded hosts: before anything else, so not even their robots.txt is asked
-      if (refused.test(uri)) throw new HostRefused(redact(uri));
+      // the caller's excluded hosts and those this instance refuses: before anything else, so not even their robots.txt
+      // is asked
+      if (refused.test(uri) || refusedHosts.test(uri)) throw new HostRefused(redact(uri));
       // a trusted service is exempt only while the chain never left the trusted services
       trustedChain &= trusted.trusts(uri);
       if (!trustedChain) refuseUnlessPublic(uri);
@@ -806,7 +912,9 @@ public class PoliteHttp {
         stats.waited(key, slotWaited.plus(limiter.acquire()));
         HttpRequest.Builder b = HttpRequest.newBuilder(uri).GET().timeout(REQUEST_TIMEOUT)
             .header("User-Agent", userAgent);
-        // the challenge cookies of a consented host, and of no other
+        // the challenge cookies of a consented host, and of no other; the answer count first, so that a challenge
+        // answered by another request after this point is seen as such (the request then asks again, not solves)
+        if (x != null && challenges.hosts().consented(uri)) x.challengeGen = challenges.cookies().generation(uri);
         challenges.cookies().cookieFor(uri).ifPresent(c -> b.header("Cookie", c));
         // the caller's headers may carry a token: they stay on the start authority, only Accept follows a redirect
         boolean sameAuthority = sameAuthority(start, uri);
