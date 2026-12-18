@@ -1,5 +1,5 @@
 -- Collections: named groups of journals, curated by admins or filled automatically by website domain
--- (docs/superpowers/specs/2026-12-18-collections-design.md, "Data" and "Automatic collections by website domain").
+-- (docs/archive/specs/2026-12-18-collections-design.md, "Data" and "Automatic collections by website domain").
 
 -- kind CURATED: an admin's collection (members added by hand, by rule or from ZOBODAT); DOMAIN: all journals of one
 -- registrable domain, domain is set and unique. The slug is fixed once created (feeds, follows and links carry it).

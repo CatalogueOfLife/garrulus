@@ -1,5 +1,5 @@
--- ZOBODAT (docs/superpowers/specs/2026-12-18-zobodat-route-design.md). The series tables of the series index job are
--- added to this file by their own task; it starts with the notice kind of the Anubis exchange.
+-- ZOBODAT (docs/archive/specs/2026-12-18-zobodat-route-design.md, docs/adr/0017-zobodat.md): the notice kind of the
+-- Anubis exchange, the origin of a journal made from a series, and the series index of the ZOBODAT_SERIES job.
 
 -- CHALLENGE_UNSOLVED: a consented host's bot challenge (garrulus.http.challenge-hosts) that Garrulus could not answer.
 ALTER TABLE admin_notice DROP CONSTRAINT admin_notice_kind_check;
