@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One series of ZOBODAT (zobodat.at, {@code docs/superpowers/specs/2026-12-18-zobodat-route-design.md}, section 5): the
+ * One series of ZOBODAT (zobodat.at, {@code docs/archive/specs/2026-12-18-zobodat-route-design.md}, section 5): the
  * route config is {@code {"adapter":"zobodat","series":N}}, made by the weekly {@code ZOBODAT_SERIES} job. The series
  * page ({@code publikation_series.php?id=N}) is the listing and its volumes the issues, newest first, 100 to a page: the
  * next page is read only while the page's last volume is not before {@code garrulus.first-year}. A volume page

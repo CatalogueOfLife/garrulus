@@ -47,6 +47,15 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
   off. Sampling a candidate journal whose site gives no abstracts (a journal-site HTML route) reads the text of up to five
   of its PDFs through the same GROBID, once and transiently: nothing is stored, the downloads count under the same daily
   caps and the same host rules (excluded hosts, TDM reservations, robots.txt).
+- **ZOBODAT** (zobodat.at, the Zoological-Botanical Database; off until `garrulus.zobodat.enabled`, which waits for
+  ZOBODAT's written confirmation): the site has no feed, OAI or API, so the weekly `ZOBODAT_SERIES` job crawls its
+  publication series index and series pages (HTML), and the `zobodat` adapter of the `HTML` layer reads the volume
+  and article pages and the article PDFs, from `garrulus.first-year` on (a PDF is read by GROBID for names, acts and
+  snippets). Agreed with ZOBODAT on 2026-12-18: Garrulus may use and store the PDFs, never passes them on, and shows
+  snippets only. The pace is one request per second to the site, one at a time across all tasks (`garrulus.http.max-in-flight`,
+  `garrulus.crawl.host-delays`), with a daily cap on PDFs (`garrulus.content.pdf.host-daily-caps`). The site is behind
+  Anubis: its owner agreed that Garrulus answers the challenge itself (the exception below), and an IP allow-list
+  may follow later. The series join the collection `zobodat`.
 - **Abstract top-ups:** Europe PMC, Springer Nature Meta API, SciELO ArticleMeta, CiNii Research (all JSON).
 - **Names:** gnfinder (HTTP, JSON), the COL XR as a ColDP zip (dictionary), the ChecklistBank API (JSON matching);
   LibreTranslate (HTTP, JSON) for English titles.

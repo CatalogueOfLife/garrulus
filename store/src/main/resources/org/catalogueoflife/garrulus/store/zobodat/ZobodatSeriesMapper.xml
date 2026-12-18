@@ -67,6 +67,10 @@
     UPDATE zobodat_series SET error = #{error}, read_at = now() WHERE series_id = #{seriesId}
   </update>
 
+  <update id="detach" flushCache="true">
+    UPDATE zobodat_series SET source_id = NULL, outcome = NULL WHERE series_id = #{seriesId}
+  </update>
+
   <select id="countSeenAt" resultType="int">
     SELECT count(*) FROM zobodat_series WHERE last_seen = #{at}
   </select>

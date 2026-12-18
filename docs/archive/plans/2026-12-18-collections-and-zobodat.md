@@ -14,8 +14,8 @@ in `PoliteHttp`, an Anubis solver for consented hosts, and small changes to the 
 **Tech Stack:** Java 25, Spring Boot 4.1, MyBatis, Flyway, Postgres 19, Elasticsearch, WireMock and Testcontainers in
 tests, React + Mantine + Vitest, crawler-commons (`EffectiveTldFinder`).
 
-**Spec:** `docs/superpowers/specs/2026-12-18-collections-design.md` (part A) and
-`docs/superpowers/specs/2026-12-18-zobodat-route-design.md` (part B). Read both before any task.
+**Spec:** `docs/archive/specs/2026-12-18-collections-design.md` (part A) and
+`docs/archive/specs/2026-12-18-zobodat-route-design.md` (part B). Read both before any task.
 
 ## Global Constraints
 

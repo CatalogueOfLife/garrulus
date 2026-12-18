@@ -81,6 +81,14 @@ export const SOURCES: Source[] = [
     text: <>The <a href="https://doi.org/10.7910/DVN/OCZNVY">PKP Beacon</a> (CC0) lists journals running Open Journal
       Systems.</>,
   },
+  {
+    id: 'zobodat',
+    name: 'ZOBODAT',
+    text: <>Papers of the publication series on <a href="https://www.zobodat.at/">zobodat.at</a>, the Zoological-Botanical
+      Database, are read with ZOBODAT's agreement. Garrulus uses their PDFs to find names and keeps them for that; they
+      are not passed on. A paper links back to its page at ZOBODAT, and Garrulus shows only the names it found and short
+      snippets around them.</>,
+  },
 ].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
 
 export function AttributionsPage() {

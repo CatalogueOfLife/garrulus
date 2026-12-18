@@ -54,10 +54,12 @@ menu; perhaps as a filter and a link on the journals page.
 - `collection (id bigserial PK, slug text UNIQUE NOT NULL, title text NOT NULL, description text, homepage text,
   created_at, updated_at)`. `slug`: lower case `[a-z0-9]+(-[a-z0-9]+)*`, at most 40 characters. My call: the slug is fixed
   once created (feeds, follows and links carry it); the title can change.
-- `collection_source (collection_id bigint REFERENCES collection ON DELETE CASCADE, source_id bigint REFERENCES source,
+- `collection_source (collection_id bigint REFERENCES collection ON DELETE CASCADE, source_id bigint REFERENCES source ON DELETE CASCADE,
   origin text CHECK (origin IN ('ADMIN','RULE','DOMAIN','ZOBODAT')), added_at, PRIMARY KEY (collection_id, source_id))`,
   index on `source_id`. A journal may be in several collections. `collection` also has `kind` and `domain`, and there
-  are `collection_rule` and `collection_exclusion` (see "Automatic collections by website domain").
+  are `collection_rule` and `collection_exclusion` (see "Automatic collections by website domain"). The foreign keys of
+  `collection_source` and `collection_exclusion` to `source` are `ON DELETE CASCADE` too: a deleted journal (a merged-away
+  one) leaves its memberships and exclusions with it.
 - `subscription.type` CHECK gains `COLLECTION` (target = the slug).
 - Journal merges (`SourceMapper.xml` `moveToHolder`, called from `SourceFold`): memberships of the merged-away journal move
   to the survivor, without duplicates.

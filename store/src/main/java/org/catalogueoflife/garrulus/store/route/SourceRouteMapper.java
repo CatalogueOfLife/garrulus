@@ -66,6 +66,16 @@ public interface SourceRouteMapper {
   /** Sets the status and replaces the stored error (null clears it). */
   int setStatus(@Param("id") long id, @Param("status") String status, @Param("error") @Nullable String error);
 
+  /**
+   * The ZOBODAT route of the series ({@code HTML}, config {@code {"adapter":"zobodat","series":N}}) of the journal
+   * {@code from} moves to {@code to}, with its status and harvest state. Returns 0 when there is none, or when {@code to}
+   * has that route already (one config per journal and layer): then {@link #deleteZobodatRoute} drops the one of {@code from}.
+   */
+  int moveZobodatRoute(@Param("seriesId") int seriesId, @Param("from") long from, @Param("to") long to);
+
+  /** Deletes the ZOBODAT route of the series of the journal (with its harvest state); returns how many (0 or 1). */
+  int deleteZobodatRoute(@Param("seriesId") int seriesId, @Param("sourceId") long sourceId);
+
   /** Records why the route's last job failed, keeping its status. */
   int setError(@Param("id") long id, @Param("error") String error);
 

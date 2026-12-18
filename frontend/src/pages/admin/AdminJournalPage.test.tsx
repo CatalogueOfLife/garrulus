@@ -802,4 +802,72 @@ describe('AdminJournalPage merge', () => {
       await waitFor(() => expect(removed).toEqual(['zobodat/5']));
     });
   });
+  describe('zobodat series', () => {
+    const series = (over = {}) => ({
+      seriesId: 990101, title: 'Carinthia II', url: 'https://www.zobodat.at/publikation_series.php?id=990101', sourceId: 5,
+      volumes: 4, years: [2021, 2020, 2018], newestYear: 2021, oldestYear: 2018, outcome: 'ISSN', ceaseProposed: false,
+      readAt: '2026-12-20T03:00:00Z', error: null, ...over,
+    });
+    it('showsNothingForAJournalWithoutASeries', async () => {
+      useDetail(detail({ zobodatSeries: [] }));
+      page();
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByRole('region', { name: 'ZOBODAT' })).toBeNull();
+    });
+    it('showsTheSeriesWithItsLinkAndVolumeYears', async () => {
+      useDetail(detail({ zobodatSeries: [series()] }));
+      page();
+      const section = await screen.findByRole('region', { name: 'ZOBODAT' });
+      expect(within(section).getByRole('link', { name: /Series 990101/ }))
+        .toHaveAttribute('href', 'https://www.zobodat.at/publikation_series.php?id=990101');
+      expect(within(section).getByText(/Carinthia II/)).toBeInTheDocument();
+      expect(within(section).getByText(/4 volumes/)).toBeInTheDocument();
+      expect(within(section).getByText(/2021, 2020, 2018/)).toBeInTheDocument();
+      expect(within(section).getByText(/found by ISSN/)).toBeInTheDocument();
+    });
+    it('movesTheSeriesToAnotherJournalAfterAsking', async () => {
+      useDetail(detail({ zobodatSeries: [series()] }));
+      let body: unknown;
+      server.use(http.put('/api/admin/sources/5/zobodat-series', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(series({ sourceId: 77 }));
+      }));
+      page();
+      const user = userEvent.setup();
+      const section = await screen.findByRole('region', { name: 'ZOBODAT' });
+      expect(within(section).getByRole('button', { name: 'Move series…' })).toBeDisabled();
+      await user.type(within(section).getByLabelText('Move to journal (id)'), '77');
+      await user.click(within(section).getByRole('button', { name: 'Move series…' }));
+      expect(body).toBeUndefined();
+      await user.click(within(section).getByRole('button', { name: 'Yes, move' }));
+      await waitFor(() => expect(body).toEqual({ seriesId: 990101, action: 'MOVE', targetId: 77 }));
+    });
+    it('detachesTheSeriesAfterAsking', async () => {
+      useDetail(detail({ zobodatSeries: [series()] }));
+      let body: unknown;
+      server.use(http.put('/api/admin/sources/5/zobodat-series', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(series({ sourceId: null }));
+      }));
+      page();
+      const user = userEvent.setup();
+      const section = await screen.findByRole('region', { name: 'ZOBODAT' });
+      await user.click(within(section).getByRole('button', { name: 'Detach series…' }));
+      expect(body).toBeUndefined();
+      expect(within(section).getByText(/The journal and its works stay/)).toBeInTheDocument();
+      await user.click(within(section).getByRole('button', { name: 'Yes, detach' }));
+      await waitFor(() => expect(body).toEqual({ seriesId: 990101, action: 'DETACH' }));
+    });
+    it('saysWhyAMoveWasRefused', async () => {
+      useDetail(detail({ zobodatSeries: [series()] }));
+      server.use(http.put('/api/admin/sources/5/zobodat-series', () => HttpResponse.json({ message: 'no journal 9 to move the series to' }, { status: 400 })));
+      page();
+      const user = userEvent.setup();
+      const section = await screen.findByRole('region', { name: 'ZOBODAT' });
+      await user.type(within(section).getByLabelText('Move to journal (id)'), '9');
+      await user.click(within(section).getByRole('button', { name: 'Move series…' }));
+      await user.click(within(section).getByRole('button', { name: 'Yes, move' }));
+      expect(await within(section).findByRole('alert')).toBeInTheDocument();
+    });
+  });
 });

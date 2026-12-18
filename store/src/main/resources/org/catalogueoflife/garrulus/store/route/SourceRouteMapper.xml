@@ -128,6 +128,18 @@
     SELECT id, http_etag AS etag, http_last_modified AS "lastModified" FROM source_route WHERE id = #{routeId}
   </select>
 
+  <update id="moveZobodatRoute" flushCache="true">
+    UPDATE source_route m SET source_id = #{to}
+    WHERE m.source_id = #{from} AND m.layer = 'HTML' AND m.config->>'adapter' = 'zobodat'
+      AND m.config->>'series' = CAST(#{seriesId} AS text)
+      AND NOT EXISTS (SELECT 1 FROM source_route t WHERE t.source_id = #{to} AND t.layer = m.layer AND t.config = m.config)
+  </update>
+
+  <delete id="deleteZobodatRoute" flushCache="true">
+    DELETE FROM source_route WHERE source_id = #{sourceId} AND layer = 'HTML' AND config->>'adapter' = 'zobodat'
+      AND config->>'series' = CAST(#{seriesId} AS text)
+  </delete>
+
   <update id="setHttpState" flushCache="true">
     UPDATE source_route SET http_etag = #{etag}, http_last_modified = #{lastModified} WHERE id = #{routeId}
   </update>

@@ -54,4 +54,10 @@ public interface ZobodatSeriesMapper {
    * {@code year}, no {@code status_set_by} (the job, not an admin, decided).
    */
   void ceaseNew(@Param("sourceId") long sourceId, @Param("year") int year);
+
+  /**
+   * An admin detaches the series: no journal and no outcome any more (the series stays, with what was read). The next
+   * weekly {@code ZOBODAT_SERIES} read maps it again by its rules unless an admin has dealt with the cause.
+   */
+  void detach(@Param("seriesId") int seriesId);
 }

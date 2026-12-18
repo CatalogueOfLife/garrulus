@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, NativeSelect, Textarea, TextInput } from '@man
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ApiError, addAdminCollectionMember, addAdminRoute, discoverAdminFeeds, getAdminSource, listAdminCollections, listAdminSources,
+  ApiError, addAdminCollectionMember, addAdminRoute, changeAdminZobodatSeries, discoverAdminFeeds, getAdminSource, listAdminCollections, listAdminSources,
   patchAdminSource, removeAdminCollectionMember, sampleAdminSource,
   type AdminLevel, type AdminPatch, type AdminSample, type AdminSource, type AdminSourceDetail, type FeedDiscoveryOutcome, type LookupFeed,
 } from '../../api';
@@ -254,6 +254,63 @@ function CollectionsSection({ d }: { d: AdminSourceDetail }) {
           <Button loading={add.isPending} disabled={chosen === ''} onClick={() => add.mutate(chosen)}>Add to collection</Button>
         </div>
       )}
+      {problem && <Alert color="red">{problem}</Alert>}
+    </section>
+  );
+}
+
+/**
+ * The ZOBODAT series mapped to the journal, with a link to each on zobodat.at (for the admin to open, Garrulus does not
+ * call it from here) and the years of the volumes read. "Move" re-points a series to another journal (its route and the
+ * ZOBODAT membership go along); "Detach" frees it. The weekly series job maps a detached series again unless something
+ * has changed (the series' ISSN or title), so a detach is no ban.
+ */
+function ZobodatSection({ d }: { d: AdminSourceDetail }) {
+  const id = d.source.id;
+  const client = useQueryClient();
+  const [target, setTarget] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = useMutation({
+    mutationFn: (c: Parameters<typeof changeAdminZobodatSeries>[1]) => changeAdminZobodatSeries(id, c),
+    onSuccess: () => {
+      setProblem(null); setTarget('');
+      client.invalidateQueries({ queryKey: ['admin', 'source'] });
+      client.invalidateQueries({ queryKey: ['admin', 'collection'] });
+      client.invalidateQueries({ queryKey: ['admin', 'collections'] });
+    },
+    onError: (e) => setProblem(errMessage(e)),
+  });
+  const list = d.zobodatSeries ?? [];
+  if (list.length === 0) return null;
+  const targetId = /^\d+$/.test(target.trim()) ? Number(target.trim()) : null;
+  return (
+    <section className={classes.section} aria-label="ZOBODAT">
+      <h2>ZOBODAT</h2>
+      <ul>{list.map((z) => (
+        <li key={z.seriesId}>
+          <a href={z.url} target="_blank" rel="noreferrer noopener">Series {z.seriesId}</a>: {z.title}
+          <div className={classes.muted}>
+            {z.volumes} {z.volumes === 1 ? 'volume' : 'volumes'}{z.years.length > 0 ? `, years ${z.years.join(', ')}` : ''}
+            {z.outcome ? `, found by ${z.outcome}` : ''}{z.ceaseProposed ? ', no volume since the first year' : ''}
+            {z.error ? `, last read failed: ${z.error}` : ''}
+          </div>
+          <div className={classes.actions} style={{ alignItems: 'flex-end' }}>
+            <TextInput label="Move to journal (id)" value={target} w={200} onChange={(e) => setTarget(e.target.value)} />
+            {targetId === null ? <Button variant="outline" disabled>Move series…</Button> : (
+              <ConfirmButton variant="outline" confirmLabel="Yes, move" loading={change.isPending}
+                onConfirm={() => change.mutate({ seriesId: z.seriesId, action: 'MOVE', targetId })}
+                question={<>Move series {z.seriesId} with its route and its ZOBODAT membership to journal {targetId}?</>}>
+                Move series…
+              </ConfirmButton>
+            )}
+            <ConfirmButton variant="outline" color="red" confirmLabel="Yes, detach" loading={change.isPending}
+              onConfirm={() => change.mutate({ seriesId: z.seriesId, action: 'DETACH' })}
+              question={<>Detach series {z.seriesId}? The journal and its works stay; it leaves the ZOBODAT collection (and is not added again) when no other series is mapped to it.</>}>
+              Detach series…
+            </ConfirmButton>
+          </div>
+        </li>
+      ))}</ul>
       {problem && <Alert color="red">{problem}</Alert>}
     </section>
   );
@@ -533,6 +590,7 @@ export function AdminJournalPage() {
           <LevelSection key={`${s.level ?? ''}|${s.levelSetBy ?? ''}`} d={d} patch={patch} />
           <DisciplinesSection key={d.disciplines.join()} d={d} patch={patch} />
           <CollectionsSection d={d} />
+          <ZobodatSection d={d} />
           <StatusSection key={s.publicationStatus} d={d} patch={patch} busy={patchM.isPending} />
           <MergeSection key={s.id} d={d} />
         </div>

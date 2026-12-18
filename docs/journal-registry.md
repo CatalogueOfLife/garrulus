@@ -194,7 +194,7 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
 ## ZOBODAT series
 
 - `indexer` `ZOBODAT_SERIES` (`ZobodatSeriesHandler`, BACKGROUND, payload `{"cursor":<series id or null>,"since":<ISO instant>}`;
-  `docs/superpowers/specs/2026-12-18-zobodat-route-design.md`, section 4): the weekly read of ZOBODAT's publication series
+  `docs/archive/specs/2026-12-18-zobodat-route-design.md`, section 4): the weekly read of ZOBODAT's publication series
   (`ZobodatScheduler`, `garrulus.zobodat.series-cron` default `0 0 3 * * SUN`, behind `garrulus.harvest.enabled` and
   `garrulus.zobodat.enabled`; `ZobodatPages` parses the pages). The handler is not `enabled()` while the switch is off, so the
   tasks wait and nothing is requested. A chain of tasks: the one without a cursor (dedup `zobodat-series:start`, also queued by
@@ -231,3 +231,5 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   that route (dedup key `harvest:html:r<route>:LIVE:<from>:start`, none while one is live), because the HTML cron does not
   visit ZOBODAT routes. The saved volume list, the mapping, the route and that task are one transaction, so a failure between
   them loses no signal: the retry finds the volume new again.
+- An admin corrects a mapping from the journal page: `PUT /api/admin/sources/{id}/zobodat-series` moves a series (with its route and
+  its membership of the collection) to another journal or detaches it (`docs/journal-admin.md`); the next weekly read maps a detached series again.

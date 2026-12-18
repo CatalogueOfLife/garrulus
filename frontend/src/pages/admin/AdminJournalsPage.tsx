@@ -24,15 +24,18 @@ const ANY_TIER = 'ANY';
  * A proposal in words. The server's UNFOLLOW (a followed journal measured NONE) reads "stop following": the admin settles it
  * with "Make candidate" or "Exclude", and "unfollow" is what a user does with their own alerts.
  */
-export const proposalWords = (p: string) => ({ FOLLOW: 'follow', EXCLUDE: 'exclude', UNFOLLOW: 'stop following' } as Record<string, string>)[p] ?? p.toLowerCase();
+export const proposalWords = (p: string) => ({ FOLLOW: 'follow', EXCLUDE: 'exclude', UNFOLLOW: 'stop following', CEASE: 'cease' } as Record<string, string>)[p] ?? p.toLowerCase();
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-/** The proposal filter: `1` any proposal, else one value (a candidate's FOLLOW or EXCLUDE, a followed journal's UNFOLLOW). */
+/**
+ * The proposal filter: `1` any proposal, else one value (a candidate's FOLLOW or EXCLUDE, a followed journal's UNFOLLOW, and
+ * CEASE for an active journal of any tier whose ZOBODAT series all ended before the first year).
+ */
 const PROPOSALS = [
   { value: '', label: 'Any' }, { value: '1', label: 'Any proposal' },
-  ...['FOLLOW', 'EXCLUDE', 'UNFOLLOW'].map((v) => ({ value: v, label: capital(proposalWords(v)) })),
+  ...['FOLLOW', 'EXCLUDE', 'UNFOLLOW', 'CEASE'].map((v) => ({ value: v, label: capital(proposalWords(v)) })),
 ];
-/** The tier a proposal is made for: a candidate follows or is excluded, a followed journal is unfollowed. */
-const PROPOSAL_TIER: Record<string, Tier> = { FOLLOW: 'CANDIDATE', EXCLUDE: 'CANDIDATE', UNFOLLOW: 'FOLLOWED' };
+/** The tier a proposal is made for: a candidate follows or is excluded, a followed journal is unfollowed, any tier ceases. */
+const PROPOSAL_TIER: Record<string, string> = { FOLLOW: 'CANDIDATE', EXCLUDE: 'CANDIDATE', UNFOLLOW: 'FOLLOWED', CEASE: ANY_TIER };
 /** The level filter; `UNMEASURED` is a journal with no level. */
 const LEVELS = [
   { value: '', label: 'Any' }, { value: 'TAXONOMIC', label: 'Taxonomic' }, { value: 'SPECIES', label: 'Species' },

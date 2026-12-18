@@ -55,7 +55,7 @@ import tools.jackson.databind.node.ArrayNode;
 
 /**
  * {@code ZOBODAT_SERIES}, BACKGROUND, payload {@code {"cursor":<series id or null>,"since":<ISO instant>}}: the weekly
- * read of ZOBODAT's series ({@code docs/superpowers/specs/2026-12-18-zobodat-route-design.md}, section 4), a chain of
+ * read of ZOBODAT's series ({@code docs/archive/specs/2026-12-18-zobodat-route-design.md}, section 4), a chain of
  * tasks that each read one series, so every task is short and the one-request-a-second pace of the host spreads over
  * them.
  *

@@ -42,4 +42,17 @@ class ProtocolsDocTest {
         .filter(l -> !page.contains("layer: '" + l + "'")).toList();
     assertThat(missing).as("layers missing from frontend/src/pages/ProtocolsPage.tsx").isEmpty();
   }
+
+  /** What Garrulus reads from ZOBODAT, at what pace and the challenge exception are said in both places. */
+  @Test
+  void zobodatIsDescribedWithItsPaceAndTheChallengeException() throws IOException {
+    String page = Files.readString(Path.of("..", "frontend", "src", "pages", "ProtocolsPage.tsx"));
+    for (String text : List.of(readmeSection(), page)) {
+      assertThat(text).contains("ZOBODAT");
+      assertThat(text).contains("zobodat.at");
+      assertThat(text).containsIgnoringCase("one request per second");
+      assertThat(text).containsIgnoringCase("one at a time");
+      assertThat(text).containsIgnoringCase("challenge");
+    }
+  }
 }

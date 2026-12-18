@@ -172,7 +172,7 @@ Listing, editing, adding and merging journals.
 
 ## Collections
 
-Spec: `docs/superpowers/specs/2026-12-18-collections-design.md`. Admin access as everywhere here (`X-Admin-Token` or an
+Spec: `docs/archive/specs/2026-12-18-collections-design.md`. Admin access as everywhere here (`X-Admin-Token` or an
 admin session). The public side is `GET /api/collections` (`docs/public-api.md`).
 
 - `GET /api/admin/sources?collection=<slug>` lists the member journals of a collection, public or not, with the other filters
@@ -203,6 +203,25 @@ admin session). The public side is `GET /api/collections` (`docs/public-api.md`)
   (the journal list's filter as for `bulk-tier`: 409 `{"total"}` when it no longer holds `expected`, at most 5000) does the
   same for many journals and answers `{"changed","unchanged","failed":[{id,error}]}`. 404 for an unknown collection, 409 for
   a DOMAIN one, 400 for another action, both or neither of `ids` and `filter`, or an unknown filter key.
+
+ZOBODAT series (V36, `docs/journal-registry.md` "ZOBODAT series", ADR-0017):
+
+- `GET /api/admin/sources/{id}` carries `zobodatSeries`: the series mapped to the journal, `[{seriesId, title, url, sourceId, volumes,
+  years, newestYear, oldestYear, outcome, ceaseProposed, readAt, error}]` (`url` is the series page on zobodat.at, a link for
+  the admin that nothing fetches; `years` the distinct volume years read, newest first; `outcome` how the journal was found,
+  `error` why the last read failed). The journal page lists them in a "ZOBODAT" section (absent for a journal without a series).
+- `PUT /api/admin/sources/{id}/zobodat-series` `{seriesId, action: "MOVE"|"DETACH", targetId?}` changes the mapping of a series
+  that is mapped to journal `{id}` and answers the series after the change (200; admin only like the rest). `MOVE` re-points the
+  series to `targetId` (an existing journal other than `{id}`, else 400) and moves the series' route
+  (`{"adapter":"zobodat","series":N}`, with its status and harvest state) and the ZOBODAT collection membership along: the
+  target joins the collection `zobodat` (an exclusion of it is lifted), the journal the series left leaves it without an
+  exclusion, unless another series is still mapped to it; a duplicate route the target has already stays and the one of the
+  old journal is deleted. `DETACH` clears the mapping (`source_id` and `outcome` null) and removes the journal from the
+  collection with an exclusion, as an admin removal does (again unless another series is still mapped to it). Neither deletes a
+  journal or a work, and works already stored stay with their journal. 400 for a missing or unknown `action`, `seriesId` or
+  `targetId`, or a target that is the journal itself; 404 for an unknown journal (a merged one with `mergedInto`) or series; 409 for a series
+  mapped to another journal. A correction, not a pin: the next weekly `ZOBODAT_SERIES` read maps a detached series by its
+  rules again, and an ISSN another journal holds overrides a moved series.
 
 The admin pages: "Collections" in the admin menu (`/admin/collections`: the table with create, edit, delete and "Rebuild domain
 collections"; "Members" opens one collection, `?open=<slug>`, with its rules, exclusions and members, add and remove for a

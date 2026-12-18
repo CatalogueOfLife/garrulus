@@ -1638,4 +1638,152 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
     assertThat(call("POST", "/api/admin/sources/" + a + "/merge", "{\"into\":" + b + "}", "test-token").statusCode())
         .isEqualTo(202);
   }
+
+  // ---- ZOBODAT series mapping (docs/journal-admin.md, "ZOBODAT series")
+
+  private static final String ZOBODAT_ROUTE = "{\"adapter\":\"zobodat\",\"series\":990101}";
+
+  /** Series 990101 mapped to {@code holder}, with its route, its ZOBODAT membership and an unrelated OAI route. */
+  private long zobodatSeriesOf(long holder) {
+    jdbc.update("DELETE FROM collection");
+    jdbc.update("DELETE FROM zobodat_series");
+    long c = jdbc.queryForObject("INSERT INTO collection (slug, title) VALUES ('zobodat', 'ZOBODAT') RETURNING id", Long.class);
+    jdbc.update("INSERT INTO zobodat_series (series_id, title, source_id, outcome, newest_year, oldest_year, volumes) "
+        + "VALUES (990101, 'Carinthia II', ?, 'ISSN', 2021, 2018, ?::jsonb)", holder,
+        "[{\"id\":3,\"label\":\"211\",\"year\":2021,\"title\":\"c\"},{\"id\":2,\"label\":\"210\",\"year\":2020,\"title\":\"b\"},"
+            + "{\"id\":1,\"label\":\"209/1\",\"year\":2018,\"title\":\"a\"},{\"id\":4,\"label\":\"209/2\",\"year\":2018,\"title\":\"a\"}]");
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES "
+        + "(?, 'HTML', ?::jsonb, 'ACTIVE', 'SEED'), (?, 'OAI', '{\"base\":\"https://j.example.org/oai\"}'::jsonb, 'ACTIVE', 'DISCOVERED')",
+        holder, ZOBODAT_ROUTE, holder);
+    jdbc.update("INSERT INTO collection_source (collection_id, source_id, origin) VALUES (?, ?, 'ZOBODAT')", c, holder);
+    return c;
+  }
+
+  private String put(long id, String body) throws Exception {
+    return call("PUT", "/api/admin/sources/" + id + "/zobodat-series", body, "test-token").body();
+  }
+
+  @Test
+  void detailListsTheZobodatSeries() throws Exception {
+    long a = titled("Carinthia", null, "{}");
+    zobodatSeriesOf(a);
+    JsonNode s = JSON.readTree(call("GET", "/api/admin/sources/" + a, null, "test-token").body()).path("zobodatSeries");
+    assertThat(s).hasSize(1);
+    assertThat(s.get(0).path("seriesId").asInt()).isEqualTo(990101);
+    assertThat(s.get(0).path("title").asString()).isEqualTo("Carinthia II");
+    assertThat(s.get(0).path("url").asString()).isEqualTo("https://www.zobodat.at/publikation_series.php?id=990101");
+    assertThat(s.get(0).path("outcome").asString()).isEqualTo("ISSN");
+    assertThat(s.get(0).path("volumes").asInt()).isEqualTo(4);
+    assertThat(s.get(0).path("years")).extracting(JsonNode::asInt).containsExactly(2021, 2020, 2018);
+    assertThat(s.get(0).path("newestYear").asInt()).isEqualTo(2021);
+    // a journal without a series has an empty list
+    assertThat(JSON.readTree(call("GET", "/api/admin/sources/" + titled("Other", null, "{}"), null, "test-token").body())
+        .path("zobodatSeries")).isEmpty();
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+  }
+
+  @Test
+  void moveZobodatSeries() throws Exception {
+    long a = titled("Carinthia", null, "{}");
+    long b = titled("Carinthia II", null, "{}");
+    long c = zobodatSeriesOf(a);
+    // the target had been removed from the collection by an admin: the move lifts that
+    jdbc.update("INSERT INTO collection_exclusion (collection_id, source_id) VALUES (?, ?)", c, b);
+
+    HttpResponse<String> r = call("PUT", "/api/admin/sources/" + a + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"MOVE\",\"targetId\":" + b + "}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode out = JSON.readTree(r.body());
+    assertThat(out.path("seriesId").asInt()).isEqualTo(990101);
+    assertThat(out.path("sourceId").asLong()).isEqualTo(b);
+
+    assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isEqualTo(b);
+    // the series' route moved, the journal's other routes did not
+    assertThat(jdbc.queryForList("SELECT layer FROM source_route WHERE source_id = ?", String.class, b)).containsExactly("HTML");
+    assertThat(jdbc.queryForList("SELECT layer FROM source_route WHERE source_id = ?", String.class, a)).containsExactly("OAI");
+    // the membership moved: no exclusion for the journal the series left, none left for the target
+    assertThat(jdbc.queryForList("SELECT source_id FROM collection_source WHERE collection_id = ?", Long.class, c)).containsExactly(b);
+    assertThat(jdbc.queryForObject("SELECT origin FROM collection_source WHERE source_id = ?", String.class, b)).isEqualTo("ZOBODAT");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM collection_exclusion", Long.class)).isZero();
+    // nothing is deleted and no task queued
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source", Long.class)).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isZero();
+
+    // the journal the series left is not the holder any more
+    assertThat(call("PUT", "/api/admin/sources/" + a + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"DETACH\"}", "test-token").statusCode()).isEqualTo(409);
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+  }
+
+  @Test
+  void moveKeepsWhatAnotherSeriesOfTheJournalStillNeeds() throws Exception {
+    long a = titled("Two series", null, "{}");
+    long b = titled("Target", null, "{}");
+    long c = zobodatSeriesOf(a);
+    jdbc.update("INSERT INTO zobodat_series (series_id, title, source_id) VALUES (990102, 'Second', ?)", a);
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES (?, 'HTML', "
+        + "'{\"adapter\":\"zobodat\",\"series\":990102}'::jsonb, 'ACTIVE', 'SEED')", a);
+    // the target has this series' route already (a second route with the same config is not possible)
+    jdbc.update("INSERT INTO source_route (source_id, layer, config, status, origin) VALUES (?, 'HTML', ?::jsonb, 'PENDING', 'SEED')",
+        b, ZOBODAT_ROUTE);
+    assertThat(call("PUT", "/api/admin/sources/" + a + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"MOVE\",\"targetId\":" + b + "}", "test-token").statusCode()).isEqualTo(200);
+    // a still holds series 990102: it stays a member and keeps that route; the duplicate route is gone, b's stays
+    assertThat(jdbc.queryForList("SELECT source_id FROM collection_source WHERE collection_id = ? ORDER BY source_id", Long.class, c))
+        .containsExactly(a, b);
+    assertThat(jdbc.queryForList("SELECT config->>'series' FROM source_route WHERE source_id = ? AND layer = 'HTML'", String.class, a))
+        .containsExactly("990102");
+    assertThat(jdbc.queryForList("SELECT status FROM source_route WHERE source_id = ? AND layer = 'HTML'", String.class, b))
+        .containsExactly("PENDING");
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+  }
+
+  @Test
+  void detachZobodatSeries() throws Exception {
+    long a = titled("Carinthia", null, "{}");
+    long c = zobodatSeriesOf(a);
+    long work = jdbc.queryForObject("INSERT INTO work (doi, title, year, state, origin, source_id) VALUES ('10.9/zob', 'A paper', 2021, 'INDEXED', 'LIVE', ?) RETURNING id", Long.class, a);
+    HttpResponse<String> r = call("PUT", "/api/admin/sources/" + a + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"DETACH\"}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(r.body()).path("sourceId").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isNull();
+    // the membership goes, with an exclusion (as an admin removal records it); journal, works and routes stay
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM collection_source", Long.class)).isZero();
+    assertThat(jdbc.queryForList("SELECT source_id FROM collection_exclusion WHERE collection_id = ?", Long.class, c)).containsExactly(a);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM source WHERE id = ?", Long.class, a)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM work WHERE id = ?", Long.class, work)).isEqualTo(1);
+    jdbc.update("DELETE FROM work WHERE id = ?", work);
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+  }
+
+  @Test
+  void zobodatSeriesMappingIsCheckedAndAdminOnly() throws Exception {
+    long a = titled("Carinthia", null, "{}");
+    long b = titled("Target", null, "{}");
+    zobodatSeriesOf(a);
+    String path = "/api/admin/sources/" + a + "/zobodat-series";
+    assertThat(call("PUT", path, "{\"seriesId\":990101,\"action\":\"DETACH\"}", null).statusCode()).isEqualTo(403);
+    assertThat(call("PUT", path, "{\"seriesId\":990101,\"action\":\"DETACH\"}", "wrong").statusCode()).isEqualTo(401);
+    for (String bad : List.of("{}", "{\"seriesId\":990101}", "{\"seriesId\":990101,\"action\":\"SPLIT\"}",
+        "{\"seriesId\":990101,\"action\":\"MOVE\"}",
+        "{\"seriesId\":990101,\"action\":\"MOVE\",\"targetId\":" + a + "}",
+        "{\"seriesId\":990101,\"action\":\"MOVE\",\"targetId\":" + (b + 1000) + "}",
+        "{\"action\":\"DETACH\"}")) {
+      assertThat(call("PUT", path, bad, "test-token").statusCode()).as(bad).isEqualTo(400);
+    }
+    assertThat(call("PUT", path, "{\"seriesId\":1,\"action\":\"DETACH\"}", "test-token").statusCode()).isEqualTo(404);
+    assertThat(call("PUT", "/api/admin/sources/" + (a + 1000) + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"DETACH\"}", "test-token").statusCode()).isEqualTo(404);
+    assertThat(call("PUT", "/api/admin/sources/" + b + "/zobodat-series",
+        "{\"seriesId\":990101,\"action\":\"DETACH\"}", "test-token").statusCode()).isEqualTo(409);
+    // nothing changed
+    assertThat(jdbc.queryForObject("SELECT source_id FROM zobodat_series WHERE series_id = 990101", Long.class)).isEqualTo(a);
+    jdbc.update("DELETE FROM zobodat_series");
+    jdbc.update("DELETE FROM collection");
+  }
 }

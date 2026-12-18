@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { AttributionsPage, SOURCES } from './AttributionsPage';
 import { renderApp } from '../test/render';
 
@@ -26,5 +26,16 @@ describe('AttributionsPage', () => {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('heading', { name: 'GeoNames' }).nextElementSibling).toHaveTextContent('CC BY 4.0');
+  });
+
+  it('creditsZobodatWithoutImplyingRedistribution', () => {
+    renderApp(<AttributionsPage />, '/attributions');
+    expect(screen.getByRole('heading', { name: 'ZOBODAT' })).toHaveAttribute('id', 'zobodat');
+    const text = screen.getByRole('heading', { name: 'ZOBODAT' }).nextElementSibling as HTMLElement;
+    expect(within(text).getByRole('link', { name: 'zobodat.at' })).toHaveAttribute('href', 'https://www.zobodat.at/');
+    expect(text).toHaveTextContent(/with ZOBODAT.s agreement/);
+    // the PDFs are read, not passed on
+    expect(text).toHaveTextContent(/not passed on/);
+    expect(text).not.toHaveTextContent(/download|mirror/i);
   });
 });

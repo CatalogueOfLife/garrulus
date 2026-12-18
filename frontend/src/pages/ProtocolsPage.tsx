@@ -59,6 +59,15 @@ export function ProtocolsPage() {
         the <Link to="/attributions">Attributions</Link> page.
       </p>
 
+      <h2 id="zobodat">ZOBODAT</h2>
+      <p>
+        <a href="https://www.zobodat.at/">ZOBODAT</a> (zobodat.at), the Zoological-Botanical Database, offers no feed or API.
+        Where Garrulus reads it, it crawls the publication series, volume and article pages (HTML) and reads the article PDFs,
+        by agreement with ZOBODAT: Garrulus may use and store the PDFs to find names, never passes them on, and shows only the
+        names and short snippets. It makes one request per second at most, one at a time, and answers the site's Anubis bot
+        challenge itself, as ZOBODAT agreed. The series form a collection of journals.
+      </p>
+
       <h2 id="publishers">For publishers: how Garrulus reads your site</h2>
       <ul>
         <li>

@@ -39,7 +39,8 @@ Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done w
 - J-STAGE stays off on garrulus.app (its WebAPI terms, `docs/repository-layers.md`); the institutional (KU) route stays
   off until the KU library confirms in writing which licences permit TDM (`docs/content.md`).
 - One open question in `docs/archive/dev-checks/m6c-dev-check.md`.
-- ZOBODAT is an excluded host until its consent is settled.
+- ZOBODAT is an excluded host until its consent is settled. It is built (ADR-0017, V36) and `garrulus.zobodat.enabled`
+  is off; it waits for ZOBODAT's written confirmation of the agreement of 2026-12-18 and Markus's go-ahead (`docs/adr/0017-zobodat.md`).
 
 ## Commands
 
@@ -201,7 +202,8 @@ Read the file for the part you work on; each keeps the detail this file used to 
   index pipeline, spool, XR pin, placement, salience, categorisation, OpenAPI; 0008: work identity, layered harvest, routes, coverage;
   0009: journal registry and its fold, discovery, registration, the SSRF design, admins and notices, disciplines, sampling, ceased journals;
   0010: identifier schemes and lookups, language decision, English and machine titles, abstract top-ups, the KU route, mentioned-in;
-  0011: gnfinder kept, with our own name grammar, evidence and the judge in `pipeline-defaults.json`).
+  0011: gnfinder kept, with our own name grammar, evidence and the judge in `pipeline-defaults.json`;
+  0017: ZOBODAT, the agreement, its pace and the one answered challenge).
 
 ## Ground rules (from the design)
 

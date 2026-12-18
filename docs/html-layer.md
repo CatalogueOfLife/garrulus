@@ -94,7 +94,7 @@ Per-site HTML adapters (M6e, ADR-0014).
     Folia Conchyliologica, Zoological Systematics (they refuse automated clients), Entomotaxonomia (TDM), Studies and
     Reports (TLS chain), whole-issue-PDF sites, Google Sites (`docs/research/2026-12-09-html-adapter-sites.md`). ZOBODAT has its own
     adapter, below.
-  - The `zobodat` adapter (`ZobodatAdapter`, `docs/superpowers/specs/2026-12-18-zobodat-route-design.md`, section 5; pages parsed by
+  - The `zobodat` adapter (`ZobodatAdapter`, `docs/archive/specs/2026-12-18-zobodat-route-design.md`, section 5; pages parsed by
     `indexer/.../zobodat/ZobodatPages`): one route per ZOBODAT series, config `{"adapter":"zobodat","series":N}` (`series`, a
     number, is required), made PENDING by the weekly `ZOBODAT_SERIES` job (`docs/journal-registry.md`); `base` defaults to
     `garrulus.zobodat.base-url` (`https://www.zobodat.at/`). Issues are the volumes of the series page
@@ -115,8 +115,8 @@ Per-site HTML adapters (M6e, ADR-0014).
     an already FOLLOWED journal gets `VERIFY_ROUTE` (BACKGROUND) from the series job; a candidate's route waits for the
     journal's promotion (which verifies its pending routes, as for every SEED route). A passing verification leaves a ZOBODAT
     route VERIFIED even for a journal OpenAlex has and has not onboarded (other layers' routes go ACTIVE at once there), so the
-    rollout's onboarding pass runs; **the end of that pass queues `ROUTE_BACKFILL` for that route alone** (`RouteBackfill.enqueueRoute`:
-    from `garrulus.first-year`, BACKFILL priority, also for a journal with an OpenAlex id, where other routes' passes queue
+    rollout's onboarding pass runs; **the end of that pass queues the backfill of that route alone** (`RouteBackfill.enqueueRoute`: a
+    `HARVEST_HTML` in mode BACKFILL, dedup key `route-backfill:<route id>`, from `garrulus.first-year`, BACKFILL priority, also for a journal with an OpenAlex id, where other routes' passes queue
     nothing; not for a ceased journal, no Crossref history, no probe). The switch `garrulus.zobodat.enabled` off makes
     `issues`/`entries` throw `AdapterSwitchedOff` (an `IllegalStateException`) before any request: `HtmlLayer` turns it into a
     `ServiceOutageException` (the task is deferred 6 hours without using an attempt, the run is DEFERRED, the route, `html_route`

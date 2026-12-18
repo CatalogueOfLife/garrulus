@@ -24,6 +24,8 @@ import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceAliasMapper;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.source.SourceWorkCount;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeries;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeriesMapper;
 import org.catalogueoflife.garrulus.web.api.AdminRegistrationController.AdminRegistrationView;
 import org.catalogueoflife.garrulus.web.api.AdminRouteController.RouteView;
 import org.catalogueoflife.garrulus.web.api.public_.dto.SourceRef;
@@ -104,7 +106,27 @@ public class AdminSourceViews {
       String disciplineSetBy, @Nullable String disciplineSource, List<RawClassification> classifications,
       @Nullable Integer lastIssueYear, @Nullable String ceasedReason, @Nullable SourceRef continuedBy,
       @Nullable LocalDate dormantSince, @Nullable JsonNode dormantEvidence, @Nullable FeedDiscoveryView feedDiscovery,
-      List<String> aliases, List<CollectionView> collections) {}
+      List<String> aliases, List<CollectionView> collections, List<ZobodatSeriesView> zobodatSeries) {}
+
+  /**
+   * A ZOBODAT series mapped to the journal ({@code zobodat_series}): {@code url} is its page on zobodat.at (a link for
+   * the admin, never fetched by the web app), {@code volumes} the number of volumes read, {@code years} their distinct
+   * years, newest first; {@code outcome} says how the journal was found, {@code error} why the last read failed.
+   * {@code sourceId} is null once the series is detached.
+   */
+  public record ZobodatSeriesView(int seriesId, String title, String url, @Nullable Long sourceId, int volumes,
+      List<Integer> years, @Nullable Integer newestYear, @Nullable Integer oldestYear, @Nullable String outcome,
+      boolean ceaseProposed, @Nullable Instant readAt, @Nullable String error) {
+    static final String SERIES_URL = "https://www.zobodat.at/publikation_series.php?id=";
+
+    static ZobodatSeriesView of(ZobodatSeries z) {
+      JsonNode vols = JSON.readTree(z.volumes());
+      java.util.TreeSet<Integer> years = new java.util.TreeSet<>(Collections.reverseOrder());
+      for (JsonNode v : vols) if (v.path("year").isInt()) years.add(v.path("year").asInt());
+      return new ZobodatSeriesView(z.seriesId(), z.title(), SERIES_URL + z.seriesId(), z.sourceId(), vols.size(),
+          List.copyOf(years), z.newestYear(), z.oldestYear(), z.outcome(), z.ceaseProposed(), z.readAt(), z.error());
+    }
+  }
 
   /** A collection the journal is a member of; {@code origin}: ADMIN, RULE, DOMAIN or ZOBODAT. */
   public record CollectionView(String slug, String title, String kind, @Nullable String origin) {}
@@ -129,15 +151,18 @@ public class AdminSourceViews {
   private final float actShare;
   private final SourceAliasMapper aliases;
   private final CollectionMapper collections;
+  private final ZobodatSeriesMapper zobodatSeries;
 
   public AdminSourceViews(SourceMapper sources, SourceSignalMapper signals, SourceSampleMapper samples,
       SourceRouteMapper routes, RegistrationMapper registrations, ClassificationRawMapper classifications,
       FeedDiscoveryMapper discoveries, SourceAliasMapper aliases, CollectionMapper collections,
+      ZobodatSeriesMapper zobodatSeries,
       @Value("${garrulus.levels.min-articles:5}") int minArticles,
       @Value("${garrulus.levels.taxonomic-act-share:0.05}") float taxonomicActShare) {
     this.sources = sources;
     this.aliases = aliases;
     this.collections = collections;
+    this.zobodatSeries = zobodatSeries;
     this.discoveries = discoveries;
     this.signals = signals;
     this.samples = samples;
@@ -191,7 +216,8 @@ public class AdminSourceViews {
         continued == null ? null : new SourceRef(continued.id(), continued.title()), s.dormantSince(),
         s.dormantEvidence() == null ? null : JSON.readTree(s.dormantEvidence()), feedDiscovery(s.id()),
         aliases.forSource(s.id()), collections.forSource(s.id()).stream()
-            .map(c -> new CollectionView(c.slug(), c.title(), c.kind(), collections.memberOrigin(c.id(), s.id()))).toList());
+            .map(c -> new CollectionView(c.slug(), c.title(), c.kind(), collections.memberOrigin(c.id(), s.id()))).toList(),
+        zobodatSeries.forSource(s.id()).stream().map(ZobodatSeriesView::of).toList());
   }
 
   private @Nullable FeedDiscoveryView feedDiscovery(long sourceId) {

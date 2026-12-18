@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code REBUILD_COLLECTIONS}, payload {@code {}}: the members of the collections that fill themselves
- * ({@code docs/superpowers/specs/2026-12-18-collections-design.md}, "Automatic collections by website domain" and "Rules
+ * ({@code docs/archive/specs/2026-12-18-collections-design.md}, "Automatic collections by website domain" and "Rules
  * on curated collections"). Enqueued by {@code REBUILD_STATS} (dedup {@code collections:rebuild:<date>}) and by the
  * admin API.
  *

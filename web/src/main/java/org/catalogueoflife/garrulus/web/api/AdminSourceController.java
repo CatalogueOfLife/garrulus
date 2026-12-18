@@ -30,6 +30,8 @@ import org.catalogueoflife.garrulus.store.source.SourceWorkCount;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeries;
+import org.catalogueoflife.garrulus.store.zobodat.ZobodatSeriesMapper;
 import org.catalogueoflife.garrulus.web.api.AdminSourceViews.SourceAdminDetail;
 import org.catalogueoflife.garrulus.web.api.AdminSourceViews.SourceView;
 import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
@@ -44,6 +46,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -108,6 +111,12 @@ public class AdminSourceController {
   public record BulkCollectionRequest(@Nullable String collection, @Nullable String action, @Nullable List<Long> ids,
       @Nullable Map<String, String> filter, @Nullable Long expected) {}
 
+  /**
+   * "Change series mapping" of a ZOBODAT series: {@code action} {@code MOVE} (with {@code targetId}, an existing other
+   * journal) or {@code DETACH}.
+   */
+  public record ZobodatSeriesRequest(@Nullable Integer seriesId, @Nullable String action, @Nullable Long targetId) {}
+
   /** The listing: the total of the filter and one page. */
   public record SourcePage(long total, List<SourceView> items) {}
 
@@ -156,11 +165,14 @@ public class AdminSourceController {
   private final TransactionTemplate tx;
   private final CollectionMapper collections;
   private final CollectionMembership membership;
+  private final ZobodatSeriesMapper zobodatSeries;
 
   public AdminSourceController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue, AdminAccess access,
       SourceStatusService status, SourceDisciplineService disciplines, AdminSourceViews views, Clock clock,
       ObjectProvider<PublicHost.Resolver> resolver, IssnLinkMapper links, SourceDistinctMapper distinct,
-      TransactionTemplate tx, CollectionMapper collections, CollectionMembership membership) {
+      TransactionTemplate tx, CollectionMapper collections, CollectionMembership membership,
+      ZobodatSeriesMapper zobodatSeries) {
+    this.zobodatSeries = zobodatSeries;
     this.collections = collections;
     this.membership = membership;
     this.tx = tx;
@@ -421,6 +433,69 @@ public class AdminSourceController {
     Source s = sources.get(id);
     if (s == null) return notFound(id);
     return ResponseEntity.ok(views.detail(s));
+  }
+
+  /** The slug of the collection of the ZOBODAT series' journals ({@code ZobodatSeriesHandler.COLLECTION_SLUG}, indexer). */
+  static final String ZOBODAT_COLLECTION = "zobodat";
+
+  /**
+   * Changes the mapping of a ZOBODAT series that is mapped to journal {@code {id}} ({@code ZOBODAT_SERIES} maps them,
+   * {@code docs/journal-registry.md}). {@code MOVE} re-points the series to {@code targetId} (an existing other journal,
+   * else 400) with its route, and the journal's membership of the collection {@code zobodat} moves along: the target
+   * joins (an exclusion of it is lifted) and the journal the series left is removed, without an exclusion, unless another
+   * series is still mapped to it. {@code DETACH} clears the mapping; the journal leaves the collection with an exclusion,
+   * as an admin's removal does (unless another series is still mapped to it). No journal, work or route is deleted,
+   * except a duplicate route of the same series when the target has one already. 404 for an unknown journal or series,
+   * 409 for a series mapped to another journal, 400 for anything else wrong. Returns the series after the change.
+   */
+  @PutMapping("/api/admin/sources/{id}/zobodat-series")
+  public ResponseEntity<Object> zobodatSeries(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long id, @RequestBody ZobodatSeriesRequest req) {
+    access.check(given);
+    boolean move = "MOVE".equals(req.action());
+    if (!move && !"DETACH".equals(req.action())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action is MOVE or DETACH");
+    }
+    if (req.seriesId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "seriesId is required");
+    if (move && req.targetId() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "targetId (the journal to move the series to) is required");
+    }
+    if (move && req.targetId() == id) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the series is mapped to that journal already");
+    }
+    if (move && sources.get(req.targetId()) == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no journal " + req.targetId() + " to move the series to");
+    }
+    if (sources.get(id) == null) return notFound(id);
+    int seriesId = req.seriesId();
+    ZobodatSeries z = tx.execute(t -> {
+      ZobodatSeries before = zobodatSeries.get(seriesId);
+      if (before == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no ZOBODAT series " + seriesId);
+      if (before.sourceId() == null || before.sourceId() != id) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "series " + seriesId + " is not mapped to journal " + id);
+      }
+      Collection c = collections.bySlug(ZOBODAT_COLLECTION);
+      if (move) {
+        long to = req.targetId();
+        zobodatSeries.setSource(seriesId, to, "SERIES");
+        if (routes.moveZobodatRoute(seriesId, id, to) == 0) routes.deleteZobodatRoute(seriesId, id);
+        if (c != null) {
+          collections.unexclude(c.id(), to);
+          if (collections.memberOrigin(c.id(), to) == null) collections.addMember(c.id(), to, "ZOBODAT");
+          if (zobodatSeries.forSource(id).isEmpty() && "ZOBODAT".equals(collections.memberOrigin(c.id(), id))) {
+            collections.removeMember(c.id(), id);
+          }
+        }
+      } else {
+        zobodatSeries.detach(seriesId);
+        if (c != null && zobodatSeries.forSource(id).isEmpty() && "ZOBODAT".equals(collections.memberOrigin(c.id(), id))) {
+          membership.remove(c, id);
+        }
+      }
+      return zobodatSeries.get(seriesId);
+    });
+    return ResponseEntity.ok(AdminSourceViews.ZobodatSeriesView.of(z));
   }
 
   /** 404 for a journal that does not exist; one that was merged into another also names the survivor. */

@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Collections of journals and their members, rules and exclusions (V35,
- * {@code docs/superpowers/specs/2026-12-18-collections-design.md}). Member origins: {@code ADMIN} (by hand), {@code RULE}
+ * {@code docs/archive/specs/2026-12-18-collections-design.md}). Member origins: {@code ADMIN} (by hand), {@code RULE}
  * (a curated collection's domain rule), {@code DOMAIN} (a DOMAIN collection's rebuild), {@code ZOBODAT}.
  */
 @Mapper

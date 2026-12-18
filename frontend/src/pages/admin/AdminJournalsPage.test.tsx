@@ -70,6 +70,21 @@ describe('AdminJournalsPage', () => {
     expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED');
     expect(await screen.findByText('stop following proposal')).toBeInTheDocument();
   });
+  it('filtersByCeaseProposalInAnyTier', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 1, items: [item(1, 'Old series', { tier: 'FOLLOWED', proposal: 'CEASE' })] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].get('tier')).toBe('CANDIDATE');
+    await userEvent.setup().selectOptions(screen.getByLabelText('Proposal'), 'Cease');
+    await waitFor(() => expect(seen.at(-1)?.get('proposal')).toBe('CEASE'));
+    // the proposal is made for an ACTIVE journal of any tier: no tier filter is sent
+    expect(seen.at(-1)?.get('tier')).toBeNull();
+    expect(await screen.findByText('cease proposal')).toBeInTheDocument();
+  });
   it('filtersByLevel', async () => {
     const seen: URLSearchParams[] = [];
     server.use(http.get('/api/admin/sources', ({ request }) => {

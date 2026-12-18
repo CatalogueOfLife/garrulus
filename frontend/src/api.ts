@@ -717,6 +717,17 @@ export interface AdminSourceDetail {
   aliases?: string[];
   /** The collections the journal is a member of, with the origin of the membership (ADMIN, RULE, DOMAIN or ZOBODAT). */
   collections?: AdminCollectionRef[];
+  /** The ZOBODAT series mapped to the journal; absent or `[]` for none. */
+  zobodatSeries?: AdminZobodatSeries[];
+}
+/**
+ * A ZOBODAT series: `url` is its page on zobodat.at, `years` the distinct years of the volumes read (newest first),
+ * `outcome` how the journal was found (ISSN, SERIES, TITLE, NEW), `sourceId` null once detached.
+ */
+export interface AdminZobodatSeries {
+  seriesId: number; title: string; url: string; sourceId: number | null; volumes: number; years: number[];
+  newestYear?: number | null; oldestYear?: number | null; outcome?: string | null; ceaseProposed: boolean;
+  readAt?: string | null; error?: string | null;
 }
 export interface AdminCollectionRef { slug: string; title: string; kind: 'CURATED' | 'DOMAIN'; origin?: string | null }
 export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 'UNCONFIRMED' | 'REFUSED' | 'NO_HOMEPAGE';
@@ -724,7 +735,7 @@ export type FeedDiscoveryOutcome = 'ROUTE_ADDED' | 'NO_FEED' | 'NONE_BELONGS' | 
 export interface AdminFeedDiscovery { runAt: string; outcome: FeedDiscoveryOutcome; candidates: LookupFeed[] }
 export interface AdminSourceFilter {
   tier?: string; origin?: string; country?: string; publicationStatus?: string; dormant?: boolean;
-  /** true: any proposal; false: none; or one value (FOLLOW, EXCLUDE, UNFOLLOW). */
+  /** true: any proposal; false: none; or one value (FOLLOW, EXCLUDE, UNFOLLOW, CEASE). */
   registered?: boolean; proposal?: boolean | string; revival?: boolean; q?: string; sort?: string; limit?: number; offset?: number;
   /** A route layer: only journals without a PENDING, VERIFIED or ACTIVE route of it (BROKEN and PAUSED count as missing). */
   missingRoute?: string;
@@ -1099,6 +1110,9 @@ export const setAdminCollectionRules = (slug: string, domains: string[]) =>
   send<{ rules: string[] }>('PUT', `/api/admin/collections/${encodeURIComponent(slug)}/rules`, domains);
 export const addAdminCollectionMember = (slug: string, sourceId: number) =>
   send<void>('POST', `/api/admin/collections/${encodeURIComponent(slug)}/members/${sourceId}`);
+/** Moves a ZOBODAT series, with its route and collection membership, to another journal, or detaches it from this one. */
+export const changeAdminZobodatSeries = (sourceId: number, change: { seriesId: number; action: 'MOVE'; targetId: number } | { seriesId: number; action: 'DETACH' }) =>
+  send<AdminZobodatSeries>('PUT', `/api/admin/sources/${sourceId}/zobodat-series`, change);
 /** Removes a member; one a rule or the ZOBODAT job added is also excluded, so it is not added again. */
 export const removeAdminCollectionMember = (slug: string, sourceId: number) =>
   send<void>('DELETE', `/api/admin/collections/${encodeURIComponent(slug)}/members/${sourceId}`);
