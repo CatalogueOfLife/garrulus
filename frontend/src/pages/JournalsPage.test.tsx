@@ -109,6 +109,7 @@ describe('JournalsPage', () => {
     const first = renderApp(<JournalsPage />, '/journals');
     await screen.findByRole('link', { name: 'Zootaxa' });
     expect(screen.queryByLabelText('Collection')).toBeNull(); // none to choose from: no select
+    expect(screen.queryByText(/^Collections:/)).toBeNull();
     first.unmount();
 
     const col = (slug: string, kind: string, title: string) => ({ slug, kind, domain: null, title, description: null, homepage: null, journals: 3 });
@@ -121,13 +122,14 @@ describe('JournalsPage', () => {
     expect(groups.map((g) => g.label)).toEqual(['Collections', 'Websites']);
     expect(within(groups[0] as HTMLElement).getByRole('option', { name: 'ZOBODAT' })).toHaveValue('zobodat');
     expect(within(groups[1] as HTMLElement).getByRole('option', { name: 'springer.com' })).toHaveValue('springer-com');
-    expect(screen.queryByText(/^Collections:/)).toBeNull();
+    // a standing line of the curated collections, without a selection; websites only through the select
+    expect(screen.getByText(/^Collections:/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ZOBODAT' })).toHaveAttribute('href', '/collection/zobodat');
+    expect(screen.queryByRole('link', { name: 'springer.com' })).toBeNull();
+    expect(seen.every((p) => !p.has('collection'))).toBe(true); // no empty collection= is sent
     await userEvent.selectOptions(select, 'zobodat');
     await waitFor(() => expect(seen.at(-1)?.get('collection')).toBe('zobodat'));
     expect(screen.getByTestId('location')).toHaveTextContent('collection=zobodat');
-    // the chosen collection is named, with its page one click away
-    expect(screen.getByText(/^Collections:/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'ZOBODAT' })).toHaveAttribute('href', '/collection/zobodat');
     await userEvent.selectOptions(select, '');
     await waitFor(() => expect(seen.at(-1)?.has('collection')).toBe(false));
   });

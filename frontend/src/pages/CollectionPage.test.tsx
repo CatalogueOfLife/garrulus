@@ -18,7 +18,12 @@ function renderCollection(slug = 'zobodat') {
 describe('CollectionPage', () => {
   it('showsTheCollectionWithItsActionsAndJournals', async () => {
     const seen: URLSearchParams[] = [];
+    const tree: URLSearchParams[] = [];
     server.use(
+      http.get('/api/stats/taxa', ({ request }) => {
+        tree.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ rootId: null, path: [], children: [], childrenTotal: 0 });
+      }),
       http.get('/api/collections/zobodat', () => HttpResponse.json(collection)),
       http.get('/api/sources', ({ request }) => {
         seen.push(new URL(request.url).searchParams);
@@ -34,6 +39,10 @@ describe('CollectionPage', () => {
     expect(await screen.findByRole('link', { name: 'Follow' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Stapfia' })).toHaveAttribute('href', '/source/8');
     expect(seen[0].get('collection')).toBe('zobodat');
+    expect(seen[0].has('q')).toBe(false); // no empty parameter is sent
+    // the taxon tree over the collection
+    await waitFor(() => expect(tree.length).toBeGreaterThan(0));
+    expect(tree[0].get('collection')).toBe('zobodat');
     expect(document.title).toBe('Garrulus — ZOBODAT');
   });
 

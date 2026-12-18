@@ -1,12 +1,13 @@
 import { Alert, Loader, Pagination, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCollection, listSources } from '../api';
 import { FollowActions } from '../components/FollowActions';
 import { homepageHost } from '../components/HomepageLink';
 import { JournalRow } from '../components/JournalRow';
 import { Section } from '../components/Section';
+import { TaxonTreeFacet } from '../components/TaxonTreeFacet';
 import { DetailHead } from '../ui/DetailHead';
 import { EmptyState } from '../ui/EmptyState';
 import { NotFound, isNotFound, retryUnlessNotFound } from '../ui/NotFound';
@@ -20,6 +21,9 @@ const LIMIT = 50;
 export function CollectionPage() {
   const { slug = '' } = useParams();
   const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  // the taxon opened in the collection's taxon tree
+  const taxon = params.get('taxon') || undefined;
   const collection = useQuery({ queryKey: ['collection', slug], queryFn: () => getCollection(slug), retry: retryUnlessNotFound });
   const journals = useQuery({
     queryKey: ['collection-journals', slug, page],
@@ -55,6 +59,14 @@ export function CollectionPage() {
       />
       {c.description ? <p>{c.description}</p> : null}
       <p className={classes.more}><Link to={`/?collection=${encodeURIComponent(c.slug)}`}>Show papers</Link></p>
+
+      <TaxonTreeFacet collection={c.slug} focus={taxon}
+        onFocus={(t) => setParams((p) => {
+          const n = new URLSearchParams(p);
+          if (t === undefined) n.delete('taxon'); else n.set('taxon', t);
+          return n;
+        })}
+        note="Papers of the journals of this collection naming each taxon, all years." />
 
       <Section title="Journals">
         {journals.isError ? <Alert color="red">{(journals.error as Error).message}</Alert>

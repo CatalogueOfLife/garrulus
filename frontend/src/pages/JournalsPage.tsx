@@ -45,7 +45,6 @@ export function JournalsPage() {
   const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections(), staleTime: 600_000 });
   const curated = (collections.data ?? []).filter((c) => c.kind === 'CURATED');
   const websites = (collections.data ?? []).filter((c) => c.kind === 'DOMAIN');
-  const chosen = collections.data?.find((c) => c.slug === collection);
   const pages = list.data ? Math.ceil(list.data.total / LIMIT) : 0;
 
   return (
@@ -70,9 +69,12 @@ export function JournalsPage() {
           </NativeSelect>
         ) : null}
       </div>
-      {chosen ? (
+      {curated.length ? (
         <Text size="sm" c="dimmed" mb="xs">
-          Collections: <Anchor component={Link} to={`/collection/${encodeURIComponent(chosen.slug)}`} inherit>{chosen.title}</Anchor>
+          Collections:{' '}
+          {curated.map((c, i) => (
+            <span key={c.slug}>{i > 0 ? ' · ' : null}<Anchor component={Link} to={`/collection/${encodeURIComponent(c.slug)}`} inherit>{c.title}</Anchor></span>
+          ))}
         </Text>
       ) : null}
       {list.isError ? <Alert color="red">{(list.error as Error).message}</Alert>
