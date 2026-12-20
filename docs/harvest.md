@@ -164,15 +164,22 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   with `{"status":"PAUSED"|"ACTIVE"}`. ACTIVE is an admin override: it skips `VERIFY_ROUTE`, also for a PENDING or
   BROKEN route (the journal page asks before it activates such a route). `POST
   /api/admin/sources/{id}/routes/{routeId}/verify` queues `VERIFY_ROUTE` again (202, LIVE, key `verify-route:<id>`, so a
-  queued check is not doubled; 404 for a route of another journal). `GET /api/admin/routes?layer=&status=&q=&limit=&offset=`
+  queued check is not doubled; 404 for a route of another journal). `DELETE /api/admin/sources/{id}/routes/{routeId}`
+  removes the route for good with its HTML layer state (204; 404 as for verify); queued tasks of the route end on their
+  own. When it was the last PENDING, VERIFIED or ACTIVE route of a followed, active, not ceased journal without an
+  OpenAlex id that is not onboarded, `ONBOARD_SOURCE` is queued (BACKGROUND, key `onboard:<id>`), as `VERIFY_ROUTE` does
+  when it marks such a route BROKEN. A deleted SEED, DISCOVERED or REGISTERED route may be added again by the path that
+  found it (seeding, feed discovery, the Europe PMC probe, OAI beacons, candidate hints, the ZOBODAT job); a PAUSED row
+  keeps it out, so pause such a route rather than delete it. `GET /api/admin/routes?layer=&status=&q=&limit=&offset=`
   lists the routes of all journals, newest first, as `{"total","items"}` with the journal's id, title, tier, active flag
   and publication status (`q`: the journal title or the config text, e.g. a base URL or set; limit at most 500): the
-  admin Routes tab, with Pause, Activate and Verify again. Routes are added on the journal's page. Publisher feeds (phase 6)
+  admin Routes tab, with Pause, Activate, Verify again and Delete (the journal page has the same buttons). Routes are added on the journal's page. Publisher feeds (phase 6)
   have no journal: `POST /api/admin/routes` with `{"layer":"FEED","config":{"url":…,"scope":"multi"}}` (the URL passes the
   same public-host check) stores one PENDING (origin ADMIN, `source_id` null) and queues `VERIFY_ROUTE` (202 `{"id": routeId}`;
   400 for another layer or scope or a bad URL; 409 `{"routeId","sourceId","sourceTitle"}` when any `FEED` route, a journal's or
   a publisher's, reads that URL, and the same 409 from `POST /api/admin/sources/{id}/routes` when a publisher feed holds the
-  URL); `PATCH /api/admin/routes/{routeId}` (`PAUSED`|`ACTIVE`) and `POST /api/admin/routes/{routeId}/verify` work for any
+  URL); `PATCH /api/admin/routes/{routeId}` (`PAUSED`|`ACTIVE`), `POST /api/admin/routes/{routeId}/verify` and
+  `DELETE /api/admin/routes/{routeId}` work for any
   route, while the per-source endpoints answer 404 for a publisher feed. The 409 compares the URL string exactly. `GET
   /api/admin/routes` lists them with null journal fields; the Routes tab shows "publisher feed" for them and has "Add a
   publisher feed".

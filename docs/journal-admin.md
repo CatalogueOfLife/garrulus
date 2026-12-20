@@ -149,7 +149,7 @@ Listing, editing, adding and merging journals.
     onboarding, route backfill and the layer jobs only.
   - Known limits: a merge cannot be undone; duplicate works stay (see above); the survivor's source stats (categorisation, languages)
     are stale until the nightly `REBUILD_STATS`; the Crossref history of ISSNs gained by the merge is not read unless
-    `ROUTE_BACKFILL {"force":true}`; `PATCH /api/admin/sources/{id}` and the admin `discover-feeds`, `sample` and routes endpoints answer a plain 404 (no `mergedInto`) for a merged id.
+    `ROUTE_BACKFILL {"force":true}`; `PATCH /api/admin/sources/{id}` and the admin `discover-feeds`, `sample` and routes endpoints (DELETE included) answer a plain 404 (no `mergedInto`) for a merged id.
 - `POST /api/admin/sources/{id}/discover-feeds` (202) queues `DISCOVER_FEEDS` for the journal ("Discover now", see Feed
   discovery); the source detail carries `feedDiscovery` (`runAt`, `outcome`, `candidates`). The lookups endpoints are
   in feeds.md, "Site lookup".

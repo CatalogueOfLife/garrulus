@@ -417,4 +417,98 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
         .statusCode()).isEqualTo(400);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM source_route WHERE layer = 'HTML'", Long.class)).isEqualTo(1);
   }
+
+  // --- DELETE ---
+
+  private long insertRoute(@Nullable Long sourceId, String layer, String config, String status) {
+    return jdbc.queryForObject("INSERT INTO source_route (source_id, layer, config, status, origin) "
+        + "VALUES (?, ?, ?::jsonb, ?, 'ADMIN') RETURNING id", Long.class, sourceId, layer, config, status);
+  }
+
+  private long routes() {
+    return jdbc.queryForObject("SELECT count(*) FROM source_route", Long.class);
+  }
+
+  private long tasks() {
+    return jdbc.queryForObject("SELECT count(*) FROM task", Long.class);
+  }
+
+  @Test
+  void deleteRemovesTheRoute() throws Exception {
+    long id = insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + id, null, "test-token").statusCode())
+        .isEqualTo(204);
+    assertThat(routes()).isZero();
+    assertThat(tasks()).isZero();
+  }
+
+  @Test
+  void deleteNeedsTheToken() throws Exception {
+    long id = insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + id, null, null).statusCode()).isEqualTo(401);
+    assertThat(call("DELETE", "/api/admin/routes/" + id, null, "wrong").statusCode()).isEqualTo(401);
+    assertThat(routes()).isEqualTo(1);
+  }
+
+  @Test
+  void deleteOfAnotherJournalsRouteIs404() throws Exception {
+    long other = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
+        + "VALUES ('S2', 'Phytotaxa', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);
+    long id = insertRoute(other, "OAI", "{\"base\":\"https://b.example.org/oai\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + id, null, "test-token").statusCode())
+        .isEqualTo(404);
+    assertThat(routes()).isEqualTo(1);
+    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + (id + 1000), null, "test-token")
+        .statusCode()).isEqualTo(404);
+    assertThat(call("DELETE", "/api/admin/routes/" + (id + 1000), null, "test-token").statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void deletePublisherFeedById() throws Exception {
+    long id = insertRoute(null, "FEED", "{\"url\":\"https://p.example.org/feed\",\"scope\":\"multi\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/routes/" + id, null, "test-token").statusCode()).isEqualTo(204);
+    assertThat(routes()).isZero();
+    assertThat(tasks()).isZero();
+  }
+
+  @Test
+  void deleteLastUsableRouteRequeuesOnboarding() throws Exception {
+    jdbc.update("UPDATE source SET openalex_id = NULL, onboarded_at = NULL WHERE id = ?", source);
+    long feed = insertRoute(source, "FEED", "{\"url\":\"https://a.example.org/feed\"}", "PENDING");
+    insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "BROKEN");
+    assertThat(call("DELETE", "/api/admin/routes/" + feed, null, "test-token").statusCode()).isEqualTo(204);
+    var task = jdbc.queryForMap("SELECT type, payload::text AS p, dedup_key FROM task");
+    assertThat(task).containsEntry("type", "ONBOARD_SOURCE").containsEntry("dedup_key", "onboard:" + source);
+    assertThat(JSON.readTree((String) task.get("p")).path("sourceId").asLong()).isEqualTo(source);
+  }
+
+  @Test
+  void deleteOfBrokenRouteRequeuesOnboardingWhenNoneIsUsable() throws Exception {
+    jdbc.update("UPDATE source SET openalex_id = NULL, onboarded_at = NULL WHERE id = ?", source);
+    long broken = insertRoute(source, "FEED", "{\"url\":\"https://a.example.org/feed\"}", "BROKEN");
+    insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "BROKEN");
+    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + broken, null, "test-token").statusCode())
+        .isEqualTo(204);
+    assertThat(jdbc.queryForObject("SELECT type FROM task", String.class)).isEqualTo("ONBOARD_SOURCE");
+  }
+
+  @Test
+  void deleteKeepsOnboardingAloneWhenAnotherRouteIsUsable() throws Exception {
+    jdbc.update("UPDATE source SET openalex_id = NULL, onboarded_at = NULL WHERE id = ?", source);
+    long feed = insertRoute(source, "FEED", "{\"url\":\"https://a.example.org/feed\"}", "PENDING");
+    insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/routes/" + feed, null, "test-token").statusCode()).isEqualTo(204);
+    assertThat(tasks()).isZero();
+  }
+
+  @Test
+  void deleteOfOnboardedOrOpenAlexJournalQueuesNothing() throws Exception {
+    long id = insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/routes/" + id, null, "test-token").statusCode()).isEqualTo(204);
+    long onboarded = jdbc.queryForObject("INSERT INTO source (title, tier, origin, active, onboarded_at) "
+        + "VALUES ('Onboarded', 'FOLLOWED', 'MANUAL', true, now()) RETURNING id", Long.class);
+    long other = insertRoute(onboarded, "OAI", "{\"base\":\"https://c.example.org/oai\"}", "ACTIVE");
+    assertThat(call("DELETE", "/api/admin/routes/" + other, null, "test-token").statusCode()).isEqualTo(204);
+    assertThat(tasks()).isZero();
+  }
 }

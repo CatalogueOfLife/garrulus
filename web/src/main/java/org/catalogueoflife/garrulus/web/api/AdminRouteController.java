@@ -20,6 +20,9 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,6 +47,9 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code VERIFY_ROUTE} again (a BROKEN route that passes is revived). {@code GET /api/admin/routes} lists the routes
  * of all journals. A publisher feed (a {@code FEED} route of scope {@code multi}, no journal) is added at
  * {@code POST /api/admin/routes} and paused, activated and verified by its id at {@code /api/admin/routes/{routeId}}.
+ * DELETE removes a route for good (204); a deleted SEED, DISCOVERED or REGISTERED route may be added again by the path
+ * that found it (seeding, discovery, the Europe PMC probe, OAI beacons, candidate hints, the ZOBODAT job), while a
+ * PAUSED one stays out.
  */
 @RestController
 @Conditional(AdminAccessConfigured.class)
@@ -52,6 +58,8 @@ public class AdminRouteController {
   private static final Set<String> LAYERS = RouteConfigCheck.LAYERS;
   private static final Set<String> SETTABLE = Set.of("PAUSED", "ACTIVE");
   private static final Set<String> STATUSES = Set.of("PENDING", "VERIFIED", "ACTIVE", "PAUSED", "BROKEN");
+  /** The statuses of a route a journal can still be onboarded through. */
+  private static final Set<String> USABLE = Set.of("PENDING", "VERIFIED", "ACTIVE");
   static final int MAX_LIMIT = 500;
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -94,9 +102,11 @@ public class AdminRouteController {
   private final TaskQueue queue;
   private final AdminAccess access;
   private final RouteConfigCheck configCheck;
+  private final TransactionTemplate tx;
 
   public AdminRouteController(SourceMapper sources, SourceRouteMapper routes, TaskQueue queue,
-      AdminAccess access, ObjectProvider<PublicHost.Resolver> resolver) {
+      AdminAccess access, ObjectProvider<PublicHost.Resolver> resolver, PlatformTransactionManager txManager) {
+    this.tx = new TransactionTemplate(txManager);
     this.configCheck = new RouteConfigCheck(resolver.getIfAvailable(() -> PublicHost.DNS));
     this.sources = sources;
     this.routes = routes;
@@ -220,6 +230,50 @@ public class AdminRouteController {
     access.check(given);
     requireRoute(routeId, null);
     return Map.of("id", queueVerify(routeId));
+  }
+
+  /** Deletes the route of the journal (204); 404 for an unknown journal or route, or a route of another journal. */
+  @DeleteMapping("/api/admin/sources/{id}/routes/{routeId}")
+  public ResponseEntity<Void> delete(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given, @PathVariable long id,
+      @PathVariable long routeId) {
+    access.check(given);
+    remove(routeId, id);
+    return ResponseEntity.noContent().build();
+  }
+
+  /** The same for any route by its id, also one that belongs to no journal. */
+  @DeleteMapping("/api/admin/routes/{routeId}")
+  public ResponseEntity<Void> deleteRoute(
+      @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long routeId) {
+    access.check(given);
+    remove(routeId, null);
+    return ResponseEntity.noContent().build();
+  }
+
+  /**
+   * Deletes the route in one transaction. A followed, active, not ceased journal without an OpenAlex id that is not
+   * onboarded and has no PENDING, VERIFIED or ACTIVE route left gets {@code ONBOARD_SOURCE} at once, as the indexer's
+   * {@code VerifyRouteHandler} does when it marks such a journal's last usable route BROKEN (same task and dedup key).
+   */
+  private void remove(long routeId, @Nullable Long sourceId) {
+    tx.executeWithoutResult(status -> {
+      SourceRoute route = requireRoute(routeId, sourceId);
+      routes.delete(routeId);
+      if (route.sourceId() == null) return; // a publisher feed: no journal to onboard
+      Source owner = sources.get(route.sourceId());
+      if (owner == null || !"FOLLOWED".equals(owner.tier()) || owner.onboardedAt() != null
+          || !Boolean.TRUE.equals(owner.active()) || "CEASED".equals(owner.publicationStatus())
+          || (owner.openalexId() != null && !owner.openalexId().isBlank())) {
+        return;
+      }
+      for (SourceRoute r : routes.forSource(owner.id())) {
+        if (USABLE.contains(r.status())) return;
+      }
+      queue.enqueue("ONBOARD_SOURCE", "{\"sourceId\":" + owner.id() + "}", TaskPriority.BACKGROUND,
+          "onboard:" + owner.id());
+    });
   }
 
   /** The route, which must belong to the journal when one is named; 404 otherwise. */
