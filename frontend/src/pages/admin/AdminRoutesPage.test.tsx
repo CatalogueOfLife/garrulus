@@ -55,6 +55,35 @@ describe('AdminRoutesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(patched).toEqual({ status: 'PAUSED' }));
   });
+  it('deleteAfterConfirming', async () => {
+    let listed = 0; let deleted = 0;
+    server.use(http.get('/api/admin/routes', () => { listed++; return HttpResponse.json({ total: 1, items: [item(1)] }); }));
+    server.use(http.delete('/api/admin/sources/41/routes/1', () => { deleted++; return new HttpResponse(null, { status: 204 }); }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    expect(screen.getByText('Delete route 1? This cannot be undone.')).toBeInTheDocument();
+    expect(deleted).toBe(0);
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(deleted).toBe(1));
+    await waitFor(() => expect(listed).toBeGreaterThan(1));
+  });
+  it('deleteOfDiscoveredRouteWarns', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 1, items: [item(1, { origin: 'DISCOVERED' })] })));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Delete' }));
+    expect(screen.getByText('Delete route 1? It may be added again by seeding or discovery; Pause keeps it out for good.')).toBeInTheDocument();
+  });
+  it('deletesAPublisherFeedById', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 1, items: [publisher()] })));
+    let deleted = false;
+    server.use(http.delete('/api/admin/routes/7', () => { deleted = true; return new HttpResponse(null, { status: 204 }); }));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(deleted).toBe(true));
+  });
   it('showsAFeedRouteWithItsUrlAndOptOut', async () => {
     server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 1, items: [item(1, {
       layer: 'FEED', status: 'BROKEN', config: { url: 'https://j.example.org/feed' }, optOut: 'search=no',
