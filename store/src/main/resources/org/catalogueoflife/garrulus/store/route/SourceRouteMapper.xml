@@ -146,6 +146,10 @@
       AND config->>'series' = CAST(#{seriesId} AS text)
   </delete>
 
+  <delete id="delete" flushCache="true">
+    DELETE FROM source_route WHERE id = #{id}
+  </delete>
+
   <update id="setHttpState" flushCache="true">
     UPDATE source_route SET http_etag = #{etag}, http_last_modified = #{lastModified} WHERE id = #{routeId}
   </update>

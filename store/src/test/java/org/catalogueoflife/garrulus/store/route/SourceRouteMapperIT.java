@@ -58,6 +58,18 @@ class SourceRouteMapperIT extends AbstractPostgresIT {
   }
 
   @Test
+  void deleteRemovesRouteAndItsHtmlState() {
+    long id = routes.insert(route(source("S-route-del"), "HTML", "{\"adapter\":\"x\"}"));
+    jdbc.update("INSERT INTO html_route (route_id) VALUES (?)", id);
+    jdbc.update("INSERT INTO html_issue (route_id, issue_key, url) VALUES (?, 'v1', 'https://x/v1')", id);
+    assertThat(routes.delete(id)).isEqualTo(1);
+    assertThat(routes.get(id)).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM html_route WHERE route_id = ?", Long.class, id)).isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM html_issue WHERE route_id = ?", Long.class, id)).isZero();
+    assertThat(routes.delete(id)).isZero();
+  }
+
+  @Test
   void setStatusOverwritesError() {
     long id = routes.insert(route(source("S-route-2"), "OAI", "{}"));
     routes.setStatus(id, "BROKEN", "HTTP 500");

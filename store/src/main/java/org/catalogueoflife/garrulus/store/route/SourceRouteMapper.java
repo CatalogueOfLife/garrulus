@@ -82,6 +82,9 @@ public interface SourceRouteMapper {
   /** Deletes the ZOBODAT route of the series of the journal (with its harvest state); returns how many (0 or 1). */
   int deleteZobodatRoute(@Param("seriesId") int seriesId, @Param("sourceId") long sourceId);
 
+  /** Deletes the route, any layer, its HTML layer state with it (cascade); returns how many (0 or 1). */
+  int delete(@Param("id") long id);
+
   /** Records why the route's last job failed, keeping its status. */
   int setError(@Param("id") long id, @Param("error") String error);
 
