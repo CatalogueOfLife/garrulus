@@ -166,9 +166,10 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   /api/admin/sources/{id}/routes/{routeId}/verify` queues `VERIFY_ROUTE` again (202, LIVE, key `verify-route:<id>`, so a
   queued check is not doubled; 404 for a route of another journal). `DELETE /api/admin/sources/{id}/routes/{routeId}`
   removes the route for good with its HTML layer state (204; 404 as for verify); queued tasks of the route end on their
-  own. When it was the last PENDING, VERIFIED or ACTIVE route of a followed, active, not ceased journal without an
-  OpenAlex id that is not onboarded, `ONBOARD_SOURCE` is queued (BACKGROUND, key `onboard:<id>`), as `VERIFY_ROUTE` does
-  when it marks such a route BROKEN. A deleted SEED, DISCOVERED or REGISTERED route may be added again by the path that
+  own (a harvest running at that moment may fail one attempt first). When a followed, active, not ceased journal
+  without an OpenAlex id that is not onboarded has no PENDING, VERIFIED or ACTIVE route left afterwards (whatever the
+  deleted route's status), `ONBOARD_SOURCE` is queued (BACKGROUND, key `onboard:<id>`), as `VERIFY_ROUTE` does when it
+  marks such a journal's last usable route BROKEN. A deleted SEED, DISCOVERED or REGISTERED route may be added again by the path that
   found it (seeding, feed discovery, the Europe PMC probe, OAI beacons, candidate hints, the ZOBODAT job); a PAUSED row
   keeps it out, so pause such a route rather than delete it. `GET /api/admin/routes?layer=&status=&q=&limit=&offset=`
   lists the routes of all journals, newest first, as `{"total","items"}` with the journal's id, title, tier, active flag
