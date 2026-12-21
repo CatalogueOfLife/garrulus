@@ -7,12 +7,15 @@ import list from '../ui/list.module.css';
 /** A taxon of the tree (from a classification or a placement) and the names of the work placed exactly on it. */
 export interface TreeNode {
   key: string;
-  taxon?: { id?: string | null; name: string; rank?: string | null };
+  taxon?: { id?: string | null; name: string; rank?: string | null; status?: string | null };
   names: NameDetail[];
   children: TreeNode[];
 }
 
 const norm = (s?: string | null) => (s ?? '').trim().toLowerCase();
+
+/** A COL usage status of a synonym (synonym, ambiguous synonym). */
+const isSynonym = (status?: string | null) => norm(status).includes('synonym');
 
 /**
  * The placed names of a work in one tree of their COL classifications. A name matched to a taxon of the same name
@@ -30,8 +33,11 @@ export function buildNameTree(names: NameDetail[]): TreeNode {
     return c;
   };
   for (const n of names) {
-    const chain = rootFirst(n.classification.filter((c) => c.name)).map((c) => ({ id: c.id, name: c.name!, rank: c.rank }));
-    if (n.usageId || n.usageName) chain.push({ id: n.usageId, name: n.usageName || n.usageId!, rank: n.usageRank });
+    const chain: NonNullable<TreeNode['taxon']>[] = rootFirst(n.classification.filter((c) => c.name))
+      .map((c) => ({ id: c.id, name: c.name!, rank: c.rank }));
+    if (n.usageId || n.usageName) {
+      chain.push({ id: n.usageId, name: n.usageName || n.usageId!, rank: n.usageRank, status: n.usageStatus });
+    }
     if (!chain.length) continue;
     let node = root;
     for (const t of chain) {
@@ -91,6 +97,13 @@ export function VerbatimMark() {
   );
 }
 
+/** The mark of a synonym, before its name as in COL: an equals sign, read out as a word after the name. */
+function SynonymMark() {
+  return <span className={classes.treeTaxon} aria-hidden title="Synonym">= </span>;
+}
+
+const SynonymWord = () => <span className={list.srOnly}> (synonym)</span>;
+
 /** The legend of the marks used in a list, under it; nothing when none is used. */
 export function MarkLegend({ names }: { names: NameDetail[] }) {
   const main = names.some((n) => n.mainSubject);
@@ -107,9 +120,11 @@ export function MarkLegend({ names }: { names: NameDetail[] }) {
 function Found({ n }: { n: NameDetail }) {
   return (
     <span className={classes.treeName}>
+      {isSynonym(n.usageStatus) ? <SynonymMark /> : null}
       <SciName name={n.name} rank={n.rank} usageRank={n.usageRank} kind={n.kind} to={`/name/${n.id}`} acts={n.actTypes} />
       {n.mainSubject ? <MainSubjectMark /> : null}
       {n.placementMethod === 'VERBATIM_CONTEXT' ? <VerbatimMark /> : null}
+      {isSynonym(n.usageStatus) ? <SynonymWord /> : null}
     </span>
   );
 }
@@ -121,7 +136,9 @@ function NodeLabel({ node }: { node: TreeNode }) {
   const t = node.taxon!;
   return (
     <span className={classes.treeTaxon}>
+      {isSynonym(t.status) ? <SynonymMark /> : null}
       <SciName name={t.name} rank={t.rank} to={t.id ? `/taxon/${t.id}` : undefined} />
+      {isSynonym(t.status) ? <SynonymWord /> : null}
     </span>
   );
 }

@@ -39,4 +39,20 @@ describe('buildNameTree', () => {
     const rows = [...screen.getByTestId('name-tree').querySelectorAll('li > span')].map((r) => r.textContent);
     expect(rows).toEqual(['Animalia', 'Insecta', 'Plecoptera', 'Leuctridae']); // the first name of the work on its own row
   });
+
+  it('prefixesSynonymsWithEquals', () => {
+    // a name matched to a synonym usage, and a name hanging below a synonym usage of another spelling
+    const up = [{ id: 'O', name: 'Oreella', rank: 'genus' }, { id: 'F', name: 'Oreellidae', rank: 'family' }];
+    renderApp(<NameTree names={[
+      nm(1, 'Oreella', { usageId: 'O', usageName: 'Oreella', usageRank: 'genus', usageStatus: 'accepted',
+        classification: [{ id: 'F', name: 'Oreellidae', rank: 'family' }] }),
+      nm(2, 'Oreella minor', { usageId: 'M', usageName: 'Oreella minor', usageRank: 'species', usageStatus: 'synonym', classification: up }),
+      nm(3, 'Oreella vulgaris', { usageId: 'V', usageName: 'Oreella vulgare', usageRank: 'species', usageStatus: 'ambiguous synonym',
+        classification: up }),
+    ]} />);
+    const rows = [...screen.getByTestId('name-tree').querySelectorAll('li > span')].map((r) => r.textContent);
+    expect(rows).toEqual(['Oreellidae', 'Oreella', '= Oreella minor (synonym)', '= Oreella vulgare (synonym)',
+      '= Oreella vulgaris (synonym)']); // placed through that synonym usage: a synonym too. The word is for screen
+    // readers, the sign is hidden from them
+  });
 });
