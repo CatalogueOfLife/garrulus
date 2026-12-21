@@ -1,6 +1,6 @@
 # Route Cleanup Plan (garrulus.app)
 
-> Runs only with Markus's go-ahead, after the route delete (`docs/superpowers/plans/2026-12-20-route-delete.md`) is
+> Runs only with Markus's go-ahead, after the route delete (`docs/archive/plans/2026-12-20-route-delete.md`) is
 > deployed (web only, no migration; Jenkins `TARGET` `web`).
 
 **Goal:** remove the routes that cannot work, keep the rows that stop automatic paths from adding a dead route again,
@@ -65,8 +65,8 @@ Totals: delete 161 (B2 119, B3 12, B4 11, B5 12, B7b 6, D1 1) and, depending on 
 - [x] 5. `--apply` (with `--b1` when step 2 says so). Expected: 161 (or 272) deletes and 27 pauses, all 204/200.
 - [x] 6. Read the counts again (`GET /api/admin/routes?status=BROKEN` total): expected 0 BROKEN FEED routes of origin
       ADMIN, 0 BROKEN DISCOVERED routes.
-- [ ] 7. Site lookups for the B4 and B5 journals (23), by hand on the admin Journals page; add the feeds that pass.
-- [ ] 8. Work through "Inspect, no bulk action"; note the outcome here and move this plan to `docs/archive/plans`.
+- [x] 7. Site lookups for the B4 and B5 journals (23), by hand on the admin Journals page; add the feeds that pass.
+- [x] 8. Work through "Inspect, no bulk action"; note the outcome here and move this plan to `docs/archive/plans`.
 
 ## Outcome (2026-12-21)
 
@@ -79,9 +79,25 @@ Totals: delete 161 (B2 119, B3 12, B4 11, B5 12, B7b 6, D1 1) and, depending on 
   route, none of them sent back to onboarding (each has an OpenAlex id or was onboarded). Log:
   `route-cleanup-2026-12-21.tsv` in the RSS feeds data folder.
 - Step 6: 2,857 routes, 0 BROKEN (1,956 ACTIVE, 775 PENDING, 75 VERIFIED, 51 PAUSED).
+- Step 7: site lookups 6 to 29 for the 24 B4/B5 journals (homepage; Journal of Medicinal and Industrial Plants by its
+  feed's site, Scientific Papers: Animal Science and Biotechnologies by its OJS address). 10 recommended a feed that
+  passes for the journal, and **each was the feed deleted an hour before**: the B4/B5 errors had passed (HTML served now
+  and then, a newer batch of items that matches). Added again as routes 3020 to 3029, all ACTIVE after `VERIFY_ROUTE`.
+  3 lookups failed ("site unavailable": Acta Aquatica, Jurnal Agrium, Jurnal Ternak); 11 found no feed that passes, 7
+  of them with an OAI endpoint offered (`otherRoutes`), not added.
+- Step 8: 26 ACTIVE routes never harvested. 25 belong to journals not onboarded (4 candidates, by design; 21 followed,
+  whose `ONBOARD_SOURCE` waits at BACKGROUND behind the backlog of about 294,000 `LINK_WORK` tasks). Arnaldoa (1239) is
+  onboarded: its endpoint answers `ListRecords` for set `Arnaldoa` with HTTP 500, which `HarvestOutage` treats as an
+  outage and retries every 30 minutes without limit (534 tasks over 11 days, the route never BROKEN); paused. Zootaxa and
+  European Journal of Taxonomy: both pairs harvested the same records; the site-wide DISCOVERED routes 863 and 772
+  paused. The paused ADMIN feeds 1710 (Meat and Muscle Biology) and 1458 (Revista Latinoamericana de Herpetología) were
+  deleted (each journal has another ACTIVE feed); 1783 kept (its journal's only feed).
+- Open: a limit on outage retries per route (Arnaldoa); onboarding behind the backlog; the 3 failed lookups again.
 
 ## Lessons for adding routes in bulk
 
+- A route's error is a sample of one moment: re-check a sample of any group before deleting it, not only Wiley's
+  (10 of the 24 B4/B5 feeds passed an hour after they were deleted).
 - Check robots.txt before registering: 131 of the 2026-12-20 routes (Wiley, Chicago, APA) fail on it. The old-feed check
   of that day fetched the feeds without reading robots.txt; Garrulus's own `VERIFY_ROUTE` then refused them.
 - Wiley serves feeds only at `/feed/<issn>/most-recent` (allowed by robots.txt). It answered the VM with HTTP 403 for

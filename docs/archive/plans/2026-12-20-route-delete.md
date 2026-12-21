@@ -10,7 +10,7 @@ usable route (the rule of `VerifyRouteHandler.onboardWithoutRoute`); a "Delete" 
 
 **Tech Stack:** Spring Boot 4.1, MyBatis, Postgres 19 (Testcontainers ITs), React + Mantine + Vitest/MSW.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-route-delete-design.md`
+**Spec:** `docs/archive/specs/2026-12-20-route-delete-design.md`
 
 ## Global Constraints
 

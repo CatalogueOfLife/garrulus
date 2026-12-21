@@ -47,5 +47,5 @@ The mapper statement, the transaction shape and the onboarding check's query; th
 
 ## Cleanup plan
 
-`docs/superpowers/plans/2026-12-20-route-cleanup.md`: the groups of routes on garrulus.app, what happens to each
+`docs/archive/plans/2026-12-20-route-cleanup.md`: the groups of routes on garrulus.app, what happens to each
 (delete, pause, inspect, leave), counts and exact calls. Nothing runs without Markus's go-ahead.

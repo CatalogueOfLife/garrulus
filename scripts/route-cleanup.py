@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route cleanup on a Garrulus installation (docs/superpowers/plans/2026-12-20-route-cleanup.md).
+"""Route cleanup on a Garrulus installation (docs/archive/plans/2026-12-20-route-cleanup.md).
 
 Deletes the dead routes of origin ADMIN and pauses the dead routes that seeding or discovery would add again (a PAUSED
 row keeps them out). Dry run by default: prints every action and a summary; --apply acts. Every run reads all routes
