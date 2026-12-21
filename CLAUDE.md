@@ -39,8 +39,8 @@ Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done w
 - J-STAGE stays off on garrulus.app (its WebAPI terms, `docs/repository-layers.md`); the institutional (KU) route stays
   off until the KU library confirms in writing which licences permit TDM (`docs/content.md`).
 - One open question in `docs/archive/dev-checks/m6c-dev-check.md`.
-- ZOBODAT is an excluded host until its consent is settled. It is built (ADR-0017, V36) and `garrulus.zobodat.enabled`
-  is off; it waits for ZOBODAT's written confirmation of the agreement of 2026-12-18 and Markus's go-ahead (`docs/adr/0017-zobodat.md`).
+- ZOBODAT confirmed the agreement on 2026-12-21 and allow-listed our IP addresses. It is built (ADR-0017, V36) and
+  `garrulus.zobodat.enabled` is off; going live waits for the deploy and Markus's go-ahead each step (`docs/adr/0017-zobodat.md`).
 
 ## Commands
 

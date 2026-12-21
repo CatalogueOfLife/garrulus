@@ -1,7 +1,7 @@
 # ADR-0017: ZOBODAT, a consented host with its own pace
 
-Date: 2026-12-18. Status: accepted. The code is built and switched off (`garrulus.zobodat.enabled`, false); what waits is
-ZOBODAT's written confirmation and Markus's go-ahead.
+Date: 2026-12-18. Status: accepted. The code is built and switched off (`garrulus.zobodat.enabled`, false). ZOBODAT
+confirmed the agreement on 2026-12-21; what waits is the deploy and Markus's go-ahead.
 
 ## Context
 
@@ -14,16 +14,17 @@ has no feed, OAI or API, and sits behind Anubis. Before this, `zobodat.at` was a
 
 ## The agreement
 
-In a call on 2026-12-18 (Markus; the written summary for ZOBODAT to confirm is still to be sent, and nothing runs
-against zobodat.at before it is confirmed and Markus agrees):
+In a call on 2026-12-18 (Markus; ZOBODAT confirmed the written summary on 2026-12-21, and nothing runs against
+zobodat.at before Markus agrees):
 
 - Garrulus may use and store all ZOBODAT PDFs, as long as it does not pass them on. Snippets around names may be shown.
 - One request per second, never more than one at a time.
 - No feed, OAI or API exists, so the site is crawled; its structure is simple and its URLs and ids are stable.
 - Anubis: an allow-list by IP range is possible, but not before 2027. ZOBODAT would welcome Garrulus solving the
-  challenge itself and using the token.
+  challenge itself and using the token. (On 2026-12-21 ZOBODAT allow-listed Garrulus's IP addresses for good, earlier
+  than planned; solving the challenge stays as the fallback.)
 - ZOBODAT wants to use Garrulus to search names in its literature.
-- Not settled: showing abstracts; the written confirmation. Volumes before 2000 (`garrulus.first-year`) are left out for
+- Not settled: showing abstracts. Volumes before 2000 (`garrulus.first-year`) are left out for
   now: their volume list is read, their articles and PDFs are not.
 
 ## Decisions
@@ -81,7 +82,7 @@ against zobodat.at before it is confirmed and Markus agrees):
 
 ## Consequences
 
-- Going live is a sequence with Markus's go-ahead each step (spec section 9): ZOBODAT confirms the written summary;
+- Going live is a sequence with Markus's go-ahead each step (spec section 9): ZOBODAT confirmed the written summary (2026-12-21);
   indexer deployed first (V35, V36), then web; VM environment `GARRULUS_ZOBODAT_ENABLED=true`,
   `garrulus.http.challenge-hosts=zobodat.at`, `GARRULUS_CRAWL_HOST_DELAYS` with `zobodat.at=1s`, `garrulus.content.pdf.host-daily-caps=zobodat.at=40000`; one
   `ZOBODAT_SERIES` by hand and a look at the mapping; a pilot with one followed series shown to ZOBODAT; further series
