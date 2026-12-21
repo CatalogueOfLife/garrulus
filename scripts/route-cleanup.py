@@ -94,7 +94,8 @@ def onboarding_count(base, token, all_routes, deletes):
     hits = []
     for s in left_bare:
         time.sleep(0.2)
-        status, src = call(base, token, "GET", f"/api/admin/sources/{s}")
+        status, detail = call(base, token, "GET", f"/api/admin/sources/{s}")
+        src = (detail or {}).get("source")  # the journal's fields sit under "source"
         if status != 200 or not src:
             continue
         if (src.get("tier") == "FOLLOWED" and src.get("active") and not src.get("onboardedAt")
