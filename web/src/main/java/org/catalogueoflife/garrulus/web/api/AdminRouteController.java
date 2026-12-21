@@ -297,7 +297,8 @@ public class AdminRouteController {
 
   /** The indexer's VerifyRouteHandler: same type, payload and dedup key (a queued check is not doubled). */
   private long queueVerify(long routeId) {
-    return queue.enqueue("VERIFY_ROUTE", "{\"routeId\":" + routeId + "}", TaskPriority.LIVE, "verify-route:" + routeId);
+    // a check already queued in the background (the ZOBODAT job, seeding) is raised to LIVE, not joined behind the backlog
+    return queue.enqueueAtLeast("VERIFY_ROUTE", "{\"routeId\":" + routeId + "}", TaskPriority.LIVE, "verify-route:" + routeId);
   }
 
   /**

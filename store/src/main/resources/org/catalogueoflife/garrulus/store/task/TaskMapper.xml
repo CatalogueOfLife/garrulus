@@ -116,6 +116,12 @@
   </update>
 
   <!-- Not a failure: back to QUEUED at runAfter, giving back the attempt the claim took. Fenced like complete/fail. -->
+  <update id="raisePriority">
+    UPDATE task SET priority = #{priority, typeHandler=org.catalogueoflife.garrulus.store.task.TaskPriorityTypeHandler}
+    WHERE id = #{id} AND state = 'QUEUED'
+      AND priority &gt; #{priority, typeHandler=org.catalogueoflife.garrulus.store.task.TaskPriorityTypeHandler}
+  </update>
+
   <update id="defer">
     UPDATE task SET state = 'QUEUED', run_after = #{runAfter, jdbcType=TIMESTAMP_WITH_TIMEZONE},
       attempts = attempts - 1, locked_by = NULL, locked_at = NULL

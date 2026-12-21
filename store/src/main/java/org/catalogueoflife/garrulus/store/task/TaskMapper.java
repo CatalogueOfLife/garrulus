@@ -19,6 +19,9 @@ public interface TaskMapper {
 
   Long findLiveIdByDedupKey(@Param("dedupKey") String dedupKey);
 
+  /** Raises a QUEUED task to the priority given when it waits at a lower one; never lowers it. */
+  int raisePriority(@Param("id") long id, @Param("priority") TaskPriority priority);
+
   Task get(@Param("id") long id);
 
   List<Task> claim(@Param("types") Set<String> types, @Param("workerId") String workerId, @Param("limit") int limit);

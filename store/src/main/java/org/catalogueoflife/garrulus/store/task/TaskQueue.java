@@ -40,6 +40,17 @@ public class TaskQueue {
     throw new IllegalStateException("Could not enqueue task " + type + " with dedup key " + dedupKey);
   }
 
+  /**
+   * As {@link #enqueue(String, String, TaskPriority, String)}, but a QUEUED task holding the dedup key that waits at a
+   * lower priority is raised to this one (never lowered; a RUNNING task is left as it is). For a request that must run
+   * soon, such as an admin's "verify again", which would otherwise join a background task behind the backlog.
+   */
+  public long enqueueAtLeast(String type, String payloadJson, TaskPriority priority, @Nullable String dedupKey) {
+    long id = enqueue(type, payloadJson, priority, dedupKey);
+    if (dedupKey != null) mapper.raisePriority(id, priority);
+    return id;
+  }
+
   /** The QUEUED or RUNNING task holding the dedup key, or null. */
   public @Nullable Task live(String dedupKey) {
     Long id = mapper.findLiveIdByDedupKey(dedupKey);

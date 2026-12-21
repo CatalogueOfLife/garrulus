@@ -179,6 +179,11 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
     // a second click while the check is queued adds nothing
     assertThat(call("POST", path, null, "test-token").statusCode()).isEqualTo(202);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(1);
+    // a check queued in the background (the ZOBODAT job, seeding) is raised to LIVE, not left behind the backlog
+    jdbc.update("UPDATE task SET priority = 2");
+    assertThat(call("POST", path, null, "test-token").statusCode()).isEqualTo(202);
+    assertThat(jdbc.queryForObject("SELECT priority FROM task", Integer.class)).isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Long.class)).isEqualTo(1);
     // the route must belong to the journal named
     long other = jdbc.queryForObject("INSERT INTO source (openalex_id, title, tier, origin, active) "
         + "VALUES ('S2', 'Other', 'FOLLOWED', 'MANUAL', true) RETURNING id", Long.class);

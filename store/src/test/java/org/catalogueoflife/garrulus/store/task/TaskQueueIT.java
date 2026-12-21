@@ -103,6 +103,21 @@ class TaskQueueIT extends AbstractPostgresIT {
   }
 
   @Test
+  void enqueueAtLeastRaisesAQueuedTaskOfLowerPriority() {
+    long a = queue.enqueue("VERIFY", "{}", TaskPriority.BACKGROUND, "verify:1");
+    assertThat(queue.enqueueAtLeast("VERIFY", "{}", TaskPriority.LIVE, "verify:1")).isEqualTo(a);
+    assertThat(mapper.get(a).priority()).isEqualTo(TaskPriority.LIVE);
+    // never lowered
+    assertThat(queue.enqueueAtLeast("VERIFY", "{}", TaskPriority.BACKFILL, "verify:1")).isEqualTo(a);
+    assertThat(mapper.get(a).priority()).isEqualTo(TaskPriority.LIVE);
+    // a running task is left as it is
+    long b = queue.enqueue("VERIFY", "{}", TaskPriority.BACKGROUND, "verify:2");
+    queue.claim(Set.of("VERIFY"), "w1", 5);
+    assertThat(queue.enqueueAtLeast("VERIFY", "{}", TaskPriority.LIVE, "verify:2")).isEqualTo(b);
+    assertThat(mapper.get(b).priority()).isEqualTo(TaskPriority.BACKGROUND);
+  }
+
+  @Test
   void taskWithFutureRunAfterIsNotClaimedBeforeThen() {
     long later = queue.enqueue("PING", "{}", TaskPriority.LIVE, "later", Instant.now().plus(Duration.ofHours(1)));
     assertThat(queue.claim(Set.of("PING"), "w1", 5)).isEmpty();

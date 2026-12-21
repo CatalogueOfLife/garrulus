@@ -164,7 +164,8 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   with `{"status":"PAUSED"|"ACTIVE"}`. ACTIVE is an admin override: it skips `VERIFY_ROUTE`, also for a PENDING or
   BROKEN route (the journal page asks before it activates such a route). `POST
   /api/admin/sources/{id}/routes/{routeId}/verify` queues `VERIFY_ROUTE` again (202, LIVE, key `verify-route:<id>`, so a
-  queued check is not doubled; 404 for a route of another journal). `DELETE /api/admin/sources/{id}/routes/{routeId}`
+  queued check is not doubled, and one queued at a lower priority (the ZOBODAT job's, seeding's) is raised to LIVE; 404 for a
+  route of another journal). `DELETE /api/admin/sources/{id}/routes/{routeId}`
   removes the route for good with its HTML layer state (204; 404 as for verify); queued tasks of the route end on their
   own (a harvest running at that moment may fail one attempt first). When a followed, active, not ceased journal
   without an OpenAlex id that is not onboarded has no PENDING, VERIFIED or ACTIVE route left afterwards (whatever the
