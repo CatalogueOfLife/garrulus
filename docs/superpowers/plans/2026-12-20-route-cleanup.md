@@ -53,24 +53,37 @@ Totals: delete 161 (B2 119, B3 12, B4 11, B5 12, B7b 6, D1 1) and, depending on 
 
 ## Steps
 
-- [ ] 1. Deploy the route delete (web only); check `DELETE /api/admin/routes/<id>` on route 1523 (D1) by hand: 204, gone.
-- [ ] 2. B1 check: `POST /api/admin/routes/<id>/verify` for five B1 routes; read them back after the tasks ran.
-- [ ] 3. Write `scripts/route-cleanup.py` (Python 3, standard library only; `ADMIN_TOKEN` from the environment, base URL
+- [x] 1. Deploy the route delete (web only); check `DELETE /api/admin/routes/<id>` on route 1523 (D1) by hand: 204, gone.
+- [x] 2. B1 check: `POST /api/admin/routes/<id>/verify` for five B1 routes; read them back after the tasks ran.
+- [x] 3. Write `scripts/route-cleanup.py` (Python 3, standard library only; `ADMIN_TOKEN` from the environment, base URL
       `https://garrulus.app`; pages `GET /api/admin/routes?limit=500`; groups as in the table, B1 only with `--b1`;
       dry run by default, `--apply` to act with `DELETE /api/admin/routes/<id>` or `PATCH /api/admin/routes/<id>`
       `{"status":"PAUSED"}`; one request every 0.2 s; a TSV log of every action and answer). Commit it.
-- [ ] 4. Dry run; it also counts the followed journals without an OpenAlex id that are not onboarded and would be
+- [x] 4. Dry run; it also counts the followed journals without an OpenAlex id that are not onboarded and would be
       left without a usable route (each gets a BACKGROUND `ONBOARD_SOURCE`, a 120-day Crossref pass). Markus reads the
       output and says go.
-- [ ] 5. `--apply` (with `--b1` when step 2 says so). Expected: 161 (or 272) deletes and 27 pauses, all 204/200.
-- [ ] 6. Read the counts again (`GET /api/admin/routes?status=BROKEN` total): expected 0 BROKEN FEED routes of origin
+- [x] 5. `--apply` (with `--b1` when step 2 says so). Expected: 161 (or 272) deletes and 27 pauses, all 204/200.
+- [x] 6. Read the counts again (`GET /api/admin/routes?status=BROKEN` total): expected 0 BROKEN FEED routes of origin
       ADMIN, 0 BROKEN DISCOVERED routes.
 - [ ] 7. Site lookups for the B4 and B5 journals (23), by hand on the admin Journals page; add the feeds that pass.
 - [ ] 8. Work through "Inspect, no bulk action"; note the outcome here and move this plan to `docs/archive/plans`.
+
+## Outcome (2026-12-21)
+
+- Step 1: `DELETE /api/admin/routes/1523` answered 204, a second call 404.
+- Step 2: the five B1 routes checked (1969 Ibis, 1841 Medical and Veterinary Entomology, 1732 Journal of Zoology, 1655
+  The Plant Journal, 1556 Ethology) all passed: Wiley no longer refuses the VM. B1 was not deleted; the other 105 were
+  verified again, and all 116 Wiley `/feed/` routes are ACTIVE.
+- Steps 4 and 5: 3,018 routes read; 161 deleted (B2 119, B3 12, B4 11, B5 13, B7b 6; B5 had one more OJS gateway
+  answering HTML than the snapshot) and 27 paused (B6 22, B7a 5), all 204/200; 42 journals were left without a usable
+  route, none of them sent back to onboarding (each has an OpenAlex id or was onboarded). Log:
+  `route-cleanup-2026-12-21.tsv` in the RSS feeds data folder.
+- Step 6: 2,857 routes, 0 BROKEN (1,956 ACTIVE, 775 PENDING, 75 VERIFIED, 51 PAUSED).
 
 ## Lessons for adding routes in bulk
 
 - Check robots.txt before registering: 131 of the 2026-12-20 routes (Wiley, Chicago, APA) fail on it. The old-feed check
   of that day fetched the feeds without reading robots.txt; Garrulus's own `VERIFY_ROUTE` then refused them.
-- Wiley serves feeds only at `/feed/<issn>/most-recent` (allowed by robots.txt) and answers the VM with HTTP 403 for most
-  journals; a Wiley journal's feed is not worth adding until that changes.
+- Wiley serves feeds only at `/feed/<issn>/most-recent` (allowed by robots.txt). It answered the VM with HTTP 403 for
+  most journals on 2026-12-20 and served them all on 2026-12-21: a refusal of a whole publisher may be passing, so check
+  a sample again before deleting.
