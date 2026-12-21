@@ -10,23 +10,38 @@ import java.util.Set;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
  * An external service that is down (a retryable {@link HttpProblem}: 429/503 or a 5xx or an I/O failure that
  * PoliteHttp's own retries did not get past) must not turn a harvest page into a DEAD task. The harvest handlers enqueue
- * the same page again after {@code garrulus.harvest.outage-delay} (30 minutes by default) and complete.
+ * the same page again after {@code garrulus.harvest.outage-delay} (30 minutes by default) and complete. A route's page
+ * that has met an outage for {@code garrulus.harvest.outage-route-limit} (3 days by default) is not tried again: its
+ * site is down for good, or answers that page with a 5xx every time ({@link #outlasted}).
  */
 @Component
 public class HarvestOutage {
 
+  /** The default of {@code garrulus.harvest.outage-route-limit}. */
+  public static final Duration ROUTE_LIMIT = Duration.ofDays(3);
+
   private final Duration delay;
+  private final Duration routeLimit;
   private final Clock clock;
 
-  public HarvestOutage(@Value("${garrulus.harvest.outage-delay:30m}") Duration delay, Clock clock) {
+  @Autowired
+  public HarvestOutage(@Value("${garrulus.harvest.outage-delay:30m}") Duration delay,
+      @Value("${garrulus.harvest.outage-route-limit:3d}") Duration routeLimit, Clock clock) {
     this.delay = delay;
+    this.routeLimit = routeLimit;
     this.clock = clock;
+  }
+
+  /** With the default route limit. */
+  public HarvestOutage(Duration delay, Clock clock) {
+    this(delay, ROUTE_LIMIT, clock);
   }
 
   /**
@@ -65,6 +80,14 @@ public class HarvestOutage {
 
   private static boolean apiHost(@Nullable String host) {
     return host != null && API_HOSTS.contains(host.strip().toLowerCase(Locale.ROOT));
+  }
+
+  /**
+   * Whether a route's page whose outage started at {@code since} (null: it has met none yet) has met it for the whole
+   * route limit, and is given up.
+   */
+  public boolean outlasted(@Nullable Instant since) {
+    return since != null && !since.plus(routeLimit).isAfter(clock.instant());
   }
 
   /** When the deferred page is due. */

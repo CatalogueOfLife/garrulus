@@ -34,18 +34,24 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code HARVEST_<layer>}: one page of a {@link HarvestLayer} per task. Payload
- * {@code {"scope","routeId","sourceIds":[…],"from","until","mode","position","runId"}}; the first task has no
- * position and no run. Each task stores its page through {@link LayerWriter}, enqueues its continuation (with the
- * task's own run_after, so the job keeps its place in the queue) and completes, so a crash re-runs at most one page. The task's priority is the content priority of its new works.
+ * {@code {"scope","routeId","sourceIds":[…],"from","until","mode","position","runId","outageSince"}}; the first task
+ * has no position and no run, and only a page deferred by an outage has {@code outageSince}. Each task stores its page
+ * through {@link LayerWriter}, enqueues its continuation (with the task's own run_after, so the job keeps its place
+ * in the queue) and completes, so a crash re-runs at most one page. The task's priority is the content priority of
+ * its new works.
  *
  * <p>The run is a {@code harvest_run} with the layer's adapter ({@code _ONBOARDING} or {@code _BACKFILL} appended in
  * those modes). An outage ({@link HarvestOutage}) leaves the run DEFERRED and enqueues the same page again after the
- * outage delay without using an attempt. A refusal of the crawling policy ({@link CrawlRefused}: robots.txt disallows
- * the URL, or the site's {@code Content-Signal} says {@code search=no}, then recorded as the route's {@code opt_out})
- * marks the route BROKEN at once, its run FAILED, and the task ends DONE. Any other failure marks the run FAILED, is
- * written to the route's {@code last_error} and is thrown; the attempt that makes a LIVE or ONBOARDING task DEAD also marks the route
- * BROKEN. The last page marks the run DONE after {@link #lastPage}; a continuation that finds its journal gone,
- * its route dropped by a merge or its journal ceased ends the job there and marks the run DONE too. The handler is off while
+ * outage delay without using an attempt, with the time its outage started ({@code outageSince}, kept from deferral
+ * to deferral). A route's page whose outage has lasted {@code garrulus.harvest.outage-route-limit} is given up: the
+ * run FAILED and, as for a failure on the last attempt, a LIVE or ONBOARDING route BROKEN (a BACKFILL only records
+ * the error); the task ends DONE. A job without a route (a fixed API) waits out any outage. A refusal of the
+ * crawling policy ({@link CrawlRefused}: robots.txt disallows the URL, or the site's {@code Content-Signal} says
+ * {@code search=no}, then recorded as the route's {@code opt_out}) marks the route BROKEN at once, its run FAILED,
+ * and the task ends DONE. Any other failure marks the run FAILED, is written to the route's {@code last_error} and
+ * is thrown; the attempt that makes a LIVE or ONBOARDING task DEAD also marks the route BROKEN. The last page marks
+ * the run DONE after {@link #lastPage}; a continuation that finds its journal gone, its route dropped by a merge or
+ * its journal ceased ends the job there and marks the run DONE too. The handler is off while
  * {@code garrulus.layers.<layer>.enabled} is false; its tasks then wait in the queue.
  */
 public abstract class LayerHarvestHandler implements TaskHandler {
@@ -134,11 +140,17 @@ public abstract class LayerHarvestHandler implements TaskHandler {
         return;
       }
       if (HarvestOutage.retryable(e) != null) {
+        String sinceText = WorksPager.text(p, "outageSince");
+        Instant since = sinceText == null ? null : Instant.parse(sinceText);
+        if (routeId != null && outage.outlasted(since)) {
+          routeOutlasted(mode, runId, routeId, since, e);
+          return;
+        }
         Instant retryAt = outage.retryAt();
         LOG.warn("{} harvest of {} from {}: {}; the page is retried at {}", layer, scope, from, e.getMessage(),
             retryAt);
         runs.setState(runId, "DEFERRED", null);
-        queue.enqueue(type(), payload(job, position), task.priority(),
+        queue.enqueue(type(), payload(job, position, since != null ? since : clock.instant()), task.priority(),
             HarvestOutage.key(key(layer, scope, mode, from, position), retryAt), retryAt);
         return;
       }
@@ -257,6 +269,23 @@ public abstract class LayerHarvestHandler implements TaskHandler {
     }
   }
 
+  /**
+   * A route's page met an outage for the whole route limit: its site is down for good or answers that page with a 5xx
+   * every time (Arnaldoa's OAI set: HTTP 500 for 11 days). The job ends, its run FAILED; a LIVE or ONBOARDING job marks
+   * the route BROKEN, so {@code VERIFY_ROUTE} (or an admin) revives it, a BACKFILL only records the error.
+   */
+  private void routeOutlasted(LayerMode mode, long runId, long routeId, Instant since, Exception e) {
+    String error = WorksPager.error(e) + " (failing since " + since + ")";
+    runs.setState(runId, "FAILED", error);
+    if (mode == LayerMode.BACKFILL) {
+      routes.setError(routeId, error);
+    } else {
+      routes.setStatus(routeId, "BROKEN", error);
+    }
+    LOG.warn("{} route {}: an outage since {}, the job ends{}: {}", layer().layer(), routeId, since,
+        mode == LayerMode.BACKFILL ? "" : " and the route is BROKEN", error);
+  }
+
   /** Called once the last page of a job is stored, before its run is DONE: by default the route worked. */
   protected void lastPage(LayerJob job) {
     if (job.routeId() != null) routes.markOk(job.routeId(), clock.instant());
@@ -299,9 +328,15 @@ public abstract class LayerHarvestHandler implements TaskHandler {
   }
 
   static String payload(LayerJob job, @Nullable String position) {
+    return payload(job, position, null);
+  }
+
+  /** A page's payload; {@code outageSince} only for a page deferred by an outage. */
+  static String payload(LayerJob job, @Nullable String position, @Nullable Instant outageSince) {
     Map<String, Object> m = fields(job.scope(), job.routeId(), job.sourceIds(), job.from(), job.until(), job.mode());
     m.put("position", position);
     m.put("runId", job.runId());
+    if (outageSince != null) m.put("outageSince", outageSince.toString());
     return WorksPager.json(m);
   }
 

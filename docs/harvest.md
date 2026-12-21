@@ -129,7 +129,13 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   before Crossref and OpenAlex, `median_hours` and `p90_hours` of the lead, and `only_feed` (works only `FEED` found, 14
   days after their first sighting); `GET /api/admin/status` returns the newest as `feedLead`, the Status page shows it.
 - `GARRULUS_HARVEST_OUTAGE_DELAY` (30m): a harvest or onboarding page that meets an outage is enqueued again after
-  this delay instead of failing.
+  this delay instead of failing. The deferred page carries `outageSince`, when its outage started, from deferral to
+  deferral (a page that succeeds starts afresh).
+- `GARRULUS_HARVEST_OUTAGE_ROUTE_LIMIT` (3d): a route's page that has met an outage this long is given up, because the
+  site is down for good or answers that page with a 5xx every time (Arnaldoa's OAI set answered HTTP 500 for 11 days,
+  534 deferrals, and the route never became BROKEN). The run is FAILED, a LIVE or ONBOARDING route becomes BROKEN with
+  the error and "failing since" (`VERIFY_ROUTE` revives it), a BACKFILL only records the error on the route; the task
+  ends DONE. Jobs without a route (OpenAlex, Crossref and the other fixed APIs) wait out any outage.
 - Placeholder deposits: a record whose title is a publisher's stand-in (`TitleText.isPlaceholder`: "Title Pending",
   optionally with a number; Meat and Muscle Biology mints DOIs as "Title Pending 26137" dated 10 years ahead) is not
   yet a record of the article. Every harvest skips it (OpenAlex pages, Crossref before its OpenAlex lookup, the

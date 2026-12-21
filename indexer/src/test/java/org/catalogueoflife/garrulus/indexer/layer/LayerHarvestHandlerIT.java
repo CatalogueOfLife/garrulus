@@ -223,6 +223,83 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(fake.positions).containsExactly(null, SECOND, SECOND);
   }
 
+  /** The {@code outageSince} of the queued page of this test's job, or null. */
+  private @Nullable Instant queuedOutageSince() {
+    String since = jdbc.queryForObject("SELECT payload->>'outageSince' FROM task WHERE state = 'QUEUED' "
+        + "AND type = 'HARVEST_OAI'", String.class);
+    return since == null ? null : Instant.parse(since);
+  }
+
+  /** Makes the queued page due and dates its outage back by the given time. */
+  private void outageStartedAgo(Duration ago) {
+    jdbc.update("UPDATE task SET run_after = now(), payload = jsonb_set(payload, '{outageSince}', to_jsonb(?::text)) "
+        + "WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'", Instant.now().minus(ago).toString());
+  }
+
+  @Test
+  void aDeferredPageKeepsTheStartOfItsOutage() throws Exception {
+    fake.failOn = SECOND;
+    enqueueFirst(LayerMode.LIVE, TaskPriority.LIVE);
+    Instant before = Instant.now();
+    drain();
+    Instant since = queuedOutageSince();
+    assertThat(since).isBetween(before.minusSeconds(1), Instant.now().plusSeconds(1));
+
+    // the page meets the outage again: its outage still started then
+    jdbc.update("UPDATE task SET run_after = now() WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'");
+    assertThat(drain()).isEqualTo(1);
+    assertThat(queuedOutageSince()).isEqualTo(since);
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+  }
+
+  @Test
+  void aRouteOutageBeyondTheLimitMarksTheRouteBroken() throws Exception {
+    fake.failOn = "start";
+    enqueueFirst(LayerMode.LIVE, TaskPriority.LIVE);
+    drain();
+    outageStartedAgo(Duration.ofDays(4));
+
+    // three days of outage on the same page: the route's site is down for good (Arnaldoa: HTTP 500 for 11 days)
+    assertThat(drain()).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isZero();
+    assertThat(count("SELECT count(*) FROM task WHERE state = 'DEAD'")).isZero();
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(routeId).lastError()).contains("HTTP 503", "failing since");
+    HarvestRun run = runs.recent(1).getFirst();
+    assertThat(run.state()).isEqualTo("FAILED");
+    assertThat(run.error()).contains("HTTP 503");
+  }
+
+  @Test
+  void aBackfillOutageBeyondTheLimitEndsTheJobAndLeavesTheRouteActive() throws Exception {
+    fake.failOn = "start";
+    enqueueFirst(LayerMode.BACKFILL, TaskPriority.BACKFILL);
+    drain();
+    outageStartedAgo(Duration.ofDays(4));
+
+    // the history gives up, the daily harvest goes on: the route stays ACTIVE and says why
+    assertThat(drain()).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isZero();
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(routes.get(routeId).lastError()).contains("HTTP 503");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("FAILED");
+  }
+
+  @Test
+  void aJobWithoutARouteWaitsOutAnyOutage() throws Exception {
+    fake.failOn = "start";
+    queue.enqueue(handler.type(), LayerHarvestHandler.firstPayload("s" + sourceId, null, List.of(sourceId), from(),
+        null, LayerMode.LIVE), TaskPriority.LIVE,
+        LayerHarvestHandler.key(Layer.OAI, "s" + sourceId, LayerMode.LIVE, from(), null));
+    drain();
+    outageStartedAgo(Duration.ofDays(4));
+
+    // a fixed API (OpenAlex, Crossref) comes back: its job is never given up
+    assertThat(drain()).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isEqualTo(1);
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DEFERRED");
+  }
+
   @Test
   void otherFailureMarksRunFailedAndThrows() {
     HarvestLayer broken = new HarvestLayer() {

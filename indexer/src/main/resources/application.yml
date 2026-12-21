@@ -83,6 +83,7 @@ garrulus:
     crossref-cron: ${GARRULUS_HARVEST_CROSSREF_CRON:0 0 3 * * *}
     # a harvest or onboarding page that meets an outage (a retryable HTTP failure) is enqueued again after this delay
     outage-delay: ${GARRULUS_HARVEST_OUTAGE_DELAY:30m}
+    outage-route-limit: ${GARRULUS_HARVEST_OUTAGE_ROUTE_LIMIT:3d}
 
   translation:
     # machine translation of titles into English through a local LibreTranslate (like gnfinder, not an external service);

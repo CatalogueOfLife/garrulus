@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.catalogueoflife.garrulus.indexer.http.CrawlRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.junit.jupiter.api.Test;
@@ -47,5 +51,20 @@ class HarvestOutageTest {
         "robots.txt of https://journal.example.org disallows /feed"))).isNull();
     assertThat(HarvestOutage.retryable(new CrawlRefused(feed, CrawlRefused.Reason.SEARCH_OPT_OUT,
         "https://journal.example.org asks not to be used for search (Content-Signal search=no)"))).isNull();
+  }
+
+  @Test
+  void aRouteOutageOutlastsItsLimit() {
+    Instant now = Instant.parse("2026-12-21T12:00:00Z");
+    HarvestOutage o = new HarvestOutage(Duration.ofMinutes(30), Duration.ofDays(3), Clock.fixed(now, ZoneOffset.UTC));
+    // a page that has not met an outage before, or met it recently, is tried again
+    assertThat(o.outlasted(null)).isFalse();
+    assertThat(o.outlasted(now.minus(Duration.ofDays(2)))).isFalse();
+    // a page that has met an outage for the whole limit is not (Arnaldoa's OAI set answered HTTP 500 for 11 days)
+    assertThat(o.outlasted(now.minus(Duration.ofDays(3)))).isTrue();
+    assertThat(o.outlasted(now.minus(Duration.ofDays(11)))).isTrue();
+    // the limit defaults to 3 days
+    assertThat(new HarvestOutage(Duration.ofMinutes(30), Clock.fixed(now, ZoneOffset.UTC))
+        .outlasted(now.minus(Duration.ofDays(3)))).isTrue();
   }
 }
