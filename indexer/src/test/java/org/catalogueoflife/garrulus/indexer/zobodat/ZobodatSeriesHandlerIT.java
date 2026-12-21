@@ -600,7 +600,11 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     var refusal = stubFor(get(urlPathEqualTo("/publikation_series.php")).withQueryParam("id", equalTo("2853"))
         .withQueryParam("volumes_p", absent()).atPriority(1)
         .willReturn(aResponse().withHeader("Content-Type", "text/html").withBody("<html><body>Please wait</body></html>")));
-    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, T0));
+    // a later run: it starts after the setup's reads (read_at is the database's now()), or the walk would take the
+    // series as read in this run already and never fetch the refusal
+    java.time.Instant later = jdbc.queryForObject("SELECT max(read_at) FROM zobodat_series", java.sql.Timestamp.class)
+        .toInstant().plusSeconds(1).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    h.handle(task(ZobodatSeriesHandler.startPayload(), 1, later));
     String first = jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'ZOBODAT_SERIES'", String.class);
     jdbc.update("DELETE FROM task");
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> h.handle(task(first, 1, null)))
