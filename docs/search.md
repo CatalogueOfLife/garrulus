@@ -107,6 +107,6 @@ cannot be rebuilt from it.
   (`EsTestContainer`), an index prefix `garrulus-test-<random>`, the sync off; `SearchFixtures.indexAll` writes the fixture
   works through the real loader and writer and refreshes. Indexer ITs set `garrulus.search.sync-enabled=false` (the
   `AbstractPostgresIT` default) unless they test the sync.
-- **V37 (later; V35 is the collections, V36 the ZOBODAT route; with Markus's go-ahead, after the new `web` is out and each shown to have no other reader):** drops `work.fts`
+- **V38 (later; V35 is the collections, V36 the ZOBODAT route, V37 the mention context index; with Markus's go-ahead, after the new `web` is out and each shown to have no other reader):** drops `work.fts`
   with `work_fts_idx`, `work_list_date_idx`, `work_list_date_named_idx` and `work_language_idx`. V33 left them in place because the
   old `web` still reads them; `workMatches` still has a `q` clause on `fts`, which goes first.

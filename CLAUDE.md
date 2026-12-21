@@ -30,7 +30,7 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
 https://garrulus.app is the only installation (no test server; unadvertised, brief breakage is acceptable). The full
 OpenAlex backfill (2010 to 2026) has run there. The work search runs on Elasticsearch (ADR-0016, deployed 2026-12-15).
 Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done without it:
-- `SEARCH_SCALE_TEST` and migration V37 (`docs/search.md`; V34 is the licence values and pages, V35 the collections, V36 the ZOBODAT route).
+- `SEARCH_SCALE_TEST` and migration V38 (`docs/search.md`; V34 is the licence values and pages, V35 the collections, V36 the ZOBODAT route, V37 the mention context index).
 - `LICENCE_BACKFILL` after the V34 deploy (`docs/running.md`, licence task types).
 - The first `PDF_PENDING` catch-up after the PDF route's deploy (`docs/pdf-route.md`).
 - Live checks of `feed-templates.tsv` rows and the GBIF steps of the feed and HTML adapter dev checks

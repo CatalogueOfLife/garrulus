@@ -144,6 +144,26 @@ class SchemaIT extends AbstractPostgresIT {
   }
 
   @Test
+  void v37IndexesMentionContexts() throws Exception {
+    // the foreign keys' ON DELETE SET NULL looks the mentions up by context_id: without these indexes every deleted
+    // classification context scanned the whole mention table
+    String valid = "SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid"
+        + " WHERE c.relname = ? AND i.indisvalid AND pg_get_indexdef(i.indexrelid) LIKE ?";
+    assertThat(jdbc.queryForObject(valid, Integer.class, "mention_context_idx", "%ON public.mention USING btree (context_id)%"))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject(valid, Integer.class, "mention_pending_context_idx",
+        "%ON public.mention_pending USING btree (context_id)%")).isEqualTo(1);
+    // V37 runs again without error (the indexes may have been built by hand before the deploy)
+    String sql = new String(getClass().getResourceAsStream("/db/migration/V37__mention_context_index.sql").readAllBytes(),
+        java.nio.charset.StandardCharsets.UTF_8);
+    for (String statement : sql.replaceAll("(?m)^--.*$", "").split(";")) {
+      if (!statement.isBlank()) jdbc.execute(statement);
+    }
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_indexes WHERE indexname LIKE 'mention%context_idx'",
+        Integer.class)).isEqualTo(2);
+  }
+
+  @Test
   void digestSettingsAreChecked() {
     assertThatThrownBy(() -> jdbc.update("INSERT INTO app_user (digest_frequency) VALUES ('HOURLY')"))
         .isInstanceOf(DataIntegrityViolationException.class);
