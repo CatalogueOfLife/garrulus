@@ -445,8 +445,10 @@ class AdminRouteControllerIT extends AbstractPostgresIT {
   @Test
   void deleteNeedsTheToken() throws Exception {
     long id = insertRoute(source, "OAI", "{\"base\":\"https://a.example.org/oai\"}", "ACTIVE");
-    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + id, null, null).statusCode()).isEqualTo(401);
+    assertThat(call("DELETE", "/api/admin/sources/" + source + "/routes/" + id, null, "wrong").statusCode()).isEqualTo(401);
     assertThat(call("DELETE", "/api/admin/routes/" + id, null, "wrong").statusCode()).isEqualTo(401);
+    // no header is a session write: XSRF refuses it before the handler
+    assertThat(call("DELETE", "/api/admin/routes/" + id, null, null).statusCode()).isEqualTo(403);
     assertThat(routes()).isEqualTo(1);
   }
 
