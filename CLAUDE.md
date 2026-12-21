@@ -36,8 +36,9 @@ Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done w
 - Live checks of `feed-templates.tsv` rows and the GBIF steps of the feed and HTML adapter dev checks
   (`docs/archive/dev-checks/m6d-dev-check.md`, `m6e-dev-check.md`); HTML adapters ship with no routes.
 - `scripts/m6d-research-journals.sh` (`docs/repository-layers.md`), journal merges, re-sampling speed-ups.
-- J-STAGE stays off on garrulus.app (its WebAPI terms, `docs/repository-layers.md`); the institutional (KU) route stays
-  off until the KU library confirms in writing which licences permit TDM (`docs/content.md`).
+- The institutional (KU) route stays off until the KU library confirms in writing which licences permit TDM
+  (`docs/content.md`). (J-STAGE has been on on garrulus.app since 2026-12-11, by Markus's decision; its WebAPI terms:
+  `docs/repository-layers.md`.)
 - One open question in `docs/archive/dev-checks/m6c-dev-check.md`.
 - ZOBODAT confirmed the agreement on 2026-12-21 and allow-listed our IP addresses. It is built (ADR-0017, V36) and
   `garrulus.zobodat.enabled` is off; going live waits for the deploy and Markus's go-ahead each step (`docs/adr/0017-zobodat.md`).
