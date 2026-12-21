@@ -924,6 +924,11 @@ export const verifyAdminRoute = (id: number, routeId: number) =>
 /** Pause or activate any route by its id, also a publisher feed, which has no journal. */
 export const setAdminRouteStatusById = (routeId: number, status: 'PAUSED' | 'ACTIVE') =>
   send<AdminRoute>('PATCH', `/api/admin/routes/${routeId}`, { status });
+/** Deletes the journal's route for good (204). */
+export const deleteAdminRoute = (id: number, routeId: number) =>
+  send<void>('DELETE', `/api/admin/sources/${id}/routes/${routeId}`);
+/** Deletes any route by its id, also a publisher feed (204). */
+export const deleteAdminRouteById = (routeId: number) => send<void>('DELETE', `/api/admin/routes/${routeId}`);
 /** Queues the check of any route by its id again. */
 export const verifyAdminRouteById = (routeId: number) => send<{ id: number }>('POST', `/api/admin/routes/${routeId}/verify`);
 /**

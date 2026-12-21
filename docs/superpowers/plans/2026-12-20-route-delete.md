@@ -29,7 +29,7 @@ usable route (the rule of `VerifyRouteHandler.onboardWithoutRoute`); a "Delete" 
 - Deleting a PAUSED or BROKEN route of a not-onboarded journal whose other routes are all BROKEN: onboarding is queued
   (the deleted route was not usable, but the journal still has none; pinned in Task 2).
 - Deleting a publisher feed (`source_id` null) by id: 204, no onboarding lookup on a null id (pinned in Task 2).
-- Deleting an HTML route with `html_route`/`html_route_issue` rows: cascades, no FK error (pinned in Task 1).
+- Deleting an HTML route with `html_route`/`html_issue` rows: cascades, no FK error (pinned in Task 1).
 - The confirmation copy for an automatic origin (SEED, DISCOVERED, REGISTERED) names re-creation and Pause (Task 3).
 
 ---
@@ -45,7 +45,7 @@ usable route (the rule of `VerifyRouteHandler.onboardWithoutRoute`); a "Delete" 
 - Produces: `int delete(@Param("id") long id)` — deletes the route (its HTML layer state cascades); returns 0 or 1.
 
 - [ ] **Step 1: Write the failing test** `deleteRemovesRouteAndItsHtmlState`: insert a source and an `HTML` route, one
-  `html_route` row and one `html_route_issue` row for it (columns from `V22__html_layer.sql`); `assertThat(mapper.delete(id)).isEqualTo(1)`;
+  `html_route` row and one `html_issue` row for it (columns from `V22__html_layer.sql`); `assertThat(mapper.delete(id)).isEqualTo(1)`;
   `mapper.get(id)` is null; both html tables have 0 rows for the route; `mapper.delete(id)` again returns 0.
 - [ ] **Step 2: Run** `mvn -B -pl store -am verify -Dit.test=SourceRouteMapperIT` — expect a compile failure (no `delete`).
 - [ ] **Step 3: Implement** `<delete id="delete" flushCache="true">DELETE FROM source_route WHERE id = #{id}</delete>`

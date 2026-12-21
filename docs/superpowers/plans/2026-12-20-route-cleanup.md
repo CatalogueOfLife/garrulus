@@ -59,7 +59,9 @@ Totals: delete 161 (B2 119, B3 12, B4 11, B5 12, B7b 6, D1 1) and, depending on 
       `https://garrulus.app`; pages `GET /api/admin/routes?limit=500`; groups as in the table, B1 only with `--b1`;
       dry run by default, `--apply` to act with `DELETE /api/admin/routes/<id>` or `PATCH /api/admin/routes/<id>`
       `{"status":"PAUSED"}`; one request every 0.2 s; a TSV log of every action and answer). Commit it.
-- [ ] 4. Dry run; Markus reads the output and says go.
+- [ ] 4. Dry run; it also counts the followed journals without an OpenAlex id that are not onboarded and would be
+      left without a usable route (each gets a BACKGROUND `ONBOARD_SOURCE`, a 120-day Crossref pass). Markus reads the
+      output and says go.
 - [ ] 5. `--apply` (with `--b1` when step 2 says so). Expected: 161 (or 272) deletes and 27 pauses, all 204/200.
 - [ ] 6. Read the counts again (`GET /api/admin/routes?status=BROKEN` total): expected 0 BROKEN FEED routes of origin
       ADMIN, 0 BROKEN DISCOVERED routes.

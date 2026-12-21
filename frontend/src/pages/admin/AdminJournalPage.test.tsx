@@ -273,6 +273,16 @@ describe('AdminJournalPage', () => {
     expect(await screen.findByText('The check of route 7 is queued.')).toBeInTheDocument();
     expect(called).toBe(true);
   });
+  it('deletesARoute', async () => {
+    useDetail(detail({ routes: [{ id: 7, layer: 'OAI', status: 'BROKEN', origin: 'ADMIN', lastError: 'Identify failed', config: { base: 'https://epub.jku.at/oai', set: 'obvulilbb' } }] }));
+    let deleted = false;
+    server.use(http.delete('/api/admin/sources/5/routes/7', () => { deleted = true; return new HttpResponse(null, { status: 204 }); }));
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(deleted).toBe(true));
+  });
   it('editsHomepageAndAddsIssn', async () => {
     useDetail(detail({ source: { ...detail().source, homepage: 'https://a.example/j', issnL: '1234-5678' } }));
     const bodies: unknown[] = [];
