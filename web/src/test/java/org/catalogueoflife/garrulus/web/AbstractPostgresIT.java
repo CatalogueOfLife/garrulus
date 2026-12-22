@@ -5,7 +5,6 @@ import org.catalogueoflife.garrulus.search.query.JournalFacts;
 import org.catalogueoflife.garrulus.search.test.EsTestContainer;
 import org.catalogueoflife.garrulus.search.test.SearchFixtures;
 import org.catalogueoflife.garrulus.store.search.SearchDocMapper;
-import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -79,10 +78,6 @@ public abstract class AbstractPostgresIT {
 
   static {
     POSTGRES.start();
-    Flyway.configure()
-        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
+    TestMigrations.migrate(POSTGRES, "classpath:db/migration");
   }
 }

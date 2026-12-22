@@ -2,7 +2,6 @@ package org.catalogueoflife.garrulus.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -45,11 +44,7 @@ class SchemaCheckIT {
   void checksumMismatchGivesTheOtherMessage() {
     try (PostgreSQLContainer db = new PostgreSQLContainer("postgres:19")) {
       db.start();
-      Flyway flyway = Flyway.configure()
-          .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
-          .locations("classpath:db/migration")
-          .load();
-      flyway.migrate();
+      TestMigrations.migrate(db, "classpath:db/migration");
       try (var c = java.sql.DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
            var st = c.createStatement()) {
         st.executeUpdate("UPDATE flyway_schema_history SET checksum = 12345 WHERE version = '1'");
@@ -78,11 +73,7 @@ class SchemaCheckIT {
     try (PostgreSQLContainer db = new PostgreSQLContainer("postgres:19")) {
       db.start();
       // store's migrations plus a migration this web build has never heard of, as after a newer indexer ran
-      Flyway.configure()
-          .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
-          .locations("classpath:db/migration", "classpath:db-future")
-          .load()
-          .migrate();
+      TestMigrations.migrate(db, "classpath:db/migration", "classpath:db-future");
       try (ConfigurableApplicationContext ctx = run(db)) {
         assertThat(ctx.isRunning()).isTrue();
       }

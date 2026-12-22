@@ -14,6 +14,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(classes = SearchTestApplication.class, properties = {
     "mybatis.configuration.map-underscore-to-camel-case=true",
+    // as in the indexer: CREATE INDEX CONCURRENTLY (V37) waits forever for Flyway's transactional lock
+    "spring.flyway.postgresql.transactional-lock=false",
     "garrulus.search.sync-enabled=false"})
 public abstract class AbstractSearchIT {
 

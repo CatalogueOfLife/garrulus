@@ -16,6 +16,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    postgresql:
+      # Flyway's default lock keeps a transaction open while it migrates, and CREATE INDEX CONCURRENTLY (V37) waits for
+      # every open transaction: the migration would wait for Flyway itself, forever. false = a session-level lock
+      transactional-lock: false
 
 mybatis:
   configuration:
