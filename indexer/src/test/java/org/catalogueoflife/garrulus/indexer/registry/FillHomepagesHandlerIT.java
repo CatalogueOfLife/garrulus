@@ -48,6 +48,7 @@ class FillHomepagesHandlerIT extends AbstractPostgresIT {
   @BeforeEach
   void reset() {
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM work"); // other ITs leave works that refer to a source (shared database, any class order)
     jdbc.update("DELETE FROM source");
     jdbc.update("DELETE FROM task WHERE type = 'FILL_HOMEPAGES'");
     API.resetAll();

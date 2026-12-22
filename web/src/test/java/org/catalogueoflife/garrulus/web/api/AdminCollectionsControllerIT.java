@@ -27,6 +27,7 @@ class AdminCollectionsControllerIT extends AbstractPostgresIT {
   void clean() {
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM collection");
+    jdbc.update("DELETE FROM work"); // other ITs leave works that refer to a source (shared database, any class order)
     jdbc.update("DELETE FROM source");
   }
 

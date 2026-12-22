@@ -32,6 +32,8 @@ class GenusGuardIT extends AbstractPostgresIT {
   void clean() {
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM work");
+    // a name keeps the kind and rank it was first stored with: another IT's "Carabus" without the rank GENUS is not guarded
+    jdbc.execute("TRUNCATE name_string CASCADE");
     jdbc.update("DELETE FROM name_ubiquity");
     jdbc.update("DELETE FROM xr_release");
     jdbc.update("INSERT INTO xr_release (key, alias, current, state) VALUES (1, 'COL XR 1', true, 'CURRENT')");

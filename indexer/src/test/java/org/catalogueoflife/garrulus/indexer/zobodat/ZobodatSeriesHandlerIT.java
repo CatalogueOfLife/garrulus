@@ -63,6 +63,7 @@ class ZobodatSeriesHandlerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM zobodat_series");
     jdbc.update("DELETE FROM collection");
     jdbc.update("DELETE FROM source_route");
+    jdbc.update("DELETE FROM work"); // other ITs leave works that refer to a source (shared database, any class order)
     jdbc.update("DELETE FROM source");
   }
 
