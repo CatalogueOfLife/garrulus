@@ -29,6 +29,8 @@ pipeline {
 
   stages {
     stage('Build') {
+      // A test that hangs must not hold the job (V37 hung it overnight on 2026-12-21; no concurrent builds)
+      options { timeout(time: 45, unit: 'MINUTES') }
       parallel {
         stage('Backend') {
           steps {
@@ -60,6 +62,8 @@ pipeline {
       // A single-branch job builds only main (`when { branch }` never matches outside Multibranch). params.TARGET is
       // null on the first run of the job, before Jenkins knows the parameter.
       when { expression { (params.TARGET ?: 'none') != 'none' } }
+      // Above the health checks' own limits (indexer 15 minutes, web 3), so that those report first
+      options { timeout(time: 30, unit: 'MINUTES') }
       steps {
         sh '''
           set -eu
