@@ -230,9 +230,19 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     return since == null ? null : Instant.parse(since);
   }
 
+  /**
+   * Makes the queued page due, as if its retry delay had passed. Its dedup key holds the minute of its retry: it gets
+   * another one, or the page deferred again within the same minute would collide with it while it runs.
+   */
+  private void retryIsDue() {
+    jdbc.update("UPDATE task SET run_after = now(), dedup_key = dedup_key || '-earlier' "
+        + "WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'");
+  }
+
   /** Makes the queued page due and dates its outage back by the given time. */
   private void outageStartedAgo(Duration ago) {
-    jdbc.update("UPDATE task SET run_after = now(), payload = jsonb_set(payload, '{outageSince}', to_jsonb(?::text)) "
+    retryIsDue();
+    jdbc.update("UPDATE task SET payload = jsonb_set(payload, '{outageSince}', to_jsonb(?::text)) "
         + "WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'", Instant.now().minus(ago).toString());
   }
 
@@ -246,7 +256,7 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(since).isBetween(before.minusSeconds(1), Instant.now().plusSeconds(1));
 
     // the page meets the outage again: its outage still started then
-    jdbc.update("UPDATE task SET run_after = now() WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'");
+    retryIsDue();
     assertThat(drain()).isEqualTo(1);
     assertThat(queuedOutageSince()).isEqualTo(since);
     assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
