@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.catalogueoflife.garrulus.search.SearchUnavailableException;
 import org.catalogueoflife.garrulus.web.auth.MeController;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -30,6 +31,15 @@ public class ApiErrors {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("status", 503);
     body.put("error", "search is unavailable");
+    return ResponseEntity.status(503).body(body);
+  }
+
+  /** A query with a timeout of its own (the name search) took longer. */
+  @ExceptionHandler(QueryTimeoutException.class)
+  ResponseEntity<Map<String, Object>> queryTimeout(QueryTimeoutException e) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("status", 503);
+    body.put("error", "the search took too long");
     return ResponseEntity.status(503).body(body);
   }
 

@@ -46,7 +46,9 @@ only when its content is retained (open licence). `/api/works/{id}` sends the ab
 paragraphs, else OpenAlex's) with `abstractMentions` (stored mentions located by verbatim, like `titleMentions`) and,
 when no text is served, one body `snippets` entry per name (never title, abstract or references). The act markers
 ("sp. nov.") are not stored: `abstractActs` and the `acts` of text blocks and snippets find them again with
-`ActPatterns` (in `finder-api`), each going to the nearest name before it with that act, as `ActTagger` does. `q`
+`ActPatterns` (in `finder-api`), each going to the nearest name before it with that act, as `ActTagger` does. `/api/names?q=` (Postgres, cancelled after 5 s with a 503) takes at most 200 names that start with
+`q` (`name_string_lower_idx`, V43) and, from 4 characters on, 200 similar ones, ranks them by their works of the last 5 years
+(`name_ubiquity`, nightly) and counts the works of the returned ones live. `q`
 searches the title, the English title and the same abstract, JATS first (the index's `text` field, analysed like `work.fts`'s
 `simple` configuration; `q` keeps `websearch_to_tsquery` words, quoted phrases, `or` and `-word`; `workMatches` still reads `work.fts`; at most 500
 characters, a longer `q` is a 400: Elasticsearch's clause limit would otherwise answer it as "search is unavailable"). `/api/works/{id}` also carries `provenance`: `layers` (per harvest layer that saw the work, in the order first seen: layer, label, first seen, a record link built from the work's identifiers (null without one), roles `metadata`/`abstract`/`fulltext`) and top-level `abstract` and `fulltext`, which name a top-up or content route that is no layer (Europe PMC, PMC, ...) or a layer that has no line (e.g. Crossref for a BLR-created work); `content.source_url` is never exposed, a work stored before sightings has empty `layers`, and the work page shows it as "Sources" (hidden when `layers` is empty). Against a manual run on 18080, start Vite with a scratch config whose

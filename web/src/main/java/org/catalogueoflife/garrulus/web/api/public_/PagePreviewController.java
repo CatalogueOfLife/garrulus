@@ -10,7 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.store.collection.Collection;
 import org.catalogueoflife.garrulus.store.collection.CollectionMapper;
-import org.catalogueoflife.garrulus.store.names.NameHit;
+import org.catalogueoflife.garrulus.store.index.NameString;
 import org.catalogueoflife.garrulus.store.names.NameMapper;
 import org.catalogueoflife.garrulus.store.search.SearchMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
@@ -97,7 +97,7 @@ public class PagePreviewController {
   @GetMapping("/name/{id}")
   public ResponseEntity<String> name(@PathVariable String id) {
     Long n = number(id);
-    NameHit h = n == null ? null : names.get(n);
+    NameString h = n == null ? null : names.get(n);
     if (h == null) return page(null);
     return page(new Preview(h.name(),
         "Papers in journals of biodiversity science that mention " + h.name() + ", found by Garrulus.", "/name/" + n));
