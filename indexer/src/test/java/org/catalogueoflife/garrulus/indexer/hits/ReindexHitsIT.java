@@ -1,6 +1,11 @@
 package org.catalogueoflife.garrulus.indexer.hits;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -49,6 +54,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import org.catalogueoflife.garrulus.store.account.Subscription;
 import org.catalogueoflife.garrulus.store.account.SubscriptionMapper;
@@ -115,6 +121,11 @@ class ReindexHitsIT extends AbstractPostgresIT {
   @Autowired SubscriptionMapper subs;
   @Autowired JdbcTemplate jdbc;
   @Autowired WorkIndexing indexer;
+  @Autowired WorkPlacer placer;
+  @Autowired XrReleaseService xr;
+  @Autowired HarvestOutage outage;
+  @Autowired TaskQueue queue;
+  @Autowired TransactionTemplate tx;
 
   long user;
 
@@ -258,6 +269,32 @@ class ReindexHitsIT extends AbstractPostgresIT {
     assertThat(index.reindexPrevSubscriptions(w)).containsExactly(f);
     evaluate(w);
     assertThat(count(f, "ARTICLE")).isZero();
+  }
+
+  /**
+   * A crash after a new work was indexed and before its hit evaluation was queued: the index is rolled back with it, so
+   * the redelivery indexes the work for the first time. An index committed alone would make it a re-index whose
+   * previous matches are the work's own, and the follow would never hear of the work.
+   */
+  @Test
+  void crashBeforeTheEvaluationIsQueuedLosesNoAlert() throws Exception {
+    long f = follow(A);
+    long w = jdbc.queryForObject("INSERT INTO work (doi, title, abstract, license, origin, state, text_level, year, "
+        + "publication_date) VALUES ('10.1/' || nextval('work_id_seq'), 'Barcodes', ?, 'cc-by', 'LIVE', "
+        + "'CONTENT_RESOLVED', 'ABSTRACT_ONLY', 2026, now()) RETURNING id", Long.class, "We barcoded " + A + " here.");
+    stub.names = List.of(A);
+    find.handle(task(FindNamesHandler.TYPE, w));
+    EvaluateHitsHandler crashing = mock(EvaluateHitsHandler.class);
+    doThrow(new IllegalStateException("crash")).when(crashing).enqueue(anyLong(), any());
+    MatchNamesHandler dying = new MatchNamesHandler(xr, placer, indexer, outage, queue, crashing, tx);
+    assertThatThrownBy(() -> dying.handle(task(MatchNamesHandler.TYPE, w))).hasMessage("crash");
+    assertThat(state(w)).isEqualTo("NAMES_FOUND");
+
+    match.handle(task(MatchNamesHandler.TYPE, w));
+    assertThat(state(w)).isEqualTo("INDEXED");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'EVALUATE_HITS'", Integer.class)).isEqualTo(1);
+    evaluate(w);
+    assertThat(count(f, "ARTICLE")).isEqualTo(1);
   }
 
   static final String SP = "Fooa bara";

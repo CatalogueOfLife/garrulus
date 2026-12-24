@@ -14,6 +14,7 @@ import org.catalogueoflife.garrulus.store.account.Subscription;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.WorkFacts;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,8 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code EVALUATE_HITS}, payload {@code {"workId":n}}. After a work is indexed, records an {@code ARTICLE} hit for
  * every unpaused subscription that follows it and, when a re-index brings names with acts that the {@code ARTICLE}
  * snapshot lacks, one {@code NEW_NAMES} hit. Rules: design spec, "Hit evaluation (indexer)". Idempotent (unique key,
- * ON CONFLICT DO NOTHING); one transaction with the work row locked; never changes the work state.
+ * ON CONFLICT DO NOTHING); one transaction with the work row locked; never changes the work state. {@link #enqueue}
+ * queues it.
  */
 @Component
 public class EvaluateHitsHandler implements TaskHandler {
@@ -40,9 +42,11 @@ public class EvaluateHitsHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final HitProperties props;
   private final Clock clock;
+  private final TaskQueue queue;
 
   public EvaluateHitsHandler(IndexMapper index, HitMatcher matcher, HitMapper hits,
-      TransactionTemplate tx, HitProperties props, Clock clock) {
+      TransactionTemplate tx, HitProperties props, Clock clock, TaskQueue queue) {
+    this.queue = queue;
     this.index = index;
     this.matcher = matcher;
     this.hits = hits;
@@ -54,6 +58,14 @@ public class EvaluateHitsHandler implements TaskHandler {
   @Override
   public String type() {
     return TYPE;
+  }
+
+  /**
+   * Queues the evaluation of a work in the place of {@code parent} (its priority and run_after). Call it in the
+   * transaction that wrote the index, so that a crash cannot commit the index and lose the alerts.
+   */
+  public void enqueue(long workId, Task parent) {
+    queue.enqueue(TYPE, "{\"workId\":" + workId + "}", parent.priority(), null, parent.runAfter());
   }
 
   @Override

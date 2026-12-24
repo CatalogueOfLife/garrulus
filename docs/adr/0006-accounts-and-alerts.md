@@ -175,3 +175,10 @@ Everything is configured by environment variables so that stays possible.
 - The admin endpoints are mapped when a token is set or at least one valid admin iD is listed; with neither they do not
   exist (404).
 - A write without the header and without XSRF now answers 403 (CSRF) where it answered 401 before.
+
+## Amendment 2026-12-24: the evaluation is queued with the index
+
+- `MATCH_NAMES` queues `EVALUATE_HITS` (and `LINK_WORK`) in the transaction that writes the index, as `RESCORE_SALIENCE`
+  did already. Before, a crash between the two left the work indexed without an evaluation, and the redelivered
+  `MATCH_NAMES` took it for a re-index: it stored the work's own matches as the previous ones, so no follow ever heard of
+  the work.

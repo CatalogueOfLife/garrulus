@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.finder.salience.SalienceProperties;
+import org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler;
 import org.catalogueoflife.garrulus.indexer.match.Placement;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
@@ -49,9 +50,11 @@ public class RescoreHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final StatsMapper stats;
   private final SalienceProperties props;
+  private final EvaluateHitsHandler hits;
 
   public RescoreHandler(IndexMapper index, WorkIndexer indexer, TaskQueue queue, TransactionTemplate tx,
-      StatsMapper stats, SalienceProperties props) {
+      StatsMapper stats, SalienceProperties props, EvaluateHitsHandler hits) {
+    this.hits = hits;
     this.stats = stats;
     this.props = props;
     this.index = index;
@@ -90,7 +93,7 @@ public class RescoreHandler implements TaskHandler {
     }
   }
 
-  /** Returns true if anything changed; enqueues EVALUATE_HITS (same transaction) when a name went from not main subject to main subject. A work that lost its work names meanwhile (reprocessing) is skipped. */
+  /** Returns true if anything changed; enqueues EVALUATE_HITS (same transaction, {@link EvaluateHitsHandler#enqueue}) when a name went from not main subject to main subject. A work that lost its work names meanwhile (reprocessing) is skipped. */
   private boolean rescore(long workId, Task task) {
     index.lockWork(workId);
     List<WorkName> existing = index.workNames(workId);
@@ -111,7 +114,7 @@ public class RescoreHandler implements TaskHandler {
     }
     // in the work's transaction: a crash cannot commit the change and lose the follow-up
     if (became) {
-      queue.enqueue("EVALUATE_HITS", "{\"workId\":" + workId + "}", task.priority(), null, task.runAfter());
+      hits.enqueue(workId, task);
     }
     return rows + work > 0;
   }

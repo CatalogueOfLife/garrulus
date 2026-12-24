@@ -40,6 +40,7 @@ class XrReplaceIT extends AbstractPostgresIT {
   @Autowired IndexMapper index;
   @Autowired JdbcTemplate jdbc;
   @Autowired TaskQueue queue;
+  @Autowired org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler hits;
   @Autowired WorkPlacer placer;
   @Autowired WorkIndexer indexer;
   @Autowired XrReplaceHandler replace;
@@ -263,7 +264,7 @@ class XrReplaceIT extends AbstractPostgresIT {
     MatchNamesHandler racing = new MatchNamesHandler(xr, placer, (id, placed, key) -> {
       flip();
       return indexer.index(id, placed, key);
-    }, outage, queue);
+    }, outage, queue, hits, tx);
 
     racing.handle(matchTask(41, w));
 
