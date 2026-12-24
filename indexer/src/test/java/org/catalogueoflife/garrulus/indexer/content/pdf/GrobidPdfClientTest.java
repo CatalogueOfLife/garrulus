@@ -78,6 +78,30 @@ class GrobidPdfClientTest {
     }
   }
 
+  /** The PDF is sent from its own array between the form's parts, with a known length (never chunked). */
+  @Test
+  void thePdfIsSentAsOneFormFieldOfKnownLength() {
+    WireMockServer server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+    server.start();
+    try {
+      server.stubFor(WireMock.post("/api/processFulltextDocument").willReturn(WireMock.ok("<TEI/>")));
+      byte[] pdf = new byte[100_000];
+      new java.util.Random(1).nextBytes(pdf);
+      new GrobidPdfClient("http://localhost:" + server.port()).processFulltext(pdf);
+
+      var requests = server.findAll(WireMock.postRequestedFor(WireMock.urlEqualTo("/api/processFulltextDocument")));
+      assertThat(requests).hasSize(1);
+      var r = requests.getFirst();
+      assertThat(r.getHeader("Content-Length")).isEqualTo(String.valueOf(r.getBody().length));
+      assertThat(r.containsHeader("Transfer-Encoding")).isFalse();
+      assertThat(r.getPart("input").getBody().asBytes()).isEqualTo(pdf);
+      assertThat(r.getPart("consolidateHeader").getBody().asString()).isEqualTo("0");
+      assertThat(r.getPart("consolidateCitations").getBody().asString()).isEqualTo("0");
+    } finally {
+      server.stop();
+    }
+  }
+
   @Test
   void aRefusedConversionForgetsTheCachedVersionButATimeoutOnOnePdfDoesNot() {
     com.github.tomakehurst.wiremock.WireMockServer server =
