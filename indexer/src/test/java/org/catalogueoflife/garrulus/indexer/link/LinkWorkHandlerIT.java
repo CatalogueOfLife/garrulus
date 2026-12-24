@@ -52,6 +52,8 @@ class LinkWorkHandlerIT extends AbstractPostgresIT {
   @Autowired ScriptedLookup laterLookup;
   @Autowired org.springframework.core.env.ConfigurableEnvironment env;
   @Autowired TaskQueue queue;
+  @Autowired org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler hits;
+  @Autowired org.springframework.transaction.support.TransactionTemplate tx;
   @Autowired IndexMapper index;
   @Autowired HarvestOutage outage;
   @Autowired JdbcTemplate jdbc;
@@ -228,7 +230,7 @@ class LinkWorkHandlerIT extends AbstractPostgresIT {
       index.setIndexed(id, new String[0], new String[0], false, key);
       return WorkIndexing.Outcome.INDEXED;
     };
-    MatchNamesHandler match = new MatchNamesHandler(xr, placer, indexing, outage, queue, index, links);
+    MatchNamesHandler match = new MatchNamesHandler(xr, placer, indexing, outage, queue, hits, tx, index, links);
     Task t = new Task(1, MatchNamesHandler.TYPE, "{\"workId\":" + w + "}", TaskPriority.LIVE, TaskState.RUNNING, 1,
         null, null, null, null, null, null);
     try {

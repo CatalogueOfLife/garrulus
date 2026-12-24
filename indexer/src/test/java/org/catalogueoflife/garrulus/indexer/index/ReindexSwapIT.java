@@ -108,6 +108,8 @@ class ReindexSwapIT extends AbstractPostgresIT {
   @Autowired XrReleaseService xr;
   @Autowired HarvestOutage outage;
   @Autowired TaskQueue queue;
+  @Autowired org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler hits;
+  @Autowired org.springframework.transaction.support.TransactionTemplate tx;
   @Autowired IndexMapper index;
   @Autowired SearchMapper search;
   @Autowired JdbcTemplate jdbc;
@@ -403,7 +405,7 @@ class ReindexSwapIT extends AbstractPostgresIT {
         throw new IllegalStateException(e);
       }
       return indexer.index(w, placed, key);
-    }, outage, queue);
+    }, outage, queue, hits, tx);
 
     racing.handle(task(MatchNamesHandler.TYPE, id));
 

@@ -331,7 +331,8 @@ article whose Crossref record holds only its German summary.
   to an empty list in Spring), **the facet shows them as `''`**, the admin Layers view as `UNDECIDED`. The filter is
   `w.language IN (…)`, plus `OR w.language IS NULL` only with `none`, so V21's `work_language_idx` serves it.
 - **Precomputed, never a live GROUP BY on a public request** (pre-flight M6): V23's `taxon_language_stats` and
-  `language_stats`, rebuilt by `REBUILD_STATS` in one transaction with `taxon_stats`. **`language_stats` stores one
+  `language_stats`, rebuilt by `REBUILD_STATS` in one transaction with `taxon_stats` (since V42, 2026-12-24, computed into
+  staging tables before that transaction). **`language_stats` stores one
   dimension per row** (`dim` none, taxgroup, code or country, plus its value), about 2.5 rows per work instead of a
   cube of about 12; so **`/api/stats/languages` accepts at most one of `taxgroup`, `code`, `country`** (400 otherwise).
   Cost if wrong: a combined filter needs another table. A journal's breakdown is a live count bounded by its `source_id`.

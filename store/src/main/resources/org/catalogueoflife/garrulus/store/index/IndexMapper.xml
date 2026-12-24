@@ -461,6 +461,12 @@
     WHERE id = #{workId}
   </update>
 
+  <sql id="notExcepted">
+    <if test="!except.isEmpty()">
+      AND w.id NOT IN <foreach collection="except" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </if>
+  </sql>
+
   <!-- one ordered index range per other release (work_placed_release_idx), so a batch reads about limit rows however
        many works are placed already; the predicate is the cursor -->
   <select id="unplacedWorkIds" resultType="long" flushCache="true">
@@ -469,11 +475,13 @@
       CROSS JOIN LATERAL (
         SELECT w.id FROM work w
         WHERE w.placed_release = r.key AND w.state IN ('INDEXED','NOTIFIED') AND w.pending_finder_run IS NULL
+          <include refid="notExcepted"/>
         ORDER BY w.id LIMIT #{limit}) x
       WHERE r.key &lt;&gt; #{releaseKey}
       UNION ALL
       (SELECT w.id FROM work w
        WHERE w.placed_release IS NULL AND w.state IN ('INDEXED','NOTIFIED') AND w.pending_finder_run IS NULL
+         <include refid="notExcepted"/>
        ORDER BY w.id LIMIT #{limit})
     ) u
     ORDER BY id LIMIT #{limit}

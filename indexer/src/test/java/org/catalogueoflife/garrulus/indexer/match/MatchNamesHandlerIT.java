@@ -38,6 +38,8 @@ class MatchNamesHandlerIT extends AbstractPostgresIT {
   List<Long> indexedWorks;
   MatchNamesHandler handler;
   @Autowired org.catalogueoflife.garrulus.store.task.TaskQueue queue;
+  @Autowired org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler hits;
+  @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
   @BeforeEach
   void setUp(WireMockRuntimeInfo w) {
@@ -57,7 +59,7 @@ class MatchNamesHandlerIT extends AbstractPostgresIT {
       indexed.putAll(m.placements());
       indexedWorks.add(id);
       return WorkIndexing.Outcome.INDEXED;
-    }, outage, queue);
+    }, outage, queue, hits, tx);
     stubFor(get(urlPathEqualTo(M)).atPriority(10).willReturn(json("match-none.json")));
     stubFor(get(urlPathEqualTo(M)).withQueryParam("scientificName", equalTo("Carabus xyzzyus"))
         .willReturn(json("match-carabus-xyzzyus.json")));

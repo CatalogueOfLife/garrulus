@@ -84,6 +84,9 @@ public interface SubscriptionMapper {
       @Param("taxonIds") @Nullable List<String> taxonIds, @Param("nameIds") @Nullable List<String> nameIds,
       @Param("taxgroups") @Nullable List<String> taxgroups, @Param("includePaused") boolean includePaused);
 
+  /** Whether any unpaused subscription asks for papers since {@code year} or an earlier year ({@code since_year}). */
+  boolean anySince(@Param("year") int year);
+
   /**
    * A retired discipline: the {@code subfield} filter of every follow that has {@code from} becomes {@code to}; the
    * note is written only on follows with target_status OK (the others keep the xr_note of their moved or missing

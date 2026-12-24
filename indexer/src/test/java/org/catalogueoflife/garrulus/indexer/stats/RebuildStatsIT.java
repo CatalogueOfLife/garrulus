@@ -1,10 +1,16 @@
 package org.catalogueoflife.garrulus.indexer.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,17 +18,23 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.catalogueoflife.garrulus.finder.salience.SalienceProperties;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.finder.Spool;
 import org.catalogueoflife.garrulus.store.stats.StatsMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class RebuildStatsIT extends AbstractPostgresIT {
 
@@ -31,6 +43,10 @@ class RebuildStatsIT extends AbstractPostgresIT {
   @Autowired RebuildStatsHandler handler;
   @Autowired StatsScheduler scheduler;
   @Autowired Clock clock;
+  @Autowired TaskQueue queue;
+  @Autowired TaskMapper tasks;
+  @Autowired SalienceProperties props;
+  @Autowired TransactionTemplate tx;
 
   private final int year = LocalDate.now(ZoneOffset.UTC).getYear();
   private long seq;
@@ -189,7 +205,7 @@ class RebuildStatsIT extends AbstractPostgresIT {
   }
 
   @Test
-  void handlerRebuildsAndEnqueuesCategorise() {
+  void handlerRebuildsAndEnqueuesCategorise() throws Exception {
     long n = name("Apis mellifera");
     long w = work(year, "INDEXED");
     wn(w, n, false, true, "T1");
@@ -259,10 +275,88 @@ class RebuildStatsIT extends AbstractPostgresIT {
     assertThat(stats.languages("taxgroup", "Insects", null, null)).isEmpty();
   }
 
+  /** Nearly all rows are the same every night: a rebuild writes those that changed, not a new version of each. */
+  @Test
+  void unchangedRowsAreNotWrittenAgain() {
+    long n = name("Aus bus");
+    long a = work(year, "INDEXED");
+    long b = work(year - 1, "INDEXED");
+    wn(a, n, false, true, "ROOT", "A");
+    wn(b, n, false, true, "ROOT", "A");
+    assertThat(List.of(stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(), stats.rebuildLanguageStats()))
+        .containsExactly(4, 4, 2);
+    assertThat(List.of(stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(), stats.rebuildLanguageStats()))
+        .containsExactly(0, 0, 0);
+    wn(work(year, "INDEXED"), n, false, true, "ROOT"); // one more work this year, under ROOT only
+    assertThat(List.of(stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(), stats.rebuildLanguageStats()))
+        .containsExactly(1, 1, 1);
+    assertThat(jdbc.queryForList("SELECT works FROM taxon_stats WHERE taxon_id = 'ROOT' ORDER BY year", Integer.class))
+        .containsExactly(1, 2);
+  }
+
+  private static Task task() {
+    return new Task(1, "REBUILD_STATS", "{}", TaskPriority.LIVE, null, 0, null, null, null, null, null, null);
+  }
+
+  /**
+   * The search sync reads its outbox below the oldest open transaction id. While the last statistics are still being
+   * computed (here they wait for a lock) the rebuild has none, and a reader sees the old rows.
+   */
+  @Test
+  void theComputationHoldsNoTransactionId() throws Exception {
+    jdbc.update("INSERT INTO source (title, origin) VALUES ('J', 'MANUAL')");
+    wn(work(year, "INDEXED"), name("Aus bus"), false, true, "A");
+    jdbc.update("INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works) VALUES ('STALE', 2000, 1, 1)");
+    CompletableFuture<Void> rebuild;
+    try (Connection blocker = jdbc.getDataSource().getConnection()) {
+      blocker.setAutoCommit(false);
+      try (Statement s = blocker.createStatement()) {
+        s.execute("LOCK TABLE source IN ACCESS EXCLUSIVE MODE"); // read by the language statistics only
+        rebuild = CompletableFuture.runAsync(() -> {
+          try {
+            handler.handle(task());
+          } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+          }
+        });
+        List<Map<String, Object>> waiting = List.of();
+        for (int i = 0; i < 200 && waiting.isEmpty(); i++) {
+          Thread.sleep(50);
+          waiting = jdbc.queryForList("SELECT backend_xid::text AS xid FROM pg_stat_activity WHERE datname = "
+              + "current_database() AND wait_event_type = 'Lock' AND query LIKE '%language_stats%'");
+        }
+        assertThat(waiting).hasSize(1);
+        assertThat(waiting.get(0).get("xid")).isNull();
+        assertThat(jdbc.queryForList("SELECT taxon_id FROM taxon_stats", String.class)).containsExactly("STALE");
+      } finally {
+        blocker.rollback();
+      }
+    }
+    rebuild.get(30, TimeUnit.SECONDS);
+    assertThat(jdbc.queryForList("SELECT taxon_id FROM taxon_stats", String.class)).containsExactly("A");
+    assertThat(stats.stagedRows()).isZero();
+  }
+
+  /** A crash of Postgres empties unlogged tables: the public statistics must not be replaced by nothing. */
+  @Test
+  void anEmptiedStagingTableIsNotPublished() {
+    wn(work(year, "INDEXED"), name("Aus bus"), false, true, "A");
+    stats.rebuildTaxonStats();
+    StatsMapper crashing = mock(StatsMapper.class, delegatesTo(stats));
+    doAnswer(i -> {
+      int n = stats.stageSourceTaxonStats();
+      stats.clearStages();
+      return n;
+    }).when(crashing).stageSourceTaxonStats();
+    RebuildStatsHandler h = new RebuildStatsHandler(crashing, queue, tasks, clock, props, tx);
+    assertThatThrownBy(() -> h.handle(task())).hasMessageContaining("were computed");
+    assertThat(jdbc.queryForList("SELECT taxon_id FROM taxon_stats", String.class)).containsExactly("A");
+  }
+
   @Test
   void allRebuildsShareOneTransaction() throws Exception {
     jdbc.update("INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works) VALUES ('STALE', 2000, 1, 1)");
-    jdbc.update("ALTER TABLE language_stats RENAME TO language_stats_x"); // the last rebuild fails
+    jdbc.update("ALTER TABLE language_stats RENAME TO language_stats_x"); // its publication fails
     try {
       org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> handler.handle(new Task(1, "REBUILD_STATS", "{}", TaskPriority.LIVE, null, 0, null, null, null, null, null, null)));
     } finally {

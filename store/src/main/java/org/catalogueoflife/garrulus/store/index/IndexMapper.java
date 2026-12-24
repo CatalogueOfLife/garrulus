@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.store.index;
 
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -283,10 +284,11 @@ public interface IndexMapper {
 
   /**
    * Ids of INDEXED or NOTIFIED works without a pending index that are not placed in the release (placed in another one,
-   * or in none), ascending; at most {@code limit}. Reads the works of each other release by the index on
+   * or in none), ascending, without those in {@code except}; at most {@code limit}. Reads the works of each other release by the index on
    * (placed_release, id): {@code placed_release} only ever holds keys of {@code xr_release}.
    */
-  List<Long> unplacedWorkIds(@Param("releaseKey") int releaseKey, @Param("limit") int limit);
+  List<Long> unplacedWorkIds(@Param("releaseKey") int releaseKey, @Param("limit") int limit,
+      @Param("except") Collection<Long> except);
 
   /**
    * Deletes the name_match rows of every release except the given ones, the current one and one in a running switch

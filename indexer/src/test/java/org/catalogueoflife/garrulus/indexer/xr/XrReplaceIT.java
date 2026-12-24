@@ -1,6 +1,10 @@
 package org.catalogueoflife.garrulus.indexer.xr;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -10,13 +14,17 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.index.WorkIndexer;
 import org.catalogueoflife.garrulus.indexer.match.MatchNamesHandler;
+import org.catalogueoflife.garrulus.indexer.match.NamesAtFaultException;
 import org.catalogueoflife.garrulus.indexer.match.WorkIndexing.Outcome;
 import org.catalogueoflife.garrulus.indexer.match.WorkPlacer;
 import org.catalogueoflife.garrulus.indexer.match.XrReleaseService;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.NameMatch;
 import org.catalogueoflife.garrulus.store.task.Task;
@@ -24,6 +32,7 @@ import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Stubber;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,9 +49,11 @@ class XrReplaceIT extends AbstractPostgresIT {
   @Autowired IndexMapper index;
   @Autowired JdbcTemplate jdbc;
   @Autowired TaskQueue queue;
+  @Autowired org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler hits;
   @Autowired WorkPlacer placer;
   @Autowired WorkIndexer indexer;
   @Autowired XrReplaceHandler replace;
+  @Autowired XrFinishHandler finish;
   @Autowired MatchNamesHandler matchNames;
   @Autowired XrReleaseService xr;
   @Autowired HarvestOutage outage;
@@ -106,6 +117,10 @@ class XrReplaceIT extends AbstractPostgresIT {
 
   /** Runs every queued XR_REPLACE, also those the runs enqueue; returns how many ran. */
   private int drain() throws Exception {
+    return drain(replace);
+  }
+
+  private int drain(XrReplaceHandler replace) throws Exception {
     int n = 0;
     List<Task> claimed;
     while (!(claimed = claim()).isEmpty()) {
@@ -230,6 +245,93 @@ class XrReplaceIT extends AbstractPostgresIT {
     assertThat(placedRelease(unlisted)).isEqualTo(100);
   }
 
+  /** An XR_REPLACE that fails on the work: with each of the exceptions in turn, then no more. */
+  private XrReplaceHandler failingOn(long work, RuntimeException first, RuntimeException... more) {
+    WorkPlacer failing = mock(WorkPlacer.class, delegatesTo(placer));
+    Stubber s = doThrow(first);
+    for (RuntimeException e : more) s = s.doThrow(e);
+    s.doAnswer(i -> placer.place(work, 200)).when(failing).place(work, 200);
+    return new XrReplaceHandler(index, failing, indexer, queue);
+  }
+
+  private static RuntimeException namesAtFault() {
+    return new NamesAtFaultException("CLB", Instant.now(), new IllegalStateException("CLB failed on 4 names"));
+  }
+
+  @Test
+  void aWorkThatCannotBePlacedDoesNotHoldUpTheSwitch() throws Exception {
+    long a = work("Gatus alpha", "UA", "INDEXED");
+    long bad = work("Gatus beta", "UB", "INDEXED");
+    long c = work("Gatus gamma", "UC", "INDEXED");
+    long d = work("Gatus delta", "UD", "INDEXED");
+    flip();
+    enqueueReplace(2);
+
+    // a and the bad one, c and d, then the empty batch that tries the bad one again
+    assertThat(drain(failingOn(bad, namesAtFault(), new IllegalStateException("Unknown name string 5")))).isEqualTo(3);
+
+    for (long w : new long[] {a, c, d}) assertReplaced(w, "INDEXED");
+    assertThat(placedRelease(bad)).isEqualTo(100);
+    assertThat(path(bad)).contains("OLDFAM");
+    assertThat(queued(XrFinishHandler.TYPE)).containsExactly("{\"key\": 200, \"skipped\": [" + bad + "]}");
+
+    finish.handle(queue.claim(Set.of(XrFinishHandler.TYPE), "test", 1).get(0));
+    assertThat(index.release(200).state()).isEqualTo("CURRENT");
+    assertThat(jdbc.queryForObject("SELECT note::jsonb = ?::jsonb FROM xr_release WHERE key = 200", Boolean.class,
+        "{\"previous\":100,\"skipped\":[" + bad + "]}")).isTrue();
+    assertThat(index.unplacedWorkIds(200, 10, List.of())).containsExactly(bad); // for the next switch
+  }
+
+  /** XR_FINISH leaves only the skipped works out: any other unplaced one sends it back, and the skipped stay known. */
+  @Test
+  void finishStillWaitsForAStragglerBesideASkippedWork() throws Exception {
+    long bad = work("Gatus beta", "UB", "INDEXED");
+    long straggler = work("Gatus gamma", "UC", "INDEXED");
+    long placed = work("Gatus delta", "UD", "INDEXED");
+    flip();
+    assertThat(indexer.replace(placed, placer.place(placed, 200), 200)).isTrue();
+    finish.handle(new Task(9, XrFinishHandler.TYPE, "{\"key\":200,\"skipped\":[" + bad + "]}", TaskPriority.REPROCESS,
+        null, 1, RUN_AFTER, null, null, null, null, null));
+    assertThat(index.release(200).state()).isEqualTo("SWITCHING");
+    assertThat(queued(XrReplaceHandler.TYPE)).containsExactly("{\"key\": 200, \"skipped\": [" + bad + "]}");
+    assertThat(drain()).isEqualTo(2);
+    assertReplaced(straggler, "INDEXED");
+    assertReplaced(bad, "INDEXED"); // its second try
+    assertFinishQueuedAndNoHits();
+  }
+
+  @Test
+  void aWorkThatFailsOnceIsPlacedByTheSecondTry() throws Exception {
+    long a = work("Gatus alpha", "UA", "INDEXED");
+    long b = work("Gatus beta", "UB", "INDEXED");
+    flip();
+    enqueueReplace(500);
+    assertThat(drain(failingOn(a, new IllegalStateException("deadlock")))).isEqualTo(2);
+    for (long w : new long[] {a, b}) assertReplaced(w, "INDEXED");
+    assertFinishQueuedAndNoHits();
+  }
+
+  /** What stops every work stops the task, as do more failing works than could be single ones. */
+  @Test
+  void anOutageOrTooManyFailuresStopTheTask() {
+    long a = work("Gatus alpha", "UA", "INDEXED");
+    flip();
+    RuntimeException outage = new ServiceOutageException("CLB", Instant.now());
+    assertThatThrownBy(() -> failingOn(a, outage).handle(replaceTask("{\"key\":200}"))).isSameAs(outage);
+
+    String full = LongStream.rangeClosed(1, XrReplaceHandler.MAX_SKIPPED).mapToObj(i -> "-" + i)
+        .collect(Collectors.joining(",", "{\"key\":200,\"skipped\":[", "]}"));
+    RuntimeException fault = namesAtFault();
+    assertThatThrownBy(() -> failingOn(a, fault).handle(replaceTask(full))).isSameAs(fault);
+    assertThat(queued(XrReplaceHandler.TYPE)).isEmpty();
+    assertThat(queued(XrFinishHandler.TYPE)).isEmpty();
+  }
+
+  private static Task replaceTask(String payload) {
+    return new Task(8, XrReplaceHandler.TYPE, payload, TaskPriority.REPROCESS, null, 1, RUN_AFTER, null, null, null, null,
+        null);
+  }
+
   @Test
   void stopsWhenTheReleaseIsNoLongerSwitching() throws Exception {
     long a = work("Gatus alpha", "UA", "INDEXED");
@@ -263,7 +365,7 @@ class XrReplaceIT extends AbstractPostgresIT {
     MatchNamesHandler racing = new MatchNamesHandler(xr, placer, (id, placed, key) -> {
       flip();
       return indexer.index(id, placed, key);
-    }, outage, queue);
+    }, outage, queue, hits, tx);
 
     racing.handle(matchTask(41, w));
 

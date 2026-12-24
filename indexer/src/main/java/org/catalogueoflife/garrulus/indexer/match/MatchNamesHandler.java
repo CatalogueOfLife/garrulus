@@ -2,6 +2,7 @@ package org.catalogueoflife.garrulus.indexer.match;
 
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
+import org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler;
 import org.catalogueoflife.garrulus.indexer.link.LinkGate;
 import org.catalogueoflife.garrulus.indexer.link.LinkWorkHandler;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
@@ -16,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code MATCH_NAMES}, payload {@code {"workId":n}}. Pins the XR (verifying a local bundle), has {@link WorkPlacer}
@@ -30,7 +32,7 @@ import org.springframework.stereotype.Component;
  * nothing is written then. The first indexing of a work (no {@code first_indexed_at} before) also enqueues
  * {@code LINK_WORK} at BACKFILL, key {@code link:w<id>}, unless the work came from the snapshot backfill (origin
  * {@code BACKFILL}: those are linked in batches by one paged {@code LINK_WORK {"afterId":0}} after the backfill) or
- * linking is off ({@link LinkGate}). See {@link WorkPlacer} for names CLB cannot match.
+ * linking is off ({@link LinkGate}). The follow-ups of an indexing are queued in its transaction. See {@link WorkPlacer} for names CLB cannot match.
  */
 @Component
 public class MatchNamesHandler implements TaskHandler {
@@ -43,12 +45,16 @@ public class MatchNamesHandler implements TaskHandler {
   private final WorkIndexing indexing;
   private final HarvestOutage outage;
   private final TaskQueue queue;
+  private final EvaluateHitsHandler hits;
+  private final TransactionTemplate tx;
   private final @Nullable IndexMapper index;
   private final @Nullable LinkGate links;
 
   @Autowired
   public MatchNamesHandler(XrReleaseService xr, WorkPlacer placer, WorkIndexing indexing, HarvestOutage outage,
-      TaskQueue queue, IndexMapper index, LinkGate links) {
+      TaskQueue queue, EvaluateHitsHandler hits, TransactionTemplate tx, IndexMapper index, LinkGate links) {
+    this.hits = hits;
+    this.tx = tx;
     this.index = index;
     this.links = links;
     this.xr = xr;
@@ -60,13 +66,15 @@ public class MatchNamesHandler implements TaskHandler {
 
   /** Without a {@link LinkGate} the handler never enqueues {@code LINK_WORK}. */
   public MatchNamesHandler(IndexMapper index, MatchCache cache, XrReleaseService xr, WorkIndexing indexing,
-      HarvestOutage outage, TaskQueue queue) {
-    this(xr, new WorkPlacer(index, cache, outage), indexing, outage, queue, index, null);
+      HarvestOutage outage, TaskQueue queue, EvaluateHitsHandler hits, TransactionTemplate tx) {
+    this(xr, new WorkPlacer(index, cache, outage), indexing, outage, queue, hits, tx, index, null);
   }
 
   /** Without an index mapper the handler never enqueues {@code LINK_WORK} (for tests that race the indexing). */
   public MatchNamesHandler(XrReleaseService xr, WorkPlacer placer, WorkIndexing indexing, HarvestOutage outage,
-      TaskQueue queue) {
+      TaskQueue queue, EvaluateHitsHandler hits, TransactionTemplate tx) {
+    this.hits = hits;
+    this.tx = tx;
     this.index = null;
     this.links = null;
     this.xr = xr;
@@ -96,7 +104,18 @@ public class MatchNamesHandler implements TaskHandler {
     // read before the indexing sets it: a re-index never asks the lookups again; backfilled works are linked in pages
     boolean link = index != null && links != null && Boolean.TRUE.equals(index.firstLiveIndexing(workId))
         && links.on(IdScheme.Entity.WORK);
-    switch (indexing.index(workId, placed, key)) {
+    // the follow-ups in the transaction of the indexing: a redelivery after a crash finds the work indexed, takes its own
+    // matches for those of an earlier index, and no follow would ever hear of the work
+    WorkIndexing.Outcome outcome = tx.execute(status -> {
+      WorkIndexing.Outcome o = indexing.index(workId, placed, key);
+      if (o == WorkIndexing.Outcome.INDEXED) {
+        if (link) LinkWorkHandler.enqueue(queue, workId, TaskPriority.BACKGROUND, "link:w" + workId);
+        // hit evaluation follows the indexing and takes this task's place in the queue
+        hits.enqueue(workId, task);
+      }
+      return o;
+    });
+    switch (outcome) {
       case STALE -> {
         LOG.debug("MATCH_NAMES of work {} is stale: its index changed while the names were placed", workId);
         return;
@@ -115,13 +134,7 @@ public class MatchNamesHandler implements TaskHandler {
         LOG.info("MATCH_NAMES of work {}: its live index changed while the names were placed, matching again", workId);
         return;
       }
-      case INDEXED -> { }
+      case INDEXED -> LOG.debug("Matched {} names of work {}", placed.placements().size(), workId);
     }
-    if (link) {
-      LinkWorkHandler.enqueue(queue, workId, TaskPriority.BACKGROUND, "link:w" + workId);
-    }
-    // hit evaluation follows the indexing and takes this task's place in the queue
-    queue.enqueue("EVALUATE_HITS", "{\"workId\":" + workId + "}", task.priority(), null, task.runAfter());
-    LOG.debug("Matched {} names of work {}", placed.placements().size(), workId);
   }
 }

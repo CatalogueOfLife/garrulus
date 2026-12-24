@@ -11,9 +11,11 @@ import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.account.Hit;
 import org.catalogueoflife.garrulus.store.account.HitMapper;
 import org.catalogueoflife.garrulus.store.account.Subscription;
+import org.catalogueoflife.garrulus.store.account.SubscriptionMapper;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.WorkFacts;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,8 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code EVALUATE_HITS}, payload {@code {"workId":n}}. After a work is indexed, records an {@code ARTICLE} hit for
  * every unpaused subscription that follows it and, when a re-index brings names with acts that the {@code ARTICLE}
  * snapshot lacks, one {@code NEW_NAMES} hit. Rules: design spec, "Hit evaluation (indexer)". Idempotent (unique key,
- * ON CONFLICT DO NOTHING); one transaction with the work row locked; never changes the work state.
+ * ON CONFLICT DO NOTHING); one transaction with the work row locked; never changes the work state. {@link #enqueue}
+ * queues it, and leaves it out for a paper too old to alert anyone.
  */
 @Component
 public class EvaluateHitsHandler implements TaskHandler {
@@ -40,9 +43,13 @@ public class EvaluateHitsHandler implements TaskHandler {
   private final TransactionTemplate tx;
   private final HitProperties props;
   private final Clock clock;
+  private final SubscriptionMapper subscriptions;
+  private final TaskQueue queue;
 
   public EvaluateHitsHandler(IndexMapper index, HitMatcher matcher, HitMapper hits,
-      TransactionTemplate tx, HitProperties props, Clock clock) {
+      TransactionTemplate tx, HitProperties props, Clock clock, SubscriptionMapper subscriptions, TaskQueue queue) {
+    this.subscriptions = subscriptions;
+    this.queue = queue;
     this.index = index;
     this.matcher = matcher;
     this.hits = hits;
@@ -54,6 +61,22 @@ public class EvaluateHitsHandler implements TaskHandler {
   @Override
   public String type() {
     return TYPE;
+  }
+
+  /**
+   * Queues the evaluation of a work in the place of {@code parent} (its priority and run_after). Call it in the
+   * transaction that wrote the index, so that a crash cannot commit the index and lose the alerts. Nothing is queued
+   * when no follow could get a hit: the paper is older than the rolling window, where it stays, and no unpaused follow
+   * reaches back to its year with {@code since_year}. That is what an evaluation right now would find, whatever the
+   * names of the work; nearly every backfilled work is such a paper.
+   */
+  public void enqueue(long workId, Task parent) {
+    WorkFacts work = index.workFacts(workId);
+    if (work == null) return;
+    if (HitWindow.beforeWindow(work.publicationDate(), work.year(), work.firstSeenAt(),
+            LocalDate.now(clock.withZone(ZoneOffset.UTC)), props)
+        && !subscriptions.anySince(HitWindow.sinceYearOf(work.year(), work.firstSeenAt()))) return;
+    queue.enqueue(TYPE, "{\"workId\":" + workId + "}", parent.priority(), null, parent.runAfter());
   }
 
   @Override

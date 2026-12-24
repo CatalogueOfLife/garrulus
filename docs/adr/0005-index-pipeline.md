@@ -160,7 +160,10 @@ salience = clamp(s, 0, 1); main_subject = salience >= threshold
   from the one of `name_ubiquity.scored_share` (the share last scored with, null as 0; migration V6). A name that left
   the ubiquity stays as a row with share 0 until scored, so it counts as changed too. The last batch (fewer works than
   the batch size) sets `scored_share = share` for those names and deletes scored rows with share 0; marking at the end
-  means a dead run is simply picked up again by the next night. `REBUILD_STATS` enqueues it (`{"afterId":0}`, dedup
+  means a dead run is simply picked up again by the next night. When `name_ubiquity` was rebuilt during the run, nothing is
+  marked (2026-12-24: the time of the rebuild the run began with travels in the payload, `ubiquityOf`): its first works were
+  not scored with the new shares, and the run of the next night takes the names again. `REBUILD_STATS` starts no run while
+  one is queued or running. It enqueues it (`{"afterId":0}`, dedup
   `rescore:changed:<date>`, REPROCESS) only when at least one name changed, so the nightly drift of shares does not rescore
   everything. An admin task with `{"all":true}` rescores every work (after changing the salience properties, tuning).
 - Lag and drift: in `REBUILD_STATS`, `taxon_stats` and `CATEGORISE_SOURCES` run before the rescore it enqueues, so they

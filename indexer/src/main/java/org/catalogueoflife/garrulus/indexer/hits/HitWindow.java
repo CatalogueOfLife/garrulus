@@ -20,10 +20,22 @@ public final class HitWindow {
     LocalDate date = publicationDate != null ? publicationDate : seen;
     if (date.isAfter(todayUtc.plusDays(p.futureDays()))) return false;
     if (sinceYear != null) {
-      return (year != null ? year : seen.getYear()) >= sinceYear;
+      return sinceYearOf(year, firstSeenAt) >= sinceYear;
     }
+    return !beforeWindow(publicationDate, year, firstSeenAt, todayUtc, p);
+  }
+
+  /** Too old for the rolling window (a follow without {@code since_year}); once true, it stays true on every later day. */
+  static boolean beforeWindow(@Nullable LocalDate publicationDate, @Nullable Integer year, Instant firstSeenAt,
+      LocalDate todayUtc, HitProperties p) {
     LocalDate start = todayUtc.minusDays(p.windowDays());
-    if (publicationDate == null && year != null && year < start.getYear()) return false;
-    return !date.isBefore(start);
+    if (publicationDate == null && year != null && year < start.getYear()) return true;
+    LocalDate date = publicationDate != null ? publicationDate : firstSeenAt.atZone(ZoneOffset.UTC).toLocalDate();
+    return date.isBefore(start);
+  }
+
+  /** The year a follow's {@code since_year} is compared with. */
+  static int sinceYearOf(@Nullable Integer year, Instant firstSeenAt) {
+    return year != null ? year : firstSeenAt.atZone(ZoneOffset.UTC).getYear();
   }
 }

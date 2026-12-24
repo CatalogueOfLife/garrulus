@@ -36,7 +36,8 @@ cannot be rebuilt from it.
   before or after), `work_name`, `mention` and `work_identifier` (statement level, one row per distinct work) fill
   `search_outbox (seq, work_id, xid, queued)`, so every writer is covered (indexer, `web` admin edits, merges, migrations). A
   position is `(xid, seq)` read only below the reader's snapshot xmin, so a slow transaction never makes a row appear below a
-  cursor; a long writing transaction delays the sync by its length. `SearchSync` (indexer, `garrulus.search.sync-interval` 2s
+  cursor; a long writing transaction delays the sync by its length (so the nightly `REBUILD_STATS` computes outside of one,
+  `docs/indexing.md`). `SearchSync` (indexer, `garrulus.search.sync-interval` 2s
   on its own scheduler thread `SchedulerConfig.SEARCH`, `garrulus.search.sync-batch` 1000; `garrulus.search.sync-enabled`
   false switches the sync, the bootstrap, the retirement and the two handlers off, as the indexer ITs do) reads rows after
   the LIVE index's cursor (`search_index`), takes the register's `ELASTICSEARCH` permit (held down: nothing is read from
@@ -52,7 +53,8 @@ cannot be rebuilt from it.
   goes to `search_failure` (one row per work and index, shown on the admin page) and the cursor moves on. A change shows in
   search within about 3 s (ES refresh 1 s).
 - **`SEARCH_REBUILD`** (`{}` or `{"batch":2000}`, batch at most 10000; admin, `POST /api/admin/search/rebuild`; bootstrap
-  key `search-rebuild:v<VERSION>`, queued at start of the indexer when its schema version has no live index or no alias;
+  key `search-rebuild:v<VERSION>`, queued at start of the indexer when its schema version has no live index or no alias, or
+  when the index's cursor is ahead of the database's transaction ids, that is after a dump was restored into a new cluster;
   continuations always at LIVE; ES unavailable defers a task 5 minutes without an attempt): never more than two copies of the
   index on the shared cluster (about 60% full). The start refuses (non-retryable) a third copy (this version and an older one both
   LIVE), a disk that the new copy would push past the cluster's low watermark (`DiskCheck`: the largest live index's

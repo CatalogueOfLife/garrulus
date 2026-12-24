@@ -34,6 +34,7 @@ class BundleMatchingIT extends AbstractPostgresIT {
 
   @Autowired IndexMapper index;
   @Autowired JdbcTemplate jdbc;
+  @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
   Map<Long, Placement> indexed;
   MatchNamesHandler handler;
@@ -54,7 +55,8 @@ class BundleMatchingIT extends AbstractPostgresIT {
       return WorkIndexing.Outcome.INDEXED;
     },
         new HarvestOutage(Duration.ofMinutes(30), Clock.systemUTC()),
-        org.mockito.Mockito.mock(org.catalogueoflife.garrulus.store.task.TaskQueue.class));
+        org.mockito.Mockito.mock(org.catalogueoflife.garrulus.store.task.TaskQueue.class),
+        org.mockito.Mockito.mock(org.catalogueoflife.garrulus.indexer.hits.EvaluateHitsHandler.class), tx);
     stubFor(get("/dataset").willReturn(json("{\"key\":316691,\"alias\":\"COL26.10 XR\"}")));
     stubFor(get(urlPathEqualTo(M)).willReturn(json(fixture("match-carabus-xyzzyus.json"))));
   }

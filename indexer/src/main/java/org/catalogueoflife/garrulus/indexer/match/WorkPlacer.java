@@ -10,7 +10,6 @@ import life.catalogue.api.vocab.TaxGroup;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.finder.api.RankedName;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
-import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.index.ContextRow;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
 import org.catalogueoflife.garrulus.store.index.IndexRows;
@@ -59,7 +58,7 @@ public class WorkPlacer {
 
     void add(String what, long nameStringId, UnmatchableNameException e) {
       if (++n > MAX_NAMES_AT_FAULT) {
-        throw new ServiceOutageException(ClbClient.SERVICE, outage.retryAt(), new IllegalStateException(
+        throw new NamesAtFaultException(ClbClient.SERVICE, outage.retryAt(), new IllegalStateException(
             "CLB failed on " + n + " names of one task, last " + what + " \"" + e.name() + "\"", e));
       }
       LOG.warn("{} \"{}\" ({}) left unmatched (NONE): {}", what, e.name(), nameStringId, e.getMessage());
