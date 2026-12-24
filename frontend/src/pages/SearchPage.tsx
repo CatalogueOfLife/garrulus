@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Pagination, Skeleton, TextInput } from '@mantine/core';
+import { Alert, Button, Pagination, Skeleton, TextInput, UnstyledButton } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, filterFromParams, filterToParams, getClbTaxon, getTaxGroups, getXr, listSources, searchWorks, TAXGROUP_NONE, withNamedDefault, type FacetName, type WorkFilter } from '../api';
@@ -22,6 +22,15 @@ import { usePageTitle } from '../usePageTitle';
 
 const FACETS: FacetName[] = ['code', 'taxgroup', 'level', 'hasActs', 'hasNames', 'language', 'mentionedIn'];
 const PAGE_SIZE = 20;
+/** The last work the API pages to: an offset of at most 10,000. */
+const REACHABLE = 10_000 + PAGE_SIZE;
+
+const SearchGlyph = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false">
+    <circle cx="10" cy="10" r="7" />
+    <path d="M15.5 15.5 21 21" />
+  </svg>
+);
 
 export function SearchPage() {
   usePageTitle('Search');
@@ -65,7 +74,9 @@ export function SearchPage() {
   });
 
   const update = (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => {
-    const next = filterToParams({ ...filter, ...patch });
+    // text typed but not sent yet goes with the next choice, which then starts at the first page
+    const q = text.trim() || undefined;
+    const next = filterToParams({ ...filter, ...patch, ...(q !== filter.q && !('q' in patch) ? { q, offset: undefined } : {}) });
     next.delete('limit');
     const label = extra && 'taxonLabel' in extra ? extra.taxonLabel : givenLabel;
     if (label && next.get('taxon')) next.set('taxonLabel', label);
@@ -88,21 +99,22 @@ export function SearchPage() {
     : `Garrulus reads ${total.toLocaleString('en')} journals of biodiversity science every day and lists the scientific names it finds, placed in the Catalogue of Life.`;
 
   const search = (
-    <TextInput
-      aria-label="Search text"
-      placeholder="Search titles and abstracts"
-      radius="xl"
-      value={text}
-      onChange={(e) => setText(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') update({ q: e.currentTarget.value || undefined, offset: undefined });
-      }}
-    />
+    <form role="search" onSubmit={(e) => { e.preventDefault(); update({ q: text.trim() || undefined, offset: undefined }); }}>
+      <TextInput
+        aria-label="Search text"
+        placeholder="Search titles and abstracts"
+        radius="xl"
+        value={text}
+        onChange={(e) => setText(e.currentTarget.value)}
+        rightSectionPointerEvents="all"
+        rightSection={<UnstyledButton type="submit" aria-label="Search" className={classes.searchButton}><SearchGlyph /></UnstyledButton>}
+      />
+    </form>
   );
 
   const pager = data && data.total > PAGE_SIZE ? (
     <Pagination
-      total={Math.ceil(Math.min(data.total, 10020) / PAGE_SIZE)}
+      total={Math.ceil(Math.min(data.total, REACHABLE) / PAGE_SIZE)}
       value={page}
       onChange={(p) => update({ offset: p > 1 ? String((p - 1) * PAGE_SIZE) : undefined })}
     />
@@ -118,8 +130,9 @@ export function SearchPage() {
   const headRow = (
     // the first row: the result count, and the Follow of a lone taxonomic group where every page has its actions
     <HeadRow compact actions={followActions}>
-      <p className={classes.count14}>
-        {data && data.results.length ? `${data.total.toLocaleString('en')} works` : '\u00a0'}
+      {/* a status: a screen reader hears what a filter or a search left */}
+      <p className={classes.count14} role="status">
+        {data ? `${data.total.toLocaleString('en')} ${data.total === 1 ? 'work' : 'works'}` : '\u00a0'}
       </p>
       <FilterChips filter={filter} taxonLabel={taxonLabel} taxonRank={taxon.data?.name.rank} onChange={update} />
       {followed && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
@@ -148,7 +161,8 @@ export function SearchPage() {
         <main className={frame.main}>
           <div className={front.toolbar}>
             <FrontChips filter={filter} onChange={update} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen((o) => !o)} />
-            <div className={front.search}>{search}</div>
+            {/* the key keeps the field, and its focus, when a search leaves the front page for the list */}
+            <div key="search" className={front.search}>{search}</div>
           </div>
           {filtersOpen ? (
             <div id="search-filters" className={front.filters}>
@@ -157,7 +171,7 @@ export function SearchPage() {
           ) : null}
           {/* the bar holds the total; the count row speaks once a chip filters */}
           {filter.taxgroup || filter.hasActs ? headRow : null}
-          <div id="results" tabIndex={-1} role="region" aria-label="Results" className={classes.results}>
+          <div id="results" tabIndex={-1} role="region" aria-label="Results" className={classes.results} aria-busy={works.isPlaceholderData}>
             <h2 className={classes.srOnly}>Results</h2>
             {results ?? <FrontGrid works={data!.results} taxGroups={groups.data ?? []} footer={older} />}
           </div>
@@ -174,7 +188,7 @@ export function SearchPage() {
       <main className={frame.main}>
         {newspaper ? (
           <div className={front.toolbar}>
-            <div className={`${front.search} ${front.searchSide}`}>{search}</div>
+            <div key="search" className={`${front.search} ${front.searchSide}`}>{search}</div>
           </div>
         ) : null}
         {/* the filters come first in the DOM (above the list on narrow screens): keyboard users can jump past them */}
@@ -204,7 +218,7 @@ export function SearchPage() {
               </div>
             </SideColumn>
           </div>
-          <div id="results" tabIndex={-1} role="region" aria-label="Results" className={`${classes.mainCol} ${classes.results}`}>
+          <div id="results" tabIndex={-1} role="region" aria-label="Results" className={`${classes.mainCol} ${classes.results}`} aria-busy={works.isPlaceholderData}>
             {/* the outline's level 2 between the wordmark (h1) and the work titles (h3) */}
             <h2 className={classes.srOnly}>Results</h2>
             {filter.q && !offset ? <NameHits q={filter.q} /> : null}
@@ -212,6 +226,9 @@ export function SearchPage() {
               <>
                 <WorkList works={data!.results} />
                 {pager ? <div className={classes.pager}>{pager}</div> : null}
+                {data!.total > REACHABLE ? (
+                  <p className={classes.count14}>The pages end after the first {REACHABLE.toLocaleString('en')} works. A filter or a range of years leads to the others.</p>
+                ) : null}
               </>
             )}
           </div>

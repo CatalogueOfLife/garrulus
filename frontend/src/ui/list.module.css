@@ -264,6 +264,20 @@
   outline: none;
 }
 
+/* the works of the last filter, while those of the new one are on their way */
+.results[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+.searchButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--gr-ink);
+}
+
 @media (max-width: 1023px) {
   .filtersToggle {
     display: inline-flex;

@@ -301,8 +301,10 @@ describe('SearchPage in design Archive', () => {
     const results = document.getElementById('results')!;
     expect(results).toHaveAttribute('tabindex', '-1');
     expect(results).toContainElement(screen.getByRole('link', { name: 'Carabid revision' }));
-    // the search field is the header's last stop; the skip link comes next, before the Filters pill and the filters
+    // the search field and its button are the header's last stops; the skip link comes next, before the Filters pill and the filters
     screen.getByRole('textbox', { name: 'Search text' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
     await user.tab();
     expect(skip).toHaveFocus();
     await user.keyboard('{Enter}');
@@ -326,6 +328,49 @@ describe('SearchPage in design Archive', () => {
     // a keyboard user stays where they were instead of being dropped to the top of the page
     expect(screen.getByRole('textbox', { name: 'Search text' })).toHaveFocus();
     expect(screen.getByRole('textbox', { name: 'Search text' })).toHaveValue('gekko');
+  });
+
+  it('aButtonSendsTheSearchAndTypedTextGoesWithTheNextFilter', async () => {
+    const seen: string[] = [];
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json({ ...emptyPage, total: 60, results: [work(1, 'Carabid revision')] });
+    }));
+    renderApp(<SearchPage />, '/?code=ZOOLOGICAL&offset=20');
+    const user = userEvent.setup();
+    const field = screen.getByRole('textbox', { name: 'Search text' });
+    await user.type(field, ' gekko ');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?code=ZOOLOGICAL&q=gekko'));
+    // typed, not sent, then a filter: the list never disagrees with the field
+    await user.type(field, ' tail');
+    await user.click(screen.getByRole('button', { name: /^Botanical/ }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?code=BOTANICAL&q=gekko+tail'));
+    // another page of what was not asked for yet makes no sense: it starts at the first
+    await user.clear(field);
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?code=BOTANICAL'));
+  });
+
+  it('saysThatTheListIsBeingReplacedAndHowManyWorksItHas', async () => {
+    let release = () => {};
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('code')) await new Promise<void>((r) => { release = r; });
+      const one = new URL(request.url).searchParams.get('code') !== null;
+      return HttpResponse.json({ ...emptyPage, total: one ? 1 : 25_000, results: [work(1, 'Carabid revision')] });
+    }));
+    renderApp(<SearchPage />);
+    const status = await screen.findByText('25,000 works');
+    expect(status).toHaveAttribute('role', 'status');
+    expect(screen.getByText(/The pages end after the first 10,020 works/)).toBeInTheDocument();
+    const results = screen.getByRole('region', { name: 'Results' });
+    expect(results).toHaveAttribute('aria-busy', 'false');
+    await userEvent.click(screen.getByRole('button', { name: /^Zoological/ }));
+    await waitFor(() => expect(results).toHaveAttribute('aria-busy', 'true'));
+    release();
+    await waitFor(() => expect(status).toHaveTextContent(/^1 work$/));
+    expect(results).toHaveAttribute('aria-busy', 'false');
+    expect(screen.queryByText(/The pages end/)).toBeNull();
   });
 
   it('mentionedInInUrlAndRequest', async () => {
@@ -543,6 +588,15 @@ describe('SearchPage in design Newspaper', () => {
     expect(screen.queryByRole('button', { name: 'All filters' })).toBeNull();
   });
 
+  it('keepsTheFocusInTheFieldWhenASearchLeavesTheFrontPage', async () => {
+    renderApp(<SearchPage />);
+    await screen.findByRole('heading', { level: 3, name: 'Work 1' });
+    const field = screen.getByLabelText('Search text');
+    await userEvent.type(field, 'gecko{Enter}');
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(screen.getByLabelText('Search text')).toBe(field);
+    expect(field).toHaveFocus();
+  });
   it('aQueryShowsTheListWithTheSearchFieldInItsOwnRow', async () => {
     renderApp(<SearchPage />, '/?q=gecko');
     expect(await screen.findByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();
