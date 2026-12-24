@@ -180,9 +180,12 @@
     SELECT count(*) FROM name_ubiquity u WHERE <include refid="changed"/>
   </select>
 
+  <select id="ubiquityComputedAt" resultType="java.time.Instant">SELECT max(computed_at) FROM name_ubiquity</select>
+
   <update id="setScoredShare">
     UPDATE name_ubiquity u SET scored_share = u.share
     WHERE <if test="!all"><include refid="changed"/></if><if test="all">true</if>
+    <if test="computedUntil != null">AND u.computed_at &lt;= #{computedUntil}</if>
   </update>
 
   <delete id="deleteScoredZero">DELETE FROM name_ubiquity WHERE share = 0 AND scored_share = 0</delete>

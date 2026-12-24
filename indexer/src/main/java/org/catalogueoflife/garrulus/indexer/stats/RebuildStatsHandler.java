@@ -9,6 +9,7 @@ import org.catalogueoflife.garrulus.indexer.index.RescoreHandler;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.store.stats.StatsMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.slf4j.Logger;
@@ -19,7 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * {@code REBUILD_STATS}, payload {@code {}}, dedup key {@code stats:<date>}. Rebuilds {@code name_ubiquity} (last 5
  * calendar years), {@code taxon_stats} and the language breakdowns {@code taxon_language_stats} and {@code language_stats}, enqueues {@code RESCORE_SALIENCE} (REPROCESS, dedup
- * {@code rescore:changed:<date>}) when a name's ubiquity penalty changed since it was last scored, and enqueues
+ * {@code rescore:changed:<date>}) when a name's ubiquity penalty changed since it was last scored and no such run is
+ * queued or running, and enqueues
  * {@code CATEGORISE_SOURCES} with this task's priority and run_after, and {@code REBUILD_COLLECTIONS} (BACKGROUND, dedup
  * {@code collections:rebuild:<date>}, the key of the admin's too). Every step is a full rebuild, so a repeat is
  * harmless. The public tables are computed into staging tables, minutes in which no transaction is open that the search
@@ -35,14 +37,16 @@ public class RebuildStatsHandler implements TaskHandler {
 
   private final StatsMapper stats;
   private final TaskQueue queue;
+  private final TaskMapper tasks;
   private final Clock clock;
   private final SalienceProperties props;
   private final TransactionTemplate tx;
   /** The staging tables hold one rebuild; one indexer runs, so a lock in this JVM is enough. */
   private final ReentrantLock one = new ReentrantLock();
 
-  public RebuildStatsHandler(StatsMapper stats, TaskQueue queue, Clock clock, SalienceProperties props,
-      TransactionTemplate tx) {
+  public RebuildStatsHandler(StatsMapper stats, TaskQueue queue, TaskMapper tasks, Clock clock,
+      SalienceProperties props, TransactionTemplate tx) {
+    this.tasks = tasks;
     this.tx = tx;
     this.props = props;
     this.stats = stats;
@@ -70,7 +74,9 @@ public class RebuildStatsHandler implements TaskHandler {
         + "language_stats: {}, taxon_node: {}, source_taxon_stats: {}", ubiquity, rows[0], rows[1], rows[2], rows[3],
         rows[4]);
     // the ubiquity feeds salience: rescore the works with a name whose penalty moved since it was last scored
-    if (stats.changedUbiquityCount(props.ubiquityFullShare(), RescoreHandler.CHANGE_THRESHOLD) > 0) {
+    // one run at a time: the names that changed under a running one stay changed for the run of the next night
+    if (tasks.countLive(RescoreHandler.TYPE, null) == 0
+        && stats.changedUbiquityCount(props.ubiquityFullShare(), RescoreHandler.CHANGE_THRESHOLD) > 0) {
       queue.enqueue("RESCORE_SALIENCE", "{\"afterId\":0}", TaskPriority.REPROCESS, "rescore:changed:" + today,
           task.runAfter());
     }

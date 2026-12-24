@@ -272,4 +272,49 @@ class RescoreHandlerIT extends AbstractPostgresIT {
     stats.handle(t);
     assertThat(rescoreTasks()).isZero();
   }
+
+  /**
+   * The nightly rebuild may fall between two batches of a run: the works of the first batch were not scored with the new
+   * shares, so the names stay changed, and the run of the next night takes them. While a run is there no second starts.
+   */
+  @Test
+  void aRebuildDuringARunLeavesTheNamesChanged() throws Exception {
+    long ecoli = index.nameStringId("Escherichia coli", "BINOMIAL", "SPECIES");
+    long carabus = index.nameStringId("Carabus auratus", "BINOMIAL", "SPECIES");
+    Map<String, String[]> both = Map.of("Escherichia coli", new String[] {"BACTERIAL", "Bacteria"}, "Carabus auratus",
+        new String[] {"ZOOLOGICAL", "Coleoptera"});
+    long first = indexedWork(both);
+    long second = indexedWork(both);
+    setUbiquity(ecoli, 0.05, null);
+    handler.handle(task("{\"afterId\":0,\"batch\":1}"));
+    assertThat(main(first, ecoli)).isFalse();
+    assertThat(main(first, carabus)).isTrue();
+
+    jdbc.update("UPDATE name_ubiquity SET computed_at = now()"); // the rebuild: Carabus is new, E. coli as before
+    setUbiquity(carabus, 0.05, null);
+    Task rebuild = new Task(1, "REBUILD_STATS", "{}", TaskPriority.LIVE, null, 0, null, null, null, null, null, null);
+    jdbc.update("UPDATE work SET year = extract(year from now())::int");
+    stats.handle(rebuild);
+    assertThat(rescoreTasks()).isEqualTo(1); // the run's continuation, no second run
+
+    // the run ends: two batches of one work, then the empty one
+    for (int i = 0; i < 2; i++) runNextRescore();
+    assertThat(rescoreTasks()).isZero();
+    assertThat(main(second, carabus)).isFalse();
+    assertThat(main(first, carabus)).isTrue(); // scored before Carabus was common
+    assertThat(handlerCount()).isEqualTo(2);
+
+    stats.handle(rebuild); // the next night
+    assertThat(rescoreTasks()).isEqualTo(1);
+    runNextRescore();
+    assertThat(main(first, carabus)).isFalse();
+    assertThat(handlerCount()).isZero();
+    assertThat(rescoreTasks()).isZero();
+  }
+
+  private void runNextRescore() throws Exception {
+    String payload = jdbc.queryForObject("DELETE FROM task WHERE type = 'RESCORE_SALIENCE' RETURNING payload::text",
+        String.class);
+    handler.handle(task(payload));
+  }
 }

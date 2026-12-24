@@ -26,6 +26,7 @@ import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.finder.Spool;
 import org.catalogueoflife.garrulus.store.stats.StatsMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,7 @@ class RebuildStatsIT extends AbstractPostgresIT {
   @Autowired StatsScheduler scheduler;
   @Autowired Clock clock;
   @Autowired TaskQueue queue;
+  @Autowired TaskMapper tasks;
   @Autowired SalienceProperties props;
   @Autowired TransactionTemplate tx;
 
@@ -346,7 +348,7 @@ class RebuildStatsIT extends AbstractPostgresIT {
       stats.clearStages();
       return n;
     }).when(crashing).stageSourceTaxonStats();
-    RebuildStatsHandler h = new RebuildStatsHandler(crashing, queue, clock, props, tx);
+    RebuildStatsHandler h = new RebuildStatsHandler(crashing, queue, tasks, clock, props, tx);
     assertThatThrownBy(() -> h.handle(task())).hasMessageContaining("were computed");
     assertThat(jdbc.queryForList("SELECT taxon_id FROM taxon_stats", String.class)).containsExactly("A");
   }

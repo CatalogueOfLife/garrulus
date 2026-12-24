@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.store.stats;
 
+import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -85,17 +86,22 @@ public interface StatsMapper {
    */
   int changedUbiquityCount(@Param("full") double full, @Param("threshold") double threshold);
 
+  /** When {@code name_ubiquity} was last rebuilt; null when it is empty. */
+  @Nullable Instant ubiquityComputedAt();
+
   /**
    * Sets {@code scored_share = share} for the changed names (all rows if {@code all}) and deletes the rows with share 0
-   * that were scored. Returns the rows marked.
+   * that were scored. Only rows computed at or before {@code computedUntil} (null: all): a share computed later is not
+   * the one the works were scored with. Returns the rows marked.
    */
-  default int markUbiquityScored(double full, double threshold, boolean all) {
-    int n = setScoredShare(full, threshold, all);
+  default int markUbiquityScored(double full, double threshold, boolean all, @Nullable Instant computedUntil) {
+    int n = setScoredShare(full, threshold, all, computedUntil);
     deleteScoredZero();
     return n;
   }
 
-  int setScoredShare(@Param("full") double full, @Param("threshold") double threshold, @Param("all") boolean all);
+  int setScoredShare(@Param("full") double full, @Param("threshold") double threshold, @Param("all") boolean all,
+      @Param("computedUntil") @Nullable Instant computedUntil);
 
   int deleteScoredZero();
 
