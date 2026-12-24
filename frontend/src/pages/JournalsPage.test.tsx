@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { Link } from 'react-router-dom';
 import { JournalsPage } from './JournalsPage';
 import { renderApp } from '../test/render';
 import { server } from '../test/server';
@@ -75,6 +76,24 @@ describe('JournalsPage', () => {
     expect(await screen.findByText('No journals match.')).toBeInTheDocument();
     expect(search).toContain('q=bio');
     expect(search).toContain('level=BROAD');
+  });
+
+  it('theTitleFieldFollowsTheAddressButKeepsWhatIsBeingTyped', async () => {
+    server.use(http.get('/api/sources', () => HttpResponse.json({ total: 1, limit: 50, offset: 0, results: [item(7, 'Zootaxa')] })));
+    renderApp(<><JournalsPage /><Link to="/journals">Journals</Link></>, '/journals?q=zoo');
+    const user = userEvent.setup();
+    const field = screen.getByLabelText('Title');
+    expect(field).toHaveValue('zoo');
+    await user.type(field, 't');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('q=zoot'));
+    await user.type(field, 'axa');
+    expect(field).toHaveValue('zootaxa');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('q=zootaxa'));
+    await user.click(screen.getByRole('link', { name: 'Journals' }));
+    await waitFor(() => expect(field).toHaveValue(''));
+    // and the emptied field does not bring the old filter back
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/journals$/);
   });
 
   it('showsRegisterButtonAndCeasedBadge', async () => {

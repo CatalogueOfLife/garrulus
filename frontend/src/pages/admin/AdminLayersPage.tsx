@@ -47,10 +47,10 @@ function NoRows() {
 
 function Contribution({ c }: { c: Record<string, Record<string, number>> }) {
   return (
-    <table className={classes.table}>
+    <div className={classes.tableWrap}><table className={classes.table}>
       <thead><tr><th>Layer</th><th className={classes.num}>First found</th><th className={classes.num}>Only found</th></tr></thead>
       <tbody>{Object.entries(c).map(([l, v]) => <tr key={l}><td>{l}</td><td className={classes.num}>{v.first ?? 0}</td><td className={classes.num}>{v.only ?? 0}</td></tr>)}</tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -73,20 +73,20 @@ export function AdminLayersPage() {
             <section className={classes.section}>
               <h2>Contribution by language</h2>
               {Object.keys(q.data.contributionByLanguage ?? {}).length === 0 ? <NoRows /> : (
-              <table className={classes.table}>
+              <div className={classes.tableWrap}><table className={classes.table}>
                 <thead><tr><th>Language</th><th>Layer</th><th className={classes.num}>First found</th><th className={classes.num}>Only found</th></tr></thead>
                 <tbody>{Object.entries(q.data.contributionByLanguage ?? {}).flatMap(([c, ls]) => Object.entries(ls).map(([l, v]) => (
                   <tr key={`${c}|${l}`}><td>{c === 'UNDECIDED' ? 'Undecided' : languageName(c)}</td><td>{l}</td><td className={classes.num}>{v.first ?? 0}</td><td className={classes.num}>{v.only ?? 0}</td></tr>)))}</tbody>
-              </table>)}
+              </table></div>)}
             </section>
             <section className={classes.section}>
               <h2>Coverage</h2>
               {q.data.coverage.length === 0 ? <NoRows /> : (
-              <table className={classes.table}>
+              <div className={classes.tableWrap}><table className={classes.table}>
                 <thead><tr><th>Journal</th><th>Layer</th><th className={classes.num}>Sightings (28 days)</th><th className={classes.num}>Misses</th></tr></thead>
                 <tbody>{q.data.coverage.map((r) => (
                   <tr key={`${r.sourceId}|${r.layer}`}><td>{r.title}</td><td>{r.layer}</td><td className={classes.num}>{r.sightings28d}</td><td className={classes.num}>{r.misses}</td></tr>))}</tbody>
-              </table>)}
+              </table></div>)}
             </section>
           </>
         ))}

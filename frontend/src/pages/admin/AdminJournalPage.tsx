@@ -351,7 +351,7 @@ function StatusSection({ d, patch, busy }: { d: AdminSourceDetail; patch: (p: Ad
             error={yearBad ? `A year from ${MIN_YEAR} to this year` : undefined} w={220} />
           <p className={classes.muted}>A journal that goes on under another title or in another journal: use "Continued by…" below.</p>
           <div className={classes.actions}>
-            <ConfirmButton question="Mark this journal as ceased?" confirmLabel="Yes, cease" color="red" loading={busy}
+            <ConfirmButton question={`Mark ${s.title} as ceased?`} confirmLabel="Yes, cease" color="red" loading={busy}
               disabled={reason === '' || yearBad}
               onConfirm={() => patch({ publicationStatus: 'CEASED', ceasedReason: reason, lastIssueYear: yearNum })}>
               Cease
@@ -497,6 +497,11 @@ function MergeSection({ d }: { d: AdminSourceDetail }) {
 
 export function AdminJournalPage() {
   const { id = '' } = useParams();
+  // keyed by the id: messages, half-filled forms and open questions of one journal never carry over to the next
+  return <AdminJournalView key={id} id={id} />;
+}
+
+function AdminJournalView({ id }: { id: string }) {
   const client = useQueryClient();
   const key = ['admin', 'source', id];
   const q = useQuery({ queryKey: key, queryFn: () => getAdminSource(id), retry: retryUnlessNotFound });

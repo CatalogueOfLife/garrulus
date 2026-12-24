@@ -21,7 +21,7 @@ describe('AdminRoutesPage', () => {
     renderApp(<AdminRoutesPage />, '/admin/routes');
     expect(await screen.findByRole('link', { name: 'Journal 1' })).toHaveAttribute('href', '/admin/journals/41');
     expect(screen.getByText('2 routes')).toBeInTheDocument();
-    expect(screen.getByText('Identify failed')).toBeInTheDocument();
+    expect(screen.getByText('Last error: Identify failed')).toBeInTheDocument();
     expect(screen.getAllByText('set: obvulilbb')).toHaveLength(2);
     expect(screen.getByRole('link', { name: '<b>Bold</b>' })).toBeInTheDocument(); // journal titles are text
     expect(seen[0].get('limit')).toBe('50');
@@ -54,6 +54,15 @@ describe('AdminRoutesPage', () => {
     expect(verified).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(patched).toEqual({ status: 'PAUSED' }));
+  });
+  it('saysInTheRowWhatAnActionDid', async () => {
+    server.use(http.get('/api/admin/routes', () => HttpResponse.json({ total: 2, items: [item(1), item(2)] })));
+    server.use(http.post('/api/admin/sources/42/routes/2/verify', () => new HttpResponse(null, { status: 500 })));
+    renderApp(<AdminRoutesPage />, '/admin/routes');
+    const row = (await screen.findByRole('link', { name: 'Journal 2' })).closest('tbody') as HTMLElement;
+    await userEvent.setup().click(within(row).getByRole('button', { name: 'Verify again' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Request failed (500)');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
   it('deleteAfterConfirming', async () => {
     let listed = 0; let deleted = 0;
@@ -109,10 +118,10 @@ describe('AdminRoutesPage', () => {
     expect(screen.getByText('scope: multi')).toBeInTheDocument();
     expect(screen.queryByText(/inactive/)).toBeNull();
     expect(screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.includes('null'))).toHaveLength(0);
-    const row = screen.getByText('publisher feed').closest('tr') as HTMLElement;
+    const row = screen.getByText('publisher feed').closest('tbody') as HTMLElement;
     const user = userEvent.setup();
     await user.click(within(row).getByRole('button', { name: 'Verify again' }));
-    expect(await screen.findByText('The check of route 7 is queued.')).toBeInTheDocument();
+    expect(await within(row).findByText('The check of route 7 is queued.')).toBeInTheDocument();
     expect(verified).toBe(true);
     await user.click(within(row).getByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(patched).toEqual({ status: 'PAUSED' }));

@@ -1,6 +1,5 @@
 import { Alert, Loader, Pagination, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCollection, listSources } from '../api';
 import { FollowActions } from '../components/FollowActions';
@@ -10,7 +9,7 @@ import { Section } from '../components/Section';
 import { TaxonTreeFacet } from '../components/TaxonTreeFacet';
 import { DetailHead } from '../ui/DetailHead';
 import { EmptyState } from '../ui/EmptyState';
-import { NotFound, isNotFound, retryUnlessNotFound } from '../ui/NotFound';
+import { NotFound, isNotFound, loadFailed, retryUnlessNotFound } from '../ui/NotFound';
 import classes from '../ui/detail.module.css';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -20,8 +19,8 @@ const LIMIT = 50;
 /** A collection of journals: what it is, its papers, its feed and follow, and its public journals. */
 export function CollectionPage() {
   const { slug = '' } = useParams();
-  const [page, setPage] = useState(1);
   const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get('page')) || 1);
   // the taxon opened in the collection's taxon tree
   const taxon = params.get('taxon') || undefined;
   const collection = useQuery({ queryKey: ['collection', slug], queryFn: () => getCollection(slug), retry: retryUnlessNotFound });
@@ -34,7 +33,7 @@ export function CollectionPage() {
   const c = collection.data;
   usePageTitle(c?.title ?? 'Collection');
 
-  if (collection.isError) {
+  if (loadFailed(collection)) {
     return isNotFound(collection.error)
       ? <NotFound title="Collection not found">There is no collection at this address.</NotFound>
       : <Alert color="red">{(collection.error as Error).message}</Alert>;
@@ -69,7 +68,7 @@ export function CollectionPage() {
         note="Papers of the journals of this collection naming each taxon, all years." />
 
       <Section title="Journals">
-        {journals.isError ? <Alert color="red">{(journals.error as Error).message}</Alert>
+        {loadFailed(journals) ? <Alert color="red">{(journals.error as Error).message}</Alert>
           : !journals.data ? <Loader size="sm" />
           : (
             <>
@@ -79,7 +78,11 @@ export function CollectionPage() {
                   {journals.data.results.map((s) => <JournalRow key={s.id} s={s} />)}
                 </ul>
               ) : <EmptyState title="No journals yet.">This collection has no public journals.</EmptyState>}
-              {pages > 1 ? <Pagination mt="lg" total={pages} value={page} onChange={setPage} /> : null}
+              {pages > 1 ? <Pagination mt="lg" total={pages} value={page} onChange={(p) => setParams((old) => {
+                const n = new URLSearchParams(old);
+                if (p > 1) n.set('page', String(p)); else n.delete('page');
+                return n;
+              })} /> : null}
             </>
           )}
       </Section>

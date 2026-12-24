@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { signOut } from '../api';
 import { takeNext, useMe } from '../auth/useMe';
 import { useDesign } from '../design';
+import { loadFailed } from '../ui/NotFound';
 import masthead from '../ui/masthead.module.css';
 
 export function AccountMenu() {
@@ -34,6 +35,12 @@ export function AccountMenu() {
     wasSignedIn.current = signedIn;
   }, [u, navigate]);
   if (me.isPending) return null;
+  if (loadFailed(me)) {
+    const title = 'Could not check whether you are signed in';
+    return newspaper
+      ? <UnstyledButton className={masthead.barLink} title={title} onClick={() => me.refetch()}>Reload account</UnstyledButton>
+      : <Button size="xs" ml="auto" title={title} onClick={() => me.refetch()}>Reload account</Button>;
+  }
   if (!u) {
     const next = here.pathname + here.search;
     const to = next === '/' || next.startsWith('/signin') ? '/signin' : `/signin?next=${encodeURIComponent(next)}`;

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { listRegistrations } from '../api';
 import { STATUS_TEXT, notIdentifiedText } from './RegisterJournalDialog';
+import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
 
 const date = (iso: string) => iso.slice(0, 10);
@@ -13,7 +14,7 @@ export function RegisteredJournals() {
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>Registered journals</h2>
-      {list.isError ? <Alert color="red">Could not load your registered journals.</Alert>
+      {loadFailed(list) ? <Alert color="red">Could not load your registered journals.</Alert>
         : !list.data ? <Loader size="sm" />
         : list.data.length === 0 ? <Text size="sm" c="dimmed">You have not registered a journal. Use Register a journal on the Journals page.</Text>
         : (

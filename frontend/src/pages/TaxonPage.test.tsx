@@ -69,12 +69,48 @@ describe('TaxonPage', () => {
       xrHandler,
       http.get('https://api.checklistbank.org/dataset/316691/taxon/T404', () => HttpResponse.json({ message: 'nope' }, { status: 404 })),
       http.get('https://api.checklistbank.org/dataset/316691/taxon/T404/classification', () => HttpResponse.json({ message: 'nope' }, { status: 404 })),
+      http.get('https://api.checklistbank.org/dataset/316691/nameusage/T404', () => HttpResponse.json({ message: 'nope' }, { status: 404 })),
       http.get('/api/taxa/T404/stats', () => HttpResponse.json({ taxonId: 'T404', total: 0, mainSubjectTotal: 0, years: [] })),
       http.get('/api/works', () => HttpResponse.json(emptyPage)),
     );
     renderApp(<Routes><Route path="/taxon/:id" element={<TaxonPage />} /></Routes>, '/taxon/T404');
     expect(await screen.findByRole('heading', { level: 1, name: 'Taxon not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to the search' })).toHaveAttribute('href', '/');
+  });
+
+  it('aSynonymLinksItsAcceptedTaxon', async () => {
+    server.use(
+      xrHandler,
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/S1', () => HttpResponse.json({ message: 'nope' }, { status: 404 })),
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/S1/classification', () => HttpResponse.json({ message: 'nope' }, { status: 404 })),
+      http.get('https://api.checklistbank.org/dataset/316691/nameusage/S1', () => HttpResponse.json({
+        id: 'S1', status: 'ambiguous synonym', parentId: 'T1', name: { scientificName: 'Carabus nemorosus', rank: 'species' },
+        accepted: { id: 'T1', status: 'accepted', name: { scientificName: 'Carabus nemoralis', rank: 'species' } },
+      })),
+      http.get('/api/taxa/S1/stats', () => HttpResponse.json({ taxonId: 'S1', total: 0, mainSubjectTotal: 0, years: [] })),
+      http.get('/api/works', () => HttpResponse.json(emptyPage)),
+    );
+    renderApp(<Routes><Route path="/taxon/:id" element={<TaxonPage />} /></Routes>, '/taxon/S1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Carabus nemorosus' })).toBeInTheDocument();
+    expect(screen.getByText('ambiguous synonym')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Carabus nemoralis' })).toHaveAttribute('href', '/taxon/T1');
+    expect(screen.queryByText(/not in the current Catalogue of Life release/)).toBeNull();
+  });
+
+  it('showsThePapersWhenChecklistBankIsDown', async () => {
+    server.use(
+      xrHandler,
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/T1', () => new HttpResponse(null, { status: 503 })),
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/T1/classification', () => new HttpResponse(null, { status: 503 })),
+      http.get('/api/taxa/T1/stats', () => HttpResponse.json({ taxonId: 'T1', total: 6, mainSubjectTotal: 3, years: [] })),
+      http.get('/api/works', ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('hasActs')
+        ? emptyPage : { ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+      http.get('/api/works/1', () => HttpResponse.json({ id: 1, contexts: [] })),
+    );
+    renderApp(<Routes><Route path="/taxon/:id" element={<TaxonPage />} /></Routes>, '/taxon/T1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Taxon T1' })).toBeInTheDocument();
+    expect(screen.getByText(/could not be loaded from the Catalogue of Life/)).toBeInTheDocument();
+    expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
   });
 
   it('languageBreakdownAndMentionedIn', async () => {

@@ -32,6 +32,95 @@ describe('SearchPage in design Archive', () => {
     await waitFor(() => expect(screen.queryByText('Collection: ZOBODAT')).toBeNull());
   });
 
+  it('aTextSearchLinksTheNamesAndTaxaItFits', async () => {
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('/api/names', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('q')).toBe('carabus');
+        return HttpResponse.json([
+          { id: 5, name: 'Carabus', kind: 'UNINOMIAL', rank: 'GENUS', works: 1171 },
+          { id: 6, name: 'Carabus nullus', kind: 'BINOMIAL', rank: 'SPECIES', works: 0 },
+          { id: 7, name: 'Scarabus', kind: 'UNINOMIAL', rank: 'GENUS', works: 3 },
+        ]);
+      }),
+      http.get('https://api.checklistbank.org/dataset/316691/nameusage/suggest', () => HttpResponse.json([
+        { match: 'Carabus Linnaeus, 1758', usageId: 'T1', rank: 'genus', status: 'accepted', suggestion: 'Carabus Linnaeus, 1758 (genus in Carabidae)' },
+        { match: 'Carabus Smith, 1900', usageId: 'S1', rank: 'genus', status: 'synonym', suggestion: 'Carabus Smith, 1900 (synonym of X)' },
+      ])),
+      http.get('/api/works', () => HttpResponse.json(emptyPage)),
+    );
+    renderApp(<SearchPage />, '/?q=carabus');
+    // also when no title or abstract has the word
+    expect(await screen.findByText(/No works match these filters/)).toBeInTheDocument();
+    const hits = await screen.findByRole('region', { name: 'Names and taxa' });
+    await waitFor(() => expect(within(hits).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Carabus Linnaeus, 1758', '/taxon/T1'], ['Carabus', '/name/5']]));
+    expect(within(hits).getByText('(1,171)', { exact: false })).toBeInTheDocument();
+  });
+
+  it('theWorksDoNotWaitForTheNames', async () => {
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('/api/names', () => new HttpResponse(null, { status: 500 })),
+      http.get('https://api.checklistbank.org/dataset/316691/nameusage/suggest', () => new Promise(() => {})),
+      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+    );
+    renderApp(<SearchPage />, '/?q=carabus');
+    expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Names and taxa' })).toBeNull();
+  });
+
+  it('aLoneTaxonHasItsFeedAndFollow', async () => {
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+    );
+    renderApp(<SearchPage />, '/?taxon=T1&taxonLabel=Carabus&hasActs=true');
+    expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxon/T1.atom?hasActs=true');
+    expect(await screen.findByRole('link', { name: 'Follow' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove taxon filter' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?hasActs=true'));
+    expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
+  });
+
+  it('namesTheFiltersOnlyALinkSetsAndRemovesThem', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/T1', () => HttpResponse.json({ id: 'T1', name: { scientificName: 'Carabus', rank: 'genus' } })),
+      http.get('/api/names/5', () => HttpResponse.json({ id: 5, name: 'Carabus auratus', kind: 'BINOMIAL', rank: 'SPECIES', timeline: [] })),
+      http.get('/api/sources/7', () => HttpResponse.json({ id: 7, title: 'Zootaxa', codes: [], taxgroups: [], subfields: [], years: [], recentWorks: [] })),
+      http.get('/api/works', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
+      }),
+    );
+    renderApp(<SearchPage />, '/?taxon=T1&mainSubjectOnly=true&name=5&source=7&country=BR&hasSpecies=true&actType=SP_NOV');
+    const chips = await screen.findByRole('list', { name: 'Set filters' });
+    expect(await within(chips).findByRole('link', { name: 'Carabus' })).toHaveAttribute('href', '/taxon/T1');
+    expect(await within(chips).findByRole('link', { name: 'Carabus auratus' })).toHaveAttribute('href', '/name/5');
+    expect(await within(chips).findByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/source/7');
+    expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Taxon: Carabus', 'Name: Carabus auratus',
+      'As main subject only', 'Journal: Zootaxa', 'Journals from: Brazil', 'Naming species', 'With act: sp. nov.']);
+    expect(screen.getByRole('button', { name: 'Filters (7)' })).toBeInTheDocument();
+    // the taxon field of the sidebar shows the name too, not the id
+    expect(within(screen.getByRole('group', { name: 'Filters' })).getByText('Carabus')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(chips).getByRole('button', { name: 'Remove main subject filter' }));
+    await waitFor(() => expect(seen.at(-1)!.has('mainSubjectOnly')).toBe(false));
+    expect(seen.at(-1)!.get('taxon')).toBe('T1');
+    await user.click(within(chips).getByRole('button', { name: 'Remove journal filter' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?taxon=T1&name=5&country=BR&hasSpecies=true&actType=SP_NOV'));
+  });
+
   it('filtersRoundTripThroughUrl', async () => {
     const seen: string[] = [];
     server.use(
@@ -212,8 +301,10 @@ describe('SearchPage in design Archive', () => {
     const results = document.getElementById('results')!;
     expect(results).toHaveAttribute('tabindex', '-1');
     expect(results).toContainElement(screen.getByRole('link', { name: 'Carabid revision' }));
-    // the search field is the header's last stop; the skip link comes next, before the Filters pill and the filters
+    // the search field and its button are the header's last stops; the skip link comes next, before the Filters pill and the filters
     screen.getByRole('textbox', { name: 'Search text' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
     await user.tab();
     expect(skip).toHaveFocus();
     await user.keyboard('{Enter}');
@@ -237,6 +328,88 @@ describe('SearchPage in design Archive', () => {
     // a keyboard user stays where they were instead of being dropped to the top of the page
     expect(screen.getByRole('textbox', { name: 'Search text' })).toHaveFocus();
     expect(screen.getByRole('textbox', { name: 'Search text' })).toHaveValue('gekko');
+  });
+
+  it('aButtonSendsTheSearchAndTypedTextGoesWithTheNextFilter', async () => {
+    const seen: string[] = [];
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json({ ...emptyPage, total: 60, results: [work(1, 'Carabid revision')] });
+    }));
+    renderApp(<SearchPage />, '/?code=ZOOLOGICAL&offset=20');
+    const user = userEvent.setup();
+    const field = screen.getByRole('textbox', { name: 'Search text' });
+    await user.type(field, ' gekko ');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?code=ZOOLOGICAL&q=gekko'));
+    // typed, not sent, then a filter: the list never disagrees with the field
+    await user.type(field, ' tail');
+    await user.click(screen.getByRole('button', { name: /^Botanical/ }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?code=BOTANICAL&q=gekko+tail'));
+    // another page of what was not asked for yet makes no sense: it starts at the first
+    await user.clear(field);
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?code=BOTANICAL'));
+  });
+
+  it('saysThatTheListIsBeingReplacedAndHowManyWorksItHas', async () => {
+    let release = () => {};
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('code')) await new Promise<void>((r) => { release = r; });
+      const one = new URL(request.url).searchParams.get('code') !== null;
+      return HttpResponse.json({ ...emptyPage, total: one ? 1 : 25_000, results: [work(1, 'Carabid revision')] });
+    }));
+    renderApp(<SearchPage />);
+    const status = await screen.findByText('25,000 works');
+    expect(status).toHaveAttribute('role', 'status');
+    expect(screen.getByText(/The pages end after the first 10,020 works/)).toBeInTheDocument();
+    const results = screen.getByRole('region', { name: 'Results' });
+    expect(results).toHaveAttribute('aria-busy', 'false');
+    await userEvent.click(screen.getByRole('button', { name: /^Zoological/ }));
+    await waitFor(() => expect(results).toHaveAttribute('aria-busy', 'true'));
+    release();
+    await waitFor(() => expect(status).toHaveTextContent(/^1 work$/));
+    expect(results).toHaveAttribute('aria-busy', 'false');
+    expect(screen.queryByText(/The pages end/)).toBeNull();
+  });
+
+  it('aButtonClosesTheOpenFiltersAndGoesToTheWorks', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+      HttpResponse.json({ ...emptyPage, total: 1234, results: [work(1, 'Carabid revision')] })));
+    renderApp(<SearchPage />);
+    await screen.findByText('Carabid revision');
+    const pill = screen.getByRole('button', { name: 'Filters' });
+    await userEvent.click(pill);
+    expect(pill).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Show 1,234 works' }));
+    expect(pill).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('region', { name: 'Results' })).toHaveFocus();
+  });
+
+  it('aNewFilterEndsTheRequestOfTheLastOne', async () => {
+    const asked = new Map<string, AbortSignal | null | undefined>();
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('code') === 'ZOOLOGICAL') await new Promise(() => {}); // a slow search
+      return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
+    }));
+    const original = globalThis.fetch;
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      const code = new URL(String(url), 'http://localhost').searchParams.get('code');
+      if (code) asked.set(code, init?.signal);
+      return original(url, init);
+    });
+    try {
+      renderApp(<SearchPage />);
+      await screen.findByText('Carabid revision');
+      await userEvent.click(screen.getByRole('button', { name: /^Zoological/ }));
+      await waitFor(() => expect(asked.has('ZOOLOGICAL')).toBe(true));
+      expect(asked.get('ZOOLOGICAL')?.aborted).toBe(false);
+      await userEvent.click(screen.getByRole('button', { name: /^Botanical/ }));
+      await waitFor(() => expect(asked.has('BOTANICAL')).toBe(true));
+      expect(asked.get('ZOOLOGICAL')?.aborted).toBe(true);
+    } finally {
+      fetched.mockRestore();
+    }
   });
 
   it('mentionedInInUrlAndRequest', async () => {
@@ -454,6 +627,15 @@ describe('SearchPage in design Newspaper', () => {
     expect(screen.queryByRole('button', { name: 'All filters' })).toBeNull();
   });
 
+  it('keepsTheFocusInTheFieldWhenASearchLeavesTheFrontPage', async () => {
+    renderApp(<SearchPage />);
+    await screen.findByRole('heading', { level: 3, name: 'Work 1' });
+    const field = screen.getByLabelText('Search text');
+    await userEvent.type(field, 'gecko{Enter}');
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(screen.getByLabelText('Search text')).toBe(field);
+    expect(field).toHaveFocus();
+  });
   it('aQueryShowsTheListWithTheSearchFieldInItsOwnRow', async () => {
     renderApp(<SearchPage />, '/?q=gecko');
     expect(await screen.findByRole('heading', { level: 3, name: 'Work 1' })).toBeInTheDocument();

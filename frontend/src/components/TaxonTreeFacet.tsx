@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Text } from '@mantine/core';
 import { ApiError, getTaxonTree, type TaxonCount } from '../api';
+import { loadFailed } from '../ui/NotFound';
 import { SciName } from '../ui/SciName';
 import { Rule } from '../ui/Rule';
 import list from '../ui/list.module.css';
@@ -40,7 +41,7 @@ export function TaxonTreeFacet({ focus, source, collection, yearFrom, yearTo, ac
   const all = allOf === (focus ?? '');
   const q = useQuery({
     queryKey: ['taxon-tree', focus, source, collection, yearFrom, yearTo, acts, all],
-    queryFn: () => getTaxonTree({ taxon: focus, source, collection, yearFrom, yearTo, acts, all }),
+    queryFn: ({ signal }) => getTaxonTree({ taxon: focus, source, collection, yearFrom, yearTo, acts, all }, signal),
     placeholderData: (prev) => prev,
     staleTime: 600_000,
   });
@@ -51,7 +52,7 @@ export function TaxonTreeFacet({ focus, source, collection, yearFrom, yearTo, ac
     </>
   );
   const frame = (body: ReactNode) => (side ? <div className={list.sideFacet}>{body}</div> : body);
-  if (q.isError) {
+  if (loadFailed(q)) {
     const missing = q.error instanceof ApiError && q.error.status === 404;
     return frame(
       <section className={list.facet}>

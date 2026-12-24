@@ -3,9 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getHits, type HitName } from '../api';
 import { useMe } from '../auth/useMe';
+import { SignInUnknown } from '../components/SignInUnknown';
 import { WorkList } from '../components/WorkList';
 import { shownHitNames } from '../hitNames';
 import { EmptyState } from '../ui/EmptyState';
+import { loadFailed } from '../ui/NotFound';
 import { formatDate } from '../ui/MetaLine';
 import { SciName } from '../ui/SciName';
 import styles from '../ui/pages.module.css';
@@ -40,6 +42,7 @@ export function HitsPage() {
   });
 
   if (me.isPending) return <Loader size="sm" />;
+  if (loadFailed(me)) return <SignInUnknown me={me} />;
   if (!me.data) {
     return <Text>Please <Anchor component={Link} to={`/signin?next=${encodeURIComponent('/hits' + (params.size ? `?${params}` : ''))}`}>sign in</Anchor> to see your hits.</Text>;
   }
@@ -54,7 +57,7 @@ export function HitsPage() {
     <div>
       <h1 className={styles.pageTitle}>My hits</h1>
       {subscription ? <p className={styles.count}><Anchor component={Link} to="/hits" inherit>Show all hits</Anchor></p> : null}
-      {hits.isError ? <Alert color="red">{(hits.error as Error).message}</Alert>
+      {loadFailed(hits) ? <Alert color="red">{(hits.error as Error).message}</Alert>
         : !hits.data ? <Loader size="sm" />
         : results.length === 0 ? (
           <EmptyState title={offset ? 'No more hits' : 'No hits yet'}>

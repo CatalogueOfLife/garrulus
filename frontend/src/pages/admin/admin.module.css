@@ -1,13 +1,17 @@
-.menu { display: flex; gap: var(--gr-space-4); margin-bottom: var(--gr-space-4); border-bottom: 1px solid var(--gr-rule-soft); padding-bottom: var(--gr-space-2); }
+.menu { display: flex; flex-wrap: wrap; gap: var(--gr-space-2) var(--gr-space-4); margin-bottom: var(--gr-space-4); border-bottom: 1px solid var(--gr-rule-soft); padding-bottom: var(--gr-space-2); }
 .menu a { color: inherit; text-decoration: none; }
 .menu a[aria-current='page'] { text-decoration: underline; text-decoration-color: var(--gr-red); text-decoration-thickness: 2px; text-underline-offset: 6px; }
-.tableWrap { overflow-x: auto; }
+/* positioned: a visually hidden label or input inside scrolls with the table instead of widening the page */
+.tableWrap { overflow-x: auto; position: relative; }
 .table { border-collapse: collapse; width: 100%; font-size: var(--gr-type-meta-size); font-family: var(--gr-font-ui); font-stretch: var(--gr-ui-stretch); }
 /* break-word, not anywhere: anywhere lets the table shrink a column below its longest word, so short columns broke
-   letter by letter while a long error took the width; only .mono cells (errors, payloads, URLs) break anywhere */
+   letter by letter while a long error took the width; only .mono (errors, payloads, URLs) breaks anywhere */
 .table th, .table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--gr-rule-soft); vertical-align: top; overflow-wrap: break-word; }
+.table .mono { overflow-wrap: anywhere; }
 .table th { color: var(--gr-grey); font-weight: 500; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time { white-space: nowrap; }
+.payloadLinks a { text-decoration: underline; text-underline-offset: 2px; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--gr-space-3); align-items: flex-end; margin-bottom: var(--gr-space-4); }
 .chip { display: inline-block; border: 1px solid var(--gr-rule-soft); padding: 0 6px; margin: 0 4px 2px 0; font-size: var(--gr-type-small-size); }
 .flag { display: inline-block; border: 1px solid var(--gr-ink); padding: 0 6px; margin: 0 4px 2px 0; font-size: var(--gr-type-small-size); }

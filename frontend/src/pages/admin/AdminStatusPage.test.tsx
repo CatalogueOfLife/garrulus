@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { AdminStatusPage } from './AdminStatusPage';
 import { seconds } from './adminTables';
+import { refocus } from '../../test/refocus';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -39,6 +40,24 @@ describe('AdminStatusPage', () => {
     // the search index section sits above the tables of the Index tab
     expect(screen.getByRole('heading', { name: 'Search index' })).toBeInTheDocument();
   });
+  it('asksForTheStatusOnceForAllItsTabsAndAgainOnRefresh', async () => {
+    const asked: string[] = [];
+    server.use(http.get('/api/admin/status', ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return HttpResponse.json({ asOf: `2026-12-24T1${asked.length}:30:00Z`, tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [],
+        xrReleases: [], backfillRuns: [], finderRollouts: [] });
+    }));
+    renderApp(<AdminStatusPage />, '/admin/status?tab=harvest');
+    const first = (await screen.findByText(/^As of /)).textContent;
+    const user = userEvent.setup();
+    for (const name of ['Outbound HTTP', 'Index', 'PDFs', 'Harvest']) await user.click(screen.getByRole('tab', { name }));
+    await refocus();
+    expect(await screen.findByText(first!)).toBeInTheDocument();
+    expect(asked).toEqual(['']);
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.getByText(/^As of /).textContent).not.toBe(first));
+    expect(asked).toEqual(['', '?fresh=true']);
+  });
   it('statusPageShowsFeedLead', async () => {
     const base = { tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [] };
     server.use(http.get('/api/admin/status', () => HttpResponse.json({
@@ -74,14 +93,13 @@ describe('AdminStatusPage', () => {
     expect(screen.getByText('9')).toBeInTheDocument();
   });
   it('listsUnmappedLicences', async () => {
-    server.use(http.get('/api/admin/status', () => HttpResponse.json({
-      tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [],
-      unmappedLicences: [{ origin: 'CROSSREF', value: 'https://www.elsevier.com/tdm/userlicense/1.0/', seen: 120,
-        firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T08:00:00Z', example: '10.1016/j.x.2026.1' }],
-    })));
+    // from their own request: the status answer, which takes seconds, is not asked for them
+    server.use(http.get('/api/admin/licences', () => HttpResponse.json([
+      { origin: 'CROSSREF', value: 'https://www.elsevier.com/tdm/userlicense/1.0/', seen: 120,
+        firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T08:00:00Z', example: '10.1016/j.x.2026.1' }])));
     renderApp(<AdminStatusPage />, '/admin/status?tab=licences');
     expect(await screen.findByRole('heading', { name: 'Unmapped licences' })).toBeInTheDocument();
-    expect(screen.getByText('https://www.elsevier.com/tdm/userlicense/1.0/')).toBeInTheDocument();
+    expect(await screen.findByText('https://www.elsevier.com/tdm/userlicense/1.0/')).toBeInTheDocument();
     expect(screen.getByText('120')).toBeInTheDocument();
     expect(screen.getByText('10.1016/j.x.2026.1')).toBeInTheDocument();
   });
@@ -91,14 +109,8 @@ describe('AdminStatusPage', () => {
     const springer = { ...elsevier, value: 'http://www.springer.com/tdm', seen: 9, ignoredAt: '2026-12-07T00:00:00Z' };
     const patches: unknown[] = [];
     server.use(
-      http.get('/api/admin/status', () => HttpResponse.json({
-        tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [],
-        unmappedLicences: [elsevier],
-      })),
-      http.get('/api/admin/licences', ({ request }) => {
-        expect(new URL(request.url).searchParams.get('ignored')).toBe('true');
-        return HttpResponse.json([springer]);
-      }),
+      http.get('/api/admin/licences', ({ request }) => HttpResponse.json(
+        new URL(request.url).searchParams.get('ignored') === 'true' ? [springer] : patches.length ? [] : [elsevier])),
       http.patch('/api/admin/licences', async ({ request }) => {
         patches.push(await request.json());
         return HttpResponse.json({ ...elsevier, ignoredAt: '2026-12-07T00:00:00Z' });
@@ -108,6 +120,7 @@ describe('AdminStatusPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Ignore' }));
     await waitFor(() => expect(patches).toEqual([{ origin: 'CROSSREF', value: elsevier.value, ignored: true }]));
+    await waitFor(() => expect(screen.queryByText(elsevier.value)).toBeNull());
     await user.click(screen.getByRole('button', { name: 'Show ignored values' }));
     expect(await screen.findByText('http://www.springer.com/tdm')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'List again' }));

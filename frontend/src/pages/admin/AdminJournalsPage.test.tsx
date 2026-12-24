@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { Link } from 'react-router-dom';
 import { AdminJournalsPage } from './AdminJournalsPage';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
@@ -421,6 +422,23 @@ describe('AdminJournalsPage', () => {
     expect(seen.at(-1)?.has('tier')).toBe(false);
     expect((screen.getByLabelText('Tier') as HTMLSelectElement).value).toBe('ANY');
   });
+  it('leavingAFieldUnchangedKeepsThePageAndTheFieldsFollowTheAddress', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 200, items: [] });
+    }));
+    renderApp(<><AdminJournalsPage /><Link to="/admin/journals">All journals</Link></>, '/admin/journals?q=zoo&country=BR&offset=50');
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText('Search'));
+    await user.click(screen.getByLabelText('Country'));
+    await user.tab();
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/journals?q=zoo&country=BR&offset=50');
+    expect(seen).toHaveLength(1);
+    await user.click(screen.getByRole('link', { name: 'All journals' }));
+    await waitFor(() => expect(screen.getByLabelText('Search')).toHaveValue(''));
+    expect(screen.getByLabelText('Country')).toHaveValue('');
+  });
   it('addsAJournalByIssnAndTitle', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
     let body: unknown;
@@ -436,7 +454,7 @@ describe('AdminJournalsPage', () => {
     await user.click(add);
     await waitFor(() => expect(body).toEqual({ issn: '0253-116X', title: 'Linzer biologische Beiträge', tier: 'FOLLOWED' }));
     expect(await screen.findByText(/Queued\. The journal is listed once the indexer has added it/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Search')).toHaveValue('0253-116X');
+    await waitFor(() => expect(screen.getByLabelText('Search')).toHaveValue('0253-116X'));
   });
   it('addingAKnownIssnLinksTheJournal', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 0, items: [] })));
@@ -486,7 +504,7 @@ describe('AdminJournalsPage', () => {
     await user.click(add);
     await waitFor(() => expect(body).toEqual({ title: 'Zoo Taxa', homepage: 'https://www.mapress.com/zt/', tier: 'FOLLOWED', route: null }));
     expect(await screen.findByText(/Queued\. The journal is listed once the indexer has added it/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Search')).toHaveValue('Zoo Taxa');
+    await waitFor(() => expect(screen.getByLabelText('Search')).toHaveValue('Zoo Taxa'));
 
     // with a route
     await user.type(form.getByLabelText('Title', { selector: 'input' }), 'Zoores');

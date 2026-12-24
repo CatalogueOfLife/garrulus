@@ -80,6 +80,36 @@ describe('FollowingPage', () => {
     expect(await screen.findByText('Copied')).toBeInTheDocument();
   });
 
+  it('shows the feed url when it cannot be copied', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+    server.use(
+      http.get('/api/me', () => HttpResponse.json(meBody)),
+      http.get('/api/me/subscriptions', () => HttpResponse.json([sub(1, 'Carabus')])),
+    );
+    renderApp(<FollowingPage />, '/following');
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy feed URL' }));
+    expect(await screen.findByText('http://x/feeds/s/tok1.atom')).toBeInTheDocument();
+    expect(screen.queryByText('Copied')).toBeNull();
+  });
+
+  it('says in the row when a change fails', async () => {
+    server.use(
+      http.get('/api/me', () => HttpResponse.json(meBody)),
+      http.get('/api/me/subscriptions', () => HttpResponse.json([sub(1, 'Carabus'), sub(2, 'Zootaxa')])),
+      http.patch('/api/me/subscriptions/1', () => new HttpResponse(null, { status: 500 })),
+      http.delete('/api/me/subscriptions/2', () => new HttpResponse(null, { status: 401 })),
+    );
+    renderApp(<FollowingPage />, '/following');
+    const row1 = (await screen.findByText('Carabus')).closest('li') as HTMLElement;
+    const row2 = screen.getByText('Zootaxa').closest('li') as HTMLElement;
+    await userEvent.click(within(row1).getByRole('switch', { name: 'Paused' }));
+    expect(await within(row1).findByRole('alert')).toHaveTextContent('That did not work (Request failed (500)). Try again.');
+    await userEvent.click(within(row2).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(row2).getByRole('button', { name: 'Yes, delete' }));
+    expect(await within(row2).findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin?next=%2Ffollowing');
+    expect(within(row1).queryByRole('alert')).toBeNull();
+  });
+
   it('makes a new feed url after a confirmation', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });

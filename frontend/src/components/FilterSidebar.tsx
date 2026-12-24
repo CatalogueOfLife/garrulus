@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
+import { useMemo, type ReactNode } from 'react';
+import { Group, NativeSelect, Stack, Text } from '@mantine/core';
 import { ALL_WORKS, namedOnly, TAXGROUP_NONE, TAXGROUP_NONE_LABEL, type FacetCount, type FacetName, type TaxGroup, type WorkFilter } from '../api';
 import { TaxGroupIcon } from './TaxGroupIcon';
 import { TaxonPicker } from './TaxonPicker';
@@ -7,6 +7,7 @@ import { TaxonTreeFacet } from './TaxonTreeFacet';
 import { MentionedInFacet } from './MentionedInFacet';
 import { languageName } from '../languages';
 import { disciplineOptions, resolveDiscipline, useDisciplines } from '../disciplines';
+import { CommitInput } from '../ui/CommitInput';
 import { FacetGroup } from '../ui/FacetGroup';
 import { Rule } from '../ui/Rule';
 import { sentence } from '../ui/sentence';
@@ -25,11 +26,12 @@ const LEVELS = ['TAXONOMIC', 'SPECIES', 'BROAD'];
 const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
 
 /**
- * The filters the sidebar sets that are on; a year range counts once, the text search is no filter, and neither is the
- * default "Has scientific names" (switching it off counts).
+ * The filters that are on, those only a link sets included (`FilterChips`); a year range counts once, the text search is no
+ * filter, and neither is the default "Has scientific names" (switching it off counts).
  */
 export function activeFilterCount(f: WorkFilter): number {
-  const on = [f.taxon, f.collection, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
+  const on = [f.taxon, f.collection, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length,
+    f.name, f.mainSubjectOnly === 'true', f.source, f.country, f.hasSpecies, f.actType];
   return on.filter(Boolean).length;
 }
 
@@ -49,27 +51,7 @@ export function languageItems(list?: FacetCount[], selected: string[] = []): { v
   return items;
 }
 
-/** A text input that keeps its own state while typing and commits on blur or Enter only. */
-function CommitInput({ label, value, digits, onCommit }: { label: string; value: string; digits?: boolean; onCommit: (v: string) => void }) {
-  const [local, setLocal] = useState(value);
-  useEffect(() => setLocal(value), [value]);
-  const commit = () => {
-    const v = local.trim();
-    if (v !== value) onCommit(v);
-  };
-  return (
-    <TextInput
-      label={label}
-      value={local}
-      inputMode={digits ? 'numeric' : undefined}
-      onChange={(e) => setLocal(digits ? e.currentTarget.value.replace(/\D/g, '') : e.currentTarget.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-      }}
-    />
-  );
-}
+const digits = (v: string) => v.replace(/\D/g, '');
 
 /** Flatten the groups depth first, each under its primary parent: parents[0] is the primary one (declared order). */
 export function orderGroups(groups: TaxGroup[]): { group: TaxGroup; depth: number }[] {
@@ -209,8 +191,8 @@ export function FilterSidebar({ filter, taxonLabel, facets, taxGroups, onChange 
 
       <Field title="Years">
         <Group grow align="flex-end">
-          <CommitInput label="Year from" digits value={filter.yearFrom ?? ''} onCommit={(v) => onChange({ yearFrom: v || undefined, offset: undefined })} />
-          <CommitInput label="Year to" digits value={filter.yearTo ?? ''} onCommit={(v) => onChange({ yearTo: v || undefined, offset: undefined })} />
+          <CommitInput label="Year from" inputMode="numeric" clean={digits} value={filter.yearFrom ?? ''} onCommit={(v) => onChange({ yearFrom: v || undefined, offset: undefined })} />
+          <CommitInput label="Year to" inputMode="numeric" clean={digits} value={filter.yearTo ?? ''} onCommit={(v) => onChange({ yearTo: v || undefined, offset: undefined })} />
         </Group>
       </Field>
     </Stack>

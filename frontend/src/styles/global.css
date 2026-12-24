@@ -24,6 +24,11 @@ body {
   outline-offset: 2px;
 }
 
+/* the main content takes the focus on a new page (useScrollToTop), where a ring around everything would say nothing */
+main:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

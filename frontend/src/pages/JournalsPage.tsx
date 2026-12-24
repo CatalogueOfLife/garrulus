@@ -1,13 +1,14 @@
 import { Alert, Anchor, Loader, NativeSelect, Pagination, SegmentedControl, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { listCollections, listSources } from '../api';
 import { useMe } from '../auth/useMe';
 import { JournalRow } from '../components/JournalRow';
 import { RegisterJournalDialog } from '../components/RegisterJournalDialog';
 import { EmptyState } from '../ui/EmptyState';
+import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 import { levelLabel } from '../ui/tierLabel';
@@ -32,14 +33,23 @@ export function JournalsPage() {
     if (!keepPage) next.delete('page');
     setParams(next, { replace: true });
   };
+  // the field follows the address (the menu's Journals link), but not the text it sent itself: more may be typed by then
+  const sent = useRef(q);
   useEffect(() => {
-    if (debounced !== q) update({ q: debounced });
+    if (q === sent.current) return;
+    sent.current = q;
+    setText(q);
+  }, [q]);
+  useEffect(() => {
+    if (debounced === q) return;
+    sent.current = debounced;
+    update({ q: debounced });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 
   const list = useQuery({
     queryKey: ['journals', q, level, collection, page],
-    queryFn: () => listSources({ q, level, collection, limit: LIMIT, offset: (page - 1) * LIMIT }),
+    queryFn: ({ signal }) => listSources({ q, level, collection, limit: LIMIT, offset: (page - 1) * LIMIT }, signal),
     placeholderData: (prev) => prev,
   });
   const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections(), staleTime: 600_000 });
@@ -77,7 +87,7 @@ export function JournalsPage() {
           ))}
         </Text>
       ) : null}
-      {list.isError ? <Alert color="red">{(list.error as Error).message}</Alert>
+      {loadFailed(list) ? <Alert color="red">{(list.error as Error).message}</Alert>
         : !list.data ? <Loader size="sm" /> : (
           <>
             <p className={styles.count}>{list.data.total} {list.data.total === 1 ? 'journal' : 'journals'}</p>

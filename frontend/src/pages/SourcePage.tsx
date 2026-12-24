@@ -2,7 +2,7 @@ import { Alert, Loader, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getSource, getTaxGroups, searchWorks } from '../api';
+import { ALL_WORKS, getSource, getTaxGroups, searchWorks } from '../api';
 import { CeasedBadge } from '../components/CeasedBadge';
 import { IdentifierLinks } from '../components/IdentifierLinks';
 import { LanguageBreakdown } from '../components/LanguageBreakdown';
@@ -16,7 +16,7 @@ import { FacetGroup } from '../ui/FacetGroup';
 import { TaxonTreeFacet } from '../components/TaxonTreeFacet';
 import { WorkList } from '../components/WorkList';
 import { DetailHead } from '../ui/DetailHead';
-import { NotFound, isNotFound } from '../ui/NotFound';
+import { NotFound, isNotFound, loadFailed } from '../ui/NotFound';
 import { SideColumn } from '../ui/SideColumn';
 import { StatRows, type StatRow } from '../ui/StatRows';
 import { sentence } from '../ui/sentence';
@@ -66,14 +66,16 @@ export function SourcePage() {
   const yearFilter = year ? { yearFrom: String(year), yearTo: String(year) } : {};
   const works = useQuery({
     queryKey: ['source-works', id, mentionedIn, language, flags, year, taxon],
-    queryFn: () => searchWorks({ source: id, limit: '10', taxon, mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn']),
+    queryFn: ({ signal }) => searchWorks({ source: id, limit: '10', taxon, mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn'], signal),
   });
-  // the search page knows the acts and the years, not the species filter (it lists named works anyway)
+  // the search page with the same filters; it lists named works by default, so "all" is said when that is not chosen here
   const allLink = new URLSearchParams({ source: id });
+  if (!flags.includes('hasNames')) allLink.set('hasNames', ALL_WORKS);
   if (taxon) allLink.set('taxon', taxon);
   mentionedIn.forEach((m) => allLink.append('mentionedIn', m));
   language.forEach((l) => allLink.append('language', l));
   if (flags.includes('hasActs')) allLink.set('hasActs', 'true');
+  if (flags.includes('hasSpecies')) allLink.set('hasSpecies', 'true');
   if (year) { allLink.set('yearFrom', String(year)); allLink.set('yearTo', String(year)); }
   const me = useMe();
   const source = useQuery({ queryKey: ['source', id], queryFn: () => getSource(id) });
@@ -89,7 +91,7 @@ export function SourcePage() {
   }, [survivor, search, navigate]);
   usePageTitle(s?.title ?? `Journal ${id}`);
 
-  if (source.isError) {
+  if (loadFailed(source)) {
     return isNotFound(source.error)
       ? <NotFound title="Journal not found">There is no journal at this address.</NotFound>
       : <Alert color="red">{(source.error as Error).message}</Alert>;
@@ -145,7 +147,7 @@ export function SourcePage() {
           <Section title="Recent papers">
             {(() => {
               const list = filtered ? works.data?.results : s.recentWorks;
-              if (filtered && works.isError) return <Alert color="red">{(works.error as Error).message}</Alert>;
+              if (filtered && loadFailed(works)) return <Alert color="red">{(works.error as Error).message}</Alert>;
               if (!list) return <Loader size="sm" />;
               const total = filtered && works.data ? <Text size="sm" c="dimmed" mb="xs">
                 {works.data.total.toLocaleString('en')} {works.data.total === 1 ? 'paper' : 'papers'}{year ? ` of ${year}` : ''}

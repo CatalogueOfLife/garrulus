@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Alert, Anchor, Button, Loader, Switch, Text } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { deleteSubscription, getSubscriptions, newFeedToken, patchSubscription, type Subscription } from '../api';
+import { ApiError, deleteSubscription, getSubscriptions, newFeedToken, patchSubscription, type Subscription } from '../api';
 import { useMe } from '../auth/useMe';
 import { CeasedBadge } from '../components/CeasedBadge';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { FollowDialog } from '../components/FollowButton';
+import { SignInUnknown } from '../components/SignInUnknown';
 import { EmptyState } from '../ui/EmptyState';
+import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 
@@ -27,13 +29,21 @@ export function FollowingPage() {
   const client = useQueryClient();
   const subs = useQuery({ queryKey: ['subscriptions'], queryFn: getSubscriptions, enabled: !!me.data });
   const [editing, setEditing] = useState<Subscription | null>(null);
-  const [copied, setCopied] = useState<number | null>(null);
+  // what the last click on Copy feed URL did: without the clipboard the URL is shown to copy by hand
+  const [copied, setCopied] = useState<{ id: number; ok: boolean } | null>(null);
+  // the change that failed last, shown in its row
+  const [failed, setFailed] = useState<{ id: number; error: unknown } | null>(null);
+  const report = {
+    onMutate: () => setFailed(null),
+    onError: (error: unknown, s: Subscription) => setFailed({ id: s.id, error }),
+  };
   const refresh = () => client.invalidateQueries({ queryKey: ['subscriptions'] });
-  const pause = useMutation({ mutationFn: (s: Subscription) => patchSubscription(s.id, { paused: !s.paused }), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (s: Subscription) => deleteSubscription(s.id), onSuccess: refresh });
+  const pause = useMutation({ ...report, mutationFn: (s: Subscription) => patchSubscription(s.id, { paused: !s.paused }), onSuccess: refresh });
+  const remove = useMutation({ ...report, mutationFn: (s: Subscription) => deleteSubscription(s.id), onSuccess: refresh });
   // ids whose feed URL was just replaced: the new one is shown until the page is left
   const [renewed, setRenewed] = useState<Set<number>>(new Set());
   const renew = useMutation({
+    ...report,
     mutationFn: (s: Subscription) => newFeedToken(s.id),
     onSuccess: (fresh) => {
       client.setQueryData<Subscription[]>(['subscriptions'], (old) => old?.map((s) => (s.id === fresh.id ? fresh : s)));
@@ -44,20 +54,23 @@ export function FollowingPage() {
   });
 
   if (me.isPending) return <Loader size="sm" />;
+  if (loadFailed(me)) return <SignInUnknown me={me} />;
   if (!me.data) {
     return <Text>Please <Anchor component={Link} to={`/signin?next=${encodeURIComponent('/following')}`}>sign in</Anchor> to see what you follow.</Text>;
   }
   const copy = async (s: Subscription) => {
     try {
       await navigator.clipboard.writeText(s.feedUrl);
-      setCopied(s.id);
-    } catch { /* clipboard unavailable */ }
+      setCopied({ id: s.id, ok: true });
+    } catch {
+      setCopied({ id: s.id, ok: false });
+    }
   };
 
   return (
     <div>
       <h1 className={styles.pageTitle}>Following</h1>
-      {subs.isError ? <Alert color="red">{(subs.error as Error).message}</Alert>
+      {loadFailed(subs) ? <Alert color="red">{(subs.error as Error).message}</Alert>
         : !subs.data ? <Loader size="sm" />
         : subs.data.length === 0 ? (
           <EmptyState title="You follow nothing yet">
@@ -103,8 +116,18 @@ export function FollowingPage() {
                     confirmLabel="Yes, delete" onConfirm={() => remove.mutate(s)}>
                     Delete
                   </ConfirmButton>
-                  {copied === s.id ? <Text size="sm" c="dimmed">Copied</Text> : null}
+                  {copied?.id === s.id && copied.ok ? <Text size="sm" c="dimmed">Copied</Text> : null}
                 </div>
+                {copied?.id === s.id && !copied.ok ? (
+                  <Text size="sm" c="dimmed">Your browser did not allow copying. Feed URL: <Text span size="sm" ff="monospace">{s.feedUrl}</Text></Text>
+                ) : null}
+                {failed?.id === s.id ? (
+                  <Alert color="red" mt="xs">
+                    {failed.error instanceof ApiError && failed.error.status === 401
+                      ? <>That did not work: you are signed out. <Anchor component={Link} to="/signin?next=%2Ffollowing" inherit>Sign in</Anchor> and try again.</>
+                      : `That did not work (${(failed.error as Error).message}). Try again.`}
+                  </Alert>
+                ) : null}
               </li>
             ))}
           </ul>

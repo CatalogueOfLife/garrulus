@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import { Alert, Anchor, Loader, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { getName, searchWorks } from '../api';
+import { ALL_WORKS, getName, searchWorks } from '../api';
 import { FollowActions } from '../components/FollowActions';
 import { Section } from '../components/Section';
 import { rootFirst } from '../components/ClassificationPath';
@@ -12,7 +12,7 @@ import { WorkList } from '../components/WorkList';
 import { YearBars } from '../components/YearBars';
 import { DetailHead } from '../ui/DetailHead';
 import { formatDate } from '../ui/MetaLine';
-import { NotFound, isNotFound } from '../ui/NotFound';
+import { NotFound, isNotFound, loadFailed } from '../ui/NotFound';
 import { SciName } from '../ui/SciName';
 import { SideColumn } from '../ui/SideColumn';
 import { words } from '../ui/sentence';
@@ -33,7 +33,7 @@ export function NamePage() {
   const [design] = useDesign();
   usePageTitle(n?.name ?? `Name ${id}`);
 
-  if (name.isError) {
+  if (loadFailed(name)) {
     return isNotFound(name.error)
       ? <NotFound title="Name not found">There is no name at this address.</NotFound>
       : <Alert color="red">{(name.error as Error).message}</Alert>;
@@ -60,7 +60,8 @@ export function NamePage() {
         <span className={classes.matchLabel}>Match in COL:</span>{' '}
         {m?.usageId ? (
           <>
-            <SciName name={m.usageName || m.usageId} rank={m.rank} to={`/taxon/${m.usageId}`} />
+            {/* a synonym has no page of its own: its accepted taxon is linked behind the status */}
+            <SciName name={m.usageName || m.usageId} rank={m.rank} to={synonym ? undefined : `/taxon/${m.usageId}`} />
             {m.rank ? <> ({words(m.rank)})</> : null}
             {m.status ? <> · {words(m.status)}</> : null}
             {synonym ? <> · <Link to={`/taxon/${m.acceptedId}`}>accepted taxon</Link></> : null}
@@ -86,12 +87,13 @@ export function NamePage() {
           </Section>
 
           <Section title="Papers naming this name">
-            {works.isError ? <Alert color="red">{(works.error as Error).message}</Alert>
+            {loadFailed(works) ? <Alert color="red">{(works.error as Error).message}</Alert>
               : works.data ? (works.data.results.length ? <WorkList works={works.data.results} /> : <Text c="dimmed">No papers yet.</Text>)
               : <Loader size="sm" />}
             {works.data && works.data.total > works.data.results.length ? (
               <p className={classes.more}>
-                <Link to={`/?name=${encodeURIComponent(id)}${mentionedIn.map((m) => `&mentionedIn=${m}`).join('')}`}>All {works.data.total} papers</Link>
+                {/* every work: the search lists only works with a main name by default */}
+                <Link to={`/?name=${encodeURIComponent(id)}&hasNames=${ALL_WORKS}${mentionedIn.map((m) => `&mentionedIn=${m}`).join('')}`}>All {works.data.total} papers</Link>
               </p>
             ) : null}
           </Section>

@@ -372,8 +372,9 @@ export function filterToParams(filter: WorkFilter): URLSearchParams {
   return p;
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+/** A signal (React Query's) ends the request once nobody waits for its answer. */
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {
@@ -387,30 +388,30 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function searchWorks(filter: WorkFilter, facets: FacetName[] = []): Promise<WorkPage> {
+export function searchWorks(filter: WorkFilter, facets: FacetName[] = [], signal?: AbortSignal): Promise<WorkPage> {
   const p = filterToParams(filter);
   for (const f of facets) p.append('facet', f);
-  return getJson<WorkPage>(`/api/works?${p}`);
+  return getJson<WorkPage>(`/api/works?${p}`, signal);
 }
 export const getWork = (id: number | string) => getJson<WorkDetail>(`/api/works/${encodeURIComponent(id)}`);
 export const getName = (id: number | string) => getJson<NameFull>(`/api/names/${encodeURIComponent(id)}`);
-export const searchNames = (q: string, limit = 10) =>
-  getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`);
-export function getTaxonTree(q: { taxon?: string; source?: string; collection?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }) {
+export const searchNames = (q: string, limit = 10, signal?: AbortSignal) =>
+  getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`, signal);
+export function getTaxonTree(q: { taxon?: string; source?: string; collection?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }, signal?: AbortSignal) {
   const p = new URLSearchParams();
   for (const k of ['taxon', 'source', 'collection', 'yearFrom', 'yearTo'] as const) if (q[k]) p.set(k, q[k]!);
   // papers with an act on a name of each taxon (the works filter hasActs with a taxon counts the same)
   if (q.acts) p.set('hasActs', 'true');
   if (q.all) p.set('all', 'true');
-  return getJson<TaxonTree>(`/api/stats/taxa?${p}`);
+  return getJson<TaxonTree>(`/api/stats/taxa?${p}`, signal);
 }
 export const getTaxonStats = (id: string) => getJson<TaxonStats>(`/api/taxa/${encodeURIComponent(id)}/stats`);
 export const getDisciplines = () => getJson<Discipline[]>('/api/vocab/discipline');
 export const getSource = (id: number | string) => getJson<SourceDetail>(`/api/sources/${encodeURIComponent(id)}`);
-export const listSources = (params: { q?: string; level?: string; collection?: string; limit?: number; offset?: number } = {}) => {
+export const listSources = (params: { q?: string; level?: string; collection?: string; limit?: number; offset?: number } = {}, signal?: AbortSignal) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
-  return getJson<SourcePage>(`/api/sources?${p}`);
+  return getJson<SourcePage>(`/api/sources?${p}`, signal);
 };
 export const listCollections = (kind?: Collection['kind']) =>
   getJson<Collection[]>(kind ? `/api/collections?${new URLSearchParams({ kind })}` : '/api/collections');
@@ -433,8 +434,8 @@ export interface TaxonSuggestion {
 }
 
 /** The browser calls the CLB suggest API directly, in the pinned XR dataset. */
-export function suggestTaxa(xrKey: number, q: string): Promise<TaxonSuggestion[]> {
-  return getJson<TaxonSuggestion[]>(`${CLB_BASE}/dataset/${xrKey}/nameusage/suggest?${new URLSearchParams({ q })}`);
+export function suggestTaxa(xrKey: number, q: string, signal?: AbortSignal): Promise<TaxonSuggestion[]> {
+  return getJson<TaxonSuggestion[]>(`${CLB_BASE}/dataset/${xrKey}/nameusage/suggest?${new URLSearchParams({ q })}`, signal);
 }
 
 export interface ClbTaxon {
@@ -449,6 +450,10 @@ export interface ClbClassificationItem { id: string; name: string; rank?: string
 /** The taxon header, straight from CLB in the pinned XR dataset. */
 export const getClbTaxon = (xrKey: number, id: string) =>
   getJson<ClbTaxon>(`${CLB_BASE}/dataset/${xrKey}/taxon/${encodeURIComponent(id)}`);
+export interface ClbUsage extends ClbTaxon { accepted?: ClbTaxon | null }
+/** Any name usage, synonyms too (which `getClbTaxon` answers with 404), with a synonym's accepted taxon. */
+export const getClbUsage = (xrKey: number, id: string) =>
+  getJson<ClbUsage>(`${CLB_BASE}/dataset/${xrKey}/nameusage/${encodeURIComponent(id)}`);
 /** The classification of a taxon, root first. */
 export const getClbClassification = (xrKey: number, id: string) =>
   getJson<ClbClassificationItem[]>(`${CLB_BASE}/dataset/${xrKey}/taxon/${encodeURIComponent(id)}/classification`);
@@ -780,6 +785,8 @@ export interface UnmappedLicence {
 /** How far the feed layer is ahead of Crossref and OpenAlex over the 28 days up to `day` (feed_lead); hours are null without such works. */
 export interface FeedLead { day: string; works: number; medianHours?: number | null; p90Hours?: number | null; onlyFeed: number }
 export interface AdminStatus {
+  /** When these figures were computed (ISO instant). */
+  asOf?: string;
   tasks: Record<string, Record<string, number>>;
   works: Record<string, Record<string, number>>;
   sources: Record<string, number>;
@@ -788,7 +795,6 @@ export interface AdminStatus {
   xrReleases: Record<string, unknown>[];
   backfillRuns: Record<string, unknown>[];
   finderRollouts: Record<string, unknown>[];
-  unmappedLicences?: UnmappedLicence[];
   /** Per task type: QUEUED due now by priority and waiting for later, DONE in the last hour and day, run times. */
   taskFlow?: Record<string, TaskFlow>;
   /** The newest feed lead row of the coverage check, null before the first one. */
@@ -823,10 +829,10 @@ export interface HttpSummary {
   hours: number; periods: number; start?: string | null; end?: string | null; hosts: HttpStatRow[]; steps: HttpStatRow[];
 }
 
-export async function getAdmin<T>(url: string): Promise<T> {
+export async function getAdmin<T>(url: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal });
   } catch {
     throw new ApiError(0, 'Network error');
   }
@@ -962,7 +968,9 @@ export interface SimilarJournal { id: number; title: string; tier: string }
 /** 202 `{id}` of the task; for a journal added by ISSN, `similar` lists the journals that already have its title. */
 export const addAdminSource = (r: AddAdminSource) => send<{ id: number; similar?: SimilarJournal[] }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
-export const getAdminStatus = () => getAdmin<AdminStatus>('/api/admin/status');
+/** The server keeps its answer for about a minute (`asOf`); `fresh` computes it now, which takes seconds. */
+export const getAdminStatus = (fresh = false, signal?: AbortSignal) =>
+  getAdmin<AdminStatus>(fresh ? '/api/admin/status?fresh=true' : '/api/admin/status', signal);
 /** One service the indexer tracks (the register): Instants are ISO strings. */
 export interface ServiceStatus {
   id: string; name: string; url: string;
@@ -1003,6 +1011,8 @@ export const getAdminSearch = () => getAdmin<AdminSearch>('/api/admin/search');
 export const rebuildSearch = () => send<{ id: number }>('POST', '/api/admin/search/rebuild');
 /** The indexer's outbound HTTP summed over the last `hours` (1 to 168). */
 export const getAdminHttp = (hours = 24) => getAdmin<HttpSummary>(`/api/admin/http?hours=${hours}`);
+/** The unmapped licence values seen most often. */
+export const listUnmappedLicences = () => getAdmin<UnmappedLicence[]>('/api/admin/licences?limit=50');
 /** The unmapped licence values an admin ignored, most seen first. */
 export const listIgnoredLicences = () => getAdmin<UnmappedLicence[]>('/api/admin/licences?ignored=true&limit=2000');
 /** Marks an unmapped licence value as no licence to map (ignored) or lists it again. */
@@ -1055,12 +1065,19 @@ export interface AdminTask {
 }
 /** A kind of error: the last error with every run of digits written `#`, and how many tasks ended with it. */
 export interface TaskErrorGroup { error: string; n: number }
-export interface AdminTaskFilter { type?: string; state?: TaskState; error?: string; limit?: number; offset?: number }
-export function listAdminTasks(f: AdminTaskFilter): Promise<{ total: number; errors: TaskErrorGroup[]; items: AdminTask[] }> {
+/** `due`: only QUEUED tasks that may run now (no effect on another state). */
+export interface AdminTaskFilter {
+  type?: string; state?: TaskState; priority?: string; due?: boolean; error?: string; limit?: number; offset?: number;
+}
+/** `total` is counted up to 10,000; `totalCapped` says that there are more. */
+export interface AdminTaskPage { total: number; totalCapped?: boolean; errors: TaskErrorGroup[]; items: AdminTask[] }
+export function listAdminTasks(f: AdminTaskFilter): Promise<AdminTaskPage> {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/tasks?${p}`);
 }
+/** Queues a DEAD task again; 409 when it is no longer dead or the same task already waits. */
+export const requeueAdminTask = (id: number) => send<AdminTask>('POST', `/api/admin/tasks/${id}/requeue`);
 
 export type LookupState = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
 export type FeedBelongs = 'YES' | 'NO' | 'NO_EVIDENCE';

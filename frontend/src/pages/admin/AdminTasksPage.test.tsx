@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { AdminTasksPage } from './AdminTasksPage';
+import { AdminTasksPage, timeLeft } from './AdminTasksPage';
+import { timeText } from './adminUi';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -57,7 +58,7 @@ describe('AdminTasksPage', () => {
     })));
     renderApp(<AdminTasksPage />, '/admin/tasks?state=QUEUED');
     expect(await screen.findByRole('tab', { name: 'Queued tasks', selected: true })).toBeInTheDocument();
-    expect(await screen.findByText('2999-12-30 13:11:15')).toBeInTheDocument();
+    expect(await screen.findByText(timeText('2999-12-30T13:11:15.685143Z'))).toHaveAttribute('title', '2999-12-30T13:11:15.685143Z');
     expect(screen.getByText('due')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Runs after' })).toBeInTheDocument();
   });
@@ -85,13 +86,80 @@ describe('AdminTasksPage', () => {
     server.use(http.get('/api/admin/status', () => HttpResponse.json(status)));
     renderApp(<AdminTasksPage />, '/admin/tasks?tab=flow');
     expect(await screen.findByRole('heading', { name: 'Task flow' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '1,234' })).toHaveAttribute('href', '/admin/tasks?tab=list&type=RESOLVE_CONTENT&state=QUEUED');
+    expect(screen.getByRole('link', { name: '1,234' })).toHaveAttribute('href', '/admin/tasks?tab=list&type=RESOLVE_CONTENT&state=QUEUED&priority=BACKFILL&due=true');
     expect(screen.getByRole('columnheader', { name: 'Due BACKGROUND' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '56' })).toBeInTheDocument();
     expect(screen.getByText('9,000')).toBeInTheDocument();
     expect(screen.getByText('0.7 s')).toBeInTheDocument();
     expect(screen.getByText('9.4 s')).toBeInTheDocument();
+    // 1,292 due at 9,000 a day
+    expect(screen.getByRole('columnheader', { name: 'Est. left' })).toBeInTheDocument();
+    expect(screen.getByText('3 h')).toBeInTheDocument();
     // the filters belong to the errors and the list
     expect(screen.queryByLabelText('State')).toBeNull();
+  });
+  it('estimatesTheTimeLeftFromTheLastDay', () => {
+    const left = (due: Record<string, number>, doneLastDay: number) => timeLeft({ due, waiting: 5, doneLastHour: 0, doneLastDay });
+    expect(left({ BACKFILL: 1_320_000, LIVE: 136 }, 131_348)).toBe('10 days');
+    expect(left({ BACKGROUND: 30_000 }, 100_000)).toBe('7 h');
+    expect(left({ LIVE: 3 }, 1000)).toBe('under 1 h');
+    expect(left({ BACKFILL: 6 }, 0)).toBe('stalled');
+    expect(left({}, 0)).toBe('');
+  });
+  it('listsTheDueTasksOfAPriorityAndCappedTotals', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/tasks', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 10_000, totalCapped: true, errors: [], items: [] });
+    }));
+    renderApp(<AdminTasksPage />, '/admin/tasks?tab=list&type=LINK_WORK&state=QUEUED&priority=BACKFILL&due=true');
+    expect(await screen.findByRole('heading', { name: '10,000+ QUEUED tasks of LINK_WORK, BACKFILL, due now' })).toBeInTheDocument();
+    expect(seen[0].get('priority')).toBe('BACKFILL');
+    expect(seen[0].get('due')).toBe('true');
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Only due now'));
+    await waitFor(() => expect(seen.at(-1)?.has('due')).toBe(false));
+    await user.click(screen.getByLabelText('Only due now'));
+    await waitFor(() => expect(seen.at(-1)?.get('due')).toBe('true'));
+    // the other states have no due tasks
+    await user.selectOptions(screen.getByLabelText('State'), 'RUNNING');
+    await waitFor(() => expect(seen.at(-1)?.get('state')).toBe('RUNNING'));
+    expect(seen.at(-1)?.has('due')).toBe(false);
+    expect(seen.at(-1)?.get('priority')).toBe('BACKFILL');
+  });
+  it('showsForHowLongATaskRunsAndLinksWhatItWorksOn', async () => {
+    server.use(http.get('/api/admin/tasks', () => HttpResponse.json({ total: 3, errors: [], items: [
+      { ...task(1, ''), state: 'RUNNING', finished: null, lastError: null, started: new Date(Date.now() - 30 * 60_000).toISOString() },
+      { ...task(2, ''), type: 'HARVEST_FEED', state: 'RUNNING', finished: null, lastError: null, payload: { routeId: 9, sourceIds: [2633] } },
+      { ...task(3, ''), type: 'LINK_WORK', state: 'RUNNING', finished: null, lastError: null, payload: { ids: [11, 12, 13, 14, 15] } },
+    ] })));
+    renderApp(<AdminTasksPage />, '/admin/tasks?tab=list&state=RUNNING');
+    expect(await screen.findByRole('columnheader', { name: 'Running for' })).toBeInTheDocument();
+    expect(screen.getByText('30.0 min')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'paper 1' })).toHaveAttribute('href', '/work/1');
+    expect(screen.getByRole('link', { name: 'journal 2633' })).toHaveAttribute('href', '/admin/journals/2633');
+    expect(screen.getByRole('link', { name: 'paper 13' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'paper 14' })).toBeNull();
+    expect(screen.getByText(/and 2 more/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Requeue' })).toBeNull();
+  });
+  it('requeuesADeadTask', async () => {
+    document.cookie = 'XSRF-TOKEN=tok123';
+    const posted: [string, string | null][] = [];
+    server.use(
+      http.get('/api/admin/tasks', () => HttpResponse.json({ total: 2, errors: [], items: [task(7, 'HTTP 500'), task(8, 'HTTP 500')] })),
+      http.post('/api/admin/tasks/:id/requeue', ({ request, params }) => {
+        posted.push([String(params.id), request.headers.get('X-XSRF-TOKEN')]);
+        return params.id === '7' ? HttpResponse.json({ ...task(7, 'HTTP 500'), state: 'QUEUED' }) : new HttpResponse(null, { status: 409 });
+      }),
+    );
+    renderApp(<AdminTasksPage />, '/admin/tasks?tab=list&state=DEAD');
+    const user = userEvent.setup();
+    const row = async (id: number) => (await screen.findByText(`{"workId":${id}}`)).closest('tr') as HTMLElement;
+    await user.click(within(await row(7)).getByRole('button', { name: 'Requeue' }));
+    expect(await within(await row(7)).findByText('Queued again.')).toBeInTheDocument();
+    expect(posted).toEqual([['7', 'tok123']]);
+    await user.click(within(await row(8)).getByRole('button', { name: 'Requeue' }));
+    expect(await within(await row(8)).findByRole('alert')).toHaveTextContent('it is no longer dead, or the same task already waits');
   });
 });

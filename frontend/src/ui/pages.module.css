@@ -236,38 +236,6 @@
   font-stretch: var(--gr-ui-stretch);
 }
 
-.suggestions {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--gr-ink);
-  border-radius: 0;
-  background: var(--gr-paper);
-  font-size: var(--gr-type-ui-size);
-  line-height: var(--gr-type-ui-line);
-  font-family: var(--gr-font-ui);
-  font-stretch: var(--gr-ui-stretch);
-}
-
-.suggestion {
-  display: block;
-  width: 100%;
-  padding: var(--gr-space-2) var(--gr-space-3);
-  border: 0;
-  background: transparent;
-  color: var(--gr-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.suggestion:hover,
-.suggestion:focus-visible {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
 .newNames {
   color: var(--gr-red);
 }

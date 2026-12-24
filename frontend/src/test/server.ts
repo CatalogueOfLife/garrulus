@@ -53,4 +53,12 @@ export const collectionsHandler = http.get('/api/collections', () => HttpRespons
 /** The admin collections: none unless a test says otherwise. */
 export const adminCollectionsHandler = http.get('/api/admin/collections', () => HttpResponse.json([]));
 
-export const server = setupServer(signedOut, collectionsHandler, adminCollectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);
+/** What the admin sub-menu counts: no service, no dead task unless a test says otherwise. */
+const adminServicesHandler = http.get('/api/admin/services', () => HttpResponse.json([]));
+const adminTasksHandler = http.get('/api/admin/tasks', () => HttpResponse.json({ total: 0, totalCapped: false, errors: [], items: [] }));
+
+/** The names and taxa beside a text search: none unless a test says otherwise. */
+const namesHandler = http.get('/api/names', () => HttpResponse.json([]));
+const suggestHandler = http.get('https://api.checklistbank.org/dataset/:key/nameusage/suggest', () => HttpResponse.json([]));
+
+export const server = setupServer(namesHandler, suggestHandler, adminServicesHandler, adminTasksHandler, signedOut, collectionsHandler, adminCollectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);

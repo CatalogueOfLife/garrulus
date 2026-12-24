@@ -53,7 +53,7 @@ describe('SourcePage', () => {
     expect(within(perYear).getByText('2024')).toBeInTheDocument();
     const recent = screen.getByRole('region', { name: 'Recent papers' });
     expect(within(recent).getByText('A recent paper')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /All papers/ })).toHaveAttribute('href', '/?source=7');
+    expect(screen.getByRole('link', { name: /All papers/ })).toHaveAttribute('href', '/?source=7&hasNames=all');
     expect(document.title).toBe('Garrulus — Zootaxa');
   });
 
@@ -265,7 +265,7 @@ describe('SourcePage', () => {
     expect(screen.getByText('Feeds and follows do not use these filters.')).toBeInTheDocument();
     // the link to all papers carries what the search page knows
     expect(screen.getByRole('link', { name: 'All papers of this journal' }))
-      .toHaveAttribute('href', '/?source=7&hasActs=true&yearFrom=2025&yearTo=2025');
+      .toHaveAttribute('href', '/?source=7&hasActs=true&hasSpecies=true&yearFrom=2025&yearTo=2025');
     // a second click on the year clears it
     await user.click(screen.getByRole('button', { name: '2025: 8 papers' }));
     await waitFor(() => expect(seen.at(-1)!.has('yearFrom')).toBe(false));
@@ -305,7 +305,7 @@ describe('SourcePage', () => {
     expect(works.at(-1)!.get('taxon')).toBe('F1');
     expect(screen.getByTestId('location')).toHaveTextContent('taxon=F1');
     expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'All papers of this journal' })).toHaveAttribute('href', '/?source=7&taxon=F1');
+    expect(screen.getByRole('link', { name: 'All papers of this journal' })).toHaveAttribute('href', '/?source=7&hasNames=all&taxon=F1');
     // the root clears it again
     await user.click(within(screen.getByRole('list', { name: 'Taxa' })).getByRole('button', { name: 'Araneae' }));
     await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('taxon='));

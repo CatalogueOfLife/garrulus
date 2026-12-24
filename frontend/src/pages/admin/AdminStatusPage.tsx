@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Button, Tabs } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  getAdminHttp, getAdminStatus, listIgnoredLicences, setLicenceIgnored, type AdminStatus, type FeedLead, type HttpStatRow, type PdfStatus, type UnmappedLicence,
+  getAdminHttp, listIgnoredLicences, listUnmappedLicences, setLicenceIgnored, type AdminStatus, type FeedLead, type HttpStatRow, type PdfStatus, type UnmappedLicence,
 } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
@@ -12,14 +12,16 @@ import { ServicesSection } from './ServicesSection';
 import { NestedTable, bytesText, seconds, useTabParam } from './adminTables';
 import { SearchIndexSection } from './SearchIndexSection';
 import { LicencePagesSection } from './LicencePagesSection';
+import { StatusAge, useAdminStatus } from './useAdminStatus';
 import { tierLabel } from '../../ui/tierLabel';
 
 /**
  * The licence values the indexer could not map. A value that names no licence to map (a publisher's terms page, a
  * copyright notice) is ignored: still counted, no longer listed here; the ignored ones can be shown and listed again.
  */
-function UnmappedLicences({ rows, onMap }: { rows: UnmappedLicence[]; onMap?: (url: string) => void }) {
+function UnmappedLicences({ onMap }: { onMap?: (url: string) => void }) {
   const client = useQueryClient();
+  const listed = useQuery({ queryKey: ['admin', 'licences', 'listed'], queryFn: listUnmappedLicences });
   const [showIgnored, setShowIgnored] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const ignored = useQuery({ queryKey: ['admin', 'licences', 'ignored'], queryFn: listIgnoredLicences, enabled: showIgnored });
@@ -27,7 +29,6 @@ function UnmappedLicences({ rows, onMap }: { rows: UnmappedLicence[]; onMap?: (u
     mutationFn: (v: { l: UnmappedLicence; ignored: boolean }) => setLicenceIgnored(v.l.origin, v.l.value, v.ignored),
     onSuccess: () => {
       setProblem(null);
-      client.invalidateQueries({ queryKey: ['admin', 'status'] });
       client.invalidateQueries({ queryKey: ['admin', 'licences'] });
     },
     onError: (e) => setProblem(errMessage(e)),
@@ -52,7 +53,9 @@ function UnmappedLicences({ rows, onMap }: { rows: UnmappedLicence[]; onMap?: (u
       <p className={classes.muted}>Licence values the indexer could not map to a code, most often seen first. A value that
         names an open licence is a mapping to add; ignore one that names no licence (it is still counted).</p>
       {problem && <Alert color="red">{problem}</Alert>}
-      {rows.length === 0 ? <p className={classes.muted}>None.</p> : table(rows, true)}
+      <QueryState query={listed}>
+        {listed.data && (listed.data.length === 0 ? <p className={classes.muted}>None.</p> : table(listed.data, true))}
+      </QueryState>
       <div className={classes.actions}>
         <Button size="compact-sm" variant="subtle" onClick={() => setShowIgnored((v) => !v)}>
           {showIgnored ? 'Hide ignored values' : 'Show ignored values'}
@@ -68,12 +71,12 @@ function UnmappedLicences({ rows, onMap }: { rows: UnmappedLicence[]; onMap?: (u
 }
 
 /** The Licences tab: the mapped licence pages above the unmapped values; "Map" on an unmapped URL opens the map dialog. */
-function LicencesTab({ status }: { status: (body: (d: AdminStatus) => ReactNode) => ReactNode }) {
+function LicencesTab() {
   const [mapUrl, setMapUrl] = useState<string | null>(null);
   return (
     <>
       <LicencePagesSection mapUrl={mapUrl} onMapClosed={() => setMapUrl(null)} />
-      {status((d) => <UnmappedLicences rows={d.unmappedLicences ?? []} onMap={setMapUrl} />)}
+      <UnmappedLicences onMap={setMapUrl} />
     </>
   );
 }
@@ -181,10 +184,10 @@ export function AdminStatusPage() {
   usePageTitle('Admin: status');
   const [tab, setTab] = useTabParam(TABS, 'services');
   // the status answer scans the task and work tables: asked only for a tab that shows it
-  const q = useQuery({ queryKey: ['admin', 'status'], queryFn: getAdminStatus, refetchInterval: 5 * 60_000,
-    enabled: tab !== 'services' && tab !== 'http' });
-  const status = (body: (d: NonNullable<typeof q.data>) => ReactNode) => (
-    <QueryState query={q}>{q.data && body(q.data)}</QueryState>
+  const current = useAdminStatus(tab === 'harvest' || tab === 'index' || tab === 'pdf');
+  const { data } = current.query;
+  const status = (body: (d: AdminStatus) => ReactNode) => (
+    <QueryState query={current.query}><StatusAge status={current} />{data && body(data)}</QueryState>
   );
   return (
     <div>
@@ -224,7 +227,7 @@ export function AdminStatusPage() {
         </Tabs.Panel>
         <Tabs.Panel value="pdf">{status((d) => (d.pdf ? <PdfStore pdf={d.pdf} />
           : <p className={classes.muted}>No PDF route figures.</p>))}</Tabs.Panel>
-        <Tabs.Panel value="licences"><LicencesTab status={status} /></Tabs.Panel>
+        <Tabs.Panel value="licences"><LicencesTab /></Tabs.Panel>
       </Tabs>
     </div>
   );

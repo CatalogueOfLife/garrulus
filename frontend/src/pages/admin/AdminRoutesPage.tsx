@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   addAdminPublisherFeed, listAdminRoutes, type AdminRouteFilter, type AdminRouteListItem,
 } from '../../api';
+import { CommitInput } from '../../ui/CommitInput';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
@@ -33,9 +34,14 @@ function Config({ c }: { c: Record<string, unknown> }) {
   );
 }
 
-function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: string) => void; onError: (e: unknown) => void }) {
+/** One route: its columns, and below them its last error, its actions and what the last action said. */
+function RouteRows({ r, onChanged }: { r: AdminRouteListItem; onChanged: () => void }) {
+  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
+  const onDone = (note?: string) => { setSaid(note ? { text: note, failed: false } : null); if (!note) onChanged(); };
+  const onError = (e: unknown) => setSaid({ text: errMessage(e), failed: true });
   return (
-    <tr>
+    <tbody>
+    <tr className={classes.tight}>
       <td>
         {r.sourceId == null ? <em>publisher feed</em> : (
           <>
@@ -47,12 +53,20 @@ function Row({ r, onDone, onError }: { r: AdminRouteListItem; onDone: (note?: st
       <td>{r.layer}</td>
       <td>{r.status === 'BROKEN' ? <span className={classes.flagRed}>BROKEN</span> : r.status}<OptOut value={r.optOut} /></td>
       <td>{r.origin}</td>
-      <td><Config c={r.config} /></td>
+      <td className={classes.mono}><Config c={r.config} /></td>
       <td>{when(r.lastOk)}</td>
       <td>{when(r.onboardedAt)}{r.backfilledAt ? ` · backfilled ${when(r.backfilledAt)}` : ''}</td>
-      <td>{r.lastError ?? ''}</td>
-      <td><div className={classes.actions} style={{ margin: 0 }}><RouteActions sourceId={r.sourceId} route={r} onDone={onDone} onError={onError} /></div></td>
     </tr>
+    <tr className={classes.subRow}>
+      <td colSpan={7}>
+        {r.lastError && <div className={classes.mono}>Last error: {r.lastError}</div>}
+        <div className={classes.actions} style={{ margin: '4px 0' }}>
+          <RouteActions sourceId={r.sourceId} route={r} onDone={onDone} onError={onError} />
+          {said && <span role={said.failed ? 'alert' : 'status'} className={said.failed ? classes.down : undefined}>{said.text}</span>}
+        </div>
+      </td>
+    </tr>
+    </tbody>
   );
 }
 
@@ -79,7 +93,6 @@ export function AdminRoutesPage() {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const f = filterOf(params);
-  const [text, setText] = useState(f.q ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const set = (k: string, v: string | null) => setParams((old) => {
@@ -89,10 +102,6 @@ export function AdminRoutesPage() {
     return n;
   }, { replace: true });
   const q = useQuery({ queryKey: ['admin', 'routes', f], queryFn: () => listAdminRoutes(f) });
-  const onDone = (msg?: string) => {
-    setProblem(null);
-    if (msg) setNote(msg); else client.invalidateQueries({ queryKey: ['admin', 'routes'] });
-  };
   const onError = (e: unknown) => { setNote(null); setProblem(errMessage(e)); };
   const offset = f.offset ?? 0;
   return (
@@ -108,9 +117,7 @@ export function AdminRoutesPage() {
           data={[{ value: '', label: 'Any' }, ...ROUTE_LAYERS]} />
         <NativeSelect label="Status" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...STATUSES]} />
-        <TextInput label="Search" placeholder="Journal title, base URL or set" value={text} w={280}
-          onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
-          onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
+        <CommitInput label="Search" placeholder="Journal title, base URL or set" value={f.q ?? ''} w={280} onCommit={(v) => set('q', v)} />
       </div>
       {problem && <Alert color="red">{problem}</Alert>}
       {note && <Alert>{note}</Alert>}
@@ -120,8 +127,10 @@ export function AdminRoutesPage() {
             <p>{q.data.total} routes</p>
             <div className={classes.tableWrap}>
               <table className={classes.table}>
-                <thead><tr><th>Journal</th><th>Layer</th><th>Status</th><th>Origin</th><th>Config</th><th>Last ok</th><th>Onboarded</th><th>Last error</th><th /></tr></thead>
-                <tbody>{q.data.items.map((r) => <Row key={r.id} r={r} onDone={onDone} onError={onError} />)}</tbody>
+                <thead><tr><th>Journal</th><th>Layer</th><th>Status</th><th>Origin</th><th>Config</th><th>Last ok</th><th>Onboarded</th></tr></thead>
+                {q.data.items.map((r) => (
+                  <RouteRows key={r.id} r={r} onChanged={() => client.invalidateQueries({ queryKey: ['admin', 'routes'] })} />
+                ))}
               </table>
             </div>
             <Group mt="md">
