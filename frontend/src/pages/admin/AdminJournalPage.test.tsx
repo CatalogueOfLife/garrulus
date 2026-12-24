@@ -107,6 +107,34 @@ describe('AdminJournalPage', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, cease' }));
     await waitFor(() => expect(body).toEqual({ publicationStatus: 'CEASED', ceasedReason: 'MERGED', lastIssueYear: 2019 }));
   });
+  it('nothingOfOneJournalCarriesOverToTheNext', async () => {
+    const six = detail({ source: { ...detail().source, id: 6, title: 'Journal 6', issns: [] }, continuedBy: { id: 5, title: 'Back to 5' } });
+    useDetail();
+    server.use(
+      http.get('/api/admin/sources/6', () => HttpResponse.json(six)),
+      http.post('/api/admin/sources/5/sample', () => new HttpResponse(null, { status: 202 })),
+      http.patch('/api/admin/sources/5', () => HttpResponse.json({ sourceId: 6, title: 'Journal 6' }, { status: 409 })),
+    );
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Sample now' }));
+    expect(await screen.findByText('A new sample is queued.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Follow' }));
+    await user.click(await screen.findByRole('link', { name: 'Journal 6' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Journal 6' })).toBeInTheDocument();
+    expect(screen.queryByText('A new sample is queued.')).toBeNull();
+    expect(screen.queryByText(/This ISSN is already held by/)).toBeNull();
+    // a half-filled cease form of journal 6 must not cease journal 5, whose page opens at once from the cache
+    await user.selectOptions(screen.getByLabelText(/Reason/), 'STOPPED');
+    await user.type(screen.getByLabelText('Last issue year'), '2019');
+    await user.click(screen.getByRole('button', { name: 'Cease' }));
+    expect(screen.getByText('Mark Journal 6 as ceased?')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Back to 5' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Revista <b>X</b>' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Reason/)).toHaveValue('');
+    expect(screen.getByLabelText('Last issue year')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Yes, cease' })).toBeNull();
+  });
   it('ceaseFormOffersTheFourReasonsAndTheServersYears', async () => {
     useDetail();
     page();
