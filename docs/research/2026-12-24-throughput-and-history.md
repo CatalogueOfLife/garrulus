@@ -130,6 +130,10 @@ tries gave a PDF. OpenAlex names a PDF for these open works of the followed jour
   (`GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP`) it would be about 5.5 months and 44 GB a day, with four to five workers on PDFs
   (estimate); whether GROBID's machine keeps up has to be tried, 10,000 first. Hosts with very many PDFs take longer, as each is
   asked at most once in 5 seconds.
+- **Most PDFs come only through the daily retry.** At 400,000 works a day and 10,000 PDFs a day nearly every work of the history
+  finds the cap spent (`CAPPED`). `PDF_PENDING` asks for those later, at most 10,000 works a run
+  (`GARRULUS_CONTENT_PDF_PENDING_PER_RUN`, default 2,000). On garrulus.app it is switched off
+  (`GARRULUS_CONTENT_PDF_PENDING_CRON=-`) until Markus agrees to the first catch-up, so until then a capped PDF is not asked again.
 - **Before 2000 the size per PDF is unknown.** The 1.3 TB assume today's 2.61 MB. Old papers are mostly scans, which can be
   several times larger: at twice the size it is 2.7 TB, at five times 6.7 TB.
 - **All years together: 6 to 14 TB.**
