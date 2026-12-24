@@ -119,6 +119,8 @@ class FindNamesHandlerIT extends AbstractPostgresIT {
   void clean() {
     jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM work");
+    // a name keeps the rank it was first stored with: another IT's "Aus bus" may have none (shared database, any class order)
+    jdbc.execute("TRUNCATE name_string CASCADE");
   }
 
   private static final String ABSTRACT = "Intro text. " + "word ".repeat(60) + "\uD83D\uDE00 smile "
