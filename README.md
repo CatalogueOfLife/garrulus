@@ -100,7 +100,8 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - **Sign-in:** ORCID (OAuth 2.0) or a link by email. Digest mails carry `List-Unsubscribe` with one-click unsubscribe
   (RFC 8058).
 - **Finder service:** HTTP JSON `POST /v1/find` (also `/v1/find/text`, `/v1/find/jats`), contract
-  [`finder-api.yaml`](finder-api/src/main/resources/finder-api.yaml), served at `/v1/openapi.yaml`.
+  [`finder-api.yaml`](finder-api/src/main/resources/finder-api.yaml), served at `/v1/openapi.yaml`;
+  optionally with a bearer token.
 
 ## Configuration
 
@@ -124,7 +125,7 @@ Read by more than one app.
 | `GARRULUS_PUBLIC_URL` | `garrulus.public-url` | `http://localhost:5173` | Public address of the site: links in mails, feeds and admin notices. |
 | `GARRULUS_BLOBS_DIR` | `garrulus.blobs.dir` | `./data/blobs` | Folder of stored texts and PDFs. Relative to the working directory: give both apps the same absolute path. |
 | `GARRULUS_HIT_WINDOW_DAYS` | `garrulus.feeds.window-days` (web), `garrulus.hits.window-days` (indexer) | `90` | Days back a paper counts as new: the public feeds (`web`) and the alerts (`indexer`). |
-| `FINDER_DICTIONARY` | `garrulus.finder.dictionary` (indexer), `finder.dictionary` (finder-service) | blank | The COL dictionary file (`dictionary-<key>.bin`). In the indexer it builds the name finder in process when no finder service is set (with one, it only undoes line-break hyphens in PDF text); required by the finder service. |
+| `FINDER_DICTIONARY` | `garrulus.finder.dictionary` (indexer), `finder.dictionary` (finder-service) | blank | The COL dictionary file (`dictionary-<key>.bin`). In the indexer it builds the name finder in process when no finder service is set (with one, it only undoes line-break hyphens in PDF text). The finder service needs it or `FINDER_DICTIONARY_DIR`. |
 | `GNFINDER_URL` | `garrulus.finder.gnfinder-url` (indexer), `finder.gnfinder-url` (finder-service) | blank | Address of gnfinder; blank means `http://localhost:8778`. |
 | `FINDER_CONFIG` | `garrulus.finder.config` (indexer), `finder.config` (finder-service) | blank | A JSON file of finder pipeline overrides, merged into the defaults (changes the finder's config hash). |
 | `GARRULUS_SEARCH_ES_URLS` | `garrulus.search.es-urls` | `http://localhost:9200` | Elasticsearch hosts of the work search, comma-separated `http://host:port`. Set the same for both apps. |
@@ -300,6 +301,10 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | Variable | Property | Default | What it does |
 |---|---|---|---|
 | `GARRULUS_FINDER_URL` | `garrulus.finder.url` | blank | A finder service; else the finder is built in process from `FINDER_DICTIONARY`. With neither, name finding waits. |
+| `GARRULUS_FINDER_HELPERS` | `garrulus.finder.helpers` | blank | Finder services on other machines that take long documents off the in-process finder: `URL=calls at once`, comma-separated (`http://127.0.0.1:18095=4`). What they do not answer is found in process ([docs/running.md](docs/running.md#finder-helpers-on-other-machines)). |
+| `GARRULUS_FINDER_TOKEN` | `garrulus.finder.token` | blank | Token sent to the finder service and the helpers (their `FINDER_SERVICE_TOKEN`). |
+| `GARRULUS_FINDER_HELPER_MIN_CHARS` | `garrulus.finder.helper-min-chars` | `20000` | Shorter documents never go to a helper. |
+| `GARRULUS_FINDER_HELPER_TIMEOUT` | `garrulus.finder.helper-timeout` | `1m` | Longest a helper may take for a document; then it is found in process. |
 | `GARRULUS_DICTIONARY_DIR` | `garrulus.finder.dictionary-dir` | blank | Folder of `dictionary-<xrKey>.bin`; the indexer builds a new release's dictionary there (blank = off). |
 | `GARRULUS_XR_ZIP_URL` | `garrulus.finder.xr-zip-url` | `https://download.checklistbank.org/col/xr_latest_coldp.zip` | COL XR in ColDP, for the dictionary and COL reference discovery. |
 | `GARRULUS_XR_ZIP_READ_TIMEOUT` | `garrulus.finder.xr-zip-read-timeout` | `5m` | The XR download silent that long is broken off. |
@@ -361,12 +366,15 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 
 ### finder-service
 
-Also reads `FINDER_DICTIONARY` (required), `GNFINDER_URL` and `FINDER_CONFIG` (shared, above).
+Also reads `FINDER_DICTIONARY` (required without `FINDER_DICTIONARY_DIR`), `GNFINDER_URL` and `FINDER_CONFIG` (shared, above).
 
 | Variable | Property | Default | What it does |
 |---|---|---|---|
 | `FINDER_SERVICE_PORT` | `server.port` | `8095` | Port of the finder service. |
-| `FINDER_SERVICE_ADDRESS` | `server.address` | `127.0.0.1` | Address it listens on: loopback only by default. |
+| `FINDER_SERVICE_ADDRESS` | `server.address` | `127.0.0.1` | Address it listens on: loopback only by default. It refuses to start on any other without `FINDER_SERVICE_TOKEN`. |
+| `FINDER_SERVICE_TOKEN` | `finder.token` | blank | Token every request has to send as `Authorization: Bearer`; blank = none. |
+| `FINDER_SERVICE_MAX_CALLS` | `finder.max-calls` | `0` | Calls that may run at once, the others get a 429; `0` = no limit. |
+| `FINDER_DICTIONARY_DIR` | `finder.dictionary-dir` | blank | Folder of `dictionary-<xrKey>.bin`: starts on `FINDER_DICTIONARY`, else on the newest, and loads the one a caller expects without a restart. |
 
 ### Not in application.yml
 

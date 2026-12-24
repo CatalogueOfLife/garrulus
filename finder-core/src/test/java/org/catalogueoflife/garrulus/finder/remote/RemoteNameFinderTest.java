@@ -3,14 +3,21 @@ package org.catalogueoflife.garrulus.finder.remote;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import org.catalogueoflife.garrulus.finder.api.*;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -64,6 +71,42 @@ class RemoteNameFinderTest {
       assertThatThrownBy(() -> finder(wm).find(DOC, FinderOptions.defaults()))
           .isInstanceOf(IllegalStateException.class).isNotInstanceOf(FinderUnavailableException.class)
           .hasMessageContaining("HTTP " + status);
+    }
+  }
+
+  @Test
+  void theExpectedFinderAndTheTokenAreSent(WireMockRuntimeInfo wm) {
+    stubFor(post("/v1/find").willReturn(aResponse().withStatus(409).withBody("{\"error\":\"dictionaryKey 2\"}")));
+    RemoteNameFinder f = new RemoteNameFinder(URI.create(wm.getHttpBaseUrl()), HttpClient.newHttpClient(), "s3cret");
+    assertThatThrownBy(() -> f.find(DOC, null, new FinderInfo("pipeline", "1", "h", "1"), Duration.ofSeconds(5)))
+        .isInstanceOf(FinderMismatchException.class).hasMessageContaining("dictionaryKey 2");
+    verify(postRequestedFor(urlEqualTo("/v1/find")).withHeader("Authorization", equalTo("Bearer s3cret"))
+        .withRequestBody(matchingJsonPath("$.expect.dictionaryKey", equalTo("1")))
+        .withRequestBody(matchingJsonPath("$.expect.configHash", equalTo("h"))));
+    stubFor(post("/v1/find").willReturn(aResponse().withStatus(429)));
+    assertThatThrownBy(() -> finder(wm).find(DOC, null)).isInstanceOf(FinderBusyException.class);
+    verify(postRequestedFor(urlEqualTo("/v1/find")).withoutHeader("Authorization"));
+  }
+
+  @Test
+  void theTimeoutAlsoEndsAnAnswerThatStopsHalfWay() throws Exception {
+    // headers and a part of the body, then nothing: a laptop that fell asleep. The client's own request timeout has ended
+    try (ServerSocket server = new ServerSocket(0)) {
+      Thread.ofVirtual().start(() -> {
+        try {
+          Socket s = server.accept();
+          s.getInputStream().read(new byte[8192]);
+          s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"info\":".getBytes(StandardCharsets.US_ASCII));
+          s.getOutputStream().flush();
+        } catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+      });
+      RemoteNameFinder f = new RemoteNameFinder(URI.create("http://127.0.0.1:" + server.getLocalPort()));
+      assertTimeoutPreemptively(Duration.ofSeconds(10),
+          () -> assertThatThrownBy(() -> f.find(DOC, null, null, Duration.ofSeconds(1)))
+              .isInstanceOf(IllegalStateException.class).isNotInstanceOf(FinderUnavailableException.class)
+              .hasMessageContaining("within 1 s"));
     }
   }
 

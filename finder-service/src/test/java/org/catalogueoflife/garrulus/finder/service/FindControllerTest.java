@@ -224,14 +224,50 @@ class FindControllerTest {
   }
 
   @Test
-  void aBlockAboveTheLimitIs413() throws Exception {
-    mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON)
-            .content(document(block("b1", "short", ""), block("b2", "a".repeat(LIMIT + 1), ""))))
-        .andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.status").value(413))
-        .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("b2")));
-    assertThat(STUB.docs).isEmpty();
-    mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON).content(document(block("b1", "a".repeat(LIMIT), ""))))
+  void findTakesBlocksOfAnyLengthAsTheFinderDoesInProcess() throws Exception {
+    mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON).content(document(block("b1", "a".repeat(LIMIT + 1), ""))))
         .andExpect(status().isOk());
+    // a converted article keeps the limit: its author cannot split it here
+    mvc.perform(post("/v1/find/jats").contentType(MediaType.APPLICATION_XML)
+            .content("<article><body><sec><p>" + "a".repeat(LIMIT + 1) + "</p></sec></body></article>"))
+        .andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.status").value(413));
+    assertThat(STUB.docs).hasSize(1);
+  }
+
+  @Test
+  void anotherFinderThanExpectedIs409() throws Exception {
+    FinderInfo mine = STUB.golden.info();
+    String doc = "{\"document\":" + TestFiles.read("contract/find-request.json") + ",\"expect\":";
+    String same = FinderJson.mapper().writeValueAsString(mine);
+    mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON).content(doc + same + "}")).andExpect(status().isOk());
+    mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON).content(doc + "{}}")).andExpect(status().isOk());
+    assertThat(STUB.docs).hasSize(2);
+    for (String p : new String[] {"name", "version", "configHash", "dictionaryKey"}) {
+      mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON).content(doc + "{\"" + p + "\":\"another\"}}"))
+          .andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409))
+          .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString(p + "=another")));
+    }
+    assertThat(STUB.docs).as("the finder is not asked").hasSize(2);
+  }
+
+  @Test
+  void aCallAboveTheLimitOfRunningOnesIs429() throws Exception {
+    FindRequest request = new FindRequest(new Document("d", null, List.of(), java.util.Map.of()), null, null);
+    FindController[] c = new FindController[1];
+    List<RuntimeException> second = new ArrayList<>();
+    c[0] = new FindController(new StubFinder() {
+      @Override
+      public FinderResult find(Document doc, FinderOptions opts) {
+        if (second.isEmpty()) second.add(org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> c[0].find(request)));
+        return golden;
+      }
+    }, 1);
+    c[0].find(request);
+    assertThat(second.getFirst()).isInstanceOf(ApiErrors.Busy.class);
+    assertThat(c[0].find(request)).as("the place is free again").isNotNull();
+    STUB.failure = second.getFirst();
+    mvc.perform(post("/v1/find").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+        .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.status").value(429));
   }
 
   static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> invalidDocuments() {

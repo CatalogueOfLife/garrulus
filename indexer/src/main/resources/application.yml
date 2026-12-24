@@ -330,6 +330,15 @@ garrulus:
     # (eval build-dictionary output), else none and FIND_NAMES tasks wait. Line-break hyphens in TEI text are undone with
     # the dictionary of the in-process finder; beside a finder service with this file
     url: ${GARRULUS_FINDER_URL:}
+    # finder services on other machines that take long documents off the in-process finder: URL=calls at once, comma
+    # separated (http://127.0.0.1:18095=4); what they do not answer is found in process. Ignored with url; blank = none
+    helpers: ${GARRULUS_FINDER_HELPERS:}
+    # sent to the service at url and to the helpers as Authorization: Bearer (their FINDER_SERVICE_TOKEN); blank = none
+    token: ${GARRULUS_FINDER_TOKEN:}
+    # shorter documents never go to a helper
+    helper-min-chars: ${GARRULUS_FINDER_HELPER_MIN_CHARS:20000}
+    # the longest a helper may take for a document, the transfer included; then it is found in process
+    helper-timeout: ${GARRULUS_FINDER_HELPER_TIMEOUT:1m}
     dictionary: ${FINDER_DICTIONARY:}
     # directory of dictionary-<xrKey>.bin files: BUILD_DICTIONARY (after an XR switch) builds the new one there from
     # xr-zip-url and the in-process finder reloads it; blank = no per-release dictionaries

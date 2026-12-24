@@ -38,7 +38,7 @@ The indexer's register of the services it relies on, fail fast and "Test now" (A
     answer a new hold. Clients outside PoliteHttp report through the same permit: `GrobidPdfClient` (also `checkNotHeld` for
     its cached version), `LibreTranslateClient`, and `FinderCalls` in `FindNamesHandler` and `SampleSourceHandler` for
     gnfinder or the finder service (a 500, a 4xx or a read timeout on one document counts as an answer, only an unavailable
-    service is a failure; GROBID fails on a 503 of a conversion and 502/503/504 of its version, LibreTranslate on
+    service is a failure, and a finder service's 429 is an answer whose task comes back after a minute; GROBID fails on a 503 of a conversion and 502/503/504 of its version, LibreTranslate on
     502/503/504, where a 500 is still an outage for the task). A redirect from a service to another host never changes
     that host's state.
   - Tasks: `TaskDispatcher` treats `ServiceDown` (the exception or a cause; it wins over a wrapping outage or budget
@@ -59,6 +59,8 @@ The indexer's register of the services it relies on, fail fast and "Test now" (A
     HTTP 429`). Then `tested_at` and `test_result` are set and the request cleared; without a running indexer it stays
     pending (the page shows "Waiting for the indexer… (requested <time>)"; a last error on a row that is not down shows
     the time of that failure).
+  - Finder helpers (`garrulus.finder.helpers`, ADR-0018) are not in the register: one that is away is no outage, the indexer
+    finds the names itself. Its log says when a helper is used and when not.
   - Stats: a fail-fast refusal by `PoliteHttp.get`/`getOnce` is counted per host in `HttpStats` (`fail_fast`, `failFast` in
     `GET /api/admin/http`) and shown as the "Stopped" column of the admin Status page's "Outbound HTTP" table;
     `StreamingGet` and the local clients are not counted there.

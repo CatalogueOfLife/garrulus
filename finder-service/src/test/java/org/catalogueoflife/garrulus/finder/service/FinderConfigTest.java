@@ -3,8 +3,10 @@ package org.catalogueoflife.garrulus.finder.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionaryBuilder;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionaryIO;
+import org.catalogueoflife.garrulus.finder.remote.RemoteNameFinder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.WebApplicationType;
@@ -12,6 +14,10 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.io.DataOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -54,15 +60,52 @@ class FinderConfigTest {
         .satisfies(e -> assertThat(root(e)).hasMessageContaining("format version 1").hasMessageContaining("build-dictionary"));
   }
 
+  private static void write(Path file, String key) throws Exception {
+    String tsv = "col:ID\tcol:rank\tcol:uninomial\tcol:genericName\tcol:specificEpithet\tcol:infraspecificEpithet\n"
+        + "1\tgenus\tCarabus\t\t\t\n2\tspecies\t\tCarabus\tnigrus\t\n";
+    ColDictionaryIO.write(ColDictionaryBuilder.fromNameUsageTsv(new java.io.StringReader(tsv), key,
+        org.catalogueoflife.garrulus.finder.dict.CommonWords.of(java.util.Set.of())), file);
+  }
+
   @Test
   void aValidDictionaryStartsTheService(@TempDir Path dir) throws Exception {
     Path file = dir.resolve("d.bin");
-    String tsv = "col:ID\tcol:rank\tcol:uninomial\tcol:genericName\tcol:specificEpithet\tcol:infraspecificEpithet\n"
-        + "1\tgenus\tCarabus\t\t\t\n2\tspecies\t\tCarabus\tnigrus\t\n";
-    ColDictionaryIO.write(ColDictionaryBuilder.fromNameUsageTsv(new java.io.StringReader(tsv), "test-key",
-        org.catalogueoflife.garrulus.finder.dict.CommonWords.of(java.util.Set.of())), file);
+    write(file, "test-key");
     try (ConfigurableApplicationContext ctx = run("--finder.dictionary=" + file)) {
       assertThat(ctx.getBean(org.catalogueoflife.garrulus.finder.api.NameFinder.class).info().dictionaryKey()).isEqualTo("test-key");
+    }
+  }
+
+  @Test
+  void aFolderStartsOnItsNewestDictionaryAndAnEmptyOneFails(@TempDir Path dir) throws Exception {
+    assertThatThrownBy(() -> run("--finder.dictionary=", "--finder.dictionary-dir=" + dir))
+        .satisfies(e -> assertThat(root(e)).hasMessageContaining(dir.toString()).hasMessageContaining("FINDER_DICTIONARY"));
+    write(dir.resolve("dictionary-99.bin"), "99");
+    write(dir.resolve("dictionary-100.bin"), "100");
+    try (ConfigurableApplicationContext ctx = run("--finder.dictionary=", "--finder.dictionary-dir=" + dir)) {
+      assertThat(ctx.getBean(NameFinder.class).info().dictionaryKey()).isEqualTo("100");
+    }
+  }
+
+  @Test
+  void onlyAServiceWithATokenListensToOtherHosts(@TempDir Path dir) throws Exception {
+    Path file = dir.resolve("d.bin");
+    write(file, "1");
+    for (String address : new String[] {"0.0.0.0", ""}) {
+      assertThatThrownBy(() -> run("--finder.dictionary=" + file, "--finder.token=", "--server.address=" + address))
+          .satisfies(e -> assertThat(root(e)).hasMessageContaining("FINDER_SERVICE_TOKEN"));
+    }
+    try (ConfigurableApplicationContext ctx = run("--finder.dictionary=" + file, "--finder.token=s3cret", "--server.address=0.0.0.0")) {
+      URI base = URI.create("http://127.0.0.1:" + ctx.getEnvironment().getProperty("local.server.port"));
+      HttpClient http = HttpClient.newHttpClient();
+      assertThat(new RemoteNameFinder(base, http, "s3cret").info().dictionaryKey()).isEqualTo("1");
+      for (String token : new String[] {null, "s3cre", "s3cret2"}) {
+        assertThatThrownBy(() -> new RemoteNameFinder(base, http, token).info()).hasMessageContaining("HTTP 401");
+      }
+      for (String path : new String[] {"/actuator/health", "/v1/openapi.yaml", "/actuator/..;/v1/info"}) {
+        assertThat(http.send(HttpRequest.newBuilder(URI.create(base + path)).build(), HttpResponse.BodyHandlers.discarding())
+            .statusCode()).as(path).isIn(400, 401);
+      }
     }
   }
 }

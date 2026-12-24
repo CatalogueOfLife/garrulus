@@ -6,7 +6,7 @@ spring:
 
 server:
   port: ${FINDER_SERVICE_PORT:8095}
-  # loopback only by default; FINDER_SERVICE_ADDRESS=0.0.0.0 to serve other hosts
+  # loopback only by default; any other address needs FINDER_SERVICE_TOKEN
   address: ${FINDER_SERVICE_ADDRESS:127.0.0.1}
 
 management:
@@ -16,9 +16,16 @@ management:
         include: health,info
 
 finder:
-  # required: a dictionary built by `eval build-dictionary`
+  # a dictionary built by `eval build-dictionary`; required without dictionary-dir
   dictionary: ${FINDER_DICTIONARY:}
+  # a folder of dictionary-<xrKey>.bin files: starts on dictionary, else on the newest, and changes to the one a caller
+  # expects (the expect property of /v1/find) without a restart
+  dictionary-dir: ${FINDER_DICTIONARY_DIR:}
   # blank means PipelineFactory.DEFAULT_GNFINDER_URL (http://localhost:8778)
   gnfinder-url: ${GNFINDER_URL:}
   # optional: a file with a JSON object of pipeline config overrides
   config: ${FINDER_CONFIG:}
+  # what callers have to send as Authorization: Bearer; blank = no check
+  token: ${FINDER_SERVICE_TOKEN:}
+  # calls that may run at once, the others get a 429; 0 = no limit
+  max-calls: ${FINDER_SERVICE_MAX_CALLS:0}

@@ -31,7 +31,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  * ({@code GARRULUS_FINDER_URL}) is set; else the in-process pipeline when {@code garrulus.finder.dictionary}
  * ({@code FINDER_DICTIONARY}) or {@code garrulus.finder.dictionary-dir} is set, with {@code GNFINDER_URL} and the
  * optional {@code FINDER_CONFIG} file of overrides; else none, and {@code FIND_NAMES} tasks wait in the queue (see
- * {@link FindNamesHandler}).
+ * {@link FindNamesHandler}). {@link FinderHelpers} may take long documents off the in-process pipeline.
  */
 @Configuration
 public class FinderConfig {
@@ -57,11 +57,12 @@ public class FinderConfig {
   @Bean
   @Conditional(Configured.class)
   NameFinder nameFinder(@Value("${garrulus.finder.url:}") String url,
+      @Value("${garrulus.finder.token:}") String token,
       @Value("${garrulus.finder.dictionary:}") String dictionary,
       @Value("${garrulus.finder.dictionary-dir:}") String dictionaryDir,
       @Value("${garrulus.finder.gnfinder-url:}") String gnfinderUrl,
       @Value("${garrulus.finder.config:}") String configFile, ObjectProvider<IndexMapper> index) {
-    if (notBlank(url)) return new RemoteNameFinder(URI.create(url.strip()));
+    if (notBlank(url)) return new RemoteNameFinder(URI.create(url.strip()), RemoteNameFinder.defaultClient(), token);
     if (!notBlank(dictionaryDir)) return pipeline(Path.of(dictionary.strip()), gnfinderUrl, configFile);
     Path dir = Path.of(dictionaryDir.strip());
     Integer key = currentKey(index);

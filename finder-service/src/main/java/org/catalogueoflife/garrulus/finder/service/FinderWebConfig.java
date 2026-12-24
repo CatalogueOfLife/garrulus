@@ -7,13 +7,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.ReadListener;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /**
  * The web side of the contract. The JSON mapper bean is {@link FinderJson#mapper()} itself, so Spring MVC (Jackson 3) writes
@@ -35,6 +41,20 @@ public class FinderWebConfig {
     return new ApiErrors();
   }
 
+  /**
+   * The token callers have to send. Without one the service listens on a loopback address only: it would run the finder
+   * for everyone who can reach it.
+   */
+  @Bean
+  TokenFilter tokenFilter(@Value("${finder.token:}") String token, @Value("${server.address:}") String address)
+      throws UnknownHostException {
+    if (token.isBlank() && (address.isBlank() || !InetAddress.getByName(address).isLoopbackAddress())) {
+      throw new IllegalStateException("FINDER_SERVICE_ADDRESS " + (address.isBlank() ? "is blank (all interfaces)" : address
+          + " is no loopback address") + ": set FINDER_SERVICE_TOKEN, or listen on 127.0.0.1 and reach it through an SSH tunnel");
+    }
+    return new TokenFilter(token);
+  }
+
   @Bean
   BodyLimitFilter bodyLimitFilter() {
     return new BodyLimitFilter();
@@ -44,6 +64,33 @@ public class FinderWebConfig {
   static final class BodyTooLargeException extends IOException {
     BodyTooLargeException() {
       super("Request body is larger than " + (MAX_BODY / 1024 / 1024) + " MB");
+    }
+  }
+
+  /** Answers 401 to every request without the token, before its body is read; lets everything pass without a token. */
+  static final class TokenFilter extends OncePerRequestFilter implements Ordered {
+    private final byte[] expected;
+
+    TokenFilter(String token) {
+      this.expected = token.isBlank() ? null : ("Bearer " + token.strip()).getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public int getOrder() {
+      return Ordered.HIGHEST_PRECEDENCE;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse resp, FilterChain chain)
+        throws ServletException, IOException {
+      String sent = req.getHeader("Authorization");
+      // isEqual takes the same time wherever the two differ
+      if (expected != null && (sent == null || !MessageDigest.isEqual(expected, sent.getBytes(StandardCharsets.UTF_8)))) {
+        resp.setHeader("WWW-Authenticate", "Bearer");
+        ApiErrors.write(resp, 401, "Send the token of this service as Authorization: Bearer");
+        return;
+      }
+      chain.doFilter(req, resp);
     }
   }
 
