@@ -38,7 +38,8 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
     OpenAlex id, else VERIFIED (a journal without an OpenAlex id: the rollout onboards it; a candidate: nothing is
     harvested before an admin promotes it, the rollout then gives it its onboarding pass). A route job that fails writes the route's `last_error`; the attempt that makes
     its task DEAD marks the route BROKEN (no more nightly jobs until `VERIFY_ROUTE` or an admin revives it, see "Broken routes" below). Page
-    continuations keep their task's `run_after` (depth first). A second lost OAI resumption token marks a route BROKEN
+    continuations keep their task's `run_after` (depth first); a page that names itself as the next one ends the job, with
+    a note on its run. A second lost OAI resumption token marks a route BROKEN
     in a LIVE job only; an ONBOARDING or BACKFILL pass starts again a day later. A set-less OAI route with `issns` keeps
     only records that carry one of them; a route with `sourceFilter` (a Java regex, case-insensitive, `find()` against each
     `dc:source`, at most 200 characters, e.g. `^Cainozoic Research\b` for natuurtijdschriften.nl, which has no sets) keeps only

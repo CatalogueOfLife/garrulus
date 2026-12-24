@@ -246,11 +246,19 @@ public abstract class LayerHarvestHandler implements TaskHandler {
     runs.addProgress(job.runId(), page.calls(), seen, created);
     LOG.info("{} harvest of {} from {}: {} works seen, {} created, {} skipped", job.layer(), job.scope(), job.from(),
         seen, created, skipped);
-    if (page.nextPosition() != null) {
+    String next = page.nextPosition();
+    if (next != null && next.equals(position)) {
+      // a repository that hands out the token it was asked with would be read for ever: what is behind it is out of reach
+      LOG.warn("{} harvest of {} from {}: the next page is the page just read ({}); the job ends here", job.layer(),
+          job.scope(), job.from(), next);
+      runs.noteError(job.runId(), "stopped: the next page is the page just read, " + next);
+      next = null;
+    }
+    if (next != null) {
       // the continuation takes this task's place in the queue (its run_after): a job runs depth first and is not
       // queued behind everything enqueued since it started (OAI resumption tokens expire)
-      queue.enqueue(type(), payload(job, page.nextPosition()), task.priority(),
-          key(job.layer(), job.scope(), job.mode(), job.from(), page.nextPosition()), task.runAfter());
+      queue.enqueue(type(), payload(job, next), task.priority(),
+          key(job.layer(), job.scope(), job.mode(), job.from(), next), task.runAfter());
     } else {
       lastPage(job);
       page.completion().run();

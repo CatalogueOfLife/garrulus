@@ -56,6 +56,7 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     final List<List<Long>> jobSourceIds = new ArrayList<>();
     @Nullable String failOn;
     int status = 503;
+    @Nullable String afterSecond; // the position the second page gives
     long sourceId;
 
     @Override
@@ -74,8 +75,8 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
       if (position == null) {
         return new LayerPage(List.of(hw("10.5555/p1a", recent), hw("10.5555/p1b", recent)), SECOND, 1, 1);
       }
-      return new LayerPage(List.of(hw("10.5555/p2a", recent), hw("10.5555/p2old", LocalDate.of(1998, 3, 1))), null,
-          1, 0);
+      return new LayerPage(List.of(hw("10.5555/p2a", recent), hw("10.5555/p2old", LocalDate.of(1998, 3, 1))),
+          afterSecond, 1, 0);
     }
 
     private HarvestedWork hw(String doi, LocalDate published) {
@@ -176,6 +177,19 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
         .matches("harvest:oai:r" + routeId + ":LIVE:" + from() + ":[0-9a-f]{12}");
     assertThat(LayerHarvestHandler.key(Layer.OAI, "r" + routeId, LayerMode.LIVE, from(), null))
         .isEqualTo("harvest:oai:r" + routeId + ":LIVE:" + from() + ":start");
+  }
+
+  /** The continuation would have the key of the page that runs: nothing was queued and the run stayed RUNNING for ever. */
+  @Test
+  void aPageThatNamesItselfAsTheNextEndsTheJob() throws Exception {
+    fake.afterSecond = SECOND;
+    enqueueFirst(LayerMode.LIVE, TaskPriority.LIVE);
+    assertThat(drain()).isEqualTo(2);
+    HarvestRun run = runs.recent(1).getFirst();
+    assertThat(run.state()).isEqualTo("DONE");
+    assertThat(run.error()).contains("the next page is the page just read");
+    assertThat(run.worksSeen()).isEqualTo(3);
+    assertThat(routes.get(routeId).lastOk()).isNotNull();
   }
 
   @Test
