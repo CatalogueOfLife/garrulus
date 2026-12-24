@@ -69,7 +69,7 @@ function useInvalidate() {
   const client = useQueryClient();
   return () => {
     client.invalidateQueries({ queryKey: ['admin', 'licence-pages'] });
-    client.invalidateQueries({ queryKey: ['admin', 'status'] });
+    client.invalidateQueries({ queryKey: ['admin', 'licences'] });
   };
 }
 

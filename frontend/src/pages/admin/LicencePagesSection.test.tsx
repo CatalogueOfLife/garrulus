@@ -41,13 +41,10 @@ describe('LicencePagesSection', () => {
 
   it('mapOnAnUnmappedUrlOpensTheDialogWithTheUrl', async () => {
     const url = 'https://kamniro.elpub.ru/jour/about/editorialPolicies#openAccessPolicy';
-    server.use(http.get('/api/admin/status', () => HttpResponse.json({
-      tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [],
-      finderRollouts: [], unmappedLicences: [
-        { origin: 'CROSSREF', value: url, seen: 3, firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-10T00:00:00Z' },
-        { origin: 'OAI', value: 'Copyright the authors', seen: 1, firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-10T00:00:00Z' },
-      ],
-    })));
+    server.use(http.get('/api/admin/licences', () => HttpResponse.json([
+      { origin: 'CROSSREF', value: url, seen: 3, firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-10T00:00:00Z' },
+      { origin: 'OAI', value: 'Copyright the authors', seen: 1, firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-10T00:00:00Z' },
+    ])));
     renderApp(<AdminStatusPage />, '/admin/status?tab=licences');
     const user = userEvent.setup();
     const maps = await screen.findAllByRole('button', { name: 'Map' });

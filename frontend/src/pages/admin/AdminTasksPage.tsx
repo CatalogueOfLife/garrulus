@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Button, Group, NativeSelect, Tabs, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getAdminStatus, listAdminTasks, type AdminTask, type AdminTaskFilter, type TaskFlow, type TaskState } from '../../api';
+import { listAdminTasks, type AdminTask, type AdminTaskFilter, type TaskFlow, type TaskState } from '../../api';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState } from './adminUi';
 import { NestedTable, seconds, useTabParam } from './adminTables';
+import { StatusAge, useAdminStatus } from './useAdminStatus';
 
 const PAGE = 50;
 const STATES: TaskState[] = ['DEAD', 'QUEUED', 'RUNNING', 'DONE'];
@@ -103,8 +104,8 @@ export function AdminTasksPage() {
   const set = (k: string, v: string | null) => setParams((old) => withParam(old, k, v), { replace: true });
   const listed = tab === 'errors' || tab === 'list';
   // the status answer scans the task and work tables: asked only for the counts and the flow
-  const status = useQuery({ queryKey: ['admin', 'status'], queryFn: getAdminStatus, refetchInterval: 5 * 60_000,
-    enabled: !listed });
+  const current = useAdminStatus(!listed);
+  const status = current.query;
   const q = useQuery({ queryKey: ['admin', 'tasks', f], queryFn: () => listAdminTasks(f), enabled: listed });
   const offset = f.offset ?? 0;
   const queued = f.state === 'QUEUED';
@@ -135,12 +136,14 @@ export function AdminTasksPage() {
         )}
         <Tabs.Panel value="types">
           <QueryState query={status}>
+            <StatusAge status={current} />
             {status.data && <NestedTable title="Tasks by type and state" data={status.data.tasks} link={taskLink}
               note="A count opens those tasks with their last errors." />}
           </QueryState>
         </Tabs.Panel>
         <Tabs.Panel value="flow">
           <QueryState query={status}>
+            <StatusAge status={current} />
             {status.data && (status.data.taskFlow && Object.keys(status.data.taskFlow).length > 0
               ? <TaskFlowTable flow={status.data.taskFlow} /> : <p className={classes.muted}>No task flow yet.</p>)}
           </QueryState>

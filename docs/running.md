@@ -167,7 +167,9 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   has "By type" (`tasks`, every count a link to the list), "Flow" (`taskFlow`), "Errors" and the task list; the Status page
   has Services (default), Harvest (runs, API usage, feed lead, sources by tier), Outbound HTTP (from `/api/admin/http`:
   hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time), Index (works, XR
-  releases, backfill runs, finder rollouts), PDFs and Licences; `/api/admin/status` is asked only by a tab that shows it.
+  releases, backfill runs, finder rollouts), PDFs and Licences (from `/api/admin/licence-pages` and `/api/admin/licences`).
+  `/api/admin/status` is asked only by a tab that shows it, once for all of them and every five minutes at most, not on
+  returning to the browser tab; the tab says "As of" when it was computed and its Refresh button asks for new figures.
   Only COUNT/GROUP BY queries, but they read whole tables or indexes, which grow with the backlog: `fresh=true` is for a
   button, not for polling.
 - `GET /api/admin/search` (admin Status page, "Index" tab, `SearchIndexSection`): `{"alias","version","live":{name,docs (works),
