@@ -231,6 +231,50 @@ class JatsConverterTest {
     assertThat(c.taxonMarkup()).extracting(t -> slice(cells.get(0), t.start(), t.end())).containsExactly("Anura", "Bufonidae");
   }
 
+  // ---- elements that stand apart, written without whitespace between them
+
+  @Test void tableInsideAParagraphKeepsItsCellsApart() {
+    // PMC13814805 (Scientific Reports): "AimagAnimal hostTotal number of samplesCCHFV"
+    Block p = paragraph("<p>See the table.<table-wrap><label>Table 1</label><table><tr><th>Species</th><th>n</th></tr>"
+      + "<tr><td><italic>Carabus nigrus</italic></td><td>12</td></tr><tr><td><italic>Abax ater</italic></td><td>3</td></tr>"
+      + "</table></table-wrap>More text.</p>");
+    assertThat(p.text()).isEqualTo("See the table. Table 1 Species n Carabus nigrus 12 Abax ater 3 More text.");
+    assertThat(spans(p, Style.ITALIC)).containsExactly("Carabus nigrus", "Abax ater");
+  }
+
+  @Test void listsAndNotesInsideAParagraphAreApart() {
+    assertThat(paragraph("<p>Found:<list><list-item><label>1</label><p>Carabus nigrus</p></list-item><list-item><label>2</label>"
+      + "<p>Abax ater</p></list-item></list></p>").text()).isEqualTo("Found: 1 Carabus nigrus 2 Abax ater");
+    assertThat(paragraph("<p>As Carabus nigrus<fn><label>1</label><p>Now Abax ater</p></fn> before</p>").text())
+      .isEqualTo("As Carabus nigrus 1 Now Abax ater before");
+    assertThat(paragraph("<p>Museums<def-list><def-item><term>MCZ</term><def><p>Harvard</p></def></def-item></def-list></p>").text())
+      .isEqualTo("Museums MCZ Harvard");
+  }
+
+  @Test void fieldsOfAStructuredReferenceAreApart() {
+    // PMC13858256 (Animals): "DolbeerR.A. ... with civil aircraftJ. Wildl. Manag.2006701345"
+    Block r = reference("<label>2.</label><element-citation><person-group><name><surname>Dolbeer</surname><given-names>R.A.</given-names>"
+      + "</name></person-group><article-title>Distribution of <italic>Abax ater</italic></article-title><source><italic>J. Wildl. Manag."
+      + "</italic></source><year>2006</year><volume>70</volume><fpage>1345</fpage></element-citation>");
+    assertThat(r.text()).isEqualTo("2. Dolbeer R.A. Distribution of Abax ater J. Wildl. Manag. 2006 70 1345");
+    assertThat(spans(r, Style.ITALIC)).containsExactly("Abax ater", "J. Wildl. Manag.");
+  }
+
+  @Test void aMixedReferenceKeepsItsPunctuation() {
+    Block r = reference("<label>3.</label><mixed-citation><name><surname>McKinney</surname><given-names>M.L.</given-names></name> Homogenization of"
+      + " H<sub>2</sub>O. <source>Biol. Conserv.</source> <year>2006</year>;<volume>127</volume>:<fpage>247</fpage>–<lpage>260</lpage>."
+      + "</mixed-citation>");
+    assertThat(r.text()).isEqualTo("3. McKinney M.L. Homogenization of H2O. Biol. Conserv. 2006;127:247–260.");
+  }
+
+  private static Block paragraph(String xml) {
+    return first(convertXml("<article><body><sec><title>S</title>" + xml + "</sec></body></article>"), BlockType.PARAGRAPH, "");
+  }
+
+  private static Block reference(String xml) {
+    return first(convertXml("<article><back><ref-list><ref>" + xml + "</ref></ref-list></back></article>"), BlockType.REFERENCE, "");
+  }
+
   // ---- words glued at a taxon-name or taxon-status boundary (the XML has no whitespace between the elements)
 
   private static final String TP = "<article xmlns:tp=\"http://www.plazi.org/taxpub\">";

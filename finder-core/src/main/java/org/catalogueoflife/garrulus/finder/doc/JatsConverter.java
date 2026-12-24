@@ -21,10 +21,23 @@ import java.util.*;
  * "A–FAsarum"). So one space is inserted where a {@code tp:taxon-name} starts right after a letter or digit, where a
  * letter or digit follows right after it ends, and where a {@code tp:taxon-status} starts right after a letter or digit.
  * Style spans opened just before such a space start after it, so every span still covers exactly its text.
+ *
+ * <p>Elements that stand apart on the page are apart in the text too: one space goes between a table, list, footnote or
+ * figure inside a paragraph (and its cells, rows, items and labels) and the text around it, and between the fields of a
+ * structured reference ({@code element-citation}: {@code <article-title>… Abax ater</article-title><source>Zootaxa}).
+ * A {@code mixed-citation} brings its own punctuation, so there only two words that touch are parted.
  */
 public final class JatsConverter {
   private static final Set<String> SECTIONS = Set.of("sec", "treatment-sec");
   private static final Set<String> NOMENCLATURE_KEEP = Set.of("taxon-name", "taxon-status", "taxon-authority");
+  /** Elements inside a block that are never part of the word before or after them. */
+  private static final Set<String> APART = Set.of("table-wrap", "table-wrap-foot", "table", "tr", "td", "th", "list",
+      "list-item", "def-list", "def-item", "term", "def", "fn", "fig", "disp-quote", "boxed-text", "label", "attrib");
+  /** Markup within a word or a line: in a reference every other element is a field of its own. */
+  private static final Set<String> INLINE = Set.of("italic", "bold", "sc", "sub", "sup", "underline", "overline", "strike",
+      "monospace", "roman", "sans-serif", "styled-content", "named-content", "abbrev", "ext-link", "uri", "email", "xref",
+      "inline-formula", "inline-graphic", "tex-math", "alternatives", "break", "taxon-name", "taxon-name-part",
+      "taxon-status", "taxon-authority");
 
   public Conversion convert(InputStream xml, String docId, JatsOptions opts) {
     try {
@@ -73,6 +86,8 @@ public final class JatsConverter {
     private int statusStart = -1;
     private int lastNameInNomenclature = -1;
     private boolean nameJustEnded;                                    // a tp:taxon-name closed and no text followed yet
+    private boolean apart;                                            // the next text is not part of the word before it
+    private boolean touching;                                         // the next text is a new field: apart from a word it touches
 
     private int skipDepth = -1;                                       // >=0: ignoring everything below this depth
     private StringBuilder doc;                                        // article doi collector
@@ -152,7 +167,22 @@ public final class JatsConverter {
       return blockDepth;
     }
 
+    /** An element starts or ends inside the open block: does it part the text before it from the text after it? */
+    private void boundary(String n) {
+      if (APART.contains(n)) {
+        apart = true;
+      } else if (type == BlockType.REFERENCE && !INLINE.contains(n) && !isMathMl()) {
+        if (under("element-citation") || under("nlm-citation")) apart = true;
+        else touching = true;
+      }
+    }
+
+    private boolean isMathMl() {
+      return "http://www.w3.org/1998/Math/MathML".equals(r.getNamespaceURI());
+    }
+
     private void startInline(String n) {
+      boundary(n);
       switch (n) {
         case "italic" -> openStyle(Style.ITALIC);
         case "bold" -> openStyle(Style.BOLD);
@@ -197,6 +227,8 @@ public final class JatsConverter {
       blockTaxa = new ArrayList<>();
       blockStatuses = new ArrayList<>();
       nameJustEnded = false;
+      apart = false;
+      touching = false;
     }
 
     private void chars(String raw) {
@@ -206,10 +238,13 @@ public final class JatsConverter {
       if (t.isEmpty()) return;
       if (t.charAt(0) == ' ' && (text.isEmpty() || text.charAt(text.length() - 1) == ' ')) t = t.substring(1);
       if (t.isEmpty()) return;
-      if (nameJustEnded) {
-        nameJustEnded = false;
-        if (Character.isLetterOrDigit(t.codePointAt(0))) separate();
+      if (apart && t.charAt(0) != ' '
+          || (nameJustEnded || touching && endsWithLetterOrDigit()) && Character.isLetterOrDigit(t.codePointAt(0))) {
+        separate();
       }
+      apart = false;
+      touching = false;
+      nameJustEnded = false;
       if (statusStart == -2) statusStart = length;
       if (partText != null) partText.append(t);
       int before = length;
@@ -279,6 +314,7 @@ public final class JatsConverter {
     }
 
     private void endInline(String n) {
+      boundary(n);
       switch (n) {
         case "italic" -> closeStyle(Style.ITALIC);
         case "bold" -> closeStyle(Style.BOLD);
