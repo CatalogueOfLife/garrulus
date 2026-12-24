@@ -1398,6 +1398,47 @@ class PdfRouteIT extends AbstractPostgresIT {
     assertThat(r.fetch(w(both), null)).isPresent();
   }
 
+  /** The reason of a refused redirect is looked up once more; that host may be busy or down by then. */
+  @Test
+  void aRefusedRedirectWhoseHostCannotBeCheckedAgain(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/go/h.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/pdf/target.pdf")));
+    pdfAt("/pdf/target.pdf", pdf("target"));
+    RuntimeException[] second = new RuntimeException[1];
+    TdmRep tdm = new TdmRep(http, tdmRows, Clock.systemUTC()) {
+      private boolean refused;
+
+      @Override
+      public boolean reserved(java.net.URI uri, Duration slotWait) {
+        if (!"localhost".equals(uri.getHost())) return false;
+        refused = !refused;
+        if (refused) return true; // the check before the hop is sent
+        throw second[0];
+      }
+    };
+    PdfRoute r = new PdfRoute(props(w), store, http, tdm, links, pdfs, crawlHosts, usage, notices, contents, policy,
+        Clock.systemUTC(), word -> false, null);
+    String url = site(w) + "/go/h.pdf";
+
+    second[0] = new org.catalogueoflife.garrulus.indexer.http.HostBusy(java.net.URI.create(other(w)), Duration.ofHours(2));
+    long busy = work(null);
+    candidate(busy, url, "OPENALEX", null, false);
+    assertBusy(r, busy, Duration.ofHours(2));
+    assertThat(outcome(busy, url)).isEqualTo("BUSY");
+
+    second[0] = new org.catalogueoflife.garrulus.indexer.http.HttpProblem(java.net.URI.create(other(w)), 503, true,
+        "HTTP 503", null);
+    long down = work(null);
+    candidate(down, url, "OPENALEX", null, false);
+    assertThatThrownBy(() -> r.fetch(w(down), null)).isInstanceOfSatisfying(ServiceOutageException.class,
+        e -> assertThat(e.service()).isEqualTo(PdfRoute.HOSTS_DOWN));
+    assertThat(outcome(down, url)).isEqualTo("DOWN");
+
+    verify(0, getRequestedFor(urlEqualTo("/pdf/target.pdf")));
+    assertThat(pdfUsage()).isZero();
+  }
+
   private static void awaitRequest(String path) throws InterruptedException {
     for (int i = 0; i < 100 && requestsFor(path).isEmpty(); i++) Thread.sleep(50);
     assertThat(requestsFor(path)).as("request to " + path + " arrived").isNotEmpty();

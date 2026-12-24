@@ -478,8 +478,14 @@ public class PdfRoute implements ContentRoute {
     } catch (HostRefused e) {
       // a redirect into a reserved, skipped or excluded host: that hop was not sent
       usage.reserve(usageKey, today, -1);
-      String why = blocked(e.uri());
-      return Attempt.skipped(why != null ? why : HOST_SKIPPED);
+      try {
+        String why = blocked(e.uri());
+        return Attempt.skipped(why != null ? why : HOST_SKIPPED);
+      } catch (HostBusy b) { // that host's TDMRep file is due again and cannot be read now, as above
+        return Attempt.busy(b);
+      } catch (HttpProblem p) {
+        return p.retryable() ? Attempt.asked(DOWN) : Attempt.skipped(HOST_SKIPPED);
+      }
     } catch (ResponseTooLarge e) {
       return Attempt.asked(TOO_LARGE);
     } catch (HttpProblem e) {
