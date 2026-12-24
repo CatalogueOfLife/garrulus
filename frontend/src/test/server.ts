@@ -53,4 +53,8 @@ export const collectionsHandler = http.get('/api/collections', () => HttpRespons
 /** The admin collections: none unless a test says otherwise. */
 export const adminCollectionsHandler = http.get('/api/admin/collections', () => HttpResponse.json([]));
 
-export const server = setupServer(signedOut, collectionsHandler, adminCollectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);
+/** What the admin sub-menu counts: no service, no dead task unless a test says otherwise. */
+const adminServicesHandler = http.get('/api/admin/services', () => HttpResponse.json([]));
+const adminTasksHandler = http.get('/api/admin/tasks', () => HttpResponse.json({ total: 0, totalCapped: false, errors: [], items: [] }));
+
+export const server = setupServer(adminServicesHandler, adminTasksHandler, signedOut, collectionsHandler, adminCollectionsHandler, taxGroupHandler, disciplineHandler, taxonTreeHandler, licencePagesHandler);

@@ -9,6 +9,8 @@
 .table .mono { overflow-wrap: anywhere; }
 .table th { color: var(--gr-grey); font-weight: 500; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time { white-space: nowrap; }
+.payloadLinks a { text-decoration: underline; text-underline-offset: 2px; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--gr-space-3); align-items: flex-end; margin-bottom: var(--gr-space-4); }
 .chip { display: inline-block; border: 1px solid var(--gr-rule-soft); padding: 0 6px; margin: 0 4px 2px 0; font-size: var(--gr-type-small-size); }
 .flag { display: inline-block; border: 1px solid var(--gr-ink); padding: 0 6px; margin: 0 4px 2px 0; font-size: var(--gr-type-small-size); }

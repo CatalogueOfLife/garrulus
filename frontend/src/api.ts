@@ -1060,12 +1060,19 @@ export interface AdminTask {
 }
 /** A kind of error: the last error with every run of digits written `#`, and how many tasks ended with it. */
 export interface TaskErrorGroup { error: string; n: number }
-export interface AdminTaskFilter { type?: string; state?: TaskState; error?: string; limit?: number; offset?: number }
-export function listAdminTasks(f: AdminTaskFilter): Promise<{ total: number; errors: TaskErrorGroup[]; items: AdminTask[] }> {
+/** `due`: only QUEUED tasks that may run now (no effect on another state). */
+export interface AdminTaskFilter {
+  type?: string; state?: TaskState; priority?: string; due?: boolean; error?: string; limit?: number; offset?: number;
+}
+/** `total` is counted up to 10,000; `totalCapped` says that there are more. */
+export interface AdminTaskPage { total: number; totalCapped?: boolean; errors: TaskErrorGroup[]; items: AdminTask[] }
+export function listAdminTasks(f: AdminTaskFilter): Promise<AdminTaskPage> {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
   return getAdmin(`/api/admin/tasks?${p}`);
 }
+/** Queues a DEAD task again; 409 when it is no longer dead or the same task already waits. */
+export const requeueAdminTask = (id: number) => send<AdminTask>('POST', `/api/admin/tasks/${id}/requeue`);
 
 export type LookupState = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
 export type FeedBelongs = 'YES' | 'NO' | 'NO_EVIDENCE';
