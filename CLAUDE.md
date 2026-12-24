@@ -27,10 +27,12 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
   address (`index.html` on load, `useDesignParam` on navigation); choosing in the footer ends it. The app's own links never add it.
 
 **Status (2026-12-15):** design approved 2026-11-14; milestones M0 to M6e and M7 (the trained judge) are built, and
-https://garrulus.app is the only installation (no test server; unadvertised, brief breakage is acceptable). The full
-OpenAlex backfill (2010 to 2026) has run there. The work search runs on Elasticsearch (ADR-0016, deployed 2026-12-15).
+https://garrulus.app is the only installation (no test server; unadvertised, brief breakage is acceptable). The
+OpenAlex backfill of 2010 to 2026 has run there for the journals followed until 2 December. History (Markus, 2026-12-24): first
+complete since 2000; anything older only after a storage forecast (`docs/research/2026-12-24-throughput-and-history.md`). The work search runs on Elasticsearch (ADR-0016, deployed 2026-12-15).
 Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done without it:
 - `SEARCH_SCALE_TEST` and the migration that drops `work.fts` (`docs/search.md`; it takes the next free number when written).
+- Any import from before 2000 and a lower `GARRULUS_FIRST_YEAR`: first measure and predict the storage and agree on it.
 - `LICENCE_BACKFILL` after the V34 deploy (`docs/running.md`, licence task types).
 - The first `PDF_PENDING` catch-up after the PDF route's deploy (`docs/pdf-route.md`).
 - Live checks of `feed-templates.tsv` rows and the GBIF steps of the feed and HTML adapter dev checks
@@ -40,8 +42,9 @@ Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done w
   (`docs/content.md`). (J-STAGE has been on on garrulus.app since 2026-12-11, by Markus's decision; its WebAPI terms:
   `docs/repository-layers.md`.)
 - One open question in `docs/archive/dev-checks/m6c-dev-check.md`.
-- ZOBODAT confirmed the agreement on 2026-12-21 and allow-listed our IP addresses. It is built (ADR-0017, V36) and
-  `garrulus.zobodat.enabled` is off; going live waits for the deploy and Markus's go-ahead each step (`docs/adr/0017-zobodat.md`).
+
+ZOBODAT is live on garrulus.app, by Markus's decision (confirmed 2026-12-24); the agreement and its pace: `docs/adr/0017-zobodat.md`.
+`garrulus.zobodat.enabled` stays off by default, so local runs send the site nothing.
 
 ## Commands
 

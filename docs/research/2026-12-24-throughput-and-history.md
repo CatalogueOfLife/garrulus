@@ -81,14 +81,62 @@ What a run over all years would mean:
   is poor. 1980 to 2009 is the richest part: 2.6 million works, 1.6 million of them with an abstract.
 - **Big general journals:** the 671 journals followed on 9 December hold 2.7 million works since 2010, PNAS alone 61,000. Most of
   those papers name no species that matters here. A filter by topic for journals of level `BROAD` would save much of the time.
-- **Space:** the search index grows from 1.3 GB to about 8 GB per copy (estimate). With the present share of PDFs the PDF store
-  grows by about 0.85 TB (estimate); `GARRULUS_CONTENT_PDF_MAX_STORE_BYTES` sets a limit.
+- **Space:** the search index grows from 1.3 GB to about 8 GB per copy (estimate). The PDFs decide the rest: see "Storage
+  forecast" below.
 - **Other routes:** a journal's own routes and the Crossref history run once per journal. `ROUTE_BACKFILL` needs `"force": true`
   for a journal that had it, and Crossref is asked year by year, so a start in 1500 costs hundreds of empty requests per journal.
   For ZOBODAT, check first whether the agreement covers the older volumes.
 
-A sensible order: finish the present backlog, then 2010 to 2026 again for the journals that came later, then 1980 to 2009, then
-the rest.
+### The plan (Markus, 2026-12-24)
+
+First everything since 2000, then as far back as possible.
+
+1. **Deploy the queue fix** (V38). Without it the works of step 2 alone take about 39 days.
+2. **Complete since 2000:** one import, `{"type":"BACKFILL","payload":{},"priority":"BACKFILL","dedupKey":"backfill:since-2000"}`. It
+   starts at `garrulus.first-year` (2000) and runs to this year, so no setting changes. It brings the 1.26 million works of
+   2000 to 2009 and the 3.85 million that later journals lack since 2010, about 5.1 million: 7 to 13 days at 400,000 to
+   700,000 a day (estimate). It can be queued before the present backlog is done; its works come after it.
+   This is titles and abstracts and the full text of PMC and the like. The PDFs come much more slowly (see below).
+3. **Then further back, only after Markus has agreed to a storage forecast** (measure, predict, agree). Then: set
+   `GARRULUS_FIRST_YEAR` on both apps, restart them, and run `BACKFILL` with `"toYear":1999`. About 2.5 million works. 1750 is
+   a good first year: scientific names count from 1753 (plants) and 1758 (animals). Until `GARRULUS_FIRST_YEAR` goes down no
+   import can go back before 2000: `BACKFILL` raises an earlier `fromYear` to it.
+
+Journals followed after an import get no history from OpenAlex by themselves. To stay complete, step 2 has to be repeated after
+new journals were followed; it reads the snapshot again and creates only the works that are missing.
+
+### Storage forecast (first version, 2026-12-24)
+
+What is measured: 64,817 stored PDFs take 169 GB, 2.61 MB each (open 3.49, closed 1.61). On the 20 busiest hosts 85% of the
+tries gave a PDF. OpenAlex names a PDF for these open works of the followed journals (24 December 2026):
+
+| Published | Works | With a PDF link | Store at 2.61 MB each |
+|---|---|---|---|
+| before 1900 | 84,095 | 50,924 | 0.11 TB |
+| 1900 to 1949 | 310,524 | 93,581 | 0.21 TB |
+| 1950 to 1979 | 766,294 | 144,322 | 0.32 TB |
+| 1980 to 1999 | 1,357,500 | 312,640 | 0.69 TB |
+| **before 2000** | 2,518,413 | 601,467 | **1.3 TB** |
+| 2000 to 2009 | 1,264,270 | 419,759 | |
+| 2010 to 2026 | 5,827,242 | 3,930,328 | |
+| **since 2000** | 7,091,512 | 4,350,087 | **4 to 7 TB** |
+
+- **Since 2000:** some 18% of the works get their full text from another route and need no PDF, which leaves about 3.3 million
+  PDFs to ask for. If 50 to 85% of them succeed, the store ends at 4.3 to 7.3 TB. An earlier version of this file said 0.85 TB
+  for all years: it projected today's share of works with a PDF, which the daily cap keeps low.
+- **The cap sets the pace:** at 5,000 downloads a day for the history the 3.3 million take about 1.8 years, and the store grows by
+  about 11 GB a day. 5 TB, the size called fine on 9 December, would be reached after about 14 months.
+- **Before 2000 the size per PDF is unknown.** The 1.3 TB assume today's 2.61 MB. Old papers are mostly scans, which can be
+  several times larger: at twice the size it is 2.7 TB, at five times 6.7 TB. This has to be measured.
+- **Without PDFs** the years before 2000 are small: about 4 GB of search index with its copy, plus the database rows.
+
+How to get from here to an agreed number:
+
+1. Run `scripts/storage-forecast.sql` on the VM (reads only). It gives the works, the PDFs still due, the size per PDF by
+   publication period and the size of the database per work.
+2. Measure the size of old PDFs in a sample of a few hundred links, spread over the periods.
+3. Agree on a limit, and set it as `GARRULUS_CONTENT_PDF_MAX_STORE_BYTES` (blank today, so nothing stops the store). At the
+   limit the route downloads nothing more and writes the admin notice `PDF_STORE_FULL`.
 
 ## Work on other machines
 
