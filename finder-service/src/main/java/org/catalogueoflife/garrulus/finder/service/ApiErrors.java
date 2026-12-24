@@ -59,6 +59,21 @@ public class ApiErrors {
     return reply(HttpStatus.PAYLOAD_TOO_LARGE, e.getMessage());
   }
 
+  @ExceptionHandler(Mismatch.class)
+  ResponseEntity<Map<String, Object>> mismatch(Mismatch e) {
+    return reply(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  @ExceptionHandler(Busy.class)
+  ResponseEntity<Map<String, Object>> busy(Busy e) {
+    return reply(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+  }
+
+  @ExceptionHandler(Loading.class)
+  ResponseEntity<Map<String, Object>> loading(Loading e) {
+    return reply(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+  }
+
   @ExceptionHandler(FinderWebConfig.BodyTooLargeException.class)
   ResponseEntity<Map<String, Object>> tooLarge(FinderWebConfig.BodyTooLargeException e) {
     return reply(HttpStatus.PAYLOAD_TOO_LARGE, e.getMessage());
@@ -102,6 +117,27 @@ public class ApiErrors {
   static final class BadRequest extends RuntimeException {
     BadRequest(String message, Throwable cause) {
       super(message, cause);
+    }
+  }
+
+  /** This is not the finder the caller expects: 409. */
+  static final class Mismatch extends RuntimeException {
+    Mismatch(String message) {
+      super(message);
+    }
+  }
+
+  /** As many calls as allowed are running: 429. */
+  static final class Busy extends RuntimeException {
+    Busy() {
+      super("As many calls as allowed (FINDER_SERVICE_MAX_CALLS) are running; retry later");
+    }
+  }
+
+  /** The dictionary the caller expects is being loaded: 503. */
+  static final class Loading extends RuntimeException {
+    Loading(String key) {
+      super("Loading dictionary " + key + "; retry later");
     }
   }
 

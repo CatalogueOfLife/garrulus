@@ -72,9 +72,12 @@ Environment variables and properties of both apps, the task queue, harvesting by
   `<title>`, description, Open Graph tags, `og:url` and canonical link (`PagePreviewController`; an unknown id is the
   unchanged file with 404, so the SPA shows its "not found"). The file is read again when it changes. Apache proxies
   those five paths to `web` (`ProxyPassMatch` in the vhost); deploy `web` with the variable before the vhost change.
-- `finder-service`: `FINDER_DICTIONARY` (required), `GNFINDER_URL`, `FINDER_CONFIG` (a JSON file of pipeline overrides),
-  `FINDER_SERVICE_PORT` (8095) and `FINDER_SERVICE_ADDRESS` (default `127.0.0.1`, loopback only; `0.0.0.0` to serve
-  other hosts). A text or block over 100,000 code points (`maxChunkCodePoints`) is a 413; invalid documents are a 400.
+- `finder-service`: `FINDER_DICTIONARY` or `FINDER_DICTIONARY_DIR` (one is required), `GNFINDER_URL`, `FINDER_CONFIG` (a
+  JSON file of pipeline overrides), `FINDER_SERVICE_PORT` (8095), `FINDER_SERVICE_ADDRESS` (default `127.0.0.1`; any address
+  that is not loopback needs `FINDER_SERVICE_TOKEN`, else it does not start) and `FINDER_SERVICE_MAX_CALLS` (0 = no limit,
+  else a 429 above it). `/v1/find` takes blocks of any length, as the finder does in process; `/v1/find/text` and
+  `/v1/find/jats` answer 413 over 100,000 code points (`maxChunkCodePoints`). Invalid documents are a 400, another finder than
+  the caller's `expect` names a 409, a missing token a 401.
 - Both apps also read a local `.env` (git-ignored, see `.env.example`) from the working or the parent directory. In
   the indexer, `garrulus.dotenv` replaces that import list; the ITs use it to read no `.env` at all.
 - Port clash (for example a CLB `WsMatchingServer` on 8080 or 8081): `SERVER_PORT=9080 mvn -pl web spring-boot:run`.

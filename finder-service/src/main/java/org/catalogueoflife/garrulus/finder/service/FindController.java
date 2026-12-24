@@ -5,6 +5,8 @@ import org.catalogueoflife.garrulus.finder.doc.JatsConverter;
 import org.catalogueoflife.garrulus.finder.doc.JatsOptions;
 import org.catalogueoflife.garrulus.finder.pipeline.PipelineConfig;
 import org.catalogueoflife.garrulus.finder.pipeline.PipelineNameFinder;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -16,12 +18,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 
 /**
  * The endpoints of {@code finder-api.yaml}, plus {@code /v1/find/text}, {@code /v1/find/jats} and {@code /v1/openapi.yaml}.
  *
- * <p>No block may be longer than the pipeline's {@code maxChunkCodePoints} (413): the text of one block goes to gnfinder
- * in one call and the pipeline's cost grows with candidates times block length. A document whose blocks are not
+ * <p>A plain text and the blocks of a JATS article may not be longer than the pipeline's {@code maxChunkCodePoints} (413):
+ * the text of one block goes to gnfinder in one call. {@code /v1/find} takes blocks of any length, as the pipeline does in
+ * process, so a caller gets the same answer from both.
+ *
+ * <p>A document whose blocks are not
  * well-formed (duplicate or missing ids, missing type or text, style spans outside their block or ending before they
  * start) is a 400, never a 500 from deep inside the finder.
  */
@@ -30,10 +36,14 @@ import java.util.Set;
 public class FindController {
   private final NameFinder finder;
   private final int maxBlockCodePoints;
+  /** The calls that may run at once, null = any number. */
+  private final @Nullable Semaphore places;
 
-  public FindController(NameFinder finder) {
+  public FindController(NameFinder finder, @Value("${finder.max-calls:0}") int maxCalls) {
     this.finder = finder;
-    this.maxBlockCodePoints = finder instanceof PipelineNameFinder p ? p.config().maxChunkCodePoints()
+    this.places = maxCalls > 0 ? new Semaphore(maxCalls) : null;
+    NameFinder first = finder instanceof DictionaryFolderFinder d ? d.current() : finder;
+    this.maxBlockCodePoints = first instanceof PipelineNameFinder p ? p.config().maxChunkCodePoints()
         : PipelineConfig.defaults().maxChunkCodePoints();
   }
 
@@ -45,9 +55,39 @@ public class FindController {
   @PostMapping(value = "/find", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
   public FinderResult find(@RequestBody FindRequest request) {
     if (request == null || request.document() == null) throw new ApiErrors.BadRequest("The request needs a document", null);
+    if (request.expect() != null) checkExpected(request.expect());
     validate(request.document());
-    checkBlockSizes(request.document(), "");
-    return finder.find(request.document(), request.options() == null ? FinderOptions.defaults() : request.options());
+    return run(request.document(), request.options() == null ? FinderOptions.defaults() : request.options());
+  }
+
+  /** Runs the finder; 429 when as many calls as allowed are running. */
+  private FinderResult run(Document doc, FinderOptions options) {
+    if (places == null) return finder.find(doc, options);
+    if (!places.tryAcquire()) throw new ApiErrors.Busy();
+    try {
+      return finder.find(doc, options);
+    } finally {
+      places.release();
+    }
+  }
+
+  /**
+   * 409 when this is not the finder the caller expects. If only the dictionary differs and the folder of dictionaries has
+   * the one asked for, that is loaded and the caller told to come back (503).
+   */
+  private void checkExpected(FinderInfo expect) {
+    FinderInfo mine = finder.info();
+    boolean same = !differs(expect.name(), mine.name()) && !differs(expect.version(), mine.version())
+        && !differs(expect.configHash(), mine.configHash());
+    if (same && !differs(expect.dictionaryKey(), mine.dictionaryKey())) return;
+    if (same && finder instanceof DictionaryFolderFinder d && d.load(expect.dictionaryKey())) {
+      throw new ApiErrors.Loading(expect.dictionaryKey());
+    }
+    throw new ApiErrors.Mismatch("This finder is " + mine + ", not the expected " + expect);
+  }
+
+  private static boolean differs(@Nullable String expected, @Nullable String mine) {
+    return expected != null && !expected.equals(mine);
   }
 
   /** Plain text as one PARAGRAPH block {@code b1} of the document {@code text}. */
@@ -60,7 +100,7 @@ public class FindController {
     }
     String lang = language == null || language.isBlank() ? null : language;
     Document doc = new Document("text", lang, List.of(new Block("b1", BlockType.PARAGRAPH, 0, text, List.of(), List.of())), Map.of());
-    return finder.find(doc, FinderOptions.defaults());
+    return run(doc, FinderOptions.defaults());
   }
 
   /** A JATS / TaxPub article. Taxon markup and italics are kept, they are strong evidence for the finder. */
@@ -73,8 +113,8 @@ public class FindController {
     } catch (IllegalArgumentException e) {
       throw new ApiErrors.BadRequest(e.getMessage(), e);
     }
-    checkBlockSizes(doc, " of the converted article");
-    return finder.find(doc, FinderOptions.defaults());
+    checkBlockSizes(doc);
+    return run(doc, FinderOptions.defaults());
   }
 
   /** 400 for a document the finder cannot work on; offsets are code points of the block text. */
@@ -106,11 +146,11 @@ public class FindController {
   }
 
   /** 413 for a block longer than one gnfinder chunk. */
-  private void checkBlockSizes(Document doc, String where) {
+  private void checkBlockSizes(Document doc) {
     for (Block b : doc.blocks()) {
       int length = CodePoints.length(b.text());
       if (length > maxBlockCodePoints) {
-        throw new ApiErrors.TooLarge("Block " + b.id() + where + " has " + length + " code points; a block may have at most "
+        throw new ApiErrors.TooLarge("Block " + b.id() + " of the converted article has " + length + " code points; a block may have at most "
             + maxBlockCodePoints + ". Split it into several blocks and send them via /v1/find.");
       }
     }

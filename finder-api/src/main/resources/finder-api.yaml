@@ -16,8 +16,10 @@ paths:
       description: |
         Finds the names in a document. Block ids must be unique, every block needs a type and a text, and every style
         span must lie inside its block (`0 <= start <= end <= ` the code-point length of the text); otherwise 400.
-        No block may be longer than the finder takes in one piece (finder-service: the pipeline's `maxChunkCodePoints`,
-        100,000 code points by default); otherwise 413. Split long texts into several blocks, e.g. paragraphs.
+        Split long texts into several blocks, e.g. paragraphs: a block is read in one piece.
+        With `expect` the caller says which finder it wants: every property given has to equal that of `/v1/info`,
+        otherwise 409 and nothing is found. A service that has the expected dictionary but is on another one loads it
+        and answers 503 meanwhile.
       requestBody:
         required: true
         content:
@@ -28,6 +30,14 @@ paths:
               properties:
                 document: {$ref: '#/components/schemas/Document'}
                 options: {$ref: '#/components/schemas/FinderOptions'}
+                expect:
+                  type: object
+                  description: the finder the caller wants, any of the properties of FinderInfo
+                  properties:
+                    name: {type: string}
+                    version: {type: string}
+                    configHash: {type: string}
+                    dictionaryKey: {type: string}
       responses:
         '200':
           description: Names found
@@ -35,15 +45,23 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/FinderResult'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409':
+          description: This is not the finder the caller expects; the error names both
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '413': {$ref: '#/components/responses/TooLarge'}
+        '429': {$ref: '#/components/responses/Busy'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /v1/find/text:
     post:
       operationId: findText
       description: |
         Convenience form of /v1/find for plain text. The text becomes the single PARAGRAPH block `b1` of a document
-        with id `text`; mention offsets are code points into that text. Default options. A text longer than one block
-        may be (see /v1/find) is a 413: send it as several blocks via /v1/find instead.
+        with id `text`; mention offsets are code points into that text. Default options. A text longer than the
+        finder takes in one piece (finder-service: the pipeline's `maxChunkCodePoints`, 100,000 code points by default) is a
+        413: send it as several blocks via /v1/find instead.
       parameters:
         - name: language
           in: query
@@ -61,7 +79,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/FinderResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/TooLarge'}
+        '429': {$ref: '#/components/responses/Busy'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /v1/find/jats:
     post:
@@ -70,7 +90,7 @@ paths:
         Convenience form of /v1/find for a JATS or TaxPub article (UTF-8 or another ASCII-compatible encoding). The
         server converts it into a document with id `jats`, keeping italics and TaxPub name markup as style spans; mention
         block ids refer to that converted document. Default options. Malformed XML is a 400; DTDs and external entities
-        are never loaded. A converted block longer than one block may be (see /v1/find) is a 413.
+        are never loaded. A converted block longer than /v1/find/text takes is a 413.
       requestBody:
         required: true
         content:
@@ -85,7 +105,9 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/FinderResult'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '413': {$ref: '#/components/responses/TooLarge'}
+        '429': {$ref: '#/components/responses/Busy'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /v1/openapi.yaml:
     get:
@@ -117,13 +139,26 @@ components:
           schema: {$ref: '#/components/schemas/Error'}
     TooLarge:
       description: |
-        The request body is larger than the service allows (20 MB for finder-service), or a text or block is longer than
-        the finder takes in one piece (finder-service: 100,000 code points); the error says which
+        The request body is larger than the service allows (20 MB for finder-service), or the text of /v1/find/text or a
+        converted block of /v1/find/jats is longer than the finder takes in one piece (finder-service: 100,000 code
+        points); the error says which
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: The service has a token and the request does not send it as `Authorization` Bearer (any path)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Busy:
+      description: The service runs as many calls as it allows; retry later
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Unavailable:
-      description: A helper service of the finder (gnfinder for the default pipeline) cannot be reached; retry later
+      description: |
+        A helper service of the finder (gnfinder for the default pipeline) cannot be reached, or the expected dictionary
+        is being loaded; retry later
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
