@@ -2,7 +2,7 @@ import { Alert, Loader, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getSource, getTaxGroups, searchWorks } from '../api';
+import { ALL_WORKS, getSource, getTaxGroups, searchWorks } from '../api';
 import { CeasedBadge } from '../components/CeasedBadge';
 import { IdentifierLinks } from '../components/IdentifierLinks';
 import { LanguageBreakdown } from '../components/LanguageBreakdown';
@@ -68,12 +68,14 @@ export function SourcePage() {
     queryKey: ['source-works', id, mentionedIn, language, flags, year, taxon],
     queryFn: () => searchWorks({ source: id, limit: '10', taxon, mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn']),
   });
-  // the search page knows the acts and the years, not the species filter (it lists named works anyway)
+  // the search page with the same filters; it lists named works by default, so "all" is said when that is not chosen here
   const allLink = new URLSearchParams({ source: id });
+  if (!flags.includes('hasNames')) allLink.set('hasNames', ALL_WORKS);
   if (taxon) allLink.set('taxon', taxon);
   mentionedIn.forEach((m) => allLink.append('mentionedIn', m));
   language.forEach((l) => allLink.append('language', l));
   if (flags.includes('hasActs')) allLink.set('hasActs', 'true');
+  if (flags.includes('hasSpecies')) allLink.set('hasSpecies', 'true');
   if (year) { allLink.set('yearFrom', String(year)); allLink.set('yearTo', String(year)); }
   const me = useMe();
   const source = useQuery({ queryKey: ['source', id], queryFn: () => getSource(id) });

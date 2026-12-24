@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import { Alert, Anchor, Loader, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { getName, searchWorks } from '../api';
+import { ALL_WORKS, getName, searchWorks } from '../api';
 import { FollowActions } from '../components/FollowActions';
 import { Section } from '../components/Section';
 import { rootFirst } from '../components/ClassificationPath';
@@ -92,7 +92,8 @@ export function NamePage() {
               : <Loader size="sm" />}
             {works.data && works.data.total > works.data.results.length ? (
               <p className={classes.more}>
-                <Link to={`/?name=${encodeURIComponent(id)}${mentionedIn.map((m) => `&mentionedIn=${m}`).join('')}`}>All {works.data.total} papers</Link>
+                {/* every work: the search lists only works with a main name by default */}
+                <Link to={`/?name=${encodeURIComponent(id)}&hasNames=${ALL_WORKS}${mentionedIn.map((m) => `&mentionedIn=${m}`).join('')}`}>All {works.data.total} papers</Link>
               </p>
             ) : null}
           </Section>

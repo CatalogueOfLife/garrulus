@@ -86,6 +86,8 @@ describe('NamePage', () => {
     expect(seen[0].get('name')).toBe('5');
     expect(seen[0].getAll('mentionedIn')).toEqual(['ABSTRACT']);
     expect(seen[0].getAll('facet')).toEqual(['mentionedIn']);
+    // the search page lists named works only unless told otherwise: its count must match this one
+    expect(screen.getByRole('link', { name: 'All 4 papers' })).toHaveAttribute('href', '/?name=5&hasNames=all&mentionedIn=ABSTRACT');
   });
 
   it('unmatchedNameSaysSo', async () => {
