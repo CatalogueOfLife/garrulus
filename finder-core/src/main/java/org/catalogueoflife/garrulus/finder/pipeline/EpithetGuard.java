@@ -70,6 +70,10 @@ public class EpithetGuard {
   }
 
   public Result apply(List<Candidate> candidates, Document doc) {
+    return apply(candidates, doc, new BlockActs());
+  }
+
+  Result apply(List<Candidate> candidates, Document doc, BlockActs acts) {
     Map<String, Block> blocks = new HashMap<>();
     doc.blocks().forEach(b -> blocks.putIfAbsent(b.id(), b));
     Map<String, BlockText> texts = new HashMap<>();
@@ -84,9 +88,9 @@ public class EpithetGuard {
       }
       BlockText bt = texts.computeIfAbsent(b.id(), id -> {
         int[] cps = b.text().codePoints().toArray();
-        return new BlockText(b, cps, NameShape.actMarkers(cps));
+        return new BlockText(b, cps, acts.markers(b.text()));
       });
-      if (rule == null && speciesEpithetRule) rule = SpeciesEpithetRule.of(dict, doc);
+      if (rule == null && speciesEpithetRule) rule = SpeciesEpithetRule.of(dict, doc, acts);
       Candidate g = guard(c, bt, rule);
       if (g != c) trimmed++;
       if (g != null) out.add(g);

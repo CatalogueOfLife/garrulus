@@ -12,7 +12,7 @@ class NameShapeTest {
   private static NameShape.Run follow(String text) {
     int[] cps = text.codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps);
-    NameShape.Markers markers = NameShape.actMarkers(cps);
+    NameShape.Markers markers = new BlockActs().markers(text);
     NameShape.Rules rules = new NameShape.Rules(w -> true, t -> true, NameShape.subgenusRule(null, null), markers::at,
         end -> NameShape.followedBy(cps, end, markers::newInfraspecificAt), NameShape.ANY_SPECIES_EPITHET);
     return NameShape.follow(cps, toks, 0, rules);

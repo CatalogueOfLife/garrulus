@@ -111,8 +111,7 @@ public final class FeatureExtractor {
   /** Per block: where the candidates start, and where those of more than one word end. */
   private final Map<String, Set<Integer>> candidateStarts;
   private final Map<String, Set<Integer>> multiWordEnds;
-  /** The act markers of each block, found on first use. */
-  private final Map<String, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch>> acts = new HashMap<>();
+  private final BlockActs acts;
 
   /** With the default act distance (40), see {@link #FeatureExtractor(Document, int, int)}. */
   public FeatureExtractor(Document doc, int namesInDoc) {
@@ -160,6 +159,14 @@ public final class FeatureExtractor {
   FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
                    org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon, ListContext lists,
                    org.catalogueoflife.garrulus.finder.dict.ProductWords products) {
+    this(doc, namesInDoc, actMaxDistance, evidence, lexicon, lists, products, new BlockActs());
+  }
+
+  /** @param acts the act markers of the document's blocks, for {@code newActFollows} */
+  FeatureExtractor(Document doc, int namesInDoc, int actMaxDistance, DocumentEvidence evidence,
+                   org.catalogueoflife.garrulus.finder.dict.Lexicon lexicon, ListContext lists,
+                   org.catalogueoflife.garrulus.finder.dict.ProductWords products, BlockActs acts) {
+    this.acts = acts;
     this.products = products;
     this.actMaxDistance = actMaxDistance;
     this.evidence = evidence;
@@ -456,8 +463,7 @@ public final class FeatureExtractor {
    * Huang gen. nov." gives Serralanguria, not Huang).
    */
   private boolean newActFollows(Block b, int[] cps, int start, int end) {
-    return newActAfter(cps, start, end,
-        acts.computeIfAbsent(b.id(), id -> org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text())), actMaxDistance);
+    return newActAfter(cps, start, end, acts.of(b.text()), actMaxDistance);
   }
 
   /** {@code newActFollows} on the act markers of the block, see {@link #newActFollows}. */

@@ -53,8 +53,8 @@ final class SpeciesEpithetRule {
   }
 
   /** The rule for a document: the common words of its language and the pairs it vouches for. */
-  static SpeciesEpithetRule of(ColDictionary dict, Document doc) {
-    return new SpeciesEpithetRule(dict, PipelineNameFinder.commonWords(doc.language()), vouchedPairs(doc));
+  static SpeciesEpithetRule of(ColDictionary dict, Document doc, BlockActs acts) {
+    return new SpeciesEpithetRule(dict, PipelineNameFinder.commonWords(doc.language()), vouchedPairs(doc, acts));
   }
 
   /**
@@ -62,7 +62,7 @@ final class SpeciesEpithetRule {
    * italic there, that an act marker ({@link NameShape#actMarkers}) follows after whitespace, or that a new-name act marker
    * follows after an authorship ({@link #newNameActAfter}).
    */
-  static Set<String> vouchedPairs(Document doc) {
+  static Set<String> vouchedPairs(Document doc, BlockActs acts) {
     Set<String> out = new HashSet<>();
     for (Block b : doc.blocks()) {
       int[] cps = b.text().codePoints().toArray();
@@ -74,7 +74,7 @@ final class SpeciesEpithetRule {
         if (!NameShape.isCapitalised(g.text()) || !NameShape.isLowerWord(e.text()) || !NameShape.spaceGap(cps, g.end(), e.start())) {
           continue;
         }
-        if (markers == null) markers = NameShape.actMarkers(cps);
+        if (markers == null) markers = acts.markers(b.text());
         if (NameShape.allItalic(b, cps, g.start(), e.end()) || NameShape.followedBy(cps, e.end(), markers::at)
             || newNameActAfter(cps, e.end(), markers)) {
           out.add(g.text() + " " + e.text());

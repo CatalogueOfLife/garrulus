@@ -1,6 +1,5 @@
 package org.catalogueoflife.garrulus.finder.pipeline;
 
-import org.catalogueoflife.garrulus.finder.api.ActPatterns;
 
 import org.catalogueoflife.garrulus.finder.api.ActType;
 import org.catalogueoflife.garrulus.finder.api.Block;
@@ -57,6 +56,10 @@ public class ActTagger {
   }
 
   public Result tagWithDiagnostics(List<ParsedCandidate> doc, Document document) {
+    return tagWithDiagnostics(doc, document, new BlockActs());
+  }
+
+  Result tagWithDiagnostics(List<ParsedCandidate> doc, Document document, BlockActs acts) {
     Map<ParsedCandidate, ActMatch> out = new LinkedHashMap<>();
     Map<ParsedCandidate, ParsedCandidate> genera = new LinkedHashMap<>();
     Map<String, List<ParsedCandidate>> byBlock = new HashMap<>();
@@ -68,7 +71,7 @@ public class ActTagger {
     for (int bi = 0; bi < blocks.size(); bi++) {
       Block block = blocks.get(bi);
       if (block.type() == BlockType.REFERENCE) continue;
-      for (ActMatch m : ActPatterns.find(block.text())) {
+      for (ActMatch m : acts.of(block.text())) {
         ParsedCandidate target = null;
         if (block.type() == BlockType.HEADING && isWholeMarker(block.text(), m)) {
           if (bi > 0 && blocks.get(bi - 1).type() == BlockType.HEADING) {

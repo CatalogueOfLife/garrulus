@@ -94,10 +94,13 @@ public class AbbreviationExpander {
    * @param doc the document, for the evidence and the citations around lone genera
    */
   public List<MergedCandidate> expand(List<MergedCandidate> docOrder, Document doc) {
+    return expand(docOrder, doc, new BlockActs());
+  }
+
+  List<MergedCandidate> expand(List<MergedCandidate> docOrder, Document doc, BlockActs acts) {
     Map<String, Block> blocks = new HashMap<>();
     doc.blocks().forEach(b -> blocks.putIfAbsent(b.id(), b));
     Map<String, int[]> codePoints = new HashMap<>();
-    Map<String, NameShape.Markers> markers = new HashMap<>();
     // sources by the first code point of their genus: an abbreviation only ever matches genera with its initial
     Map<Integer, List<Source>> byInitial = new HashMap<>();
     for (int i = 0; i < docOrder.size(); i++) {
@@ -106,7 +109,7 @@ public class AbbreviationExpander {
     }
     List<MergedCandidate> out = new ArrayList<>(docOrder.size());
     for (int i = 0; i < docOrder.size(); i++) {
-      out.add(expandOne(i, docOrder.get(i), byInitial, blocks, codePoints, markers));
+      out.add(expandOne(i, docOrder.get(i), byInitial, blocks, codePoints, acts));
     }
     return out;
   }
@@ -140,16 +143,16 @@ public class AbbreviationExpander {
 
   /** A new-name act marker follows the abbreviation {@code c}, see {@link SpeciesEpithetRule#newNameActAfter}. */
   private static boolean newNameActAfter(MergedCandidate c, Map<String, Block> blocks, Map<String, int[]> codePoints,
-                                         Map<String, NameShape.Markers> markers) {
+                                         BlockActs acts) {
     Block b = blocks.get(c.blockId());
     if (b == null) return false;
     int[] cps = codePoints.computeIfAbsent(b.id(), k -> b.text().codePoints().toArray());
-    return SpeciesEpithetRule.newNameActAfter(cps, c.end(), markers.computeIfAbsent(b.id(), k -> NameShape.actMarkers(cps)));
+    return SpeciesEpithetRule.newNameActAfter(cps, c.end(), acts.markers(b.text()));
   }
 
   private MergedCandidate expandOne(int index, MergedCandidate c, Map<Integer, List<Source>> byInitial,
                                     Map<String, Block> blocks, Map<String, int[]> codePoints,
-                                    Map<String, NameShape.Markers> markers) {
+                                    BlockActs acts) {
     String[] t = c.name().trim().split("\\s+");
     if (t.length < 2 || !ABBR_GENUS.matcher(t[0]).matches()) return c;
     String genusAbbr = t[0].substring(0, t[0].length() - 1);
@@ -171,7 +174,7 @@ public class AbbreviationExpander {
       if (!s.genus().startsWith(genusAbbr)) continue;
       if (speciesAbbr != null && (s.species() == null || !s.species().startsWith(speciesAbbr))) continue;
       if (s.lone() && !s.marked() && !knownPair.test(s.genus())) {
-        if (newName == null) newName = newNameActAfter(c, blocks, codePoints, markers);
+        if (newName == null) newName = newNameActAfter(c, blocks, codePoints, acts);
         if (!newName) continue;
       }
       matching.add(s);

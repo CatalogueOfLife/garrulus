@@ -287,11 +287,12 @@ public class PipelineNameFinder implements NameFinder {
     private final int misaligned;
     private final int gnTrimmed;
     private final List<Candidate> otus;
+    private final BlockActs acts; // of the masked document
     private final int[] sourceOf; // the index of the candidate a case copy follows, -1 for every other candidate
 
     private Prepared(Document doc, Document masked, FinderOptions opts, List<ParsedCandidate> parsed,
                      List<CandidateFeatures> features, boolean[] certain, double[] confidence, int merged, long gnfinderMs,
-                     int misaligned, int gnTrimmed, List<Candidate> otus, int[] sourceOf) {
+                     int misaligned, int gnTrimmed, List<Candidate> otus, int[] sourceOf, BlockActs acts) {
       this.doc = doc;
       this.masked = masked;
       this.opts = opts;
@@ -305,6 +306,7 @@ public class PipelineNameFinder implements NameFinder {
       this.gnTrimmed = gnTrimmed;
       this.otus = otus;
       this.sourceOf = sourceOf;
+      this.acts = acts;
     }
 
     /** The document as given, label lines unmasked. */
@@ -345,7 +347,7 @@ public class PipelineNameFinder implements NameFinder {
     FinderOptions o = opts == null ? FinderOptions.defaults() : opts;
     if (source.blocks().stream().allMatch(b -> b.text().isBlank())) {
       return new Prepared(source, source, o, List.of(), List.of(), new boolean[0], new double[0], 0, 0, 0, 0, List.of(),
-          new int[0]);
+          new int[0], new BlockActs());
     }
     Document doc = LabelSeparators.mask(source); // see "Label lines": everything below reads the masked text
     Map<String, Block> blocks = new HashMap<>();
@@ -364,7 +366,7 @@ public class PipelineNameFinder implements NameFinder {
       long t0 = System.nanoTime();
       List<Candidate> gnCands = g.generate(doc, flat, ctx);
       gnMs = (System.nanoTime() - t0) / 1_000_000;
-      EpithetGuard.Result guarded = epithetGuard.apply(gnCands, doc);
+      EpithetGuard.Result guarded = epithetGuard.apply(gnCands, doc, ctx.acts());
       cands.addAll(guarded.candidates());
       gnTrimmed = guarded.trimmed();
       misaligned = g.misaligned();
@@ -406,7 +408,7 @@ public class PipelineNameFinder implements NameFinder {
       attached.removeIf(a -> extended.stream().anyMatch(x -> x != a && x.blockId().equals(a.blockId())
           && a.start() >= x.start() && a.start() < x.end()));
     }
-    List<MergedCandidate> expanded = abbreviations.expand(attached, doc);
+    List<MergedCandidate> expanded = abbreviations.expand(attached, doc, ctx.acts());
     List<ParsedCandidate> parsed = new ArrayList<>(expanded.size());
     for (MergedCandidate m : expanded) parserStage.parse(m, o.codeHint()).ifPresent(parsed::add);
 
@@ -418,8 +420,8 @@ public class PipelineNameFinder implements NameFinder {
     for (ParsedCandidate p : parsed) {
       spans.computeIfAbsent(p.c().blockId(), id -> new ArrayList<>()).add(new int[] {p.c().start(), p.c().end()});
     }
-    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed), lexicon,
-        new FeatureExtractor.ListContext(spans, colName), products);
+    FeatureExtractor fx = new FeatureExtractor(doc, namesInDoc, cfg.actMaxDistance(), DocumentEvidence.of(doc, parsed, ctx.acts()),
+        lexicon, new FeatureExtractor.ListContext(spans, colName), products, ctx.acts());
     List<CandidateFeatures> features = new ArrayList<>(parsed.size());
     List<ParsedCandidate> kept = new ArrayList<>(parsed.size());
     for (ParsedCandidate p : parsed) {
@@ -433,7 +435,7 @@ public class PipelineNameFinder implements NameFinder {
     parsed = copies.parsed();
     features = copies.features();
     int[] sourceOf = copies.sourceOf();
-    Set<ParsedCandidate> newNames = newNames(parsed, features, doc);
+    Set<ParsedCandidate> newNames = newNames(parsed, features, doc, ctx.acts());
     boolean[] certain = new boolean[parsed.size()];
     double[] confidence = new double[parsed.size()];
     for (int i = 0; i < parsed.size(); i++) {
@@ -448,7 +450,7 @@ public class PipelineNameFinder implements NameFinder {
       confidence[i] = confidence[sourceOf[i]];
     }
     return new Prepared(source, doc, o, List.copyOf(parsed), List.copyOf(features), certain, confidence,
-        merged.size() - copies.removed() + copies.added(), gnMs, misaligned, gnTrimmed, otus, sourceOf);
+        merged.size() - copies.removed() + copies.added(), gnMs, misaligned, gnTrimmed, otus, sourceOf, ctx.acts());
   }
 
   /** Act types whose name did not exist before: a following marker of one of these makes a new name. */
@@ -460,7 +462,8 @@ public class PipelineNameFinder implements NameFinder {
    * support that gnfinder annotated as new or that a new-name act marker follows. Only those candidates take part in the
    * act tagging here, so a doubtful candidate between a name and its marker cannot take the marker away.
    */
-  private Set<ParsedCandidate> newNames(List<ParsedCandidate> parsed, List<CandidateFeatures> features, Document doc) {
+  private Set<ParsedCandidate> newNames(List<ParsedCandidate> parsed, List<CandidateFeatures> features, Document doc,
+                                        BlockActs acts) {
     Set<ParsedCandidate> out = new HashSet<>();
     List<ParsedCandidate> eligible = new ArrayList<>();
     for (int i = 0; i < parsed.size(); i++) {
@@ -470,7 +473,7 @@ public class PipelineNameFinder implements NameFinder {
       if (gnfinderNov(p)) out.add(p);
     }
     if (eligible.isEmpty()) return out;
-    actTagger.tag(eligible, doc).forEach((p, m) -> {
+    actTagger.tagWithDiagnostics(eligible, doc, acts).acts().forEach((p, m) -> {
       if (NEW_NAME_ACTS.contains(m.type())) out.add(p);
     });
     return out;
@@ -536,7 +539,7 @@ public class PipelineNameFinder implements NameFinder {
     List<ParsedCandidate> names = accepted.stream().map(Judged::p).toList();
 
     // 7.-8. acts and classification contexts, on accepted names only
-    ActTagger.Result actResult = actTagger.tagWithDiagnostics(names, prepared.masked);
+    ActTagger.Result actResult = actTagger.tagWithDiagnostics(names, prepared.masked, prepared.acts);
     ContextExtractor.Result ctxResult = contextExtractor.extract(doc, names);
     // a new genus introduced with its species ("Huoella longispina n. gen. n. sp.") is a mention of its own, the genus
     // word, as confident as the species
