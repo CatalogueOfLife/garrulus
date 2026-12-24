@@ -147,6 +147,11 @@ public class TaskQueue {
     return mapper.requeueRunning(lockedLongerThan == null ? null : lockedLongerThan.toMillis() / 1000.0, maxAttempts);
   }
 
+  /** Whether a QUEUED or RUNNING task of the type has a dedup key that starts with {@code keyPrefix}. */
+  public boolean hasLive(String type, String keyPrefix) {
+    return mapper.hasLive(type, keyPrefix);
+  }
+
   /** Deletes the DONE tasks finished longer ago than the given age; DEAD, QUEUED and RUNNING tasks stay. */
   public int purgeDone(Duration olderThan) {
     return mapper.purgeDone(olderThan.toMillis() / 1000.0);

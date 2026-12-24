@@ -213,6 +213,11 @@
       AND payload->>'scope' = #{scope} AND payload->>'mode' = #{mode}
   </select>
 
+  <select id="hasLive" resultType="_boolean">
+    SELECT EXISTS (SELECT 1 FROM task WHERE type = #{type} AND state IN ('QUEUED','RUNNING')
+      AND starts_with(dedup_key, #{keyPrefix}))
+  </select>
+
   <resultMap id="queuedFlow" type="org.catalogueoflife.garrulus.store.task.TaskMapper$QueuedFlow">
     <constructor>
       <arg column="type" javaType="string"/>

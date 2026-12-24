@@ -25,11 +25,12 @@ import org.springframework.stereotype.Component;
  * every journal (key {@code link-sources:<yyyy-mm>}), and daily ({@code garrulus.links.retry-cron},
  * {@code 0 15 6 * * *}) the sweep: attempts of deleted works and sources are deleted, then the subjects of each entity
  * with a retry due, in id order, get one {@code LINK_WORK} / {@code LINK_SOURCE} {@code {"ids":[…]}} per
- * {@value #DUE_LIMIT} (key {@code link-due:<W|S>:<yyyy-mm-dd>:<page>}), at {@code BACKFILL}, up to
+ * {@value #DUE_LIMIT} (key {@code link-due:<W|S>:<yyyy-mm-dd>:<page>}), at {@code BACKGROUND}, up to
  * {@code garrulus.links.retry-per-day} ({@value #PER_DAY}) subjects per entity and day; the rest waits for the
- * next day's sweep. Within what that budget leaves, the work sweep then queues listed works that no lookup has seen
- * yet (no {@code link_attempt} row at all: works of origin BACKFILL, which get no {@code LINK_WORK} when first indexed,
- * and works indexed while linking was off), in tasks of {@value #DUE_LIMIT} (key {@code link-untried:<day>:<first id>}),
+ * next day's sweep. While such a task of an earlier day still waits or runs, no due subjects of that entity are queued:
+ * they are still due, so each day would queue the same ones again. Within what that budget leaves, the work sweep then
+ * queues listed works that no lookup has seen yet (no {@code link_attempt} row at all: works of origin BACKFILL, which
+ * get no {@code LINK_WORK} when first indexed, and works indexed while linking was off), in tasks of {@value #DUE_LIMIT} (key {@code link-untried:<day>:<first id>}),
  * walking the works by id from where the last run stopped ({@code job_cursor} {@value #UNTRIED_CURSOR}); at the end it
  * starts over at 0 the next day, so a work indexed late below the old position is found too. A work no lookup applies
  * to is marked seen by {@link LinkRunner}, so it is not queued again. Nothing while no work lookup is enabled.
@@ -96,7 +97,11 @@ public class LinkScheduler {
     String day = LocalDate.now(clock.withZone(ZoneOffset.UTC)).toString();
     int queued = 0;
     long after = 0;
-    for (int page = 0; queued < perDay; page++) {
+    boolean waiting = queue.hasLive(type, "link-due:" + key + ":");
+    if (waiting) {
+      LOG.info("Link retries: the due {}s of an earlier sweep still wait, none queued", entity.name().toLowerCase());
+    }
+    for (int page = 0; !waiting && queued < perDay; page++) {
       int limit = Math.min(pageSize, perDay - queued);
       List<Long> due = attempts.dueIds(key, clock.instant(), after, limit, names);
       if (due.isEmpty()) break;

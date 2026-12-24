@@ -86,6 +86,9 @@ public interface TaskMapper {
    */
   long countLiveJob(@Param("type") String type, @Param("scope") String scope, @Param("mode") String mode);
 
+  /** Whether a QUEUED or RUNNING task of the type has a dedup key that starts with {@code keyPrefix}. */
+  boolean hasLive(@Param("type") String type, @Param("keyPrefix") String keyPrefix);
+
   /** Rows type, state, n. */
   List<Map<String, Object>> countByTypeAndState();
 

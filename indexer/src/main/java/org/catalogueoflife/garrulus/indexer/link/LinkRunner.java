@@ -15,6 +15,7 @@ import java.util.Set;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.harvest.HarvestOutage;
 import org.catalogueoflife.garrulus.indexer.harvest.WorksPager;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.IdScheme.Entity;
@@ -50,6 +51,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * lookup could ask anything (every one with due targets was blocked) does the run rethrow the earliest blocking
  * exception, so the task is deferred as a whole (a paged run then continues later instead of putting off page after
  * page); the chunks stored so far stay, a repeat skips them by their attempts.
+ *
+ * <p>A chunk the service refuses for another reason (one odd DOI, an answer over the size cap) is asked again one target
+ * at a time: a target refused alone counts as a miss (WARN), as long as the lookup answered for any other. A lookup that
+ * answers for none, or refuses us (401, 403), is left for this run without counting a try, the next lookups run, and the
+ * run then fails with its error, so the retries ask only that lookup again and a service that refuses everything shows as
+ * a DEAD task.
  */
 @Component
 public class LinkRunner {
@@ -123,6 +130,7 @@ public class LinkRunner {
     Instant now = clock.instant();
     boolean asked = false;
     RuntimeException blocked = null;
+    RuntimeException failed = null;
     for (IdentifierLookup lookup : active) {
       List<LinkTarget> due = new ArrayList<>();
       for (LinkTarget t : current) {
@@ -132,12 +140,13 @@ public class LinkRunner {
         else if (a != null) attempts.clearNextTry(key, t.id(), lookup.name()); // nothing left to look for: no more retries
       }
       boolean wrote = false;
+      boolean answered = false;
       int size = Math.max(1, lookup.batchSize());
       for (int i = 0; i < due.size(); i += size) {
         List<LinkTarget> chunk = due.subList(i, Math.min(due.size(), i + size));
         Map<Long, List<Identifier>> found;
         try {
-          found = ask(lookup, chunk);
+          found = ask(lookup, chunk, answered);
         } catch (BudgetExhaustedException | ServiceOutageException e) {
           Instant retryAt = retryAt(e);
           List<Long> rest = due.subList(i, due.size()).stream().map(LinkTarget::id).toList();
@@ -146,12 +155,18 @@ public class LinkRunner {
               e.getMessage(), rest.size());
           if (blocked == null || retryAt.isBefore(retryAt(blocked))) blocked = e;
           break;
+        } catch (RuntimeException e) {
+          LOG.warn("Link lookup {} failed, the next lookups go on: {}", lookup.name(), e.toString());
+          if (failed == null) failed = e;
+          break;
         }
         asked = true;
+        answered = true;
         wrote |= store(entity, lookup, chunk, found, tried, priority, now);
       }
       if (wrote) current = load(entity, current.stream().map(LinkTarget::id).toList()); // the next lookup sees them
     }
+    if (failed != null) throw failed; // what the other lookups found is stored; a retry asks only what is left
     if (entity == Entity.WORK && schemes == null) {
       // a work no lookup applied to has no row: mark it seen, so the sweep of never-tried works leaves it
       attempts.markSeen(key, current.stream().map(LinkTarget::id).toList(), NONE_APPLIED);
@@ -165,6 +180,43 @@ public class LinkRunner {
 
   private static boolean due(@Nullable LinkAttempt a, Instant now) {
     return a == null || (a.nextTry() != null && !a.nextTry().isAfter(now));
+  }
+
+  /**
+   * The lookup's answer for the chunk; a refused chunk is asked one target at a time, and the refused targets are
+   * misses. Throws the refusal when no target was answered, now or before in this run ({@code answered}), or when it is
+   * a 401 or 403: then the service refuses us, not the target.
+   */
+  private Map<Long, List<Identifier>> ask(IdentifierLookup lookup, List<LinkTarget> chunk, boolean answered) {
+    HttpProblem refused;
+    try {
+      return ask(lookup, chunk);
+    } catch (HttpProblem e) {
+      if (refusesUs(e)) throw e;
+      refused = e;
+    }
+    Map<Long, List<Identifier>> out = new HashMap<>();
+    boolean any = answered;
+    for (LinkTarget t : chunk) {
+      HttpProblem alone = refused;
+      if (chunk.size() > 1) {
+        try {
+          out.putAll(ask(lookup, List.of(t)));
+          any = true;
+          continue;
+        } catch (HttpProblem e) {
+          if (refusesUs(e)) throw e;
+          alone = e;
+        }
+      }
+      LOG.warn("Link lookup {} was refused for {}: {}", lookup.name(), t.id(), alone.getMessage());
+    }
+    if (!any) throw refused;
+    return out;
+  }
+
+  private static boolean refusesUs(HttpProblem e) {
+    return e.status() == 401 || e.status() == 403;
   }
 
   private Map<Long, List<Identifier>> ask(IdentifierLookup lookup, List<LinkTarget> chunk) {
