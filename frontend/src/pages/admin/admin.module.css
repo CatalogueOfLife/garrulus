@@ -1,7 +1,8 @@
-.menu { display: flex; gap: var(--gr-space-4); margin-bottom: var(--gr-space-4); border-bottom: 1px solid var(--gr-rule-soft); padding-bottom: var(--gr-space-2); }
+.menu { display: flex; flex-wrap: wrap; gap: var(--gr-space-2) var(--gr-space-4); margin-bottom: var(--gr-space-4); border-bottom: 1px solid var(--gr-rule-soft); padding-bottom: var(--gr-space-2); }
 .menu a { color: inherit; text-decoration: none; }
 .menu a[aria-current='page'] { text-decoration: underline; text-decoration-color: var(--gr-red); text-decoration-thickness: 2px; text-underline-offset: 6px; }
-.tableWrap { overflow-x: auto; }
+/* positioned: a visually hidden label or input inside scrolls with the table instead of widening the page */
+.tableWrap { overflow-x: auto; position: relative; }
 .table { border-collapse: collapse; width: 100%; font-size: var(--gr-type-meta-size); font-family: var(--gr-font-ui); font-stretch: var(--gr-ui-stretch); }
 /* break-word, not anywhere: anywhere lets the table shrink a column below its longest word, so short columns broke
    letter by letter while a long error took the width; only .mono (errors, payloads, URLs) breaks anywhere */

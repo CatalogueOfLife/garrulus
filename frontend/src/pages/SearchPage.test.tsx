@@ -373,6 +373,19 @@ describe('SearchPage in design Archive', () => {
     expect(screen.queryByText(/The pages end/)).toBeNull();
   });
 
+  it('aButtonClosesTheOpenFiltersAndGoesToTheWorks', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+      HttpResponse.json({ ...emptyPage, total: 1234, results: [work(1, 'Carabid revision')] })));
+    renderApp(<SearchPage />);
+    await screen.findByText('Carabid revision');
+    const pill = screen.getByRole('button', { name: 'Filters' });
+    await userEvent.click(pill);
+    expect(pill).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Show 1,234 works' }));
+    expect(pill).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('region', { name: 'Results' })).toHaveFocus();
+  });
+
   it('aNewFilterEndsTheRequestOfTheLastOne', async () => {
     const asked = new Map<string, AbortSignal | null | undefined>();
     server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {

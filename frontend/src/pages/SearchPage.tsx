@@ -215,6 +215,17 @@ export function SearchPage() {
                   taxGroups={groups.data ?? []}
                   onChange={update}
                 />
+                {/* narrow screens: the panel is several screens long, with the works under it */}
+                <div className={classes.showWorks}>
+                  <Button radius="xl" fullWidth onClick={() => {
+                    setFiltersOpen(false);
+                    const el = document.getElementById('results');
+                    el?.focus({ preventScroll: true });
+                    el?.scrollIntoView();
+                  }}>
+                    {data && !works.isPlaceholderData ? `Show ${data.total.toLocaleString('en')} ${data.total === 1 ? 'work' : 'works'}` : 'Show the works'}
+                  </Button>
+                </div>
               </div>
             </SideColumn>
           </div>

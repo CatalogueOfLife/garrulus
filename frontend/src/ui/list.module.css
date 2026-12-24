@@ -171,6 +171,15 @@
   display: block;
 }
 
+/* stays at the bottom of the screen while the open panel is scrolled */
+.showWorks {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: var(--gr-space-3) 0;
+  background: var(--gr-paper);
+}
+
 .pager {
   margin-top: var(--gr-space-5);
 }
@@ -303,6 +312,10 @@
 
   .filtersWrap {
     display: block;
+  }
+
+  .showWorks {
+    display: none;
   }
 
   .mainCol {
