@@ -142,7 +142,7 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     calls) and `hosts` (the 20 hosts with most candidates tried in 30 days: `tried` = outcomes other than
     `HOST_SKIPPED`, `TDM_RESERVED`, `EXCLUDED_HOST`, `CAPPED` and `BUSY`, `ok`, `refused` = `ROBOTS`,
     `SEARCH_OPT_OUT`, `skipped` = `TDM_RESERVED`, `HOST_SKIPPED`, `EXCLUDED_HOST`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
-    size is the number to watch against `max-store-bytes` (GBIF's NFS: about 5 TB is fine, Markus 2026-12-09).
+    size is the number to watch against `max-store-bytes` (GBIF's NFS, shared: up to 20 TB is agreed, Markus 2026-12-24).
     `scripts/storage-forecast.sql` (reads only) gives PDFs stored and still due and their size by publication period.
 
 ## Sampling reads PDFs transiently

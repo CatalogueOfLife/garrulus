@@ -29,10 +29,10 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
 **Status (2026-12-15):** design approved 2026-11-14; milestones M0 to M6e and M7 (the trained judge) are built, and
 https://garrulus.app is the only installation (no test server; unadvertised, brief breakage is acceptable). The
 OpenAlex backfill of 2010 to 2026 has run there for the journals followed until 2 December. History (Markus, 2026-12-24): first
-complete since 2000; anything older only after a storage forecast (`docs/research/2026-12-24-throughput-and-history.md`). The work search runs on Elasticsearch (ADR-0016, deployed 2026-12-15).
+complete since 2000, then as far back as possible within 20 TB (`docs/research/2026-12-24-throughput-and-history.md`). The work search runs on Elasticsearch (ADR-0016, deployed 2026-12-15).
 Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done without it:
 - `SEARCH_SCALE_TEST` and the migration that drops `work.fts` (`docs/search.md`; it takes the next free number when written).
-- Any import from before 2000 and a lower `GARRULUS_FIRST_YEAR`: first measure and predict the storage and agree on it.
+- PDFs beyond 20 TB (agreed 2026-12-24). Before the full import of the years before 2000, measure a slice and forecast again.
 - `LICENCE_BACKFILL` after the V34 deploy (`docs/running.md`, licence task types).
 - The first `PDF_PENDING` catch-up after the PDF route's deploy (`docs/pdf-route.md`).
 - Live checks of `feed-templates.tsv` rows and the GBIF steps of the feed and HTML adapter dev checks
