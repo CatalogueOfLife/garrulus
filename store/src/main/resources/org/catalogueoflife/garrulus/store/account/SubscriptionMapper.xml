@@ -85,6 +85,10 @@
     ORDER BY id
   </select>
 
+  <select id="anySince" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM subscription WHERE NOT paused AND since_year &lt;= #{year})
+  </select>
+
   <resultMap id="taxonFollow" type="org.catalogueoflife.garrulus.store.account.TaxonFollow">
     <constructor>
       <arg column="id" javaType="_long"/>

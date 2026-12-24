@@ -182,3 +182,9 @@ Everything is configured by environment variables so that stays possible.
   did already. Before, a crash between the two left the work indexed without an evaluation, and the redelivered
   `MATCH_NAMES` took it for a re-index: it stored the work's own matches as the previous ones, so no follow ever heard of
   the work.
+- **No evaluation for a paper too old to alert anyone.** `EVALUATE_HITS` is not queued when the paper lies before the
+  rolling window and no unpaused follow has a `since_year` at or before its year. An evaluation at that moment would find
+  nothing whatever the names of the work, and the paper only gets older; a follow created later never gets a paper indexed
+  before it. Nearly every work of the history is such a paper (about 104,000 evaluations a day were run for nothing). While
+  one unpaused follow reaches back with `since_year`, the works since that year are evaluated as before. A paper dated in
+  the future is always evaluated.

@@ -333,6 +333,61 @@ class EvaluateHitsHandlerIT extends AbstractPostgresIT {
     return w;
   }
 
+  /**
+   * The evaluation is left out only where it would make no hit: for every paper and follow the two agree, and an old
+   * paper is evaluated only while an unpaused follow reaches back to its year.
+   */
+  @Test
+  void anEvaluationIsQueuedOnlyWhereAFollowCouldGetAHit() throws Exception {
+    LocalDate old = today().minusDays(400);
+    List<LocalDate> published = List.of(today(), today().minusDays(90), today().minusDays(91), old,
+        today().plusDays(7), today().plusDays(30));
+    // no since_year, one the old paper's year is in, one it is not in; each also paused
+    for (Integer since : java.util.Arrays.asList(null, old.getYear(), today().getYear() + 1)) {
+      for (boolean paused : new boolean[] {false, true}) {
+        jdbc.update("DELETE FROM subscription");
+        long s = follow("TAXON", "Carabidae", Instant.now().minus(Duration.ofDays(1)), "{}", since, paused);
+        for (LocalDate date : published) {
+          for (boolean dated : new boolean[] {true, false}) {
+            long w = work("BACKFILL", date, "ABSTRACT_ONLY");
+            if (!dated) jdbc.update("UPDATE work SET publication_date = NULL WHERE id = ?", w); // its year is left
+            name(w, carabus, "Coleoptera", true);
+            boolean queued = enqueued(w);
+            handler.handle(task(w));
+            if (!queued) {
+              assertThat(count(s, w)).as("hits of %s, since %s, paused %s, dated %s", date, since, paused, dated).isZero();
+            }
+            if (date.equals(old)) {
+              assertThat(queued).as("since %s, paused %s, dated %s", since, paused, dated)
+                  .isEqualTo(!paused && since != null && since == old.getYear());
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Whether {@link EvaluateHitsHandler#enqueue} queued the work, in the place of its parent. */
+  private boolean enqueued(long w) {
+    jdbc.update("DELETE FROM task");
+    Instant runAfter = Instant.parse("2026-11-01T06:00:00Z");
+    handler.enqueue(w, new Task(1, "MATCH_NAMES", "{}", TaskPriority.BACKFILL, null, 1, runAfter, null, null, null, null,
+        null));
+    var rows = jdbc.queryForList("SELECT payload::text AS payload, priority, run_after FROM task "
+        + "WHERE type = 'EVALUATE_HITS'");
+    if (rows.isEmpty()) return false;
+    assertThat(rows).hasSize(1);
+    assertThat((String) rows.get(0).get("payload")).isEqualTo("{\"workId\": " + w + "}");
+    assertThat(((Number) rows.get(0).get("priority")).intValue()).isEqualTo(TaskPriority.BACKFILL.code());
+    assertThat(((java.sql.Timestamp) rows.get(0).get("run_after")).toInstant()).isEqualTo(runAfter);
+    return true;
+  }
+
+  private int count(long sub, long work) {
+    return jdbc.queryForObject("SELECT count(*) FROM hit WHERE subscription_id = ? AND work_id = ?", Integer.class, sub,
+        work);
+  }
+
   @Test
   void rescoreEnqueuesOnlyWhenNameBecameMainSubject() throws Exception {
     long w = indexedWithNames("Escherichia coli");
