@@ -158,8 +158,9 @@ class JStageLayerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo(P3)).willReturn(aResponse().withStatus(404)));
     run(handler(w, 50));
 
+    // a LIVE job asks for the year before its window too: December issues go online in January
     verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("cdjournal", equalTo("jjsystent"))
-        .withQueryParam("pubyearfrom", equalTo("2026")).withQueryParam("start", equalTo("1"))
+        .withQueryParam("pubyearfrom", equalTo("2025")).withQueryParam("start", equalTo("1"))
         .withQueryParam("count", equalTo("100")));
     // one read per entry, and never a PDF (robots.txt disallows them and nothing links them)
     verify(1, getRequestedFor(urlPathEqualTo(P1)));
@@ -503,7 +504,7 @@ class JStageLayerIT extends AbstractPostgresIT {
 
     // the year page (ERR_001) and the probe over all years: no more
     verify(2, getRequestedFor(urlPathEqualTo("/searchapi/do")));
-    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("pubyearfrom", equalTo("2026")));
+    verify(1, getRequestedFor(urlPathEqualTo("/searchapi/do")).withQueryParam("pubyearfrom", equalTo("2025")));
     verify(0, getRequestedFor(urlPathMatching("/article/.*")));
     assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
     assertThat(routes.get(routeId).lastError()).isNull();

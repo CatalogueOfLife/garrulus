@@ -35,7 +35,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * The J-STAGE layer: Japanese journals on J-STAGE, one route per journal. The route config is
  * {@code {"cdjournal":"venus"}} (J-STAGE's journal code, lower-case letters and digits). The job reads the articles of
- * the journal published from the year of its {@code from} day on (never before {@code garrulus.first-year}; entries
+ * the journal published from the year of its {@code from} day on (a LIVE job from the year before it on, for December
+ * issues go online in January; never before {@code garrulus.first-year}; entries
  * after the year of {@code until} are dropped) through the WebAPI ({@link JStageClient}); the position is the next
  * {@code start} and the page reads already made in this job ({@code <start>:<reads>}), null for the first page.
  *
@@ -145,7 +146,9 @@ public class JStageLayer implements HarvestLayer {
     Position pos = Position.parse(position);
 
     JStageClient.JStagePage page;
-    int fromYear = Math.max(job.from().getYear(), firstYear);
+    // J-STAGE is asked by publication year, not by the day an article went online: December issues appear in January, so
+    // a LIVE job asks for the year before its window too (what is known already is only merged again)
+    int fromYear = Math.max(job.from().getYear() - (job.mode() == LayerMode.LIVE ? 1 : 0), firstYear);
     try {
       page = client.search(cdjournal, fromYear, pos.start(), JStageClient.PAGE_SIZE);
     } catch (JStageClient.JStageError e) {
