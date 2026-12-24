@@ -81,8 +81,9 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     `EXCLUDED_HOST` one whose host is no longer excluded). `work_pdf.final_url` (V21)
     keeps the URL that served the PDF when a redirect led elsewhere. Configured service hosts (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for
     PDFs too, so their TDM header is not read. As for the other non-last-resort routes an outage (GROBID down, all hosts
-    down, store full) defers only a reprocess; a live work resolves at abstract level and comes back through the daily
-    `PDF_PENDING` (its stored, unconverted PDF, or its `DOWN`/`CAPPED` candidates a day later) or the rechecks.
+    down, store full) defers only a reprocess; any other run resolves at abstract level and is repeated (GROBID down, store
+    full: content.md, "Repeats after an outage") or comes back through the daily `PDF_PENDING` (its stored, unconverted
+    PDF, or its `DOWN`/`CAPPED` candidates a day later) or the rechecks.
   - Store (`PdfStore`, under `garrulus.blobs.dir`): `pdf-open/<sha[0:2]>/<sha256>.pdf` only when both the licence it
     was fetched under (the candidate's, else the work's; `work_pdf.licence`) and the work's own are open
     (`LicencePolicy.isOpen`), else `pdf-closed/` (the indexer only; `web` never serves, links or reads it); next to each PDF

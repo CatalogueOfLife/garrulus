@@ -235,7 +235,8 @@ expand-only migrations: **V21 to V24**.
   the handler re-reads the work so the ABSTRACT row and `FIND_NAMES` follow.
 - **180-day memory** (`text_lookup`): a service is asked at most once in 180 days per work, and only a definite found or
   miss is remembered (never an outage, a spent cap or a refused key). An outage defers only a reprocess run; a NO_TEXT
-  work whose top-up met an outage or a spent daily cap gets the delayed recheck.
+  work whose top-up met an outage or a spent daily cap gets the delayed recheck. Since 2026-12-24 an outage also repeats
+  the run of any work left without full text, up to three times (docs/content.md).
 - **Display rights assumption:** Springer and Europe PMC abstracts are stored and shown **without a licence check**, as
   the Crossref and OpenAlex abstracts already are: both services hand abstracts out openly through their APIs. CiNii is
   the exception with an explicit per-abstract flag, and only `allow` is taken. Cost if wrong: delete them by

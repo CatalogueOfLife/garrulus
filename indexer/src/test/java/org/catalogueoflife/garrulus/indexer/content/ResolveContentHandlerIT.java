@@ -637,8 +637,8 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     withTopUps(List.of(), europePmc(w)).handle(task(id));
 
     assertThat(works.get(id).textLevel()).isEqualTo("NO_TEXT");
-    assertThat(jdbc.queryForObject("SELECT dedup_key FROM task WHERE type = 'RESOLVE_CONTENT'", String.class))
-        .isEqualTo("content:" + id + ":recheck:1");
+    assertThat(resolveTasks()).extracting(t -> t.get("dedup_key"))
+        .containsExactly("content:" + id + ":recheck:1", "content:" + id + ":retry:1");
 
     // a definite miss is not retried
     jdbc.update("DELETE FROM task");
@@ -716,6 +716,61 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     withTopUps(List.of(pdf)).handle(run(live, TaskPriority.LIVE, ""));
     assertThat(((Timestamp) resolveTasks().getFirst().get("run_after")).toInstant())
         .isBefore(Instant.now().plus(Duration.ofMinutes(61)));
+  }
+
+  /**
+   * Europe PMC is down while a backfill work is resolved: nothing else would ever ask for it again, so the run is
+   * repeated 6 hours, a day and 3 days later.
+   */
+  @Test
+  void anOutageRepeatsTheRunOfABackfillWork(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlPathEqualTo("/rest/search")).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "0")));
+    long id = noAbstractWork("10.1234/abc.1");
+    jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", id);
+    String[] payloads = {"", ",\"retry\":1", ",\"retry\":2"};
+    Duration[] delays = {Duration.ofHours(6), Duration.ofDays(1), Duration.ofDays(3)};
+    for (int i = 0; i < 3; i++) {
+      jdbc.update("DELETE FROM task");
+      Instant before = Instant.now();
+      // once as a top-up that is down, else as a full-text route
+      ContentRoute down = route("EUROPEPMC", x -> {
+        throw new org.catalogueoflife.garrulus.indexer.http.HttpProblem(java.net.URI.create("http://x"), 503, true,
+            "HTTP 503", null);
+      });
+      var h = i == 0 ? withTopUps(List.of(), europePmc(w)) : withTopUps(List.of(down));
+
+      h.handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true" + payloads[i]));
+
+      assertThat(works.get(id).textLevel()).isEqualTo("TITLE_ONLY");
+      assertThat(resolveTasks()).hasSize(1);
+      Map<String, Object> t = resolveTasks().getFirst();
+      assertThat(t.get("dedup_key")).isEqualTo("content:" + id + ":retry:" + (i + 1));
+      assertThat(t.get("payload").toString()).contains("\"freeOnly\": true");
+      assertThat(((Number) t.get("priority")).intValue()).isEqualTo(TaskPriority.BACKFILL.code());
+      Instant at = ((Timestamp) t.get("run_after")).toInstant();
+      assertThat(at).isBetween(before.plus(delays[i]).minusMillis(1), Instant.now().plus(delays[i]));
+    }
+    jdbc.update("DELETE FROM task");
+    withTopUps(List.of(), europePmc(w)).handle(run(id, TaskPriority.BACKFILL, ",\"retry\":3"));
+    assertThat(resolveTasks()).isEmpty();
+
+    // Europe PMC answers again: nothing more to repeat
+    stubFor(get(urlPathEqualTo("/rest/search")).willReturn(aResponse().withBody(fixture("europepmc/search-empty.json"))));
+    withTopUps(List.of(), europePmc(w)).handle(run(id, TaskPriority.BACKFILL, ",\"retry\":1"));
+    assertThat(resolveTasks()).isEmpty();
+  }
+
+  /** The candidates whose hosts were down are PDF_PENDING's, daily. */
+  @Test
+  void downPdfHostsRepeatNothing() throws Exception {
+    ContentRoute pdf = route("PDF", x -> {
+      throw new org.catalogueoflife.garrulus.indexer.task.ServiceOutageException(
+          org.catalogueoflife.garrulus.indexer.content.pdf.PdfRoute.HOSTS_DOWN, Instant.now().plusSeconds(1800));
+    });
+    long id = work(null, "Aus bus", "An abstract.", "cc-by", Instant.now());
+    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ""));
+    assertThat(works.get(id).textLevel()).isEqualTo("ABSTRACT_ONLY");
+    assertThat(resolveTasks()).isEmpty();
   }
 
   @Test

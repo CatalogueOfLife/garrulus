@@ -10,11 +10,21 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   100, `api_usage` `SPRINGER_META`), SciELO (`GARRULUS_TOPUP_SCIELO_COLLECTIONS`, `<doi prefix>=<collection>`,
   default `10.1590/=scl`; the PID is the Crossref `alternative-id` of the DOI, the article must carry the same DOI; also asked for parallels and the declared language), CiNii Research (`CINII_APPID`, free,
   blank = off; only abstracts flagged `allow`). Each service at most once in 180 days per work (`text_lookup`; outages
-  and spent caps are not remembered; a NO_TEXT work that met either gets the delayed recheck). Base URLs
+  and spent caps are not remembered; a NO_TEXT work that met either gets the delayed recheck, and after an outage the
+  whole run is repeated, see below). Base URLs
   `garrulus.content.topup.{springer,scielo,cinii}.base-url`. OAI JATS (`OAI_JATS`) is the first full-text route
   for journals with a `jats` OAI route; it asks nothing with `GARRULUS_LAYERS_OAI_ENABLED=false` or for a CEASED
   journal. A TEI newly reported by OpenAlex re-resolves a
   work (`RESOLVE_CONTENT {"tei":true}`, REPROCESS) at most `GARRULUS_CONTENT_TEI_RECHECK_PER_DAY` (200) a day.
+
+## Repeats after an outage
+
+- A work of any origin that ends without full text while a full-text route or a top-up service was down is resolved again
+  6 hours, then a day, then 3 days later (`RESOLVE_CONTENT` with `"retry":k`, same priority, key `content:<id>:retry:<k>`;
+  each repeat only when the run before met an outage again). Without it a backfill work kept its lower text level for
+  good: the 7, 30 and 90 day re-checks are only for new works of followed journals. The same repeat, at the host's turn,
+  serves a busy PDF host (pdf-route.md). No repeat for a spent daily cap (Springer's 100 a day would repeat most of the
+  backfill), nor when only the hosts of a work's PDFs were down (`PDF_PENDING` asks them daily).
 
 ## Europe PMC and PMC
 

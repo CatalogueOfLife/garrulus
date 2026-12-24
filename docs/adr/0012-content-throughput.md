@@ -120,3 +120,8 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
   and still gets one request an interval. The times are a hint, kept in memory only: a returning work may be sent away
   again, and after the third time the daily `PDF_PENDING` has it.
 - **A new article does not queue behind the backfill.** At `LIVE` priority the repeat comes after an hour at most.
+- **An outage does not cost a backfill work its text.** A route or top-up that is down was skipped, and only new works of
+  followed journals were ever looked at again: every backfill work resolved while Europe PMC was held down (and with the
+  service register they pass quickly then) stayed at its title or abstract. The run is now repeated 6 hours, a day and 3
+  days later as long as it meets an outage. A spent daily cap is left out: Springer's 100 a day would repeat most of the
+  backfill for nothing.
