@@ -123,6 +123,6 @@ public interface TaskMapper {
    */
   int requeueDead(@Param("id") long id);
 
-  /** Deletes DONE tasks finished more than the given number of seconds ago; returns the number deleted. */
-  int purgeDone(@Param("olderThanSeconds") double olderThanSeconds);
+  /** Deletes at most {@code limit} DONE tasks finished more than the given number of seconds ago; returns how many. */
+  int purgeDone(@Param("olderThanSeconds") double olderThanSeconds, @Param("limit") int limit);
 }

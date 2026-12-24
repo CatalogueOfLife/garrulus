@@ -440,6 +440,17 @@ class TaskQueueIT extends AbstractPostgresIT {
     }).anySatisfy(r -> assertThat(r).containsEntry("type", "OTHER").containsEntry("state", "RUNNING"));
   }
 
+  @Test
+  void purgeDoneDeletesInBatchesUntilNoneIsLeft() {
+    jdbc.update("INSERT INTO task (type, priority, state, finished) SELECT 'OLD', 0, 'DONE', now() - interval '15 days' "
+        + "FROM generate_series(1, 5)");
+    jdbc.update("INSERT INTO task (type, priority, state, finished) VALUES ('RECENT', 0, 'DONE', now())");
+
+    assertThat(mapper.purgeDone(Duration.ofDays(14).toSeconds(), 2)).isEqualTo(2); // one statement, one batch
+    assertThat(queue.purgeDone(Duration.ofDays(14), 2)).isEqualTo(3);
+    assertThat(jdbc.queryForList("SELECT type FROM task", String.class)).containsExactly("RECENT");
+  }
+
   /** The admin list of DONE tasks read and sorted all of them (8 s on garrulus.app). */
   @Test
   void theAdminListOfABigStateReadsLittleMoreThanItsPage() {

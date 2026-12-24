@@ -343,7 +343,9 @@
   </update>
 
   <delete id="purgeDone">
-    DELETE FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})
+    DELETE FROM task WHERE id IN (
+      SELECT id FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})
+      ORDER BY finished LIMIT #{limit})
   </delete>
 
 </mapper>

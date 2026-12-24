@@ -36,6 +36,7 @@ public class HarvestScheduler {
   static final String ENABLED = "garrulus.harvest.enabled";
   static final int CROSSREF_CATCH_UP_DAYS = 14;
   static final int PURGE_DAYS = 14;
+  static final int RUN_DAYS = 90;
   private static final Logger LOG = LoggerFactory.getLogger(HarvestScheduler.class);
 
   private final TaskQueue queue;
@@ -130,6 +131,14 @@ public class HarvestScheduler {
   public void purgeDoneTasks() {
     int n = queue.purgeDone(Duration.ofDays(PURGE_DAYS));
     if (n > 0) LOG.info("Purged {} DONE tasks older than {} days", n, PURGE_DAYS);
+  }
+
+  /** Daily: deletes harvest runs that ended more than {@value #RUN_DAYS} days ago; not behind the harvest switch either. */
+  @Scheduled(cron = "0 10 5 * * *", zone = "UTC")
+  @SchedulerLock(name = "harvest-run-purge", lockAtLeastFor = "PT1M")
+  public void purgeOldRuns() {
+    int n = runs.purge(clock.instant().minus(Duration.ofDays(RUN_DAYS)));
+    if (n > 0) LOG.info("Purged {} harvest runs older than {} days", n, RUN_DAYS);
   }
 
   /** Monthly: new journals appear in the registry as CANDIDATE or higher. */

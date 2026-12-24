@@ -12,6 +12,9 @@ import org.jspecify.annotations.Nullable;
 /** Postgres-backed work queue: SKIP LOCKED claims, dedup keys, exponential backoff. */
 public class TaskQueue {
 
+  /** Rows one DELETE of {@link #purgeDone} takes. */
+  static final int PURGE_BATCH = 10_000;
+
   private final TaskMapper mapper;
 
   public TaskQueue(TaskMapper mapper) {
@@ -152,9 +155,23 @@ public class TaskQueue {
     return mapper.hasLive(type, keyPrefix);
   }
 
-  /** Deletes the DONE tasks finished longer ago than the given age; DEAD, QUEUED and RUNNING tasks stay. */
+  /**
+   * Deletes the DONE tasks finished longer ago than the given age, {@value #PURGE_BATCH} per statement (a day's tasks
+   * are hundreds of thousands: one statement would hold its locks and keep vacuum off the table for all of them); DEAD,
+   * QUEUED and RUNNING tasks stay.
+   */
   public int purgeDone(Duration olderThan) {
-    return mapper.purgeDone(olderThan.toMillis() / 1000.0);
+    return purgeDone(olderThan, PURGE_BATCH);
+  }
+
+  int purgeDone(Duration olderThan, int batch) {
+    int all = 0;
+    int n;
+    do {
+      n = mapper.purgeDone(olderThan.toMillis() / 1000.0, batch);
+      all += n;
+    } while (n == batch);
+    return all;
   }
 
   public Map<TaskState, Long> countByState() {
