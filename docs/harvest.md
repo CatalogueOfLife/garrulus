@@ -78,8 +78,10 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`; every other call
   waits as long as it takes; the deadline overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF
   route) likewise, and the time spent waiting for a slot never counts against its `deadline`. A 429 or 5xx backoff, a
-  Retry-After or an I/O backoff of a request also pushes the key's limiter, so no request to that key (any thread) starts
-  before the pause is over. The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
+  Retry-After (seconds or an HTTP-date, at most 120 s) or an I/O backoff of a request also pushes the key's limiter, so
+  no request to that key (any thread) starts before the pause is over: those that already wait for their turn all move
+  back by the same time, in their order and spacing. The pause also holds when the request itself gives up (its last
+  429 or 503, `getOnce`). The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
   fetch (`space`) and `StreamingGet` do not take slots.
 - Answered bot challenges (ADR-0014, amendment 2026-12-18): `garrulus.http.challenge-hosts` (`GARRULUS_HTTP_CHALLENGE_HOSTS`,
   empty; `host,...`, subdomains included; the VM sets `zobodat.at`) lists the hosts whose owner agreed in writing that

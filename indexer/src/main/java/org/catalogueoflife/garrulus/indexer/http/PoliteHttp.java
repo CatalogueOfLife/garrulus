@@ -11,7 +11,10 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.channels.UnresolvedAddressException;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -559,11 +562,12 @@ public class PoliteHttp {
           if (resp.uri() != null && resp.uri().getHost() != null) lastHost = resp.uri().getHost();
           if (s == 429 || s == 503) {
             if (throttled >= THROTTLE_RETRIES) {
+              limiterFor(channel, lastHost).delayNextStart(retryAfter(resp, clock)); // this call gives up, others go on
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe,
                   null));
             }
             throttled++;
-            wait = retryAfter(resp);
+            wait = retryAfter(resp, clock);
           } else if (s >= 500) {
             if (failed >= ERROR_BACKOFF.length) {
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + failed + " retries: " + safe,
@@ -620,9 +624,9 @@ public class PoliteHttp {
           Thread.currentThread().interrupt();
           throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
         }
-        if (deadline != null && System.nanoTime() + wait.toNanos() - deadline.at() >= 0) throw pastDeadline(safe, null);
         // the host asked for (or earns) a pause: no other request to that key starts before it is over either
         limiterFor(channel, lastHost).delayNextStart(wait);
+        if (deadline != null && System.nanoTime() + wait.toNanos() - deadline.at() >= 0) throw pastDeadline(safe, null);
         sleep(safe, wait);
       }
     }
@@ -824,8 +828,9 @@ public class PoliteHttp {
 
   /**
    * One exchange without retries, for a caller that must count every request (the institutional route): spaced,
-   * checked and redirected like {@link #get}, but a 429 or 5xx is returned as it is and an I/O failure (an unknown host
-   * included: no second lookup) is a retryable {@link HttpProblem} at once. Only a body over the size cap or a
+   * checked and redirected like {@link #get}, but a 429 or 5xx is returned as it is (after a 429 or 503 the host's
+   * limiter pauses for its Retry-After, as in {@code get}) and an I/O failure (an unknown host included: no second
+   * lookup) is a retryable {@link HttpProblem} at once. Only a body over the size cap or a
    * refused host is a non-retryable one.
    */
   public HttpResponse<byte[]> getOnce(URI uri, Map<String, String> headers) {
@@ -847,6 +852,10 @@ public class PoliteHttp {
         HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxResponseBytes, null, x,
             slotWait, followRedirects);
         int s = resp.statusCode();
+        if (s == 429 || s == 503) {
+          URI at = resp.uri() == null || resp.uri().getHost() == null ? uri : resp.uri();
+          limiterFor(channel, at.getHost()).delayNextStart(retryAfter(resp, clock));
+        }
         if (Permit.failureStatus(s)) {
           x.serverError(new HttpProblem(resp.uri() == null ? safe : redact(resp.uri()), s, true,
               "HTTP " + s + ": " + safe, null));
@@ -1184,17 +1193,17 @@ public class PoliteHttp {
     }
   }
 
-  /** Delta-seconds only, capped; an HTTP-date or garbage means the default. */
-  static Duration retryAfter(HttpResponse<?> resp) {
-    return resp.headers().firstValue("Retry-After").map(String::trim).map(v -> {
-      try {
-        long secs = Long.parseLong(v);
-        if (secs < 0) return DEFAULT_RETRY_AFTER;
-        Duration d = Duration.ofSeconds(secs);
-        return d.compareTo(MAX_RETRY_AFTER) > 0 ? MAX_RETRY_AFTER : d;
-      } catch (NumberFormatException e) {
-        return DEFAULT_RETRY_AFTER;
-      }
-    }).orElse(DEFAULT_RETRY_AFTER);
+  /** Seconds or an HTTP-date, capped; no header, a date that has passed or garbage means the default. */
+  static Duration retryAfter(HttpResponse<?> resp, Clock clock) {
+    String v = resp.headers().firstValue("Retry-After").map(String::strip).orElse("");
+    Duration d;
+    try {
+      d = !v.isEmpty() && v.chars().allMatch(c -> c >= '0' && c <= '9') ? Duration.ofSeconds(Long.parseLong(v))
+          : Duration.between(clock.instant(), ZonedDateTime.parse(v, DateTimeFormatter.RFC_1123_DATE_TIME));
+    } catch (NumberFormatException | DateTimeException e) {
+      return DEFAULT_RETRY_AFTER;
+    }
+    if (d.isNegative()) return DEFAULT_RETRY_AFTER;
+    return d.compareTo(MAX_RETRY_AFTER) > 0 ? MAX_RETRY_AFTER : d;
   }
 }
