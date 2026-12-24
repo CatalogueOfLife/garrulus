@@ -236,7 +236,7 @@ paths:
       summary: The followed journals (active FOLLOWED sources)
       operationId: listSources
       parameters:
-        - {name: q, in: query, description: "Case-insensitive title substring.", schema: {type: string}}
+        - {name: q, in: query, description: "Part of the title in any case, or one of the ISSNs of the journal, with or without the hyphen.", schema: {type: string}}
         - {name: level, in: query, description: "Repeatable: the exact measured level of the journal, TAXONOMIC, SPECIES or BROAD (any case), OR-ed (`level=TAXONOMIC&level=SPECIES`). The value `none` selects journals with level NONE or none measured (the facet reports them as an empty value). Without it every listed work is shown, whatever its journal's level. Any other value is 400.", schema: {type: array, items: {type: string}}, style: form, explode: true}
         - name: publicationStatus
           in: query

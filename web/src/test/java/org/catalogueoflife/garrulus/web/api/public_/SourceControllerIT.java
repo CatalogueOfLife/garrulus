@@ -49,6 +49,22 @@ class SourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void sourcesAreFoundByIssnAndLiterally() throws Exception {
+    long zootaxa = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
+    source("PLOS ONE", "FOLLOWED", true, "BROAD");
+    source("100% Beetles", "FOLLOWED", true, "BROAD");
+    jdbc.update("UPDATE source SET issn_l = '1175-5326', issns = '{1175-5326,1175-533X}' WHERE id = ?", zootaxa);
+    for (String q : new String[] {"1175-5326", "11755326", "1175-533x", "zoot"}) {
+      JsonNode r = JSON.readTree(getStale("/api/sources?q=" + q).body());
+      assertThat(r.path("total").asInt()).as(q).isEqualTo(1);
+      assertThat(r.path("results").get(0).path("id").asLong()).as(q).isEqualTo(zootaxa);
+    }
+    // % is no wildcard
+    assertThat(JSON.readTree(getStale("/api/sources?q=%25").body()).path("total").asInt()).isEqualTo(1);
+    assertThat(JSON.readTree(getStale("/api/sources?q=_").body()).path("total").asInt()).isZero();
+  }
+
+  @Test
   void sourcesHidesCandidatesAndExcluded() throws Exception {
     long core = source("Zootaxa", "FOLLOWED", true, "TAXONOMIC");
     long broad = source("PLOS ONE", "FOLLOWED", true, "BROAD");
