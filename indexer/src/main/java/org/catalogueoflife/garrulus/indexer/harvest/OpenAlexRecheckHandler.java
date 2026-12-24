@@ -128,6 +128,7 @@ public class OpenAlexRecheckHandler implements TaskHandler {
           pager.recordLicenceValues(r.id(), Layer.OPENALEX, inLicences);
           WorksPager.enqueueAbstractResolve(queue, r, task.priority()); // OpenAlex may bring the first abstract
           teiRecheck.enqueue(r); // or the TEI that was not there when the work was resolved
+          WorksPager.enqueueLicenceApply(queue, r, task.priority()); // or a licence that closes or opens its full text
           WorksPager.enqueueMerge(queue, r, task.priority());
         }
         works.setOpenalexChecked(w.id(), now);

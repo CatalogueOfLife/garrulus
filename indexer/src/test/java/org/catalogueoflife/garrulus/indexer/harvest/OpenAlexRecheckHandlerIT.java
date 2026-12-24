@@ -115,6 +115,21 @@ class OpenAlexRecheckHandlerIT extends AbstractPostgresIT {
     assertThat(((Number) tasks.getFirst().get("priority")).intValue()).isEqualTo(TaskPriority.REPROCESS.code());
   }
 
+  /** The full text kept under Crossref's licence follows the one OpenAlex gives. */
+  @Test
+  void aChangedLicenceIsApplied() {
+    long id = work(source(), "INDEXED", "FULLTEXT");
+    jdbc.update("UPDATE work SET license = 'cc-by', access_layer = 'CROSSREF' WHERE id = ?", id);
+    stubFor(get(urlPathEqualTo("/works/doi:" + DOI)).willReturn(okJson(openAlex(false).replace(
+        "\"primary_location\":{", "\"primary_location\":{\"license\":\"cc-by-nc\","))));
+
+    run();
+
+    assertThat(jdbc.queryForObject("SELECT license FROM work WHERE id = ?", String.class, id)).isEqualTo("cc-by-nc");
+    assertThat(jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'LICENCE_APPLY'", String.class)
+        .replace(" ", "")).isEqualTo("{\"workIds\":[" + id + "],\"withhold\":false}");
+  }
+
   /** Only a work the TEI route would take: followed taxonomic source, not BACKFILL, a key (the OpenAlex id comes with the record). */
   @Test
   void teiForAWorkTheRouteWouldNotTakeEnqueuesNothing() {

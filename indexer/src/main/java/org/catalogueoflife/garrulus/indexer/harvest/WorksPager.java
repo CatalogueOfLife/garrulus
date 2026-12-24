@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.indexer.harvest;
 
+import org.catalogueoflife.garrulus.indexer.licence.LicenceApplyHandler;
 import org.catalogueoflife.garrulus.indexer.licence.LicenceValues;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -188,6 +189,7 @@ public class WorksPager {
       } else {
         enqueueAbstractResolve(queue, r, contentPriority);
         teiRecheck.enqueue(r);
+        enqueueLicenceApply(queue, r, contentPriority);
       }
       enqueueMerge(queue, r, contentPriority);
       return r.created();
@@ -272,6 +274,18 @@ public class WorksPager {
   public static void enqueueAbstractResolve(TaskQueue queue, WorkUpsert.UpsertResult r, TaskPriority priority) {
     if (r.abstractChanged()) {
       enqueueReresolve(queue, r.id(), priority, "content:" + r.id() + ":abs:" + r.abstractSha(), null);
+    }
+  }
+
+  /**
+   * When the upsert changed the licence of a work that was resolved before, queues LICENCE_APPLY for it (key
+   * {@code licence-apply:<id>}): the full text kept under the old licence follows the new one. Call it in the transaction
+   * of the upsert, after the layer's licence values were recorded.
+   */
+  public static void enqueueLicenceApply(TaskQueue queue, WorkUpsert.UpsertResult r, TaskPriority priority) {
+    if (r.licenceChanged()) {
+      queue.enqueue(LicenceApplyHandler.TYPE, LicenceApplyHandler.payload(List.of(r.id()), false), priority,
+          "licence-apply:" + r.id());
     }
   }
 

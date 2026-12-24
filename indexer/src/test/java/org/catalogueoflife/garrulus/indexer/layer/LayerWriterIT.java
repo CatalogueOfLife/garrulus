@@ -86,6 +86,35 @@ class LayerWriterIT extends AbstractPostgresIT {
         id)).isEqualTo(seen);
   }
 
+  private static HarvestedWork licensed(String doi, String licence, String url) {
+    Work w = new Work(null, null, doi, null, "Title of " + doi, today().minusDays(3), null, null, null, null, null,
+        "article", null, null, licence, null, "An abstract.", "OAI", null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null);
+    return new HarvestedWork(w, Layer.OAI, List.of(IdScheme.id(IdScheme.DOI, doi))).withLicenceValues(List.of(url));
+  }
+
+  /** The full text kept as cc-by must not stay public when the next harvest says the work is cc-by-nc. */
+  @Test
+  void aChangedLicenceOfAResolvedWorkIsApplied() {
+    String by = "https://creativecommons.org/licenses/by/4.0/";
+    String nc = "https://creativecommons.org/licenses/by-nc/4.0/";
+    writer.store(licensed("10.5555/lic2", "cc-by", by), LayerMode.LIVE, TaskPriority.LIVE);
+    writer.store(licensed("10.5555/lic2", "cc-by-nc", nc), LayerMode.LIVE, TaskPriority.LIVE);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'LICENCE_APPLY'")).as("not resolved yet").isZero();
+
+    long id = count("SELECT id FROM work WHERE doi = '10.5555/lic2'");
+    jdbc.update("UPDATE work SET state = 'INDEXED' WHERE id = ?", id);
+    writer.store(licensed("10.5555/lic2", "cc-by-nc", nc), LayerMode.LIVE, TaskPriority.LIVE);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'LICENCE_APPLY'")).as("the same licence").isZero();
+
+    writer.store(licensed("10.5555/lic2", "cc-by", by), LayerMode.LIVE, TaskPriority.LIVE);
+    Map<String, Object> t = jdbc.queryForMap("SELECT payload::text AS payload, priority, dedup_key FROM task "
+        + "WHERE type = 'LICENCE_APPLY'");
+    assertThat(t.get("dedup_key")).isEqualTo("licence-apply:" + id);
+    assertThat(t.get("payload").toString().replace(" ", "")).isEqualTo("{\"workIds\":[" + id + "],\"withhold\":false}");
+    assertThat(((Number) t.get("priority")).intValue()).isEqualTo(TaskPriority.LIVE.code());
+  }
+
   @Test
   void layerWriterStoresCandidates() {
     HarvestedWork hw = harvested("10.5555/pdf1", today().minusDays(3));
