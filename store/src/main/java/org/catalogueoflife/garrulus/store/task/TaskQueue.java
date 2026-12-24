@@ -58,29 +58,45 @@ public class TaskQueue {
   }
 
   public List<Task> claim(Set<String> types, String workerId, int limit) {
-    if (types.isEmpty() || limit <= 0) {
+    return claim(free(types, limit), workerId, limit);
+  }
+
+  /** As above, but of each type at most as many tasks as {@code free} says: its free places below a cap. */
+  public List<Task> claim(Map<String, Integer> free, String workerId, int limit) {
+    if (free.isEmpty() || limit <= 0) {
       return List.of();
     }
-    return mapper.claim(types, workerId, limit);
+    return mapper.claim(free, workerId, limit);
+  }
+
+  private static Map<String, Integer> free(Set<String> types, int limit) {
+    Map<String, Integer> out = new java.util.HashMap<>();
+    for (String t : types) out.put(t, limit);
+    return out;
   }
 
   /**
    * As {@link #claim}, but fair across publishers for the {@code spread} types: among the first {@code scan} due tasks
-   * (queue order), a task of a spread type is grouped by its work's DOI prefix (else its journal), and within each
+   * of such a type (queue order), a task is grouped by its work's DOI prefix (else its journal), and within each
    * priority the groups take turns, a group's RUNNING tasks counting as turns taken. Other types keep the queue order.
    * Work-conserving: a group alone still gets every task asked for. Without a spread type among {@code types} this is
    * {@link #claim}.
    */
   public List<Task> claimSpread(Set<String> types, Set<String> spread, String workerId, int limit, int scan) {
-    if (types.isEmpty() || limit <= 0) {
+    return claimSpread(free(types, limit), spread, workerId, limit, scan);
+  }
+
+  /** As above, but of each type at most as many tasks as {@code free} says: its free places below a cap. */
+  public List<Task> claimSpread(Map<String, Integer> free, Set<String> spread, String workerId, int limit, int scan) {
+    if (free.isEmpty() || limit <= 0) {
       return List.of();
     }
     Set<String> s = new java.util.HashSet<>(spread);
-    s.retainAll(types);
+    s.retainAll(free.keySet());
     if (s.isEmpty() || scan <= 0) {
-      return mapper.claim(types, workerId, limit);
+      return mapper.claim(free, workerId, limit);
     }
-    return mapper.claimSpread(types, s, workerId, limit, Math.max(scan, limit));
+    return mapper.claimSpread(free, s, workerId, limit, Math.max(scan, limit));
   }
 
   /**
