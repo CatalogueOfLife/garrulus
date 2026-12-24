@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router-dom';
 import { CollectionPage } from './CollectionPage';
@@ -44,6 +45,25 @@ describe('CollectionPage', () => {
     await waitFor(() => expect(tree.length).toBeGreaterThan(0));
     expect(tree[0].get('collection')).toBe('zobodat');
     expect(document.title).toBe('Garrulus — ZOBODAT');
+  });
+
+  it('keepsThePageOfItsJournalsInTheAddress', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get('/api/collections/zobodat', () => HttpResponse.json(collection)),
+      http.get('/api/sources', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ total: 120, limit: 50, offset: 0, results: [item(7, 'Linzer biologische Beitraege')] });
+      }),
+    );
+    renderApp(<Routes><Route path="/collection/:slug" element={<CollectionPage />} /></Routes>, '/collection/zobodat?page=2');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '3' }));
+    expect(seen[0].get('offset')).toBe('50');
+    await waitFor(() => expect(seen.at(-1)!.get('offset')).toBe('100'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/collection/zobodat?page=3');
+    await user.click(screen.getByRole('button', { name: '1' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/zobodat$/));
   });
 
   it('followsTheCollectionBySlug', async () => {

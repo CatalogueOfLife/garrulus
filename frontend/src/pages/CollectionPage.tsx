@@ -1,6 +1,5 @@
 import { Alert, Loader, Pagination, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCollection, listSources } from '../api';
 import { FollowActions } from '../components/FollowActions';
@@ -20,8 +19,8 @@ const LIMIT = 50;
 /** A collection of journals: what it is, its papers, its feed and follow, and its public journals. */
 export function CollectionPage() {
   const { slug = '' } = useParams();
-  const [page, setPage] = useState(1);
   const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get('page')) || 1);
   // the taxon opened in the collection's taxon tree
   const taxon = params.get('taxon') || undefined;
   const collection = useQuery({ queryKey: ['collection', slug], queryFn: () => getCollection(slug), retry: retryUnlessNotFound });
@@ -79,7 +78,11 @@ export function CollectionPage() {
                   {journals.data.results.map((s) => <JournalRow key={s.id} s={s} />)}
                 </ul>
               ) : <EmptyState title="No journals yet.">This collection has no public journals.</EmptyState>}
-              {pages > 1 ? <Pagination mt="lg" total={pages} value={page} onChange={setPage} /> : null}
+              {pages > 1 ? <Pagination mt="lg" total={pages} value={page} onChange={(p) => setParams((old) => {
+                const n = new URLSearchParams(old);
+                if (p > 1) n.set('page', String(p)); else n.delete('page');
+                return n;
+              })} /> : null}
             </>
           )}
       </Section>

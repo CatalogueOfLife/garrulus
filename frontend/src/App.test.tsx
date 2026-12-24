@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { App } from './App';
 import { server, emptyPage, meBody, signedOut, taxGroupHandler, xrHandler, sourcesHandler, work } from './test/server';
@@ -60,6 +61,30 @@ describe('App', () => {
     renderApp(<App />, '/unsubscribe?t=x');
     expect(await screen.findByRole('button', { name: 'A' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('starts a page at the top with the focus on its content, and keeps the place when a filter changes', async () => {
+    server.use(signedOut, xrHandler, sourcesHandler(), taxGroupHandler,
+      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 60, results: [work(1, 'Carabid revision')] })));
+    const user = userEvent.setup();
+    vi.mocked(window.scrollTo).mockClear();
+    renderApp(<App />, '/?code=ZOOLOGICAL');
+    await screen.findByText('Carabid revision');
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    // the next page of the list
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('offset=20'));
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('main')).toHaveFocus();
+    // a filter, which also goes back to the first page of the list
+    await user.click(screen.getByRole('button', { name: /^Taxonomic/ }));
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('offset'));
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
+    // another page of the site
+    await user.click(within(screen.getByRole('navigation', { name: 'Site' })).getByRole('link', { name: 'About' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/about$/));
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('main')).toHaveFocus();
   });
 
   it('shows the not-found page for an unknown path', async () => {

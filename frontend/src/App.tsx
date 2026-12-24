@@ -5,10 +5,12 @@ import { AppRoutes } from './routes';
 import { Footer } from './ui/Footer';
 import { PageHeader } from './ui/PageHeader';
 import styles from './ui/frame.module.css';
+import { useScrollToTop } from './useScrollToTop';
 
 export function App() {
   useTimeZoneProposal();
   useDesignParam();
+  useScrollToTop();
   const { pathname } = useLocation();
   // the search page `/` renders its big header (with the display wordmark) and then its own main landmark
   if (pathname === '/') {

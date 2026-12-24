@@ -34,6 +34,7 @@ window.ResizeObserver = class {
 };
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
+window.scrollTo = vi.fn();
 
 // Node's experimental localStorage warns without --localstorage-file; supply in-memory Storages (sessionStorage too).
 function memoryStorage(store: Map<string, string>) {
