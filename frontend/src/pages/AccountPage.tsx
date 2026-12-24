@@ -5,6 +5,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { deleteMe, downloadExport, patchMe, requestEmailChange, type DigestFrequency } from '../api';
 import { useMe } from '../auth/useMe';
 import { RegisteredJournals } from '../components/RegisteredJournals';
+import { SignInUnknown } from '../components/SignInUnknown';
+import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 
@@ -68,6 +70,7 @@ export function AccountPage() {
   const exp = useMutation({ mutationFn: downloadExport });
 
   if (me.isPending) return null;
+  if (loadFailed(me)) return <SignInUnknown me={me} />;
   if (!u) {
     return (
       <div className={styles.narrow}>

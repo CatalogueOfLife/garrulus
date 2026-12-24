@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getHits, type HitName } from '../api';
 import { useMe } from '../auth/useMe';
+import { SignInUnknown } from '../components/SignInUnknown';
 import { WorkList } from '../components/WorkList';
 import { shownHitNames } from '../hitNames';
 import { EmptyState } from '../ui/EmptyState';
@@ -41,6 +42,7 @@ export function HitsPage() {
   });
 
   if (me.isPending) return <Loader size="sm" />;
+  if (loadFailed(me)) return <SignInUnknown me={me} />;
   if (!me.data) {
     return <Text>Please <Anchor component={Link} to={`/signin?next=${encodeURIComponent('/hits' + (params.size ? `?${params}` : ''))}`}>sign in</Anchor> to see your hits.</Text>;
   }

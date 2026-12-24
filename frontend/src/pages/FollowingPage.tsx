@@ -7,6 +7,7 @@ import { useMe } from '../auth/useMe';
 import { CeasedBadge } from '../components/CeasedBadge';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { FollowDialog } from '../components/FollowButton';
+import { SignInUnknown } from '../components/SignInUnknown';
 import { EmptyState } from '../ui/EmptyState';
 import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
@@ -45,6 +46,7 @@ export function FollowingPage() {
   });
 
   if (me.isPending) return <Loader size="sm" />;
+  if (loadFailed(me)) return <SignInUnknown me={me} />;
   if (!me.data) {
     return <Text>Please <Anchor component={Link} to={`/signin?next=${encodeURIComponent('/following')}`}>sign in</Anchor> to see what you follow.</Text>;
   }
