@@ -24,7 +24,8 @@ Environment variables and properties of both apps, the task queue, harvesting by
   `GARRULUS_REGISTRATIONS_MAIL_CRON` (`0 */5 * * * *`, ShedLock `registration-mail`) mails the user once when a
   journal registered as a `CANDIDATE` becomes FOLLOWED (ACCEPTED) or EXCLUDED (DECLINED), never for withdrawn ones;
   `GARRULUS_REGISTRATIONS_ADMIN_NOTE_CRON` (`0 0 7 * * *` UTC) writes the admin notice `REGISTRATIONS_WAITING` (key
-  `registrations:<date>`) when registrations identified as candidates since the last such note still wait (count, up to
+  `registrations:<date>`) when registrations identified as candidates since the last such note that was mailed (a `FAILED`
+  or `SUPPRESSED` one does not count) still wait (count, up to
   20 lines with `<public URL>/admin/journals/<id>`; a typed address is marked and defanged, `hxxps://`, as are links in
   page titles). Account merges
   move registrations; `/api/me/export` includes them with their notes. `GARRULUS_WEB_ADDRESS` is the bind address

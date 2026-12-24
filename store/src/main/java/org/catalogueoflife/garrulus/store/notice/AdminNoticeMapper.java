@@ -20,8 +20,11 @@ public interface AdminNoticeMapper {
 
   int setOutcome(@Param("id") long id, @Param("outcome") String outcome);
 
-  /** The newest notice whose kind starts with the prefix and whose key starts with the prefix. */
-  @Nullable AdminNotice latest(@Param("kindPrefix") String kindPrefix, @Param("keyPrefix") String keyPrefix);
+  /**
+   * The newest notice whose kind starts with the prefix and whose key starts with the prefix, of those that were mailed
+   * or still wait for it: a FAILED or SUPPRESSED one reached nobody.
+   */
+  @Nullable AdminNotice latestDelivered(@Param("kindPrefix") String kindPrefix, @Param("keyPrefix") String keyPrefix);
 
   /** The newest {@code layer-*} notice of the layer (keys {@code layer-failing:<LAYER>:<day>} and alike). */
   @Nullable AdminNotice latestForLayer(@Param("layer") String layer);
