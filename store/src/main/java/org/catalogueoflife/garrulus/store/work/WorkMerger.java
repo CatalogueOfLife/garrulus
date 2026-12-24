@@ -2,6 +2,7 @@ package org.catalogueoflife.garrulus.store.work;
 
 import java.util.Set;
 import java.util.function.Function;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Pure per-field merge of an incoming harvest record into the stored work, by layer precedence. */
 public final class WorkMerger {
@@ -11,6 +12,7 @@ public final class WorkMerger {
 
   private static final Set<String> NAMED = Set.of("NAMES_FOUND", "MATCHED", "INDEXED", "NOTIFIED");
   private static final int WORST = Integer.MAX_VALUE;
+  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private WorkMerger() {}
 
@@ -55,7 +57,7 @@ public final class WorkMerger {
         pick(s.volume(), in.volume(), biblio),
         pick(s.issue(), in.issue(), biblio),
         pick(s.pages(), in.pages(), biblio),
-        pick(s.authors(), in.authors(), biblio),
+        sameJson(s.authors(), in.authors()) ? s.authors() : pick(s.authors(), in.authors(), biblio),
         pick(s.type(), in.type(), biblio),
         s.language(), // decided from evidence (LanguageService), never merged from a layer's raw value
         pick(s.oaStatus(), in.oaStatus(), access),
@@ -99,6 +101,12 @@ public final class WorkMerger {
       return stored;
     }
     return wins || stored == null ? incoming : stored;
+  }
+
+  /** The column is jsonb: what Postgres gives back has other spaces and key order than what a layer wrote. */
+  private static boolean sameJson(String stored, String incoming) {
+    return stored != null && incoming != null && (stored.equals(incoming)
+        || JSON.readTree(stored).equals(JSON.readTree(incoming)));
   }
 
   private static <T> T fill(T stored, T incoming) {

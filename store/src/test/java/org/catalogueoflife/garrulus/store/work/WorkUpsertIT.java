@@ -675,6 +675,16 @@ class WorkUpsertIT extends AbstractPostgresIT {
     assertThat(again.duplicateOf()).isNull();
   }
 
+  @Test
+  void aRepeatedRecordWithAuthorsIsNotWrittenAgain() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    Work in = rec("10.1234/again", null, 2025, "Read every night", "A. Doe");
+    long id = upsert.upsert(in, Layer.CROSSREF, ids(doi("10.1234/again"))).id();
+    jdbc.update("UPDATE work SET modified = '2026-01-01T00:00:00Z' WHERE id = ?", id);
+    upsert.upsert(in, Layer.CROSSREF, ids(doi("10.1234/again")));
+    assertThat(works.get(id).modified()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+  }
+
   private static Identifier url(String raw) {
     return IdScheme.id(IdScheme.URL, raw);
   }
