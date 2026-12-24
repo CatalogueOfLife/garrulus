@@ -65,10 +65,12 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   harvested and mined, but the PDF route asks no host with a reservation (any scheme or port, `tdmReservedHost`) and
   also reads each origin's TDMRep file (see pdf-route.md). `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
   `crawl_host` read or write is logged and the policy goes on from memory.
-- One request in flight per host key (`HostLimiter.enter` / `tryEnter`, `PoliteHttp`): a host listed in
+- Requests in flight per host key (`HostLimiter.enter` / `tryEnter`, `PoliteHttp`): a host listed in
   `garrulus.http.max-in-flight` (`GARRULUS_HTTP_MAX_IN_FLIGHT`, `host=n,...`, empty by default; each host is read as its
   limiter key, so `www.zobodat.at=1` limits `zobodat.at`; while `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 and its
-  interval at least 1 s whatever the configuration says: ZOBODAT allows 1 s between requests and never parallel ones) has a fair semaphore on its limiter, so
+  interval at least 1 s whatever the configuration says: ZOBODAT allows 1 s between requests and never parallel ones;
+  `api.crossref.org`, when not listed, gets Crossref's published limits: 3 at once with `CROSSREF_MAILTO`, else 1 at once
+  and 1 s between starts) has a fair semaphore on its limiter, so
   workers queue instead of overlapping. A request enters the slot before the spacing wait and leaves it when its body is
   read or the exchange failed, on every path; a redirect chain enters once per hop, on the hop's own key. Hosts not
   listed take no lock. The key is the host, `*.pensoft.net`, or `zobodat.at` (the site, every subdomain and every channel

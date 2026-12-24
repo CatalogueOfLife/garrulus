@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefWorks;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.layer.TextIn;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexWorks;
@@ -49,8 +50,9 @@ import tools.jackson.databind.JsonNode;
  * continuation and completes, so a crash re-runs at most one page. {@code ids} are the ISSNs of the batch, fixed on
  * its first page. The ISSNs are sorted and a batch is the first 40 after {@code after}, the last ISSN of the batch
  * before, so a source added or removed meanwhile neither skips nor repeats one (a payload of M2 has neither and
- * slices the current list by batch number). An outage ({@link HarvestOutage}) enqueues the batch again from its start in 30 minutes (Crossref
- * cursors expire after about 5 minutes) and leaves the run DEFERRED; any other failure marks the run FAILED and is thrown.
+ * slices the current list by batch number). An outage ({@link HarvestOutage}) enqueues the same page again in 30 minutes with
+ * {@code "resumed":true} and leaves the run DEFERRED; a cursor that Crossref refuses then starts the batch over. Any other
+ * failure marks the run FAILED and is thrown.
  *
  * <p>Per DOI: a known work only gets its JATS abstract when it has none (Crossref JATS keeps italics). An unknown DOI
  * is looked up in OpenAlex (free); found, it is upserted from OpenAlex, otherwise from the Crossref metadata. Both
@@ -122,16 +124,24 @@ public class CrossrefHarvestHandler implements TaskHandler {
         LOG.warn("Crossref harvest of {}, batch {}: {}; the page is retried at {}", date, batch, e.getMessage(),
             retryAt);
         runs.setState(runId, "DEFERRED", null);
-        // Crossref cursors expire after about 5 minutes, so the page is not continued 30 minutes later: the batch
-        // starts over (the works are upserts) under the key of its start
-        String pos = cursor == null ? WorksPager.pos(null, 1) : "start";
-        queue.enqueue(TYPE, payload(date, batch, null, ids, ids.isEmpty() ? after : null, runId), task.priority(),
-            HarvestOutage.key(key(date, batch, pos), retryAt), retryAt);
+        queue.enqueue(TYPE, payload(date, batch, cursor, ids, ids.isEmpty() ? after : null, runId, cursor != null),
+            task.priority(), HarvestOutage.key(key(date, batch, WorksPager.pos(cursor, 1)), retryAt), retryAt);
+        return;
+      }
+      if (p.path("resumed").asBoolean(false) && refused(e)) {
+        // Crossref no longer takes the cursor of a page that waited: the batch starts over (the works are upserts)
+        LOG.warn("Crossref harvest of {}, batch {}: the cursor is refused after an outage ({}), the batch starts over",
+            date, batch, e.getMessage());
+        continuation(task, date, batch, null, ids, null, runId, "start");
         return;
       }
       runs.setState(runId, "FAILED", WorksPager.error(e));
       throw e;
     }
+  }
+
+  private static boolean refused(RuntimeException e) {
+    return e instanceof HttpProblem p && p.status() >= 400 && p.status() < 500;
   }
 
   /** The ISSNs of the batch from the payload; empty for a payload of M2, which has none. */
@@ -327,11 +337,11 @@ public class CrossrefHarvestHandler implements TaskHandler {
 
   private void continuation(Task task, LocalDate date, int batch, @Nullable String cursor, List<String> ids,
       @Nullable String after, long runId, String pos) {
-    queue.enqueue(TYPE, payload(date, batch, cursor, ids, after, runId), task.priority(), key(date, batch, pos));
+    queue.enqueue(TYPE, payload(date, batch, cursor, ids, after, runId, false), task.priority(), key(date, batch, pos));
   }
 
   private static String payload(LocalDate date, int batch, @Nullable String cursor, List<String> ids,
-      @Nullable String after, long runId) {
+      @Nullable String after, long runId, boolean resumed) {
     Map<String, Object> m = WorksPager.map();
     m.put("date", date.toString());
     m.put("batch", batch);
@@ -339,6 +349,7 @@ public class CrossrefHarvestHandler implements TaskHandler {
     if (!ids.isEmpty()) m.put("ids", ids);
     if (after != null) m.put("after", after);
     m.put("runId", runId);
+    if (resumed) m.put("resumed", true);
     return WorksPager.json(m);
   }
 

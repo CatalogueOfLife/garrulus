@@ -112,6 +112,48 @@ class LinkWorkHandlerIT extends AbstractPostgresIT {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history", Integer.class)).isEqualTo(migrations);
   }
 
+  /** Each work indexed for the first time has a task of its own; the lookups take many works a request. */
+  @Test
+  void aTaskOfOneWorkAsksAboutTheQueuedOnesWithIt() {
+    workLookup.batchSize = 20;
+    List<Long> works = new java.util.ArrayList<>();
+    for (int i = 0; i < 5; i++) {
+      long w = indexed();
+      works.add(w);
+      LinkWorkHandler.enqueue(queue, w, TaskPriority.BACKGROUND, "link:w" + w);
+    }
+    Task t = queue.claim(java.util.Set.of(LinkWorkHandler.TYPE), "test", 1).getFirst();
+
+    handler.handle(t);
+
+    assertThat(workLookup.asked).hasSize(1);
+    assertThat(workLookup.asked.getFirst()).extracting(LinkTarget::id).containsExactlyInAnyOrderElementsOf(works);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'LINK_WORK' AND state = 'QUEUED'",
+        Long.class)).isZero();
+  }
+
+  @Test
+  void aRetryAfterAnOutageStillAsksAboutAllOfThem() {
+    workLookup.batchSize = 20;
+    workLookup.failure = () -> new ServiceOutageException("test", Instant.now(), null);
+    laterLookup.applies = false;
+    for (int i = 0; i < 3; i++) {
+      long w = indexed();
+      LinkWorkHandler.enqueue(queue, w, TaskPriority.BACKGROUND, "link:w" + w);
+    }
+    Task t = queue.claim(java.util.Set.of(LinkWorkHandler.TYPE), "test", 1).getFirst();
+    assertThatThrownBy(() -> handler.handle(t)).isInstanceOf(ServiceOutageException.class);
+    queue.defer(t.id(), t.attempts(), Instant.now().minusSeconds(1));
+    jdbc.update("UPDATE link_attempt SET next_try = now() - interval '1 hour' WHERE next_try IS NOT NULL");
+    workLookup.asked.clear();
+    workLookup.failure = null;
+
+    handler.handle(queue.claim(java.util.Set.of(LinkWorkHandler.TYPE), "test", 1).getFirst());
+
+    assertThat(workLookup.asked).hasSize(1);
+    assertThat(workLookup.asked.getFirst()).hasSize(3);
+  }
+
   @Test
   void schemesFilterSkipsLookupsThatProduceOtherSchemes() {
     long w = indexed();

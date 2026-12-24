@@ -108,6 +108,16 @@ public class TaskQueue {
   }
 
   /**
+   * For work that is cheaper in batches than one by one: the RUNNING task, whose payload is {@code {key: n}}, takes over
+   * at most {@code limit} due tasks of its type and priority with such a payload. They are DONE, and the task's stored
+   * payload becomes {@code {"ids": [n, …]}}, so a retry does them all. Returns the subjects taken over, for the caller to do
+   * with its own; none when the task was requeued and claimed again meanwhile.
+   */
+  public List<Long> absorb(Task task, String key, int limit) {
+    return limit <= 0 ? List.of() : mapper.absorb(task.id(), task.attempts(), key, limit);
+  }
+
+  /**
    * Back to QUEUED with run_after = now + baseBackoff * 2^(attempts-1) while attempts &lt; maxAttempts, else DEAD.
    * The exponent is capped at 16. Fenced by the attempt number like {@link #complete}; false when it did not apply.
    */

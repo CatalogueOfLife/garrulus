@@ -49,6 +49,13 @@ public interface TaskMapper {
   /** Returns the number of rows changed: 0 when the task is not RUNNING with that attempt number any more. */
   int complete(@Param("id") long id, @Param("attempt") int attempt);
 
+  /**
+   * The RUNNING task takes over at most {@code limit} due tasks of its type and priority whose payload is {@code {key: n}};
+   * returns their subjects.
+   */
+  List<Long> absorb(@Param("id") long id, @Param("attempt") int attempt, @Param("key") String key,
+      @Param("limit") int limit);
+
   /** Returns the number of rows changed: 0 when the task is not RUNNING with that attempt number any more. */
   int fail(@Param("id") long id, @Param("attempt") int attempt, @Param("error") String error,
            @Param("maxAttempts") int maxAttempts, @Param("backoffSeconds") double backoffSeconds);

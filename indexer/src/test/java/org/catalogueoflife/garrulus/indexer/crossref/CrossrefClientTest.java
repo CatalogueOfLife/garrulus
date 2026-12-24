@@ -70,4 +70,18 @@ class CrossrefClientTest {
     assertFalse(e.toString().contains("test-contact-value"), e.toString());
     assertFalse(String.valueOf(e.getMessage()).contains("test-contact-value"));
   }
+
+  /** Crossref sends a next cursor with the last page too; asking for it cost one empty request per listing. */
+  @Test
+  void aPageThatHoldsTheWholeListingIsTheLast(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/works")).willReturn(json(
+        "{\"message\":{\"total-results\":2,\"next-cursor\":\"c\",\"items\":[{\"DOI\":\"10.1/a\"},{\"DOI\":\"10.1/b\"}]}}")));
+    assertTrue(client(w, null).works("x", "*").last());
+    stubFor(get(urlPathEqualTo("/works")).willReturn(json(
+        "{\"message\":{\"total-results\":3,\"next-cursor\":\"c\",\"items\":[{\"DOI\":\"10.1/a\"},{\"DOI\":\"10.1/b\"}]}}")));
+    assertFalse(client(w, null).works("x", "*").last());
+    stubFor(get(urlPathEqualTo("/works")).willReturn(json(
+        "{\"message\":{\"next-cursor\":\"c\",\"items\":[{\"DOI\":\"10.1/a\"}]}}")));
+    assertFalse(client(w, null).works("x", "*").last(), "without a total only an empty page ends the listing");
+  }
 }
