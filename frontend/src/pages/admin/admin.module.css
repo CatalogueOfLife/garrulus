@@ -4,8 +4,9 @@
 .tableWrap { overflow-x: auto; }
 .table { border-collapse: collapse; width: 100%; font-size: var(--gr-type-meta-size); font-family: var(--gr-font-ui); font-stretch: var(--gr-ui-stretch); }
 /* break-word, not anywhere: anywhere lets the table shrink a column below its longest word, so short columns broke
-   letter by letter while a long error took the width; only .mono cells (errors, payloads, URLs) break anywhere */
+   letter by letter while a long error took the width; only .mono (errors, payloads, URLs) breaks anywhere */
 .table th, .table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--gr-rule-soft); vertical-align: top; overflow-wrap: break-word; }
+.table .mono { overflow-wrap: anywhere; }
 .table th { color: var(--gr-grey); font-weight: 500; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--gr-space-3); align-items: flex-end; margin-bottom: var(--gr-space-4); }
