@@ -372,8 +372,9 @@ export function filterToParams(filter: WorkFilter): URLSearchParams {
   return p;
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+/** A signal (React Query's) ends the request once nobody waits for its answer. */
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {
@@ -387,30 +388,30 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function searchWorks(filter: WorkFilter, facets: FacetName[] = []): Promise<WorkPage> {
+export function searchWorks(filter: WorkFilter, facets: FacetName[] = [], signal?: AbortSignal): Promise<WorkPage> {
   const p = filterToParams(filter);
   for (const f of facets) p.append('facet', f);
-  return getJson<WorkPage>(`/api/works?${p}`);
+  return getJson<WorkPage>(`/api/works?${p}`, signal);
 }
 export const getWork = (id: number | string) => getJson<WorkDetail>(`/api/works/${encodeURIComponent(id)}`);
 export const getName = (id: number | string) => getJson<NameFull>(`/api/names/${encodeURIComponent(id)}`);
-export const searchNames = (q: string, limit = 10) =>
-  getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`);
-export function getTaxonTree(q: { taxon?: string; source?: string; collection?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }) {
+export const searchNames = (q: string, limit = 10, signal?: AbortSignal) =>
+  getJson<NameHit[]>(`/api/names?${new URLSearchParams({ q, limit: String(limit) })}`, signal);
+export function getTaxonTree(q: { taxon?: string; source?: string; collection?: string; yearFrom?: string; yearTo?: string; acts?: boolean; all?: boolean }, signal?: AbortSignal) {
   const p = new URLSearchParams();
   for (const k of ['taxon', 'source', 'collection', 'yearFrom', 'yearTo'] as const) if (q[k]) p.set(k, q[k]!);
   // papers with an act on a name of each taxon (the works filter hasActs with a taxon counts the same)
   if (q.acts) p.set('hasActs', 'true');
   if (q.all) p.set('all', 'true');
-  return getJson<TaxonTree>(`/api/stats/taxa?${p}`);
+  return getJson<TaxonTree>(`/api/stats/taxa?${p}`, signal);
 }
 export const getTaxonStats = (id: string) => getJson<TaxonStats>(`/api/taxa/${encodeURIComponent(id)}/stats`);
 export const getDisciplines = () => getJson<Discipline[]>('/api/vocab/discipline');
 export const getSource = (id: number | string) => getJson<SourceDetail>(`/api/sources/${encodeURIComponent(id)}`);
-export const listSources = (params: { q?: string; level?: string; collection?: string; limit?: number; offset?: number } = {}) => {
+export const listSources = (params: { q?: string; level?: string; collection?: string; limit?: number; offset?: number } = {}, signal?: AbortSignal) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
-  return getJson<SourcePage>(`/api/sources?${p}`);
+  return getJson<SourcePage>(`/api/sources?${p}`, signal);
 };
 export const listCollections = (kind?: Collection['kind']) =>
   getJson<Collection[]>(kind ? `/api/collections?${new URLSearchParams({ kind })}` : '/api/collections');
@@ -433,8 +434,8 @@ export interface TaxonSuggestion {
 }
 
 /** The browser calls the CLB suggest API directly, in the pinned XR dataset. */
-export function suggestTaxa(xrKey: number, q: string): Promise<TaxonSuggestion[]> {
-  return getJson<TaxonSuggestion[]>(`${CLB_BASE}/dataset/${xrKey}/nameusage/suggest?${new URLSearchParams({ q })}`);
+export function suggestTaxa(xrKey: number, q: string, signal?: AbortSignal): Promise<TaxonSuggestion[]> {
+  return getJson<TaxonSuggestion[]>(`${CLB_BASE}/dataset/${xrKey}/nameusage/suggest?${new URLSearchParams({ q })}`, signal);
 }
 
 export interface ClbTaxon {

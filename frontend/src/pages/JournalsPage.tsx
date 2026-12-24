@@ -49,7 +49,7 @@ export function JournalsPage() {
 
   const list = useQuery({
     queryKey: ['journals', q, level, collection, page],
-    queryFn: () => listSources({ q, level, collection, limit: LIMIT, offset: (page - 1) * LIMIT }),
+    queryFn: ({ signal }) => listSources({ q, level, collection, limit: LIMIT, offset: (page - 1) * LIMIT }, signal),
     placeholderData: (prev) => prev,
   });
   const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections(), staleTime: 600_000 });

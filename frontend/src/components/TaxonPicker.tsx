@@ -39,7 +39,7 @@ export function TaxonPicker({ label, onPick, onClear }: Props) {
   const xrKey = xr.data?.key;
   const suggest = useQuery({
     queryKey: ['suggest', xrKey, debounced],
-    queryFn: () => suggestTaxa(xrKey!, debounced),
+    queryFn: ({ signal }) => suggestTaxa(xrKey!, debounced, signal),
     enabled: xrKey !== undefined && debounced.length >= 2,
   });
   const options = text.trim().length >= 2 ? suggest.data?.slice(0, 8) ?? [] : [];

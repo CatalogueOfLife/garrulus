@@ -41,7 +41,7 @@ export function TaxonTreeFacet({ focus, source, collection, yearFrom, yearTo, ac
   const all = allOf === (focus ?? '');
   const q = useQuery({
     queryKey: ['taxon-tree', focus, source, collection, yearFrom, yearTo, acts, all],
-    queryFn: () => getTaxonTree({ taxon: focus, source, collection, yearFrom, yearTo, acts, all }),
+    queryFn: ({ signal }) => getTaxonTree({ taxon: focus, source, collection, yearFrom, yearTo, acts, all }, signal),
     placeholderData: (prev) => prev,
     staleTime: 600_000,
   });

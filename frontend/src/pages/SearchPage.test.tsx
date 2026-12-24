@@ -373,6 +373,32 @@ describe('SearchPage in design Archive', () => {
     expect(screen.queryByText(/The pages end/)).toBeNull();
   });
 
+  it('aNewFilterEndsTheRequestOfTheLastOne', async () => {
+    const asked = new Map<string, AbortSignal | null | undefined>();
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('code') === 'ZOOLOGICAL') await new Promise(() => {}); // a slow search
+      return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
+    }));
+    const original = globalThis.fetch;
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      const code = new URL(String(url), 'http://localhost').searchParams.get('code');
+      if (code) asked.set(code, init?.signal);
+      return original(url, init);
+    });
+    try {
+      renderApp(<SearchPage />);
+      await screen.findByText('Carabid revision');
+      await userEvent.click(screen.getByRole('button', { name: /^Zoological/ }));
+      await waitFor(() => expect(asked.has('ZOOLOGICAL')).toBe(true));
+      expect(asked.get('ZOOLOGICAL')?.aborted).toBe(false);
+      await userEvent.click(screen.getByRole('button', { name: /^Botanical/ }));
+      await waitFor(() => expect(asked.has('BOTANICAL')).toBe(true));
+      expect(asked.get('ZOOLOGICAL')?.aborted).toBe(true);
+    } finally {
+      fetched.mockRestore();
+    }
+  });
+
   it('mentionedInInUrlAndRequest', async () => {
     const seen: string[] = [];
     server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {

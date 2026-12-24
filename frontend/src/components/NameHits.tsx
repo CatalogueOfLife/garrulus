@@ -29,9 +29,9 @@ export function NameHits({ q }: { q: string }) {
   const text = q.trim();
   const enabled = text.length >= 3;
   const xr = useQuery({ queryKey: ['xr'], queryFn: getXr, staleTime: Infinity });
-  const names = useQuery({ queryKey: ['names', text], queryFn: () => searchNames(text), enabled, retry: false });
+  const names = useQuery({ queryKey: ['names', text], queryFn: ({ signal }) => searchNames(text, undefined, signal), enabled, retry: false });
   const taxa = useQuery({
-    queryKey: ['suggest', xr.data?.key, text], queryFn: () => suggestTaxa(xr.data!.key, text), enabled: enabled && xr.data !== undefined, retry: false,
+    queryKey: ['suggest', xr.data?.key, text], queryFn: ({ signal }) => suggestTaxa(xr.data!.key, text, signal), enabled: enabled && xr.data !== undefined, retry: false,
   });
   const nameItems = (names.data ?? []).filter((n) => n.works > 0 && nameFits(n.name, text)).slice(0, MOST).map((n) => ({
     key: n.id, node: <><SciName name={n.name} rank={n.rank} kind={n.kind} to={`/name/${n.id}`} /> ({n.works.toLocaleString('en')})</>,

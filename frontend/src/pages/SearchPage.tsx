@@ -46,7 +46,7 @@ export function SearchPage() {
 
   const works = useQuery({
     queryKey: ['works', apiFilter],
-    queryFn: () => searchWorks(apiFilter, FACETS),
+    queryFn: ({ signal }) => searchWorks(apiFilter, FACETS, signal),
     placeholderData: (prev) => prev,
   });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });

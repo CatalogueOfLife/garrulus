@@ -66,7 +66,7 @@ export function SourcePage() {
   const yearFilter = year ? { yearFrom: String(year), yearTo: String(year) } : {};
   const works = useQuery({
     queryKey: ['source-works', id, mentionedIn, language, flags, year, taxon],
-    queryFn: () => searchWorks({ source: id, limit: '10', taxon, mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn']),
+    queryFn: ({ signal }) => searchWorks({ source: id, limit: '10', taxon, mentionedIn, language, ...flagFilter, ...yearFilter }, ['mentionedIn'], signal),
   });
   // the search page with the same filters; it lists named works by default, so "all" is said when that is not chosen here
   const allLink = new URLSearchParams({ source: id });
