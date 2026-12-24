@@ -9,6 +9,7 @@ import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
 import { FrontChips, FrontGrid, isFrontPageFilter } from '../components/FrontPage';
 import { WorkList } from '../components/WorkList';
 import { HeadRow } from '../ui/HeadRow';
+import { loadFailed } from '../ui/NotFound';
 import { PageHeader } from '../ui/PageHeader';
 import { SideColumn } from '../ui/SideColumn';
 import frame from '../ui/frame.module.css';
@@ -123,7 +124,7 @@ export function SearchPage() {
     </HeadRow>
   );
 
-  const results = works.isError ? (
+  const results = loadFailed(works) ? (
     <Alert color="red" title="Search failed">
       {works.error instanceof ApiError ? works.error.message : 'The search is unavailable. Try again later.'}
     </Alert>

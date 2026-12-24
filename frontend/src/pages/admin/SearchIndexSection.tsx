@@ -4,9 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAdminSearch, rebuildSearch, type AdminSearch } from '../../api';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import classes from './admin.module.css';
-import { QueryState, errMessage } from './adminUi';
+import { QueryState, errMessage, timeText } from './adminUi';
 import { bytesText, seconds } from './adminTables';
-import { timeText } from './ServicesSection';
 
 const POLL_MS = 30_000;
 

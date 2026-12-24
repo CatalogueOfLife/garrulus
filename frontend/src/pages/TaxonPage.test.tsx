@@ -77,6 +77,22 @@ describe('TaxonPage', () => {
     expect(screen.getByRole('link', { name: 'Go to the search' })).toHaveAttribute('href', '/');
   });
 
+  it('showsThePapersWhenChecklistBankIsDown', async () => {
+    server.use(
+      xrHandler,
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/T1', () => new HttpResponse(null, { status: 503 })),
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/T1/classification', () => new HttpResponse(null, { status: 503 })),
+      http.get('/api/taxa/T1/stats', () => HttpResponse.json({ taxonId: 'T1', total: 6, mainSubjectTotal: 3, years: [] })),
+      http.get('/api/works', ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('hasActs')
+        ? emptyPage : { ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+      http.get('/api/works/1', () => HttpResponse.json({ id: 1, contexts: [] })),
+    );
+    renderApp(<Routes><Route path="/taxon/:id" element={<TaxonPage />} /></Routes>, '/taxon/T1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Taxon T1' })).toBeInTheDocument();
+    expect(screen.getByText(/could not be loaded from the Catalogue of Life/)).toBeInTheDocument();
+    expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
+  });
+
   it('languageBreakdownAndMentionedIn', async () => {
     const seen: URLSearchParams[] = [];
     server.use(

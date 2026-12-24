@@ -3,22 +3,12 @@ import { Alert, Button, VisuallyHidden } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAdminServices, testAdminService, type ServiceStatus } from '../../api';
 import classes from './admin.module.css';
-import { QueryState, errMessage } from './adminUi';
+import { QueryState, errMessage, timeText } from './adminUi';
 
 const SLOW_POLL_MS = 30_000;
 const FAST_POLL_MS = 3_000;
 
 const STATE_WORD: Record<ServiceStatus['state'], string> = { UP: 'Up', DOWN: 'Down', UNKNOWN: '—' };
-
-/** A compact local time: the clock for today, "Dec 10 07:41" for other days. */
-export function timeText(iso: string | null | undefined, now = new Date()): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const clock = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  if (d.toDateString() === now.toDateString()) return clock;
-  return `${d.toLocaleDateString('en', { month: 'short', day: 'numeric' })} ${clock}`;
-}
 
 /** How long ago, as in "12m", "1h 37m", "3d"; `now` is the caller's clock reading in ms. */
 export function durationText(iso: string | null | undefined, now: number): string {

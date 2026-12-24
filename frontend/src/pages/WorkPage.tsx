@@ -13,7 +13,7 @@ import { isEnglish, languageName } from '../languages';
 import { Section } from '../components/Section';
 import { JournalLine } from '../ui/JournalLine';
 import { MetaLine } from '../ui/MetaLine';
-import { NotFound, isNotFound } from '../ui/NotFound';
+import { NotFound, isNotFound, loadFailed } from '../ui/NotFound';
 import { paragraphs } from '../ui/paragraphs';
 import { SciName } from '../ui/SciName';
 import { SciTitle } from '../ui/SciTitle';
@@ -65,7 +65,7 @@ export function WorkPage() {
   const w = q.data;
   const newspaper = useDesign()[0] === 'newspaper';
   usePageTitle(w?.title || `Work ${id}`);
-  if (q.isError) {
+  if (loadFailed(q)) {
     return isNotFound(q.error)
       ? <NotFound title="Paper not found">There is no paper at this address.</NotFound>
       : <Alert color="red">{(q.error as Error).message}</Alert>;

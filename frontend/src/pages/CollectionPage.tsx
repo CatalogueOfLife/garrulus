@@ -10,7 +10,7 @@ import { Section } from '../components/Section';
 import { TaxonTreeFacet } from '../components/TaxonTreeFacet';
 import { DetailHead } from '../ui/DetailHead';
 import { EmptyState } from '../ui/EmptyState';
-import { NotFound, isNotFound, retryUnlessNotFound } from '../ui/NotFound';
+import { NotFound, isNotFound, loadFailed, retryUnlessNotFound } from '../ui/NotFound';
 import classes from '../ui/detail.module.css';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -34,7 +34,7 @@ export function CollectionPage() {
   const c = collection.data;
   usePageTitle(c?.title ?? 'Collection');
 
-  if (collection.isError) {
+  if (loadFailed(collection)) {
     return isNotFound(collection.error)
       ? <NotFound title="Collection not found">There is no collection at this address.</NotFound>
       : <Alert color="red">{(collection.error as Error).message}</Alert>;
@@ -69,7 +69,7 @@ export function CollectionPage() {
         note="Papers of the journals of this collection naming each taxon, all years." />
 
       <Section title="Journals">
-        {journals.isError ? <Alert color="red">{(journals.error as Error).message}</Alert>
+        {loadFailed(journals) ? <Alert color="red">{(journals.error as Error).message}</Alert>
           : !journals.data ? <Loader size="sm" />
           : (
             <>

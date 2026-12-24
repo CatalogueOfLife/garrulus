@@ -16,7 +16,7 @@ import { FacetGroup } from '../ui/FacetGroup';
 import { TaxonTreeFacet } from '../components/TaxonTreeFacet';
 import { WorkList } from '../components/WorkList';
 import { DetailHead } from '../ui/DetailHead';
-import { NotFound, isNotFound } from '../ui/NotFound';
+import { NotFound, isNotFound, loadFailed } from '../ui/NotFound';
 import { SideColumn } from '../ui/SideColumn';
 import { StatRows, type StatRow } from '../ui/StatRows';
 import { sentence } from '../ui/sentence';
@@ -89,7 +89,7 @@ export function SourcePage() {
   }, [survivor, search, navigate]);
   usePageTitle(s?.title ?? `Journal ${id}`);
 
-  if (source.isError) {
+  if (loadFailed(source)) {
     return isNotFound(source.error)
       ? <NotFound title="Journal not found">There is no journal at this address.</NotFound>
       : <Alert color="red">{(source.error as Error).message}</Alert>;
@@ -145,7 +145,7 @@ export function SourcePage() {
           <Section title="Recent papers">
             {(() => {
               const list = filtered ? works.data?.results : s.recentWorks;
-              if (filtered && works.isError) return <Alert color="red">{(works.error as Error).message}</Alert>;
+              if (filtered && loadFailed(works)) return <Alert color="red">{(works.error as Error).message}</Alert>;
               if (!list) return <Loader size="sm" />;
               const total = filtered && works.data ? <Text size="sm" c="dimmed" mb="xs">
                 {works.data.total.toLocaleString('en')} {works.data.total === 1 ? 'paper' : 'papers'}{year ? ` of ${year}` : ''}

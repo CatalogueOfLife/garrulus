@@ -6,6 +6,7 @@ import { useMe } from '../auth/useMe';
 import { WorkList } from '../components/WorkList';
 import { shownHitNames } from '../hitNames';
 import { EmptyState } from '../ui/EmptyState';
+import { loadFailed } from '../ui/NotFound';
 import { formatDate } from '../ui/MetaLine';
 import { SciName } from '../ui/SciName';
 import styles from '../ui/pages.module.css';
@@ -54,7 +55,7 @@ export function HitsPage() {
     <div>
       <h1 className={styles.pageTitle}>My hits</h1>
       {subscription ? <p className={styles.count}><Anchor component={Link} to="/hits" inherit>Show all hits</Anchor></p> : null}
-      {hits.isError ? <Alert color="red">{(hits.error as Error).message}</Alert>
+      {loadFailed(hits) ? <Alert color="red">{(hits.error as Error).message}</Alert>
         : !hits.data ? <Loader size="sm" />
         : results.length === 0 ? (
           <EmptyState title={offset ? 'No more hits' : 'No hits yet'}>

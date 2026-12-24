@@ -1,20 +1,44 @@
 import type { ReactNode } from 'react';
 import { Alert, Loader } from '@mantine/core';
 import { ApiError, type RouteHolder } from '../../api';
+import { loadFailed } from '../../ui/NotFound';
 import { NOT_ADMIN } from './AdminLayout';
 import classes from './admin.module.css';
 
-/** Loading, error (403 reads as "not an admin") or the content. */
+/**
+ * Loading, error (403 reads as "not an admin") or the content. A failed refetch keeps the content, with a line that
+ * says how old it is; a 403 or 404 on a refetch replaces it.
+ */
 export function QueryState({ query, children }: {
-  query: { isPending: boolean; isError: boolean; error: unknown };
+  query: { isPending: boolean; isError: boolean; error: unknown; data?: unknown; dataUpdatedAt?: number };
   children: ReactNode;
 }) {
-  if (query.isError) {
-    const e = query.error;
-    return <Alert color="red">{e instanceof ApiError && e.status === 403 ? NOT_ADMIN : (e as Error).message}</Alert>;
+  const e = query.error;
+  const forbidden = e instanceof ApiError && e.status === 403;
+  if (query.isError && (forbidden || loadFailed(query))) {
+    return <Alert color="red">{forbidden ? NOT_ADMIN : (e as Error).message}</Alert>;
   }
   if (query.isPending) return <Loader size="sm" />;
-  return <>{children}</>;
+  return (
+    <>
+      {query.isError && (
+        <p className={classes.muted} role="status">
+          Could not refresh ({(e as Error).message}): shown as of {timeText(new Date(query.dataUpdatedAt ?? 0).toISOString())}.
+        </p>
+      )}
+      {children}
+    </>
+  );
+}
+
+/** A compact local time: the clock for today, "Dec 10 07:41" for other days. */
+export function timeText(iso: string | null | undefined, now = new Date()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const clock = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return clock;
+  return `${d.toLocaleDateString('en', { month: 'short', day: 'numeric' })} ${clock}`;
 }
 
 /** What a 409 that names the route holding a feed URL says (`{routeId, sourceId, sourceTitle}`), else null. */

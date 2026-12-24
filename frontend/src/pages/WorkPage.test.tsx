@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router-dom';
 import { WorkPage } from './WorkPage';
 import { server } from '../test/server';
 import { renderApp } from '../test/render';
+import { refocus } from '../test/refocus';
 import type { MentionSpan, NameDetail, WorkDetail } from '../api';
 
 const nm = (id: number, name: string, over: Partial<NameDetail> = {}): NameDetail => ({
@@ -242,5 +243,17 @@ describe('WorkPage', () => {
     mount({ ...base, title: '中文', abstract: '摘要', language: 'zh', titleLang: 'zh', abstractLang: 'zh' });
     await screen.findByRole('heading', { level: 1 });
     expect(await screen.findAllByText(/use its Translate option/)).toHaveLength(1);
+  });
+
+  it('aFailedRefetchKeepsThePaper', async () => {
+    mount({ ...base, title: 'A revision of Carabus' });
+    await screen.findByRole('heading', { level: 1, name: 'A revision of Carabus' });
+    let asked = 0;
+    server.use(http.get('/api/works/:id', () => { asked++; return new HttpResponse('Bad gateway', { status: 502 }); }));
+    await refocus();
+    await waitFor(() => expect(asked).toBeGreaterThan(0));
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(screen.getByRole('heading', { level: 1, name: 'A revision of Carabus' })).toBeInTheDocument();
+    expect(screen.queryByText(/Request failed/)).toBeNull();
   });
 });

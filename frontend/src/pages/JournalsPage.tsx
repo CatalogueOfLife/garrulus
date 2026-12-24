@@ -8,6 +8,7 @@ import { useMe } from '../auth/useMe';
 import { JournalRow } from '../components/JournalRow';
 import { RegisterJournalDialog } from '../components/RegisterJournalDialog';
 import { EmptyState } from '../ui/EmptyState';
+import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 import { levelLabel } from '../ui/tierLabel';
@@ -77,7 +78,7 @@ export function JournalsPage() {
           ))}
         </Text>
       ) : null}
-      {list.isError ? <Alert color="red">{(list.error as Error).message}</Alert>
+      {loadFailed(list) ? <Alert color="red">{(list.error as Error).message}</Alert>
         : !list.data ? <Loader size="sm" /> : (
           <>
             <p className={styles.count}>{list.data.total} {list.data.total === 1 ? 'journal' : 'journals'}</p>

@@ -8,6 +8,7 @@ import { CeasedBadge } from '../components/CeasedBadge';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { FollowDialog } from '../components/FollowButton';
 import { EmptyState } from '../ui/EmptyState';
+import { loadFailed } from '../ui/NotFound';
 import styles from '../ui/pages.module.css';
 import { usePageTitle } from '../usePageTitle';
 
@@ -57,7 +58,7 @@ export function FollowingPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Following</h1>
-      {subs.isError ? <Alert color="red">{(subs.error as Error).message}</Alert>
+      {loadFailed(subs) ? <Alert color="red">{(subs.error as Error).message}</Alert>
         : !subs.data ? <Loader size="sm" />
         : subs.data.length === 0 ? (
           <EmptyState title="You follow nothing yet">
