@@ -301,6 +301,10 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | Variable | Property | Default | What it does |
 |---|---|---|---|
 | `GARRULUS_FINDER_URL` | `garrulus.finder.url` | blank | A finder service; else the finder is built in process from `FINDER_DICTIONARY`. With neither, name finding waits. |
+| `GARRULUS_FINDER_HELPERS` | `garrulus.finder.helpers` | blank | Finder services on other machines that take long documents off the in-process finder: `URL=calls at once`, comma-separated (`http://127.0.0.1:18095=4`). What they do not answer is found in process ([docs/running.md](docs/running.md#finder-helpers-on-other-machines)). |
+| `GARRULUS_FINDER_TOKEN` | `garrulus.finder.token` | blank | Token sent to the finder service and the helpers (their `FINDER_SERVICE_TOKEN`). |
+| `GARRULUS_FINDER_HELPER_MIN_CHARS` | `garrulus.finder.helper-min-chars` | `20000` | Shorter documents never go to a helper. |
+| `GARRULUS_FINDER_HELPER_TIMEOUT` | `garrulus.finder.helper-timeout` | `1m` | Longest a helper may take for a document; then it is found in process. |
 | `GARRULUS_DICTIONARY_DIR` | `garrulus.finder.dictionary-dir` | blank | Folder of `dictionary-<xrKey>.bin`; the indexer builds a new release's dictionary there (blank = off). |
 | `GARRULUS_XR_ZIP_URL` | `garrulus.finder.xr-zip-url` | `https://download.checklistbank.org/col/xr_latest_coldp.zip` | COL XR in ColDP, for the dictionary and COL reference discovery. |
 | `GARRULUS_XR_ZIP_READ_TIMEOUT` | `garrulus.finder.xr-zip-read-timeout` | `5m` | The XR download silent that long is broken off. |

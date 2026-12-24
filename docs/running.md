@@ -82,6 +82,38 @@ Environment variables and properties of both apps, the task queue, harvesting by
   the indexer, `garrulus.dotenv` replaces that import list; the ITs use it to read no `.env` at all.
 - Port clash (for example a CLB `WsMatchingServer` on 8080 or 8081): `SERVER_PORT=9080 mvn -pl web spring-boot:run`.
 
+## Finder helpers on other machines
+
+A laptop can take long documents off the indexer's finder (ADR-0018). It is meant for a finder rollout (`REPROCESS_NAMES` of
+all works); the daily queue waits for other sites, not for the finder. Use only machines of our own: the whole text is
+sent, also of articles whose text Garrulus may not keep.
+
+1. On the laptop, build the finder service from the commit that is deployed (`mvn -B -DskipTests -pl finder-service -am package`)
+   and start the pinned gnfinder (v1.5.0, see "gnfinder" in CLAUDE.md; Homebrew has an older one; it
+   listens on all interfaces, so keep port 8778 closed to other hosts).
+2. Copy the `dictionary-<xrKey>.bin` of the current release from the VM's `GARRULUS_DICTIONARY_DIR` into a folder there. After an XR
+   switch copy the new one into the same folder; no restart is needed.
+3. Start it on loopback, with the VM's `FINDER_CONFIG` file if it has one. Its heap has to hold two dictionaries while it
+   changes from one to the next:
+
+   ```
+   FINDER_DICTIONARY_DIR=$HOME/garrulus/dictionaries FINDER_SERVICE_TOKEN=<a long random word> \
+     java -Xmx4g -jar finder-service/target/garrulus-finder-service-0.1.0-SNAPSHOT.jar
+   ```
+4. Open the tunnel from the laptop; the port then exists on the VM's loopback only. `caffeinate -i` (macOS) keeps the laptop awake:
+
+   ```
+   caffeinate -i ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -R 127.0.0.1:18095:127.0.0.1:8095 <VM>
+   ```
+5. In the indexer's environment set `GARRULUS_FINDER_HELPERS=http://127.0.0.1:18095=4` (at most 4 documents there at once; about
+   the laptop's performance cores) and `GARRULUS_FINDER_TOKEN` to the same word, and restart it.
+
+The indexer's log says `Finder helper ...: in use` at the first long document, or why it is not used: another version,
+configHash or dictionary, another reading of the check text (another gnfinder or build), no connection. It then tries again
+every 5 minutes. When the laptop sleeps or the tunnel closes, the indexer goes on alone; nothing has to be switched off.
+`GARRULUS_FINDER_HELPER_MIN_CHARS` (20000) and `GARRULUS_FINDER_HELPER_TIMEOUT` (1m) say which documents go there and for how
+long. More `GARRULUS_INDEXER_WORKERS` make more use of a helper, but all of them find names in process while it is away.
+
 ## Harvesting by hand and admin endpoints
 
 All of these need `ADMIN_TOKEN` on `web` and the header `X-Admin-Token: $ADMIN_TOKEN` (or, in a browser, an admin

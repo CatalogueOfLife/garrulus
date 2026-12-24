@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +22,7 @@ import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.api.NameKind;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderException;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
+import org.catalogueoflife.garrulus.finder.remote.FinderBusyException;
 import org.catalogueoflife.garrulus.finder.remote.RemoteNameFinder;
 import org.catalogueoflife.garrulus.indexer.service.Service;
 import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
@@ -68,7 +70,7 @@ class FindNamesHandlerTest {
     DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     beans.registerSingleton("finder", finder);
     return new FindNamesHandler(beans.getBeanProvider(NameFinder.class), null, null, null, null, null, null, null,
-        Clock.systemUTC(), null, register);
+        Clock.systemUTC(), null, register, new FinderHelpers("", "", "", 0, Duration.ZERO, Clock.systemUTC()));
   }
 
   @Test
@@ -104,6 +106,18 @@ class FindNamesHandlerTest {
     GnfinderException bad = assertThrows(GnfinderException.class,
         () -> h.guarded(() -> { throw new GnfinderException("gnfinder at x returned HTTP 500"); }));
     assertThat(bad).isNotInstanceOf(ServiceOutageException.class);
+    assertThat(register.state("GNFINDER").state()).isEqualTo("UP");
+  }
+
+  @Test
+  void aBusyFinderServiceIsUpAndItsTaskComesBackSoon() {
+    ServiceRegister register = register();
+    FindNamesHandler h = handler(new DownFinder(), register);
+    for (int i = 0; i < 4; i++) {
+      ServiceOutageException e = assertThrows(ServiceOutageException.class,
+          () -> h.guarded(() -> { throw new FinderBusyException("HTTP 429"); }));
+      assertThat(Duration.between(Instant.now(), e.retryAt())).isLessThanOrEqualTo(FinderCalls.BUSY_DELAY);
+    }
     assertThat(register.state("GNFINDER").state()).isEqualTo("UP");
   }
 

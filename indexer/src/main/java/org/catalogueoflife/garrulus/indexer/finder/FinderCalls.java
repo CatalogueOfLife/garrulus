@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.function.Supplier;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.gnfinder.GnfinderUnavailableException;
+import org.catalogueoflife.garrulus.finder.remote.FinderBusyException;
 import org.catalogueoflife.garrulus.finder.remote.FinderUnavailableException;
 import org.catalogueoflife.garrulus.finder.remote.RemoteNameFinder;
 import org.catalogueoflife.garrulus.indexer.service.Permit;
@@ -18,11 +19,14 @@ import org.jspecify.annotations.Nullable;
  * down, a call throws {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} without calling the finder (the
  * dispatcher defers the task). An unavailable gnfinder or finder service ({@link GnfinderUnavailableException},
  * {@link FinderUnavailableException} in the cause chain) is a failure and a {@link ServiceOutageException} that defers
- * the task without using an attempt. Any other outcome, a result or another error (a 500, a 4xx or a read timeout on one
+ * the task without using an attempt. A finder service that runs as many calls as it allows (429,
+ * {@link FinderBusyException}) is up; its task comes back after a minute, without using an attempt either. Any other outcome, a result or another error (a 500, a 4xx or a read timeout on one
  * document), means the service answered or took the request: ok, so a passive test that meets a bad document ends the
  * hold.
  */
 public final class FinderCalls {
+
+  static final Duration BUSY_DELAY = Duration.ofMinutes(1);
 
   private final ServiceRegister register;
   private final String serviceId;
@@ -68,6 +72,10 @@ public final class FinderCalls {
         if (service != null) {
           if (permit != null) failed(permit, t);
           throw new ServiceOutageException(service, clock.instant().plus(outageDelay), e);
+        }
+        if (t instanceof FinderBusyException) {
+          if (permit != null) permit.ok();
+          throw new ServiceOutageException("finder", clock.instant().plus(BUSY_DELAY), e);
         }
         if (t.getCause() == t) break;
       }

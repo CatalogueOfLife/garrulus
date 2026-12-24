@@ -72,7 +72,8 @@ import tools.jackson.databind.node.ObjectNode;
  * answer; while the service is held down, the task fails fast with
  * {@link org.catalogueoflife.garrulus.indexer.service.ServiceDown} (the dispatcher defers it) without calling the
  * finder. The finder's info is not reported: it is local in the pipeline, and a finder service is asked for it only once
- * ({@code /v1/info}, then kept).
+ * ({@code /v1/info}, then kept). A long document may first go to a {@link FinderHelpers helper} on another machine, which
+ * is not reported: when it fails, the finder is asked in the same run.
  */
 @Component
 public class FindNamesHandler implements TaskHandler {
@@ -99,11 +100,13 @@ public class FindNamesHandler implements TaskHandler {
   private final LanguageService languages;
   /** The finder calls, reported to the service register. */
   private final FinderCalls calls;
+  private final FinderHelpers helpers;
 
   public FindNamesHandler(ObjectProvider<NameFinder> finder, DocumentLoader loader, Spool spool, WorkMapper works,
       ContentMapper contents, IndexMapper index, TaskQueue queue, TransactionTemplate tx, Clock clock,
-      LanguageService languages, ServiceRegister register) {
+      LanguageService languages, ServiceRegister register, FinderHelpers helpers) {
     this.languages = languages;
+    this.helpers = helpers;
     this.finder = finder.getIfAvailable();
     this.calls = new FinderCalls(this.finder, register, clock, OUTAGE_DELAY);
     this.loader = loader;
@@ -163,7 +166,7 @@ public class FindNamesHandler implements TaskHandler {
     Map<String, String> diagnostics = new LinkedHashMap<>(loaded.diagnostics());
 
     // a document without blocks has no text: no finder call, no mentions
-    FinderResult result = doc.blocks().isEmpty() ? null : guarded(() -> finder.find(doc, FinderOptions.defaults()));
+    FinderResult result = doc.blocks().isEmpty() ? null : find(doc);
     FinderInfo info = result == null ? info() : result.info();
     if (result != null) diagnostics.putAll(result.diagnostics());
 
@@ -268,6 +271,12 @@ public class FindNamesHandler implements TaskHandler {
         "match:" + workId + ":" + runId + ":" + namedSha.substring(0, 12), task.runAfter());
     spool.delete(workId, namedSha);
     spool.delete(workId, loadedSha);
+  }
+
+  /** A long document by a helper on another machine, if one is free and well; else, and if that fails, by the finder. */
+  private FinderResult find(Document doc) {
+    FinderResult r = helpers.find(finder, doc, FinderOptions.defaults());
+    return r != null ? r : guarded(() -> finder.find(doc, FinderOptions.defaults()));
   }
 
   /** The register's id of the service the finder calls: {@code FINDER} for a finder service, else {@code GNFINDER}. */
