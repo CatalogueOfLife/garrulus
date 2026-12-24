@@ -7,9 +7,11 @@ import { MantineProvider } from '@mantine/core';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
+import { reloadOnMissingFile } from './lazyPart';
 import { createQueryClient } from './queryClient';
 import { cssVariablesResolver, theme } from './theme';
 
+reloadOnMissingFile();
 const queryClient = createQueryClient();
 
 createRoot(document.getElementById('root')!).render(

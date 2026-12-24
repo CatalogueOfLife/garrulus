@@ -1,4 +1,6 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense } from 'react';
+import { Loader } from '@mantine/core';
+import { Route, Routes } from 'react-router-dom';
 import { NotFound } from './ui/NotFound';
 import { SearchPage } from './pages/SearchPage';
 import { NamePage } from './pages/NamePage';
@@ -18,15 +20,10 @@ import { AboutPage } from './pages/AboutPage';
 import { AttributionsPage } from './pages/AttributionsPage';
 import { ProtocolsPage } from './pages/ProtocolsPage';
 import { DesignPage } from './pages/DesignPage';
-import { AdminLayout } from './pages/admin/AdminLayout';
-import { AdminJournalsPage } from './pages/admin/AdminJournalsPage';
-import { AdminJournalPage } from './pages/admin/AdminJournalPage';
-import { AdminCollectionsPage } from './pages/admin/AdminCollectionsPage';
-import { AdminLookupPage } from './pages/admin/AdminLookupPage';
-import { AdminLayersPage } from './pages/admin/AdminLayersPage';
-import { AdminRoutesPage } from './pages/admin/AdminRoutesPage';
-import { AdminStatusPage } from './pages/admin/AdminStatusPage';
-import { AdminTasksPage } from './pages/admin/AdminTasksPage';
+import { lazyPart } from './lazyPart';
+
+/** The admin pages are a file of their own: only an admin's browser loads them. */
+const AdminRoutes = lazyPart(() => import('./pages/admin/AdminRoutes'));
 
 export function AppRoutes() {
   return (
@@ -49,17 +46,7 @@ export function AppRoutes() {
       <Route path="/protocols" element={<ProtocolsPage />} />
       <Route path="/hits" element={<HitsPage />} />
       <Route path="/design" element={<DesignPage />} />
-      <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<Navigate to="/admin/journals" replace />} />
-        <Route path="journals" element={<AdminJournalsPage />} />
-        <Route path="journals/:id" element={<AdminJournalPage />} />
-        <Route path="collections" element={<AdminCollectionsPage />} />
-        <Route path="lookups/:id" element={<AdminLookupPage />} />
-        <Route path="routes" element={<AdminRoutesPage />} />
-        <Route path="layers" element={<AdminLayersPage />} />
-        <Route path="status" element={<AdminStatusPage />} />
-        <Route path="tasks" element={<AdminTasksPage />} />
-      </Route>
+      <Route path="/admin/*" element={<Suspense fallback={<Loader size="sm" />}><AdminRoutes /></Suspense>} />
       <Route path="*" element={<NotFound title="Page not found">There is nothing at this address.</NotFound>} />
     </Routes>
   );
