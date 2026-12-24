@@ -33,6 +33,15 @@ public interface SearchStateMapper {
   /** Deletes the rows up to and including the position. */
   int purgeOutbox(@Param("upTo") OutboxPos upTo);
 
+  /** The next transaction id of this database's cluster: every position ever read here is at or before it. */
+  long nextXid();
+
+  /**
+   * Deletes the rows whose transaction id this cluster has not given out yet: they came with a restore from another
+   * one, and no index would pass them until its own transaction ids got there. Returns the rows deleted.
+   */
+  int purgeForeignOutbox();
+
   /** A new BUILDING index whose build starts, and whose outbox cursor stands, at {@code start}. */
   void insertIndex(@Param("name") String name, @Param("version") int version, @Param("start") OutboxPos start,
       @Param("taskKey") @Nullable String taskKey);

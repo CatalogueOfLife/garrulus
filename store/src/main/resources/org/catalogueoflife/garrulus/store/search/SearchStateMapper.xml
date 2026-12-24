@@ -91,6 +91,14 @@
     DELETE FROM search_outbox WHERE (xid, seq) &lt;= (#{upTo.xid}::text::xid8, #{upTo.seq})
   </delete>
 
+  <select id="nextXid" resultType="_long">
+    SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint
+  </select>
+
+  <delete id="purgeForeignOutbox">
+    DELETE FROM search_outbox WHERE xid &gt;= pg_snapshot_xmax(pg_current_snapshot())
+  </delete>
+
   <insert id="insertIndex">
     INSERT INTO search_index (name, schema_version, state, start_xid, start_seq, cursor_xid, cursor_seq, task_key)
     VALUES (#{name}, #{version}, 'BUILDING', #{start.xid}, #{start.seq}, #{start.xid}, #{start.seq}, #{taskKey})

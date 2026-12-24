@@ -461,6 +461,49 @@ class SearchRebuildIT extends AbstractPostgresIT {
     assertThat(aliasTarget(alias)).isEqualTo(liveRow().name()).isNotEqualTo(live);
   }
 
+  /**
+   * After a dump and restore the cluster counts its transactions from the start again: the stored cursor is far ahead,
+   * and the sync finds nothing to do for ever while every work changes.
+   */
+  @Test
+  void bootstrapRebuildsAfterARestoreIntoANewCluster() throws IOException {
+    listed("Restoreword one");
+    rebuild("{}", "search-rebuild:first");
+    awaitBuilt();
+    String old = liveRow().name();
+    jdbc.update("DELETE FROM task WHERE type = ?", TYPE);
+    bootstrap.onReady();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = ?", Integer.class, TYPE)).isZero();
+
+    long ahead = state.nextXid() + 1_000_000_000L;
+    jdbc.update("UPDATE search_index SET cursor_xid = ? WHERE name = ?", ahead, old);
+    String restoredBuild = fakeBuild("20310101-000000"); // one that ran when the dump was taken
+    jdbc.update("UPDATE search_index SET cursor_xid = ? WHERE name = ?", ahead, restoredBuild);
+    jdbc.update("INSERT INTO search_outbox (work_id, xid) VALUES (1, ?::text::xid8)", ahead + 5);
+    long changed = listed("Restoreword two");
+    ctx.getBean(SearchSync.class).tick();
+    assertThat(indexedIds(alias)).as("the sync passes over the change").doesNotContain(changed);
+
+    bootstrap.onReady();
+    awaitBuilt();
+    SearchIndexRow live = liveRow();
+    assertThat(live.name()).isNotEqualTo(old).isNotEqualTo(restoredBuild);
+    assertThat(aliasTarget(alias)).isEqualTo(live.name());
+    assertThat(indexedIds(alias)).isEqualTo(listedIds()).contains(changed);
+    assertThat(live.cursor().xid()).isLessThanOrEqualTo(state.nextXid());
+    assertThat(state.byName(restoredBuild).state()).isEqualTo("FAILED");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM search_outbox WHERE xid = ?::text::xid8", Integer.class,
+        ahead + 5)).isZero();
+
+    // and from here the sync carries on
+    jdbc.update("UPDATE work SET title = 'Restoreword three' WHERE id = ?", changed);
+    ctx.getBean(SearchSync.class).tick();
+    assertThat(found(alias, "three")).isEqualTo(1);
+    jdbc.update("DELETE FROM task WHERE type = ?", TYPE);
+    bootstrap.onReady();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = ?", Integer.class, TYPE)).isZero();
+  }
+
   @Test
   void worksChangedDuringTheBuildEndUpCurrent() throws Exception {
     long changed = listed("Alphaword");
