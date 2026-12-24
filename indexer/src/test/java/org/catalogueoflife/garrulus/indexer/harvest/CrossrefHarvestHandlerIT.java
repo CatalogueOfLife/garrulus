@@ -134,25 +134,55 @@ class CrossrefHarvestHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
-  void crossrefOutageRestartsBatchFromStart() throws Exception {
+  void anOutageResumesTheBatchAtItsPage() throws Exception {
     source();
-    // Crossref cursors expire after about 5 minutes, so a page 30 minutes later cannot continue with c2
     stubFor(get(urlPathEqualTo("/works")).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "0")));
     String d = LocalDate.now(ZoneOffset.UTC).minusDays(1).toString();
     long runId = runs.start("CROSSREF", LocalDate.parse(d), LocalDate.parse(d));
     queue.enqueue("HARVEST_CROSSREF", "{\"date\":\"" + d + "\",\"batch\":3,\"cursor\":\"c2\",\"runId\":" + runId
-        + ",\"ids\":[\"1313-2970\"]}", TaskPriority.LIVE, null);
+        + ",\"ids\":[\"1313-2970\",\"1313-2989\"]}", TaskPriority.LIVE, null);
     assertThat(drain(crossref)).isEqualTo(1);
 
     Map<String, Object> next = jdbc.queryForMap("SELECT payload::text AS payload, dedup_key FROM task "
         + "WHERE state = 'QUEUED' AND type = 'HARVEST_CROSSREF'");
     String payload = ((String) next.get("payload")).replace(" ", "");
-    assertThat(payload).contains("\"batch\":3", "\"ids\":[\"1313-2970\"]", "\"runId\":" + runId);
-    assertThat(payload).doesNotContain("\"c2\"");
-    assertThat(FinderJson.mapper().readTree(payload).path("cursor").isNull()
-        || FinderJson.mapper().readTree(payload).path("cursor").isMissingNode()).isTrue();
-    assertThat((String) next.get("dedup_key")).matches("harvest:crossref:" + d + ":3:start:r\\d+");
+    assertThat(payload).contains("\"batch\":3", "\"cursor\":\"c2\"", "\"ids\":[\"1313-2970\",\"1313-2989\"]",
+        "\"runId\":" + runId, "\"resumed\":true");
+    assertThat((String) next.get("dedup_key")).matches("harvest:crossref:" + d + ":3:c[0-9a-f]{12}:r\\d+");
     assertThat(runs.get(runId).state()).isEqualTo("DEFERRED");
+
+    // Crossref is back: the page is read with its cursor, and what follows is an ordinary continuation
+    resetAllRequests();
+    stubCrossref();
+    jdbc.update("UPDATE task SET run_after = now() WHERE state = 'QUEUED'");
+    crossref.handle(queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1).getFirst());
+    verify(1, getRequestedFor(urlPathEqualTo("/works")).withQueryParam("cursor", equalTo("c2")));
+    verify(0, getRequestedFor(urlPathEqualTo("/works")).withQueryParam("cursor", equalTo("*")));
+  }
+
+  @Test
+  void aCursorRefusedAfterAnOutageStartsTheBatchOver() throws Exception {
+    source();
+    stubFor(get(urlPathEqualTo("/works")).willReturn(aResponse().withStatus(400)));
+    String d = LocalDate.now(ZoneOffset.UTC).minusDays(1).toString();
+    long runId = runs.start("CROSSREF", LocalDate.parse(d), LocalDate.parse(d));
+    String page = "{\"date\":\"" + d + "\",\"batch\":3,\"cursor\":\"c2\",\"runId\":" + runId
+        + ",\"ids\":[\"1313-2970\",\"1313-2989\"]";
+    queue.enqueue("HARVEST_CROSSREF", page + ",\"resumed\":true}", TaskPriority.LIVE, null);
+    crossref.handle(queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1).getFirst());
+
+    var next = FinderJson.mapper().readTree(jdbc.queryForObject("SELECT payload::text FROM task "
+        + "WHERE state = 'QUEUED' AND type = 'HARVEST_CROSSREF'", String.class));
+    assertThat(next.path("batch").asInt()).isEqualTo(3);
+    assertThat(next.path("ids")).hasSize(2);
+    assertThat(next.hasNonNull("cursor")).isFalse();
+    assertThat(next.has("resumed")).isFalse();
+
+    // a page that did not wait still fails: restarting it could go on for ever
+    jdbc.update("DELETE FROM task");
+    queue.enqueue("HARVEST_CROSSREF", page + "}", TaskPriority.LIVE, null);
+    Task t = queue.claim(Set.of("HARVEST_CROSSREF"), "test", 1).getFirst();
+    org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> crossref.handle(t));
   }
 
   @Test

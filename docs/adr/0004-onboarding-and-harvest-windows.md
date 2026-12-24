@@ -41,8 +41,10 @@ records what we decided while building it and the facts we verified against the 
     any other failure marks the run `FAILED` before the task is retried or goes `DEAD`. A name that does not resolve
     counts as an outage only for the fixed API hosts (`api.openalex.org`, `content.openalex.org`, `api.crossref.org`,
     `api.checklistbank.org`); for any other host it stays non-retryable.
-  - A Crossref outage restarts the batch instead of continuing its cursor (cursors expire after about 5 minutes):
-    `cursor` is null and the key is `harvest:crossref:<date>:<batch>:start:r<epoch minute>`.
+  - A Crossref outage re-enqueues its page with its cursor like the others, marked `"resumed":true` (amendment,
+    2026-12-24; before, the batch started over, and with Crossref refusing half of the calls a batch of several pages
+    never got to its end). A cursor is `<time of the last work>,<its DOI>` in Base64 and was still good after 30 minutes.
+    If Crossref refuses it (4xx), the batch does start over.
 - The scheduler's first tasks are `harvest:openalex:<LIVE|SWEEP>:<date>`, `harvest:crossref:<harvested day>`,
   `openalex-recheck:<date>` and `seed-sources:<yyyy-MM>`.
 - The scheduler skips an OpenAlex window while a chain of it is still QUEUED or RUNNING (`TaskMapper.countLive`, a
