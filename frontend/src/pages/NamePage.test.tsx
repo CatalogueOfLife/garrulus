@@ -34,7 +34,9 @@ describe('NamePage', () => {
     expect(screen.getByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/name/5.atom');
     expect(screen.getByRole('heading', { level: 1 }).querySelector('i')).not.toBeNull();
     const match = screen.getByRole('region', { name: 'Match in COL' });
-    expect(within(match).getByRole('link', { name: 'Carabus nemoralis' })).toHaveAttribute('href', '/taxon/S1');
+    // a synonym has no taxon page: only the accepted taxon is a link
+    expect(within(match).getByText('Carabus nemoralis')).toBeInTheDocument();
+    expect(within(match).queryByRole('link', { name: 'Carabus nemoralis' })).toBeNull();
     expect(within(match).getByRole('link', { name: /accepted/i })).toHaveAttribute('href', '/taxon/S2');
     expect(within(match).getByRole('link', { name: 'Carabidae' })).toHaveAttribute('href', '/taxon/F');
     expect(await screen.findAllByTestId('year-bar')).toHaveLength(3); // 2025 gap filled

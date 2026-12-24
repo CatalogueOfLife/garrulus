@@ -1,7 +1,7 @@
 import { Alert, Anchor, Loader, Text } from '@mantine/core';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { getClbClassification, getClbTaxon, getTaxonStats, getWork, getXr, searchWorks } from '../api';
+import { getClbClassification, getClbTaxon, getClbUsage, getTaxonStats, getWork, getXr, searchWorks } from '../api';
 import type { Context } from '../api';
 import { ClassificationPath } from '../components/ClassificationPath';
 import { LanguageBreakdown } from '../components/LanguageBreakdown';
@@ -43,6 +43,8 @@ export function TaxonPage() {
   const xr = useQuery({ queryKey: ['xr'], queryFn: getXr, staleTime: Infinity });
   const key = xr.data?.key;
   const taxon = useQuery({ queryKey: ['clb-taxon', key, id], queryFn: () => getClbTaxon(key!, id), enabled: key !== undefined });
+  const notATaxon = isNotFound(taxon.error);
+  const usage = useQuery({ queryKey: ['clb-usage', key, id], queryFn: () => getClbUsage(key!, id), enabled: key !== undefined && notATaxon });
   const classification = useQuery({
     queryKey: ['clb-classification', key, id], queryFn: () => getClbClassification(key!, id), enabled: key !== undefined,
   });
@@ -63,8 +65,24 @@ export function TaxonPage() {
   const verbatim = relevantVerbatim(details.flatMap((d) => d.data?.contexts ?? []),
     [name, ...(classification.data ?? []).map((c) => c.name)]);
 
-  usePageTitle(name ?? `Taxon ${id}`);
-  if (isNotFound(taxon.error)) {
+  usePageTitle(name ?? usage.data?.name.scientificName ?? `Taxon ${id}`);
+  if (notATaxon && usage.isPending) return <Loader size="sm" />;
+  const accepted = usage.data?.accepted;
+  if (notATaxon && usage.data && accepted) {
+    return (
+      <article>
+        <DetailHead title={<SciName name={usage.data.name.scientificName} rank={usage.data.name.rank} />}
+          parts={[words(usage.data.name.rank), words(usage.data.status),
+            <a href={colTaxonUrl(id)} target="_blank" rel="noopener noreferrer">col:{id}</a>]} />
+        <p>
+          The Catalogue of Life lists this name under{' '}
+          <Anchor component={Link} to={`/taxon/${encodeURIComponent(accepted.id)}`}><SciName name={accepted.name.scientificName} rank={accepted.name.rank} /></Anchor>.
+          Its papers are on that page.
+        </p>
+      </article>
+    );
+  }
+  if (notATaxon && (usage.data || isNotFound(usage.error))) {
     return <NotFound title="Taxon not found">This taxon is not in the current Catalogue of Life release.</NotFound>;
   }
   // the name comes from ChecklistBank, the papers from Garrulus: without the first the page still shows the second

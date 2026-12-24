@@ -449,6 +449,10 @@ export interface ClbClassificationItem { id: string; name: string; rank?: string
 /** The taxon header, straight from CLB in the pinned XR dataset. */
 export const getClbTaxon = (xrKey: number, id: string) =>
   getJson<ClbTaxon>(`${CLB_BASE}/dataset/${xrKey}/taxon/${encodeURIComponent(id)}`);
+export interface ClbUsage extends ClbTaxon { accepted?: ClbTaxon | null }
+/** Any name usage, synonyms too (which `getClbTaxon` answers with 404), with a synonym's accepted taxon. */
+export const getClbUsage = (xrKey: number, id: string) =>
+  getJson<ClbUsage>(`${CLB_BASE}/dataset/${xrKey}/nameusage/${encodeURIComponent(id)}`);
 /** The classification of a taxon, root first. */
 export const getClbClassification = (xrKey: number, id: string) =>
   getJson<ClbClassificationItem[]>(`${CLB_BASE}/dataset/${xrKey}/taxon/${encodeURIComponent(id)}/classification`);

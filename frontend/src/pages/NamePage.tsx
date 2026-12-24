@@ -60,7 +60,8 @@ export function NamePage() {
         <span className={classes.matchLabel}>Match in COL:</span>{' '}
         {m?.usageId ? (
           <>
-            <SciName name={m.usageName || m.usageId} rank={m.rank} to={`/taxon/${m.usageId}`} />
+            {/* a synonym has no page of its own: its accepted taxon is linked behind the status */}
+            <SciName name={m.usageName || m.usageId} rank={m.rank} to={synonym ? undefined : `/taxon/${m.usageId}`} />
             {m.rank ? <> ({words(m.rank)})</> : null}
             {m.status ? <> · {words(m.status)}</> : null}
             {synonym ? <> · <Link to={`/taxon/${m.acceptedId}`}>accepted taxon</Link></> : null}
