@@ -466,6 +466,44 @@ class SampleSourceHandlerIT extends AbstractPostgresIT {
     assertThat(samples.latest(id).articles()).isEqualTo(2);
   }
 
+  /** {@code n} Europe PMC results, the first {@code withAbstract} of them with an abstract. */
+  private static String epmc(int n, int withAbstract) {
+    StringBuilder sb = new StringBuilder("{\"hitCount\":" + n + ",\"resultList\":{\"result\":[");
+    for (int i = 0; i < n; i++) {
+      sb.append(i > 0 ? "," : "").append("{\"title\":\"Epmc ").append(i).append("\",\"doi\":\"10.9999/e").append(i)
+          .append(i < withAbstract ? "\",\"abstractText\":\"" + ABS : "").append("\",\"pubYear\":\"2026\"}");
+    }
+    return sb.append("]}}").toString();
+  }
+
+  @Test
+  void aRouteOfBareTitlesDoesNotWinOverOneWithAbstracts(WireMockRuntimeInfo w) throws Exception {
+    stubClb();
+    stubNoOtherRoutes();
+    // a publisher that gives Crossref no abstracts
+    stubFor(get(urlPathEqualTo("/crossref/works"))
+        .willReturn(json(crossref(8, 0).replaceAll(",\"abstract\":\".*?</jats:p>\"", ""))));
+    stubFor(get(urlPathEqualTo("/epmc/rest/search")).willReturn(json(epmc(6, 6))));
+    long id = candidate("S3", ISSN);
+    handler(w).handle(task(id));
+    assertThat(samples.latest(id).route()).isEqualTo("EUROPEPMC");
+    assertThat(samples.latest(id).withAbstract()).isEqualTo(6);
+
+    // no route has five abstracts: the one with the most of them, if it has five articles
+    stubFor(get(urlPathEqualTo("/epmc/rest/search")).willReturn(json(epmc(6, 2))));
+    long some = candidate("S4", "2118-9773");
+    handler(w).handle(task(some));
+    assertThat(samples.latest(some).route()).isEqualTo("EUROPEPMC");
+
+    // three with abstracts are too few to score a journal: the titles stay the sample, as before
+    stubFor(get(urlPathEqualTo("/epmc/rest/search")).willReturn(json(epmc(3, 3))));
+    long few = candidate("S5", "1313-2989");
+    handler(w).handle(task(few));
+    assertThat(samples.latest(few).route()).isEqualTo("CROSSREF");
+    assertThat(samples.latest(few).articles()).isEqualTo(8);
+    assertThat(samples.latest(few).withAbstract()).isZero();
+  }
+
   @Test
   void fallsBackToEuropePmcAndOpenAlex(WireMockRuntimeInfo w) throws Exception {
     stubClb();
