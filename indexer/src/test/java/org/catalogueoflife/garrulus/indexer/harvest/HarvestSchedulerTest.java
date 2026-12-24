@@ -37,6 +37,8 @@ class HarvestSchedulerTest {
   void setUp() {
     Clock clock = Clock.fixed(Instant.parse("2026-11-15T02:00:00Z"), ZoneOffset.UTC);
     scheduler = new HarvestScheduler(queue, tasks, runs, clock, env);
+    when(runs.missingDays(eq("CROSSREF"), eq("HARVEST_CROSSREF"), any(), any()))
+        .thenReturn(java.util.List.of(java.time.LocalDate.of(2026, 11, 14)));
   }
 
   void runAll() {

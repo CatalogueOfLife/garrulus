@@ -55,6 +55,9 @@ records what we decided while building it and the facts we verified against the 
   when there is no run yet), each under its own dated key, so a re-fire adds nothing. A day whose run FAILED (its task
   went `DEAD`) is therefore retried only while no later day has succeeded; once a later day has a non-FAILED run, the
   failed day is not enqueued again.
+- **Amended 2026-12-24: a failed day is always read again.** Each fire enqueues every one of the last 14 days (since the
+  first `CROSSREF` run ever) that has neither a DONE run nor a QUEUED or RUNNING task for it
+  (`HarvestRunMapper.missingDays`), whatever happened on the days after it.
 - Windows: LIVE re-reads the last 120 days, SWEEP the last 400. They overlap on purpose: a late-indexed or updated
   work is caught by the next window, and the upsert never changes `origin` or `first_seen_at`.
 

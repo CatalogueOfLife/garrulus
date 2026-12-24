@@ -35,6 +35,14 @@ public interface HarvestRunMapper {
   /** The latest {@code window_to} among the adapter's runs that did not fail; null when there is none. */
   @Nullable LocalDate latestWindowTo(@Param("adapter") String adapter);
 
+  /**
+   * The days from {@code from} (at the earliest the first day the adapter ever ran for) to {@code to}, in order, that no
+   * DONE run of the adapter covers and that no QUEUED or RUNNING task of {@code taskType} is for (its payload's
+   * {@code date}). When the adapter never ran, only {@code to}.
+   */
+  List<LocalDate> missingDays(@Param("adapter") String adapter, @Param("taskType") String taskType,
+      @Param("from") LocalDate from, @Param("to") LocalDate to);
+
   /** The latest {@code window_to} among the adapter's DONE runs; null when there is none. */
   @Nullable LocalDate latestDoneWindowTo(@Param("adapter") String adapter);
 
