@@ -8,6 +8,7 @@ import { FilterChips } from '../components/FilterChips';
 import { FollowActions } from '../components/FollowActions';
 import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
 import { FrontChips, FrontGrid, isFrontPageFilter } from '../components/FrontPage';
+import { NameHits } from '../components/NameHits';
 import { WorkList } from '../components/WorkList';
 import { HeadRow } from '../ui/HeadRow';
 import { loadFailed } from '../ui/NotFound';
@@ -71,11 +72,12 @@ export function SearchPage() {
     setParams(next);
   };
 
-  // a Follow is offered when the taxgroup is the only filter (not the unknown group: no feed or follow has it) ("has nomenclatural acts" makes it a follow of new names)
-  const groupOnly = Object.entries(filter).every(([k, v]) => !v || k === 'taxgroup' || k === 'offset' || k === 'mentionedIn' || k === 'language' || k === 'hasNames'
-    || (k === 'hasActs' && v === 'true')) && filter.taxgroup !== TAXGROUP_NONE ? filter.taxgroup : undefined;
+  // a Follow is offered when a taxgroup (not the unknown group: no feed or follow has it) or a taxon is the only filter ("has nomenclatural acts" makes it a follow of new names)
+  const alone = (key: 'taxgroup' | 'taxon') => Object.entries(filter).every(([k, v]) => !v || k === key || k === 'offset' || k === 'mentionedIn' || k === 'language'
+    || k === 'hasNames' || (k === 'hasActs' && v === 'true') || (key === 'taxon' && k === 'mainSubjectOnly'));
+  const groupOnly = alone('taxgroup') && filter.taxgroup !== TAXGROUP_NONE ? filter.taxgroup : undefined;
+  const taxonOnly = alone('taxon') ? filter.taxon : undefined;
   const newNamesOnly = filter.hasActs === 'true';
-  const onlyGroup = filter.language?.length ? undefined : groupOnly;
   const activeFilters = activeFilterCount(filter);
   const offset = Number(filter.offset ?? 0);
   const page = Math.floor(offset / PAGE_SIZE) + 1;
@@ -106,9 +108,11 @@ export function SearchPage() {
     />
   ) : null;
 
-  const followActions = onlyGroup
-    ? <FollowActions type="TAXGROUP" target={onlyGroup} label={onlyGroup} newNamesOnly={newNamesOnly}
-        feed={withMentionedIn(`/feeds/taxgroup/${encodeURIComponent(onlyGroup)}.atom`, filter.mentionedIn, newNamesOnly)} mentionedIn={filter.mentionedIn} />
+  const followed = groupOnly ? { type: 'TAXGROUP', target: groupOnly, label: groupOnly } as const
+    : taxonOnly ? { type: 'TAXON', target: taxonOnly, label: taxonLabel ?? taxonOnly } as const : undefined;
+  const followActions = followed && !filter.language?.length
+    ? <FollowActions {...followed} newNamesOnly={newNamesOnly}
+        feed={withMentionedIn(`/feeds/${followed.type.toLowerCase()}/${encodeURIComponent(followed.target)}.atom`, filter.mentionedIn, newNamesOnly)} mentionedIn={filter.mentionedIn} />
     : undefined;
 
   const headRow = (
@@ -117,8 +121,8 @@ export function SearchPage() {
       <p className={classes.count14}>
         {data && data.results.length ? `${data.total.toLocaleString('en')} works` : '\u00a0'}
       </p>
-      <FilterChips filter={filter} taxonLabel={taxonLabel} onChange={update} />
-      {groupOnly && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
+      <FilterChips filter={filter} taxonLabel={taxonLabel} taxonRank={taxon.data?.name.rank} onChange={update} />
+      {followed && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
     </HeadRow>
   );
 
@@ -203,6 +207,7 @@ export function SearchPage() {
           <div id="results" tabIndex={-1} role="region" aria-label="Results" className={`${classes.mainCol} ${classes.results}`}>
             {/* the outline's level 2 between the wordmark (h1) and the work titles (h3) */}
             <h2 className={classes.srOnly}>Results</h2>
+            {filter.q && !offset ? <NameHits q={filter.q} /> : null}
             {results ?? (
               <>
                 <WorkList works={data!.results} />

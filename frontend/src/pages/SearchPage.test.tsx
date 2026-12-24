@@ -32,6 +32,63 @@ describe('SearchPage in design Archive', () => {
     await waitFor(() => expect(screen.queryByText('Collection: ZOBODAT')).toBeNull());
   });
 
+  it('aTextSearchLinksTheNamesAndTaxaItFits', async () => {
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('/api/names', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('q')).toBe('carabus');
+        return HttpResponse.json([
+          { id: 5, name: 'Carabus', kind: 'UNINOMIAL', rank: 'GENUS', works: 1171 },
+          { id: 6, name: 'Carabus nullus', kind: 'BINOMIAL', rank: 'SPECIES', works: 0 },
+          { id: 7, name: 'Scarabus', kind: 'UNINOMIAL', rank: 'GENUS', works: 3 },
+        ]);
+      }),
+      http.get('https://api.checklistbank.org/dataset/316691/nameusage/suggest', () => HttpResponse.json([
+        { match: 'Carabus Linnaeus, 1758', usageId: 'T1', rank: 'genus', status: 'accepted', suggestion: 'Carabus Linnaeus, 1758 (genus in Carabidae)' },
+        { match: 'Carabus Smith, 1900', usageId: 'S1', rank: 'genus', status: 'synonym', suggestion: 'Carabus Smith, 1900 (synonym of X)' },
+      ])),
+      http.get('/api/works', () => HttpResponse.json(emptyPage)),
+    );
+    renderApp(<SearchPage />, '/?q=carabus');
+    // also when no title or abstract has the word
+    expect(await screen.findByText(/No works match these filters/)).toBeInTheDocument();
+    const hits = await screen.findByRole('region', { name: 'Names and taxa' });
+    await waitFor(() => expect(within(hits).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Carabus Linnaeus, 1758', '/taxon/T1'], ['Carabus', '/name/5']]));
+    expect(within(hits).getByText('(1,171)', { exact: false })).toBeInTheDocument();
+  });
+
+  it('theWorksDoNotWaitForTheNames', async () => {
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('/api/names', () => new HttpResponse(null, { status: 500 })),
+      http.get('https://api.checklistbank.org/dataset/316691/nameusage/suggest', () => new Promise(() => {})),
+      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+    );
+    renderApp(<SearchPage />, '/?q=carabus');
+    expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Names and taxa' })).toBeNull();
+  });
+
+  it('aLoneTaxonHasItsFeedAndFollow', async () => {
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+    );
+    renderApp(<SearchPage />, '/?taxon=T1&taxonLabel=Carabus&hasActs=true');
+    expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxon/T1.atom?hasActs=true');
+    expect(await screen.findByRole('link', { name: 'Follow' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove taxon filter' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?hasActs=true'));
+    expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
+  });
+
   it('namesTheFiltersOnlyALinkSetsAndRemovesThem', async () => {
     const seen: URLSearchParams[] = [];
     server.use(

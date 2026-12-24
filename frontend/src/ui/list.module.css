@@ -175,6 +175,26 @@
   margin-top: var(--gr-space-5);
 }
 
+/* The names and taxa of a text search, above its works. */
+.nameHits {
+  margin: 0 0 var(--gr-space-4);
+  color: var(--gr-grey);
+  font-size: var(--gr-type-meta-size);
+  line-height: var(--gr-type-meta-line);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+}
+
+.nameLine {
+  margin: 0 0 var(--gr-space-1);
+}
+
+.nameHits a {
+  color: var(--gr-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* The set filters in a row, each with its remove button. */
 .chips {
   display: flex;

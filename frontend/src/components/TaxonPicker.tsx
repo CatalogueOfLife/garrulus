@@ -19,7 +19,7 @@ const isNameWord = (words: string[], i: number) =>
   /^×?[a-z-]+$/.test(words[i]) || /^\([A-Z][a-z-]+\)$/.test(words[i]) || isNameMarker(words, i);
 
 /** A suggestion with only its name italic: genus (and epithets) of a genus-or-below rank, the rest, authorship included, roman. */
-function SuggestionName({ text, rank }: { text: string; rank?: string }) {
+export function SuggestionName({ text, rank }: { text: string; rank?: string }) {
   const words = text.split(' ');
   if (!isItalicName(text, { rank }) && rank) return <>{text}</>;
   let end = 1;

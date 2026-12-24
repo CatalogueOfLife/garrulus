@@ -7,14 +7,15 @@ import { countryName } from '../countries';
 import { actLabel } from '../hitNames';
 import { SciName } from '../ui/SciName';
 import classes from '../ui/list.module.css';
+import { SuggestionName } from './TaxonPicker';
 
 /**
  * The filters a link can set and the sidebar does not show, plus the taxon (its page is linked here): each named, with a
  * button that removes it. Without them such a list was shorter than its count promised and nothing said why. A title
  * that is not known yet, or cannot be loaded, is the id.
  */
-export function FilterChips({ filter, taxonLabel, onChange }: {
-  filter: WorkFilter; taxonLabel?: string; onChange: (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => void;
+export function FilterChips({ filter, taxonLabel, taxonRank, onChange }: {
+  filter: WorkFilter; taxonLabel?: string; taxonRank?: string; onChange: (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => void;
 }) {
   const once = { staleTime: 600_000, retry: false } as const;
   const name = useQuery({ queryKey: ['name', filter.name], queryFn: () => getName(filter.name!), enabled: !!filter.name, ...once });
@@ -23,7 +24,7 @@ export function FilterChips({ filter, taxonLabel, onChange }: {
     queryKey: ['collection', filter.collection], queryFn: () => getCollection(filter.collection!), enabled: !!filter.collection, ...once,
   });
   const chips: { key: keyof WorkFilter; what: string; text: ReactNode }[] = [];
-  if (filter.taxon) chips.push({ key: 'taxon', what: 'taxon', text: <>Taxon: <Link to={`/taxon/${encodeURIComponent(filter.taxon)}`}>{taxonLabel ?? filter.taxon}</Link></> });
+  if (filter.taxon) chips.push({ key: 'taxon', what: 'taxon', text: <>Taxon: <Link to={`/taxon/${encodeURIComponent(filter.taxon)}`}>{taxonLabel ? <SuggestionName text={taxonLabel} rank={taxonRank} /> : filter.taxon}</Link></> });
   if (filter.name) {
     const n = name.data;
     chips.push({ key: 'name', what: 'name', text: <>Name: <SciName name={n?.name ?? filter.name} rank={n?.rank} kind={n?.kind} to={`/name/${encodeURIComponent(filter.name)}`} /></> });
