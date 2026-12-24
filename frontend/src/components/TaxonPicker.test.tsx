@@ -26,23 +26,49 @@ describe('TaxonPicker', () => {
     expect(picked).toEqual(['8KTL7']);
   });
 
-  it('keepsTheFocusInThePickerWhenASuggestionIsChosenByKeyboard', async () => {
+  it('picksASuggestionWithTheArrowKeysAndKeepsTheFocus', async () => {
     server.use(
       xrHandler,
       http.get('https://api.checklistbank.org/dataset/:key/nameusage/suggest', () => HttpResponse.json([
         { match: 'Carabidae Latreille, 1802', usageId: '8KTL7', rank: 'family', suggestion: 'Carabidae Latreille, 1802' },
+        { match: 'Carabus Linnaeus, 1758', usageId: '3GTQ', rank: 'genus', suggestion: 'Carabus Linnaeus, 1758' },
       ])),
+    );
+    const picked: string[] = [];
+    const user = userEvent.setup();
+    renderApp(<TaxonPicker onPick={(id) => picked.push(id)} onClear={() => {}} />);
+    const field = screen.getByRole('combobox', { name: 'Taxon' });
+    await user.type(field, 'Carab');
+    const options = await screen.findAllByRole('option');
+    expect(field).toHaveAttribute('aria-expanded', 'true');
+    // nothing is chosen until an arrow key chooses it
+    await user.keyboard('{Enter}');
+    expect(picked).toEqual([]);
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(field).toHaveAttribute('aria-activedescendant', options[1].id);
+    await user.keyboard('{Enter}');
+    expect(picked).toEqual(['3GTQ']);
+    await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('');
+  });
+
+  it('closesTheSuggestionsWithEscapeAndSaysWhenThereAreNone', async () => {
+    server.use(
+      xrHandler,
+      http.get('https://api.checklistbank.org/dataset/:key/nameusage/suggest', ({ request }) => HttpResponse.json(
+        new URL(request.url).searchParams.get('q') === 'Carab'
+          ? [{ match: 'Carabidae Latreille, 1802', usageId: '8KTL7', rank: 'family', suggestion: 'Carabidae Latreille, 1802' }] : [])),
     );
     const user = userEvent.setup();
     renderApp(<TaxonPicker onPick={() => {}} onClear={() => {}} />);
     await user.type(screen.getByLabelText('Taxon'), 'Carab');
     await screen.findByRole('option');
-    await user.tab();
-    expect(screen.getByRole('option')).toHaveFocus();
-    await user.keyboard('{Enter}');
-    // the chosen option disappears with the list; focus goes back to the field, not to the top of the page
+    await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
-    expect(screen.getByLabelText('Taxon')).toHaveFocus();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await user.type(screen.getByLabelText('Taxon'), 'xyz');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No taxon found.'));
   });
 
   it('keepsTheFocusInThePickerWhenTheTaxonIsCleared', async () => {
