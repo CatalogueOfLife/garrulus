@@ -167,6 +167,8 @@ public class PdfRoute implements ContentRoute {
   static final Duration HOST_SKIP = Duration.ofDays(30);
   static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
   static final Duration STORE_FULL_DELAY = Duration.ofDays(1);
+  /** How long the summed-up size of the store is trusted; the cap may be passed by what this time brings. */
+  static final Duration STORE_SIZE_TTL = Duration.ofMinutes(1);
   static final Map<String, String> ACCEPT = Map.of("Accept", "application/pdf,*/*");
   private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
   private static final Logger LOG = LoggerFactory.getLogger(PdfRoute.class);
@@ -188,6 +190,11 @@ public class PdfRoute implements ContentRoute {
   private final @Nullable GrobidPdfClient grobid;
   private final ExcludedHosts excluded;
   private final ZobodatProperties zobodat;
+  /** The size of the PDF trees as last summed up, and when; the sum reads all of {@code work_pdf}. */
+  private record StoreSize(long bytes, Instant read) {
+  }
+
+  private volatile @Nullable StoreSize storeSize;
   /** GROBID's version request failed for good: the route is off until restart. */
   private volatile boolean grobidBroken;
 
@@ -384,7 +391,12 @@ public class PdfRoute implements ContentRoute {
   private void checkStoreSize() {
     Long max = props.maxStoreBytes();
     if (max == null) return;
-    long total = pdfs.sizes().stream().mapToLong(WorkPdfMapper.StoreSize::bytes).sum();
+    StoreSize size = storeSize;
+    if (size == null || !clock.instant().isBefore(size.read().plus(STORE_SIZE_TTL))) {
+      size = new StoreSize(pdfs.sizes().stream().mapToLong(WorkPdfMapper.StoreSize::bytes).sum(), clock.instant());
+      storeSize = size;
+    }
+    long total = size.bytes();
     if (total < max) return;
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     if (notices.insert("PDF_STORE_FULL", "pdf-store-full:" + today, "The PDF store is full",

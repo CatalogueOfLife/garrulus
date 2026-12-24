@@ -25,7 +25,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
   (`0 10 6 * * *` UTC, `-` = off; `GARRULUS_CONTENT_PDF_SYNC_CRON` by relaxed binding), `pending-cron`
   (`GARRULUS_CONTENT_PDF_PENDING_CRON`, `0 40 6 * * *` UTC, `-` = off, behind the harvest switch) with `pending-per-run`
   (`GARRULUS_CONTENT_PDF_PENDING_PER_RUN`, 2000), `max-store-bytes`
-  (`GARRULUS_CONTENT_PDF_MAX_STORE_BYTES`, blank = no cap; bytes or a size such as `5TB`: both trees together; reached,
+  (`GARRULUS_CONTENT_PDF_MAX_STORE_BYTES`, blank = no cap; bytes or a size such as `5TB`: both trees together, summed up at most
+  once a minute; reached,
   the route asks nothing, defers a day and writes the admin notice `PDF_STORE_FULL`, one a day), and
   `landing.{enabled,daily-cap,doi-base-url}` (below). `GrobidPdfClient` lives in `content/pdf` (moved from
   `content/institutional`; the institutional route keeps its own `GARRULUS_INSTITUTIONAL_GROBID_URL`).

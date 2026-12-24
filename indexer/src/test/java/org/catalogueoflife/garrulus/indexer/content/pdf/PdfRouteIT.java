@@ -664,6 +664,34 @@ class PdfRouteIT extends AbstractPostgresIT {
         .isEqualTo(1);
   }
 
+  /** The sum over all PDFs is taken once a minute, not for every work. */
+  @Test
+  void theStoreSizeIsReadOnceAMinute(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/1.pdf", pdf("one"));
+    java.util.concurrent.atomic.AtomicReference<Instant> now = new java.util.concurrent.atomic.AtomicReference<>(
+        Instant.now());
+    Clock clock = new Clock() {
+      @Override public Instant instant() { return now.get(); }
+      @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+      @Override public Clock withZone(java.time.ZoneId z) { return this; }
+    };
+    PdfRoute r = new PdfRoute(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, "1000000"), store, http,
+        new TdmRep(http, tdmRows, Clock.systemUTC()), links, pdfs, crawlHosts, usage, notices, contents, policy, clock,
+        word -> false, null);
+    long a = work(null);
+    long b = work(null);
+    long c = work(null);
+    for (long id : new long[] {a, b, c}) candidate(id, site(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+
+    assertThat(r.fetch(w(a), null)).isPresent();
+    pdfs.insert(new WorkPdf(work(null), "ab".repeat(32), "http://example.org/x.pdf", 2_000_000, "CLOSED", null, null));
+    assertThat(r.fetch(w(b), null)).isPresent();
+    now.set(now.get().plusSeconds(61));
+    assertThat(assertThrows(ServiceOutageException.class, () -> r.fetch(w(c), null)).service())
+        .isEqualTo("PDF store full");
+  }
+
   @Test
   void samePdfTwoWorksOneFile(WireMockRuntimeInfo w) throws IOException {
     grobid("0.8.2");
