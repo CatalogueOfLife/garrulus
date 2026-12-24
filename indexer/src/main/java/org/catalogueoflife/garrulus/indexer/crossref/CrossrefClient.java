@@ -31,10 +31,13 @@ public class CrossrefClient {
   public static final int MAX_OFFSET = 10_000;
   static final String SELECT = "DOI,ISSN,title,abstract,published,container-title,volume,issue,page,author,license,type,original-title,link";
 
-  /** {@code last}: the page has no items, so the cursor listing is complete. */
-  public record Page(List<JsonNode> items, @Nullable String nextCursor) {
+  /**
+   * {@code total}: the works of the whole listing, -1 when Crossref did not say. {@code last}: the page is empty, or it
+   * holds all of them (Crossref sends a next cursor then too, whose page is empty).
+   */
+  public record Page(List<JsonNode> items, @Nullable String nextCursor, int total) {
     public boolean last() {
-      return items.isEmpty();
+      return items.isEmpty() || (total >= 0 && items.size() >= total);
     }
   }
 
@@ -127,7 +130,7 @@ public class CrossrefClient {
     msg.path("items").forEach(items::add);
     JsonNode nc = msg.path("next-cursor");
     String next = nc.isNull() || nc.isMissingNode() || nc.asString().isBlank() ? null : nc.asString();
-    return new Page(items, next);
+    return new Page(items, next, msg.path("total-results").asInt(-1));
   }
 
   /** One work by DOI (a free single lookup); empty when Crossref does not know the DOI (404). */

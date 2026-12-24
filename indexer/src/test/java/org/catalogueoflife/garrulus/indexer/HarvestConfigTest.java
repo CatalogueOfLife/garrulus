@@ -27,7 +27,23 @@ class HarvestConfigTest {
     ConfigurationPropertySources.attach(env); // Spring Boot does this for the real environment
     assertThat(HarvestConfig.intervals(env)).containsEntry("api.crossref.org", Duration.ofSeconds(2))
         .containsEntry("api.openalex.org", Duration.ofMillis(100));
-    assertThat(HarvestConfig.intervals(new MockEnvironment())).isEqualTo(PoliteHttp.defaultIntervals());
+    MockEnvironment polite = new MockEnvironment().withProperty("garrulus.crossref.mailto", "contact");
+    assertThat(HarvestConfig.intervals(polite)).isEqualTo(PoliteHttp.defaultIntervals());
+  }
+
+  /** Crossref's limits (2026): polite pool 3 list requests a second and 3 at once, public pool 1 and 1. */
+  @Test
+  void crossrefIsAskedWithinTheLimitsOfItsPool() {
+    MockEnvironment polite = new MockEnvironment().withProperty("garrulus.crossref.mailto", "contact");
+    MockEnvironment anonymous = new MockEnvironment().withProperty("garrulus.crossref.mailto", " ");
+    assertThat(HarvestConfig.crossrefInFlight(Map.of("zobodat.at", 1), polite))
+        .containsEntry("api.crossref.org", 3).containsEntry("zobodat.at", 1);
+    assertThat(HarvestConfig.crossrefInFlight(Map.of(), anonymous)).containsEntry("api.crossref.org", 1);
+    assertThat(HarvestConfig.intervals(polite)).containsEntry("api.crossref.org", Duration.ofMillis(350));
+    assertThat(HarvestConfig.intervals(anonymous)).containsEntry("api.crossref.org", Duration.ofSeconds(1));
+    // the configuration wins
+    assertThat(HarvestConfig.crossrefInFlight(HarvestConfig.maxInFlight("api.crossref.org=2"), polite))
+        .containsEntry("api.crossref.org", 2);
   }
 
   /**

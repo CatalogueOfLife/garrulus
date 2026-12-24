@@ -72,6 +72,7 @@ import org.springframework.core.env.Environment;
 public class HarvestConfig {
 
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(HarvestConfig.class);
+  static final String CROSSREF_HOST = "api.crossref.org";
 
   @Bean
   Clock clock() {
@@ -83,7 +84,7 @@ public class HarvestConfig {
    * {@code garrulus.zobodat.enabled} is off every request to zobodat.at and its subdomains is refused ({@link
    * #refusedHosts}); while it is on, zobodat.at allows one request in flight and at least one second between starts,
    * whatever {@code garrulus.http.max-in-flight} and the intervals say ({@link #maxInFlight(String, boolean)},
-   * {@link #zobodatPace}).
+   * {@link #zobodatPace}). Crossref has its published limits as defaults ({@link #crossrefInFlight}).
    */
   @Bean
   PoliteHttp politeHttp(Environment env, CrawlPolicy crawl, ServiceRegister services,
@@ -97,7 +98,7 @@ public class HarvestConfig {
         new AnubisSolver(challengeTimeLimit, challengeMaxDifficulty), challengeNotices(notices, Clock.systemUTC()));
     return new PoliteHttp(httpClient(), zobodatPace(intervals(env), zobodat.enabled()), PoliteHttp.userAgent(),
         Clock.systemUTC(), d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS),
-        trustedAuthorities(env), crawl, services, maxInFlight(maxInFlight, zobodat.enabled()), challenges,
+        trustedAuthorities(env), crawl, services, crossrefInFlight(maxInFlight(maxInFlight, zobodat.enabled()), env), challenges,
         refusedHosts(zobodat));
   }
 
@@ -145,6 +146,21 @@ public class HarvestConfig {
       }
     }
     return m;
+  }
+
+  /**
+   * Crossref's published limits of the requests in flight, unless {@code garrulus.http.max-in-flight} names the host: 3 in
+   * the polite pool ({@code garrulus.crossref.mailto} set), 1 in the public one. An answer can take seconds, so the
+   * spacing alone let five or six overlap and more than half of the calls were refused with 429.
+   */
+  static Map<String, Integer> crossrefInFlight(Map<String, Integer> configured, Environment env) {
+    Map<String, Integer> m = new HashMap<>(configured);
+    m.putIfAbsent(CROSSREF_HOST, politeCrossref(env) ? 3 : 1);
+    return m;
+  }
+
+  private static boolean politeCrossref(Environment env) {
+    return !env.getProperty("garrulus.crossref.mailto", "").isBlank();
   }
 
   /**
@@ -245,6 +261,8 @@ public class HarvestConfig {
 
   static Map<String, Duration> intervals(Environment env) {
     Map<String, Duration> intervals = new HashMap<>(PoliteHttp.defaultIntervals());
+    // the public pool allows one list request a second, the polite one (the default of PoliteHttp) three
+    if (!politeCrossref(env)) intervals.put(CROSSREF_HOST, Duration.ofSeconds(1));
     // a local CLB bundle is not rate limited (unless configured below)
     String match = env.getProperty("garrulus.clb.match-base-url", "");
     if (!match.isBlank()) {
