@@ -181,4 +181,14 @@ class SchemaIT extends AbstractPostgresIT {
     assertThatThrownBy(() -> jdbc.update("INSERT INTO app_user (digest_weekday) VALUES (8)"))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
+
+  @Test
+  void v43AndV44IndexNamePrefixesAndNewestHits() {
+    String valid = "SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid"
+        + " WHERE c.relname = ? AND i.indisvalid AND pg_get_indexdef(i.indexrelid) LIKE ?";
+    assertThat(jdbc.queryForObject(valid, Integer.class, "name_string_lower_idx",
+        "%ON public.name_string USING btree (lower(name) COLLATE \"C\")")).isEqualTo(1);
+    assertThat(jdbc.queryForObject(valid, Integer.class, "hit_subscription_created_idx",
+        "%ON public.hit USING btree (subscription_id, created DESC, id DESC)")).isEqualTo(1);
+  }
 }

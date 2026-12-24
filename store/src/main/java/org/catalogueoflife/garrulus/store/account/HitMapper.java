@@ -41,6 +41,7 @@ public interface HitMapper {
    */
   int moveHits(@Param("fromWork") long fromWork, @Param("toWork") long toWork);
 
-  /** The subscription's hits, newest first. */
-  List<Hit> byFeed(@Param("subscriptionId") long subscriptionId, @Param("limit") int limit);
+  /** The subscription's hits, newest first; those after {@code before} in that order, if given (the next page). */
+  List<Hit> newest(@Param("subscriptionId") long subscriptionId, @Param("before") @Nullable Hit before,
+      @Param("limit") int limit);
 }
