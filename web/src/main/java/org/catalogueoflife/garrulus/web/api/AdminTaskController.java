@@ -108,7 +108,8 @@ public class AdminTaskController {
   /**
    * Tasks of a state (default DEAD) and optionally a type and priority, newest first, with their last error;
    * {@code due=true} keeps the QUEUED tasks that may run now (no effect on another state), {@code error} one error group
-   * (its key as {@code errors} gives it). DEAD tasks are never purged, DONE ones after 14 days.
+   * (its key as {@code errors} gives it). DONE tasks are purged after 14 days, DEAD ones only
+   * when they harvested a route that has harvested since.
    */
   @GetMapping("/api/admin/tasks")
   public TaskPage list(

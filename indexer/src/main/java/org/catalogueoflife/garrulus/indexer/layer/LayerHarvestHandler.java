@@ -45,7 +45,8 @@ import tools.jackson.databind.JsonNode;
  * outage delay without using an attempt, with the time its outage started ({@code outageSince}, kept from deferral
  * to deferral). A route's page whose outage has lasted {@code garrulus.harvest.outage-route-limit} is given up: the
  * run FAILED and, as for a failure on the last attempt, a LIVE or ONBOARDING route BROKEN (a BACKFILL only records
- * the error); the task ends DONE. A job without a route (a fixed API) waits out any outage. A refusal of the
+ * the error); the task ends DONE. A job without a route (a fixed API) waits out any outage. A 401, 403, 404 or 410 on a
+ * route that harvested before is treated the same way, asked again every three hours. A refusal of the
  * crawling policy ({@link CrawlRefused}: robots.txt disallows the URL, or the site's {@code Content-Signal} says
  * {@code search=no}, then recorded as the route's {@code opt_out}) marks the route BROKEN at once, its run FAILED,
  * and the task ends DONE. Any other failure marks the run FAILED, is written to the route's {@code last_error} and
@@ -139,14 +140,15 @@ public abstract class LayerHarvestHandler implements TaskHandler {
         LOG.warn("{} route {}: {}; the route is BROKEN", layer, routeId, refused.getMessage());
         return;
       }
-      if (HarvestOutage.retryable(e) != null) {
+      boolean turnedAway = HarvestOutage.retryable(e) == null && HarvestOutage.turnedAway(e) && worked(routeId);
+      if (turnedAway || HarvestOutage.retryable(e) != null) {
         String sinceText = WorksPager.text(p, "outageSince");
         Instant since = sinceText == null ? null : Instant.parse(sinceText);
         if (routeId != null && outage.outlasted(since)) {
           routeOutlasted(mode, runId, routeId, since, e);
           return;
         }
-        Instant retryAt = outage.retryAt();
+        Instant retryAt = turnedAway ? outage.turnedAwayRetryAt() : outage.retryAt();
         LOG.warn("{} harvest of {} from {}: {}; the page is retried at {}", layer, scope, from, e.getMessage(),
             retryAt);
         runs.setState(runId, "DEFERRED", null);
@@ -158,6 +160,12 @@ public abstract class LayerHarvestHandler implements TaskHandler {
       if (routeId != null) routeFailed(task, mode, routeId, e);
       throw e;
     }
+  }
+
+  /** The route has harvested before: its {@code last_ok} is set. */
+  private boolean worked(@Nullable Long routeId) {
+    SourceRoute route = routeId == null ? null : routes.get(routeId);
+    return route != null && route.lastOk() != null;
   }
 
   /** A job that ends early (journal or route gone, journal ceased) closes the run its earlier pages started. */
@@ -251,10 +259,11 @@ public abstract class LayerHarvestHandler implements TaskHandler {
   }
 
   /**
-   * A route job failed for another reason than an outage: the route's {@code last_error} says why, and the attempt
-   * that ends a LIVE or ONBOARDING task DEAD marks the route BROKEN, so the nightly schedule stops reading it, the
-   * rollout stops picking it, and {@code VERIFY_ROUTE} (or an admin) revives it. A dead BACKFILL task only records the
-   * error: the route's daily harvest goes on.
+   * A route job failed for another reason than an outage (or a site that turns a working route away): the route's
+   * {@code last_error} says why, and the attempt that ends a LIVE or ONBOARDING task DEAD marks the route BROKEN, so the
+   * nightly schedule stops reading it, the rollout stops picking it, and {@code VERIFY_ROUTE} (queued by
+   * {@code BrokenRouteScheduler} or by an admin) revives it. A dead BACKFILL task only records the error: the route's
+   * daily harvest goes on.
    */
   private void routeFailed(Task task, LayerMode mode, long routeId, Exception e) {
     String error = WorksPager.error(e);
@@ -271,8 +280,8 @@ public abstract class LayerHarvestHandler implements TaskHandler {
 
   /**
    * A route's page met an outage for the whole route limit: its site is down for good or answers that page with a 5xx
-   * every time (Arnaldoa's OAI set: HTTP 500 for 11 days). The job ends, its run FAILED; a LIVE or ONBOARDING job marks
-   * the route BROKEN, so {@code VERIFY_ROUTE} (or an admin) revives it, a BACKFILL only records the error.
+   * every time (Arnaldoa's OAI set: HTTP 500 for 11 days), or turns the route away. The job ends, its run FAILED; a LIVE
+   * or ONBOARDING job marks the route BROKEN, so {@code VERIFY_ROUTE} revives it, a BACKFILL only records the error.
    */
   private void routeOutlasted(LayerMode mode, long runId, long routeId, Instant since, Exception e) {
     String error = WorksPager.error(e) + " (failing since " + since + ")";

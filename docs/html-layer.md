@@ -63,7 +63,8 @@ Per-site HTML adapters (M6e, ADR-0014).
     and stores the validators. A BACKFILL job only sets `last_error` (old issues may be laid out differently): it
     never counts toward BROKEN nor touches `html_route` or the validators. A crawling-policy refusal (robots.txt,
     `search=no`) makes the route BROKEN as for any layer, `ROBOTS_UNAVAILABLE` defers, a 5xx, 429 or no answer is an
-    outage that defers the job; a 4xx on the listing fails the job like any error (attempts, then BROKEN). A 4xx inside
+    outage that defers the job; a 4xx on the listing fails the job like any error (attempts, then BROKEN), except a 401, 403,
+    404 or 410 on a route that harvested before, which is waited out for 3 days (`docs/harvest.md`). A 4xx inside
     one issue (its page, a page it needs such as Taiwania's RIS) or a link there that is no URL fails only that issue,
     like an unmet expectation (`HtmlLayer.issueFailure`): the visit goes on with the other issues and counts as failed,
     and a BACKFILL notes it in `last_error` and reads the rest. A TDM reservation is only recorded (only the PDF route

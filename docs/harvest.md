@@ -37,7 +37,7 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
     itself is off with the Europe PMC switch); its new route is ACTIVE for a followed journal with an
     OpenAlex id, else VERIFIED (a journal without an OpenAlex id: the rollout onboards it; a candidate: nothing is
     harvested before an admin promotes it, the rollout then gives it its onboarding pass). A route job that fails writes the route's `last_error`; the attempt that makes
-    its task DEAD marks the route BROKEN (no more nightly jobs until `VERIFY_ROUTE` or an admin revives it). Page
+    its task DEAD marks the route BROKEN (no more nightly jobs until `VERIFY_ROUTE` or an admin revives it, see "Broken routes" below). Page
     continuations keep their task's `run_after` (depth first). A second lost OAI resumption token marks a route BROKEN
     in a LIVE job only; an ONBOARDING or BACKFILL pass starts again a day later. A set-less OAI route with `issns` keeps
     only records that carry one of them; a route with `sourceFilter` (a Java regex, case-insensitive, `find()` against each
@@ -146,6 +146,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   534 deferrals, and the route never became BROKEN). The run is FAILED, a LIVE or ONBOARDING route becomes BROKEN with
   the error and "failing since" (`VERIFY_ROUTE` revives it), a BACKFILL only records the error on the route; the task
   ends DONE. Jobs without a route (OpenAlex, Crossref and the other fixed APIs) wait out any outage.
+  A 401, 403, 404 or 410 on a route that harvested before (`last_ok` is set) counts as such an outage too, asked again
+  every 3 hours instead of every 30 minutes: one hour of 403 from onlinelibrary.wiley.com used up all attempts of 115
+  feeds on 2026-12-14 and stopped them until somebody noticed. On a route that never harvested it fails the job as before.
 - Placeholder deposits: a record whose title is a publisher's stand-in (`TitleText.isPlaceholder`: "Title Pending",
   optionally with a number; Meat and Muscle Biology mints DOIs as "Title Pending 26137" dated 10 years ahead) is not
   yet a record of the article. Every harvest skips it (OpenAlex pages, Crossref before its OpenAlex lookup, the
@@ -217,6 +220,18 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   `force` reads both again; a job with a live page is never started twice). The history reads one publication year
   per offset listing (sorted by DOI creation), a year past Crossref's 10,000 offsets month by month; a month past
   them is cut and noted on the run's error.
+- Broken routes (`BrokenRouteScheduler`, daily 08:30 UTC): `source_route.broken_at` is the time a route became BROKEN (V41).
+  - Behind the harvest switch, `VERIFY_ROUTE` (BACKGROUND) is queued for a BROKEN route 1, 3 and 7 days after it broke, then
+    every 30 days. `broken_checks` counts these checks and starts again only when the route has harvested, so a route that
+    passes and breaks again waits longer each time. Not for a journal that is not harvested, a switched-off layer, or a
+    route that waits for an admin: its site opted out (`opt_out`), its HTML adapter failed twice (`HTML_ADAPTER_BROKEN`) or
+    its long passes lost their tokens too often (`ROUTE_RESTART_CAP`).
+  - One admin notice `ROUTES_BROKEN` per host and day (key `routes-broken:<host>:<day>`; the layer's name for a fixed
+    API) names the routes that broke that day and still are, the first 20 with their errors. The last 7 full days are
+    looked at. The two kinds above have notices of their own.
+  - DEAD harvest tasks of a route that has harvested since are deleted.
+  - Monthly (2nd, 01:45 UTC, harvest switch) the backfill of onboarded ACTIVE routes without `backfilled_at` is queued
+    again, for journals without an OpenAlex id and ZOBODAT routes: a backfill given up after an outage left no other trace.
 - The nightly rollout (`garrulus.layers.rollout-cron`, `0 30 0 * * *` UTC, behind the harvest switch) starts the
   `ONBOARDING` pass (120 days, `REPROCESS`) of up to `garrulus.layers.rollout-per-night` (20) VERIFIED routes of
   active followed journals (not one whose onboarding pass went DEAD since its last verification). The pass's last

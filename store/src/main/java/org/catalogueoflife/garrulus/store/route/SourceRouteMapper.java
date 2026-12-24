@@ -46,6 +46,12 @@ public interface SourceRouteMapper {
   List<SourceRoute> listRollout(@Param("limit") int limit);
 
   /**
+   * The ACTIVE routes that were onboarded but never backfilled although their history is theirs to read: of a harvested
+   * journal without an OpenAlex id, or a ZOBODAT route. Their backfill is queued, or it was given up. By id.
+   */
+  List<Long> listBackfillLost();
+
+  /**
    * The admin list of all routes, newest first (publisher feeds too, with no journal fields): optional layer and status, and {@code q}, which finds the journal title
    * (case-insensitively) or the route's config text (a base URL, a set).
    */
@@ -63,8 +69,29 @@ public interface SourceRouteMapper {
    */
   List<Long> sourceIdsByRouteUrl(@Param("prefixes") List<String> prefixes);
 
-  /** Sets the status and replaces the stored error (null clears it). */
+  /**
+   * Sets the status and replaces the stored error (null clears it); keeps {@code broken_at}, the time the route became
+   * BROKEN.
+   */
   int setStatus(@Param("id") long id, @Param("status") String status, @Param("error") @Nullable String error);
+
+  /**
+   * The BROKEN routes to verify again, oldest first: 1, 3 and 7 days after they broke, then every 30 days, counted by
+   * {@link #countBrokenCheck}. Only routes of journals that are harvested, and publisher feeds. Not a route whose site
+   * opted out, nor one an admin was told of in a notice of its own (a failing HTML adapter, a long pass over
+   * {@code maxLongRestarts}): those wait for an admin.
+   */
+  List<SourceRoute> listBrokenDue(@Param("now") Instant now, @Param("maxLongRestarts") int maxLongRestarts);
+
+  /** Counts one more automatic verification of a BROKEN route; {@link #markOk} starts the count again. */
+  int countBrokenCheck(@Param("id") long id);
+
+  /**
+   * The routes that became BROKEN from {@code from} until before {@code to} and still are, by id, without those an
+   * admin was told of in a notice of its own (see {@link #listBrokenDue}).
+   */
+  List<AdminRouteRow> listBrokenBetween(@Param("from") Instant from, @Param("to") Instant to,
+      @Param("maxLongRestarts") int maxLongRestarts);
 
   /**
    * The ZOBODAT route of the series ({@code HTML}, config {@code {"adapter":"zobodat","series":N}}) of the journal
@@ -90,7 +117,10 @@ public interface SourceRouteMapper {
 
   int setVerified(@Param("id") long id, @Param("at") Instant at);
 
-  /** A job of the route ran to its end: sets {@code last_ok} and clears {@code last_error}. */
+  /**
+   * A job of the route ran to its end: sets {@code last_ok}, clears {@code last_error} and starts the count of automatic
+   * verifications ({@link #countBrokenCheck}) again.
+   */
   int markOk(@Param("id") long id, @Param("at") Instant at);
 
   int setOnboarded(@Param("id") long id, @Param("at") Instant at);

@@ -157,7 +157,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   none for DONE); `error=<such a key>` keeps one group. The admin
   Tasks page (`/admin/tasks`): its "Errors" tab groups them, a group opens the list tab (`?tab=list`, named after the
   state, "Dead tasks" by default) filtered by it; a link with `type`, `state` or `error` but no `tab` opens the list. DEAD
-  tasks are never purged; DONE ones are after 14 days (05:00 UTC, in batches of 10,000), and `harvest_run` rows after 90
+  tasks are kept, except harvest tasks of a route that has harvested since (daily, `docs/harvest.md`); DONE ones are purged after 14 days (05:00 UTC, in batches of 10,000), and `harvest_run` rows after 90
   days (05:10 UTC; an adapter keeps the run that reaches farthest).
 - `POST /api/admin/tasks/{id}/requeue` (admin token, or admin session with XSRF): a DEAD task back to QUEUED at its own
   priority, due now, with 0 attempts; its last error stays until it fails again. 200 with the task as the list gives it, 404

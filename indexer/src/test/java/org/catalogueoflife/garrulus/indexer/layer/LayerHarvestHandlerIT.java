@@ -55,6 +55,7 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     final List<String> positions = new ArrayList<>();
     final List<List<Long>> jobSourceIds = new ArrayList<>();
     @Nullable String failOn;
+    int status = 503;
     long sourceId;
 
     @Override
@@ -67,7 +68,7 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
       positions.add(position);
       jobSourceIds.add(job.sourceIds());
       if (failOn != null && failOn.equals(position == null ? "start" : position)) {
-        throw new HttpProblem(URI.create("https://journal.example.org/oai"), 503, true, "HTTP 503", null);
+        throw new HttpProblem(URI.create("https://journal.example.org/oai"), status, status >= 500, "HTTP " + status, null);
       }
       LocalDate recent = LocalDate.now(ZoneOffset.UTC).minusDays(5);
       if (position == null) {
@@ -278,6 +279,40 @@ class LayerHarvestHandlerIT extends AbstractPostgresIT {
     HarvestRun run = runs.recent(1).getFirst();
     assertThat(run.state()).isEqualTo("FAILED");
     assertThat(run.error()).contains("HTTP 503");
+  }
+
+  /** One hour of 403 from Wiley used up the attempts of 115 feeds and stopped them for good. */
+  @Test
+  void aRouteThatWorkedBeforeWaitsOutBeingTurnedAway() throws Exception {
+    routes.markOk(routeId, Instant.now().minus(Duration.ofDays(1)));
+    fake.failOn = "start";
+    fake.status = 403;
+    enqueueFirst(LayerMode.LIVE, TaskPriority.LIVE);
+    Instant before = Instant.now();
+    drain();
+    assertThat(routes.get(routeId).status()).isEqualTo("ACTIVE");
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("DEFERRED");
+    Instant runAfter = jdbc.queryForObject("SELECT run_after FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'",
+        java.sql.Timestamp.class).toInstant();
+    assertThat(runAfter).isBetween(before.plus(Duration.ofHours(3)).minusSeconds(1), Instant.now().plus(Duration.ofHours(3)));
+
+    // still turned away after three days: the route is BROKEN
+    outageStartedAgo(Duration.ofDays(4));
+    assertThat(drain()).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isZero();
+    assertThat(routes.get(routeId).status()).isEqualTo("BROKEN");
+    assertThat(routes.get(routeId).lastError()).contains("HTTP 403", "failing since");
+  }
+
+  @Test
+  void aRouteThatNeverWorkedFailsWhenTurnedAway() {
+    fake.failOn = "start";
+    fake.status = 404;
+    enqueueFirst(LayerMode.LIVE, TaskPriority.LIVE);
+    Task t = claim();
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.handle(t)).isInstanceOf(HttpProblem.class);
+    assertThat(runs.recent(1).getFirst().state()).isEqualTo("FAILED");
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isZero();
   }
 
   @Test
