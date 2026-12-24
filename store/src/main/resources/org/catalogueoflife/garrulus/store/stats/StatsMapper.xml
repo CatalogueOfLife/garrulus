@@ -3,7 +3,8 @@
 <mapper namespace="org.catalogueoflife.garrulus.store.stats.StatsMapper">
 
   <!-- One statement each, so the swap commits atomically: a reader sees the old rows or the new ones. A data-modifying
-       CTE cannot delete and re-insert one key, so stale rows are deleted and the rest upserted from one computed set. -->
+       CTE cannot delete and re-insert one key, so stale rows are deleted and the rest upserted from one computed set.
+       A row that did not change is not written again: nearly all are the same every night. -->
   <update id="rebuildUbiquity">
     WITH recent AS (SELECT id FROM work WHERE state IN ('INDEXED','NOTIFIED') AND year >= #{fromYear}),
     total AS (SELECT count(*) AS n FROM recent),
@@ -42,6 +43,8 @@
     SELECT taxon_id, year, works, main_subject_works, act_works FROM fresh
     ON CONFLICT (taxon_id, year) DO UPDATE SET works = excluded.works, main_subject_works = excluded.main_subject_works,
       act_works = excluded.act_works
+      WHERE (taxon_stats.works, taxon_stats.main_subject_works, taxon_stats.act_works)
+        IS DISTINCT FROM (excluded.works, excluded.main_subject_works, excluded.act_works)
   </update>
 
   <update id="rebuildTaxonNodes">
@@ -105,6 +108,7 @@
     INSERT INTO taxon_language_stats (taxon_id, language, year, works)
     SELECT taxon_id, language, year, works FROM fresh
     ON CONFLICT (taxon_id, language, year) DO UPDATE SET works = excluded.works
+      WHERE taxon_language_stats.works IS DISTINCT FROM excluded.works
   </update>
 
   <!-- one row per dimension value: the whole set, each group, each code, the journal's country -->
@@ -125,6 +129,7 @@
     INSERT INTO language_stats (dim, value, language, year, works)
     SELECT dim, value, language, year, works FROM fresh
     ON CONFLICT (dim, value, language, year) DO UPDATE SET works = excluded.works
+      WHERE language_stats.works IS DISTINCT FROM excluded.works
   </update>
 
   <select id="languages" resultMap="languageYear">

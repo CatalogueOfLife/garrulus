@@ -259,6 +259,25 @@ class RebuildStatsIT extends AbstractPostgresIT {
     assertThat(stats.languages("taxgroup", "Insects", null, null)).isEmpty();
   }
 
+  /** Nearly all rows are the same every night: a rebuild writes those that changed, not a new version of each. */
+  @Test
+  void unchangedRowsAreNotWrittenAgain() {
+    long n = name("Aus bus");
+    long a = work(year, "INDEXED");
+    long b = work(year - 1, "INDEXED");
+    wn(a, n, false, true, "ROOT", "A");
+    wn(b, n, false, true, "ROOT", "A");
+    assertThat(List.of(stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(), stats.rebuildLanguageStats()))
+        .containsExactly(4, 4, 2);
+    assertThat(List.of(stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(), stats.rebuildLanguageStats()))
+        .containsExactly(0, 0, 0);
+    wn(work(year, "INDEXED"), n, false, true, "ROOT"); // one more work this year, under ROOT only
+    assertThat(List.of(stats.rebuildTaxonStats(), stats.rebuildTaxonLanguageStats(), stats.rebuildLanguageStats()))
+        .containsExactly(1, 1, 1);
+    assertThat(jdbc.queryForList("SELECT works FROM taxon_stats WHERE taxon_id = 'ROOT' ORDER BY year", Integer.class))
+        .containsExactly(1, 2);
+  }
+
   @Test
   void allRebuildsShareOneTransaction() throws Exception {
     jdbc.update("INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works) VALUES ('STALE', 2000, 1, 1)");

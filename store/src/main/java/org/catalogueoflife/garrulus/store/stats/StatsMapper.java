@@ -19,7 +19,8 @@ public interface StatsMapper {
 
   /**
    * Replaces {@code taxon_stats}: per (taxon, year) the indexed works with a non-reference name under the taxon, and
-   * those among them with a main-subject name there. Works without a year are skipped. Returns the rows written.
+   * those among them with a main-subject name there. Works without a year are skipped. Returns the rows written,
+   * without those that did not change (so do the rebuilds below).
    */
   int rebuildTaxonStats();
 
