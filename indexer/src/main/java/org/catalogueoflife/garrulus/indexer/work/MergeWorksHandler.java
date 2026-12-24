@@ -37,8 +37,10 @@ import tools.jackson.databind.JsonNode;
  * younger is deleted, its mentions with it. When content moved or the survivor's abstract changed (and it is past
  * DISCOVERED), its text level and document may differ: RESOLVE_CONTENT, free routes only, at REPROCESS (key
  * {@code merge-content:<survivor>:<other>}, this task's run_after), which recomputes the level and names the work
- * again when its document changed. The younger's language evidence and text versions move too (a signal the survivor
- * has already is dropped) and the survivor's language is decided again. A missing work (already merged) is a no-op; two different DOIs are never merged.
+ * again when its document changed. A survivor still DISCOVERED gets the same task when the younger was past DISCOVERED, or
+ * when it came with the backfill and the younger did not: its own chain may wait for months. The younger's language
+ * evidence and text versions move too (a signal the survivor has already is dropped) and the survivor's language is
+ * decided again. A missing work (already merged) is a no-op; two different DOIs are never merged.
  * Idempotent.
  */
 @Component
@@ -136,9 +138,12 @@ public class MergeWorksHandler implements TaskHandler {
         || !java.util.Objects.equals(survivor.abstractJats(), after.abstractJats())
         || !java.util.Objects.equals(survivor.abstractSource(), after.abstractSource())
         || !java.util.Objects.equals(survivor.abstractJatsSource(), after.abstractJatsSource());
-    // a survivor still DISCOVERED is named by its own RESOLVE_CONTENT -> FIND_NAMES chain
     boolean resolved = survivor.state() != null && !"DISCOVERED".equals(survivor.state());
-    if (resolved && (moved > 0 || abstractChanged)) {
+    // a survivor still DISCOVERED is named by its own RESOLVE_CONTENT -> FIND_NAMES chain, unless that chain waits behind
+    // the whole backfill and the younger was named already or on its way there as new literature
+    boolean ahead = other.state() != null && !"DISCOVERED".equals(other.state())
+        || "BACKFILL".equals(survivor.origin()) && !"BACKFILL".equals(other.origin());
+    if (resolved ? moved > 0 || abstractChanged : ahead) {
       // the text level decides the document the finder reads: RESOLVE_CONTENT recomputes it from the content rows
       // (moved full text counts), fetches closed full text again (its spool entry was keyed by the younger) and
       // enqueues FIND_NAMES when the document differs from the one named

@@ -55,6 +55,19 @@
     SELECT max(window_to) FROM harvest_run WHERE adapter = #{adapter} AND state &lt;&gt; 'FAILED'
   </select>
 
+  <!-- A run without a live task behind it (its task went DEAD, whatever state that left the run in) covers nothing. -->
+  <select id="missingDays" resultType="java.time.LocalDate">
+    SELECT d::date FROM generate_series(
+      greatest(CAST(#{from} AS date),
+               coalesce((SELECT min(window_from) FROM harvest_run WHERE adapter = #{adapter}), CAST(#{to} AS date))),
+      CAST(#{to} AS date), interval '1 day') d
+    WHERE NOT EXISTS (SELECT 1 FROM harvest_run r WHERE r.adapter = #{adapter} AND r.state = 'DONE'
+                      AND d::date BETWEEN r.window_from AND r.window_to)
+      AND NOT EXISTS (SELECT 1 FROM task t WHERE t.type = #{taskType} AND t.state IN ('QUEUED','RUNNING')
+                      AND t.payload->>'date' = d::date::text)
+    ORDER BY d
+  </select>
+
   <select id="latestDoneWindowTo" resultType="java.time.LocalDate">
     SELECT max(window_to) FROM harvest_run WHERE adapter = #{adapter} AND state = 'DONE'
   </select>

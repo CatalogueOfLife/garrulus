@@ -124,6 +124,14 @@
     ORDER BY r.id LIMIT #{limit}
   </select>
 
+  <select id="listBackfillLost" resultType="long">
+    SELECT r.id FROM source_route r JOIN source s ON s.id = r.source_id
+    WHERE r.status = 'ACTIVE' AND r.onboarded_at IS NOT NULL AND r.backfilled_at IS NULL
+      AND s.active AND s.tier = 'FOLLOWED' AND s.publication_status = 'ACTIVE'
+      AND (s.openalex_id IS NULL OR (r.layer = 'HTML' AND r.config->>'adapter' = 'zobodat'))
+    ORDER BY r.id
+  </select>
+
   <select id="httpStateRow" resultType="map">
     SELECT id, http_etag AS etag, http_last_modified AS "lastModified" FROM source_route WHERE id = #{routeId}
   </select>
@@ -158,9 +166,41 @@
     UPDATE source_route SET opt_out = #{optOut} WHERE id = #{routeId}
   </update>
 
+  <!-- broken_at is the time the route became BROKEN: another error of a BROKEN route keeps it, any other status clears it -->
   <update id="setStatus">
-    UPDATE source_route SET status = #{status}, last_error = #{error} WHERE id = #{id}
+    UPDATE source_route SET status = #{status}, last_error = #{error},
+      broken_at = CASE WHEN #{status}::text &lt;&gt; 'BROKEN' THEN NULL
+                       WHEN status = 'BROKEN' THEN coalesce(broken_at, now()) ELSE now() END
+    WHERE id = #{id}
   </update>
+
+  <!-- Broken for a reason an admin was told of in a notice of its own: the HTML adapter failed twice in a row
+       (HTML_ADAPTER_BROKEN), or its long pass lost its tokens too often (ROUTE_RESTART_CAP). -->
+  <sql id="toldApart">(r.long_restarts &gt; #{maxLongRestarts}
+      OR EXISTS (SELECT 1 FROM html_route h WHERE h.route_id = r.id AND h.failed_visits &gt; 1))</sql>
+
+  <select id="listBrokenDue" resultMap="result">
+    SELECT r.* FROM source_route r LEFT JOIN source s ON s.id = r.source_id
+    WHERE r.status = 'BROKEN' AND r.opt_out IS NULL
+      AND (r.source_id IS NULL OR (s.active AND s.tier = 'FOLLOWED' AND s.publication_status = 'ACTIVE'))
+      AND coalesce(r.broken_at, r.created) &lt;= CAST(#{now} AS timestamptz) - make_interval(days =&gt;
+        CASE r.broken_checks WHEN 0 THEN 1 WHEN 1 THEN 3 WHEN 2 THEN 7 ELSE 7 + 30 * (r.broken_checks - 2) END)
+      AND NOT <include refid="toldApart"/>
+    ORDER BY r.id
+  </select>
+
+  <update id="countBrokenCheck">
+    UPDATE source_route SET broken_checks = broken_checks + 1 WHERE id = #{id}
+  </update>
+
+  <select id="listBrokenBetween" resultMap="adminRow">
+    SELECT r.*, s.title AS source_title, s.tier AS source_tier, s.active AS source_active,
+      s.publication_status AS source_publication_status
+    FROM source_route r LEFT JOIN source s ON s.id = r.source_id
+    WHERE r.status = 'BROKEN' AND r.broken_at &gt;= #{from} AND r.broken_at &lt; #{to}
+      AND NOT <include refid="toldApart"/>
+    ORDER BY r.id
+  </select>
 
   <update id="setError">
     UPDATE source_route SET last_error = #{error} WHERE id = #{id}
@@ -171,7 +211,7 @@
   </update>
 
   <update id="markOk">
-    UPDATE source_route SET last_ok = #{at}, last_error = NULL WHERE id = #{id}
+    UPDATE source_route SET last_ok = #{at}, last_error = NULL, broken_checks = 0 WHERE id = #{id}
   </update>
 
   <update id="setOnboarded">

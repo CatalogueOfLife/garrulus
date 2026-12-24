@@ -147,13 +147,26 @@ public class WorkUpsert {
     return Optional.of(id);
   }
 
-  /** Writes the identifiers and the sighting of the work; returns another work holding one of the identifiers. */
+  /**
+   * Writes the identifiers and the sighting of the work; returns another work holding one of the identifiers, but never
+   * one with another DOI: MERGE_WORKS refuses such a pair, every night anew ({@link #twoDois}).
+   */
   private @Nullable Long record(long id, Work incoming, Layer layer, List<Identifier> all) {
     identifiers.insertAll(id, all, layer.name());
     sightings.sight(id, layer.name(), incoming.sourceId());
-    Long other = identifiers.findWorkIds(strong(all)).stream().filter(w -> w != id).findFirst().orElse(null);
-    Long inSource = weakInSource(all, incoming).stream().filter(w -> w != id).findFirst().orElse(null);
+    Long other = identifiers.findWorkIds(strong(all)).stream().filter(w -> w != id && !twoDois(id, w)).findFirst()
+        .orElse(null);
+    Long inSource = weakInSource(all, incoming).stream().filter(w -> w != id && !twoDois(id, w)).findFirst()
+        .orElse(null);
     return other == null ? inSource : inSource == null ? other : Long.valueOf(Math.min(other, inSource));
+  }
+
+  /** Both works have a DOI and the DOIs differ. */
+  private boolean twoDois(long a, long b) {
+    Work one = mapper.get(a);
+    Work two = mapper.get(b);
+    return one != null && two != null && one.doi() != null && two.doi() != null
+        && !one.doi().equalsIgnoreCase(two.doi());
   }
 
   private static boolean weak(Identifier i) {

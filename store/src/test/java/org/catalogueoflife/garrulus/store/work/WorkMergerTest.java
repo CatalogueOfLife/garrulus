@@ -136,6 +136,23 @@ class WorkMergerTest {
     assertThat(r.work()).isEqualTo(stored);
   }
 
+  private static Work authors(String json) {
+    return new Work(1L, null, null, null, "T", null, null, null, null, null, json, null, null, null, null, null, null,
+        null, "HARVEST", "DISCOVERED", "NONE", null, null, null, Instant.EPOCH, null, null, null, null, null,
+        "CROSSREF", null, null);
+  }
+
+  /** Every work Crossref or OpenAlex sent again counted as changed: the column gives its JSON back in jsonb's spelling. */
+  @Test
+  void theSameAuthorsInAnotherJsonSpellingAreNoChange() {
+    Work stored = authors("[{\"name\": \"A. Doe\", \"orcid\": null}]");
+    assertThat(WorkMerger.merge(stored, authors("[{\"orcid\":null,\"name\":\"A. Doe\"}]"), Layer.CROSSREF).changed())
+        .isFalse();
+    var r = WorkMerger.merge(stored, authors("[{\"name\":\"B. Doe\",\"orcid\":null}]"), Layer.CROSSREF);
+    assertThat(r.changed()).isTrue();
+    assertThat(r.work().authors()).contains("B. Doe");
+  }
+
   @Test
   void crossrefLicenceDoesNotOverwriteOpenalexLicenceOnCrossrefOwnedWork() {
     Work stored = work("T", "openalex-licence", "CROSSREF", "OPENALEX", "DISCOVERED");

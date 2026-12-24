@@ -342,6 +342,12 @@
     WHERE id = #{id} AND state = 'DEAD'
   </update>
 
+  <delete id="purgeRecovered">
+    DELETE FROM task t USING source_route r
+    WHERE t.state = 'DEAD' AND t.type = 'HARVEST_' || r.layer AND t.payload->>'routeId' = r.id::text
+      AND CASE WHEN t.payload->>'mode' = 'BACKFILL' THEN r.backfilled_at ELSE r.last_ok END &gt; t.finished
+  </delete>
+
   <delete id="purgeDone">
     DELETE FROM task WHERE id IN (
       SELECT id FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})

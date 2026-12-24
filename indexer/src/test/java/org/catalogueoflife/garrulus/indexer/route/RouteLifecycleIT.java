@@ -142,6 +142,41 @@ class RouteLifecycleIT extends AbstractPostgresIT {
     return LocalDate.now(ZoneOffset.UTC);
   }
 
+  private LayerJob job(long routeId, long sourceId, LayerMode mode) {
+    return new LayerJob(Layer.OAI, "r" + routeId, routeId, List.of(sourceId), today().minusDays(3), null, mode,
+        runs.start("OAI", today().minusDays(3), today()));
+  }
+
+  /** The next LIVE window starts three days before last_ok: what appeared while a long job ran must be inside it. */
+  @Test
+  void lastOkIsTheStartOfTheJob() {
+    long source = source("S1", "FOLLOWED", true);
+    long id = route(source, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
+    LayerJob job = job(id, source, LayerMode.LIVE);
+    jdbc.update("UPDATE harvest_run SET started = '2026-12-10T04:30:00Z' WHERE id = ?", job.runId());
+    lifecycle.lastPage(job);
+    assertThat(routes.get(id).lastOk()).isEqualTo(Instant.parse("2026-12-10T04:30:00Z"));
+  }
+
+  /** A backfill reads the old years: it must not hide the days the daily harvest did not run. */
+  @Test
+  void aBackfillLeavesLastOkAndTheReasonOfABrokenRoute() {
+    long source = source(null, "FOLLOWED", true);
+    long id = route(source, "ACTIVE", "{\"base\":\"https://x.example.org/oai\"}");
+    Instant ok = Instant.parse("2026-12-10T04:30:00Z");
+    routes.markOk(id, ok);
+    routes.setError(id, "HTTP 500");
+    lifecycle.lastPage(job(id, source, LayerMode.BACKFILL));
+    assertThat(routes.get(id).lastOk()).isEqualTo(ok);
+    assertThat(routes.get(id).lastError()).isNull();
+    assertThat(routes.get(id).backfilledAt()).isNotNull();
+
+    routes.setStatus(id, "BROKEN", "HTTP 403");
+    lifecycle.lastPage(job(id, source, LayerMode.BACKFILL));
+    assertThat(routes.get(id).lastOk()).isEqualTo(ok);
+    assertThat(routes.get(id).lastError()).isEqualTo("HTTP 403");
+  }
+
   @Test
   void rolloutTakesTwentyPerNight() {
     long wanted = source("S1", "FOLLOWED", true);

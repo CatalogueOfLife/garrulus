@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,8 +119,10 @@ public class OaiPmhClient {
     return li != null && !children(li, "header").isEmpty();
   }
 
+  /** Every set of the repository; the walk ends at a resumption token it has seen before. */
   public List<String> listSets(URI base) {
     List<String> sets = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
     String token = null;
     do {
       Map<String, String> q = new LinkedHashMap<>();
@@ -132,7 +135,7 @@ public class OaiPmhClient {
         if (!spec.isEmpty()) sets.add(spec);
       }
       token = token(ls);
-    } while (token != null);
+    } while (token != null && seen.add(token));
     return sets;
   }
 

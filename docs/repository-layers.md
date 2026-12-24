@@ -24,7 +24,8 @@ Zenodo, DataCite and J-STAGE (M6d phase 5, ADR-0013 amendment).
   - `DATACITE` route `{"prefix":"10.48716"}` or `{"client":"…"}`, optional `urlHost` (shared prefix), `types`
     (default `JournalArticle`, `Text`), `query`; cursor paging of the DOIs updated in the window; a cursor that does
     not move ends the job normally (WARN).
-  - `JSTAGE` route `{"cdjournal":"venus"}`; ERR_001 (HTTP 200) means no hits: an unknown code fails verification and
+  - `JSTAGE` route `{"cdjournal":"venus"}`; asked by publication year: a LIVE job from the year before its window on
+    (December issues go online in January); ERR_001 (HTTP 200) means no hits: an unknown code fails verification and
     breaks the route, an empty year is probed over all years and ends the job DONE. The abstract and date come from the
     article page; the Japanese title is ORIGINAL only when the page declares `ja`. Its WebAPI terms (read 2026-12-10,
     `docs/archive/dev-checks/m6d-dev-check.md`): non-commercial use needs no application; "Powered by J-STAGE" linked to J-STAGE is

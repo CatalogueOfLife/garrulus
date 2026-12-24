@@ -20,6 +20,7 @@ import org.catalogueoflife.garrulus.store.task.TaskMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.Layer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
@@ -36,7 +37,8 @@ import org.springframework.stereotype.Component;
  * nothing.
  *
  * <p>The window starts three days before the route's last good run (120 days back for a route that never ran) for OAI,
- * Magtech, Zenodo, DataCite, J-STAGE, feeds and HTML sites, and {@value #EUROPEPMC_DAYS} days back for Europe PMC. A
+ * Magtech, Zenodo, DataCite, J-STAGE, feeds and HTML sites, and {@value #EUROPEPMC_DAYS} days back for Europe PMC, or
+ * further when the route's last good run is longer ago. A
  * feed ignores it; an HTML site uses it only while its route holds none of the listed issues (it then reads the issues
  * dated within it and the newest), else it reads the new issues and the newest ones again. BLR has no route: one job
  * from the end of its last DONE run (two days back without one). The monthly Europe PMC probe is behind the master
@@ -85,13 +87,13 @@ public class LayerScheduler {
   @Scheduled(cron = "${garrulus.layers.oai-cron:0 30 4 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-oai", lockAtLeastFor = "PT1M")
   public void oai() {
-    if (on(Layer.OAI)) routeJobs(Layer.OAI, false);
+    if (on(Layer.OAI)) routeJobs(Layer.OAI, null);
   }
 
   @Scheduled(cron = "${garrulus.layers.magtech-cron:0 45 4 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-magtech", lockAtLeastFor = "PT1M")
   public void magtech() {
-    if (on(Layer.MAGTECH)) routeJobs(Layer.MAGTECH, false);
+    if (on(Layer.MAGTECH)) routeJobs(Layer.MAGTECH, null);
   }
 
   /**
@@ -101,25 +103,25 @@ public class LayerScheduler {
   @Scheduled(cron = "${garrulus.layers.feed-cron:0 15 */3 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-feed", lockAtLeastFor = "PT1M")
   public void feed() {
-    if (on(Layer.FEED)) routeJobs(Layer.FEED, false);
+    if (on(Layer.FEED)) routeJobs(Layer.FEED, null);
   }
 
   @Scheduled(cron = "${garrulus.layers.zenodo-cron:0 30 5 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-zenodo", lockAtLeastFor = "PT1M")
   public void zenodo() {
-    if (on(Layer.ZENODO)) routeJobs(Layer.ZENODO, false);
+    if (on(Layer.ZENODO)) routeJobs(Layer.ZENODO, null);
   }
 
   @Scheduled(cron = "${garrulus.layers.datacite-cron:0 45 5 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-datacite", lockAtLeastFor = "PT1M")
   public void datacite() {
-    if (on(Layer.DATACITE)) routeJobs(Layer.DATACITE, false);
+    if (on(Layer.DATACITE)) routeJobs(Layer.DATACITE, null);
   }
 
   @Scheduled(cron = "${garrulus.layers.jstage-cron:0 0 6 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-jstage", lockAtLeastFor = "PT1M")
   public void jstage() {
-    if (on(Layer.JSTAGE)) routeJobs(Layer.JSTAGE, false);
+    if (on(Layer.JSTAGE)) routeJobs(Layer.JSTAGE, null);
   }
 
   /**
@@ -130,16 +132,17 @@ public class LayerScheduler {
   @Scheduled(cron = "${garrulus.layers.html-cron:0 0 7 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-html", lockAtLeastFor = "PT1M")
   public void html() {
-    if (on(Layer.HTML)) routeJobs(Layer.HTML, false);
+    if (on(Layer.HTML)) routeJobs(Layer.HTML, null);
   }
 
   @Scheduled(cron = "${garrulus.layers.europepmc-cron:0 0 5 * * *}", zone = "UTC")
   @SchedulerLock(name = "layer-europepmc", lockAtLeastFor = "PT1M")
   public void europePmc() {
-    if (on(Layer.EUROPEPMC)) routeJobs(Layer.EUROPEPMC, true);
+    if (on(Layer.EUROPEPMC)) routeJobs(Layer.EUROPEPMC, today().minusDays(EUROPEPMC_DAYS));
   }
 
-  private void routeJobs(Layer layer, boolean fixedWindow) {
+  /** {@code atLeast}: every window starts on this day or earlier, whatever the route's last good run; null for none. */
+  private void routeJobs(Layer layer, @Nullable LocalDate atLeast) {
     Set<Long> harvestable = new HashSet<>();
     for (Source s : sources.listHarvestable()) harvestable.add(s.id());
     String type = "HARVEST_" + layer.name();
@@ -156,9 +159,9 @@ public class LayerScheduler {
             r.id());
         continue;
       }
-      LocalDate from = fixedWindow ? today().minusDays(EUROPEPMC_DAYS)
-          : r.lastOk() == null ? today().minusDays(FIRST_RUN_DAYS)
-          : LocalDate.ofInstant(r.lastOk(), ZoneOffset.UTC).minusDays(OVERLAP_DAYS);
+      LocalDate from = r.lastOk() != null ? LocalDate.ofInstant(r.lastOk(), ZoneOffset.UTC).minusDays(OVERLAP_DAYS)
+          : atLeast != null ? atLeast : today().minusDays(FIRST_RUN_DAYS);
+      if (atLeast != null && atLeast.isBefore(from)) from = atLeast;
       queue.enqueue(type, LayerHarvestHandler.firstPayload(scope, r.id(),
           publisher ? List.of() : List.of(r.sourceId()), from, null, LayerMode.LIVE), TaskPriority.LIVE,
           LayerHarvestHandler.key(layer, scope, LayerMode.LIVE, from, null));

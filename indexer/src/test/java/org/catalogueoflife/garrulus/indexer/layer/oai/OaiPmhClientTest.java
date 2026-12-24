@@ -105,6 +105,16 @@ public class OaiPmhClientTest {
   }
 
   @Test
+  @org.junit.jupiter.api.Timeout(20)
+  void listSetsStopsAtATokenItHasSeen(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/oai")).withQueryParam("verb", equalTo("ListSets"))
+        .willReturn(xml("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"><ListSets><set><setSpec>a</setSpec>"
+            + "</set><resumptionToken>t</resumptionToken></ListSets></OAI-PMH>")));
+    assertThat(client().listSets(URI.create(w.getHttpBaseUrl() + "/oai"))).containsOnly("a");
+    verify(2, getRequestedFor(urlPathEqualTo("/oai")));
+  }
+
+  @Test
   void doctypeIsRejectedWithoutFetchingTheEntity(WireMockRuntimeInfo w) {
     stubFor(get(urlPathEqualTo("/evil")).willReturn(aResponse().withBody("secret")));
     stubFor(get(urlPathEqualTo("/oai")).willReturn(xml("<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \""

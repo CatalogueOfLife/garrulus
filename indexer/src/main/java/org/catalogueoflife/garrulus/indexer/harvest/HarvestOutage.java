@@ -19,13 +19,21 @@ import org.springframework.stereotype.Component;
  * PoliteHttp's own retries did not get past) must not turn a harvest page into a DEAD task. The harvest handlers enqueue
  * the same page again after {@code garrulus.harvest.outage-delay} (30 minutes by default) and complete. A route's page
  * that has met an outage for {@code garrulus.harvest.outage-route-limit} (3 days by default) is not tried again: its
- * site is down for good, or answers that page with a 5xx every time ({@link #outlasted}).
+ * site is down for good, or answers that page with a 5xx every time ({@link #outlasted}). A site that turns a route away
+ * that worked before ({@link #turnedAway}) gets the same limit, asked again every {@link #TURNED_AWAY_DELAY}.
  */
 @Component
 public class HarvestOutage {
 
   /** The default of {@code garrulus.harvest.outage-route-limit}. */
   public static final Duration ROUTE_LIMIT = Duration.ofDays(3);
+
+  /**
+   * How long a page waits that the site answered with one of {@link #TURNED_AWAY}: far longer than after an outage, for a
+   * site that says no is not asked every half hour.
+   */
+  public static final Duration TURNED_AWAY_DELAY = Duration.ofHours(3);
+  private static final Set<Integer> TURNED_AWAY = Set.of(401, 403, 404, 410);
 
   private final Duration delay;
   private final Duration routeLimit;
@@ -70,6 +78,18 @@ public class HarvestOutage {
     return null;
   }
 
+  /**
+   * Whether the exception or one of its causes is an answer 401, 403, 404 or 410. For a route that worked before that is
+   * most often a block or a fault of a few hours (onlinelibrary.wiley.com answered 403 for one hour on 2026-12-14, which
+   * stopped 115 journals), not the end of the route.
+   */
+  public static boolean turnedAway(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+      if (t instanceof HttpProblem p && TURNED_AWAY.contains(p.status())) return true;
+    }
+    return false;
+  }
+
   /** The JDK words the message "host" or "host: reason". */
   private static @Nullable String hostOf(UnknownHostException u) {
     String m = u.getMessage();
@@ -93,6 +113,11 @@ public class HarvestOutage {
   /** When the deferred page is due. */
   public Instant retryAt() {
     return clock.instant().plus(delay);
+  }
+
+  /** When a page is due that the site turned away ({@link #turnedAway}). */
+  public Instant turnedAwayRetryAt() {
+    return clock.instant().plus(TURNED_AWAY_DELAY);
   }
 
   /**

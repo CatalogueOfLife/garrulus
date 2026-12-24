@@ -40,7 +40,10 @@ import tools.jackson.databind.JsonNode;
  * aliases, so a journal merged into another meanwhile is read as the kept one. After each page the task enqueues its
  * own continuation with the next position and completes, so a crash re-runs at most one page. A spent budget enqueues the continuation for later and
  * completes; nothing is thrown. So does an outage ({@link HarvestOutage}): the same page again in 30 minutes, the run
- * DEFERRED meanwhile. Any other failure marks the run FAILED and is thrown for the dispatcher to retry.
+ * DEFERRED meanwhile; a batch that has met an outage for the whole {@code garrulus.harvest.outage-route-limit} (OpenAlex
+ * may answer one page with a 5xx for ever) is given up with a note on the run, and the run goes on with the next batch: a
+ * LIVE window is not opened while a run of it is alive, so waiting on would keep every other journal waiting too. Any
+ * other failure marks the run FAILED and is thrown for the dispatcher to retry.
  */
 @Component
 public class OpenAlexHarvestHandler implements TaskHandler {
@@ -97,11 +100,22 @@ public class OpenAlexHarvestHandler implements TaskHandler {
     } catch (RuntimeException e) {
       if (TaskDispatcher.budgetCause(e) != null) throw e; // the dispatcher defers the task as it is
       if (HarvestOutage.retryable(e) != null) {
+        String sinceText = WorksPager.text(p, "outageSince");
+        Instant since = sinceText == null ? clock.instant() : Instant.parse(sinceText);
+        if (pos.end != null && outage.outlasted(since)) {
+          LOG.warn("{} harvest from {}: batch {} is given up, an outage since {}: {}", window, from, pos.batch, since,
+              e.getMessage());
+          runs.noteError(runId, "batch " + pos.batch + " given up: " + WorksPager.error(e) + " (failing since " + since
+              + ")");
+          continuation(task, window, from, pos.batch + 1, null, 1, List.of(), pos.end, null, runId, "start");
+          return;
+        }
         Instant retryAt = outage.retryAt();
         LOG.warn("{} harvest from {}, batch {}: {}; the page is retried at {}", window, from, pos.batch, e.getMessage(),
             retryAt);
         runs.setState(runId, "DEFERRED", null);
-        queue.enqueue(TYPE, payload(window, from, pos.batch, pos.cursor, pos.page, pos.ids, pos.after, pos.end, runId), task.priority(),
+        queue.enqueue(TYPE, payload(window, from, pos.batch, pos.cursor, pos.page, pos.ids, pos.after, pos.end, runId,
+            since), task.priority(),
             HarvestOutage.key(key(window, from, pos.batch, WorksPager.pos(pos.cursor, pos.page)), retryAt), retryAt);
         return;
       }
@@ -227,8 +241,8 @@ public class OpenAlexHarvestHandler implements TaskHandler {
       LOG.info("OpenAlex budget spent; {} harvest from {} resumes at {}", window, from, retryAt);
       runs.setState(runId, "DEFERRED", null);
       String key = key(window, from, batch, WorksPager.pos(cursor, page)) + ":d" + retryAt.getEpochSecond();
-      queue.enqueue(TYPE, payload(window, from, batch, cursor, page, pos.ids, null, end, runId), task.priority(), key,
-          retryAt);
+      queue.enqueue(TYPE, payload(window, from, batch, cursor, page, pos.ids, null, end, runId, null),
+          task.priority(), key, retryAt);
       return;
     }
     runs.addProgress(runId, 1, out.seen(), out.created());
@@ -261,7 +275,7 @@ public class OpenAlexHarvestHandler implements TaskHandler {
 
   private void continuation(Task task, String window, LocalDate from, int batch, @Nullable String cursor, int page,
       List<String> ids, @Nullable Long after, @Nullable Long end, long runId, String pos) {
-    queue.enqueue(TYPE, payload(window, from, batch, cursor, page, ids, after, end, runId), task.priority(),
+    queue.enqueue(TYPE, payload(window, from, batch, cursor, page, ids, after, end, runId, null), task.priority(),
         key(window, from, batch, pos));
   }
 
@@ -270,7 +284,7 @@ public class OpenAlexHarvestHandler implements TaskHandler {
   }
 
   private static String payload(String window, LocalDate from, int batch, @Nullable String cursor, int page,
-      List<String> ids, @Nullable Long after, @Nullable Long end, long runId) {
+      List<String> ids, @Nullable Long after, @Nullable Long end, long runId, @Nullable Instant outageSince) {
     Map<String, Object> m = WorksPager.map();
     m.put("window", window);
     m.put("from", from.toString());
@@ -281,6 +295,7 @@ public class OpenAlexHarvestHandler implements TaskHandler {
     if (after != null) m.put("after", after);
     if (end != null) m.put("end", end);
     m.put("runId", runId);
+    if (outageSince != null) m.put("outageSince", outageSince.toString());
     return WorksPager.json(m);
   }
 }

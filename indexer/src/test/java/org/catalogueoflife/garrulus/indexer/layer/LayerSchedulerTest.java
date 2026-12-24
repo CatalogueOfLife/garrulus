@@ -109,6 +109,18 @@ class LayerSchedulerTest {
         eq("harvest:europepmc:r30:LIVE:2026-11-01:start"));
   }
 
+  /** Three weeks without a Europe PMC run: a window of 14 days would leave a week out for good. */
+  @Test
+  void theEuropePmcWindowReachesBackToTheLastGoodRun() {
+    active("EUROPEPMC", route(30, 1, "EUROPEPMC", Instant.parse("2026-10-25T05:00:00Z")),
+        route(31, 1, "EUROPEPMC", null));
+    scheduler.europePmc();
+    verify(queue).enqueue(eq("HARVEST_EUROPEPMC"), anyString(), eq(TaskPriority.LIVE),
+        eq("harvest:europepmc:r30:LIVE:2026-10-22:start"));
+    verify(queue).enqueue(eq("HARVEST_EUROPEPMC"), anyString(), eq(TaskPriority.LIVE),
+        eq("harvest:europepmc:r31:LIVE:2026-11-01:start"));
+  }
+
   @Test
   void schedulerEnqueuesFeedJobsForActiveRoutes() {
     active("FEED", route(40, 1, "FEED", Instant.parse("2026-11-14T22:00:00Z")), route(41, 2, "FEED", null));

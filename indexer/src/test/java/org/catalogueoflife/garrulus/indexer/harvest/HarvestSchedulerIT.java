@@ -123,4 +123,26 @@ class HarvestSchedulerIT extends AbstractPostgresIT {
     scheduler.crossref();
     assertThat(crossrefDates()).containsExactly("2026-11-13", "2026-11-14");
   }
+
+  /** The days after it went well: before, the failed day was never looked at again. */
+  @Test
+  void aFailedDayIsHarvestedAgainAfterLaterDaysWentWell() {
+    doneRun(TODAY.minusDays(6), "DONE");
+    doneRun(TODAY.minusDays(5), "FAILED");
+    for (int i = 4; i >= 2; i--) doneRun(TODAY.minusDays(i), "DONE");
+    scheduler.crossref();
+    assertThat(crossrefDates()).containsExactly("2026-11-10", "2026-11-14");
+  }
+
+  /** A worker that died on its last attempt leaves the run RUNNING, with nothing that will ever finish it. */
+  @Test
+  void aRunWithoutALiveTaskIsHarvestedAgain() {
+    doneRun(TODAY.minusDays(4), "DONE");
+    doneRun(TODAY.minusDays(3), "RUNNING");
+    doneRun(TODAY.minusDays(2), "DONE");
+    jdbc.update("INSERT INTO task (type, payload, priority, state) VALUES ('HARVEST_CROSSREF', "
+        + "'{\"date\":\"2026-11-12\"}', 0, 'DEAD')");
+    scheduler.crossref();
+    assertThat(crossrefDates()).containsExactly("2026-11-12", "2026-11-12", "2026-11-14"); // the DEAD one and two new
+  }
 }

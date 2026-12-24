@@ -87,10 +87,10 @@ public class HarvestScheduler {
   }
 
   /**
-   * Crossref changes, one day behind so that each day is complete: every day from the one after the latest CROSSREF
-   * run's window (runs that FAILED do not count) up to yesterday, at most {@value #CROSSREF_CATCH_UP_DAYS} days back;
-   * only yesterday when there is no run yet. Each day has its own dedup key, so a second fire adds nothing while that
-   * day is queued or running, and a day that is still harvesting does not hold up the next one.
+   * Crossref changes, one day behind so that each day is complete: every one of the last {@value
+   * #CROSSREF_CATCH_UP_DAYS} days up to yesterday that has no DONE CROSSREF run and no live task, since the first run
+   * ever; only yesterday when there is no run yet. So a day whose harvest failed is read again the next night, also when
+   * the days after it went well. A day that is still harvesting does not hold up the next one.
    */
   @Scheduled(cron = "${garrulus.harvest.crossref-cron:0 0 3 * * *}", zone = "UTC")
   @SchedulerLock(name = "harvest-crossref", lockAtLeastFor = "PT1M")
@@ -105,9 +105,8 @@ public class HarvestScheduler {
     if (first.isBefore(cap)) {
       LOG.warn("Crossref harvest missed the days {} to {}; only the last {} days are caught up", first,
           cap.minusDays(1), CROSSREF_CATCH_UP_DAYS);
-      first = cap;
     }
-    for (LocalDate d = first; !d.isAfter(yesterday); d = d.plusDays(1)) {
+    for (LocalDate d : runs.missingDays("CROSSREF", CrossrefHarvestHandler.TYPE, cap, yesterday)) {
       queue.enqueue(CrossrefHarvestHandler.TYPE, "{\"date\":\"" + d + "\"}", TaskPriority.LIVE,
           "harvest:crossref:" + d);
     }

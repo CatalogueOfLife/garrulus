@@ -660,6 +660,31 @@ class WorkUpsertIT extends AbstractPostgresIT {
     assertThat(identifiers.list(older)).containsExactly(new Identifier("OAI", "oai:r:dup"));
   }
 
+  /** A preprint's versions share an identifier but have a DOI each: MERGE_WORKS refused the pair night after night. */
+  @Test
+  void aWorkWithAnotherDoiIsNoDuplicate() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    long v1 = upsert.upsert(rec("10.1234/pre.v1", null, 2025, "A preprint", null), Layer.OAI,
+        ids(doi("10.1234/pre.v1"), oai("oai:r:pre"))).id();
+    var v2 = upsert.upsert(rec("10.1234/pre.v2", null, 2025, "A preprint", null), Layer.CROSSREF,
+        ids(doi("10.1234/pre.v2")));
+    assertThat(v2.id()).isNotEqualTo(v1);
+    var again = upsert.upsert(rec("10.1234/pre.v2", null, 2025, "A preprint", null), Layer.OAI,
+        ids(doi("10.1234/pre.v2"), oai("oai:r:pre")));
+    assertThat(again.id()).isEqualTo(v2.id());
+    assertThat(again.duplicateOf()).isNull();
+  }
+
+  @Test
+  void aRepeatedRecordWithAuthorsIsNotWrittenAgain() {
+    WorkUpsert upsert = new WorkUpsert(works, identifiers, sightings);
+    Work in = rec("10.1234/again", null, 2025, "Read every night", "A. Doe");
+    long id = upsert.upsert(in, Layer.CROSSREF, ids(doi("10.1234/again"))).id();
+    jdbc.update("UPDATE work SET modified = '2026-01-01T00:00:00Z' WHERE id = ?", id);
+    upsert.upsert(in, Layer.CROSSREF, ids(doi("10.1234/again")));
+    assertThat(works.get(id).modified()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+  }
+
   private static Identifier url(String raw) {
     return IdScheme.id(IdScheme.URL, raw);
   }
