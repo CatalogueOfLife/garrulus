@@ -67,6 +67,31 @@ class SecurityIT extends AbstractAuthIT {
     assertThat(send("HEAD", "/api/me", HttpRequest.BodyPublishers.noBody()).statusCode()).isEqualTo(401);
   }
 
+  @Test
+  void bodyOverTheLimitIsRefusedBeforeItIsParsed() throws Exception {
+    String big = "{\"email\":\"" + "a".repeat(BodyLimitFilter.LIMIT) + "\"}";
+    HttpResponse<String> r = send("POST", "/api/auth/link", HttpRequest.BodyPublishers.ofString(big));
+    assertThat(r.statusCode()).isEqualTo(413);
+    assertThat(r.body()).isEqualTo("{\"status\":413,\"error\":\"the request is larger than 65536 bytes\"}");
+    // the same without a Content-Length (chunked), and a chunked body within the limit still arrives
+    assertThat(send("POST", "/api/auth/link", chunked(big)).statusCode()).isEqualTo(413);
+    String email = "chunked-" + UUID.randomUUID().toString().substring(0, 8) + "@example.org";
+    assertThat(send("POST", "/api/auth/link", chunked("{\"email\":\"" + email + "\"}")).statusCode()).isEqualTo(202);
+    assertThat(mail.to(email)).hasSize(1);
+
+    // admin bodies may be larger, and are refused over their limit whatever the token says
+    HttpResponse<String> within = send("POST", "/api/admin/tasks", HttpRequest.BodyPublishers.ofString(big));
+    assertThat(within.statusCode()).isEqualTo(401);
+    String huge = "{\"type\":\"" + "a".repeat(BodyLimitFilter.ADMIN_LIMIT) + "\"}";
+    assertThat(send("POST", "/api/admin/tasks", HttpRequest.BodyPublishers.ofString(huge)).statusCode())
+        .isEqualTo(413);
+  }
+
+  static HttpRequest.BodyPublisher chunked(String body) {
+    return HttpRequest.BodyPublishers.ofInputStream(
+        () -> new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+  }
+
   /** Without cookies, with a wrong admin token on the admin paths. */
   HttpResponse<String> send(String method, String path, HttpRequest.BodyPublisher body) throws Exception {
     HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))

@@ -108,6 +108,7 @@ public class SecurityConfig {
         // paths get no-store from NoStoreFilter, the feeds set their own
         .headers(h -> h.cacheControl(HeadersConfigurer.CacheControlConfig::disable))
         .addFilterBefore(new NoStoreFilter(), HeaderWriterFilter.class)
+        .addFilterAfter(new BodyLimitFilter(), HeaderWriterFilter.class)
         .oneTimeTokenLogin(ott -> ott
             .tokenService(tokens)
             // the token proves that its holder reads the address: the provider finds or creates the account and
