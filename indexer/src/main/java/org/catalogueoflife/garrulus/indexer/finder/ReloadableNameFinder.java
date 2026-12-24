@@ -6,6 +6,7 @@ import org.catalogueoflife.garrulus.finder.api.FinderInfo;
 import org.catalogueoflife.garrulus.finder.api.FinderOptions;
 import org.catalogueoflife.garrulus.finder.api.FinderResult;
 import org.catalogueoflife.garrulus.finder.api.NameFinder;
+import org.catalogueoflife.garrulus.finder.pipeline.PipelineNameFinder;
 import org.catalogueoflife.garrulus.finder.remote.FinderUnavailableException;
 import org.jspecify.annotations.Nullable;
 
@@ -39,6 +40,11 @@ public class ReloadableNameFinder implements NameFinder {
   /** From now on new calls go to {@code next}. */
   public void swap(NameFinder next) {
     delegate.set(next);
+  }
+
+  /** Whether the dictionary in use knows the word, see {@link PipelineNameFinder#isKnownWord}; false without one. */
+  public boolean isKnownWord(String word) {
+    return delegate.get() instanceof PipelineNameFinder p && p.isKnownWord(word);
   }
 
   @Override

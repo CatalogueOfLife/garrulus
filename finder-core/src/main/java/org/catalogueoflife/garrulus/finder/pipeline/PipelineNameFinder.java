@@ -244,6 +244,11 @@ public class PipelineNameFinder implements NameFinder {
     return v == null || v.isBlank() ? "dev" : v;
   }
 
+  /** Whether the dictionary of this finder knows the word, for text converters that undo line-break hyphens. */
+  public boolean isKnownWord(String word) {
+    return knownWord.test(word);
+  }
+
   @Override
   public FinderInfo info() {
     return info;

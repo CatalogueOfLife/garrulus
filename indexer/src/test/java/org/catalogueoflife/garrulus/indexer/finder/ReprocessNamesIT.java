@@ -61,6 +61,7 @@ import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -144,6 +145,7 @@ class ReprocessNamesIT extends AbstractPostgresIT {
   }
 
   @Autowired StubFinder stub;
+  @Autowired ObjectProvider<NameFinder> finders;
   @Autowired FindNamesHandler find;
   @Autowired MatchNamesHandler match;
   @Autowired ReprocessNamesHandler reprocess;
@@ -259,7 +261,7 @@ class ReprocessNamesIT extends AbstractPostgresIT {
     if (withPaid) {
       OpenAlexBudget budget = new OpenAlexBudget(new FakeApiUsage(), new BigDecimal("1.00"), new BigDecimal("0.30"),
           Clock.systemUTC());
-      rs.add(new OpenAlexTeiRoute(http(), budget, true, "k", base, ""));
+      rs.add(new OpenAlexTeiRoute(http(), budget, true, "k", base, "", finders));
     }
     rs.add(new EuropePmcRoute(http(), new PmcidResolver(http(), works, base), base));
     return new ResolveContentHandler(rs, works, sources, contents, blobs, policy, spool, index, queue, tx,

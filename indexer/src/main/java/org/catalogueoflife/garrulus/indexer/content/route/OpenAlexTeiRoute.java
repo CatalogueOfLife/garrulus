@@ -12,13 +12,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.finder.api.Document;
+import org.catalogueoflife.garrulus.finder.api.NameFinder;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionary;
 import org.catalogueoflife.garrulus.finder.dict.ColDictionaryIO;
 import org.catalogueoflife.garrulus.finder.doc.TeiConverter;
+import org.catalogueoflife.garrulus.finder.pipeline.PipelineNameFinder;
 import org.catalogueoflife.garrulus.indexer.content.ContentRoute;
 import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
 import org.catalogueoflife.garrulus.indexer.cost.OpenAlexBudget;
 import org.catalogueoflife.garrulus.indexer.cost.OpenAlexBudget.Call;
+import org.catalogueoflife.garrulus.indexer.finder.ReloadableNameFinder;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.openalex.OpenAlexClient;
@@ -27,6 +30,7 @@ import org.catalogueoflife.garrulus.store.work.Work;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
@@ -59,8 +63,18 @@ public class OpenAlexTeiRoute implements ContentRoute {
       @Value("${garrulus.openalex.content.enabled:true}") boolean enabled,
       @Value("${garrulus.openalex.api-key:}") String apiKey,
       @Value("${garrulus.openalex.content.base-url:https://content.openalex.org}") String baseUrl,
-      @Value("${garrulus.finder.dictionary:}") String dictionary) {
-    this(http, budget, enabled, apiKey, baseUrl, new LazyDictionary(dictionary));
+      @Value("${garrulus.finder.dictionary:}") String dictionary, ObjectProvider<NameFinder> finder) {
+    this(http, budget, enabled, apiKey, baseUrl, dictionaryWords(finder.getIfAvailable(), dictionary));
+  }
+
+  /**
+   * The words of the in-process finder's own dictionary, so after an XR switch those of the new one and no second copy in
+   * memory; with a remote finder (or none) those of the dictionary {@code file}.
+   */
+  static Predicate<String> dictionaryWords(@Nullable NameFinder finder, @Nullable String file) {
+    if (finder instanceof ReloadableNameFinder r) return r::isKnownWord;
+    if (finder instanceof PipelineNameFinder p) return p::isKnownWord;
+    return new LazyDictionary(file);
   }
 
   OpenAlexTeiRoute(PoliteHttp http, OpenAlexBudget budget, boolean enabled, @Nullable String apiKey, String baseUrl,
@@ -79,8 +93,8 @@ public class OpenAlexTeiRoute implements ContentRoute {
   }
 
   /**
-   * The COL dictionary check used to undo line-break hyphens in TEI, read once on first use; shared with the other TEI
-   * reader (the institutional route's GROBID text) so the dictionary is held once.
+   * The COL dictionary check used to undo line-break hyphens in TEI, see {@link #dictionaryWords}; shared with the other
+   * TEI readers (the GROBID text of the institutional and the PDF route) so the dictionary is held once.
    */
   public Predicate<String> knownWords() {
     return isKnownWord;
@@ -134,7 +148,7 @@ public class OpenAlexTeiRoute implements ContentRoute {
   }
 
   /**
-   * The optional COL dictionary behind {@code isKnownWord}, read once on the first use. Unset or unreadable gives
+   * The optional COL dictionary beside a remote finder, read once on the first use. Unset or unreadable gives
    * {@code w -> false} and one WARN: line-break hyphens are then kept.
    */
   static final class LazyDictionary implements Predicate<String> {
