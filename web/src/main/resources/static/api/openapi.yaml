@@ -112,7 +112,9 @@ paths:
     get:
       tags: [names]
       summary: Find names by prefix, then by trigram similarity
-      description: Prefix matches come first, each group ordered by number of works descending.
+      description: >
+        Prefix matches come first, then, for a query of at least 4 characters, similar names. In each group the names
+        with the most works of the last 5 years (counted nightly) are taken, ordered by their number of works descending.
       operationId: searchNames
       parameters:
         - {name: q, in: query, required: true, description: "At least 2 characters.", schema: {type: string, minLength: 2}}
@@ -126,6 +128,11 @@ paths:
                 type: array
                 items: {$ref: "#/components/schemas/NameHit"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "503":
+          description: The search took longer than 5 seconds and was cancelled.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /api/names/{id}:
     get:
       tags: [names]
@@ -229,7 +236,7 @@ paths:
       summary: The followed journals (active FOLLOWED sources)
       operationId: listSources
       parameters:
-        - {name: q, in: query, description: "Case-insensitive title substring.", schema: {type: string}}
+        - {name: q, in: query, description: "Part of the title in any case, or one of the ISSNs of the journal, with or without the hyphen.", schema: {type: string}}
         - {name: level, in: query, description: "Repeatable: the exact measured level of the journal, TAXONOMIC, SPECIES or BROAD (any case), OR-ed (`level=TAXONOMIC&level=SPECIES`). The value `none` selects journals with level NONE or none measured (the facet reports them as an empty value). Without it every listed work is shown, whatever its journal's level. Any other value is 400.", schema: {type: array, items: {type: string}}, style: form, explode: true}
         - name: publicationStatus
           in: query

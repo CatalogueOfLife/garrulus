@@ -1,11 +1,13 @@
 package org.catalogueoflife.garrulus.web.api.public_;
 
+import java.util.Comparator;
 import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
+import org.catalogueoflife.garrulus.store.index.NameString;
 import org.catalogueoflife.garrulus.store.names.FirstWork;
-import org.catalogueoflife.garrulus.store.names.NameHit;
 import org.catalogueoflife.garrulus.store.names.NameMapper;
 import org.catalogueoflife.garrulus.store.names.NameMatchRow;
+import org.catalogueoflife.garrulus.store.names.NameYear;
 import org.catalogueoflife.garrulus.web.api.public_.dto.NameFull;
 import org.catalogueoflife.garrulus.web.api.public_.dto.NameHitDto;
 import org.catalogueoflife.garrulus.web.api.public_.dto.NameMatchDto;
@@ -44,21 +46,24 @@ public class NameController {
     if (limit < 1 || limit > MAX_LIMIT) {
       throw WorkController.bad("limit must be 1.." + MAX_LIMIT);
     }
-    String prefix = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-    return names.search(prefix, term, limit).stream()
+    return names.search(term, limit).stream()
         .map(h -> new NameHitDto(h.id(), h.name(), h.kind(), h.rank(), h.works())).toList();
   }
 
   @GetMapping("/api/names/{id}")
   public NameFull get(@PathVariable long id) {
-    NameHit n = names.get(id);
+    NameString n = names.get(id);
     if (n == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no name " + id);
     }
     NameMatchRow m = names.currentMatch(id);
-    FirstWork first = names.firstAppearance(id);
+    List<NameYear> years = names.years(id);
+    FirstWork first = years.stream()
+        .min(Comparator.comparing(NameYear::firstDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(NameYear::firstWork))
+        .map(y -> names.firstWork(y.firstWork())).orElse(null);
     return new NameFull(n.id(), n.name(), n.kind(), n.rank(), m == null ? null : match(m),
-        names.timeline(id).stream().map(y -> new NameFull.YearWorks(y.year(), y.works())).toList(),
+        years.stream().filter(y -> y.year() != null).map(y -> new NameFull.YearWorks(y.year(), y.works())).toList(),
         first == null ? null : new NameFull.FirstAppearance(first.id(), first.title(), first.publicationDate()));
   }
 

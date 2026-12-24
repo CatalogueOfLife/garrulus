@@ -12,6 +12,15 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="nameString" type="org.catalogueoflife.garrulus.store.index.NameString">
+    <constructor>
+      <idArg column="id" javaType="long"/>
+      <arg column="name" javaType="string"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="rank" javaType="string"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="match" type="org.catalogueoflife.garrulus.store.names.NameMatchRow">
     <constructor>
       <arg column="usage_id" javaType="string"/>
@@ -30,10 +39,12 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="year" type="org.catalogueoflife.garrulus.store.names.YearCount">
+  <resultMap id="year" type="org.catalogueoflife.garrulus.store.names.NameYear">
     <constructor>
-      <arg column="year" javaType="_int"/>
+      <arg column="year" javaType="java.lang.Integer"/>
       <arg column="works" javaType="_long"/>
+      <arg column="first_work" javaType="_long"/>
+      <arg column="first_date" javaType="java.time.LocalDate"/>
     </constructor>
   </resultMap>
 
@@ -53,31 +64,38 @@
     </constructor>
   </resultMap>
 
-  <sql id="worksOf">
-    (SELECT count(*) FROM work_name wn JOIN work w ON w.id = wn.work_id
-      WHERE wn.name_string_id = n.id AND w.state IN ('INDEXED', 'NOTIFIED'))
-  </sql>
-
-  <!-- at most 200 prefix hits (by name) and 200 similarity hits (by similarity) are counted, then ranked -->
-  <select id="search" resultMap="hit">
+  <!-- At most 200 prefix hits (by name) and 200 similarity hits (by similarity) are ranked, and only the returned rows
+       are counted live: counting all 400 took seconds (a common name is in ten thousands of works). The rank is the
+       nightly name_ubiquity count (works of the last 5 years); a name it does not have yet ranks as 0.
+       The prefix is a range on name_string_lower_idx (V43), not a LIKE: a LIKE with a bound pattern loses the index
+       once the statement has a generic plan. U+10FFFF sorts after every other character in collation "C".
+       Similarity from 4 characters on: a shorter term has too few trigrams to tell names apart. -->
+  <select id="search" resultMap="hit" timeout="5">
     WITH pre AS (
-      SELECT n.id, n.name, n.kind, n.rank, true AS prefix_hit FROM name_string n
-      WHERE n.name ILIKE #{prefix} ESCAPE '\' ORDER BY n.name, n.id LIMIT 200
+      SELECT n.id, true AS prefix_hit FROM name_string n
+      WHERE lower(n.name) COLLATE "C" &gt;= lower(#{q}) AND lower(n.name) COLLATE "C" &lt; lower(#{q}) || chr(1114111)
+      ORDER BY lower(n.name) COLLATE "C", n.id LIMIT 200
     ), sim AS (
-      SELECT n.id, n.name, n.kind, n.rank, false AS prefix_hit FROM name_string n
-      WHERE n.name % #{q} AND similarity(n.name, #{q}) > 0.3 AND NOT (n.name ILIKE #{prefix} ESCAPE '\')
+      SELECT n.id, false AS prefix_hit FROM name_string n
+      WHERE char_length(#{q}) &gt;= 4 AND n.name % #{q} AND similarity(n.name, #{q}) > 0.3
+        AND NOT starts_with(lower(n.name), lower(#{q}))
       ORDER BY similarity(n.name, #{q}) DESC, n.name, n.id LIMIT 200
-    ), cand AS (
-      SELECT * FROM pre UNION ALL SELECT * FROM sim
+    ), top AS (
+      SELECT n.id, n.name, n.kind, n.rank, c.prefix_hit
+      FROM (SELECT * FROM pre UNION ALL SELECT * FROM sim) c
+      JOIN name_string n ON n.id = c.id
+      LEFT JOIN name_ubiquity u ON u.name_string_id = c.id
+      ORDER BY c.prefix_hit DESC, coalesce(u.works, 0) DESC, n.name, n.id
+      LIMIT #{limit}
     )
-    SELECT n.id, n.name, n.kind, n.rank, <include refid="worksOf"/> AS works, n.prefix_hit
-    FROM cand n
+    SELECT n.id, n.name, n.kind, n.rank, (SELECT count(*) FROM work_name wn JOIN work w ON w.id = wn.work_id
+        WHERE wn.name_string_id = n.id AND w.state IN ('INDEXED', 'NOTIFIED')) AS works
+    FROM top n
     ORDER BY n.prefix_hit DESC, works DESC, n.name, n.id
-    LIMIT #{limit}
   </select>
 
-  <select id="get" resultMap="hit">
-    SELECT n.id, n.name, n.kind, n.rank, <include refid="worksOf"/> AS works FROM name_string n WHERE n.id = #{id}
+  <select id="get" resultMap="nameString">
+    SELECT id, name, kind, rank FROM name_string WHERE id = #{id}
   </select>
 
   <!-- A name is matched once per hint set (context hints, authorship), so it may have several rows and none with
@@ -103,19 +121,17 @@
     LIMIT 1
   </select>
 
-  <select id="timeline" resultMap="year">
-    SELECT w.year AS year, count(*) AS works
-    FROM work_name wn JOIN work w ON w.id = wn.work_id
-    WHERE wn.name_string_id = #{id} AND w.state IN ('INDEXED', 'NOTIFIED') AND w.year IS NOT NULL
-    GROUP BY w.year ORDER BY w.year
-  </select>
-
-  <select id="firstAppearance" resultMap="first">
-    SELECT w.id, w.title, w.publication_date
+  <!-- the timeline and the first appearance in one read: a common name has ten thousands of works -->
+  <select id="years" resultMap="year">
+    SELECT w.year, count(*) AS works, min(w.publication_date) AS first_date,
+      (array_agg(w.id ORDER BY w.publication_date ASC NULLS LAST, w.id))[1] AS first_work
     FROM work_name wn JOIN work w ON w.id = wn.work_id
     WHERE wn.name_string_id = #{id} AND w.state IN ('INDEXED', 'NOTIFIED')
-    ORDER BY w.publication_date ASC NULLS LAST, w.id ASC
-    LIMIT 1
+    GROUP BY w.year ORDER BY w.year NULLS LAST
+  </select>
+
+  <select id="firstWork" resultMap="first">
+    SELECT id, title, publication_date FROM work WHERE id = #{workId}
   </select>
 
   <select id="taxonStats" resultMap="stats">

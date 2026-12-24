@@ -33,9 +33,10 @@
 
   <update id="setOutcome">UPDATE admin_notice SET outcome = #{outcome} WHERE id = #{id}</update>
 
-  <select id="latest" resultMap="notice">
+  <select id="latestDelivered" resultMap="notice">
     SELECT <include refid="cols"/> FROM admin_notice
     WHERE kind LIKE #{kindPrefix} || '%' AND dedup_key LIKE #{keyPrefix} || '%'
+      AND (outcome IS NULL OR outcome = 'SENT')
     ORDER BY id DESC LIMIT 1
   </select>
 

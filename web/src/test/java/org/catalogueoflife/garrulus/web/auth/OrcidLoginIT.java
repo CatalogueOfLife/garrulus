@@ -47,6 +47,7 @@ class OrcidLoginIT extends AbstractAuthIT {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrcidLoginSuccessHandler handler;
+    @Autowired CapturingMailSender mails;
 
     @AfterEach
     void clearContext() {
@@ -170,6 +171,30 @@ class OrcidLoginIT extends AbstractAuthIT {
           .findFirst().orElseThrow();
       Object repo = org.springframework.test.util.ReflectionTestUtils.getField(login, "authorizedClientRepository");
       assertThat(repo).isInstanceOf(NoOpAuthorizedClientRepository.class);
+    }
+
+    @Test
+    void sessionOpenedForOrcidIsShortUntilItSignsIn() throws Exception {
+      Browser b = new Browser(port);
+      assertThat(b.get("/oauth2/authorization/orcid").statusCode()).isEqualTo(302);
+      assertThat(inactiveSeconds(b)).isEqualTo(30 * 60);
+      // the user turns to the email link instead: that sign-in keeps the usual 30 days
+      assertThat(b.signIn(SignInLinkIT.address("undecided"), mails).statusCode()).isEqualTo(200);
+      assertThat(inactiveSeconds(b)).isEqualTo(30 * 24 * 3600);
+      // and a signed-in session that starts an ORCID login stays as it is
+      assertThat(b.get("/oauth2/authorization/orcid").statusCode()).isEqualTo(302);
+      assertThat(inactiveSeconds(b)).isEqualTo(30 * 24 * 3600);
+
+      // the ORCID sign-in itself
+      assertThat(login(orcid(), t -> t.claim("name", "Ada")).request().getSession().getMaxInactiveInterval())
+          .isEqualTo(30 * 24 * 3600);
+    }
+
+    int inactiveSeconds(Browser b) {
+      String id = new String(java.util.Base64.getDecoder().decode(b.cookie("SESSION").orElseThrow()),
+          java.nio.charset.StandardCharsets.UTF_8);
+      return jdbc.queryForObject("select max_inactive_interval from spring_session where session_id = ?",
+          Integer.class, id);
     }
 
     @Test

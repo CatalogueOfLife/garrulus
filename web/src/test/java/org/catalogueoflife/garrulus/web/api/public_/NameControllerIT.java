@@ -6,6 +6,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Duration;
 import org.catalogueoflife.garrulus.web.AbstractPostgresIT;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -131,6 +134,61 @@ class NameControllerIT extends AbstractPostgresIT {
       assertThat(n.path("works").asInt()).isZero();
     }
     assertThat(r.get(0).path("name").asString()).isEqualTo("Zed 000");
+  }
+
+  /** The nightly count of recent works picks the names; the answer's count is the live one. */
+  @Test
+  void nameSearchTakesTheNamesOfMostRecentWorks() throws Exception {
+    long old = name("Rana arvalis");
+    long common = name("Rana temporaria");
+    long w1 = work("10.1/r1", 2005, "2005-01-01", "INDEXED");
+    long w2 = work("10.1/r2", 2020, "2020-01-01", "INDEXED");
+    mention(w1, old, false);
+    mention(w1, common, false);
+    mention(w2, common, false);
+    jdbc.update("INSERT INTO name_ubiquity (name_string_id, works, share) VALUES (?, 7, 0.1)", common);
+    JsonNode one = JSON.readTree(get("/api/names?q=rana&limit=1").body());
+    assertThat(one).hasSize(1);
+    assertThat(one.get(0).path("name").asString()).isEqualTo("Rana temporaria");
+    assertThat(one.get(0).path("works").asInt()).isEqualTo(2);
+  }
+
+  @Test
+  void nameSearchFindsSimilarNamesFromFourCharactersOn() throws Exception {
+    name("Rana");
+    name("Raana"); // similar to Rana
+    name("Raan"); // similar to Ran
+    assertThat(JSON.readTree(get("/api/names?q=Rana").body())).hasSize(2);
+    assertThat(JSON.readTree(get("/api/names?q=Ran").body())).hasSize(1);
+  }
+
+  @Test
+  void nameSearchGivesUpAfterItsTimeout() throws Exception {
+    // closing the connection rolls back, which releases the lock
+    try (Connection c = jdbc.getDataSource().getConnection(); Statement s = c.createStatement()) {
+      c.setAutoCommit(false);
+      s.execute("LOCK TABLE name_string IN ACCESS EXCLUSIVE MODE");
+      HttpResponse<String> r = HttpClient.newHttpClient().send(
+          HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/names?q=Rana"))
+              .timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofString());
+      assertThat(r.statusCode()).isEqualTo(503);
+      assertThat(r.body()).isEqualTo("{\"status\":503,\"error\":\"the search took too long\"}");
+    }
+  }
+
+  /** A work without a year counts in no year, but may be the first one. */
+  @Test
+  void firstAppearanceMayHaveNoYear() throws Exception {
+    long n = name("Abies alba");
+    mention(work("10.1/a", 2020, "2020-05-01", "INDEXED"), n, false);
+    long first = work("10.1/b", 2019, "2019-05-01", "INDEXED");
+    jdbc.update("UPDATE work SET year = NULL WHERE id = ?", first);
+    mention(first, n, false);
+    JsonNode r = JSON.readTree(get("/api/names/" + n).body());
+    assertThat(r.path("timeline")).hasSize(1);
+    assertThat(r.path("timeline").get(0).path("year").asInt()).isEqualTo(2020);
+    assertThat(r.path("firstAppearance").path("workId").asLong()).isEqualTo(first);
+    assertThat(r.path("firstAppearance").path("title").asString()).isEqualTo("T 10.1/b");
   }
 
   @Test

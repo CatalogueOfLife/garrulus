@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   registrations and those of journals covered or ceased at registration never mail.</li>
  *   <li>{@link #adminNote()} ({@code garrulus.registrations.admin-note-cron}, daily): an admin notice
  *   {@code REGISTRATIONS_WAITING} (key {@code registrations:<date>}, mailed by the admin mail job) when registrations
- *   were identified as candidates since the previous such notice and their journals still wait for a decision: the
+ *   were identified as candidates since the previous such notice that was mailed and their journals still wait for a decision: the
  *   count and up to {@value #NOTE_LINES} lines with the journal (links in its title defanged), the input (a typed
  *   address marked and defanged) and a link to its admin page.</li>
  * </ul>
@@ -86,7 +86,7 @@ public class RegistrationMailJob {
   @SchedulerLock(name = "registration-admin-note", lockAtMostFor = "PT10M", lockAtLeastFor = "PT10S")
   public void adminNote() {
     tx.executeWithoutResult(status -> {
-      AdminNotice previous = notices.latest(NOTE_KIND, NOTE_KEY);
+      AdminNotice previous = notices.latestDelivered(NOTE_KIND, NOTE_KEY);
       @Nullable Instant since = previous == null ? null : previous.created();
       int count = registrations.countWaitingSince(since);
       if (count == 0) return;

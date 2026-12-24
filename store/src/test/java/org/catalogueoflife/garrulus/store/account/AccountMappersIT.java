@@ -204,7 +204,9 @@ class AccountMappersIT extends AbstractPostgresIT {
     assertThat(hits.listByUser(u, null, 10, 0)).extracting(Hit::workId).containsExactly(w3, w2, w1);
     assertThat(hits.listByUser(u, s1, 10, 0)).extracting(Hit::workId).containsExactly(w2, w1);
     assertThat(hits.listByUser(u, null, 1, 1)).extracting(Hit::workId).containsExactly(w2);
-    assertThat(hits.byFeed(s1, 1)).extracting(Hit::workId).containsExactly(w2);
+    List<Hit> first = hits.newest(s1, null, 1);
+    assertThat(first).extracting(Hit::workId).containsExactly(w2);
+    assertThat(hits.newest(s1, first.getFirst(), 1)).extracting(Hit::workId).containsExactly(w1);
   }
 
   @Test

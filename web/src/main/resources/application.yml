@@ -45,6 +45,10 @@ server:
   # Behind Apache: X-Forwarded-Proto/-For from a local proxy are honoured, so the ORCID redirect URI ({baseUrl}) is
   # https and the sign-in limits see the client's address instead of the proxy's
   forward-headers-strategy: native
+  # a work with its text is up to 1 MB of JSON; from 2 KB on (Spring Boot's default)
+  compression:
+    enabled: true
+    mime-types: application/json,application/atom+xml,application/yaml,text/html
   servlet:
     session:
       timeout: 30d

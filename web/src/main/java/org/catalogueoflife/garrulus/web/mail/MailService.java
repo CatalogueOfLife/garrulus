@@ -2,6 +2,7 @@ package org.catalogueoflife.garrulus.web.mail;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import java.io.IOException;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -9,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,9 @@ import org.springframework.web.util.HtmlUtils;
 public class MailService {
 
   private static final Logger LOG = LoggerFactory.getLogger(MailService.class);
+
+  /** What a request whose mail did not go out answers (503). */
+  public static final String NOT_SENT = "the mail could not be sent, try again later";
 
   private final ObjectProvider<JavaMailSender> sender;
   private final String from;
@@ -39,7 +44,9 @@ public class MailService {
     /** Not sent: no mail host is configured ({@code spring.mail.host}). */
     SUPPRESSED,
     /** The mail host refused it or could not be reached. */
-    FAILED
+    FAILED,
+    /** The connection broke or timed out while the message was sent: the mail host may have taken it. */
+    UNKNOWN
   }
 
   /** True when a mail host is configured, so mails can go out at all. */
@@ -76,9 +83,30 @@ public class MailService {
       return Outcome.SENT;
     } catch (MessagingException | MailException e) {
       // the exception message may quote the address: log its type only
-      LOG.warn("mail \"{}\" to {} failed: {}", subject, recipient, e.getClass().getSimpleName());
-      return Outcome.FAILED;
+      Outcome outcome = maybeSent(e) ? Outcome.UNKNOWN : Outcome.FAILED;
+      LOG.warn("mail \"{}\" to {} failed ({}): {}", subject, recipient, outcome, e.getClass().getSimpleName());
+      return outcome;
     }
+  }
+
+  /**
+   * True unless the mail host certainly did not take the message: JavaMail does not tell whether the connection was lost
+   * before the message or after it, while the answer was awaited.
+   */
+  private static boolean maybeSent(Exception e) {
+    if (!(e instanceof MailSendException send)) {
+      return false; // no login, or no valid message
+    }
+    Exception[] ofMessage = send.getMessageExceptions();
+    if (ofMessage.length == 0) {
+      return send.getCause() != null; // only closing the connection failed
+    }
+    if (ofMessage[0] == send.getCause()) {
+      return false; // never connected
+    }
+    return ofMessage[0].getCause() instanceof IOException
+        // what JavaMail reports as the answer when the host closed the connection instead
+        || "[EOF]".equals(ofMessage[0].getMessage());
   }
 
   /** The email sign-in link: works once, for 15 minutes. */

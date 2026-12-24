@@ -2,6 +2,9 @@ package org.catalogueoflife.garrulus.web.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -17,9 +20,11 @@ public class CurrentUser {
 
   private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
   private final SecurityContextRepository contexts;
+  private final Duration sessionTimeout;
 
-  public CurrentUser(SecurityContextRepository contexts) {
+  public CurrentUser(SecurityContextRepository contexts, @Value("${spring.session.timeout}") Duration sessionTimeout) {
     this.contexts = contexts;
+    this.sessionTimeout = sessionTimeout;
   }
 
   /** The account id, or a 401 unless the request is authenticated with a {@link GarrulusPrincipal}. */
@@ -51,5 +56,14 @@ public class CurrentUser {
     context.setAuthentication(GarrulusPrincipal.authentication(userId, admin));
     holder.setContext(context);
     contexts.saveContext(context, request, response);
+    keepSession(request);
+  }
+
+  /** The full session timeout for a session that has signed in: {@link OrcidRequestRepository} opens short ones. */
+  void keepSession(HttpServletRequest request) {
+    HttpSession session = request.getSession(false);
+    if (session != null) {
+      session.setMaxInactiveInterval((int) sessionTimeout.toSeconds());
+    }
   }
 }

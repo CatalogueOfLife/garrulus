@@ -54,6 +54,26 @@ class AccountDataControllerIT extends AbstractAuthIT {
     assertThat(browser().get("/api/me/export").statusCode()).isEqualTo(401);
   }
 
+  /** The hits are read in pages: none is lost or repeated at the seams, whatever hits share a time. */
+  @Test
+  void exportHasEveryHitOnce() throws Exception {
+    long u = emailUser("many" + SEQ.incrementAndGet() + "@example.org", null);
+    int perFollow = 2 * AccountDataController.HIT_PAGE + 1;
+    for (int follow = 0; follow < 2; follow++) {
+      long s = jdbc.queryForObject("INSERT INTO subscription (user_id, type, target, label) "
+          + "VALUES (?, 'TAXON', ?, 'Many') RETURNING id", Long.class, u, "M" + follow);
+      jdbc.update("WITH w AS (INSERT INTO work (title, state, origin) SELECT 'Many', 'INDEXED', 'LIVE' "
+          + "FROM generate_series(1, ?) RETURNING id) INSERT INTO hit (subscription_id, work_id, kind, names, created) "
+          + "SELECT ?, id, 'ARTICLE', '[]'::jsonb, now() - (id % 7) * interval '1 day' FROM w", perFollow, s);
+    }
+    JsonNode hits = JSON.readTree(signedInAs(u).get("/api/me/export").body()).get("hits");
+    java.util.Set<Long> ids = new java.util.HashSet<>();
+    hits.forEach(h -> ids.add(h.get("id").asLong()));
+    assertThat(hits).hasSize(2 * perFollow);
+    assertThat(ids).hasSize(2 * perFollow);
+    jdbc.update("DELETE FROM work WHERE title = 'Many'");
+  }
+
   @Test
   void deleteRemovesUserAndSessions() throws Exception {
     long u = fullUser("del" + SEQ.incrementAndGet() + "@example.org");

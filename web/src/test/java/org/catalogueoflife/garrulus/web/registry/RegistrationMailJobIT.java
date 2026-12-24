@@ -162,6 +162,27 @@ class RegistrationMailJobIT extends AbstractAuthIT {
     assertThat((String) rows.get(1).get("body")).contains("Journal Three").doesNotContain("Journal Two");
   }
 
+  /** A note that reached no admin does not settle its journals: the next one lists them again. */
+  @Test
+  void noteThatWasNotMailedIsRepeated() {
+    long u = emailUser("eve@reg-mail.test", null);
+    registration(u, "0002-936X", source("Journal Four", "CANDIDATE"), "CANDIDATE", "IDENTIFIED");
+    for (String outcome : List.of("FAILED", "SUPPRESSED")) {
+      jdbc.update("DELETE FROM admin_notice");
+      job.adminNote();
+      jdbc.update("UPDATE admin_notice SET dedup_key = 'registrations:2000-01-01', mailed_at = now(), outcome = ?",
+          outcome);
+      job.adminNote();
+      assertThat(notices()).as(outcome).hasSize(2);
+      assertThat((String) notices().get(1).get("body")).contains("Journal Four");
+    }
+    // the second one was mailed
+    jdbc.update("UPDATE admin_notice SET dedup_key = 'registrations:2000-01-02', mailed_at = now(), outcome = 'SENT' "
+        + "WHERE outcome IS NULL");
+    job.adminNote();
+    assertThat(notices()).hasSize(2);
+  }
+
   List<Map<String, Object>> notices() {
     return jdbc.queryForList("SELECT kind, dedup_key, subject, body FROM admin_notice ORDER BY id");
   }

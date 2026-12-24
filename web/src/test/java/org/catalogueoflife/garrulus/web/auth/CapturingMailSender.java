@@ -8,9 +8,11 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +36,8 @@ public class CapturingMailSender implements JavaMailSender {
   private final Session session = Session.getInstance(new Properties());
 
   private boolean failing;
+
+  private boolean losingAnswers;
 
   @Override
   public MimeMessage createMimeMessage() {
@@ -62,6 +66,10 @@ public class CapturingMailSender implements JavaMailSender {
         throw new MailParseException(e);
       }
       sent.add(m);
+      if (losingAnswers) {
+        throw new MailSendException(Map.of(m, new MessagingException("Exception reading response",
+            new SocketTimeoutException("Read timed out"))));
+      }
     }
   }
 
@@ -75,6 +83,11 @@ public class CapturingMailSender implements JavaMailSender {
     this.failing = failing;
   }
 
+  /** While true, every message is kept, but the sender never hears so, as with a mail host that answers too late. */
+  public synchronized void losingAnswers(boolean losingAnswers) {
+    this.losingAnswers = losingAnswers;
+  }
+
   public synchronized List<MimeMessage> sent() {
     return List.copyOf(sent);
   }
@@ -82,6 +95,7 @@ public class CapturingMailSender implements JavaMailSender {
   public synchronized void clear() {
     sent.clear();
     failing = false;
+    losingAnswers = false;
   }
 
   /** The messages sent to this address. */

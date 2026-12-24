@@ -16,6 +16,9 @@ public interface DigestMapper {
   /** The latest sent_at among the user's SENT digests, or null. */
   @Nullable Instant lastSent(@Param("userId") long userId);
 
+  /** When the user's digests failed after {@code since}, newest first. */
+  java.util.List<Instant> failedSince(@Param("userId") long userId, @Param("since") Instant since);
+
   /** The user's digests, newest first. */
   java.util.List<Digest> listByUser(@Param("userId") long userId);
 

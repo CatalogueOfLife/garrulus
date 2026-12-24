@@ -27,10 +27,13 @@
     WHERE h.subscription_id = #{subscriptionId} AND h.work_id = #{workId} AND h.kind = #{kind}
   </select>
 
+  <!-- the newest of each follow from hit_subscription_created_idx (V44), then merged: not all hits of the account -->
   <select id="listByUser" resultMap="hit">
-    SELECT <include refid="cols"/> FROM hit h JOIN subscription s ON s.id = h.subscription_id
+    SELECT <include refid="cols"/> FROM subscription s CROSS JOIN LATERAL (
+      SELECT * FROM hit WHERE subscription_id = s.id ORDER BY created DESC, id DESC
+      LIMIT #{limit}::bigint + #{offset}) h
     WHERE s.user_id = #{userId}
-    <if test="subscriptionId != null"> AND h.subscription_id = #{subscriptionId}</if>
+    <if test="subscriptionId != null"> AND s.id = #{subscriptionId}</if>
     ORDER BY h.created DESC, h.id DESC
     LIMIT #{limit} OFFSET #{offset}
   </select>
@@ -58,8 +61,9 @@
       SELECT 1 FROM hit t WHERE t.work_id = #{toWork} AND t.subscription_id = h.subscription_id AND t.kind = h.kind)
   </update>
 
-  <select id="byFeed" resultMap="hit">
+  <select id="newest" resultMap="hit">
     SELECT <include refid="cols"/> FROM hit h WHERE h.subscription_id = #{subscriptionId}
+    <if test="before != null"> AND (h.created, h.id) &lt; (#{before.created}, #{before.id})</if>
     ORDER BY h.created DESC, h.id DESC LIMIT #{limit}
   </select>
 </mapper>

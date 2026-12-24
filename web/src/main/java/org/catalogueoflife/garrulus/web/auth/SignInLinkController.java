@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Email sign-in links and what the SPA needs to know to offer sign-in. */
 @RestController
@@ -46,8 +47,9 @@ public class SignInLinkController {
   }
 
   /**
-   * Mails a sign-in link (one-time token, 15 minutes) to the address. Always {@code 202 {}}: whether the address has
-   * an account, and whether the rate limit refused the request, is never told. An invalid address is a 400.
+   * Mails a sign-in link (one-time token, 15 minutes) to the address. {@code 202 {}}: whether the address has
+   * an account, and whether the rate limit refused the request, is never told. An invalid address is a 400; a mail that
+   * could not be sent is a 503, for every address alike.
    */
   @PostMapping("/api/auth/link")
   @ResponseStatus(HttpStatus.ACCEPTED)
@@ -60,8 +62,11 @@ public class SignInLinkController {
       return Map.of();
     }
     OneTimeToken token = tokens.generate(new GenerateOneTimeTokenRequest(email, TOKEN_VALIDITY));
-    mail.sendSignInLink(email, userId, publicUrl + "/signin/verify?token=" + token.getTokenValue());
     LOG.info("sign-in link requested for {}", who);
+    if (!mail.sendSignInLink(email, userId, publicUrl + "/signin/verify?token=" + token.getTokenValue())) {
+      limiter.release(email);
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MailService.NOT_SENT);
+    }
     return Map.of();
   }
 

@@ -147,7 +147,7 @@ public class FeedController {
     if (sub == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no feed");
     }
-    List<Hit> rows = hits.byFeed(sub.id(), LIMIT);
+    List<Hit> rows = hits.newest(sub.id(), null, LIMIT);
     Map<Long, FeedRow> works = rows.isEmpty() ? Map.of() : search.feedByIds(rows.stream().map(Hit::workId).toList())
         .stream().collect(Collectors.toMap(FeedRow::id, Function.identity()));
     List<AtomWriter.Entry> entries = new ArrayList<>();

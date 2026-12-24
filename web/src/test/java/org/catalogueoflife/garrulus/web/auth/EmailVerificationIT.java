@@ -29,6 +29,19 @@ class EmailVerificationIT extends AbstractAuthIT {
   }
 
   @Test
+  void mailThatCannotBeSentIsSaid() throws Exception {
+    Browser b = signedInAs(orcidUser(orcid()));
+    String email = SignInLinkIT.address("down");
+    mail.failing(true);
+    for (int i = 0; i < 4; i++) {
+      assertThat(requestAddress(b, email).statusCode()).isEqualTo(503);
+    }
+    mail.failing(false);
+    assertThat(requestAddress(b, email).statusCode()).isEqualTo(202);
+    assertThat(mail.to(email)).hasSize(1);
+  }
+
+  @Test
   void verifySetsUnusedAddress() throws Exception {
     long id = orcidUser(orcid());
     Browser b = signedInAs(id);

@@ -54,6 +54,68 @@ class SecurityIT extends AbstractAuthIT {
     assertThat(admin.statusCode()).isEqualTo(202);
   }
 
+  /** Apache compresses the SPA's files, not what it proxies: a work page's JSON went out as 870 KB. */
+  @Test
+  void largeAnswersAreCompressed() throws Exception {
+    HttpResponse<byte[]> r = HttpClient.newHttpClient().send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/vocab/taxgroup"))
+            .header("Accept-Encoding", "gzip").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(r.headers().firstValue("Content-Encoding")).contains("gzip");
+    assertThat(r.headers().allValues("Vary")).anyMatch(v -> v.equalsIgnoreCase("accept-encoding"));
+    byte[] plain = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(r.body())).readAllBytes();
+    assertThat(new String(plain, java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(plainGet("/api/vocab/taxgroup").body());
+    assertThat(plain.length).isGreaterThan(2 * r.body().length);
+  }
+
+  @Test
+  void headIsPublicWhereGetIs() throws Exception {
+    long work = jdbc.queryForObject("INSERT INTO work (title, state, origin, text_level) "
+        + "VALUES ('Head', 'INDEXED', 'LIVE', 'ABSTRACT_ONLY') RETURNING id", Long.class);
+    for (String path : new String[] {"/api/ping", "/api/sources", "/api/works/" + work, "/work/" + work}) {
+      HttpResponse<String> head = send("HEAD", path, HttpRequest.BodyPublishers.noBody());
+      assertThat(head.statusCode()).as(path).isEqualTo(200);
+      assertThat(head.body()).isEmpty();
+    }
+    // the account stays closed
+    assertThat(send("HEAD", "/api/me", HttpRequest.BodyPublishers.noBody()).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void bodyOverTheLimitIsRefusedBeforeItIsParsed() throws Exception {
+    String big = "{\"email\":\"" + "a".repeat(BodyLimitFilter.LIMIT) + "\"}";
+    HttpResponse<String> r = send("POST", "/api/auth/link", HttpRequest.BodyPublishers.ofString(big));
+    assertThat(r.statusCode()).isEqualTo(413);
+    assertThat(r.body()).isEqualTo("{\"status\":413,\"error\":\"the request is larger than 65536 bytes\"}");
+    // the same without a Content-Length (chunked), and a chunked body within the limit still arrives
+    assertThat(send("POST", "/api/auth/link", chunked(big)).statusCode()).isEqualTo(413);
+    String email = "chunked-" + UUID.randomUUID().toString().substring(0, 8) + "@example.org";
+    assertThat(send("POST", "/api/auth/link", chunked("{\"email\":\"" + email + "\"}")).statusCode()).isEqualTo(202);
+    assertThat(mail.to(email)).hasSize(1);
+
+    // admin bodies may be larger, and are refused over their limit whatever the token says
+    HttpResponse<String> within = send("POST", "/api/admin/tasks", HttpRequest.BodyPublishers.ofString(big));
+    assertThat(within.statusCode()).isEqualTo(401);
+    String huge = "{\"type\":\"" + "a".repeat(BodyLimitFilter.ADMIN_LIMIT) + "\"}";
+    assertThat(send("POST", "/api/admin/tasks", HttpRequest.BodyPublishers.ofString(huge)).statusCode())
+        .isEqualTo(413);
+  }
+
+  static HttpRequest.BodyPublisher chunked(String body) {
+    return HttpRequest.BodyPublishers.ofInputStream(
+        () -> new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+  }
+
+  /** Without cookies, with a wrong admin token on the admin paths. */
+  HttpResponse<String> send(String method, String path, HttpRequest.BodyPublisher body) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        .version(HttpClient.Version.HTTP_1_1)
+        .header("Content-Type", "application/json").method(method, body);
+    if (path.startsWith("/api/admin/")) {
+      b.header("X-Admin-Token", "wrong");
+    }
+    return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
   @Test
   void meWithoutSessionIs401() throws Exception {
     HttpResponse<String> r = plainGet("/api/me");

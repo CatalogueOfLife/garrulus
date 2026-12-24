@@ -3,11 +3,13 @@ package org.catalogueoflife.garrulus.web.digest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.catalogueoflife.garrulus.store.account.AccountMapper;
 import org.catalogueoflife.garrulus.store.account.AppUser;
@@ -38,11 +40,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * undelivered hits of their unpaused subscriptions that were created after {@code digest_since} and are at most 14
  * days (DAILY) or 21 days (WEEKLY) old; older ones stay on "My hits" but are never mailed. The hits are marked with a
  * new SENT digest row in one transaction, then the mail goes out; if it fails, the marks are cleared and the row is
- * kept as FAILED, so the next hour tries again. No hits, no mail and no row. The same run purges expired email and
+ * kept as FAILED, so a later run tries again ({@link DigestSchedule#mayRetry}). No hits, no mail and no row. The same run purges expired email and
  * sign-in tokens. Logs name the user id, never the address.
  *
  * <p>Delivery is at most once by design: the hits are marked (committed) before the mail is sent, so a crash between
- * the commit and the send loses that digest rather than sending it twice.
+ * the commit and the send loses that digest rather than sending it twice. A send whose answer got lost counts as sent.
  */
 @Component
 public class DigestJob {
@@ -127,7 +129,7 @@ public class DigestJob {
   }
 
   /**
-   * Sends the user's digest if it is due ({@code force} skips only that check); null for an unknown user. An account
+   * Sends the user's digest if it is due and no failed try is too recent ({@code force} skips only these checks); null for an unknown user. An account
    * without a verified address never gets one.
    */
   public @Nullable Result runFor(long userId, boolean force) {
@@ -144,6 +146,15 @@ public class DigestJob {
     }
     Instant since = u.digestSince() != null ? u.digestSince() : u.emailVerified();
     Instant previous = digests.lastSent(userId);
+    if (!force) {
+      // failures in a row: a sent digest, a new address or digests switched on again starts over
+      Instant start = Stream.of(since, u.emailVerified(), previous == null ? since : previous)
+          .max(Comparator.naturalOrder()).get();
+      List<Instant> failed = digests.failedSince(userId, start);
+      if (!DigestSchedule.mayRetry(failed.size(), failed.isEmpty() ? null : failed.getFirst(), now)) {
+        return NOTHING;
+      }
+    }
     List<Hit> rows = hits.undeliveredForDigest(userId, since, now.minus(DigestSchedule.maxAge(u)));
     Map<Long, WorkSummary> listed = summaries(rows.stream().map(Hit::workId).distinct().toList());
     // a work that is no longer listed cannot be shown: its hit stays undelivered
@@ -182,7 +193,10 @@ public class DigestJob {
       LOG.warn("Digest mail of user {} failed: {}", userId, e.getClass().getSimpleName());
       outcome = MailService.Outcome.FAILED;
     }
-    if (outcome != MailService.Outcome.SENT) {
+    if (outcome == MailService.Outcome.UNKNOWN) {
+      // it may have arrived: sending it again every hour would be worse than losing it (the hits are on "My hits")
+      digests.setStatus(digestId, "SENT", "no answer from the mail host");
+    } else if (outcome != MailService.Outcome.SENT) {
       String error = outcome == MailService.Outcome.SUPPRESSED ? "mail suppressed: no mail host" : "send failed";
       tx.executeWithoutResult(status -> {
         hits.unmark(digestId);
@@ -191,7 +205,7 @@ public class DigestJob {
       LOG.info("Digest {} of user {}: {} hits, FAILED ({})", digestId, userId, ids.size(), error);
       return new Result(false, ids.size());
     }
-    LOG.info("Digest {} of user {}: {} hits, SENT", digestId, userId, ids.size());
+    LOG.info("Digest {} of user {}: {} hits, {}", digestId, userId, ids.size(), outcome);
     return new Result(true, ids.size());
   }
 

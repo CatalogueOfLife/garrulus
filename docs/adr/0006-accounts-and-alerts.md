@@ -49,7 +49,9 @@ Mailpit; deployment is a later stage.
 ### Sign-in: ORCID or an emailed one-time link, sessions in Postgres
 
 - **Email link:** Spring Security's one-time-token login with the JDBC token service (table `one_time_tokens`, created by
-  V7). `POST /api/auth/link` answers the same whatever the address, so it reveals no account. Limits: 3 links per
+  V7). `POST /api/auth/link` answers the same whatever the address, so it reveals no account. A link that could not be
+  mailed (no mail host, or it refuses) is a 503 for every address alike and does not count against the address, only
+  against the IP; `POST /api/me/email` does the same (2026-12-24; before, both said "Check your inbox"). Limits: 3 links per
   address per 15 minutes and 20 per client IP per hour, in memory (`web` is one instance; per-IP limits behind a proxy
   need forwarded headers, a deployment task). The token is valid 15 minutes and single use. A custom authentication
   provider returns the `GarrulusPrincipal` (the user id), so an email-named principal never stays in a session.
@@ -66,7 +68,9 @@ Mailpit; deployment is a later stage.
   and clears it.
 - **Sessions:** Spring Session JDBC, about 30 days, so a redeploy does not sign anyone out. The tables come from V7
   (`spring.session.jdbc.initialize-schema=never`). The cookie is HttpOnly, SameSite=Lax, Secure when
-  `GARRULUS_COOKIE_SECURE=true`.
+  `GARRULUS_COOKIE_SECURE=true`. A session opened only by starting an ORCID sign-in (`GET /oauth2/authorization/orcid`, a
+  crawler's too) ends after 30 minutes without a request and gets the 30 days when it signs in (2026-12-24); the SPA's
+  `robots.txt` keeps crawlers off `/oauth2/` and `/api/`.
 - `DELETE /api/me` hard-deletes the user, subscriptions, hits, digests and the user's sessions. Unused sign-in tokens
   have no foreign key and expire within 15 minutes; the hourly job purges expired token rows.
 
@@ -100,7 +104,12 @@ Mailpit; deployment is a later stage.
 - **At-most-once delivery by design:** the hits are marked with a `digest` row in one committed transaction, then the
   mail is sent. A send that fails (or is suppressed) clears the marks and keeps the row as `FAILED`, so the next hour
   tries again; a crash between the commit and the send loses that digest rather than sending it twice (the hits stay on
-  "My hits"). Mail connect, read and write timeouts are set so a hung mail host cannot block the job.
+  "My hits"). Mail connect, read and write timeouts are set so a hung mail host cannot block the job. A connection that
+  breaks or times out while the message is sent counts as sent (`SENT` with the error "no answer from the mail host"):
+  the host may have taken it, and the retries would mail the same digest every hour (2026-12-24).
+- **Failures in a row** (2026-12-24): the first is retried with the next run, the second after 4 hours, any later one the
+  next day, for as long as it fails. A sent digest, a newly verified address or digests switched on again starts over;
+  the admin's `POST /api/admin/digests/run` does not wait.
 - Without `spring.mail.host` nothing is sent; the log says "mail suppressed" with the user id, never the address.
 
 ### Unsubscribe

@@ -87,8 +87,11 @@ public class SecurityConfig {
             .requestMatchers("/api/auth/**", "/api/unsubscribe", "/login/**", "/oauth2/**", "/feeds/**",
                 "/actuator/health", "/actuator/info", "/api/openapi.yaml", "/error").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
+            // a HEAD answers as its GET does (link checkers, monitors)
+            .requestMatchers(HttpMethod.HEAD, "/api/**").permitAll()
             // the SPA's index.html with a page's link preview (PagePreviewController)
             .requestMatchers(HttpMethod.GET, "/work/*", "/name/*", "/taxon/*", "/source/*", "/collection/*").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/work/*", "/name/*", "/taxon/*", "/source/*", "/collection/*").permitAll()
             // CORS preflights of the public API (CorsConfig answers them)
             .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
             .anyRequest().authenticated())
@@ -105,6 +108,7 @@ public class SecurityConfig {
         // paths get no-store from NoStoreFilter, the feeds set their own
         .headers(h -> h.cacheControl(HeadersConfigurer.CacheControlConfig::disable))
         .addFilterBefore(new NoStoreFilter(), HeaderWriterFilter.class)
+        .addFilterAfter(new BodyLimitFilter(), HeaderWriterFilter.class)
         .oneTimeTokenLogin(ott -> ott
             .tokenService(tokens)
             // the token proves that its holder reads the address: the provider finds or creates the account and
@@ -132,8 +136,9 @@ public class SecurityConfig {
           .authorizedClientRepository(new NoOpAuthorizedClientRepository())
           // the SPA's page; also keeps Spring from generating a login page at /login
           .loginPage(orcidLogin.signInPage())
-          .authorizationEndpoint(a -> a.authorizationRequestResolver(
-              new PromptLoginAuthorizationRequestResolver(clients)))
+          .authorizationEndpoint(a -> a
+              .authorizationRequestResolver(new PromptLoginAuthorizationRequestResolver(clients))
+              .authorizationRequestRepository(new OrcidRequestRepository()))
           .successHandler(orcidLogin)
           .failureHandler(orcidLogin));
     }

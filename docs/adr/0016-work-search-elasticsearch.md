@@ -78,4 +78,5 @@ and are not repeated here.
   because the old `web` still reads them; `workMatches` still has a `q` clause on `fts`, which has to go first.
 - Known limits: a work with more than 100,000 names outside the references is refused by ES (logged, listed on the admin
   page); `q` has no relevance ranking, as before it is sorted by the list date; a long write transaction delays the sync by
-  its length; name search (1.0 s) is still Postgres and a follow-up of its own.
+  its length; name search (1.0 s) is still Postgres and a follow-up of its own (done 2026-12-24,
+  still in Postgres: V43 and `docs/public-api.md`).

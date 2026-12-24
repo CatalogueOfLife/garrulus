@@ -34,6 +34,19 @@ class DigestScheduleTest {
   }
 
   @Test
+  void failedDigestsAreRetriedLessAndLessOften() {
+    Instant last = Instant.parse("2026-11-16T07:05:02Z");
+    assertThat(DigestSchedule.mayRetry(0, null, last)).isTrue();
+    assertThat(DigestSchedule.mayRetry(1, last, Instant.parse("2026-11-16T08:05:00Z"))).isTrue();
+    assertThat(DigestSchedule.mayRetry(2, last, Instant.parse("2026-11-16T10:05:00Z"))).isFalse();
+    assertThat(DigestSchedule.mayRetry(2, last, Instant.parse("2026-11-16T12:05:00Z"))).isTrue();
+    assertThat(DigestSchedule.mayRetry(3, last, Instant.parse("2026-11-16T23:05:00Z"))).isFalse();
+    // the same hour of the next day, for as long as it fails
+    assertThat(DigestSchedule.mayRetry(3, last, Instant.parse("2026-11-17T07:05:00Z"))).isTrue();
+    assertThat(DigestSchedule.mayRetry(300, last, Instant.parse("2026-11-17T07:05:00Z"))).isTrue();
+  }
+
+  @Test
   void berlinDstChangeDayOnce() {
     // 2026-10-25: 03:00 CEST becomes 02:00 CET, so local 02:05 happens twice (00:05 and 01:05 UTC)
     AppUser u = user("Europe/Berlin", "DAILY", 1, 2, true);

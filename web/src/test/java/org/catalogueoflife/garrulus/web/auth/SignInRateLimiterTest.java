@@ -38,6 +38,17 @@ class SignInRateLimiterTest {
   final SignInRateLimiter limiter = new SignInRateLimiter(clock);
 
   @Test
+  void releasedRequestCountsForTheIpOnly() {
+    for (int i = 0; i < SignInRateLimiter.PER_IP; i++) {
+      assertThat(limiter.tryAcquire("a@example.org", "10.0.0.1")).isTrue();
+      limiter.release("a@example.org");
+    }
+    assertThat(limiter.tryAcquire("a@example.org", "10.0.0.1")).isFalse();
+    assertThat(limiter.tryAcquire("a@example.org", "10.0.0.2")).isTrue();
+    limiter.release("never@example.org");
+  }
+
+  @Test
   void threePerAddressPer15Minutes() {
     assertThat(limiter.tryAcquire("a@example.org", "10.0.0.1")).isTrue();
     assertThat(limiter.tryAcquire("a@example.org", "10.0.0.2")).isTrue();
