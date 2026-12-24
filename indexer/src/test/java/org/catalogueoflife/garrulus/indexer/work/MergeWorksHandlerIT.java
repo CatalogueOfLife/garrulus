@@ -252,4 +252,26 @@ class MergeWorksHandlerIT extends AbstractPostgresIT {
     assertThat(queued("FIND_NAMES")).isEmpty();
     assertThat(queued("RESOLVE_CONTENT")).isEmpty();
   }
+
+  /** The older work waits for months in the backfill; the younger was named last night: its names must not vanish. */
+  @Test
+  void aDiscoveredBackfillSurvivorOfANewWorkIsNamedNow() throws Exception {
+    long a = withAbstract("DISCOVERED", "Inverted abstract", "OPENALEX_INVERTED");
+    jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", a);
+    long b = withAbstract("MATCHED", "Better abstract", "CROSSREF_JATS");
+    handler.handle(task(a, b));
+    assertThat(queued("RESOLVE_CONTENT")).hasSize(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT' AND priority = 1 "
+        + "AND (payload->>'workId')::bigint = ?", a)).isEqualTo(1);
+  }
+
+  /** The younger's own RESOLVE_CONTENT finds its row gone and ends: nothing else would name the article soon. */
+  @Test
+  void aDiscoveredBackfillSurvivorOfAWaitingNewWorkIsNamedNow() throws Exception {
+    long a = withAbstract("DISCOVERED", "Inverted abstract", "OPENALEX_INVERTED");
+    jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", a);
+    long b = withAbstract("DISCOVERED", "Better abstract", "CROSSREF_JATS");
+    handler.handle(task(a, b));
+    assertThat(queued("RESOLVE_CONTENT")).hasSize(1);
+  }
 }
