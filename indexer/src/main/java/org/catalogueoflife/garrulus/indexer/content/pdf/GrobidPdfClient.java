@@ -1,6 +1,5 @@
 package org.catalogueoflife.garrulus.indexer.content.pdf;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -144,7 +143,7 @@ public final class GrobidPdfClient {
         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
         .header("Accept", "application/xml")
         .header("User-Agent", PoliteHttp.userAgent())
-        .POST(HttpRequest.BodyPublishers.ofByteArray(multipart(boundary, pdf))).build();
+        .POST(multipart(boundary, pdf)).build();
     HttpResponse<byte[]> resp;
     try (Permit permit = register.acquire(base)) {
       try {
@@ -207,19 +206,19 @@ public final class GrobidPdfClient {
     return p.getCause() instanceof HttpTimeoutException && !(p.getCause() instanceof HttpConnectTimeoutException);
   }
 
-  private static byte[] multipart(String boundary, byte[] pdf) {
-    ByteArrayOutputStream out = new ByteArrayOutputStream(pdf.length + 512);
+  /** The body around the PDF, which is sent from its own array: never copied into a second one of its size. */
+  static HttpRequest.BodyPublisher multipart(String boundary, byte[] pdf) {
     String crlf = "\r\n";
-    out.writeBytes(("--" + boundary + crlf
+    byte[] head = ("--" + boundary + crlf
         + "Content-Disposition: form-data; name=\"input\"; filename=\"input.pdf\"" + crlf
-        + "Content-Type: application/pdf" + crlf + crlf).getBytes(StandardCharsets.US_ASCII));
-    out.writeBytes(pdf);
+        + "Content-Type: application/pdf" + crlf + crlf).getBytes(StandardCharsets.US_ASCII);
     StringBuilder tail = new StringBuilder(crlf);
     field(tail, boundary, "consolidateHeader", "0");
     field(tail, boundary, "consolidateCitations", "0");
     tail.append("--").append(boundary).append("--").append(crlf);
-    out.writeBytes(tail.toString().getBytes(StandardCharsets.US_ASCII));
-    return out.toByteArray();
+    return HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofByteArray(head),
+        HttpRequest.BodyPublishers.ofByteArray(pdf),
+        HttpRequest.BodyPublishers.ofByteArray(tail.toString().getBytes(StandardCharsets.US_ASCII)));
   }
 
   private static void field(StringBuilder sb, String boundary, String name, String value) {

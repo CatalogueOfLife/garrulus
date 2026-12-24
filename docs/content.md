@@ -10,11 +10,21 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   100, `api_usage` `SPRINGER_META`), SciELO (`GARRULUS_TOPUP_SCIELO_COLLECTIONS`, `<doi prefix>=<collection>`,
   default `10.1590/=scl`; the PID is the Crossref `alternative-id` of the DOI, the article must carry the same DOI; also asked for parallels and the declared language), CiNii Research (`CINII_APPID`, free,
   blank = off; only abstracts flagged `allow`). Each service at most once in 180 days per work (`text_lookup`; outages
-  and spent caps are not remembered; a NO_TEXT work that met either gets the delayed recheck). Base URLs
+  and spent caps are not remembered; a NO_TEXT work that met either gets the delayed recheck, and after an outage the
+  whole run is repeated, see below). Base URLs
   `garrulus.content.topup.{springer,scielo,cinii}.base-url`. OAI JATS (`OAI_JATS`) is the first full-text route
   for journals with a `jats` OAI route; it asks nothing with `GARRULUS_LAYERS_OAI_ENABLED=false` or for a CEASED
   journal. A TEI newly reported by OpenAlex re-resolves a
   work (`RESOLVE_CONTENT {"tei":true}`, REPROCESS) at most `GARRULUS_CONTENT_TEI_RECHECK_PER_DAY` (200) a day.
+
+## Repeats after an outage
+
+- A work of any origin that ends without full text while a full-text route or a top-up service was down is resolved again
+  6 hours, then a day, then 3 days later (`RESOLVE_CONTENT` with `"retry":k`, same priority, key `content:<id>:retry:<k>`;
+  each repeat only when the run before met an outage again). Without it a backfill work kept its lower text level for
+  good: the 7, 30 and 90 day re-checks are only for new works of followed journals. The same repeat, at the host's turn,
+  serves a busy PDF host (pdf-route.md). No repeat for a spent daily cap (Springer's 100 a day would repeat most of the
+  backfill), nor when only the hosts of a work's PDFs were down (`PDF_PENDING` asks them daily).
 
 ## Europe PMC and PMC
 
@@ -110,8 +120,9 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   came from the changed value). PDF
   candidates of a layer (origin = layer, OpenAlex's aside: they carry their location's licence) and the PDFs stored
   from them take the layer's licence as it reads now. When the work's licence changed, `work.license` alone is
-  written, and the content rows it governs (`OPENALEX_TEI`, `ABSTRACT`, `PDF` through the stored PDF's licence) take
-  the new licence:
+  written. The content rows it governs (`OPENALEX_TEI`, `ABSTRACT`, `PDF` through the stored PDF's licence) are decided
+  one by one: a row with another licence than the one governing it, or kept under a closed one, takes the new licence,
+  also when `work.license` was right already:
   - no longer open: the row is no longer kept (`retained = false`), so the web stops serving it at once. Withhold (a
     suspended page) keeps the blobs, so a confirmation brings the row back without a fetch; otherwise (a page recoded
     or removed, a parser change) the raw and document blobs are deleted when no other kept row references them, those
@@ -122,6 +133,10 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
     no full text kept, is fetched again (`RESOLVE_CONTENT {"workId":n,"freeOnly":true}` at REPROCESS, key
     `resolve:licence:<workId>`; the PDF route converts a PDF it stored without downloading it).
   - a work with a stored PDF queues the day's `PDF_STORE_SYNC`, which moves the file between the open and closed trees.
+  A harvest that changes the licence of a work already resolved (`WorksPager`, `OPENALEX_RECHECK`) queues
+  `LICENCE_APPLY {"workIds":[n],"withhold":false}` with its own priority, key `licence-apply:<workId>`, in its
+  transaction: the full text kept as `cc-by` goes when the work turns out to be `cc-by-nc`, and one that was closed is
+  fetched again when it opens (a work with nothing but its abstract is not asked for again).
   Title, abstract, names, the index, search and alerts do not change: a work under a suspended page is still public,
   indexed and in digests; only its full text is not kept or served.
 - Works stored before V34 have no values until their next harvest. The one-off `LICENCE_BACKFILL` (running.md, only

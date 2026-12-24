@@ -16,6 +16,7 @@ import org.catalogueoflife.garrulus.indexer.finder.DocumentLoader;
 import org.catalogueoflife.garrulus.indexer.finder.FindNamesHandler;
 import org.catalogueoflife.garrulus.indexer.finder.Spool;
 import org.catalogueoflife.garrulus.store.index.IndexMapper;
+import org.catalogueoflife.garrulus.indexer.content.pdf.PdfRoute;
 import org.catalogueoflife.garrulus.indexer.content.route.AbstractRoute;
 import org.catalogueoflife.garrulus.indexer.content.topup.AbstractTopUps;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
@@ -29,6 +30,7 @@ import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.source.SourceMapper;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.catalogueoflife.garrulus.store.work.WorkMapper;
@@ -53,6 +55,11 @@ import tools.jackson.databind.JsonNode;
  * days (or undated), is looked at again 7, 30 and 90 days after it was first seen (dedup key
  * {@code content:<workId>:recheck:<k>}). The rules are checked again after each re-check, so a work that no longer
  * qualifies is resolved once more and then left alone.
+ * A work of any origin that is left without full text while something could not be asked is stored as it is and
+ * resolved again at the same priority ({@code "retry":k}, dedup key {@code content:<workId>:retry:<k>}), at most three
+ * times: after a route or a top-up service was down 6 hours, then a day, then 3 days later; when the host of its PDF was
+ * busy ({@link PdfRoute#HOST_BUSY}) at the time the host may have a turn. Not when only the hosts of its PDFs were down:
+ * {@code PDF_PENDING} asks those again daily. A spent daily cap is no outage and repeats nothing.
  *
  * <p>With {@code "freeOnly":true} the paid routes ({@link ContentRoute#paid()}) are skipped; the institutional route
  * costs nothing per call and is not skipped (it guards against repeated fetches itself, see
@@ -77,6 +84,10 @@ public class ResolveContentHandler implements TaskHandler {
   public static final String TYPE = "RESOLVE_CONTENT";
   static final int[] RECHECK_DAYS = {7, 30, 90};
   static final int RECHECK_MAX_AGE_DAYS = 90;
+  /** When a run is repeated because a route or a top-up service was down: after the first, second and third time. */
+  static final Duration[] RETRY_DELAYS = {Duration.ofHours(6), Duration.ofDays(1), Duration.ofDays(3)};
+  /** A new article is not kept waiting longer than this behind the backfill's queue for a busy host. */
+  static final Duration LIVE_BUSY_DELAY = Duration.ofHours(1);
   /** How long a re-fetch for reprocessing waits after a full text route failed. */
   static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
   private static final Logger LOG = LoggerFactory.getLogger(ResolveContentHandler.class);
@@ -179,9 +190,11 @@ public class ResolveContentHandler implements TaskHandler {
     }
     if (full != null) results.add(full);
     boolean topUpUnasked = false;
+    boolean topUpDown = false;
     if (topUps != null) {
       AbstractTopUps.Result top = topUps.run(work, source, reprocess);
       topUpUnasked = top.unasked();
+      topUpDown = top.outage();
       if (top.changed()) {
         work = works.get(workId); // the abstract the top-up stored is what the ABSTRACT row and the finder read
       }
@@ -243,17 +256,43 @@ public class ResolveContentHandler implements TaskHandler {
         || "NO_TEXT".equals(finalLevel) && topUpUnasked) {
       scheduleRecheck(task, work, source);
     }
+    if (!"FULLTEXT".equals(finalLevel)) scheduleRetry(task, payload, workId, found, topUpDown);
+  }
+
+  /** The same run once more when something could not be asked, unless this is the last of its repeats. */
+  private void scheduleRetry(Task task, JsonNode payload, long workId, FullText found, boolean topUpDown) {
+    int k = payload.path("retry").asInt(0) + 1;
+    if (k > RETRY_DELAYS.length) return;
+    Instant now = clock.instant();
+    Instant at = null;
+    if (found.busyRetry() != null) {
+      Instant latest = now.plus(LIVE_BUSY_DELAY);
+      at = task.priority() == TaskPriority.LIVE && found.busyRetry().isAfter(latest) ? latest : found.busyRetry();
+    }
+    if (found.outageRetry() != null || topUpDown) {
+      at = later(at, later(found.outageRetry(), now.plus(RETRY_DELAYS[k - 1])));
+    }
+    if (at == null) return;
+    queue.enqueue(TYPE, "{\"workId\":" + workId + (payload.path("freeOnly").asBoolean(false) ? ",\"freeOnly\":true" : "")
+        + ",\"retry\":" + k + "}", task.priority(), "content:" + workId + ":retry:" + k, at);
+  }
+
+  private static Instant later(@Nullable Instant a, Instant b) {
+    return a == null || a.isBefore(b) ? b : a;
   }
 
   /**
    * The first full text of the routes, or null; {@code routeDown} when a route threw a retryable problem on the way,
-   * {@code lastResortRetry} when a route of last resort was down, busy or capped (when to ask again).
+   * {@code busyRetry} when that was a busy PDF host (when it may have a turn), {@code outageRetry} when it was an outage
+   * that only a repeat of the run makes up for (the earliest time for it), {@code lastResortRetry} when a route of last resort was down, busy or capped (when to ask again).
    */
-  private record FullText(@Nullable FetchedContent content, boolean routeDown, @Nullable Instant budgetRetry,
-      @Nullable Instant lastResortRetry) {}
+  private record FullText(@Nullable FetchedContent content, boolean routeDown, @Nullable Instant busyRetry,
+      @Nullable Instant outageRetry, @Nullable Instant budgetRetry, @Nullable Instant lastResortRetry) {}
 
   private FullText fullText(Work work, Source source, boolean freeOnly, boolean reprocess) {
     boolean down = false;
+    Instant busyRetry = null;
+    Instant outageRetry = null;
     Instant budgetRetry = null;
     Instant lastResortRetry = null;
     for (ContentRoute r : routes) {
@@ -271,21 +310,30 @@ public class ResolveContentHandler implements TaskHandler {
             stats.step("route " + r.route(), got.isPresent() && got.get().fulltext(), System.nanoTime() - t0);
           }
         }
-        if (got.isPresent() && got.get().fulltext()) return new FullText(got.get(), down, null, null);
+        if (got.isPresent() && got.get().fulltext()) return new FullText(got.get(), down, null, null, null, null);
       } catch (BudgetExhaustedException e) {
         LOG.info("Route {} skipped for work {}: budget spent until {}", r.route(), work.id(), e.retryAt());
         if (r.lastResort()) lastResortRetry = e.retryAt();
         else budgetRetry = e.retryAt();
       } catch (ServiceOutageException e) {
-        LOG.warn("Route {} failed for work {}: {}", r.route(), work.id(), e.toString());
+        if (PdfRoute.HOST_BUSY.equals(e.service())) {
+          LOG.info("Route {} for work {}: the PDF host is busy until {}", r.route(), work.id(), e.retryAt());
+          busyRetry = e.retryAt();
+        } else {
+          LOG.warn("Route {} failed for work {}: {}", r.route(), work.id(), e.toString());
+          if (!r.lastResort() && !PdfRoute.HOSTS_DOWN.equals(e.service())) outageRetry = later(outageRetry, e.retryAt());
+        }
         if (r.lastResort()) lastResortRetry = e.retryAt();
         else down = true;
       } catch (RuntimeException e) {
-        if (HarvestOutage.retryable(e) != null) down = true;
+        if (HarvestOutage.retryable(e) != null) {
+          down = true;
+          outageRetry = later(outageRetry, clock.instant());
+        }
         LOG.warn("Route {} failed for work {}: {}", r.route(), work.id(), e.toString());
       }
     }
-    return new FullText(null, down, budgetRetry, lastResortRetry);
+    return new FullText(null, down, busyRetry, outageRetry, budgetRetry, lastResortRetry);
   }
 
   private void scheduleRecheck(Task task, Work work, Source source) {

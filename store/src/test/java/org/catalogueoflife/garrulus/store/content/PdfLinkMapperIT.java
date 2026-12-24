@@ -128,6 +128,28 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
     assertThat(links.pendingWorks(true, backfill, retryBefore, false, 5)).isEmpty();
   }
 
+  /** V39: every branch of the mapper's {@code dueLink} has an index, else PDF_PENDING reads the whole table. */
+  @Test
+  void theDueCandidatesAreFoundByIndex() {
+    String due = "SELECT work_id FROM work_pdf_link l WHERE l.last_try IS NULL "
+        + "OR (l.outcome IN ('DOWN', 'CAPPED', 'BUSY') AND l.last_try < now()) "
+        + "OR (l.outcome = 'EXCLUDED_HOST' AND l.url ~* 'zobodat')";
+    List<String> plan = jdbc.execute((java.sql.Connection c) -> {
+      try (var s = c.createStatement()) {
+        s.execute("SET enable_seqscan = off");
+        List<String> out = new java.util.ArrayList<>();
+        try (var rs = s.executeQuery("EXPLAIN " + due)) {
+          while (rs.next()) out.add(rs.getString(1));
+        } finally {
+          s.execute("RESET enable_seqscan");
+        }
+        return out;
+      }
+    });
+    assertThat(String.join("\n", plan)).doesNotContain("Seq Scan").contains("work_pdf_link_untried_idx",
+        "work_pdf_link_again_idx");
+  }
+
   @Test
   void busyIsRetryDueAndAnExcludedZobodatCandidateOnlyWhenTheSwitchIsOn() {
     jdbc.update("DELETE FROM work_pdf");

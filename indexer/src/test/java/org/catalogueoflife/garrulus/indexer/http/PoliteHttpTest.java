@@ -92,13 +92,105 @@ class PoliteHttpTest {
         .willReturn(aResponse().withStatus(503).withHeader("Retry-After", "9999"))
         .willSetStateTo("two"));
     stubFor(get("/cap").inScenario("c").whenScenarioStateIs("two")
-        .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT"))
+        .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "soon"))
         .willSetStateTo("three"));
     stubFor(get("/cap").inScenario("c").whenScenarioStateIs("three").willReturn(ok()));
     FakeTime t = new FakeTime();
     assertEquals(200, http(t).get(uri(w, "/cap"), Map.of()).statusCode());
     assertTrue(t.sleeps.contains(Duration.ofSeconds(120)), t.sleeps.toString());
     assertTrue(t.sleeps.contains(Duration.ofSeconds(10)), t.sleeps.toString());
+  }
+
+  @Test
+  void retryAfterMayBeAnHttpDate(WireMockRuntimeInfo w) {
+    stubFor(get("/date").inScenario("d").whenScenarioStateIs("Started")
+        .willReturn(aResponse().withStatus(503).withHeader("Retry-After", "Thu, 01 Jan 2026 00:00:45 GMT"))
+        .willSetStateTo("past"));
+    stubFor(get("/date").inScenario("d").whenScenarioStateIs("past")
+        .willReturn(aResponse().withStatus(503).withHeader("Retry-After", "Wed, 31 Dec 2025 23:00:00 GMT"))
+        .willSetStateTo("up"));
+    stubFor(get("/date").inScenario("d").whenScenarioStateIs("up").willReturn(ok()));
+    FakeTime t = new FakeTime(); // 2026-01-01T00:00:00Z
+    assertEquals(200, http(t).get(uri(w, "/date"), Map.of()).statusCode());
+    assertEquals(List.of(Duration.ofSeconds(45), Duration.ofSeconds(10)), t.sleeps);
+  }
+
+  /** The host is paused for the other callers too when a request gives up after a 429 or 503. */
+  @Test
+  void theLastRefusalAlsoPausesTheHost(WireMockRuntimeInfo w) {
+    stubFor(get("/refused").willReturn(aResponse().withStatus(429).withHeader("Retry-After", "30")));
+    stubFor(get("/other").willReturn(ok()));
+    FakeTime t = new FakeTime();
+    PoliteHttp h = http(t);
+    assertThrows(HttpProblem.class, () -> h.get(uri(w, "/refused"), Map.of()));
+    t.sleeps.clear();
+    assertEquals(200, h.get(uri(w, "/other"), Map.of()).statusCode());
+    assertEquals(List.of(Duration.ofSeconds(30)), t.sleeps);
+
+    // getOnce does not ask again, but the pause holds for the next request
+    t.sleeps.clear();
+    assertEquals(429, h.getOnce(uri(w, "/refused"), Map.of()).statusCode());
+    assertEquals(200, h.get(uri(w, "/other"), Map.of()).statusCode());
+    assertEquals(List.of(Duration.ofSeconds(30)), t.sleeps);
+  }
+
+  private PoliteHttp http(Duration spacing, Duration responseTimeout) {
+    return new PoliteHttp(TestHttpClients.production(), Map.of("localhost", spacing), PoliteHttp.userAgent(),
+        Clock.systemUTC(), d -> Thread.sleep(d), PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,
+        new PublicHost(PublicHost.DNS), PoliteHttp.LOOPBACK, CrawlPolicy.OFF,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, Map.of(),
+        org.catalogueoflife.garrulus.indexer.http.challenge.Challenges.NONE, u -> false, responseTimeout);
+  }
+
+  /** The head comes at once, the body drips for 30 s: the client's own timeout ended with the head. */
+  @Test
+  @org.junit.jupiter.api.Timeout(20)
+  void aBodyThatStallsEndsAtTheResponseTimeout(WireMockRuntimeInfo w) {
+    stubFor(get("/stalls").willReturn(ok("x".repeat(100)).withChunkedDribbleDelay(10, 30_000)));
+    PoliteHttp h = http(Duration.ZERO, Duration.ofMillis(700));
+    HttpProblem p = assertThrows(HttpProblem.class, () -> h.get(uri(w, "/stalls"), Map.of()));
+    assertTrue(p.retryable());
+    assertTrue(p.getMessage().contains("No complete answer"), p.getMessage());
+    verify(1, getRequestedFor(urlEqualTo("/stalls"))); // the task asks again later, not this call
+    assertTrue(assertThrows(HttpProblem.class, () -> h.getOnce(uri(w, "/stalls"), Map.of())).retryable());
+  }
+
+  @Test
+  void theWaitForTheHostDoesNotCountAsResponseTime(WireMockRuntimeInfo w) {
+    stubFor(get("/spaced").willReturn(ok("x")));
+    PoliteHttp h = http(Duration.ofMillis(1500), Duration.ofMillis(1000));
+    assertEquals(200, h.get(uri(w, "/spaced"), Map.of()).statusCode());
+    assertEquals(200, h.get(uri(w, "/spaced"), Map.of()).statusCode());
+  }
+
+  /** A call that brings a slot wait is told at once that the host's queue is too long; nothing is sent. */
+  @Test
+  void aLongQueueForTheHostIsHostBusy(WireMockRuntimeInfo w) {
+    stubFor(get("/queued").willReturn(ok("x")));
+    FakeTime t = new FakeTime();
+    PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(5)),
+        PoliteHttp.userAgent(), t, d -> t.sleeps.add(d)); // the clock stands still: the turns pile up
+    Duration slotWait = Duration.ofSeconds(3);
+    for (int i = 0; i < 7; i++) {
+      assertEquals(200, h.get(uri(w, "/queued"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait)
+          .statusCode());
+    }
+    HostBusy busy = assertThrows(HostBusy.class,
+        () -> h.get(uri(w, "/queued"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait));
+    assertEquals(Duration.ofSeconds(40), busy.retryAfter());
+    verify(7, getRequestedFor(urlEqualTo("/queued")));
+    // a call without one waits as long as it takes
+    assertEquals(200, h.get(uri(w, "/queued"), Map.of()).statusCode());
+    assertEquals(Duration.ofSeconds(35), t.sleeps.getLast());
+  }
+
+  @Test
+  void theSpacingWaitIsNoTimeoutForTheDownloadDeadline(WireMockRuntimeInfo w) {
+    stubFor(get("/spaced2").willReturn(ok("x")));
+    PoliteHttp h = http(Duration.ofMillis(1500), Duration.ofMinutes(5));
+    for (int i = 0; i < 2; i++) {
+      assertEquals(200, h.get(uri(w, "/spaced2"), Map.of(), u -> false, 1000, Duration.ofSeconds(1)).statusCode());
+    }
   }
 
   @Test

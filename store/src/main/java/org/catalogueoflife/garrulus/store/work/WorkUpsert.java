@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -48,13 +49,15 @@ public class WorkUpsert {
    * enqueues MERGE_WORKS.
    * {@code teiAppeared}: {@code openalex_has_tei} went from false to true on a work past DISCOVERED whose text level is
    * not FULLTEXT, so the TEI route, which could not apply before, may now give its full text.
+   * {@code licenceChanged}: the licence of a work past DISCOVERED changed, so what is kept of its full text was decided
+   * under another one; the caller enqueues LICENCE_APPLY.
    */
   public record UpsertResult(long id, boolean created, boolean abstractChanged, @Nullable String abstractSha,
-      @Nullable Long duplicateOf, boolean teiAppeared) {
+      @Nullable Long duplicateOf, boolean teiAppeared, boolean licenceChanged) {
 
     public UpsertResult(long id, boolean created, boolean abstractChanged, @Nullable String abstractSha,
         @Nullable Long duplicateOf) {
-      this(id, created, abstractChanged, abstractSha, duplicateOf, false);
+      this(id, created, abstractChanged, abstractSha, duplicateOf, false, false);
     }
   }
 
@@ -119,7 +122,8 @@ public class WorkUpsert {
           ? BlobStore.sha256(after).substring(0, 12) : null;
       boolean tei = !Boolean.TRUE.equals(stored.openalexHasTei()) && Boolean.TRUE.equals(merged.work().openalexHasTei())
           && !"DISCOVERED".equals(stored.state()) && !"FULLTEXT".equals(stored.textLevel());
-      return new UpsertResult(found, false, sha != null, sha, record(found, incoming, layer, all), tei);
+      boolean licence = !Objects.equals(stored.license(), merged.work().license()) && !"DISCOVERED".equals(stored.state());
+      return new UpsertResult(found, false, sha != null, sha, record(found, incoming, layer, all), tei, licence);
     }
     throw new IllegalStateException("Could not upsert work " + all);
   }

@@ -105,9 +105,9 @@ The feed layer, publisher feeds, site lookup, feed templates and feed discovery 
 - Site lookup (M6d phase 4, ADR-0013 amendment, admin only): `LOOKUP_SITE {"lookupId":n}` (LIVE, key `lookup-site:<n>`)
   reads an address and writes the report to `site_lookup.result` (V16; state QUEUED, RUNNING, DONE, FAILED + `reason`;
   rows purged after 7 days, `garrulus.lookup.purge-cron` `0 50 5 * * *`). No side effects: no candidate, signal, route or
-  work. `garrulus.lookup.deadline` (`90s`) ends all steps; crawl delays are never shortened (one delay may overrun), and
-  feeds are read in a single exchange (`PoliteHttp.getOnce`: no retries, no Retry-After wait; 429/5xx = "site
-  unavailable"). It never defers: every failure is the row's `reason` ("robots.txt disallows this page", "the site asks
+  work. `garrulus.lookup.deadline` (`90s`) ends all steps; crawl delays and a host's Retry-After are never
+  shortened (one of them may overrun), and feeds are read in a single exchange (`PoliteHttp.getOnce`: no retries;
+  429/5xx = "site unavailable"). It never defers: every failure is the row's `reason` ("robots.txt disallows this page", "the site asks
   not to be searched (search=no)", "site unavailable, try again later", "excluded host", …). Order: read the address
   (`JournalPage`; an address that parses as a feed is the first candidate and its channel link is read as the page) →
   candidates (`FeedCandidates`, at most 6: the address, the page's feed links with the OJS gateway first, the OJS gateway,

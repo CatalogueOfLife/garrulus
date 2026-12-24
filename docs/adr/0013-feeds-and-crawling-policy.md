@@ -166,8 +166,9 @@ task payloads are in `docs/feeds.md`. What the build settled, where it differs f
   through the existing route and journal endpoints. Rows older than 7 days are purged daily.
 - All steps end at `garrulus.lookup.deadline` (90 s) and crawl delays are never shortened, so a site with a long
   `Crawl-delay` can overrun the deadline by one delay (the feeds left are "not checked: time limit"). **The lookup
-  reads every feed in a single exchange** (`PoliteHttp.getOnce`: no retries, no Retry-After waits; a 429 or 5xx is "site
-  unavailable"), because an admin is waiting; discovery runs in the background and keeps the retries.
+  reads every feed in a single exchange** (`PoliteHttp.getOnce`: no retries; a 429 or 5xx is "site unavailable"),
+  because an admin is waiting; discovery runs in the background and keeps the retries. A Retry-After (at most 120 s)
+  holds the next request to the host, so it can overrun the deadline once, as a `Crawl-delay` can.
 - Order (the spec numbers its steps for presentation): read the address, collect the candidates, fetch and parse the
   feeds, match the known journals, decide per feed and journal whether it belongs, recommend. Matching comes after the
   parse because the DOIs of the feed items are one of its reasons. The report's `otherRoutes` lists the OAI and Magtech

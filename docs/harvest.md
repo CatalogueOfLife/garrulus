@@ -65,6 +65,10 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   harvested and mined, but the PDF route asks no host with a reservation (any scheme or port, `tdmReservedHost`) and
   also reads each origin's TDMRep file (see pdf-route.md). `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
   `crawl_host` read or write is logged and the policy goes on from memory.
+- Every answer has a time limit (`garrulus.http.response-timeout`, `GARRULUS_HTTP_RESPONSE_TIMEOUT`, 5m; robots.txt 60 s):
+  the exchange, body included, must be complete that long after it was sent (the waits for the host's slot and spacing do
+  not count; the client's own 60 s end with the headers). Past it the exchange is cancelled and the call ends as a
+  retryable problem without another try. A call with its own deadline (the PDF route, the TDMRep file) has that instead.
 - Requests in flight per host key (`HostLimiter.enter` / `tryEnter`, `PoliteHttp`): a host listed in
   `garrulus.http.max-in-flight` (`GARRULUS_HTTP_MAX_IN_FLIGHT`, `host=n,...`, empty by default; each host is read as its
   limiter key, so `www.zobodat.at=1` limits `zobodat.at`; while `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 and its
@@ -75,11 +79,15 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   read or the exchange failed, on every path; a redirect chain enters once per hop, on the hop's own key. Hosts not
   listed take no lock. The key is the host, `*.pensoft.net`, or `zobodat.at` (the site, every subdomain and every channel
   share one limiter and one slot); a channel limiter of another host is not limited. `PoliteHttp.get(uri, headers,
-  channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`; every other call
-  waits as long as it takes; the deadline overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF
-  route) likewise, and the time spent waiting for a slot never counts against its `deadline`. A 429 or 5xx backoff, a
-  Retry-After or an I/O backoff of a request also pushes the key's limiter, so no request to that key (any thread) starts
-  before the pause is over. The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
+  channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`, or, on any host
+  (limited or not), when so many requests wait for its spacing that this one's turn is more than 30 s away
+  (`MAX_SPACING_WAIT`; one interval when that is longer); every other call waits as long as it takes; the deadline
+  overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF route) likewise, and the time spent waiting
+  for a slot or the spacing never counts against its `deadline`. A 429 or 5xx backoff, a
+  Retry-After (seconds or an HTTP-date, at most 120 s) or an I/O backoff of a request also pushes the key's limiter, so
+  no request to that key (any thread) starts before the pause is over: those that already wait for their turn all move
+  back by the same time, in their order and spacing. The pause also holds when the request itself gives up (its last
+  429 or 503, `getOnce`). The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
   fetch (`space`) and `StreamingGet` do not take slots.
 - Answered bot challenges (ADR-0014, amendment 2026-12-18): `garrulus.http.challenge-hosts` (`GARRULUS_HTTP_CHALLENGE_HOSTS`,
   empty; `host,...`, subdomains included; the VM sets `zobodat.at`) lists the hosts whose owner agreed in writing that

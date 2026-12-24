@@ -39,8 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@code LICENCE_APPLY}, payload {@code {"workIds":[…],"withhold":bool}} (REPROCESS, queued by
- * {@code LICENCE_REINTERPRET}): computes each work's licence again from its kept values ({@link WorkLicences}) and
+ * {@code LICENCE_APPLY}, payload {@code {"workIds":[…],"withhold":bool}} (queued by {@code LICENCE_REINTERPRET}, and by
+ * a harvest that changed the licence of a work already resolved): computes each work's licence again from its kept values ({@link WorkLicences}) and
  * makes what Garrulus keeps follow it.
  *
  * <ul>
@@ -57,6 +57,8 @@ import tools.jackson.databind.JsonNode;
  *       whose blobs are gone, or a work that opens with no full text kept, is fetched again ({@code RESOLVE_CONTENT
  *       {"workId":n,"freeOnly":true}} at REPROCESS; the PDF route converts a PDF it stored without downloading it).
  *   </li>
+ *   <li>Each of these rows is decided on its own: one that still carries another licence than the one governing it, or
+ *       is kept under a closed one, follows also when {@code work.license} is right already (a harvest wrote it).</li>
  *   <li>A changed work with a stored PDF queues the day's {@code PDF_STORE_SYNC}, which moves the files between the
  *       open and closed trees.</li>
  * </ul>
@@ -146,12 +148,14 @@ public class LicenceApplyHandler implements TaskHandler {
     Map<Layer, List<String>> byLayer = WorkLicences.byLayer(rows);
     boolean changed = !Objects.equals(now, w.license());
     List<String> unreferenced = new ArrayList<>();
-    boolean hasPdf = tx.execute(status -> {
+    boolean[] hasPdf = new boolean[1];
+    boolean rowChanged = Boolean.TRUE.equals(tx.execute(status -> {
       relicenseLinks(workId, byLayer);
       if (changed) works.setLicense(workId, now);
       List<WorkPdf> stored = pdfs.forWork(workId);
       boolean fullTextKept = false;
       boolean refetch = false;
+      boolean moved = false;
       for (Content c : contents.listByWork(workId)) {
         if (!GOVERNED.contains(c.route())) {
           if (Boolean.TRUE.equals(c.retained()) && !AbstractRoute.ROUTE.equals(c.route())) fullTextKept = true;
@@ -160,7 +164,8 @@ public class LicenceApplyHandler implements TaskHandler {
         String gov = PdfRoute.ROUTE.equals(c.route()) ? policy.governing(pdfLicence(stored, c, now), now) : now;
         boolean keep = policy.isOpen(gov);
         boolean was = Boolean.TRUE.equals(c.retained());
-        if (!changed) {
+        // the work's licence is right already, and so is the row: a harvest may have written the one without the other
+        if (!changed && Objects.equals(gov, c.license()) && (keep || !was)) {
           // a row withheld earlier whose closure is now confirmed (also a redelivered task): its blobs go
           if (!keep && !was && !withhold) {
             unreferenced.add(c.rawSha256());
@@ -168,6 +173,7 @@ public class LicenceApplyHandler implements TaskHandler {
           }
           continue;
         }
+        moved = true;
         if (!keep) {
           contents.setRetention(c.id(), gov, false);
           if (!withhold) {
@@ -179,22 +185,24 @@ public class LicenceApplyHandler implements TaskHandler {
           if (!AbstractRoute.ROUTE.equals(c.route())) fullTextKept = true;
         } else {
           contents.setRetention(c.id(), gov, false);
-          refetch = true;
+          // an abstract is no reason to ask again when the harvest, not a changed reading, opened the work
+          if (changed || !AbstractRoute.ROUTE.equals(c.route())) refetch = true;
         }
       }
       if (changed && policy.isOpen(now) && !policy.isOpen(w.license()) && !fullTextKept) refetch = true;
       if (refetch) {
-        // in the transaction: a task redelivered after the commit finds the licence unchanged and would not ask again
+        // in the transaction: a task redelivered after the commit finds the licences unchanged and would not ask again
         queue.enqueue(ResolveContentHandler.TYPE, "{\"workId\":" + workId + ",\"freeOnly\":true}",
             TaskPriority.REPROCESS, "resolve:licence:" + workId);
       }
-      return !stored.isEmpty();
-    });
+      hasPdf[0] = !stored.isEmpty();
+      return moved;
+    }));
     // after the commit; a redelivered task deletes them again (rows not kept under a closed licence, see above)
     for (String sha : new LinkedHashSet<>(unreferenced)) {
       if (sha != null && contents.retainedRefs(sha) == 0) blobs.delete(sha);
     }
-    return new Outcome(changed, changed && Boolean.TRUE.equals(hasPdf));
+    return new Outcome(changed || rowChanged, (changed || rowChanged) && hasPdf[0]);
   }
 
   /** The licence of the stored PDF a {@code PDF} row was converted from (by URL), else the work's. */

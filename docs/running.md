@@ -96,7 +96,8 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks: see pdf-route.md). Only onboarded FOLLOWED sources are harvested.
 - Licence task types (content.md, "Licence values and pages"): `LICENCE_REINTERPRET` (`{"page":"<key>"}` or `{}`;
   queued by web after a licence page change, by the monthly page check and at the indexer's start once per build) →
-  `LICENCE_APPLY` (`{"workIds":[…],"withhold":bool}`, REPROCESS, 500 works a task); `LICENCE_PAGE_READ`
+  `LICENCE_APPLY` (`{"workIds":[…],"withhold":bool}`, REPROCESS, 500 works a task; also one work a task from a harvest that changed its
+  licence, with the harvest's priority); `LICENCE_PAGE_READ`
   (`{"readId"}`, LIVE, an admin's read of a page); `LICENCE_PAGE_CHECK` (`{}`, monthly, key
   `licence-page-check:<yyyy-MM>`); the one-off admin `LICENCE_BACKFILL` (`{"afterId":0,"batch":100}`, BACKGROUND,
   only with Markus's go-ahead after the V34 deploy): asks Crossref for the licences of the works stored before licence

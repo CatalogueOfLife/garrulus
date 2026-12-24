@@ -236,6 +236,48 @@ class LicenceApplyHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aLicenceTheHarvestWroteAlreadyClosesTheRows() throws Exception {
+    long w = work("cc-by-nc", "OPENALEX"); // the harvest closed the work; its full text was resolved as cc-by
+    value(w, "OPENALEX", 0, "cc-by-nc");
+    String[] tei = retained(w, "OPENALEX_TEI", "cc-by", "h1");
+    String[] abs = retained(w, "ABSTRACT", "cc-by", "h2");
+    String[] pmc = retained(w, "PMC", "cc-by", "h3"); // carries its own licence
+    jdbc.update("INSERT INTO work_pdf (work_id, sha256, url, bytes, store, licence) "
+        + "VALUES (?, ?, 'https://x.example/h.pdf', 10, 'OPEN', null)", w, "f".repeat(64));
+    apply(false, w);
+    assertThat(licence(w)).isEqualTo("cc-by-nc");
+    assertThat(isRetained(w, "OPENALEX_TEI")).isFalse();
+    assertThat(isRetained(w, "ABSTRACT")).isFalse();
+    assertThat(isRetained(w, "PMC")).isTrue();
+    assertThat(jdbc.queryForObject("SELECT license FROM content WHERE work_id = ? AND route = 'OPENALEX_TEI'",
+        String.class, w)).isEqualTo("cc-by-nc");
+    assertThat(blobs.exists(tei[0])).isFalse();
+    assertThat(blobs.exists(tei[1])).isFalse();
+    assertThat(blobs.exists(abs[0])).isFalse();
+    assertThat(blobs.exists(pmc[0])).isTrue();
+    assertThat(queued("PDF_STORE_SYNC")).hasSize(1);
+    assertThat(queued("RESOLVE_CONTENT")).isEmpty();
+  }
+
+  @Test
+  void aLicenceTheHarvestOpenedFetchesTheFullTextAgainOnce() throws Exception {
+    long w = work("cc-by", "OPENALEX");
+    value(w, "OPENALEX", 0, "cc-by");
+    jdbc.update("INSERT INTO content (work_id, route, kind, license, retained, raw_sha256, doc_sha256) "
+        + "VALUES (?, 'ABSTRACT', 'ABSTRACT', 'cc-by-nc', false, ?, ?)", w, "1".repeat(64), "2".repeat(64));
+    apply(false, w);
+    assertThat(queued("RESOLVE_CONTENT")).as("an abstract only").isEmpty();
+
+    jdbc.update("INSERT INTO content (work_id, route, kind, license, retained, raw_sha256, doc_sha256) "
+        + "VALUES (?, 'OPENALEX_TEI', 'TEI', 'cc-by-nc', false, ?, ?)", w, "3".repeat(64), "4".repeat(64));
+    apply(false, w);
+    assertThat(queued("RESOLVE_CONTENT")).hasSize(1);
+    jdbc.update("DELETE FROM task");
+    apply(false, w); // the row has the licence now
+    assertThat(queued("RESOLVE_CONTENT")).isEmpty();
+  }
+
+  @Test
   void anUnchangedLicenceWritesNothing() throws Exception {
     long w = work("cc-by", "OPENALEX");
     value(w, "OPENALEX", 0, "cc-by");

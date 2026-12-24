@@ -10,7 +10,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
   (`garrulus.content.pdf.enabled`, true). Properties: `garrulus.content.pdf.max-bytes` (104857600; a larger body is
   read no further, `TOO_LARGE`; it replaces the global response cap for that request, mind the heap with
   `RESOLVE_CONTENT=10` downloads of that size), `download-timeout` (`GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT`, 5m: one
-  download, headers and body, every hop and retry, is cut off past it and the candidate is `DOWN`, no refusal),
+  download, headers and body, every hop and retry, is cut off past it and the candidate is `DOWN`, no refusal; the wait
+  for the host's turn does not count),
   `grobid-timeout` (`GARRULUS_CONTENT_PDF_GROBID_TIMEOUT`, 5m: GROBID not done with one PDF by then marks it
   unreadable for that version, `UNREADABLE`; only connection refused, other I/O failures, 503 and a failing
   `/api/version` are outages, and an interrupt is one too and never marks a PDF), `daily-cap`
@@ -24,7 +25,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
   (`0 10 6 * * *` UTC, `-` = off; `GARRULUS_CONTENT_PDF_SYNC_CRON` by relaxed binding), `pending-cron`
   (`GARRULUS_CONTENT_PDF_PENDING_CRON`, `0 40 6 * * *` UTC, `-` = off, behind the harvest switch) with `pending-per-run`
   (`GARRULUS_CONTENT_PDF_PENDING_PER_RUN`, 2000), `max-store-bytes`
-  (`GARRULUS_CONTENT_PDF_MAX_STORE_BYTES`, blank = no cap; bytes or a size such as `5TB`: both trees together; reached,
+  (`GARRULUS_CONTENT_PDF_MAX_STORE_BYTES`, blank = no cap; bytes or a size such as `5TB`: both trees together, summed up at most
+  once a minute; reached,
   the route asks nothing, defers a day and writes the admin notice `PDF_STORE_FULL`, one a day), and
   `landing.{enabled,daily-cap,doi-base-url}` (below). `GrobidPdfClient` lives in `content/pdf` (moved from
   `content/institutional`; the institutional route keeps its own `GARRULUS_INSTITUTIONAL_GROBID_URL`).
@@ -60,11 +62,16 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     or a DOI is never requested until the consent of ZOBODAT is settled. An `EXCLUDED_HOST` candidate is not tried again
     while its host stays excluded (like the other skips, 30 days), but is due again at once when the host is no longer
     excluded: `PdfRoute` takes it into its next run, and `PDF_PENDING` picks up the ones on zobodat.at when the switch
-    is on. A host whose in-flight slot (`garrulus.http.max-in-flight`) is not free within 3 seconds leaves the candidate
-    `BUSY`, also when it is the day's first robots.txt or TDMRep read of that origin that waits (the 3 seconds are
+    is on. A host whose in-flight slot (`garrulus.http.max-in-flight`) is not free within 3 seconds, or whose queue is so
+    long that its spacing gives this request no turn within 30 seconds (or one interval, when that is longer), leaves the
+    candidate `BUSY`, also when it is the day's first robots.txt or TDMRep read of that origin that waits (the limits are
     handed to those reads, `TdmRep.reserved(uri, slotWait)`; nothing is cached from a busy read; other callers keep
-    waiting as long as it takes): nothing is sent, no download is counted against any cap, no refusal and no outage; it is asked again like
-    `CAPPED` (the next run, and `PDF_PENDING` a day later). Other
+    waiting as long as it takes): nothing is sent, no download is counted against any cap, no refusal, and the worker is
+    free at once. When no other candidate has the text, the work is stored as it is (its abstract is named) and
+    `RESOLVE_CONTENT` runs again at the same priority when the host may have a turn (`HostBusy.retryAfter`: behind the
+    queue as it is, one interval after the last work sent away, so they do not come back together; at least a minute, at
+    `LIVE` priority at most an hour; key `content:<id>:retry:<k>`, at most 3 times; a `reprocess` run is deferred 30
+    minutes instead). After that `PDF_PENDING` asks it a day later, like `CAPPED`. Other
     outcomes: `STORED` (downloaded and stored, not converted yet: GROBID went down after the download; a later run
     converts the stored copy and sets `OK`), `OK` (converted), `NOT_PDF` (not 2xx and `application/pdf` or a body
     starting `%PDF-`), `DOWN` (5xx, no answer, past `download-timeout`, `ROBOTS_UNAVAILABLE`, the TDMRep file
@@ -74,8 +81,9 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     `EXCLUDED_HOST` one whose host is no longer excluded). `work_pdf.final_url` (V21)
     keeps the URL that served the PDF when a redirect led elsewhere. Configured service hosts (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for
     PDFs too, so their TDM header is not read. As for the other non-last-resort routes an outage (GROBID down, all hosts
-    down, store full) defers only a reprocess; a live work resolves at abstract level and comes back through the daily
-    `PDF_PENDING` (its stored, unconverted PDF, or its `DOWN`/`CAPPED` candidates a day later) or the rechecks.
+    down, store full) defers only a reprocess; any other run resolves at abstract level and is repeated (GROBID down, store
+    full: content.md, "Repeats after an outage") or comes back through the daily `PDF_PENDING` (its stored, unconverted
+    PDF, or its `DOWN`/`CAPPED` candidates a day later) or the rechecks.
   - Store (`PdfStore`, under `garrulus.blobs.dir`): `pdf-open/<sha[0:2]>/<sha256>.pdf` only when both the licence it
     was fetched under (the candidate's, else the work's; `work_pdf.licence`) and the work's own are open
     (`LicencePolicy.isOpen`), else `pdf-closed/` (the indexer only; `web` never serves, links or reads it); next to each PDF
@@ -147,6 +155,6 @@ or a GROBID whose version request fails for good (until restart) reads nothing a
 measured (no row stored); a TDMRep file that fails for good skips that article (title only); excluded hosts (zobodat.at only with
 `garrulus.zobodat.enabled`, a redirect hop onto one too), TDM reservations, skipped hosts and robots.txt are not asked;
 the download counts in `api_usage` `PDF` (or `PDF_HOST:<key>` for a host in `host-daily-caps`) like the route's, and a
-spent cap defers the sampling task to the next UTC day; the host's in-flight slot is waited for 3 s, busy leaves the
-article out of the sample; a page instead of a PDF counts as a refusal of the host as in the route; GROBID down defers
+spent cap defers the sampling task to the next UTC day; the host's in-flight slot is waited for 3 s, its spacing 30 s,
+busy leaves the article out of the sample; a page instead of a PDF counts as a refusal of the host as in the route; GROBID down defers
 the task (30 minutes) before anything is downloaded. The abstract GROBID finds is never shown or kept.

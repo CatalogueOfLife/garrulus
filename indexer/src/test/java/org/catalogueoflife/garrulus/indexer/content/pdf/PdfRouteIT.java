@@ -15,6 +15,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
@@ -661,6 +662,34 @@ class PdfRouteIT extends AbstractPostgresIT {
     verify(0, anyRequestedFor(anyUrl()));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM admin_notice WHERE kind = 'PDF_STORE_FULL'", Long.class))
         .isEqualTo(1);
+  }
+
+  /** The sum over all PDFs is taken once a minute, not for every work. */
+  @Test
+  void theStoreSizeIsReadOnceAMinute(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/1.pdf", pdf("one"));
+    java.util.concurrent.atomic.AtomicReference<Instant> now = new java.util.concurrent.atomic.AtomicReference<>(
+        Instant.now());
+    Clock clock = new Clock() {
+      @Override public Instant instant() { return now.get(); }
+      @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+      @Override public Clock withZone(java.time.ZoneId z) { return this; }
+    };
+    PdfRoute r = new PdfRoute(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 5000, "1000000"), store, http,
+        new TdmRep(http, tdmRows, Clock.systemUTC()), links, pdfs, crawlHosts, usage, notices, contents, policy, clock,
+        word -> false, null);
+    long a = work(null);
+    long b = work(null);
+    long c = work(null);
+    for (long id : new long[] {a, b, c}) candidate(id, site(w) + "/pdf/1.pdf", "OPENALEX", null, false);
+
+    assertThat(r.fetch(w(a), null)).isPresent();
+    pdfs.insert(new WorkPdf(work(null), "ab".repeat(32), "http://example.org/x.pdf", 2_000_000, "CLOSED", null, null));
+    assertThat(r.fetch(w(b), null)).isPresent();
+    now.set(now.get().plusSeconds(61));
+    assertThat(assertThrows(ServiceOutageException.class, () -> r.fetch(w(c), null)).service())
+        .isEqualTo("PDF store full");
   }
 
   @Test
@@ -1335,7 +1364,7 @@ class PdfRouteIT extends AbstractPostgresIT {
       awaitRequest("/pdf/slow.pdf"); // the slot is held now
       long t0 = System.nanoTime();
 
-      assertThat(r.fetch(w(id), null)).isEmpty(); // not a failure, not an outage: asked again later
+      assertBusy(r, id, Duration.ofMinutes(1)); // not a failure of the host: asked again later
 
       // the TDMRep file read for this attempt waited for the slot at most 3 s: no hanging for the 5 s download
       assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(4800));
@@ -1352,6 +1381,90 @@ class PdfRouteIT extends AbstractPostgresIT {
     // BUSY is asked again like CAPPED
     assertThat(r.fetch(w(id), null)).isPresent();
     assertThat(outcome(id, url)).isEqualTo("OK");
+  }
+
+  /** The run ends as "PDF host busy", to be asked again no earlier than {@code least} from now. */
+  private void assertBusy(PdfRoute r, long id, Duration least) {
+    java.time.Instant now = java.time.Instant.now();
+    assertThatThrownBy(() -> r.fetch(w(id), null)).isInstanceOfSatisfying(ServiceOutageException.class, e -> {
+      assertThat(e.service()).isEqualTo(PdfRoute.HOST_BUSY);
+      assertThat(Duration.between(now, e.retryAt())).isGreaterThanOrEqualTo(least);
+    });
+  }
+
+  /** A host asked once in 40 s whose next turns are taken: the worker is not kept until its own comes. */
+  @Test
+  void aLongQueueForTheHostLeavesTheCandidateBusy(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/q.pdf", pdf("queued"));
+    pdfAt("/pdf/free.pdf", pdf("free"));
+    java.util.concurrent.atomic.AtomicReference<Duration> longest = new java.util.concurrent.atomic.AtomicReference<>(
+        Duration.ZERO);
+    CrawlPolicy crawl = new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of());
+    PoliteHttp spaced = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(40)),
+        PoliteHttp.userAgent(), Clock.systemUTC(), d -> longest.accumulateAndGet(d, (a, b) -> a.compareTo(b) > 0 ? a : b),
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, SITES, TrustedAuthorities.NONE, crawl);
+    long id = work(null);
+    String url = other(w) + "/pdf/q.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+    PdfRoute r = route(props(w), spaced, ExcludedHosts.of(), false);
+    for (int i = 0; i < 4; i++) spaced.space("localhost"); // four other requests are in line
+    longest.set(Duration.ZERO);
+
+    assertBusy(r, id, Duration.ofSeconds(150));
+
+    assertThat(longest.get()).isZero(); // it did not wait
+    assertThat(outcome(id, url)).isEqualTo("BUSY");
+    assertThat(requestsOtherThanGrobid()).isEmpty();
+    assertThat(pdfUsage()).isZero(); // the download it did not make is not counted
+    assertThat(refusals(other(w))).isZero();
+
+    // another candidate that has the text: the busy one is not waited for
+    long both = work(null);
+    candidate(both, url, "OPENALEX", "cc-by", false);
+    candidate(both, site(w) + "/pdf/free.pdf", "OPENALEX", null, false);
+    assertThat(r.fetch(w(both), null)).isPresent();
+  }
+
+  /** The reason of a refused redirect is looked up once more; that host may be busy or down by then. */
+  @Test
+  void aRefusedRedirectWhoseHostCannotBeCheckedAgain(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/go/h.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/pdf/target.pdf")));
+    pdfAt("/pdf/target.pdf", pdf("target"));
+    RuntimeException[] second = new RuntimeException[1];
+    TdmRep tdm = new TdmRep(http, tdmRows, Clock.systemUTC()) {
+      private boolean refused;
+
+      @Override
+      public boolean reserved(java.net.URI uri, Duration slotWait) {
+        if (!"localhost".equals(uri.getHost())) return false;
+        refused = !refused;
+        if (refused) return true; // the check before the hop is sent
+        throw second[0];
+      }
+    };
+    PdfRoute r = new PdfRoute(props(w), store, http, tdm, links, pdfs, crawlHosts, usage, notices, contents, policy,
+        Clock.systemUTC(), word -> false, null);
+    String url = site(w) + "/go/h.pdf";
+
+    second[0] = new org.catalogueoflife.garrulus.indexer.http.HostBusy(java.net.URI.create(other(w)), Duration.ofHours(2));
+    long busy = work(null);
+    candidate(busy, url, "OPENALEX", null, false);
+    assertBusy(r, busy, Duration.ofHours(2));
+    assertThat(outcome(busy, url)).isEqualTo("BUSY");
+
+    second[0] = new org.catalogueoflife.garrulus.indexer.http.HttpProblem(java.net.URI.create(other(w)), 503, true,
+        "HTTP 503", null);
+    long down = work(null);
+    candidate(down, url, "OPENALEX", null, false);
+    assertThatThrownBy(() -> r.fetch(w(down), null)).isInstanceOfSatisfying(ServiceOutageException.class,
+        e -> assertThat(e.service()).isEqualTo(PdfRoute.HOSTS_DOWN));
+    assertThat(outcome(down, url)).isEqualTo("DOWN");
+
+    verify(0, getRequestedFor(urlEqualTo("/pdf/target.pdf")));
+    assertThat(pdfUsage()).isZero();
   }
 
   private static void awaitRequest(String path) throws InterruptedException {
@@ -1390,7 +1503,7 @@ class PdfRouteIT extends AbstractPostgresIT {
       awaitRequest("/pdf/slow.pdf");
       long t0 = System.nanoTime();
 
-      assertThat(r.fetch(w(id), null)).isEmpty();
+      assertBusy(r, id, Duration.ofMinutes(1));
 
       assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(4800));
       assertThat(outcome(id, url)).isEqualTo("BUSY");

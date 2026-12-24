@@ -3,6 +3,8 @@ package org.catalogueoflife.garrulus.indexer.http;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,7 +26,18 @@ public class HostLimiter {
   private final Clock clock;
   private final Sleeper sleeper;
   private Instant nextSlot; // guarded by this
+  private final Deque<Turn> waiting = new ArrayDeque<>(); // guarded by this: who sleeps until its start, in order
+  private Instant lastSentAway; // guarded by this: the time the last caller of comeBack() was given
   private final @Nullable Semaphore inFlight; // null: no limit, no locking
+
+  /** The start a caller of {@link #acquire()} sleeps for; a pause moves it. */
+  private static final class Turn {
+    private Instant start; // guarded by the limiter
+
+    private Turn(Instant start) {
+      this.start = start;
+    }
+  }
 
   public HostLimiter(Duration minInterval, Clock clock, Sleeper sleeper) {
     this(minInterval, clock, sleeper, 0);
@@ -88,35 +101,92 @@ public class HostLimiter {
 
   /**
    * The next request start is no earlier than now plus {@code wait} (a throttled host's Retry-After or a backoff), for
-   * every caller of this limiter; never moves it earlier.
+   * every caller of this limiter, those already waiting for their turn included: they keep their order and spacing and
+   * all move back by the same time. Never moves a start earlier.
    */
   public synchronized void delayNextStart(Duration wait) {
     if (wait.isZero() || wait.isNegative()) return;
     Instant earliest = clock.instant().plus(wait);
-    if (nextSlot == null || nextSlot.isBefore(earliest)) nextSlot = earliest;
+    Instant next = waiting.isEmpty() ? nextSlot : waiting.peekFirst().start;
+    if (next == null) {
+      nextSlot = earliest;
+    } else if (next.isBefore(earliest)) {
+      Duration shift = Duration.between(next, earliest);
+      waiting.forEach(t -> t.start = t.start.plus(shift));
+      nextSlot = nextSlot.plus(shift);
+    }
   }
 
   /**
-   * Blocks until minInterval has passed since the previous start. Each caller gets its own slot. Returns how long it
-   * waited (zero when the slot was free).
+   * Blocks until minInterval has passed since the previous start and any pause of the host
+   * ({@link #delayNextStart}), also one asked for meanwhile, is over. Each caller gets its own slot. Returns how long
+   * it waited (zero when the slot was free).
    */
   public Duration acquire() {
-    Duration wait;
+    return acquire(null);
+  }
+
+  /**
+   * As {@link #acquire()}, but null when the turn is further away than {@code max} (or than the interval, when that is
+   * longer: a host nobody else waits for is never too far away), at once and without taking a place; also when a pause
+   * puts it further away meanwhile.
+   */
+  public @Nullable Duration tryAcquire(Duration max) {
+    return acquire(max);
+  }
+
+  /**
+   * How long from now a caller {@link #tryAcquire} sent away should stay away: until the queue as it is now is over, and
+   * one interval after the last caller sent away, so that they do not all come back at once. A hint, not a place kept.
+   */
+  public synchronized Duration comeBack() {
+    Instant now = clock.instant();
+    Instant free = nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot;
+    if (lastSentAway != null && lastSentAway.isAfter(free)) free = lastSentAway;
+    lastSentAway = free.plus(minInterval);
+    return Duration.between(now, lastSentAway);
+  }
+
+  private @Nullable Duration acquire(@Nullable Duration max) {
+    Turn turn;
+    Instant now;
+    Instant latest;
     synchronized (this) {
-      Instant now = clock.instant();
-      Instant start = nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot;
-      nextSlot = start.plus(minInterval);
-      wait = Duration.between(now, start);
+      now = clock.instant();
+      latest = max == null ? Instant.MAX : now.plus(max.compareTo(minInterval) > 0 ? max : minInterval);
+      turn = new Turn(nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot);
+      if (turn.start.isAfter(latest)) return null;
+      nextSlot = turn.start.plus(minInterval);
+      if (!turn.start.isAfter(now)) return Duration.ZERO;
+      waiting.addLast(turn);
     }
-    if (!wait.isZero() && !wait.isNegative()) {
-      try {
+    Duration waited = Duration.ZERO;
+    try {
+      Instant slept = now;
+      while (true) {
+        Duration wait;
+        synchronized (this) {
+          // slept until the start as it was: go, unless a pause moved it back meanwhile
+          if (!turn.start.isAfter(slept)) {
+            waiting.remove(turn);
+            return waited;
+          }
+          if (turn.start.isAfter(latest)) {
+            waiting.remove(turn);
+            return null;
+          }
+          wait = Duration.between(slept, turn.start);
+          slept = turn.start;
+        }
         sleeper.sleep(wait);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("Interrupted while waiting for the host limiter", e);
+        waited = waited.plus(wait);
       }
-      return wait;
+    } catch (InterruptedException e) {
+      synchronized (this) {
+        waiting.remove(turn);
+      }
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interrupted while waiting for the host limiter", e);
     }
-    return Duration.ZERO;
   }
 }
