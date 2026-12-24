@@ -136,8 +136,9 @@ public class SecurityConfig {
           .authorizedClientRepository(new NoOpAuthorizedClientRepository())
           // the SPA's page; also keeps Spring from generating a login page at /login
           .loginPage(orcidLogin.signInPage())
-          .authorizationEndpoint(a -> a.authorizationRequestResolver(
-              new PromptLoginAuthorizationRequestResolver(clients)))
+          .authorizationEndpoint(a -> a
+              .authorizationRequestResolver(new PromptLoginAuthorizationRequestResolver(clients))
+              .authorizationRequestRepository(new OrcidRequestRepository()))
           .successHandler(orcidLogin)
           .failureHandler(orcidLogin));
     }

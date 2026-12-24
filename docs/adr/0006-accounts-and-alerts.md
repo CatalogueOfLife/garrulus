@@ -66,7 +66,9 @@ Mailpit; deployment is a later stage.
   and clears it.
 - **Sessions:** Spring Session JDBC, about 30 days, so a redeploy does not sign anyone out. The tables come from V7
   (`spring.session.jdbc.initialize-schema=never`). The cookie is HttpOnly, SameSite=Lax, Secure when
-  `GARRULUS_COOKIE_SECURE=true`.
+  `GARRULUS_COOKIE_SECURE=true`. A session opened only by starting an ORCID sign-in (`GET /oauth2/authorization/orcid`, a
+  crawler's too) ends after 30 minutes without a request and gets the 30 days when it signs in (2026-12-24); the SPA's
+  `robots.txt` keeps crawlers off `/oauth2/` and `/api/`.
 - `DELETE /api/me` hard-deletes the user, subscriptions, hits, digests and the user's sessions. Unused sign-in tokens
   have no foreign key and expire within 15 minutes; the hourly job purges expired token rows.
 

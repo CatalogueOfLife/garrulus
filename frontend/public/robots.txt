@@ -1,0 +1,4 @@
+# Nothing to read here: sign-in redirects (each opens a session) and the JSON behind the pages.
+User-agent: *
+Disallow: /oauth2/
+Disallow: /api/

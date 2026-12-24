@@ -25,10 +25,17 @@ class EmailLinkLoginHandler implements AuthenticationSuccessHandler, Authenticat
 
   private static final Logger LOG = LoggerFactory.getLogger(EmailLinkLoginHandler.class);
 
+  private final CurrentUser currentUser;
+
+  EmailLinkLoginHandler(CurrentUser currentUser) {
+    this.currentUser = currentUser;
+  }
+
   @Override
   public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
       Authentication authentication) throws IOException {
     long userId = ((GarrulusPrincipal) authentication.getPrincipal()).userId();
+    currentUser.keepSession(request);
     // the session authentication strategy (CsrfAuthenticationStrategy) dropped the old CSRF token at login and left
     // a new, not yet saved one; loading it now sends the SPA its new XSRF-TOKEN cookie with this answer
     CsrfToken csrf = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
