@@ -127,6 +127,34 @@
     WHERE id = #{id} AND state = 'RUNNING' AND attempts = #{attempt}
   </update>
 
+  <!-- The RUNNING task takes over the due tasks behind it of its type and priority that name one subject, payload {key: n}:
+       they end DONE, and its own payload becomes {"ids": [its subject, theirs...]} in the same statement, so a retry of it
+       (or a restart of the indexer) still does them all. Nothing happens when the task is no longer RUNNING with that attempt
+       number or names more than one subject itself. Returns the subjects taken over. -->
+  <select id="absorb" resultType="java.lang.Long" flushCache="true">
+    WITH me AS MATERIALIZED (
+      SELECT id, type, priority, payload->#{key}::text AS subject FROM task
+      WHERE id = #{id} AND state = 'RUNNING' AND attempts = #{attempt}
+        AND payload->>#{key}::text IS NOT NULL AND payload - #{key}::text = '{}'::jsonb
+      FOR UPDATE),
+    more AS MATERIALIZED (
+      SELECT q.id, q.subject
+      FROM me CROSS JOIN LATERAL (
+        SELECT id, payload->#{key}::text AS subject FROM task
+        WHERE state = 'QUEUED' AND run_after &lt;= now() AND type = me.type AND priority = me.priority
+          AND payload->>#{key}::text IS NOT NULL AND payload - #{key}::text = '{}'::jsonb
+        ORDER BY run_after, id
+        LIMIT #{limit}
+        FOR UPDATE SKIP LOCKED) q),
+    done AS (
+      UPDATE task SET state = 'DONE', finished = now() FROM more WHERE task.id = more.id),
+    mine AS (
+      UPDATE task SET payload = jsonb_build_object('ids', jsonb_build_array(me.subject)
+        || (SELECT jsonb_agg(more.subject ORDER BY more.id) FROM more))
+      FROM me WHERE task.id = me.id AND EXISTS (SELECT 1 FROM more))
+    SELECT (subject #>> '{}')::bigint FROM more ORDER BY id
+  </select>
+
   <update id="fail">
     UPDATE task SET
       last_error = #{error},

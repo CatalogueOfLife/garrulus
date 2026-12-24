@@ -101,6 +101,10 @@ expand-only migrations: **V21 to V24**.
   while linking was off, are caught up by the daily sweep** (below), in batches. The spec's "for every INDEXED work" is
   met that way; a paged `LINK_WORK {"afterId":0}` (dev check) is an optional speed-up, e.g. right after the deploy or
   the full backfill. Cost if wrong: such works wait for the sweep (at most `retry-per-day` a day).
+- **One task per work, one request per batch (amendment, 2026-12-24):** works that come in live still get a task each, and
+  after three finder rollouts 244,000 of them were due on garrulus.app, one Crossref and one Europe PMC call per work, 24,000
+  works a day. A task that names one work now takes up to 99 due tasks of its priority with it (`TaskQueue.absorb`). The
+  others end DONE and its own payload lists all the works in the same statement, so a retry or a restart loses none.
 - **Attempts:** a miss is asked again after 30 days, then after 180 days, then never (Plazi and BHL add papers late); a
   hit is never asked again. A daily sweep enqueues the subjects with due rows of enabled lookups and listed works
   (sources not CEASED), in id order, as `{"ids":[…]}` tasks of 5000, **up to `garrulus.links.retry-per-day`

@@ -59,6 +59,58 @@ class TaskQueueIT extends AbstractPostgresIT {
     assertThat(queue.claim(Set.of(), "w1", 5)).isEmpty();
   }
 
+  private long one(int subject, TaskPriority priority, Instant runAfter) {
+    return queue.enqueue("LINK", "{\"workId\": " + subject + "}", priority, null, runAfter);
+  }
+
+  @Test
+  void aRunningTaskTakesOverTheDueOnesLikeIt() {
+    Instant past = Instant.now().minusSeconds(3600);
+    one(1, TaskPriority.BACKGROUND, past);
+    long second = one(2, TaskPriority.BACKGROUND, past.plusSeconds(1));
+    long third = one(3, TaskPriority.BACKGROUND, past.plusSeconds(2));
+    long beyondTheLimit = one(4, TaskPriority.BACKGROUND, past.plusSeconds(3));
+    Task t = queue.claim(Set.of("LINK"), "w1", 1).getFirst();
+
+    assertThat(queue.absorb(t, "workId", 2)).containsExactly(2L, 3L);
+
+    assertThat(mapper.get(second).state()).isEqualTo(TaskState.DONE);
+    assertThat(mapper.get(third).state()).isEqualTo(TaskState.DONE);
+    assertThat(mapper.get(beyondTheLimit).state()).isEqualTo(TaskState.QUEUED);
+    // a retry of the task still does all three
+    assertThat(queue.fail(t.id(), t.attempts(), "x", 5, Duration.ZERO)).isTrue();
+    assertThat(mapper.get(t.id()).payload().replace(" ", "")).isEqualTo("{\"ids\":[1,2,3]}");
+  }
+
+  @Test
+  void onlyDueTasksOfTheSameTypeAndPriorityThatNameOneSubjectAreTakenOver() {
+    Instant past = Instant.now().minusSeconds(3600);
+    one(1, TaskPriority.BACKGROUND, past);
+    Task t = queue.claim(Set.of("LINK"), "w1", 1).getFirst();
+    one(2, TaskPriority.LIVE, past);
+    one(3, TaskPriority.BACKGROUND, Instant.now().plusSeconds(3600));
+    queue.enqueue("OTHER", "{\"workId\": 4}", TaskPriority.BACKGROUND, null, past);
+    queue.enqueue("LINK", "{\"workId\": 5, \"schemes\": [\"X\"]}", TaskPriority.BACKGROUND, null, past);
+    queue.enqueue("LINK", "{\"ids\": [6]}", TaskPriority.BACKGROUND, null, past);
+
+    assertThat(queue.absorb(t, "workId", 10)).isEmpty();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE state = 'QUEUED'", Long.class)).isEqualTo(5);
+    assertThat(mapper.get(t.id()).payload().replace(" ", "")).isEqualTo("{\"workId\":1}");
+  }
+
+  @Test
+  void aTaskClaimedAgainMeanwhileTakesNothingOver() {
+    Instant past = Instant.now().minusSeconds(3600);
+    one(1, TaskPriority.BACKGROUND, past);
+    Task stale = queue.claim(Set.of("LINK"), "w1", 1).getFirst();
+    queue.requeueRunning(null, 5);
+    queue.claim(Set.of("LINK"), "w2", 1);
+    long other = one(2, TaskPriority.BACKGROUND, past);
+
+    assertThat(queue.absorb(stale, "workId", 10)).isEmpty();
+    assertThat(mapper.get(other).state()).isEqualTo(TaskState.QUEUED);
+  }
+
   @Test
   void theHeadsOfSeveralTypesAreMergedInQueueOrder() {
     Instant past = Instant.now().minusSeconds(3600);

@@ -173,7 +173,9 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
     A deploy (restart) during a backfill can use up attempts of the files being read; re-run the same `BACKFILL` to
     revive files that ended DEAD.
 - `LINK_WORK` / `LINK_SOURCE` (M6c): `{"workId"}`/`{"sourceId"}`, `{"ids":[…]}` (at most 5000) or
-  `{"afterId":0,"batch":…,"schemes":[…]}` (continues per batch). `LINK_WORK` is enqueued at `BACKGROUND` when a work is
+  `{"afterId":0,"batch":…,"schemes":[…]}` (continues per batch). A `{"workId"}` task takes the next due ones of its
+  priority with it, 100 works in all (`TaskQueue.absorb`: they end DONE, its own payload becomes `{"ids":[…]}`), because the
+  lookups ask about 10 to 50 works a request. `LINK_WORK` is enqueued at `BACKGROUND` when a work is
   indexed the first time, except for works of origin `BACKFILL` (snapshot backfill, route backfills, the Crossref
   history, any layer's records older than the live window) and while no work lookup is on; the daily sweep catches
   those up (listed works without any `link_attempt` row, cursor `job_cursor` `link-untried:W`, within
