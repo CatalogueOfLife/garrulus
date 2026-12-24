@@ -43,6 +43,7 @@ The whole text of the document as the finder reads it, also of articles whose te
 institutional route, ZOBODAT) and only reads for its names. The service keeps nothing: the text is in memory for the call, in
 no file and no log. Still, a helper has to be a machine under our own control, never someone else's service: ZOBODAT's
 agreement (ADR-0017) says that its PDFs are not passed on, and the institutional route rests on terms for our own use.
+Markus agreed on 2026-12-24 that his laptop may be a helper, for closed PDFs and ZOBODAT texts too.
 
 ## Why the indexer itself stays single
 

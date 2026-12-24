@@ -1,7 +1,7 @@
 # ADR-0017: ZOBODAT, a consented host with its own pace
 
-Date: 2026-12-18. Status: accepted. The code is built and switched off (`garrulus.zobodat.enabled`, false). ZOBODAT
-confirmed the agreement on 2026-12-21; what waits is the deploy and Markus's go-ahead.
+Date: 2026-12-18. Status: accepted, live on garrulus.app (Markus, 2026-12-24). ZOBODAT confirmed the agreement on
+2026-12-21. The switch `garrulus.zobodat.enabled` is off by default, so only an installation that sets it asks the site.
 
 ## Context
 
@@ -82,7 +82,7 @@ zobodat.at before Markus agrees):
 
 ## Consequences
 
-- Going live is a sequence with Markus's go-ahead each step (spec section 9): ZOBODAT confirmed the written summary (2026-12-21);
+- Going live was planned as a sequence with Markus's go-ahead each step (spec section 9): ZOBODAT confirmed the written summary (2026-12-21);
   indexer deployed first (V35, V36), then web; VM environment `GARRULUS_ZOBODAT_ENABLED=true`,
   `garrulus.http.challenge-hosts=zobodat.at`, `GARRULUS_CRAWL_HOST_DELAYS` with `zobodat.at=1s`, `garrulus.content.pdf.host-daily-caps=zobodat.at=40000`; one
   `ZOBODAT_SERIES` by hand and a look at the mapping; a pilot with one followed series shown to ZOBODAT; further series

@@ -47,7 +47,7 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
   off. Sampling a candidate journal whose site gives no abstracts (a journal-site HTML route) reads the text of up to five
   of its PDFs through the same GROBID, once and transiently: nothing is stored, the downloads count under the same daily
   caps and the same host rules (excluded hosts, TDM reservations, robots.txt).
-- **ZOBODAT** (zobodat.at, the Zoological-Botanical Database; off until `garrulus.zobodat.enabled`; ZOBODAT confirmed
+- **ZOBODAT** (zobodat.at, the Zoological-Botanical Database; live on garrulus.app, elsewhere off until `garrulus.zobodat.enabled`; ZOBODAT confirmed
   the agreement on 2026-12-21; while the switch is off no request of any kind is sent to the site): the site has no feed, OAI or API, so the weekly `ZOBODAT_SERIES` job crawls its
   publication series index and series pages (HTML), and the `zobodat` adapter of the `HTML` layer reads the volume
   and article pages and the article PDFs, from `garrulus.first-year` on (a PDF is read by GROBID for names, acts and
