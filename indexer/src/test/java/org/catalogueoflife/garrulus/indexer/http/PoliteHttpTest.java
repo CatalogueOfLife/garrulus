@@ -163,6 +163,36 @@ class PoliteHttpTest {
     assertEquals(200, h.get(uri(w, "/spaced"), Map.of()).statusCode());
   }
 
+  /** A call that brings a slot wait is told at once that the host's queue is too long; nothing is sent. */
+  @Test
+  void aLongQueueForTheHostIsHostBusy(WireMockRuntimeInfo w) {
+    stubFor(get("/queued").willReturn(ok("x")));
+    FakeTime t = new FakeTime();
+    PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(5)),
+        PoliteHttp.userAgent(), t, d -> t.sleeps.add(d)); // the clock stands still: the turns pile up
+    Duration slotWait = Duration.ofSeconds(3);
+    for (int i = 0; i < 7; i++) {
+      assertEquals(200, h.get(uri(w, "/queued"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait)
+          .statusCode());
+    }
+    HostBusy busy = assertThrows(HostBusy.class,
+        () -> h.get(uri(w, "/queued"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait));
+    assertEquals(Duration.ofSeconds(40), busy.retryAfter());
+    verify(7, getRequestedFor(urlEqualTo("/queued")));
+    // a call without one waits as long as it takes
+    assertEquals(200, h.get(uri(w, "/queued"), Map.of()).statusCode());
+    assertEquals(Duration.ofSeconds(35), t.sleeps.getLast());
+  }
+
+  @Test
+  void theSpacingWaitIsNoTimeoutForTheDownloadDeadline(WireMockRuntimeInfo w) {
+    stubFor(get("/spaced2").willReturn(ok("x")));
+    PoliteHttp h = http(Duration.ofMillis(1500), Duration.ofMinutes(5));
+    for (int i = 0; i < 2; i++) {
+      assertEquals(200, h.get(uri(w, "/spaced2"), Map.of(), u -> false, 1000, Duration.ofSeconds(1)).statusCode());
+    }
+  }
+
   @Test
   void getOnceMakesOneRequestAndReturnsTheAnswer(WireMockRuntimeInfo w) {
     stubFor(get("/once").willReturn(aResponse().withStatus(503).withHeader("Retry-After", "7")));

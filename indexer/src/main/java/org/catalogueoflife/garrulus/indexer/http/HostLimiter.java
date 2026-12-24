@@ -27,6 +27,7 @@ public class HostLimiter {
   private final Sleeper sleeper;
   private Instant nextSlot; // guarded by this
   private final Deque<Turn> waiting = new ArrayDeque<>(); // guarded by this: who sleeps until its start, in order
+  private Instant lastSentAway; // guarded by this: the time the last caller of comeBack() was given
   private final @Nullable Semaphore inFlight; // null: no limit, no locking
 
   /** The start a caller of {@link #acquire()} sleeps for; a pause moves it. */
@@ -122,11 +123,39 @@ public class HostLimiter {
    * it waited (zero when the slot was free).
    */
   public Duration acquire() {
+    return acquire(null);
+  }
+
+  /**
+   * As {@link #acquire()}, but null when the turn is further away than {@code max} (or than the interval, when that is
+   * longer: a host nobody else waits for is never too far away), at once and without taking a place; also when a pause
+   * puts it further away meanwhile.
+   */
+  public @Nullable Duration tryAcquire(Duration max) {
+    return acquire(max);
+  }
+
+  /**
+   * How long from now a caller {@link #tryAcquire} sent away should stay away: until the queue as it is now is over, and
+   * one interval after the last caller sent away, so that they do not all come back at once. A hint, not a place kept.
+   */
+  public synchronized Duration comeBack() {
+    Instant now = clock.instant();
+    Instant free = nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot;
+    if (lastSentAway != null && lastSentAway.isAfter(free)) free = lastSentAway;
+    lastSentAway = free.plus(minInterval);
+    return Duration.between(now, lastSentAway);
+  }
+
+  private @Nullable Duration acquire(@Nullable Duration max) {
     Turn turn;
     Instant now;
+    Instant latest;
     synchronized (this) {
       now = clock.instant();
+      latest = max == null ? Instant.MAX : now.plus(max.compareTo(minInterval) > 0 ? max : minInterval);
       turn = new Turn(nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot);
+      if (turn.start.isAfter(latest)) return null;
       nextSlot = turn.start.plus(minInterval);
       if (!turn.start.isAfter(now)) return Duration.ZERO;
       waiting.addLast(turn);
@@ -141,6 +170,10 @@ public class HostLimiter {
           if (!turn.start.isAfter(slept)) {
             waiting.remove(turn);
             return waited;
+          }
+          if (turn.start.isAfter(latest)) {
+            waiting.remove(turn);
+            return null;
           }
           wait = Duration.between(slept, turn.start);
           slept = turn.start;

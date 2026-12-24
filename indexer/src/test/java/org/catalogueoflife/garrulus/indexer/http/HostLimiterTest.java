@@ -108,6 +108,44 @@ class HostLimiterTest {
     assertThat(sleeps).containsExactly(Duration.ofSeconds(10));
   }
 
+  @Test
+  void aTurnTooFarAwayIsRefusedWithoutTakingAPlace() {
+    ManualTime time = new ManualTime();
+    List<Duration> sleeps = new ArrayList<>();
+    HostLimiter l = new HostLimiter(Duration.ofSeconds(5), time, sleeps::add);
+    Duration max = Duration.ofSeconds(12);
+    for (int i = 0; i < 3; i++) assertThat(l.tryAcquire(max)).isEqualTo(Duration.ofSeconds(5 * i));
+    assertThat(l.tryAcquire(max)).isNull(); // 15 s
+    assertThat(l.tryAcquire(max)).isNull();
+    assertThat(l.acquire()).isEqualTo(Duration.ofSeconds(15)); // the refused calls left no gap
+    // those sent away are told different times, one interval apart, all behind the queue as it is
+    assertThat(l.comeBack()).isEqualTo(Duration.ofSeconds(25));
+    assertThat(l.comeBack()).isEqualTo(Duration.ofSeconds(30));
+  }
+
+  @Test
+  void theNextTurnIsNeverTooFarAway() {
+    ManualTime time = new ManualTime();
+    HostLimiter l = new HostLimiter(Duration.ofSeconds(60), time, d -> { });
+    assertThat(l.tryAcquire(Duration.ofSeconds(30))).isZero();
+    assertThat(l.tryAcquire(Duration.ofSeconds(30))).isEqualTo(Duration.ofSeconds(60)); // one interval, nobody else waits
+    assertThat(l.tryAcquire(Duration.ofSeconds(30))).isNull();
+  }
+
+  @Test
+  void aPauseSendsTheLimitedWaiterAway() throws Exception {
+    ManualTime time = new ManualTime();
+    HostLimiter l = new HostLimiter(Duration.ofSeconds(1), time, time::sleep);
+    l.acquire();
+    List<String> got = new CopyOnWriteArrayList<>();
+    Thread t = Thread.ofVirtual().start(() -> got.add(String.valueOf(l.tryAcquire(Duration.ofSeconds(30)))));
+    time.awaitSleepers(1);
+    l.delayNextStart(Duration.ofSeconds(90));
+    time.advance(Duration.ofSeconds(1));
+    assertThat(t.join(Duration.ofSeconds(5))).isTrue();
+    assertThat(got).containsExactly("null");
+  }
+
   /** A clock moved by hand; sleepers wake when it has passed their time. */
   private static final class ManualTime extends Clock {
     private Instant now = Instant.parse("2026-01-01T00:00:00Z"); // guarded by this

@@ -88,8 +88,11 @@ import org.springframework.stereotype.Component;
  *       {@code PDF_HOST:<key>}, instead of those two; downloads only): the candidate is {@code CAPPED}, nothing is
  *       asked and the task goes on ({@code PDF_PENDING} asks it again a day later); a spent landing-page cap ends the
  *       route without full text;</li>
- *   <li>the host's in-flight slot not free within 3 seconds ({@code BUSY}, see {@code garrulus.http.max-in-flight}):
- *       nothing is sent, no cap spent, no refusal; asked again like {@code CAPPED};</li>
+ *   <li>the host's turn too far away ({@code BUSY}): its in-flight slot not free within 3 seconds (see {@code
+ *       garrulus.http.max-in-flight}), or more requests waiting for its spacing than fit into {@link
+ *       PoliteHttp#MAX_SPACING_WAIT}: nothing is sent, no cap spent, no refusal. When no other candidate had the text,
+ *       the route throws a {@link ServiceOutageException} ({@link #HOST_BUSY}) that says when the host may have a turn,
+ *       and {@code RESOLVE_CONTENT} asks again then;</li>
  *   <li>one {@link PoliteHttp#get(URI, Map, long)} under the crawling policy: robots.txt ({@code ROBOTS}) and
  *       {@code search=no} ({@code SEARCH_OPT_OUT}) refuse it; a body over {@code max-bytes} is {@code TOO_LARGE};</li>
  *   <li>a TDM reservation seen on the answer (header, start or final URL): the bytes are dropped
@@ -97,7 +100,7 @@ import org.springframework.stereotype.Component;
  *   <li>anything but a 2xx {@code application/pdf} or a body starting {@code %PDF-} is {@code NOT_PDF}; a 401, 403, 429
  *       or a 2xx HTML page (login, bot challenge) also counts as a refusal of the host (a 404 does not);</li>
  *   <li>a host that is down (5xx, no answer, robots.txt unreadable) is {@code DOWN} and counts no refusal; when every
- *       candidate asked was down the route throws {@link ServiceOutageException} ("PDF hosts", 30 minutes);</li>
+ *       candidate asked was down the route throws {@link ServiceOutageException} ({@link #HOSTS_DOWN}, 30 minutes);</li>
  *   <li>GROBID is asked for its version (cached an hour) before any download or landing-page read: GROBID down is
  *       {@link ServiceOutageException} ("GROBID", 30 minutes) and nothing is fetched;</li>
  *   <li>the download, headers and body, must end within {@code download-timeout} ({@code DOWN} otherwise);</li>
@@ -132,10 +135,15 @@ public class PdfRoute implements ContentRoute {
    */
   public static final String EXCLUDED_HOST = "EXCLUDED_HOST";
   /**
-   * Not asked: the host's in-flight slot was not free within {@link #SLOT_WAIT} (another request to the host, or a
-   * sibling host of its limiter key, was in flight). No failure and no refusal; asked again like {@code CAPPED}.
+   * Not asked: the host's turn was too far away ({@link HostBusy}: its in-flight slot not free within {@link
+   * #SLOT_WAIT}, or too many requests waiting for its spacing). No failure and no refusal; asked again when it may have
+   * a turn, and by {@code PDF_PENDING} a day later.
    */
   public static final String BUSY = "BUSY";
+  /** The {@link ServiceOutageException#service} of a run that left a candidate {@code BUSY}: {@code retryAt} is its turn. */
+  public static final String HOST_BUSY = "PDF host busy";
+  /** The {@link ServiceOutageException#service} of a run whose candidates were all {@code DOWN}. */
+  public static final String HOSTS_DOWN = "PDF hosts";
   /** The {@code api_usage} prefix of a host with a daily cap of its own ({@code host-daily-caps}): {@code PDF_HOST:<key>}. */
   public static final String HOST_USAGE = "PDF_HOST:";
   public static final String OK = "OK";
@@ -153,6 +161,8 @@ public class PdfRoute implements ContentRoute {
   public static final String LANDING = "LANDING";
   /** How long a download waits for the host's in-flight slot before the candidate is {@code BUSY}. */
   static final Duration SLOT_WAIT = Duration.ofSeconds(3);
+  /** The least time before a busy host is asked again. */
+  static final Duration MIN_BUSY_DELAY = Duration.ofMinutes(1);
   static final Duration TRIED_WITHIN = Duration.ofDays(30);
   static final Duration HOST_SKIP = Duration.ofDays(30);
   static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
@@ -321,14 +331,20 @@ public class PdfRoute implements ContentRoute {
     if (due.isEmpty()) return Optional.empty();
     int asked = 0;
     int down = 0;
+    Duration busy = null; // the first turn a busy host may have
     for (WorkPdfLink c : rank(due, w)) {
       Attempt a = attempt(w, c);
       if (a.asked()) asked++;
       if (DOWN.equals(a.outcome())) down++;
+      if (a.busy() != null && (busy == null || a.busy().compareTo(busy) < 0)) busy = a.busy();
       if (a.content() != null) return Optional.of(a.content());
     }
+    if (busy != null) {
+      throw new ServiceOutageException(HOST_BUSY,
+          clock.instant().plus(busy.compareTo(MIN_BUSY_DELAY) < 0 ? MIN_BUSY_DELAY : busy));
+    }
     if (asked > 0 && down == asked) {
-      throw new ServiceOutageException("PDF hosts", clock.instant().plus(OUTAGE_DELAY));
+      throw new ServiceOutageException(HOSTS_DOWN, clock.instant().plus(OUTAGE_DELAY));
     }
     return Optional.empty();
   }
@@ -379,14 +395,21 @@ public class PdfRoute implements ContentRoute {
     throw new ServiceOutageException("PDF store full", clock.instant().plus(STORE_FULL_DELAY));
   }
 
-  /** What one candidate gave: its outcome, whether a request went out, and the full text when it had one. */
-  private record Attempt(String outcome, boolean asked, @Nullable FetchedContent content) {
+  /**
+   * What one candidate gave: its outcome, whether a request went out, the full text when it had one, and for a
+   * {@code BUSY} one when its host may have a turn.
+   */
+  private record Attempt(String outcome, boolean asked, @Nullable FetchedContent content, @Nullable Duration busy) {
     static Attempt skipped(String outcome) {
-      return new Attempt(outcome, false, null);
+      return new Attempt(outcome, false, null, null);
     }
 
     static Attempt asked(String outcome) {
-      return new Attempt(outcome, true, null);
+      return new Attempt(outcome, true, null, null);
+    }
+
+    static Attempt busy(HostBusy e) {
+      return new Attempt(BUSY, false, null, e.retryAfter());
     }
   }
 
@@ -409,8 +432,8 @@ public class PdfRoute implements ContentRoute {
     try {
       blocked = blocked(uri);
     } catch (HostBusy e) {
-      // the slot of a limited host was not free within SLOT_WAIT for its TDMRep file or robots.txt: nothing was sent
-      return Attempt.skipped(BUSY);
+      // the host's turn was too far away for its TDMRep file or robots.txt: nothing was sent
+      return Attempt.busy(e);
     } catch (HttpProblem e) {
       // the host's TDMRep file is unavailable: the candidate's host counts as down, nothing else is asked
       if (e.retryable()) return Attempt.asked(DOWN);
@@ -449,9 +472,9 @@ public class PdfRoute implements ContentRoute {
       return e.reason() == CrawlRefused.Reason.ROBOTS_UNAVAILABLE ? Attempt.asked(DOWN)
           : Attempt.skipped(e.reason().name());
     } catch (HostBusy e) {
-      // the host's in-flight slot was not free within SLOT_WAIT: nothing was sent, no download counted, no refusal
+      // the host's turn was too far away: nothing was sent, no download counted, no refusal
       usage.reserve(usageKey, today, -1);
-      return Attempt.skipped(BUSY);
+      return Attempt.busy(e);
     } catch (HostRefused e) {
       // a redirect into a reserved, skipped or excluded host: that hop was not sent
       usage.reserve(usageKey, today, -1);
@@ -499,7 +522,7 @@ public class PdfRoute implements ContentRoute {
     // stored, not yet converted: a GROBID outage below leaves it STORED, and a later run converts the stored copy
     links.setOutcome(c.workId(), c.url(), STORED);
     Converted conv = convert(w, sha, open, () -> body, governing(licence, w.license()), c.url());
-    return new Attempt(conv.outcome(), true, conv.content());
+    return new Attempt(conv.outcome(), true, conv.content(), null);
   }
 
   /** The URL's host is excluded and the ZOBODAT switch does not lift it. */

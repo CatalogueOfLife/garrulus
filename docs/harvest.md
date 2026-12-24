@@ -79,9 +79,11 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   read or the exchange failed, on every path; a redirect chain enters once per hop, on the hop's own key. Hosts not
   listed take no lock. The key is the host, `*.pensoft.net`, or `zobodat.at` (the site, every subdomain and every channel
   share one limiter and one slot); a channel limiter of another host is not limited. `PoliteHttp.get(uri, headers,
-  channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`; every other call
-  waits as long as it takes; the deadline overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF
-  route) likewise, and the time spent waiting for a slot never counts against its `deadline`. A 429 or 5xx backoff, a
+  channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`, or, on any host
+  (limited or not), when so many requests wait for its spacing that this one's turn is more than 30 s away
+  (`MAX_SPACING_WAIT`; one interval when that is longer); every other call waits as long as it takes; the deadline
+  overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF route) likewise, and the time spent waiting
+  for a slot or the spacing never counts against its `deadline`. A 429 or 5xx backoff, a
   Retry-After (seconds or an HTTP-date, at most 120 s) or an I/O backoff of a request also pushes the key's limiter, so
   no request to that key (any thread) starts before the pause is over: those that already wait for their turn all move
   back by the same time, in their order and spacing. The pause also holds when the request itself gives up (its last

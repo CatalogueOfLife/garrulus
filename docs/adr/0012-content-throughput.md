@@ -106,3 +106,17 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
   hashed the whole table (235 ms). The works are therefore looked up row by row (`LEFT JOIN LATERAL ... LIMIT 1`).
 - **Check after deploy.** `taskFlow` `medianSeconds` of `EVALUATE_HITS` and `MATCH_NAMES` well below 0.1 s, and the sum of
   `doneLastHour`. Only then is it worth raising the `RESOLVE_CONTENT` cap.
+
+## Amendment 2026-12-24: what a run could not ask is asked again later
+
+- **Why.** Journal hosts are asked once in 5 s or more, so ten workers with PDFs of one host queued behind each other. On
+  garrulus.app requests to journals.plos.org waited 185 s on average and up to 300 s in 24 hours; the wait counted against
+  the PDF's `download-timeout` (5m), so 38 of 133 ended as "no answer" with nothing sent, and all that time the worker and
+  the download's place in the daily cap were taken.
+- **Decision.** The wait for the spacing no longer counts as download time, and the PDF route waits for it at most 30 s (or
+  one interval). Past that the candidate is `BUSY`: the cap place is given back, the work goes on with its abstract, and
+  `RESOLVE_CONTENT` runs again (`"retry":k`, at most 3 times, same priority) when the host may have a turn. The limiter
+  tells each work it sends away another time, one interval apart, so a host with 1,000 PDFs waiting keeps no worker
+  and still gets one request an interval. The times are a hint, kept in memory only: a returning work may be sent away
+  again, and after the third time the daily `PDF_PENDING` has it.
+- **A new article does not queue behind the backfill.** At `LIVE` priority the repeat comes after an hour at most.

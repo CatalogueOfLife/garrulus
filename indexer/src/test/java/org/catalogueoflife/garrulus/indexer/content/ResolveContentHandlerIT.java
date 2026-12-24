@@ -670,6 +670,54 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM text_lookup WHERE work_id = " + id)).isZero(); // a spent cap is no answer
   }
 
+  private Task run(long workId, TaskPriority priority, String more) {
+    return new Task(1, "RESOLVE_CONTENT", "{\"workId\":" + workId + more + "}", priority, null, 1, Instant.now(), null,
+        null, null, "x", null);
+  }
+
+  private List<Map<String, Object>> resolveTasks() {
+    return jdbc.queryForList("SELECT dedup_key, payload::text AS payload, priority, run_after FROM task "
+        + "WHERE type = 'RESOLVE_CONTENT' ORDER BY dedup_key");
+  }
+
+  /** The host of the work's PDF is busy: the abstract is stored and named now, the PDF asked again at the host's turn. */
+  @Test
+  void aBusyPdfHostIsAskedAgainAtItsTurn() throws Exception {
+    Instant turn = Instant.now().plus(Duration.ofHours(9)).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+    ContentRoute pdf = route("PDF", x -> {
+      throw new org.catalogueoflife.garrulus.indexer.task.ServiceOutageException(
+          org.catalogueoflife.garrulus.indexer.content.pdf.PdfRoute.HOST_BUSY, turn);
+    });
+    long id = work(null, "Aus bus", "An abstract.", "cc-by", Instant.now());
+    jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", id);
+
+    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true"));
+
+    assertThat(works.get(id).textLevel()).isEqualTo("ABSTRACT_ONLY");
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'FIND_NAMES'")).isEqualTo(1);
+    Map<String, Object> next = resolveTasks().getFirst();
+    assertThat(resolveTasks()).hasSize(1);
+    assertThat(next.get("dedup_key")).isEqualTo("content:" + id + ":retry:1");
+    assertThat(next.get("payload").toString().replace(" ", ""))
+        .isEqualTo("{\"retry\":1,\"workId\":" + id + ",\"freeOnly\":true}");
+    assertThat(((Number) next.get("priority")).intValue()).isEqualTo(TaskPriority.BACKFILL.code());
+    assertThat(((Timestamp) next.get("run_after")).toInstant()).isEqualTo(turn);
+
+    // the third repeat is the last: PDF_PENDING has the candidate from then on
+    jdbc.update("DELETE FROM task");
+    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true,\"retry\":2"));
+    assertThat(resolveTasks()).extracting(t -> t.get("dedup_key")).containsExactly("content:" + id + ":retry:3");
+    jdbc.update("DELETE FROM task");
+    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true,\"retry\":3"));
+    assertThat(resolveTasks()).isEmpty();
+
+    // a new article does not wait behind the backfill's queue for that host
+    long live = work(null, "Aus bus", "An abstract.", "cc-by", Instant.now());
+    withTopUps(List.of(pdf)).handle(run(live, TaskPriority.LIVE, ""));
+    assertThat(((Timestamp) resolveTasks().getFirst().get("run_after")).toInstant())
+        .isBefore(Instant.now().plus(Duration.ofMinutes(61)));
+  }
+
   @Test
   void aTeiRunSkipsAWorkThatHasFullTextNow() throws Exception {
     ContentRoute tei = route("OPENALEX_TEI", x -> { throw new AssertionError("must not run"); });

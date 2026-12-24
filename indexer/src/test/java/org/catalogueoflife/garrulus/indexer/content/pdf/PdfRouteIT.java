@@ -15,6 +15,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
@@ -1335,7 +1336,7 @@ class PdfRouteIT extends AbstractPostgresIT {
       awaitRequest("/pdf/slow.pdf"); // the slot is held now
       long t0 = System.nanoTime();
 
-      assertThat(r.fetch(w(id), null)).isEmpty(); // not a failure, not an outage: asked again later
+      assertBusy(r, id, Duration.ofMinutes(1)); // not a failure of the host: asked again later
 
       // the TDMRep file read for this attempt waited for the slot at most 3 s: no hanging for the 5 s download
       assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(4800));
@@ -1352,6 +1353,49 @@ class PdfRouteIT extends AbstractPostgresIT {
     // BUSY is asked again like CAPPED
     assertThat(r.fetch(w(id), null)).isPresent();
     assertThat(outcome(id, url)).isEqualTo("OK");
+  }
+
+  /** The run ends as "PDF host busy", to be asked again no earlier than {@code least} from now. */
+  private void assertBusy(PdfRoute r, long id, Duration least) {
+    java.time.Instant now = java.time.Instant.now();
+    assertThatThrownBy(() -> r.fetch(w(id), null)).isInstanceOfSatisfying(ServiceOutageException.class, e -> {
+      assertThat(e.service()).isEqualTo(PdfRoute.HOST_BUSY);
+      assertThat(Duration.between(now, e.retryAt())).isGreaterThanOrEqualTo(least);
+    });
+  }
+
+  /** A host asked once in 40 s whose next turns are taken: the worker is not kept until its own comes. */
+  @Test
+  void aLongQueueForTheHostLeavesTheCandidateBusy(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    pdfAt("/pdf/q.pdf", pdf("queued"));
+    pdfAt("/pdf/free.pdf", pdf("free"));
+    java.util.concurrent.atomic.AtomicReference<Duration> longest = new java.util.concurrent.atomic.AtomicReference<>(
+        Duration.ZERO);
+    CrawlPolicy crawl = new CrawlPolicy(crawlHosts, Clock.systemUTC(), Duration.ZERO, Map.of());
+    PoliteHttp spaced = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(40)),
+        PoliteHttp.userAgent(), Clock.systemUTC(), d -> longest.accumulateAndGet(d, (a, b) -> a.compareTo(b) > 0 ? a : b),
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, SITES, TrustedAuthorities.NONE, crawl);
+    long id = work(null);
+    String url = other(w) + "/pdf/q.pdf";
+    candidate(id, url, "OPENALEX", null, false);
+    PdfRoute r = route(props(w), spaced, ExcludedHosts.of(), false);
+    for (int i = 0; i < 4; i++) spaced.space("localhost"); // four other requests are in line
+    longest.set(Duration.ZERO);
+
+    assertBusy(r, id, Duration.ofSeconds(150));
+
+    assertThat(longest.get()).isZero(); // it did not wait
+    assertThat(outcome(id, url)).isEqualTo("BUSY");
+    assertThat(requestsOtherThanGrobid()).isEmpty();
+    assertThat(pdfUsage()).isZero(); // the download it did not make is not counted
+    assertThat(refusals(other(w))).isZero();
+
+    // another candidate that has the text: the busy one is not waited for
+    long both = work(null);
+    candidate(both, url, "OPENALEX", "cc-by", false);
+    candidate(both, site(w) + "/pdf/free.pdf", "OPENALEX", null, false);
+    assertThat(r.fetch(w(both), null)).isPresent();
   }
 
   private static void awaitRequest(String path) throws InterruptedException {
@@ -1390,7 +1434,7 @@ class PdfRouteIT extends AbstractPostgresIT {
       awaitRequest("/pdf/slow.pdf");
       long t0 = System.nanoTime();
 
-      assertThat(r.fetch(w(id), null)).isEmpty();
+      assertBusy(r, id, Duration.ofMinutes(1));
 
       assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(4800));
       assertThat(outcome(id, url)).isEqualTo("BUSY");
