@@ -87,8 +87,11 @@ public class SecurityConfig {
             .requestMatchers("/api/auth/**", "/api/unsubscribe", "/login/**", "/oauth2/**", "/feeds/**",
                 "/actuator/health", "/actuator/info", "/api/openapi.yaml", "/error").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
+            // a HEAD answers as its GET does (link checkers, monitors)
+            .requestMatchers(HttpMethod.HEAD, "/api/**").permitAll()
             // the SPA's index.html with a page's link preview (PagePreviewController)
             .requestMatchers(HttpMethod.GET, "/work/*", "/name/*", "/taxon/*", "/source/*", "/collection/*").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/work/*", "/name/*", "/taxon/*", "/source/*", "/collection/*").permitAll()
             // CORS preflights of the public API (CorsConfig answers them)
             .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
             .anyRequest().authenticated())

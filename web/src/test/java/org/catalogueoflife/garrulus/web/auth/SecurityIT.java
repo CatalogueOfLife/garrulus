@@ -55,6 +55,30 @@ class SecurityIT extends AbstractAuthIT {
   }
 
   @Test
+  void headIsPublicWhereGetIs() throws Exception {
+    long work = jdbc.queryForObject("INSERT INTO work (title, state, origin, text_level) "
+        + "VALUES ('Head', 'INDEXED', 'LIVE', 'ABSTRACT_ONLY') RETURNING id", Long.class);
+    for (String path : new String[] {"/api/ping", "/api/sources", "/api/works/" + work, "/work/" + work}) {
+      HttpResponse<String> head = send("HEAD", path, HttpRequest.BodyPublishers.noBody());
+      assertThat(head.statusCode()).as(path).isEqualTo(200);
+      assertThat(head.body()).isEmpty();
+    }
+    // the account stays closed
+    assertThat(send("HEAD", "/api/me", HttpRequest.BodyPublishers.noBody()).statusCode()).isEqualTo(401);
+  }
+
+  /** Without cookies, with a wrong admin token on the admin paths. */
+  HttpResponse<String> send(String method, String path, HttpRequest.BodyPublisher body) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        .version(HttpClient.Version.HTTP_1_1)
+        .header("Content-Type", "application/json").method(method, body);
+    if (path.startsWith("/api/admin/")) {
+      b.header("X-Admin-Token", "wrong");
+    }
+    return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
   void meWithoutSessionIs401() throws Exception {
     HttpResponse<String> r = plainGet("/api/me");
     assertThat(r.statusCode()).isEqualTo(401);
