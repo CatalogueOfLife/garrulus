@@ -1,7 +1,7 @@
 import { Alert, Anchor, Loader, NativeSelect, Pagination, SegmentedControl, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { listCollections, listSources } from '../api';
 import { useMe } from '../auth/useMe';
@@ -33,8 +33,17 @@ export function JournalsPage() {
     if (!keepPage) next.delete('page');
     setParams(next, { replace: true });
   };
+  // the field follows the address (the menu's Journals link), but not the text it sent itself: more may be typed by then
+  const sent = useRef(q);
   useEffect(() => {
-    if (debounced !== q) update({ q: debounced });
+    if (q === sent.current) return;
+    sent.current = q;
+    setText(q);
+  }, [q]);
+  useEffect(() => {
+    if (debounced === q) return;
+    sent.current = debounced;
+    update({ q: debounced });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 

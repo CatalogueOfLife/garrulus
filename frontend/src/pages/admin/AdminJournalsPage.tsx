@@ -7,6 +7,7 @@ import {
   listAdminCollections, listAdminDuplicates, listAdminSources, patchAdminSource, undismissAdminDuplicates,
   type AdminSource, type AdminSourceFilter, type BulkCollectionAction, type DuplicateGroup, type DuplicateSource, type Tier,
 } from '../../api';
+import { CommitInput } from '../../ui/CommitInput';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
@@ -615,10 +616,8 @@ export function AdminJournalsPage() {
   const [params, setParams] = useSearchParams();
   const prefill = (useLocation().state as { prefill?: JournalPrefill } | null)?.prefill;
   const f = filterOf(params);
-  const [country, setCountry] = useState(f.country ?? '');
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [calibrationOpen, setCalibrationOpen] = useState(false);
-  const [text, setText] = useState(f.q ?? '');
   const set = (k: string, v: string | null) => setParams((old) => {
     const n = new URLSearchParams(old);
     if (v) n.set(k, v); else n.delete(k);
@@ -651,7 +650,7 @@ export function AdminJournalsPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Journals</h1>
-      <AddJournal prefill={prefill} onQueued={(search) => { setText(search); set('q', search); }} />
+      <AddJournal prefill={prefill} onQueued={(search) => set('q', search)} />
       <Group mt="md">
         <Button variant="outline" aria-expanded={duplicatesOpen} onClick={() => setDuplicatesOpen(!duplicatesOpen)}>Possible duplicates</Button>
         <Button variant="outline" aria-expanded={calibrationOpen} onClick={() => setCalibrationOpen(!calibrationOpen)}>Sample calibration</Button>
@@ -659,9 +658,7 @@ export function AdminJournalsPage() {
       <PossibleDuplicates open={duplicatesOpen} />
       <SampleCalibration open={calibrationOpen} />
       <div className={classes.filters} style={{ marginBottom: 'var(--gr-space-2)' }}>
-        <TextInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={text} w={340}
-          onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
-          onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
+        <CommitInput label="Search" placeholder="Title, ISSN, OpenAlex id, homepage or route URL" value={f.q ?? ''} w={340} onCommit={(v) => set('q', v)} />
         <Checkbox label="Registered only" checked={params.get('registered') === '1'} onChange={(e) => set('registered', e.target.checked ? '1' : null)}
           title="Journals a user asked for: added by a registration, or with one that is not withdrawn" />
         <Checkbox label="Revival proposals only" checked={params.get('revival') === '1'} onChange={(e) => set('revival', e.target.checked ? '1' : null)}
@@ -674,8 +671,7 @@ export function AdminJournalsPage() {
         <NativeSelect label="Proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
         <NativeSelect label="Origin" value={f.origin ?? ''} onChange={(e) => set('origin', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...ORIGINS]} />
-        <TextInput label="Country" value={country} maxLength={2} w={90}
-          onChange={(e) => setCountry(e.target.value.toUpperCase())} onBlur={() => set('country', country)} />
+        <CommitInput label="Country" value={f.country ?? ''} maxLength={2} w={90} clean={(v) => v.toUpperCase()} onCommit={(v) => set('country', v)} />
         <NativeSelect label="Status" value={statusOf(params)} onChange={(e) => set('status', e.target.value)}
           data={[{ value: ANY_STATUS, label: 'Any' }, { value: 'ACTIVE', label: 'Active' }, { value: 'CEASED', label: 'Ceased' }, { value: 'dormant', label: 'Dormant' }]} />
         <CollectionSelect value={params.get('collection') ?? ''} onChange={(v) => set('collection', v)} />

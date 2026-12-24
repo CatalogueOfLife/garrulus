@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { Button, Checkbox, Group, NativeSelect, Tabs, TextInput } from '@mantine/core';
+import { Button, Checkbox, Group, NativeSelect, Tabs } from '@mantine/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ApiError, listAdminTasks, requeueAdminTask, type AdminTask, type AdminTaskFilter, type AdminTaskPage, type TaskFlow, type TaskState,
 } from '../../api';
+import { CommitInput } from '../../ui/CommitInput';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
@@ -169,7 +169,6 @@ export function AdminTasksPage() {
   const filtered = ['type', 'state', 'priority', 'due', 'error'].some((k) => params.has(k));
   const [tab, setTab] = useTabParam(TABS, filtered ? 'list' : 'types');
   const f = filterOf(params);
-  const [type, setType] = useState(f.type ?? '');
   const set = (k: string, v: string | null) => setParams((old) => withParam(old, k, v), { replace: true });
   const listed = tab === 'errors' || tab === 'list';
   // the status answer scans the task and work tables: asked only for the counts and the flow
@@ -196,9 +195,7 @@ export function AdminTasksPage() {
         {listed && (
           <div className={`${classes.filters} ${classes.section}`}>
             <NativeSelect label="State" value={f.state} onChange={(e) => set('state', e.target.value)} data={STATES} />
-            <TextInput label="Type" placeholder="Any, e.g. FIND_NAMES" value={type} w={220}
-              onChange={(e) => setType(e.target.value)} onBlur={() => set('type', type.trim())}
-              onKeyDown={(e) => { if (e.key === 'Enter') set('type', type.trim()); }} />
+            <CommitInput label="Type" placeholder="Any, e.g. FIND_NAMES" value={f.type ?? ''} w={220} onCommit={(v) => set('type', v)} />
             <NativeSelect label="Priority" value={f.priority ?? ''} onChange={(e) => set('priority', e.target.value)}
               data={[{ value: '', label: 'Any' }, ...PRIORITIES]} />
             {f.state === 'QUEUED' && (

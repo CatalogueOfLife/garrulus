@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   addAdminPublisherFeed, listAdminRoutes, type AdminRouteFilter, type AdminRouteListItem,
 } from '../../api';
+import { CommitInput } from '../../ui/CommitInput';
 import styles from '../../ui/pages.module.css';
 import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
@@ -92,7 +93,6 @@ export function AdminRoutesPage() {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const f = filterOf(params);
-  const [text, setText] = useState(f.q ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const set = (k: string, v: string | null) => setParams((old) => {
@@ -117,9 +117,7 @@ export function AdminRoutesPage() {
           data={[{ value: '', label: 'Any' }, ...ROUTE_LAYERS]} />
         <NativeSelect label="Status" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...STATUSES]} />
-        <TextInput label="Search" placeholder="Journal title, base URL or set" value={text} w={280}
-          onChange={(e) => setText(e.target.value)} onBlur={() => set('q', text.trim())}
-          onKeyDown={(e) => { if (e.key === 'Enter') set('q', text.trim()); }} />
+        <CommitInput label="Search" placeholder="Journal title, base URL or set" value={f.q ?? ''} w={280} onCommit={(v) => set('q', v)} />
       </div>
       {problem && <Alert color="red">{problem}</Alert>}
       {note && <Alert>{note}</Alert>}
