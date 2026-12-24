@@ -69,15 +69,16 @@ public class DictionaryGenerator implements CandidateGenerator {
   public List<Candidate> generate(Document doc, FlatText flat, GenerationContext ctx) {
     List<Candidate> out = new ArrayList<>();
     Predicate<String> subgenus = NameShape.subgenusRule(dict, ctx == null ? null : ctx.codeHint());
-    SpeciesEpithetRule rule = speciesEpithetRule ? SpeciesEpithetRule.of(dict, doc) : null;
-    for (Block b : doc.blocks()) scan(b, subgenus, rule, out);
+    BlockActs acts = ctx == null ? new BlockActs() : ctx.acts();
+    SpeciesEpithetRule rule = speciesEpithetRule ? SpeciesEpithetRule.of(dict, doc, acts) : null;
+    for (Block b : doc.blocks()) scan(b, acts.markers(b.text()), subgenus, rule, out);
     return out;
   }
 
-  private void scan(Block b, Predicate<String> subgenus, @Nullable SpeciesEpithetRule rule, List<Candidate> out) {
+  private void scan(Block b, NameShape.Markers markers, Predicate<String> subgenus, @Nullable SpeciesEpithetRule rule,
+                    List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
-    NameShape.Markers markers = NameShape.actMarkers(cps);
     BiPredicate<String, Token> species = rule == null ? NameShape.ANY_SPECIES_EPITHET
         : (genus, t) -> rule.keeps(genus, t, b, cps, markers);
     NameShape.Rules rules = new NameShape.Rules(dict::isEpithet,

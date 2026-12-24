@@ -124,7 +124,7 @@ Read by more than one app.
 | `GARRULUS_PUBLIC_URL` | `garrulus.public-url` | `http://localhost:5173` | Public address of the site: links in mails, feeds and admin notices. |
 | `GARRULUS_BLOBS_DIR` | `garrulus.blobs.dir` | `./data/blobs` | Folder of stored texts and PDFs. Relative to the working directory: give both apps the same absolute path. |
 | `GARRULUS_HIT_WINDOW_DAYS` | `garrulus.feeds.window-days` (web), `garrulus.hits.window-days` (indexer) | `90` | Days back a paper counts as new: the public feeds (`web`) and the alerts (`indexer`). |
-| `FINDER_DICTIONARY` | `garrulus.finder.dictionary` (indexer), `finder.dictionary` (finder-service) | blank | The COL dictionary file (`dictionary-<key>.bin`). In the indexer it builds the name finder in process when no finder service is set; required by the finder service. |
+| `FINDER_DICTIONARY` | `garrulus.finder.dictionary` (indexer), `finder.dictionary` (finder-service) | blank | The COL dictionary file (`dictionary-<key>.bin`). In the indexer it builds the name finder in process when no finder service is set (with one, it only undoes line-break hyphens in PDF text); required by the finder service. |
 | `GNFINDER_URL` | `garrulus.finder.gnfinder-url` (indexer), `finder.gnfinder-url` (finder-service) | blank | Address of gnfinder; blank means `http://localhost:8778`. |
 | `FINDER_CONFIG` | `garrulus.finder.config` (indexer), `finder.config` (finder-service) | blank | A JSON file of finder pipeline overrides, merged into the defaults (changes the finder's config hash). |
 | `GARRULUS_SEARCH_ES_URLS` | `garrulus.search.es-urls` | `http://localhost:9200` | Elasticsearch hosts of the work search, comma-separated `http://host:port`. Set the same for both apps. |

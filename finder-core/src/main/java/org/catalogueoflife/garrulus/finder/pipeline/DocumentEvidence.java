@@ -54,13 +54,16 @@ final class DocumentEvidence {
   }
 
   static DocumentEvidence of(Document doc, List<ParsedCandidate> parsed) {
+    return of(doc, parsed, new BlockActs());
+  }
+
+  static DocumentEvidence of(Document doc, List<ParsedCandidate> parsed, BlockActs acts) {
     Map<String, List<Span>> support = new HashMap<>();
     Map<String, List<Span>> introduced = new HashMap<>();
     Map<String, List<int[]>> multiWordSpans = new HashMap<>();
     Map<String, Block> blocks = new HashMap<>();
     for (Block b : doc.blocks()) blocks.putIfAbsent(b.id(), b);
     Map<String, int[]> codePoints = new HashMap<>();
-    Map<String, List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch>> acts = new HashMap<>();
     for (ParsedCandidate p : parsed) {
       MergedCandidate c = p.c();
       String verbatim = c.verbatim().strip();
@@ -68,8 +71,7 @@ final class DocumentEvidence {
       Block b = blocks.get(c.blockId());
       if (b != null && !ParserStage.isAbbreviated(verbatim)) {
         int[] cps = codePoints.computeIfAbsent(b.id(), k -> b.text().codePoints().toArray());
-        var bActs = acts.computeIfAbsent(b.id(), k -> org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text()));
-        if (FeatureExtractor.newActAfter(cps, c.start(), c.end(), bActs, ACT_DISTANCE)) {
+        if (FeatureExtractor.newActAfter(cps, c.start(), c.end(), acts.of(b.text()), ACT_DISTANCE)) {
           // a new genus or species: its genus word and its full name are vouched for elsewhere in the document
           support.computeIfAbsent(verbatim.split("\\s+", 2)[0], k -> new ArrayList<>()).add(span);
           introduced.computeIfAbsent(NameShape.collapse(verbatim), k -> new ArrayList<>()).add(span);

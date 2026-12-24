@@ -82,9 +82,10 @@ public class ShapeGenerator implements CandidateGenerator {
     Predicate<String> subgenus = NameShape.subgenusRule(dict, code);
     // unknown Latin-shaped epithets only where a common word list can tell them from the language's own words
     boolean latin = PipelineNameFinder.hasCommonWords(doc.language());
-    SpeciesEpithetRule rule = speciesEpithetRule ? SpeciesEpithetRule.of(dict, doc) : null;
+    BlockActs acts = ctx == null ? new BlockActs() : ctx.acts();
+    SpeciesEpithetRule rule = speciesEpithetRule ? SpeciesEpithetRule.of(dict, doc, acts) : null;
     for (Block b : doc.blocks()) {
-      if (b.type() != BlockType.REFERENCE) scan(b, subgenus, code, latin, rule, out);
+      if (b.type() != BlockType.REFERENCE) scan(b, acts, subgenus, code, latin, rule, out);
     }
     return out;
   }
@@ -101,13 +102,12 @@ public class ShapeGenerator implements CandidateGenerator {
     return SuffixRules.rankFor(w, code).map(Rank::isSuprageneric).orElse(false);
   }
 
-  private void scan(Block b, Predicate<String> subgenus, @Nullable NomCode code, boolean latin, @Nullable SpeciesEpithetRule rule,
-                    List<Candidate> out) {
+  private void scan(Block b, BlockActs blockActs, Predicate<String> subgenus, @Nullable NomCode code, boolean latin,
+                    @Nullable SpeciesEpithetRule rule, List<Candidate> out) {
     int[] cps = b.text().codePoints().toArray();
     List<Token> toks = Tokenizer.tokens(cps, dict::isKnownWord);
-    NameShape.Markers markers = NameShape.actMarkers(cps);
-    List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts =
-        org.catalogueoflife.garrulus.finder.api.ActPatterns.find(b.text());
+    NameShape.Markers markers = blockActs.markers(b.text());
+    List<org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch> acts = blockActs.of(b.text());
     BiPredicate<String, Token> species = rule == null ? NameShape.ANY_SPECIES_EPITHET
         : (genus, t) -> rule.keeps(genus, t, b, cps, markers);
     NameShape.Rules rules = new NameShape.Rules(w -> epithet(w, latin),

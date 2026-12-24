@@ -7,16 +7,24 @@ import static org.catalogueoflife.garrulus.indexer.content.route.RouteTestSuppor
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.catalogueoflife.garrulus.finder.api.BlockType;
+import org.catalogueoflife.garrulus.finder.dict.ColDictionaryBuilder;
+import org.catalogueoflife.garrulus.finder.dict.CommonWords;
+import org.catalogueoflife.garrulus.finder.pipeline.PipelineFactory;
+import org.catalogueoflife.garrulus.finder.pipeline.PipelineNameFinder;
 import org.catalogueoflife.garrulus.indexer.content.FetchedContent;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.cost.FakeApiUsage;
 import org.catalogueoflife.garrulus.indexer.cost.OpenAlexBudget;
+import org.catalogueoflife.garrulus.indexer.finder.ReloadableNameFinder;
 import org.catalogueoflife.garrulus.store.source.Source;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.junit.jupiter.api.Test;
@@ -53,6 +61,26 @@ class OpenAlexTeiRouteTest {
   private static void stubTei() {
     stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withHeader("X-RateLimit-Cost-USD", "0.01")
         .withHeader("X-RateLimit-Remaining-USD", "0.80").withBody(fixture("openalex/tei-small.xml"))));
+  }
+
+  private static PipelineNameFinder finderKnowing(String genus) throws Exception {
+    String tsv = "col:ID\tcol:rank\tcol:uninomial\tcol:genericName\tcol:specificEpithet\tcol:infraspecificEpithet\n"
+        + "1\tgenus\t" + genus + "\t\t\t\n";
+    return PipelineFactory.create(ColDictionaryBuilder.fromNameUsageTsv(new StringReader(tsv), "1", CommonWords.load(Set.of())),
+        PipelineFactory.gnfinder("http://localhost:1"), PipelineFactory.config(null));
+  }
+
+  @Test
+  void lineBreakHyphensAreUndoneWithTheDictionaryTheFinderUses() throws Exception {
+    ReloadableNameFinder finder = new ReloadableNameFinder(null);
+    Predicate<String> words = OpenAlexTeiRoute.dictionaryWords(finder, "");
+    assertThat(words.test("Serralanguria")).as("no dictionary yet").isFalse();
+    finder.swap(finderKnowing("Carabus"));
+    assertThat(words.test("Carabus")).isTrue();
+    finder.swap(finderKnowing("Serralanguria")); // the dictionary of the next XR release
+    assertThat(words.test("Serralanguria")).isTrue();
+    assertThat(words.test("Carabus")).isFalse();
+    assertThat(OpenAlexTeiRoute.dictionaryWords(finderKnowing("Carabus"), "").test("Carabus")).as("not reloadable").isTrue();
   }
 
   @Test

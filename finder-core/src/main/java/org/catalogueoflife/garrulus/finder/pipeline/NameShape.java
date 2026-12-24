@@ -123,12 +123,12 @@ final class NameShape {
         && !SuffixRules.rankFor(w, code).map(Rank::isSuprageneric).orElse(false);
   }
 
-  /** The act markers of {@link ActPatterns} in {@code cps}. */
-  static Markers actMarkers(int[] cps) {
+  /** The act markers of a text ({@link ActPatterns#find}, see {@link BlockActs}). */
+  static Markers actMarkers(List<ActPatterns.ActMatch> acts) {
     BitSet any = new BitSet();
     BitSet infra = new BitSet();
     BitSet newName = new BitSet();
-    for (ActPatterns.ActMatch m : ActPatterns.find(new String(cps, 0, cps.length))) {
+    for (ActPatterns.ActMatch m : acts) {
       any.set(m.start());
       if (m.type() == ActType.SSP_NOV || m.type() == ActType.VAR_NOV) infra.set(m.start());
       if (FeatureExtractor.NEW_ACTS.contains(m.type())) newName.set(m.start());

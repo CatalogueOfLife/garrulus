@@ -133,11 +133,11 @@ class SpeciesEpithetRuleTest {
     for (String t : List.of("We used Scopus data. Two new species are described.", "Scopus data. Xenus gen. nov. is erected.",
         "Scopus data (Xenus gen. nov.)")) {
       assertThat(dictionaryNames(t)).as(t).containsExactly("Scopus");
-      assertThat(SpeciesEpithetRule.vouchedPairs(doc("en", t))).as(t).doesNotContain("Scopus data");
+      assertThat(SpeciesEpithetRule.vouchedPairs(doc("en", t), new BlockActs())).as(t).doesNotContain("Scopus data");
     }
     String t = "We used Scopus data. New species of Xus.";
     assertThat(dictionaryNames(t)).containsExactly("Scopus", "Xus");
-    assertThat(SpeciesEpithetRule.vouchedPairs(doc("en", t))).doesNotContain("Scopus data");
+    assertThat(SpeciesEpithetRule.vouchedPairs(doc("en", t), new BlockActs())).doesNotContain("Scopus data");
   }
 
   @Test
@@ -168,9 +168,9 @@ class SpeciesEpithetRuleTest {
   @Test
   void vouchedPairsAreItalicOrBeforeAnActMarker() {
     Document d = doc("en", italic("Xus alba"), " and ", italic("Carabus"), " data; Fraxinus showing sp. nov., Scopus data.");
-    assertThat(SpeciesEpithetRule.vouchedPairs(d)).containsExactlyInAnyOrder("Xus alba", "Fraxinus showing");
+    assertThat(SpeciesEpithetRule.vouchedPairs(d, new BlockActs())).containsExactlyInAnyOrder("Xus alba", "Fraxinus showing");
     Document authored = doc("en", "Xus alba (Smith) Jones, comb. nov. and Scopus data, Fraxinus showing sp. nov.");
-    assertThat(SpeciesEpithetRule.vouchedPairs(authored)).containsExactlyInAnyOrder("Xus alba", "Fraxinus showing");
+    assertThat(SpeciesEpithetRule.vouchedPairs(authored, new BlockActs())).containsExactlyInAnyOrder("Xus alba", "Fraxinus showing");
   }
 
   @Test

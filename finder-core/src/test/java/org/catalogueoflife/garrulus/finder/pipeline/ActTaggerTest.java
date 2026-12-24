@@ -12,11 +12,14 @@ import org.catalogueoflife.garrulus.finder.api.ActPatterns.ActMatch;
 import org.gbif.nameparser.api.Rank;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class ActTaggerTest {
   private static Block block(String id, BlockType t, String text) {
@@ -88,6 +91,18 @@ class ActTaggerTest {
     ActTagger.Result r = tagger.tagWithDiagnostics(List.of(fam2), doc(b2));
     assertThat(r.acts()).isEmpty();
     assertThat(r.actsUnattached()).isEqualTo(1);
+  }
+
+  @Test
+  void aLongRunOfCapitalsBeforeANewGenusIsReadAtOnce() {
+    // each block took 1.5 s while the pattern tried every split of the run into eight words
+    Block[] bs = new Block[10];
+    List<ParsedCandidate> names = new ArrayList<>();
+    for (int i = 0; i < bs.length; i++) {
+      bs[i] = block("b" + i, BlockType.PARAGRAPH, "Foogenus alba VARGASGONZALEZMARTINEZRODRIGUEZSI was gen. nov.");
+      names.add(pc(bs[i], "Foogenus alba", NameKind.BINOMIAL, Rank.SPECIES));
+    }
+    assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(tagger.tag(names, doc(bs))).isEmpty());
   }
 
   @Test

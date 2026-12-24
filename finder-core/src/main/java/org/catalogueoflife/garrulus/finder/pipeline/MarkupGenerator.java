@@ -40,6 +40,7 @@ public class MarkupGenerator implements CandidateGenerator {
   public List<Candidate> generate(Document doc, FlatText flat, GenerationContext ctx) {
     List<Candidate> out = new ArrayList<>();
     Predicate<String> subgenus = NameShape.subgenusRule(dict, ctx == null ? null : ctx.codeHint());
+    BlockActs acts = ctx == null ? new BlockActs() : ctx.acts();
     for (Block b : doc.blocks()) {
       int[] cps = b.text().codePoints().toArray();
       List<StyleSpan> spans = mergeItalics(b.styles(), cps);
@@ -52,7 +53,7 @@ public class MarkupGenerator implements CandidateGenerator {
           String v = new String(cps, from, to - from);
           if (!v.isBlank()) out.add(new Candidate(b.id(), from, to, v, NameShape.collapse(v.strip()), Generator.TAXON_MARKUP, Map.of()));
         } else if (s.style() == Style.ITALIC) {
-          if (markers == null) markers = NameShape.actMarkers(cps); // on the whole block: a marker may run past the italics
+          if (markers == null) markers = acts.markers(b.text()); // on the whole block: a marker may run past the italics
           italic(b, cps, from, to, subgenus, markers, out);
         }
       }

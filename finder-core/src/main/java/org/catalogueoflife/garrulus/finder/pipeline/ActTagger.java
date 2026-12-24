@@ -1,6 +1,5 @@
 package org.catalogueoflife.garrulus.finder.pipeline;
 
-import org.catalogueoflife.garrulus.finder.api.ActPatterns;
 
 import org.catalogueoflife.garrulus.finder.api.ActType;
 import org.catalogueoflife.garrulus.finder.api.Block;
@@ -57,6 +56,10 @@ public class ActTagger {
   }
 
   public Result tagWithDiagnostics(List<ParsedCandidate> doc, Document document) {
+    return tagWithDiagnostics(doc, document, new BlockActs());
+  }
+
+  Result tagWithDiagnostics(List<ParsedCandidate> doc, Document document, BlockActs acts) {
     Map<ParsedCandidate, ActMatch> out = new LinkedHashMap<>();
     Map<ParsedCandidate, ParsedCandidate> genera = new LinkedHashMap<>();
     Map<String, List<ParsedCandidate>> byBlock = new HashMap<>();
@@ -68,7 +71,7 @@ public class ActTagger {
     for (int bi = 0; bi < blocks.size(); bi++) {
       Block block = blocks.get(bi);
       if (block.type() == BlockType.REFERENCE) continue;
-      for (ActMatch m : ActPatterns.find(block.text())) {
+      for (ActMatch m : acts.of(block.text())) {
         ParsedCandidate target = null;
         if (block.type() == BlockType.HEADING && isWholeMarker(block.text(), m)) {
           if (bi > 0 && blocks.get(bi - 1).type() == BlockType.HEADING) {
@@ -104,10 +107,11 @@ public class ActTagger {
   /**
    * What may stand between a species name and the new-genus marker right after it: punctuation and an authorship, also one
    * the attacher did not take ("Vargas,", "(Bowman, 1985),"); author words are capitalised words and initials, "&amp;",
-   * "et", "ex", "in" and years, never an ordinary word ("was proposed as a new genus").
+   * "et", "ex", "in" and years, never an ordinary word ("was proposed as a new genus"). Words and separators are possessive:
+   * a run of capitals has one reading, not every split into eight words (1.5 seconds for 35 capitals).
    */
   private static final java.util.regex.Pattern ADJACENT = java.util.regex.Pattern.compile(
-      "[\\s,;:.()\\[\\]]*(?:(?:(?:d['’])?\\p{Lu}[\\p{L}'’.\\-]*|&|et|ex|in|\\d{4}[a-z]?)[\\s,;:.()\\[\\]]*){0,8}");
+      "[\\s,;:.()\\[\\]]*+(?:(?:(?:d['’])?\\p{Lu}[\\p{L}'’.\\-]*+|&|et|ex|in|\\d{4}[a-z]?)[\\s,;:.()\\[\\]]*+){0,8}");
 
   /**
    * For a GEN_NOV marker right after a species name: the genus word of that name as a new candidate, recorded in genera;

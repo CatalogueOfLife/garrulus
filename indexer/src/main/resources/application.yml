@@ -327,7 +327,8 @@ garrulus:
     page-requests-per-run: ${GARRULUS_JSTAGE_PAGE_REQUESTS_PER_RUN:50}
   finder:
     # the name finder of FIND_NAMES: a finder service at url, else the in-process pipeline built from the COL dictionary
-    # (eval build-dictionary output; also used to de-hyphenate TEI text), else none and FIND_NAMES tasks wait
+    # (eval build-dictionary output), else none and FIND_NAMES tasks wait. Line-break hyphens in TEI text are undone with
+    # the dictionary of the in-process finder; beside a finder service with this file
     url: ${GARRULUS_FINDER_URL:}
     dictionary: ${FINDER_DICTIONARY:}
     # directory of dictionary-<xrKey>.bin files: BUILD_DICTIONARY (after an XR switch) builds the new one there from
