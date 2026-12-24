@@ -68,7 +68,10 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
   (3): an ONBOARDING/BACKFILL OAI pass restarts a day later at most that many times after losing its resumption token
   again, the next loss makes the route BROKEN and writes a `ROUTE_RESTART_CAP` notice (the count resets on the route's
   last page and on a passing `VERIFY_ROUTE`).
-- `GARRULUS_STATS_CRON` (`0 30 4 * * *`): nightly `REBUILD_STATS` (ubiquity, taxon stats) at `LIVE` priority, which
+- `GARRULUS_STATS_CRON` (`0 30 4 * * *`): nightly `REBUILD_STATS` (ubiquity, taxon stats) at `LIVE` priority. The five
+  public tables (`taxon_stats`, `taxon_language_stats`, `language_stats`, `taxon_node`, `source_taxon_stats`) are computed
+  into unlogged staging tables (`…_stage`, V42) without an open transaction, then published in one short transaction that
+  writes only the rows that changed, so a reader never sees one rebuilt and another not. The task
   then enqueues `CATEGORISE_SOURCES` (taxonomic focus, disciplines and the journal levels, see journal-levels.md). `XR_CHECK` runs daily at `0 0 6 * * *`. Neither is behind the harvest switch.
 
 ## Lifecycle and backfill

@@ -36,7 +36,8 @@ cannot be rebuilt from it.
   before or after), `work_name`, `mention` and `work_identifier` (statement level, one row per distinct work) fill
   `search_outbox (seq, work_id, xid, queued)`, so every writer is covered (indexer, `web` admin edits, merges, migrations). A
   position is `(xid, seq)` read only below the reader's snapshot xmin, so a slow transaction never makes a row appear below a
-  cursor; a long writing transaction delays the sync by its length. `SearchSync` (indexer, `garrulus.search.sync-interval` 2s
+  cursor; a long writing transaction delays the sync by its length (so the nightly `REBUILD_STATS` computes outside of one,
+  `docs/indexing.md`). `SearchSync` (indexer, `garrulus.search.sync-interval` 2s
   on its own scheduler thread `SchedulerConfig.SEARCH`, `garrulus.search.sync-batch` 1000; `garrulus.search.sync-enabled`
   false switches the sync, the bootstrap, the retirement and the two handlers off, as the indexer ITs do) reads rows after
   the LIVE index's cursor (`search_index`), takes the register's `ELASTICSEARCH` permit (held down: nothing is read from

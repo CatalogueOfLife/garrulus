@@ -2,9 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.catalogueoflife.garrulus.store.stats.StatsMapper">
 
-  <!-- One statement each, so the swap commits atomically: a reader sees the old rows or the new ones. A data-modifying
-       CTE cannot delete and re-insert one key, so stale rows are deleted and the rest upserted from one computed set.
-       A row that did not change is not written again: nearly all are the same every night. -->
+  <!-- One statement, so the swap commits atomically: a reader sees the old rows or the new ones. A data-modifying
+       CTE cannot delete and re-insert one key, so stale rows are deleted and the rest upserted from one computed set. -->
   <update id="rebuildUbiquity">
     WITH recent AS (SELECT id FROM work WHERE state IN ('INDEXED','NOTIFIED') AND year >= #{fromYear}),
     total AS (SELECT count(*) AS n FROM recent),
@@ -25,29 +24,47 @@
       computed_at = excluded.computed_at
   </update>
 
-  <update id="rebuildTaxonStats">
-    WITH fresh AS MATERIALIZED (
-      SELECT t.taxon_id, w.year, count(DISTINCT wn.work_id)::int AS works,
-             (count(DISTINCT wn.work_id) FILTER (WHERE wn.main_subject))::int AS main_subject_works,
-             <!-- an act on this name, in a work whose acts are its own (has_acts leaves out acts cited in references):
-                  the works filter hasActs with a taxon (SearchMapper "actsOnNames") counts the same -->
-             (count(DISTINCT wn.work_id) FILTER (WHERE w.has_acts AND cardinality(wn.act_types) &gt; 0))::int AS act_works
-      FROM work_name wn
-      JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
-      CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
-      WHERE NOT wn.only_reference
-      GROUP BY t.taxon_id, w.year),
-    del AS (DELETE FROM taxon_stats s WHERE NOT EXISTS
-      (SELECT 1 FROM fresh f WHERE f.taxon_id = s.taxon_id AND f.year = s.year))
-    INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works, act_works)
-    SELECT taxon_id, year, works, main_subject_works, act_works FROM fresh
-    ON CONFLICT (taxon_id, year) DO UPDATE SET works = excluded.works, main_subject_works = excluded.main_subject_works,
-      act_works = excluded.act_works
-      WHERE (taxon_stats.works, taxon_stats.main_subject_works, taxon_stats.act_works)
-        IS DISTINCT FROM (excluded.works, excluded.main_subject_works, excluded.act_works)
+  <!-- The five public tables below are computed into their staging tables (V42) and then published: stale rows are
+       deleted, new and changed ones written. A row that did not change is not written again: nearly all are the same
+       every night. A computation takes its transaction id only with the first row it writes, after the scans and the
+       sort that are most of its work: until then it holds up no reader of the search outbox. -->
+  <update id="clearStages">
+    TRUNCATE taxon_stats_stage, taxon_language_stats_stage, language_stats_stage, taxon_node_stage, source_taxon_stats_stage
   </update>
 
-  <update id="rebuildTaxonNodes">
+  <select id="stagedRows" resultType="long">
+    SELECT (SELECT count(*) FROM taxon_stats_stage) + (SELECT count(*) FROM taxon_language_stats_stage)
+         + (SELECT count(*) FROM language_stats_stage) + (SELECT count(*) FROM taxon_node_stage)
+         + (SELECT count(*) FROM source_taxon_stats_stage)
+  </select>
+
+  <update id="stageTaxonStats">
+    INSERT INTO taxon_stats_stage (taxon_id, year, works, main_subject_works, act_works)
+    SELECT t.taxon_id, w.year, count(DISTINCT wn.work_id)::int AS works,
+           (count(DISTINCT wn.work_id) FILTER (WHERE wn.main_subject))::int AS main_subject_works,
+           <!-- an act on this name, in a work whose acts are its own (has_acts leaves out acts cited in references):
+                the works filter hasActs with a taxon (SearchMapper "actsOnNames") counts the same -->
+           (count(DISTINCT wn.work_id) FILTER (WHERE w.has_acts AND cardinality(wn.act_types) &gt; 0))::int AS act_works
+    FROM work_name wn
+    JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
+    CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
+    WHERE NOT wn.only_reference
+    GROUP BY t.taxon_id, w.year
+  </update>
+
+  <update id="publishTaxonStats">
+    WITH del AS (DELETE FROM taxon_stats s WHERE NOT EXISTS
+      (SELECT 1 FROM taxon_stats_stage f WHERE f.taxon_id = s.taxon_id AND f.year = s.year))
+    INSERT INTO taxon_stats (taxon_id, year, works, main_subject_works, act_works)
+    SELECT f.taxon_id, f.year, f.works, f.main_subject_works, f.act_works
+    FROM taxon_stats_stage f LEFT JOIN taxon_stats s USING (taxon_id, year)
+    WHERE (s.works, s.main_subject_works, s.act_works) IS DISTINCT FROM (f.works, f.main_subject_works, f.act_works)
+    ON CONFLICT (taxon_id, year) DO UPDATE SET works = excluded.works,
+      main_subject_works = excluded.main_subject_works, act_works = excluded.act_works
+  </update>
+
+  <update id="stageTaxonNodes">
+    INSERT INTO taxon_node_stage (id, parent_id, name, rank)
     WITH els AS (
       -- a classification runs from the parent up to the top: the element after each one is its parent
       SELECT e.value->>'id' AS id, nm.classification->(e.ord::int)->>'id' AS parent_id,
@@ -58,33 +75,39 @@
       SELECT nm.usage_id, nm.classification->0->>'id', nm.usage_name, nm.usage_rank
       FROM name_match nm JOIN xr_release r ON r.key = nm.release_key AND r.current
       WHERE nm.usage_id IS NOT NULL AND nm.usage_name IS NOT NULL
-        AND coalesce(nm.usage_status, '') NOT ILIKE '%synonym%' AND coalesce(nm.usage_status, '') NOT ILIKE 'misapplied'),
-    fresh AS MATERIALIZED (
-      SELECT DISTINCT ON (id) id, parent_id, name, rank FROM els
-      WHERE id IS NOT NULL AND name IS NOT NULL ORDER BY id, parent_id NULLS LAST),
-    del AS (DELETE FROM taxon_node t WHERE NOT EXISTS (SELECT 1 FROM fresh f WHERE f.id = t.id))
-    INSERT INTO taxon_node (id, parent_id, name, rank)
-    SELECT id, parent_id, name, rank FROM fresh
-    ON CONFLICT (id) DO UPDATE SET parent_id = excluded.parent_id, name = excluded.name, rank = excluded.rank
-      WHERE (taxon_node.parent_id, taxon_node.name, taxon_node.rank)
-        IS DISTINCT FROM (excluded.parent_id, excluded.name, excluded.rank)
+        AND coalesce(nm.usage_status, '') NOT ILIKE '%synonym%' AND coalesce(nm.usage_status, '') NOT ILIKE 'misapplied')
+    SELECT DISTINCT ON (id) id, parent_id, name, rank FROM els
+    WHERE id IS NOT NULL AND name IS NOT NULL ORDER BY id, parent_id NULLS LAST
   </update>
 
-  <update id="rebuildSourceTaxonStats">
-    WITH fresh AS MATERIALIZED (
-      SELECT w.source_id, t.taxon_id, count(DISTINCT wn.work_id)::int AS works,
-             (count(DISTINCT wn.work_id) FILTER (WHERE w.has_acts AND cardinality(wn.act_types) &gt; 0))::int AS act_works
-      FROM work_name wn
-      JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.source_id IS NOT NULL
-      CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
-      WHERE NOT wn.only_reference
-      GROUP BY w.source_id, t.taxon_id),
-    del AS (DELETE FROM source_taxon_stats s WHERE NOT EXISTS
-      (SELECT 1 FROM fresh f WHERE f.source_id = s.source_id AND f.taxon_id = s.taxon_id))
+  <update id="publishTaxonNodes">
+    WITH del AS (DELETE FROM taxon_node s WHERE NOT EXISTS (SELECT 1 FROM taxon_node_stage f WHERE f.id = s.id))
+    INSERT INTO taxon_node (id, parent_id, name, rank)
+    SELECT f.id, f.parent_id, f.name, f.rank
+    FROM taxon_node_stage f LEFT JOIN taxon_node s USING (id)
+    WHERE (s.parent_id, s.name, s.rank) IS DISTINCT FROM (f.parent_id, f.name, f.rank)
+    ON CONFLICT (id) DO UPDATE SET parent_id = excluded.parent_id, name = excluded.name, rank = excluded.rank
+  </update>
+
+  <update id="stageSourceTaxonStats">
+    INSERT INTO source_taxon_stats_stage (source_id, taxon_id, works, act_works)
+    SELECT w.source_id, t.taxon_id, count(DISTINCT wn.work_id)::int AS works,
+           (count(DISTINCT wn.work_id) FILTER (WHERE w.has_acts AND cardinality(wn.act_types) &gt; 0))::int AS act_works
+    FROM work_name wn
+    JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.source_id IS NOT NULL
+    CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
+    WHERE NOT wn.only_reference
+    GROUP BY w.source_id, t.taxon_id
+  </update>
+
+  <update id="publishSourceTaxonStats">
+    WITH del AS (DELETE FROM source_taxon_stats s WHERE NOT EXISTS
+      (SELECT 1 FROM source_taxon_stats_stage f WHERE f.source_id = s.source_id AND f.taxon_id = s.taxon_id))
     INSERT INTO source_taxon_stats (source_id, taxon_id, works, act_works)
-    SELECT source_id, taxon_id, works, act_works FROM fresh
+    SELECT f.source_id, f.taxon_id, f.works, f.act_works
+    FROM source_taxon_stats_stage f LEFT JOIN source_taxon_stats s USING (source_id, taxon_id)
+    WHERE (s.works, s.act_works) IS DISTINCT FROM (f.works, f.act_works)
     ON CONFLICT (source_id, taxon_id) DO UPDATE SET works = excluded.works, act_works = excluded.act_works
-      WHERE (source_taxon_stats.works, source_taxon_stats.act_works) IS DISTINCT FROM (excluded.works, excluded.act_works)
   </update>
 
   <resultMap id="languageYear" type="org.catalogueoflife.garrulus.store.lang.LanguageYear">
@@ -95,41 +118,49 @@
     </constructor>
   </resultMap>
 
-  <update id="rebuildTaxonLanguageStats">
-    WITH fresh AS MATERIALIZED (
-      SELECT t.taxon_id, coalesce(w.language, '') AS language, w.year, count(DISTINCT wn.work_id)::int AS works
-      FROM work_name wn
-      JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
-      CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
-      WHERE NOT wn.only_reference
-      GROUP BY t.taxon_id, coalesce(w.language, ''), w.year),
-    del AS (DELETE FROM taxon_language_stats s WHERE NOT EXISTS
-      (SELECT 1 FROM fresh f WHERE f.taxon_id = s.taxon_id AND f.language = s.language AND f.year = s.year))
+  <update id="stageTaxonLanguageStats">
+    INSERT INTO taxon_language_stats_stage (taxon_id, language, year, works)
+    SELECT t.taxon_id, coalesce(w.language, '') AS language, w.year, count(DISTINCT wn.work_id)::int AS works
+    FROM work_name wn
+    JOIN work w ON w.id = wn.work_id AND w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
+    CROSS JOIN LATERAL unnest(wn.taxon_path) AS t(taxon_id)
+    WHERE NOT wn.only_reference
+    GROUP BY t.taxon_id, coalesce(w.language, ''), w.year
+  </update>
+
+  <update id="publishTaxonLanguageStats">
+    WITH del AS (DELETE FROM taxon_language_stats s WHERE NOT EXISTS
+      (SELECT 1 FROM taxon_language_stats_stage f WHERE f.taxon_id = s.taxon_id AND f.language = s.language AND f.year = s.year))
     INSERT INTO taxon_language_stats (taxon_id, language, year, works)
-    SELECT taxon_id, language, year, works FROM fresh
+    SELECT f.taxon_id, f.language, f.year, f.works
+    FROM taxon_language_stats_stage f LEFT JOIN taxon_language_stats s USING (taxon_id, language, year)
+    WHERE s.works IS DISTINCT FROM f.works
     ON CONFLICT (taxon_id, language, year) DO UPDATE SET works = excluded.works
-      WHERE taxon_language_stats.works IS DISTINCT FROM excluded.works
   </update>
 
   <!-- one row per dimension value: the whole set, each group, each code, the journal's country -->
-  <update id="rebuildLanguageStats">
-    WITH fresh AS MATERIALIZED (
-      SELECT d.dim, d.value, coalesce(w.language, '') AS language, w.year, count(*)::bigint AS works
-      FROM work w
-      LEFT JOIN source s ON s.id = w.source_id
-      CROSS JOIN LATERAL (
-        SELECT 'none' AS dim, '' AS value
-        UNION ALL SELECT 'taxgroup', g FROM unnest(w.taxgroups) AS g
-        UNION ALL SELECT 'code', c FROM unnest(w.codes) AS c
-        UNION ALL SELECT 'country', s.country WHERE coalesce(s.country, '') &lt;&gt; '') AS d
-      WHERE w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
-      GROUP BY d.dim, d.value, coalesce(w.language, ''), w.year),
-    del AS (DELETE FROM language_stats s WHERE NOT EXISTS
-      (SELECT 1 FROM fresh f WHERE f.dim = s.dim AND f.value = s.value AND f.language = s.language AND f.year = s.year))
+  <update id="stageLanguageStats">
+    INSERT INTO language_stats_stage (dim, value, language, year, works)
+    SELECT d.dim, d.value, coalesce(w.language, '') AS language, w.year, count(*)::bigint AS works
+    FROM work w
+    LEFT JOIN source s ON s.id = w.source_id
+    CROSS JOIN LATERAL (
+      SELECT 'none' AS dim, '' AS value
+      UNION ALL SELECT 'taxgroup', g FROM unnest(w.taxgroups) AS g
+      UNION ALL SELECT 'code', c FROM unnest(w.codes) AS c
+      UNION ALL SELECT 'country', s.country WHERE coalesce(s.country, '') &lt;&gt; '') AS d
+    WHERE w.state IN ('INDEXED','NOTIFIED') AND w.year IS NOT NULL
+    GROUP BY d.dim, d.value, coalesce(w.language, ''), w.year
+  </update>
+
+  <update id="publishLanguageStats">
+    WITH del AS (DELETE FROM language_stats s WHERE NOT EXISTS
+      (SELECT 1 FROM language_stats_stage f WHERE f.dim = s.dim AND f.value = s.value AND f.language = s.language AND f.year = s.year))
     INSERT INTO language_stats (dim, value, language, year, works)
-    SELECT dim, value, language, year, works FROM fresh
+    SELECT f.dim, f.value, f.language, f.year, f.works
+    FROM language_stats_stage f LEFT JOIN language_stats s USING (dim, value, language, year)
+    WHERE s.works IS DISTINCT FROM f.works
     ON CONFLICT (dim, value, language, year) DO UPDATE SET works = excluded.works
-      WHERE language_stats.works IS DISTINCT FROM excluded.works
   </update>
 
   <select id="languages" resultMap="languageYear">
