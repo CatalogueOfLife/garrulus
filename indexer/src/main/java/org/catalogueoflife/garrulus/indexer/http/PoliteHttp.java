@@ -88,7 +88,10 @@ public class PoliteHttp {
   /** One limiter for zobodat.at, every subdomain and every channel: the site allows one request at a time. */
   static final String ZOBODAT_KEY = "zobodat.at";
   private static final Logger LOG = LoggerFactory.getLogger(PoliteHttp.class);
+  /** Until the headers arrive; also the whole robots.txt request, body included. */
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
+  /** The default of {@code garrulus.http.response-timeout}. */
+  public static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofMinutes(5);
   static final int MAX_REDIRECTS = 5;
   /** A page of a consented host is looked at for an Anubis challenge only up to this size (they are a few KiB). */
   private static final int MAX_CHALLENGE_PAGE = 1 << 20;
@@ -117,6 +120,7 @@ public class PoliteHttp {
   private final Map<String, Integer> maxInFlight;
   private final Challenges challenges;
   private final Predicate<URI> refusedHosts;
+  private final Duration responseTimeout;
   /** One solve at a time per consented host (its {@code ChallengeHosts} entry). */
   private final Map<String, ReentrantLock> solving = new ConcurrentHashMap<>();
 
@@ -195,6 +199,21 @@ public class PoliteHttp {
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
       CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges,
       Predicate<URI> refusedHosts) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, crawl, services,
+        maxInFlight, challenges, refusedHosts, DEFAULT_RESPONSE_TIMEOUT);
+  }
+
+  /**
+   * As above, with {@code responseTimeout} ({@code garrulus.http.response-timeout}): one exchange (each hop, each
+   * retry), body included, must be done within it, from the moment it is sent; the waits for the host's slot and spacing
+   * do not count. Past it the exchange is cancelled and a retryable {@link HttpProblem} thrown, not asked again in the
+   * same call. A call with a deadline of its own has that one instead; robots.txt gets at most 60 s.
+   */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges,
+      Predicate<URI> refusedHosts, Duration responseTimeout) {
+    this.responseTimeout = responseTimeout;
     this.refusedHosts = refusedHosts;
     this.challenges = challenges;
     this.maxInFlight = Map.copyOf(maxInFlight);
@@ -482,9 +501,8 @@ public class PoliteHttp {
 
   /**
    * As {@link #get(URI, Map, Predicate, long)} within a total deadline: every hop, retry, wait and the whole body must
-   * be done within {@code deadline} (the request's own 60 s timeout ends when the headers arrive, so a body that drips
-   * or stalls would otherwise hold the thread for good). Past it the exchange is cancelled and a retryable
-   * {@link HttpProblem} thrown. For the PDF route's downloads.
+   * be done within {@code deadline}, in place of {@code garrulus.http.response-timeout} for each exchange. Past it the
+   * exchange is cancelled and a retryable {@link HttpProblem} thrown. For the PDF route's downloads.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes,
       Duration deadline) {
@@ -531,8 +549,8 @@ public class PoliteHttp {
   }
 
   /**
-   * {@code deadline}: by when the answer must be complete, null for none (the time spent waiting for an in-flight
-   * slot is not counted). A service of the
+   * {@code deadline}: by when the answer must be complete (the time spent waiting for an in-flight slot is not
+   * counted), null for {@code garrulus.http.response-timeout} per exchange. A service of the
    * register is asked first (before any wait) and told the outcome, see the class comment. {@code slotWait}: how long
    * to wait for an in-flight slot of a limited host, null for as long as it takes.
    */
@@ -938,8 +956,12 @@ public class PoliteHttp {
               : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
               : new LimitedSubscriber(maxBytes, tooLarge);
         };
+        // the client's own timeout ends when the headers arrive: without a limit a body that stalls holds the worker,
+        // and the host's slot, for good
+        Deadline by = deadline != null ? deadline : new Deadline(
+            (robots && responseTimeout.compareTo(REQUEST_TIMEOUT) > 0 ? REQUEST_TIMEOUT : responseTimeout).toNanos());
         try {
-          resp = deadline == null ? client.send(b.build(), handler) : sendBefore(b.build(), handler, deadline, uri);
+          resp = sendBefore(b.build(), handler, by, uri);
         } catch (IOException | HttpProblem | InterruptedException e) {
           if (!(e instanceof InterruptedException)) stats.answered(key, 0, System.nanoTime() - sent);
           if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)

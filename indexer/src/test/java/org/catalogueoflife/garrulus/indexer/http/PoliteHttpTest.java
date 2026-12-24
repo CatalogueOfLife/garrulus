@@ -134,6 +134,35 @@ class PoliteHttpTest {
     assertEquals(List.of(Duration.ofSeconds(30)), t.sleeps);
   }
 
+  private PoliteHttp http(Duration spacing, Duration responseTimeout) {
+    return new PoliteHttp(TestHttpClients.production(), Map.of("localhost", spacing), PoliteHttp.userAgent(),
+        Clock.systemUTC(), d -> Thread.sleep(d), PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES,
+        new PublicHost(PublicHost.DNS), PoliteHttp.LOOPBACK, CrawlPolicy.OFF,
+        org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, Map.of(),
+        org.catalogueoflife.garrulus.indexer.http.challenge.Challenges.NONE, u -> false, responseTimeout);
+  }
+
+  /** The head comes at once, the body drips for 30 s: the client's own timeout ended with the head. */
+  @Test
+  @org.junit.jupiter.api.Timeout(20)
+  void aBodyThatStallsEndsAtTheResponseTimeout(WireMockRuntimeInfo w) {
+    stubFor(get("/stalls").willReturn(ok("x".repeat(100)).withChunkedDribbleDelay(10, 30_000)));
+    PoliteHttp h = http(Duration.ZERO, Duration.ofMillis(700));
+    HttpProblem p = assertThrows(HttpProblem.class, () -> h.get(uri(w, "/stalls"), Map.of()));
+    assertTrue(p.retryable());
+    assertTrue(p.getMessage().contains("No complete answer"), p.getMessage());
+    verify(1, getRequestedFor(urlEqualTo("/stalls"))); // the task asks again later, not this call
+    assertTrue(assertThrows(HttpProblem.class, () -> h.getOnce(uri(w, "/stalls"), Map.of())).retryable());
+  }
+
+  @Test
+  void theWaitForTheHostDoesNotCountAsResponseTime(WireMockRuntimeInfo w) {
+    stubFor(get("/spaced").willReturn(ok("x")));
+    PoliteHttp h = http(Duration.ofMillis(1500), Duration.ofMillis(1000));
+    assertEquals(200, h.get(uri(w, "/spaced"), Map.of()).statusCode());
+    assertEquals(200, h.get(uri(w, "/spaced"), Map.of()).statusCode());
+  }
+
   @Test
   void getOnceMakesOneRequestAndReturnsTheAnswer(WireMockRuntimeInfo w) {
     stubFor(get("/once").willReturn(aResponse().withStatus(503).withHeader("Retry-After", "7")));

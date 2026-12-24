@@ -65,6 +65,10 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   harvested and mined, but the PDF route asks no host with a reservation (any scheme or port, `tdmReservedHost`) and
   also reads each origin's TDMRep file (see pdf-route.md). `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
   `crawl_host` read or write is logged and the policy goes on from memory.
+- Every answer has a time limit (`garrulus.http.response-timeout`, `GARRULUS_HTTP_RESPONSE_TIMEOUT`, 5m; robots.txt 60 s):
+  the exchange, body included, must be complete that long after it was sent (the waits for the host's slot and spacing do
+  not count; the client's own 60 s end with the headers). Past it the exchange is cancelled and the call ends as a
+  retryable problem without another try. A call with its own deadline (the PDF route, the TDMRep file) has that instead.
 - Requests in flight per host key (`HostLimiter.enter` / `tryEnter`, `PoliteHttp`): a host listed in
   `garrulus.http.max-in-flight` (`GARRULUS_HTTP_MAX_IN_FLIGHT`, `host=n,...`, empty by default; each host is read as its
   limiter key, so `www.zobodat.at=1` limits `zobodat.at`; while `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 and its
