@@ -73,7 +73,8 @@ public class HarvestOaiHandler extends LayerHarvestHandler {
   @Override
   public void handle(Task task) throws Exception {
     JsonNode first = FinderJson.mapper().readTree(task.payload());
-    if (WorksPager.text(first, "position") == null && first.hasNonNull("routeId")
+    // a Sunday's first page deferred by an outage goes on when its site is back, whatever the day
+    if (WorksPager.text(first, "position") == null && !first.hasNonNull("outageSince") && first.hasNonNull("routeId")
         && layer.skipsToday(first.path("routeId").asLong(),
             LayerMode.valueOf(first.path("mode").asString(LayerMode.LIVE.name())))) {
       return; // a fullReadWeekly route is read on Sundays only: no run, the route stays as it is

@@ -445,4 +445,23 @@ class OaiLayerIT extends AbstractPostgresIT {
         .withoutQueryParam("from").withoutQueryParam("until"));
     assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
   }
+
+  /** Sunday's first page met an outage past midnight: skipping it on Monday would cost the route a whole week. */
+  @Test
+  void aSundayReadDeferredByAnOutageIsNotSkippedOnMonday(WireMockRuntimeInfo w) throws Exception {
+    route(w, true);
+    stubFor(get(urlPathEqualTo("/oai")).willReturn(aResponse().withStatus(500)));
+    HarvestOaiHandler sunday = handler(SUNDAY);
+    enqueueFirst(sunday);
+    drain(sunday);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'")).isEqualTo(1);
+
+    stubFor(get(urlPathEqualTo("/oai")).willReturn(xml("magnolia-listrecords-oai_dc.xml")
+        .withBody(OaiPmhClientTest.fixture("magnolia-listrecords-oai_dc.xml")
+            .replaceAll("(?s)<resumptionToken.*?</resumptionToken>", ""))));
+    jdbc.update("UPDATE task SET run_after = now() WHERE type = 'HARVEST_OAI' AND state = 'QUEUED'");
+    drain(handler(SUNDAY.plus(Duration.ofDays(1))));
+    assertThat(count("SELECT count(*) FROM work")).isEqualTo(3);
+    assertThat(jdbc.queryForList("SELECT state FROM harvest_run", String.class)).containsExactly("DONE");
+  }
 }
