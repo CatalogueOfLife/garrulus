@@ -38,16 +38,28 @@
     SELECT * FROM task WHERE id = #{id}
   </select>
 
-  <!-- The picked ids are a MATERIALIZED CTE: as an IN (subquery) the planner may rescan the LIMIT ... SKIP LOCKED
+  <!-- The claimable types and how many more tasks of each may run (its free places below the cap, never above the limit). -->
+  <sql id="freeTypes">unnest(ARRAY[<foreach collection="free.entrySet()" item="n" index="t" separator=",">#{t}</foreach>]::text[],
+           ARRAY[<foreach collection="free.entrySet()" item="n" index="t" separator=",">#{n}</foreach>]::int[]) ty(type, free)</sql>
+
+  <!-- The head of the queue is read per type (task_claim_type_idx), then merged in queue order: a type left out because it
+       is at its cap costs nothing, however many of its tasks are due. Read in one walk over (priority, run_after, id),
+       every claim passed the whole backlog of a capped type first (244,000 LINK_WORK rows on garrulus.app, 250 ms a
+       claim, 2026-12-24), and claims run one after another, so that was the pace of the whole indexer.
+       The picked ids are a MATERIALIZED CTE: as an IN (subquery) the planner may rescan the LIMIT ... SKIP LOCKED
        subquery per row (a semi-join), and the UPDATE then claims more than #{limit} tasks. -->
   <select id="claim" resultMap="taskResult" flushCache="true">
     WITH picked AS MATERIALIZED (
-      SELECT id FROM task
-      WHERE state = 'QUEUED' AND run_after &lt;= now()
-        AND type IN <foreach collection="types" item="t" open="(" separator="," close=")">#{t}</foreach>
-      ORDER BY priority, run_after, id
-      LIMIT #{limit}
-      FOR UPDATE SKIP LOCKED)
+      SELECT q.id
+      FROM <include refid="freeTypes"/>
+      CROSS JOIN LATERAL (
+        SELECT id, priority, run_after FROM task
+        WHERE state = 'QUEUED' AND run_after &lt;= now() AND type = ty.type
+        ORDER BY priority, run_after, id
+        LIMIT ty.free
+        FOR UPDATE SKIP LOCKED) q
+      ORDER BY q.priority, q.run_after, q.id
+      LIMIT #{limit})
     UPDATE task SET state = 'RUNNING', locked_by = #{workerId}, locked_at = now(), started = now(), attempts = attempts + 1
     FROM picked WHERE task.id = picked.id
     RETURNING task.*
@@ -62,32 +74,45 @@
          ELSE 't:' || t.id END
   </sql>
 
-  <!-- As claim, but among the first #{scan} due tasks a task of a spread type takes its turn within its priority: the
+  <!-- As claim, but among the first #{scan} due tasks of a spread type each takes its turn within its priority: the
        n-th queued task of a group, plus the tasks of that group already RUNNING. So a publisher already running k tasks
        waits behind the idle publishers of the same priority, and one alone still gets every slot. Other types have
-       turn 1 and keep their order. The picked ids are fixed before the lock (no SKIP LOCKED inside the IN subquery),
+       turn 1 and keep their order. The heads are not cut again when merged: a spread type may fill the scan and still have
+       only a few free places, and the other types must then get the remaining workers. The works
+       are looked up one by one (LATERAL ... LIMIT 1): the planner cannot estimate a head whose limit is an expression and
+       would hash the whole work table for a plain join. The picked ids are fixed before the lock (no SKIP LOCKED inside the IN subquery),
        so a rescan of the semi-join picks the same ones. -->
   <select id="claimSpread" resultMap="taskResult" flushCache="true">
     WITH head AS MATERIALIZED (
-      SELECT t.id, t.priority, t.run_after, <include refid="spreadGroup"/> AS grp
-      FROM (SELECT id, type, priority, run_after, payload FROM task
-            WHERE state = 'QUEUED' AND run_after &lt;= now()
-              AND type IN <foreach collection="types" item="x" open="(" separator="," close=")">#{x}</foreach>
-            ORDER BY priority, run_after, id
-            LIMIT #{scan}) t
-      LEFT JOIN work w ON t.type IN <foreach collection="spread" item="x" open="(" separator="," close=")">#{x}</foreach>
-        AND w.id = (t.payload->>'workId')::bigint),
+      SELECT t.id, t.type, t.free, t.priority, t.run_after, <include refid="spreadGroup"/> AS grp
+      FROM (SELECT q.*, ty.free
+            FROM <include refid="freeTypes"/>
+            CROSS JOIN LATERAL (
+              SELECT id, type, priority, run_after, payload FROM task
+              WHERE state = 'QUEUED' AND run_after &lt;= now() AND type = ty.type
+              ORDER BY priority, run_after, id
+              LIMIT CASE WHEN ty.type IN <foreach collection="spread" item="x" open="(" separator="," close=")">#{x}</foreach>
+                         THEN #{scan} ELSE ty.free END) q) t
+      LEFT JOIN LATERAL (
+        SELECT id, doi, source_id FROM work
+        WHERE t.type IN <foreach collection="spread" item="x" open="(" separator="," close=")">#{x}</foreach>
+          AND work.id = (t.payload->>'workId')::bigint
+        LIMIT 1) w ON true),
     busy AS (
       SELECT <include refid="spreadGroup"/> AS grp, count(*) AS n
       FROM task t JOIN work w ON w.id = (t.payload->>'workId')::bigint
       WHERE t.state = 'RUNNING'
         AND t.type IN <foreach collection="spread" item="x" open="(" separator="," close=")">#{x}</foreach>
       GROUP BY 1),
-    ranked AS MATERIALIZED (
-      SELECT h.id, h.priority, h.run_after,
+    turns AS (
+      SELECT h.id, h.type, h.free, h.priority, h.run_after,
              row_number() OVER (PARTITION BY h.priority, h.grp ORDER BY h.run_after, h.id) + coalesce(b.n, 0) AS turn
-      FROM head h LEFT JOIN busy b ON b.grp = h.grp
-      ORDER BY h.priority, turn, h.run_after, h.id
+      FROM head h LEFT JOIN busy b ON b.grp = h.grp),
+    ranked AS MATERIALIZED (
+      SELECT id FROM (
+        SELECT turns.*, row_number() OVER (PARTITION BY type ORDER BY priority, turn, run_after, id) AS place FROM turns) p
+      WHERE place &lt;= free
+      ORDER BY priority, turn, run_after, id
       LIMIT #{limit}),
     picked AS MATERIALIZED (
       SELECT id FROM task WHERE id IN (SELECT id FROM ranked) AND state = 'QUEUED'

@@ -17,6 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class TaskQueueIT extends AbstractPostgresIT {
 
@@ -55,6 +57,70 @@ class TaskQueueIT extends AbstractPostgresIT {
     queue.enqueue("OTHER", "{}", TaskPriority.LIVE, null);
     assertThat(queue.claim(Set.of("PING"), "w1", 5)).isEmpty();
     assertThat(queue.claim(Set.of(), "w1", 5)).isEmpty();
+  }
+
+  @Test
+  void theHeadsOfSeveralTypesAreMergedInQueueOrder() {
+    Instant past = Instant.now().minusSeconds(3600);
+    long b1 = queue.enqueue("B", "{}", TaskPriority.BACKFILL, null, past);
+    long a1 = queue.enqueue("A", "{}", TaskPriority.BACKFILL, null, past.plusSeconds(10));
+    long b2 = queue.enqueue("B", "{}", TaskPriority.BACKFILL, null, past.plusSeconds(20));
+    long a2 = queue.enqueue("A", "{}", TaskPriority.LIVE, null, past.plusSeconds(30));
+    queue.enqueue("C", "{}", TaskPriority.LIVE, null, past);
+    Set<String> types = Set.of("A", "B");
+    for (long expected : new long[] {a2, b1, a1, b2}) {
+      assertThat(queue.claim(types, "w1", 1)).extracting(Task::id).containsExactly(expected);
+    }
+    assertThat(queue.claim(types, "w1", 1)).isEmpty();
+  }
+
+  @Test
+  void aClaimTakesNoMoreOfATypeThanItHasFreePlaces() {
+    for (int i = 0; i < 5; i++) queue.enqueue("CAPPED", "{}", TaskPriority.LIVE, null);
+    for (int i = 0; i < 5; i++) queue.enqueue("PING", "{}", TaskPriority.BACKFILL, null);
+    assertThat(queue.claim(java.util.Map.of("CAPPED", 2, "PING", 10), "w1", 6)).extracting(Task::type)
+        .containsExactlyInAnyOrder("CAPPED", "CAPPED", "PING", "PING", "PING", "PING");
+    assertThat(queue.claimSpread(java.util.Map.of("CAPPED", 2, "PING", 10), Set.of("CAPPED"), "w1", 10, 100))
+        .extracting(Task::type).containsExactlyInAnyOrder("CAPPED", "CAPPED", "PING");
+  }
+
+  @Test
+  void aSpreadTypeThatFillsTheScanLeavesItsOtherPlacesToTheOtherTypes() {
+    Instant past = Instant.now().minusSeconds(3600);
+    for (int i = 0; i < 5; i++) queue.enqueue("CAPPED", "{}", TaskPriority.LIVE, null, past);
+    for (int i = 0; i < 3; i++) queue.enqueue("PING", "{}", TaskPriority.BACKFILL, null);
+    assertThat(queue.claimSpread(java.util.Map.of("CAPPED", 1, "PING", 4), Set.of("CAPPED"), "w1", 4, 3))
+        .extracting(Task::type).containsExactlyInAnyOrder("CAPPED", "PING", "PING", "PING");
+  }
+
+  /** The backlog of a type that is at its cap must not be read by every claim (244,000 rows, 250 ms on garrulus.app). */
+  @Test
+  void aClaimDoesNotReadTheBacklogOfATypeLeftOut() {
+    // as on garrulus.app: the capped type's backlog in front of a long backlog of the types that may run
+    jdbc.update("""
+        INSERT INTO task (type, priority, run_after)
+        SELECT CASE WHEN g <= 20000 THEN 'CAPPED' ELSE 'PING' END, CASE WHEN g <= 20000 THEN 2 ELSE 3 END,
+               now() - interval '1 day' + g * interval '1 second'
+        FROM generate_series(1, 40000) g""");
+    jdbc.execute("VACUUM ANALYZE task");
+    Set<String> types = Set.of("PING", "SPREAD");
+    assertThat(rowsRead(() -> assertThat(queue.claim(types, "w1", 1)).hasSize(1))).isLessThan(1000);
+    assertThat(rowsRead(() -> assertThat(queue.claimSpread(types, Set.of("SPREAD"), "w1", 1, 200)).hasSize(1)))
+        .isLessThan(1000);
+  }
+
+  /**
+   * The rows of the task table the action reads, by index or sequentially. Counted before and after it on one connection:
+   * the view also holds what the connection read in the last second (the DELETE of {@link #reset}).
+   */
+  private long rowsRead(Runnable action) {
+    String read = "SELECT coalesce(sum(seq_tup_read + idx_tup_fetch), 0) FROM pg_stat_xact_user_tables "
+        + "WHERE relname = 'task'";
+    return new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).execute(status -> {
+      long before = jdbc.queryForObject(read, Long.class);
+      action.run();
+      return jdbc.queryForObject(read, Long.class) - before;
+    });
   }
 
   @Test

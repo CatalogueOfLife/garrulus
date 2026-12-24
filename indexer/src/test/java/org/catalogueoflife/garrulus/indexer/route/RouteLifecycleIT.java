@@ -72,6 +72,8 @@ class RouteLifecycleIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM work");
     jdbc.update("DELETE FROM source_route");
     jdbc.update("DELETE FROM source");
+    // with the name_match rows other ITs leave, which keep their xr_release (shared database, any class order)
+    jdbc.execute("TRUNCATE name_string CASCADE");
   }
 
   private long source(@Nullable String openalexId, String tier, boolean onboarded) {

@@ -43,10 +43,9 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>Caps per type</b> ({@code garrulus.indexer.type-limits}, e.g. {@code RESOLVE_CONTENT=10,LINK_WORK=4}): at most
  * that many tasks of the type run at once, so a long run of slow, network-bound tasks cannot take every worker while
- * tasks of other types wait. A claim leaves the types at their cap out and takes at most as many tasks as the tightest
- * remaining cap among the others allows, so no batch can take a type past its cap; it claims again while batches come
- * back full and workers are free. The queue order (priority, run_after, id) is kept among the types that may run. When
- * no cap is near, that is one batch, as without caps.
+ * tasks of other types wait. A claim leaves the types at their cap out and takes of every other type at most as many
+ * tasks as it has places left, so one claim fills all free workers and none takes a type past its cap. The queue order
+ * (priority, run_after, id) is kept among the types that may run.
  *
  * <p><b>Turns by publisher</b> ({@code garrulus.indexer.spread-types}, default {@code RESOLVE_CONTENT}; blank = plain
  * queue order): tasks of these types are claimed by turns among the first {@code garrulus.indexer.spread-scan} (2000)
@@ -179,28 +178,20 @@ public class TaskDispatcher implements DisposableBean {
     if (free <= 0) {
       return;
     }
-    while (free > 0) {
-      Set<String> types = claimable();
-      if (types.isEmpty()) return;
-      int batch = free;
-      for (String t : types) {
-        Integer cap = limits.get(t);
-        if (cap != null) batch = Math.min(batch, cap - runningCount(t));
-      }
-      List<Task> got = spread.isEmpty() ? queue.claim(types, workerId, batch)
-          : queue.claimSpread(types, spread, workerId, batch, spreadScan);
-      for (Task task : got) start(task);
-      if (got.size() < batch) return; // nothing more of these types is due
-      free -= got.size();
-    }
+    Map<String, Integer> types = claimable(free);
+    if (types.isEmpty()) return;
+    List<Task> got = spread.isEmpty() ? queue.claim(types, workerId, free)
+        : queue.claimSpread(types, spread, workerId, free, spreadScan);
+    for (Task task : got) start(task);
   }
 
-  /** The handled types that are below their cap. */
-  private Set<String> claimable() {
-    Set<String> out = new java.util.HashSet<>();
+  /** The handled types that are below their cap, with the number of tasks of each that may still start. */
+  private Map<String, Integer> claimable(int free) {
+    Map<String, Integer> out = new HashMap<>();
     for (String type : handlers.keySet()) {
       Integer cap = limits.get(type);
-      if (cap == null || runningCount(type) < cap) out.add(type);
+      int places = cap == null ? free : Math.min(free, cap - runningCount(type));
+      if (places > 0) out.put(type, places);
     }
     return out;
   }

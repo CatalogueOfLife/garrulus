@@ -37,7 +37,7 @@
     DELETE FROM europepmc_probe WHERE probed_at &lt; #{before}
   </delete>
 
-  <!-- The head of the queue as the claim reads it (task_claim_idx), then the works' DOIs without a fresh answer. -->
+  <!-- The head of the queue as the claim reads it (task_claim_type_idx), then the works' DOIs without a fresh answer. -->
   <select id="upcoming" resultMap="upcoming" flushCache="true">
     SELECT w.id AS work_id, w.doi,
            (nullif(btrim(w.abstract), '') IS NOT NULL

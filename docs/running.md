@@ -37,8 +37,9 @@ Environment variables and properties of both apps, the task queue, harvesting by
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
   `GARRULUS_INDEXER_SPREAD_TYPES` (`RESOLVE_CONTENT`; blank = plain queue order) and `GARRULUS_INDEXER_SPREAD_SCAN`
   (2000): claims of those types take turns by publisher (the work's DOI prefix, else its journal) among the first 2000
-  due tasks, within each priority, a publisher's RUNNING tasks counting as turns taken; one publisher alone still gets
-  every slot (`TaskQueue.claimSpread`, ADR-0012). `GARRULUS_HTTP_STATS_INTERVAL` (10m): one INFO line from
+  due tasks of the type, within each priority, a publisher's RUNNING tasks counting as turns taken; one publisher alone still gets
+  every slot (`TaskQueue.claimSpread`, ADR-0012). A claim reads the head of the queue per task type (`task_claim_type_idx`, V38),
+  so the backlog of a type at its cap costs the others nothing. `GARRULUS_HTTP_STATS_INTERVAL` (10m): one INFO line from
   `HttpStatsLogger` with requests, waits for the host's slot, answer times and retries per host and the time per content
   route and top-up since the last line, also stored in `http_stats` (V13, one row per host or step and period, kept 7
   days; a failed write is a WARN) for `GET /api/admin/http?hours=24` (1 to 168) and the admin Status page. The dispatcher's poll, heartbeat and requeue run on a scheduler thread of their own; the cron jobs share `GARRULUS_INDEXER_SCHEDULER_THREADS` (1), so a hung cron job cannot stop task claiming. A QUEUED task waits for its `run_after`: besides deferrals (outage, budget), `RESOLVE_CONTENT` of a work without full text plans rechecks 7, 30 and 90 days after `first_seen_at` (`recheck` 1 to 3), so QUEUED with nothing RUNNING is normal for an idle indexer; the admin Tasks page shows when a queued task runs ("due" or its time). Task delivery is

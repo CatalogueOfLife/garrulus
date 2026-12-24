@@ -85,3 +85,24 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
   `pmc-oa-opendata.s3.amazonaws.com`, content step `PMC` taking the hits `EUROPEPMC` had; `taskFlow`
   `RESOLVE_CONTENT` `doneLastHour` before and after.
 
+## Amendment 2026-12-24: the head of the queue is read per type
+
+- **Why.** Claims run one after another (`TaskDispatcher.poll` is synchronized), so the time of one claim bounds the
+  pace of the whole indexer. On garrulus.app a claim took about 250 ms and gave out one or two tasks: 5 tasks a second in
+  all, 9 of the workers busy, and every short task (`MATCH_NAMES`, `EVALUATE_HITS`, most `RESOLVE_CONTENT`) showed the same
+  run time of 0.25 s, because `started` is the time the claim began. The claim walked `task_claim_idx (priority, run_after,
+  id)` and dropped the types at their cap row by row: with `LINK_WORK` at its cap, its 244,000 due tasks at `BACKGROUND` stood
+  in front of the whole `BACKFILL` in every claim. Each cap added for throughput made this worse.
+- **Decision.** The claim index starts with the type (`task_claim_type_idx`, V38, replacing `task_claim_idx`), and `claim`
+  and `claimSpread` read the first due tasks of each claimable type and merge them in queue order. The order of claims is
+  the same as before. The Europe PMC and NCBI look-ahead (`EuropePmcProbeMapper.upcoming`) reads one type and gains the
+  same way.
+- **One claim fills every free worker.** Before, a batch was as large as the tightest remaining cap of any type, 1 or 2
+  tasks with the default caps. The claim now gets the free places per type and takes up to that many of each.
+- **Measured** on a synthetic queue of the live shape (9 million tasks, 1.32 million `RESOLVE_CONTENT` and 244,000
+  `LINK_WORK` due, 92,000 re-checks waiting, Postgres 19, everything cached): `claimSpread` 60 ms before, 8 ms after, for up
+  to 8 tasks instead of 1 or 2. Rows scattered over a table as old as the live one cost more, so the gain there is larger.
+- **A trap.** The head's `LIMIT` is now an expression, which the planner cannot estimate; with a plain join to `work` it
+  hashed the whole table (235 ms). The works are therefore looked up row by row (`LEFT JOIN LATERAL ... LIMIT 1`).
+- **Check after deploy.** `taskFlow` `medianSeconds` of `EVALUATE_HITS` and `MATCH_NAMES` well below 0.1 s, and the sum of
+  `doneLastHour`. Only then is it worth raising the `RESOLVE_CONTENT` cap.

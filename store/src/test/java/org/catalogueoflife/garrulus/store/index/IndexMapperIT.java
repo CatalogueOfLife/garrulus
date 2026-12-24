@@ -118,6 +118,7 @@ class IndexMapperIT extends AbstractPostgresIT {
 
   @Test
   void onlyOneCurrentRelease() {
+    jdbc.update("UPDATE xr_release SET current = false WHERE current"); // another class may have left one
     index.addRelease(1001, "R1", true);
     assertThat(index.currentRelease().key()).isEqualTo(1001);
     assertThatThrownBy(() -> index.addRelease(1002, "R2", true)).isInstanceOf(Exception.class);
