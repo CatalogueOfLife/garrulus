@@ -31,7 +31,7 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
     `..._DATACITE_CRON` (`0 45 5 * * *`), `..._JSTAGE_CRON` (`0 0 6 * * *`), `..._HTML_CRON` (`0 0 7 * * *`); the route rollout is `GARRULUS_LAYERS_ROLLOUT_CRON`
     (`0 30 0 * * *`) with `GARRULUS_LAYERS_ROLLOUT_PER_NIGHT` (20). A cron enqueues one `LIVE` job per ACTIVE route
     of a harvestable source (none while that route's LIVE job is still queued or running), from 3 days before the
-    route's last good run (120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
+    route's last good run began (`last_ok`, set by LIVE and ONBOARDING jobs, not by a backfill; 120 days back if it never ran; Europe PMC always 14 days back); BLR one job from the end of
     its last DONE run (2 days back without one; a window past 9,000 records is cut by day, Zenodo pages no further than
     10,000). The monthly `PROBE_EUROPEPMC` (`0 0 1 1 * *`) needs the harvest and the Europe PMC switch (the handler
     itself is off with the Europe PMC switch); its new route is ACTIVE for a followed journal with an

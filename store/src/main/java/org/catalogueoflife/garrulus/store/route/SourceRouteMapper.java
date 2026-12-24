@@ -112,14 +112,14 @@ public interface SourceRouteMapper {
   /** Deletes the route, any layer, its HTML layer state with it (cascade); returns how many (0 or 1). */
   int delete(@Param("id") long id);
 
-  /** Records why the route's last job failed, keeping its status. */
-  int setError(@Param("id") long id, @Param("error") String error);
+  /** Records why the route's last job failed, keeping its status; null clears it. */
+  int setError(@Param("id") long id, @Param("error") @Nullable String error);
 
   int setVerified(@Param("id") long id, @Param("at") Instant at);
 
   /**
-   * A job of the route ran to its end: sets {@code last_ok}, clears {@code last_error} and starts the count of automatic
-   * verifications ({@link #countBrokenCheck}) again.
+   * A job of the route ran to its end: sets {@code last_ok} to the time the job started, clears {@code last_error} and
+   * starts the count of automatic verifications ({@link #countBrokenCheck}) again.
    */
   int markOk(@Param("id") long id, @Param("at") Instant at);
 

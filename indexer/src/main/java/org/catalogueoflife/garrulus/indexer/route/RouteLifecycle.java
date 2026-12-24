@@ -6,6 +6,8 @@ import org.catalogueoflife.garrulus.indexer.layer.LayerJob;
 import org.catalogueoflife.garrulus.indexer.layer.LayerMode;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.ProbeEuropePmcHandler;
 import org.catalogueoflife.garrulus.indexer.layer.html.sites.ZobodatAdapter;
+import org.catalogueoflife.garrulus.store.harvest.HarvestRun;
+import org.catalogueoflife.garrulus.store.harvest.HarvestRunMapper;
 import org.catalogueoflife.garrulus.store.notice.AdminNoticeMapper;
 import org.catalogueoflife.garrulus.store.route.SourceRoute;
 import org.catalogueoflife.garrulus.store.route.SourceRouteMapper;
@@ -20,7 +22,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * What the last page of a route's harvest means for the route; the route-based layer handlers delegate their
- * {@code lastPage} here. Every mode marks the route as working ({@code last_ok}).
+ * {@code lastPage} here. A LIVE or ONBOARDING job marks the route as working: {@code last_ok} is the time the job
+ * <em>started</em>, for the next LIVE window begins three days before it and what appeared while the job ran must be in
+ * it. A BACKFILL reads the old years only and leaves {@code last_ok} alone.
  *
  * <ul>
  *   <li>{@code ONBOARDING}: a VERIFIED route becomes ACTIVE (a PAUSED or BROKEN one stays as it is) and gets its
@@ -48,12 +52,14 @@ public class RouteLifecycle {
   private final RouteBackfill backfill;
   private final TaskQueue queue;
   private final Clock clock;
+  private final HarvestRunMapper runs;
   private final AdminNoticeMapper notices;
   private final int maxLongRestarts;
 
   public RouteLifecycle(SourceRouteMapper routes, SourceMapper sources, RouteBackfill backfill, TaskQueue queue,
-      Clock clock, AdminNoticeMapper notices,
+      Clock clock, HarvestRunMapper runs, AdminNoticeMapper notices,
       @Value("${garrulus.layers.oai.max-long-restarts:3}") int maxLongRestarts) {
+    this.runs = runs;
     this.notices = notices;
     this.maxLongRestarts = maxLongRestarts;
     this.routes = routes;
@@ -76,10 +82,15 @@ public class RouteLifecycle {
       }
       return;
     }
-    routes.markOk(job.routeId(), now);
     routes.resetLongRestarts(job.routeId());
     SourceRoute route = routes.get(job.routeId());
     if (route == null) return;
+    if (job.mode() != LayerMode.BACKFILL) {
+      HarvestRun run = runs.get(job.runId());
+      routes.markOk(route.id(), run == null ? now : run.started());
+    } else if (!"BROKEN".equals(route.status())) {
+      routes.setError(route.id(), null); // of an earlier try of the backfill; why a route is BROKEN stays
+    }
     if (route.sourceId() == null) return; // a publisher feed has no journal to onboard and no history to backfill
     switch (job.mode()) {
       case ONBOARDING -> onboarded(route, now);
