@@ -440,6 +440,25 @@ class TaskQueueIT extends AbstractPostgresIT {
     }).anySatisfy(r -> assertThat(r).containsEntry("type", "OTHER").containsEntry("state", "RUNNING"));
   }
 
+  /** The admin list of DONE tasks read and sorted all of them (8 s on garrulus.app). */
+  @Test
+  void theAdminListOfABigStateReadsLittleMoreThanItsPage() {
+    jdbc.update("""
+        INSERT INTO task (type, priority, state, run_after, finished)
+        SELECT 'PING', 3, CASE WHEN g <= 20000 THEN 'DONE' ELSE 'QUEUED' END, now() - interval '1 day',
+               CASE WHEN g <= 20000 THEN now() - g * interval '1 second' END
+        FROM generate_series(1, 40000) g""");
+    jdbc.execute("VACUUM ANALYZE task");
+
+    assertThat(rowsRead(() -> assertThat(mapper.adminList(null, TaskState.DONE, null, false, null, 50, 0))
+        .hasSize(50).isSortedAccordingTo(java.util.Comparator.comparing(TaskRow::finished).reversed()))).isLessThan(1000);
+    assertThat(rowsRead(() -> assertThat(mapper.adminList(null, TaskState.QUEUED, null, false, null, 50, 0))
+        .hasSize(50).isSortedAccordingTo(java.util.Comparator.comparing(TaskRow::id).reversed()))).isLessThan(1000);
+    assertThat(rowsRead(() -> assertThat(mapper.errorGroups(null, TaskState.QUEUED, null, false, 30)).isEmpty()))
+        .isLessThan(1000);
+    assertThat(mapper.adminCount(null, TaskState.DONE, null, false, null, 101)).isEqualTo(101);
+  }
+
   @Test
   void purgeDoneKeepsDeadAndRecent() {
     for (String t : new String[] {"OLD", "RECENT"}) {

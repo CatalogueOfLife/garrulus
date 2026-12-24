@@ -32,6 +32,8 @@ import tools.jackson.databind.ObjectMapper;
 public class AdminTaskController {
 
   static final int MAX_LIMIT = 500;
+  /** The total of a list is counted up to this many tasks: counting millions took seconds. */
+  static final int MAX_TOTAL = 10_000;
   /** The error groups a list carries. */
   static final int ERROR_GROUPS = 30;
   private static final ObjectMapper JSON = new ObjectMapper();
@@ -51,8 +53,11 @@ public class AdminTaskController {
   /** A kind of error: the grouping key (digits written {@code #}) and how many of the listed tasks ended with it. */
   public record ErrorGroup(String error, long n) {}
 
-  /** The page of tasks, with the error groups of all tasks of that type and state (the error filter aside). */
-  public record TaskPage(long total, List<ErrorGroup> errors, List<TaskView> items) {}
+  /**
+   * The page of tasks; {@code total} is counted up to {@value #MAX_TOTAL}, {@code totalCapped} when there are more.
+   * {@code errors}: the error groups of all tasks the other filters keep (the error filter aside), none for DONE.
+   */
+  public record TaskPage(long total, boolean totalCapped, List<ErrorGroup> errors, List<TaskView> items) {}
 
   private final TaskQueue queue;
   private final TaskMapper tasks;
@@ -80,14 +85,17 @@ public class AdminTaskController {
   }
 
   /**
-   * Tasks of a state (default DEAD) and optionally a type, newest first, with their last error; {@code error} keeps
-   * one error group (its key as {@code errors} gives it). DEAD tasks are never purged, DONE ones after 14 days.
+   * Tasks of a state (default DEAD) and optionally a type and priority, newest first, with their last error;
+   * {@code due=true} keeps the QUEUED tasks that may run now (no effect on another state), {@code error} one error group
+   * (its key as {@code errors} gives it). DEAD tasks are never purged, DONE ones after 14 days.
    */
   @GetMapping("/api/admin/tasks")
   public TaskPage list(
       @RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
       @RequestParam(required = false) @Nullable String type,
       @RequestParam(defaultValue = "DEAD") String state,
+      @RequestParam(required = false) @Nullable TaskPriority priority,
+      @RequestParam(defaultValue = "false") boolean due,
       @RequestParam(required = false) @Nullable String error,
       @RequestParam(defaultValue = "50") int limit,
       @RequestParam(defaultValue = "0") int offset) {
@@ -102,9 +110,13 @@ public class AdminTaskController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
     }
     String t = type == null || type.isBlank() ? null : type.strip();
-    List<ErrorGroup> groups = tasks.errorGroups(t, s, ERROR_GROUPS).stream()
-        .map(r -> new ErrorGroup((String) r.get("error"), ((Number) r.get("n")).longValue())).toList();
-    return new TaskPage(tasks.adminCount(t, s, error), groups,
-        tasks.adminList(t, s, error, limit, offset).stream().map(TaskView::of).toList());
+    boolean dueOnly = due && s == TaskState.QUEUED;
+    // a DONE task may keep the error of an earlier try; grouping those read millions of rows to say nothing useful
+    List<ErrorGroup> groups = s == TaskState.DONE ? List.of()
+        : tasks.errorGroups(t, s, priority, dueOnly, ERROR_GROUPS).stream()
+            .map(r -> new ErrorGroup((String) r.get("error"), ((Number) r.get("n")).longValue())).toList();
+    long total = tasks.adminCount(t, s, priority, dueOnly, error, MAX_TOTAL + 1);
+    return new TaskPage(Math.min(total, MAX_TOTAL), total > MAX_TOTAL, groups,
+        tasks.adminList(t, s, priority, dueOnly, error, limit, offset).stream().map(TaskView::of).toList());
   }
 }

@@ -48,7 +48,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Read-only pipeline status for operators (admin token or admin session, {@link AdminAccess}): grouped counts only,
- * nothing that scans the work table beyond a GROUP BY.
+ * those over whole tables kept for a minute.
  */
 @RestController
 @Conditional(AdminAccessConfigured.class)
@@ -62,9 +62,12 @@ public class AdminStatusController {
   static final int MAX_LICENCES = 2000;
   /** {@code /api/admin/http} reads at most this many hours back (the indexer keeps 7 days). */
   static final int MAX_HTTP_HOURS = 168;
+  /** How long the counts of {@code /api/admin/status} are served before they are taken again. */
+  static final Duration COUNTS_FOR = Duration.ofSeconds(60);
   /** The hosts the PDF section lists. */
   static final int PDF_HOSTS = 20;
 
+  /** {@code asOf}: when the counts ({@code tasks}, {@code works}, {@code taskFlow}, {@code pdf}) were taken. */
   public record Status(
       Map<String, Map<String, Long>> tasks,
       Map<String, Map<String, Long>> works,
@@ -82,7 +85,13 @@ public class AdminStatusController {
       List<UnmappedLicence> unmappedLicences,
       Map<String, TaskFlow> taskFlow,
       @Nullable FeedLead feedLead,
-      PdfStatus pdf) {}
+      PdfStatus pdf,
+      Instant asOf) {}
+
+  /** The part of the status that reads whole tables (tasks, works, PDFs), taken at {@code asOf}. */
+  private record Counts(Instant asOf, Map<String, Map<String, Long>> tasks, Map<String, Map<String, Long>> works,
+      Map<String, TaskFlow> taskFlow, List<WorkPdfMapper.StoreSize> pdfStores, long pdfBytesLast30Days,
+      List<PdfLinkMapper.HostOutcome> pdfHosts) {}
 
   /**
    * The PDF route's store: per tree ({@code OPEN}, {@code CLOSED}) the files (distinct by sha256) and bytes, the bytes
@@ -132,6 +141,8 @@ public class AdminStatusController {
   private final PdfLinkMapper pdfLinks;
   private final Clock clock;
   private final AdminAccess access;
+  private @Nullable Counts counts; // guarded by countsLock
+  private final Object countsLock = new Object();
 
   public AdminStatusController(TaskMapper tasks, WorkMapper works, SourceMapper sources, ApiUsageMapper usage,
       HarvestRunMapper runs, IndexMapper index, BackfillMapper backfill, FinderRolloutMapper rollouts,
@@ -158,9 +169,15 @@ public class AdminStatusController {
     this.access = access;
   }
 
+  /**
+   * The counts that read whole tables are kept for a minute ({@code asOf} says when they were taken) and taken by one
+   * request at a time, the others wait for its result; {@code fresh=true} takes them again. The rest is always current.
+   */
   @GetMapping("/api/admin/status")
-  public Status status(@RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given) {
+  public Status status(@RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @RequestParam(defaultValue = "false") boolean fresh) {
     access.check(given);
+    Counts n = counts(fresh);
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     List<Map<String, Object>> usageRows = new ArrayList<>();
     for (Map<String, Object> r : usage.listDay(today)) {
@@ -177,18 +194,32 @@ public class AdminStatusController {
       bySource.put((String) r.get("tier"), ((Number) r.get("n")).longValue());
     }
     LayerContribution c = LayerContribution.of(health.latestContribution(), List.of());
-    return new Status(nested(tasks.countByTypeAndState(), "type", "state"),
-        nested(works.countByStateAndTextLevel(), "state", "text_level"), bySource, usageRows, runs.recent(RUNS),
+    return new Status(n.tasks(), n.works(), bySource, usageRows, runs.recent(RUNS),
         index.releases(LISTED).stream().map(r -> new XrReleaseStatus(r.key(), r.alias(), r.state(), r.current(),
             r.keysTotal(), r.keysLost(), r.switchStarted(), r.switchedAt())).toList(),
         backfill.recentSummaries(LISTED), rollouts.list(LISTED), health.latest(HEALTH_DAYS),
         nested(routes.countByLayerAndStatus(), "layer", "status"), c.total(), c.byCountry(),
-        institutional(today), licences.list(null, false, LICENCES), taskFlow(),
-        feedLead.newest(), pdf(usageRows));
+        institutional(today), licences.list(null, false, LICENCES), n.taskFlow(),
+        feedLead.newest(), pdf(n, usageRows), n.asOf());
   }
 
-  private PdfStatus pdf(List<Map<String, Object>> usageToday) {
-    Instant since = clock.instant().minus(Duration.ofDays(30));
+  private Counts counts(boolean fresh) {
+    Instant asked = clock.instant();
+    synchronized (countsLock) {
+      // taken by the request this one waited for: fresh enough for either
+      Instant oldest = fresh ? asked : asked.minus(COUNTS_FOR);
+      if (counts == null || counts.asOf().isBefore(oldest)) {
+        Instant now = clock.instant();
+        Instant since = now.minus(Duration.ofDays(30));
+        counts = new Counts(now, nested(tasks.countByTypeAndState(), "type", "state"),
+            nested(works.countByStateAndTextLevel(), "state", "text_level"), taskFlow(now), pdfs.sizes(),
+            pdfs.bytesSince(since), pdfLinks.hostOutcomes(since, PDF_HOSTS));
+      }
+      return counts;
+    }
+  }
+
+  private static PdfStatus pdf(Counts n, List<Map<String, Object>> usageToday) {
     Map<String, Long> used = new LinkedHashMap<>();
     used.put("PDF", 0L);
     used.put("PDF_BACKFILL", 0L);
@@ -198,12 +229,11 @@ public class AdminStatusController {
         used.put((String) r.get("service"), ((Number) r.get("calls")).longValue());
       }
     }
-    return new PdfStatus(pdfs.sizes(), pdfs.bytesSince(since), used, pdfLinks.hostOutcomes(since, PDF_HOSTS));
+    return new PdfStatus(n.pdfStores(), n.pdfBytesLast30Days(), used, n.pdfHosts());
   }
 
   /** {@link TaskFlow} per type that has QUEUED tasks or finished one in the last day, by type name. */
-  private Map<String, TaskFlow> taskFlow() {
-    Instant now = clock.instant();
+  private Map<String, TaskFlow> taskFlow(Instant now) {
     Map<String, Map<String, Long>> due = new TreeMap<>();
     Map<String, Long> waiting = new TreeMap<>();
     Map<String, Instant> oldest = new TreeMap<>();

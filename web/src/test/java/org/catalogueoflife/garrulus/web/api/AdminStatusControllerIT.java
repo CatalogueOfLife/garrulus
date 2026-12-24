@@ -30,7 +30,7 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
   }
 
   HttpResponse<String> get(String token) throws Exception {
-    return get(token, "/api/admin/status");
+    return get(token, "/api/admin/status?fresh=true"); // the counts are kept for a minute
   }
 
   HttpResponse<String> get(String token, String path) throws Exception {
@@ -73,6 +73,28 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/apiUsage/0/remainingUsd").asDouble()).isEqualTo(0.0988);
     assertThat(s.path("harvestRuns").size()).isEqualTo(20);
     assertThat(s.at("/harvestRuns/0/adapter").asString()).isEqualTo("OPENALEX_LIVE");
+  }
+
+  @Test
+  void keepsTheCountsForAMinuteAndSaysWhenTheyWereTaken() throws Exception {
+    jdbc.update("INSERT INTO task (type, priority) VALUES ('RESOLVE_CONTENT', 0)");
+    ObjectMapper json = new ObjectMapper();
+    JsonNode first = json.readTree(get("test-token").body());
+    java.time.Instant asOf = java.time.Instant.parse(first.path("asOf").asString());
+    assertThat(asOf).isCloseTo(java.time.Instant.now(),
+        org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MINUTES));
+
+    jdbc.update("INSERT INTO task (type, priority) VALUES ('RESOLVE_CONTENT', 0)");
+    jdbc.update("INSERT INTO api_usage (service, day, calls, usd) VALUES ('PDF', (now() AT TIME ZONE 'UTC')::date, 12, 0)");
+    JsonNode kept = json.readTree(get("test-token", "/api/admin/status").body());
+    assertThat(kept.path("asOf")).isEqualTo(first.path("asOf"));
+    assertThat(kept.at("/tasks/RESOLVE_CONTENT/QUEUED").asLong()).isEqualTo(1);
+    assertThat(kept.at("/taskFlow/RESOLVE_CONTENT/due/LIVE").asLong()).isEqualTo(1);
+    assertThat(kept.at("/pdf/usageToday/PDF").asLong()).isEqualTo(12); // what costs nothing is always current
+
+    JsonNode fresh = json.readTree(get("test-token").body());
+    assertThat(java.time.Instant.parse(fresh.path("asOf").asString())).isAfter(asOf);
+    assertThat(fresh.at("/tasks/RESOLVE_CONTENT/QUEUED").asLong()).isEqualTo(2);
   }
 
   @Test

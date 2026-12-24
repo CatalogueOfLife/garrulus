@@ -125,13 +125,15 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   kept, works created) and `finderRollouts` (config hash, started, enqueued, baseline), each the newest 20, and
   `taskFlow` per task type: QUEUED `due` now by priority and `waiting` for a later `run_after` (re-checks, deferrals),
   `doneLastHour`, `doneLastDay`, `medianSeconds`/`p90Seconds` of the last hour's run times and `oldestDue` (the earliest
-  `run_after` of a due task). The admin pages show one tab at a time (`?tab=` in the address; 2026-12-14): the Tasks page
+  `run_after` of a due task). The counts over whole tables (`tasks`, `works`, `taskFlow`, the stores and hosts of `pdf`) are
+  kept for 60 s and taken by one request at a time while the others wait for it; `asOf` says when they were taken and
+  `fresh=true` takes them again. The admin pages show one tab at a time (`?tab=` in the address; 2026-12-14): the Tasks page
   has "By type" (`tasks`, every count a link to the list), "Flow" (`taskFlow`), "Errors" and the task list; the Status page
   has Services (default), Harvest (runs, API usage, feed lead, sources by tier), Outbound HTTP (from `/api/admin/http`:
   hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time), Index (works, XR
   releases, backfill runs, finder rollouts), PDFs and Licences; `/api/admin/status` is asked only by a tab that shows it.
-  Only COUNT/GROUP BY queries, but they scan the whole task and work tables, which grow with the backlog: poll it every
-  few minutes, not in a tight loop.
+  Only COUNT/GROUP BY queries, but they read whole tables or indexes, which grow with the backlog: `fresh=true` is for a
+  button, not for polling.
 - `GET /api/admin/search` (admin Status page, "Index" tab, `SearchIndexSection`): `{"alias","version","live":{name,docs (works),
   primaryBytes,totalBytes,created,cursor:{xid,seq},swappedAt,syncedAt,lastError}|null,"building":{name,builtUntilId,maxListedId,
   docs,created}|null,"outbox":{rows,oldestSeconds},"failures":[newest 50],"nodes":[{node,totalBytes,usedBytes,availBytes}]|null,
@@ -145,10 +147,14 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   poller: 202 `{"id"}`, 404 for an unknown id or a service the running indexer no longer has. The admin Status page's
   "Services" tab (the default of `/admin/status`) lists them, refreshed every 30 s (every 3 s while a test waits), with "Test
   now" per row, the last test's result under it and a greyed row for a service no longer configured.
-- `GET /api/admin/tasks?type=&state=DEAD&error=&limit=50&offset=` (state QUEUED, RUNNING, DONE or DEAD, default DEAD;
-  limit at most 500): `{"total","errors","items"}`, the tasks newest first with payload, attempts, `lastError`,
-  `created`, `started`, `finished`, and `errors`, the last errors of all tasks of that type and state grouped by their
-  first 300 characters with every run of digits written `#` (top 30); `error=<such a key>` keeps one group. The admin
+- `GET /api/admin/tasks?type=&state=DEAD&priority=&due=&error=&limit=50&offset=` (state QUEUED, RUNNING, DONE or DEAD,
+  default DEAD; `priority` LIVE, REPROCESS, BACKGROUND or BACKFILL; `due=true` keeps the QUEUED tasks whose `run_after` is
+  past, as `taskFlow.due` counts them, and changes nothing for another state; limit at most 500):
+  `{"total","totalCapped","errors","items"}`, the tasks newest first (ended ones by their end, live ones by when they were
+  queued) with payload, attempts, `lastError`, `created`, `started`, `finished`. `total` is counted up to 10,000;
+  `totalCapped` is true when there are more. `errors`: the last errors of all tasks the other filters keep, grouped by their
+  first 300 characters with every run of digits written `#` (top 30; tasks without an error are in no group, and there are
+  none for DONE); `error=<such a key>` keeps one group. The admin
   Tasks page (`/admin/tasks`): its "Errors" tab groups them, a group opens the list tab (`?tab=list`, named after the
   state, "Dead tasks" by default) filtered by it; a link with `type`, `state` or `error` but no `tab` opens the list. DEAD
   tasks are never purged.
