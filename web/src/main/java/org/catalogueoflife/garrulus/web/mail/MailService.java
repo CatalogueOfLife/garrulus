@@ -26,6 +26,9 @@ public class MailService {
 
   private static final Logger LOG = LoggerFactory.getLogger(MailService.class);
 
+  /** What a request whose mail did not go out answers (503). */
+  public static final String NOT_SENT = "the mail could not be sent, try again later";
+
   private final ObjectProvider<JavaMailSender> sender;
   private final String from;
 

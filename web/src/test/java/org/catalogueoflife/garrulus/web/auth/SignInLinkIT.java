@@ -79,6 +79,28 @@ class SignInLinkIT extends AbstractAuthIT {
     assertThat(b.cookie("SESSION")).isEmpty();
   }
 
+  /** "Check your inbox" for a mail that never went out would leave the user waiting for it. */
+  @Test
+  void mailThatCannotBeSentIsSaid() throws Exception {
+    String unknown = address("nobody");
+    String known = address("known");
+    emailUser(known, null);
+    Browser b = browser();
+    mail.failing(true);
+    for (int i = 0; i < 4; i++) {
+      for (String email : List.of(unknown, known)) {
+        HttpResponse<String> r = b.json("POST", "/api/auth/link", "{\"email\":\"" + email + "\"}", false);
+        assertThat(r.statusCode()).isEqualTo(503);
+        assertThat(r.body())
+            .isEqualTo("{\"status\":503,\"error\":\"the mail could not be sent, try again later\"}");
+      }
+    }
+    // those four do not count against the address: it works as soon as the mail host is back
+    mail.failing(false);
+    assertThat(b.json("POST", "/api/auth/link", "{\"email\":\"" + known + "\"}", false).statusCode()).isEqualTo(202);
+    assertThat(mail.to(known)).hasSize(1);
+  }
+
   @Test
   void tokenSingleUse() throws Exception {
     String email = address("once");

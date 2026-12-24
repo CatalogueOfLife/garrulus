@@ -46,6 +46,17 @@ public class SignInRateLimiter {
     return true;
   }
 
+  /**
+   * Gives back the newest request of the address, whose mail could not be sent: the user will try again. The IP's stays
+   * counted, so nobody can have the mail host asked without a limit.
+   */
+  synchronized void release(String normalisedEmail) {
+    Deque<Instant> times = byAddress.get(normalisedEmail);
+    if (times != null) {
+      times.pollLast();
+    }
+  }
+
   /** The requests still in the window (pruning the others); 0 for an unknown key. */
   private static int count(Deque<Instant> times, Instant now, Duration window) {
     if (times == null) {

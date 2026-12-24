@@ -55,7 +55,7 @@ public class EmailVerificationService {
   /**
    * Mails a verification link for the address to the address. Whether the address is in use is never looked at
    * here; a request over the sign-in rate limits (per address and client IP) is dropped silently. An invalid address
-   * is a 400.
+   * is a 400, a mail that could not be sent a 503.
    */
   public void request(long userId, @Nullable String rawEmail, String clientIp) {
     String email = AccountService.normaliseEmail(rawEmail);
@@ -67,8 +67,11 @@ public class EmailVerificationService {
     random.nextBytes(bytes);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     tokens.insert(userId, email, sha256(token), clock.instant().plus(TOKEN_VALIDITY));
-    mail.sendVerifyEmail(email, userId, publicUrl + "/verify-email?token=" + token);
     LOG.info("address verification requested by user {}", userId);
+    if (!mail.sendVerifyEmail(email, userId, publicUrl + "/verify-email?token=" + token)) {
+      limiter.release(email);
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MailService.NOT_SENT);
+    }
   }
 
   /**

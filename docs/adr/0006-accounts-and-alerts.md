@@ -49,7 +49,9 @@ Mailpit; deployment is a later stage.
 ### Sign-in: ORCID or an emailed one-time link, sessions in Postgres
 
 - **Email link:** Spring Security's one-time-token login with the JDBC token service (table `one_time_tokens`, created by
-  V7). `POST /api/auth/link` answers the same whatever the address, so it reveals no account. Limits: 3 links per
+  V7). `POST /api/auth/link` answers the same whatever the address, so it reveals no account. A link that could not be
+  mailed (no mail host, or it refuses) is a 503 for every address alike and does not count against the address, only
+  against the IP; `POST /api/me/email` does the same (2026-12-24; before, both said "Check your inbox"). Limits: 3 links per
   address per 15 minutes and 20 per client IP per hour, in memory (`web` is one instance; per-IP limits behind a proxy
   need forwarded headers, a deployment task). The token is valid 15 minutes and single use. A custom authentication
   provider returns the `GarrulusPrincipal` (the user id), so an email-named principal never stays in a session.
