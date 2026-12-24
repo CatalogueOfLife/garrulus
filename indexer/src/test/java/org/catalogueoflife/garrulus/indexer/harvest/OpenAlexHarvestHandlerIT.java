@@ -234,6 +234,39 @@ class OpenAlexHarvestHandlerIT extends AbstractPostgresIT {
     assertThat(runs.get(runId).state()).isEqualTo("DONE");
   }
 
+  private void outageStartedAgo(Duration ago) {
+    // another key than the retry of the same minute would get
+    jdbc.update("UPDATE task SET run_after = now(), dedup_key = dedup_key || '-earlier', payload = "
+        + "jsonb_set(payload, '{outageSince}', to_jsonb(?::text)) WHERE state = 'QUEUED'",
+        Instant.now().minus(ago).toString());
+  }
+
+  /** While its run is alive no other LIVE harvest starts: one page that always fails would stop them all. */
+  @Test
+  void aBatchWithAnEndlessOutageIsGivenUpForTheNext() throws Exception {
+    for (int i = 0; i < 50; i++) source("S9" + (100 + i), true);
+    source("S9999", true); // alone in the second batch
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("S9100"))
+        .willReturn(aResponse().withStatus(500)));
+    stubFor(get(urlPathEqualTo("/works")).withQueryParam("filter", containing("S9999"))
+        .willReturn(okJson(works(null, "S9999", "W1S9999"))));
+
+    queue.enqueue("HARVEST_OPENALEX", "{\"window\":\"LIVE\"}", TaskPriority.LIVE, null);
+    assertThat(step()).isTrue();
+    outageStartedAgo(Duration.ofDays(2));
+    assertThat(step()).isTrue(); // still within the limit: deferred again
+    assertThat(step()).isFalse();
+    assertThat(((String) queued("HARVEST_OPENALEX").get("payload"))).contains("outageSince");
+
+    outageStartedAgo(Duration.ofDays(4));
+    assertThat(drain()).isEqualTo(2); // the batch is given up, then the second one is read
+    assertThat(jdbc.queryForList("SELECT openalex_id FROM work", String.class)).containsExactly("W1S9999");
+    HarvestRun run = runs.recent(1).getFirst();
+    assertThat(run.state()).isEqualTo("DONE");
+    assertThat(run.error()).contains("batch 0 given up", "HTTP 500");
+    assertThat(count("SELECT count(*) FROM source WHERE last_harvested IS NOT NULL")).isEqualTo(1);
+  }
+
   @Test
   void nonRetryableProblemFailsTheRun() throws Exception {
     source("S806", true);

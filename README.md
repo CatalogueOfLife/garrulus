@@ -195,7 +195,7 @@ Cron expressions are UTC with six fields.
 | `GARRULUS_HARVEST_SWEEP_CRON` | `garrulus.harvest.sweep-cron` | `0 0 4 * * SUN` | Weekly OpenAlex sweep. |
 | `GARRULUS_HARVEST_CROSSREF_CRON` | `garrulus.harvest.crossref-cron` | `0 0 3 * * *` | Daily Crossref harvest. |
 | `GARRULUS_HARVEST_OUTAGE_DELAY` | `garrulus.harvest.outage-delay` | `30m` | A harvest page that meets an outage is tried again after this delay. |
-| `GARRULUS_HARVEST_OUTAGE_ROUTE_LIMIT` | `garrulus.harvest.outage-route-limit` | `3d` | A route's harvest page that has met an outage this long (or a 401, 403, 404 or 410, on a route that worked before) is given up: a LIVE or onboarding route becomes BROKEN. |
+| `GARRULUS_HARVEST_OUTAGE_ROUTE_LIMIT` | `garrulus.harvest.outage-route-limit` | `3d` | A route's harvest page that has met an outage this long (or a 401, 403, 404 or 410, on a route that worked before) is given up: a LIVE or onboarding route becomes BROKEN. An OpenAlex batch is given up after the same time and the run goes on with the next. |
 | `GARRULUS_OPENALEX_BASE_URL` | `garrulus.openalex.base-url` | `https://api.openalex.org` | OpenAlex API. |
 | `OPENALEX_API_KEY` | `garrulus.openalex.api-key` | blank | OpenAlex API key (free, recommended). |
 | `GARRULUS_OPENALEX_MAX_DAILY_USD` | `garrulus.openalex.max-daily-usd` | `1.00` | Daily OpenAlex spending cap. |

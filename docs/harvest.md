@@ -146,7 +146,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   site is down for good or answers that page with a 5xx every time (Arnaldoa's OAI set answered HTTP 500 for 11 days,
   534 deferrals, and the route never became BROKEN). The run is FAILED, a LIVE or ONBOARDING route becomes BROKEN with
   the error and "failing since" (`VERIFY_ROUTE` revives it), a BACKFILL only records the error on the route; the task
-  ends DONE. Jobs without a route (OpenAlex, Crossref and the other fixed APIs) wait out any outage.
+  ends DONE. Jobs without a route (Crossref and the other fixed APIs) wait out any outage; the OpenAlex harvest gives up
+  the batch of journals that has met one this long, notes it on the run and goes on with the next batch, for no other
+  harvest of that window starts while the run is alive.
   A 401, 403, 404 or 410 on a route that harvested before (`last_ok` is set) counts as such an outage too, asked again
   every 3 hours instead of every 30 minutes: one hour of 403 from onlinelibrary.wiley.com used up all attempts of 115
   feeds on 2026-12-14 and stopped them until somebody noticed. On a route that never harvested it fails the job as before.
