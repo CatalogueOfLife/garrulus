@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, CloseButton, Pagination, Skeleton, TextInput } from '@mantine/core';
+import { Alert, Button, Pagination, Skeleton, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, filterFromParams, filterToParams, getCollection, getTaxGroups, listSources, searchWorks, TAXGROUP_NONE, withNamedDefault, type FacetName, type WorkFilter } from '../api';
+import { ApiError, filterFromParams, filterToParams, getClbTaxon, getTaxGroups, getXr, listSources, searchWorks, TAXGROUP_NONE, withNamedDefault, type FacetName, type WorkFilter } from '../api';
 import { withMentionedIn } from '../components/MentionedInFilter';
+import { FilterChips } from '../components/FilterChips';
 import { FollowActions } from '../components/FollowActions';
 import { FilterSidebar, activeFilterCount } from '../components/FilterSidebar';
 import { FrontChips, FrontGrid, isFrontPageFilter } from '../components/FrontPage';
@@ -26,7 +27,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filter = filterFromParams(params);
-  const taxonLabel = params.get('taxonLabel') ?? undefined;
+  const givenLabel = params.get('taxonLabel') ?? undefined;
   // named works unless the address says otherwise (hasNames=all: every work)
   const apiFilter: WorkFilter = withNamedDefault({ ...filter, limit: String(PAGE_SIZE) });
   // the field follows the URL (back, forward, links) but is not remounted, so it keeps the focus after Enter
@@ -39,14 +40,16 @@ export function SearchPage() {
     placeholderData: (prev) => prev,
   });
   const groups = useQuery({ queryKey: ['taxgroups'], queryFn: getTaxGroups, staleTime: Infinity });
-  // the collection filter's chip names it; until its title arrives (or when it is unknown) the slug stands
-  const collection = useQuery({
-    queryKey: ['collection', filter.collection],
-    queryFn: () => getCollection(filter.collection!),
-    enabled: !!filter.collection,
+  // a taxon picked here comes with its label in the address, one from another page's link is looked up
+  const xr = useQuery({ queryKey: ['xr'], queryFn: getXr, staleTime: Infinity });
+  const taxon = useQuery({
+    queryKey: ['clb-taxon', xr.data?.key, filter.taxon],
+    queryFn: () => getClbTaxon(xr.data!.key, filter.taxon!),
+    enabled: !!filter.taxon && !givenLabel && xr.data !== undefined,
     staleTime: 600_000,
     retry: false,
   });
+  const taxonLabel = givenLabel ?? taxon.data?.name.scientificName;
   const sources = useQuery({ queryKey: ['sources-total'], queryFn: () => listSources({ limit: 1 }), staleTime: 3600_000 });
   // design Newspaper: the newspaper front page while the search has no query and no filter but a chip's
   const [design] = useDesign();
@@ -63,7 +66,7 @@ export function SearchPage() {
   const update = (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => {
     const next = filterToParams({ ...filter, ...patch });
     next.delete('limit');
-    const label = extra && 'taxonLabel' in extra ? extra.taxonLabel : taxonLabel;
+    const label = extra && 'taxonLabel' in extra ? extra.taxonLabel : givenLabel;
     if (label && next.get('taxon')) next.set('taxonLabel', label);
     setParams(next);
   };
@@ -114,12 +117,7 @@ export function SearchPage() {
       <p className={classes.count14}>
         {data && data.results.length ? `${data.total.toLocaleString('en')} works` : '\u00a0'}
       </p>
-      {filter.collection ? (
-        <p className={classes.count14}>
-          <span>Collection: {collection.data?.title ?? filter.collection}</span>
-          <CloseButton size="sm" aria-label="Remove collection filter" onClick={() => update({ collection: undefined, offset: undefined })} />
-        </p>
-      ) : null}
+      <FilterChips filter={filter} taxonLabel={taxonLabel} onChange={update} />
       {groupOnly && filter.language?.length ? <p className={classes.count14}>Feeds and follows do not filter by language.</p> : null}
     </HeadRow>
   );

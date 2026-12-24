@@ -25,11 +25,12 @@ const LEVELS = ['TAXONOMIC', 'SPECIES', 'BROAD'];
 const CODES = ['ZOOLOGICAL', 'BOTANICAL', 'BACTERIAL', 'VIRUS'];
 
 /**
- * The filters the sidebar sets that are on; a year range counts once, the text search is no filter, and neither is the
- * default "Has scientific names" (switching it off counts).
+ * The filters that are on, those only a link sets included (`FilterChips`); a year range counts once, the text search is no
+ * filter, and neither is the default "Has scientific names" (switching it off counts).
  */
 export function activeFilterCount(f: WorkFilter): number {
-  const on = [f.taxon, f.collection, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length];
+  const on = [f.taxon, f.collection, f.taxgroup, f.code, f.level?.length, f.hasActs, !namedOnly(f), f.subfield, f.oa, f.yearFrom || f.yearTo, f.mentionedIn?.length, f.language?.length,
+    f.name, f.mainSubjectOnly === 'true', f.source, f.country, f.hasSpecies, f.actType];
   return on.filter(Boolean).length;
 }
 

@@ -32,6 +32,38 @@ describe('SearchPage in design Archive', () => {
     await waitFor(() => expect(screen.queryByText('Collection: ZOBODAT')).toBeNull());
   });
 
+  it('namesTheFiltersOnlyALinkSetsAndRemovesThem', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      xrHandler,
+      taxGroupHandler,
+      sourcesHandler(),
+      http.get('https://api.checklistbank.org/dataset/316691/taxon/T1', () => HttpResponse.json({ id: 'T1', name: { scientificName: 'Carabus', rank: 'genus' } })),
+      http.get('/api/names/5', () => HttpResponse.json({ id: 5, name: 'Carabus auratus', kind: 'BINOMIAL', rank: 'SPECIES', timeline: [] })),
+      http.get('/api/sources/7', () => HttpResponse.json({ id: 7, title: 'Zootaxa', codes: [], taxgroups: [], subfields: [], years: [], recentWorks: [] })),
+      http.get('/api/works', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
+      }),
+    );
+    renderApp(<SearchPage />, '/?taxon=T1&mainSubjectOnly=true&name=5&source=7&country=BR&hasSpecies=true&actType=SP_NOV');
+    const chips = await screen.findByRole('list', { name: 'Set filters' });
+    expect(await within(chips).findByRole('link', { name: 'Carabus' })).toHaveAttribute('href', '/taxon/T1');
+    expect(await within(chips).findByRole('link', { name: 'Carabus auratus' })).toHaveAttribute('href', '/name/5');
+    expect(await within(chips).findByRole('link', { name: 'Zootaxa' })).toHaveAttribute('href', '/source/7');
+    expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Taxon: Carabus', 'Name: Carabus auratus',
+      'As main subject only', 'Journal: Zootaxa', 'Journals from: Brazil', 'Naming species', 'With act: sp. nov.']);
+    expect(screen.getByRole('button', { name: 'Filters (7)' })).toBeInTheDocument();
+    // the taxon field of the sidebar shows the name too, not the id
+    expect(within(screen.getByRole('group', { name: 'Filters' })).getByText('Carabus')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(chips).getByRole('button', { name: 'Remove main subject filter' }));
+    await waitFor(() => expect(seen.at(-1)!.has('mainSubjectOnly')).toBe(false));
+    expect(seen.at(-1)!.get('taxon')).toBe('T1');
+    await user.click(within(chips).getByRole('button', { name: 'Remove journal filter' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?taxon=T1&name=5&country=BR&hasSpecies=true&actType=SP_NOV'));
+  });
+
   it('filtersRoundTripThroughUrl', async () => {
     const seen: string[] = [];
     server.use(

@@ -175,6 +175,28 @@
   margin-top: var(--gr-space-5);
 }
 
+/* The set filters in a row, each with its remove button. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gr-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.chips a {
+  color: var(--gr-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Read by screen readers, out of sight. */
 .srOnly {
   position: absolute;
