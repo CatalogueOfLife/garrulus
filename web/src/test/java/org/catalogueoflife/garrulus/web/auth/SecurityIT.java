@@ -54,6 +54,19 @@ class SecurityIT extends AbstractAuthIT {
     assertThat(admin.statusCode()).isEqualTo(202);
   }
 
+  /** Apache compresses the SPA's files, not what it proxies: a work page's JSON went out as 870 KB. */
+  @Test
+  void largeAnswersAreCompressed() throws Exception {
+    HttpResponse<byte[]> r = HttpClient.newHttpClient().send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/vocab/taxgroup"))
+            .header("Accept-Encoding", "gzip").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(r.headers().firstValue("Content-Encoding")).contains("gzip");
+    assertThat(r.headers().allValues("Vary")).anyMatch(v -> v.equalsIgnoreCase("accept-encoding"));
+    byte[] plain = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(r.body())).readAllBytes();
+    assertThat(new String(plain, java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(plainGet("/api/vocab/taxgroup").body());
+    assertThat(plain.length).isGreaterThan(2 * r.body().length);
+  }
+
   @Test
   void headIsPublicWhereGetIs() throws Exception {
     long work = jdbc.queryForObject("INSERT INTO work (title, state, origin, text_level) "

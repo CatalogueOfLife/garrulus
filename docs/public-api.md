@@ -60,7 +60,8 @@ proxy targets `http://localhost:18080` on another port (never edit `vite.config.
   `/subscriptions/{id}/feed-token`, `/hits`), `/api/auth/**` (`POST /link`, `GET /config`, `POST /verify-email`,
   `POST /api/auth/logout`), `/api/unsubscribe` and ORCID under `/oauth2`, `/login`, and `/api/admin/**`. XSRF cookie only on those paths.
   Public reads carry no cache headers; `/api/me/**`, `/api/auth/**`, `/login/**` and `/api/admin/**` send
-  `Cache-Control: no-store` (ADR-0006). A `HEAD` is as public as its `GET`.
+  `Cache-Control: no-store` (ADR-0006). A `HEAD` is as public as its `GET`. `web` itself
+  gzips JSON, feeds and pages of 2 KB or more (`server.compression`): Apache compresses only the files it serves.
 - A request body over 64 KB, or 1 MB on `/api/admin/**`, is a 413 before anything parses it (`BodyLimitFilter`), with or
   without a `Content-Length`.
 - Follow types (`POST /api/me/subscriptions`, `type`): `TAXON`, `SOURCE`, `NAME`, `TAXGROUP` and `COLLECTION` (target = the collection's slug, as `collection=` takes it; an unknown slug is a 400 `unknown collection <slug>`). A COLLECTION follow matches like a SOURCE follow, by membership of the work's journal (any journal in `collection_source`, public or not) and not by names, with the same options (`newNamesOnly`, `mainSubjectOnly`, `mentionedIn`, `level`, `includeReferences`, `includeAbstractOnly`, defaults as for SOURCE). Deleting a collection deletes its follows.
