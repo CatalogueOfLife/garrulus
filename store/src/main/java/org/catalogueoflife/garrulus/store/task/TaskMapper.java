@@ -98,6 +98,9 @@ public interface TaskMapper {
       @Param("priority") @Nullable TaskPriority priority, @Param("due") boolean due,
       @Param("error") @Nullable String error, @Param("limit") int limit, @Param("offset") int offset);
 
+  /** One task as {@link #adminList} gives it, or null. */
+  @Nullable TaskRow adminGet(@Param("id") long id);
+
   /** The number of tasks {@link #adminList} pages through, counted up to {@code cap}. */
   long adminCount(@Param("type") @Nullable String type, @Param("state") TaskState state,
       @Param("priority") @Nullable TaskPriority priority, @Param("due") boolean due,
@@ -110,6 +113,12 @@ public interface TaskMapper {
    */
   List<Map<String, Object>> errorGroups(@Param("type") @Nullable String type, @Param("state") TaskState state,
       @Param("priority") @Nullable TaskPriority priority, @Param("due") boolean due, @Param("limit") int limit);
+
+  /**
+   * A DEAD task back to QUEUED, due now, with all its attempts again; the last error stays. 0 when it is not DEAD; a
+   * {@code DuplicateKeyException} when a live task has its dedup key.
+   */
+  int requeueDead(@Param("id") long id);
 
   /** Deletes DONE tasks finished more than the given number of seconds ago; returns the number deleted. */
   int purgeDone(@Param("olderThanSeconds") double olderThanSeconds);

@@ -11,8 +11,10 @@ import org.catalogueoflife.garrulus.store.task.TaskState;
 import org.catalogueoflife.garrulus.web.auth.AdminOrcids;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -24,8 +26,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Enqueues a task by hand and lists tasks with their last error (admin token or admin session, {@link AdminAccess});
- * not mapped at all (404) without either way configured ({@link AdminAccessConfigured}).
+ * Enqueues a task by hand, requeues a dead one and lists tasks with their last error (admin token or admin session,
+ * {@link AdminAccess}); not mapped at all (404) without either way configured ({@link AdminAccessConfigured}).
  */
 @RestController
 @Conditional(AdminAccessConfigured.class)
@@ -82,6 +84,25 @@ public class AdminTaskController {
     String payload = req.payload() == null || req.payload().isNull() ? "{}" : req.payload().toString();
     TaskPriority priority = req.priority() == null ? TaskPriority.LIVE : req.priority();
     return Map.of("id", queue.enqueue(req.type(), payload, priority, req.dedupKey()));
+  }
+
+  /**
+   * A DEAD task back in the queue, due now and with all its attempts again; its last error stays until it fails again.
+   * 409 when it is not DEAD, or when a queued or running task has its dedup key (that one does the same work).
+   */
+  @PostMapping("/api/admin/tasks/{id}/requeue")
+  public TaskView requeue(@RequestHeader(name = AdminOrcids.TOKEN_HEADER, required = false) @Nullable String given,
+      @PathVariable long id) {
+    access.check(given);
+    if (tasks.adminGet(id) == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    int requeued;
+    try {
+      requeued = tasks.requeueDead(id);
+    } catch (DuplicateKeyException e) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "a task with the same key is queued or running", e);
+    }
+    if (requeued == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "only a DEAD task can be requeued");
+    return TaskView.of(tasks.adminGet(id));
   }
 
   /**

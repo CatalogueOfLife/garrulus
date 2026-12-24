@@ -298,11 +298,14 @@
     </if>
   </sql>
 
+  <sql id="rowColumns">id, type, payload, priority, state, attempts, run_after, last_error, dedup_key, created, started,
+    finished</sql>
+
   <!-- Newest first by an index for the two big states: DONE by its end (task_done_finished_idx), QUEUED by its id.
        Ordering them by COALESCE(finished, created) read and sorted every row of the state (8 s for DONE on
        garrulus.app, 2026-12-24); RUNNING and DEAD are few. -->
   <select id="adminList" resultMap="rowResult">
-    SELECT id, type, payload, priority, state, attempts, run_after, last_error, dedup_key, created, started, finished
+    SELECT <include refid="rowColumns"/>
     FROM task <include refid="adminWhere"/>
     ORDER BY
     <choose>
@@ -311,6 +314,10 @@
       <otherwise>COALESCE(finished, created) DESC, id DESC</otherwise>
     </choose>
     LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="adminGet" resultMap="rowResult">
+    SELECT <include refid="rowColumns"/> FROM task WHERE id = #{id}
   </select>
 
   <select id="adminCount" resultType="_long">
@@ -323,6 +330,12 @@
     <include refid="adminTasks"/> AND last_error IS NOT NULL
     GROUP BY 1 ORDER BY n DESC, error LIMIT #{limit}
   </select>
+
+  <!-- the unique index on the keys of live tasks refuses it while another task with the key is queued or running -->
+  <update id="requeueDead">
+    UPDATE task SET state = 'QUEUED', attempts = 0, run_after = now(), finished = NULL
+    WHERE id = #{id} AND state = 'DEAD'
+  </update>
 
   <delete id="purgeDone">
     DELETE FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})

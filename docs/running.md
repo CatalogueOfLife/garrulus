@@ -158,3 +158,6 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   Tasks page (`/admin/tasks`): its "Errors" tab groups them, a group opens the list tab (`?tab=list`, named after the
   state, "Dead tasks" by default) filtered by it; a link with `type`, `state` or `error` but no `tab` opens the list. DEAD
   tasks are never purged.
+- `POST /api/admin/tasks/{id}/requeue` (admin token, or admin session with XSRF): a DEAD task back to QUEUED at its own
+  priority, due now, with 0 attempts; its last error stays until it fails again. 200 with the task as the list gives it, 404
+  for an unknown id, 409 when it is not DEAD or when a queued or running task has its dedup key (that one does the same work).
