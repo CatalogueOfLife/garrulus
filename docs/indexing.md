@@ -163,7 +163,9 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
     one is SWITCHING).
   - `XR_PREMATCH` (`{"key","gen","afterName","afterHint","batch":2000}`) → `XR_GATE` (`{"key","gen"}`) → flip →
     `BUILD_DICTIONARY` (`{"key":k}`) and `XR_REPLACE` (`{"key","batch":500}`) → `XR_FINISH` (`{"key"}`). All steps are
-    chained and idempotent; do not enqueue them by hand except to recover. `XR_CANCEL` (`{"key","refuse":false}`) puts a
+    chained and idempotent; do not enqueue them by hand except to recover. Works that could not be placed (`skipped` in
+    the payload and at the end in the release's note, an ERROR in the log) keep their old placement; the next switch or
+    `REPROCESS_NAMES` places them. `XR_CANCEL` (`{"key","refuse":false}`) puts a
     PREPARING, PREPARED or gate/admin-refused release back to SEEN (or REFUSED); after the flip it is an ERROR no-op.
   - `BACKFILL` (`{"fromYear":2000,"toYear":<this year>,"files":null,"fromFile":0}`, all optional): reads the snapshot
     manifest, creates a run and one `BACKFILL_FILE` (`{"runId","idx","records"}`, never by hand) per file of the slice at

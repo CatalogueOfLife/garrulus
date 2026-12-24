@@ -135,12 +135,17 @@ pre-match and `MATCH_NAMES` are not held up by a step.
   rewrites `work_name`, codes, taxgroups, `has_acts` and `placed_release` and never touches `state`, `indexed_at` or
   `first_indexed_at`; it enqueues no `EVALUATE_HITS`. A work that has a pending index is skipped (its `MATCH_NAMES`
   places it against k). A non-empty batch enqueues the next; an empty batch enqueues `XR_FINISH`.
+  A work that fails on its own (CLB fails on more than three of its names, a broken row) does not hold up the switch
+  (2026-12-24): it is logged, carried in the payload (`skipped`), tried once more after the last batch, and then left in
+  its old placement. An outage, and more than 100 such works, stop the task as before. `XR_FINISH` leaves exactly these
+  works out of its check, writes them into the release's note (`skipped`) and logs them as an ERROR; the next switch, or
+  the work's next indexing, places them.
 - **Finish.** `XR_FINISH` first, without a lock, logs the listed works with a pending index not yet placed in k and
   enqueues `MATCH_NAMES` (dedup `match-pending:<id>:<run>:<sha12>`) for every listed work with a pending index and no
   QUEUED or RUNNING `MATCH_NAMES` (its task ended DEAD, or its enqueue was swallowed by the dedup key of a
   `MATCH_NAMES` still running that had already swapped an earlier pending index in); at most 100,000 per run. The
   admin task `MATCH_PENDING {"limit":n}` (default 1000) runs the same sweep. Then, with the releases locked, it checks
-  that no listed work is unplaced (else it re-enqueues `XR_REPLACE`). Then:
+  that no listed work but the skipped ones is unplaced (else it re-enqueues `XR_REPLACE`). Then:
   - **Follow check.** TAXON follows (paused too) not yet noted since the switch are checked against k. An id is proven
     present by a `name_match` row of k with it as `usage_id`, or by a `work_name` row of a work placed in k with it in
     `taxon_path`; anything else is looked up with `GET /dataset/{k}/taxon/{id}` on the CLB API (never the bundle). FOUND
