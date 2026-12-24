@@ -213,6 +213,11 @@
       AND payload->>'scope' = #{scope} AND payload->>'mode' = #{mode}
   </select>
 
+  <select id="hasLive" resultType="_boolean">
+    SELECT EXISTS (SELECT 1 FROM task WHERE type = #{type} AND state IN ('QUEUED','RUNNING')
+      AND starts_with(dedup_key, #{keyPrefix}))
+  </select>
+
   <resultMap id="queuedFlow" type="org.catalogueoflife.garrulus.store.task.TaskMapper$QueuedFlow">
     <constructor>
       <arg column="type" javaType="string"/>
@@ -281,30 +286,66 @@
   <!-- The grouping key of a task's last error; errorGroups and the error filter of adminList must use the same one. -->
   <sql id="errorKey">regexp_replace(left(COALESCE(last_error, ''), 300), '[0-9]+', '#', 'g')</sql>
 
-  <sql id="adminWhere">
+  <sql id="adminTasks">
     WHERE state = #{state}
     <if test="type != null">AND type = #{type}</if>
-    <if test="error != null">AND <include refid="errorKey"/> = #{error}</if>
+    <if test="priority != null">
+      AND priority = #{priority, typeHandler=org.catalogueoflife.garrulus.store.task.TaskPriorityTypeHandler}
+    </if>
+    <if test="due">AND run_after &lt;= now()</if>
   </sql>
 
+  <sql id="adminWhere">
+    <include refid="adminTasks"/>
+    <if test="error != null">
+      <if test="error != ''">AND last_error IS NOT NULL</if>
+      AND <include refid="errorKey"/> = #{error}
+    </if>
+  </sql>
+
+  <sql id="rowColumns">id, type, payload, priority, state, attempts, run_after, last_error, dedup_key, created, started,
+    finished</sql>
+
+  <!-- Newest first by an index for the two big states: DONE by its end (task_done_finished_idx), QUEUED by its id.
+       Ordering them by COALESCE(finished, created) read and sorted every row of the state (8 s for DONE on
+       garrulus.app, 2026-12-24); RUNNING and DEAD are few. -->
   <select id="adminList" resultMap="rowResult">
-    SELECT id, type, payload, priority, state, attempts, run_after, last_error, dedup_key, created, started, finished
+    SELECT <include refid="rowColumns"/>
     FROM task <include refid="adminWhere"/>
-    ORDER BY COALESCE(finished, created) DESC, id DESC LIMIT #{limit} OFFSET #{offset}
+    ORDER BY
+    <choose>
+      <when test="state.name() == 'DONE'">finished DESC, id DESC</when>
+      <when test="state.name() == 'QUEUED'">id DESC</when>
+      <otherwise>COALESCE(finished, created) DESC, id DESC</otherwise>
+    </choose>
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="adminGet" resultMap="rowResult">
+    SELECT <include refid="rowColumns"/> FROM task WHERE id = #{id}
   </select>
 
   <select id="adminCount" resultType="_long">
-    SELECT count(*) FROM task <include refid="adminWhere"/>
+    SELECT count(*) FROM (SELECT 1 FROM task <include refid="adminWhere"/> LIMIT #{cap}) t
   </select>
 
+  <!-- task_error_idx for the states but DONE -->
   <select id="errorGroups" resultType="map">
     SELECT <include refid="errorKey"/> AS error, count(*) AS n FROM task
-    WHERE state = #{state} <if test="type != null">AND type = #{type}</if>
+    <include refid="adminTasks"/> AND last_error IS NOT NULL
     GROUP BY 1 ORDER BY n DESC, error LIMIT #{limit}
   </select>
 
+  <!-- the unique index on the keys of live tasks refuses it while another task with the key is queued or running -->
+  <update id="requeueDead">
+    UPDATE task SET state = 'QUEUED', attempts = 0, run_after = now(), finished = NULL
+    WHERE id = #{id} AND state = 'DEAD'
+  </update>
+
   <delete id="purgeDone">
-    DELETE FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})
+    DELETE FROM task WHERE id IN (
+      SELECT id FROM task WHERE state = 'DONE' AND finished &lt; now() - make_interval(secs => #{olderThanSeconds})
+      ORDER BY finished LIMIT #{limit})
   </delete>
 
 </mapper>

@@ -86,27 +86,43 @@ public interface TaskMapper {
    */
   long countLiveJob(@Param("type") String type, @Param("scope") String scope, @Param("mode") String mode);
 
+  /** Whether a QUEUED or RUNNING task of the type has a dedup key that starts with {@code keyPrefix}. */
+  boolean hasLive(@Param("type") String type, @Param("keyPrefix") String keyPrefix);
+
   /** Rows type, state, n. */
   List<Map<String, Object>> countByTypeAndState();
 
   /**
-   * Tasks of a state (and type, null: all), newest first; {@code error} keeps those whose {@link #errorGroups} key is
-   * that string.
+   * Tasks of a state (and type and priority, null: all; {@code due}: only those whose run_after is past), newest first:
+   * ended tasks by their end, live ones by when they were queued; {@code error} keeps those whose {@link #errorGroups} key
+   * is that string (empty: no error).
    */
   List<TaskRow> adminList(@Param("type") @Nullable String type, @Param("state") TaskState state,
+      @Param("priority") @Nullable TaskPriority priority, @Param("due") boolean due,
       @Param("error") @Nullable String error, @Param("limit") int limit, @Param("offset") int offset);
 
-  /** The number of tasks {@link #adminList} pages through. */
+  /** One task as {@link #adminList} gives it, or null. */
+  @Nullable TaskRow adminGet(@Param("id") long id);
+
+  /** The number of tasks {@link #adminList} pages through, counted up to {@code cap}. */
   long adminCount(@Param("type") @Nullable String type, @Param("state") TaskState state,
-      @Param("error") @Nullable String error);
+      @Param("priority") @Nullable TaskPriority priority, @Param("due") boolean due,
+      @Param("error") @Nullable String error, @Param("cap") int cap);
 
   /**
-   * The last errors of the tasks of a state (and type), grouped by their first 300 characters with every run of digits
-   * written {@code #} (ids, counts, status codes and years vary within one kind of error): rows error, n, most first.
+   * The last errors of the tasks of a state (and type, priority, due), grouped by their first 300 characters with every
+   * run of digits written {@code #} (ids, counts, status codes and years vary within one kind of error): rows error, n,
+   * most first. Tasks without an error are in no group.
    */
   List<Map<String, Object>> errorGroups(@Param("type") @Nullable String type, @Param("state") TaskState state,
-      @Param("limit") int limit);
+      @Param("priority") @Nullable TaskPriority priority, @Param("due") boolean due, @Param("limit") int limit);
 
-  /** Deletes DONE tasks finished more than the given number of seconds ago; returns the number deleted. */
-  int purgeDone(@Param("olderThanSeconds") double olderThanSeconds);
+  /**
+   * A DEAD task back to QUEUED, due now, with all its attempts again; the last error stays. 0 when it is not DEAD; a
+   * {@code DuplicateKeyException} when a live task has its dedup key.
+   */
+  int requeueDead(@Param("id") long id);
+
+  /** Deletes at most {@code limit} DONE tasks finished more than the given number of seconds ago; returns how many. */
+  int purgeDone(@Param("olderThanSeconds") double olderThanSeconds, @Param("limit") int limit);
 }

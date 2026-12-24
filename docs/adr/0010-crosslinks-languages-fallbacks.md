@@ -125,6 +125,11 @@ expand-only migrations: **V21 to V24**.
   next page go on, and the sweep picks the put-off targets up. Only when no lookup could ask anything is the task
   deferred as a whole. Before, one lookup (Biodiversity PMC at its cap, the OpenAlex budget, a host down for days)
   stalled every later lookup and the whole paged back-fill, and capped tasks herded at 00:05 UTC.
+- **Nor does a refused one** (2026-12-24). A batch the service refuses for good (a 400 for one odd DOI, an answer over the
+  size cap) is asked again one target at a time; what is refused alone counts as a miss. A lookup that answers for none of its
+  targets, or refuses us (401, 403), counts no try, the next lookups run, and the task fails with its error: a service that
+  refuses everything must show, not turn into misses. The sweep queues no due subjects while those of an earlier day wait:
+  behind a backlog each day queued the same ones again.
 - **Lookups** (each `garrulus.links.<name>.enabled`): works: Crossref (batched `filter=doi:`), OpenAlex (through
   `OpenAlexBudget`), Europe PMC (PMID, PMCID), Biodiversity PMC, BLR (Zenodo), Plazi; journals: Wikidata (one SPARQL
   query per batch of ISSNs: QID, IPNI publication P2008, BPH P4569, BHL title P4327, DOAJ P5115), IPNI publication

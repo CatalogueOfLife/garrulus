@@ -180,7 +180,10 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
   history, any layer's records older than the live window) and while no work lookup is on; the daily sweep catches
   those up (listed works without any `link_attempt` row, cursor `job_cursor` `link-untried:W`, within
   `retry-per-day`; a work no lookup applies to gets a marker row, lookup `none`). `LINK_SOURCE` after a journal's
-  completion and monthly. A miss is asked again after 30 and 180 days, then never. `LINK_WORK {"afterId":0}` at
+  completion and monthly. A miss is asked again after 30 and 180 days, then never; the daily sweep queues the due ones
+  (key `link-due:<W|S>:<day>:<page>`) unless those of an earlier day still wait. A batch the service refuses (one odd DOI) is
+  asked again one by one and what is refused alone counts as a miss; a lookup that answers for none of its targets, or
+  refuses us (401, 403), counts no try, the other lookups run, and the task fails with its error. `LINK_WORK {"afterId":0}` at
   `BACKGROUND` is an optional speed-up (after the M6c deploy or the full backfill); a new lookup back-fills with
   `{"afterId":0,"schemes":[…]}`.
 - `TRANSLATE_TITLE` (M6c): `{"workId":n,"force":false}` or `{"all":true,"afterId":0,"batch":500,"force":false}` (non-Latin

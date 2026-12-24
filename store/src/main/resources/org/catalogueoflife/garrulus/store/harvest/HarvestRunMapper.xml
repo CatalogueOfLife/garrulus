@@ -62,4 +62,11 @@
   <select id="recent" resultMap="result">
     SELECT * FROM harvest_run ORDER BY started DESC, id DESC LIMIT #{limit}
   </select>
+
+  <delete id="purge">
+    DELETE FROM harvest_run r WHERE r.started &lt; #{before}
+      AND (r.state = 'FAILED' OR r.state = 'DONE' AND (r.window_to IS NULL OR EXISTS (
+        SELECT 1 FROM harvest_run n WHERE n.adapter = r.adapter AND n.state = 'DONE'
+          AND (n.window_to, n.id) &gt; (r.window_to, r.id))))
+  </delete>
 </mapper>

@@ -70,8 +70,9 @@ ISSN-L, discovery, sampling, identification, ceased journals and disciplines (M6
   task queued. Due: no sample of the last 365 days, or a newest sample that has articles but no `species_per_article`
   (taken before levels, so it counts as missing; a sample with no articles at all is never due again for that): the
   calibration and the level of journals the index cannot measure (ADR-0009 amendments 2026-12-12 and 2026-12-13). Queue it
-  at `BACKGROUND` (ahead of the history) or `REPROCESS`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years (HTML: of the first year on) wins (at most 20, newest
-  first; with none the route with most articles is kept): Crossref by ISSN (`filter=issn:…,from-pub-date:…,type:journal-article`,
+  at `BACKGROUND` (ahead of the history) or `REPROCESS`, never `LIVE`: `SAMPLE_SOURCE` has no type limit. Routes in order, the first with at least 5 articles of the last 2 years (HTML: of the first year on) **that have an abstract** wins (at most 20, newest
+  first; many publishers give Crossref no abstracts, and bare titles score a journal too low; with none, the route with the most
+  abstracts among those with at least 5 articles is kept, else the one with most articles): Crossref by ISSN (`filter=issn:…,from-pub-date:…,type:journal-article`,
   `sort=published&order=desc`), an OAI route of the source (status VERIFIED or ACTIVE: **an unverified (or BROKEN, PAUSED) route's host is
   never fetched**; at most 3 pages from 2 years ago), Europe PMC by ISSN (`FIRST_PDATE`, `P_PDATE_D desc`), OpenAlex by source id
   (through the budget; a spent budget defers), and last an HTML route (`HtmlLayer.sample`, a VERIFIED or ACTIVE route of

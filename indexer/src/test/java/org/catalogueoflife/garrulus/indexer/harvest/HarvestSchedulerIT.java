@@ -57,6 +57,32 @@ class HarvestSchedulerIT extends AbstractPostgresIT {
         "harvest:crossref:2026-11-14");
   }
 
+  /** Runs of a day `daysAgo`, started then. */
+  private long oldRun(String adapter, int daysAgo, Integer windowTo, String state) {
+    LocalDate to = windowTo == null ? null : TODAY.minusDays(windowTo);
+    long id = runs.start(adapter, to, to);
+    jdbc.update("UPDATE harvest_run SET state = ?, started = timestamptz '2026-11-15 03:00Z' - make_interval(days => ?) "
+        + "WHERE id = ?", state, daysAgo, id);
+    return id;
+  }
+
+  @Test
+  void oldRunsArePurgedButNotTheLastWindowOfAnAdapter() {
+    long farthest = oldRun("CROSSREF", 120, 120, "DONE"); // the harvest goes on from its window
+    long before = oldRun("CROSSREF", 119, 130, "DONE");
+    long covered = oldRun("BLR", 100, 100, "DONE");
+    long gone = oldRun("BLR", 95, null, "FAILED");
+    long open = oldRun("OAI", 100, null, "DEFERRED"); // may still go on
+    long recent = oldRun("BLR", 10, 10, "DONE");
+    long failed = oldRun("BLR", 89, 89, "FAILED");
+
+    scheduler.purgeOldRuns();
+
+    assertThat(jdbc.queryForList("SELECT id FROM harvest_run ORDER BY id", Long.class))
+        .doesNotContain(before, covered, gone).contains(farthest, open, recent, failed);
+    assertThat(runs.latestWindowTo("CROSSREF")).isEqualTo(TODAY.minusDays(120));
+  }
+
   @Test
   void aSecondFireAddsNothing() {
     doneRun(TODAY.minusDays(4), "DONE");

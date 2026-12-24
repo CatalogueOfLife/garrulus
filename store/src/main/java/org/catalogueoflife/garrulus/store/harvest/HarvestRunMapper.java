@@ -1,5 +1,6 @@
 package org.catalogueoflife.garrulus.store.harvest;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -39,4 +40,10 @@ public interface HarvestRunMapper {
 
   /** Most recently started first. */
   List<HarvestRun> recent(@Param("limit") int limit);
+
+  /**
+   * Deletes the ended runs (DONE, FAILED) started before the given time, but not the DONE run of an adapter whose window
+   * reaches farthest: the harvests read from there on ({@link #latestDoneWindowTo}). Returns how many.
+   */
+  int purge(@Param("before") Instant before);
 }

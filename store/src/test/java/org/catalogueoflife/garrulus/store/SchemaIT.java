@@ -131,6 +131,15 @@ class SchemaIT extends AbstractPostgresIT {
   }
 
   @Test
+  void v40BuildsItsIndexes() {
+    assertThat(jdbc.queryForList("SELECT i.indexrelid::regclass::text FROM pg_index i WHERE i.indisvalid "
+        + "AND i.indexrelid::regclass::text IN ('work_sighting_source_idx', 'harvest_run_adapter_window_idx', "
+        + "'harvest_run_started_idx', 'task_error_idx', 'work_state_text_level_idx', 'work_state_idx')", String.class))
+        .containsExactlyInAnyOrder("work_sighting_source_idx", "harvest_run_adapter_window_idx",
+            "harvest_run_started_idx", "task_error_idx", "work_state_text_level_idx");
+  }
+
+  @Test
   void m4TablesExist() {
     for (String t : new String[] {"app_user", "subscription", "hit", "digest", "email_token", "spring_session",
         "spring_session_attributes", "one_time_tokens"}) {

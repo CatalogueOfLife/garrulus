@@ -49,8 +49,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Reads the newest articles (title and abstract) of a candidate journal, without keeping anything. The routes in order
- * of cost, the first that yields at least {@value #ENOUGH} articles of the last two years wins; at most {@value #MAX}
- * newest articles are returned:
+ * of cost, the first that yields at least {@value #ENOUGH} articles of the last two years with an abstract wins; at most
+ * {@value #MAX} newest articles are returned:
  * <ol>
  *   <li>{@code CROSSREF} by the journal's ISSNs;
  *   <li>{@code OAI}: a route of the source whose status is VERIFIED or ACTIVE (never PENDING, BROKEN or PAUSED), at most 3 pages from two years
@@ -62,9 +62,12 @@ import tools.jackson.databind.JsonNode;
  *       {@code garrulus.first-year} on (no two-year window), with a PDF's text for the ones without an abstract (see
  *       {@link #html}); a PENDING route (a candidate's unverified one) is never read.
  * </ol>
- * When no route reaches {@value #ENOUGH}, the route with the most articles is returned (a small sample, which the score
- * counts as none); with no article at all the route is null. A route that fails for good is skipped; a service that is
- * down (retryable) or a spent OpenAlex budget is a {@link ServiceOutageException}, so the task is deferred.
+ * When no route has that many abstracts, the one with the most abstracts among those with at least {@value #ENOUGH}
+ * articles is returned: names are in abstracts, and many publishers give Crossref none, so its bare titles would score
+ * a journal too low that another route can measure. When none reaches {@value #ENOUGH} articles, the route with the most
+ * is returned (a small sample, which the score counts as none); with no article at all the route is null. A route that
+ * fails for good is skipped; a service that is down (retryable) or a spent OpenAlex budget is a
+ * {@link ServiceOutageException}, so the task is deferred.
  */
 @Component
 public class SampleFetcher {
@@ -150,13 +153,25 @@ public class SampleFetcher {
     boolean[] gap = {false};
     for (String route : List.of("CROSSREF", "OAI", "EUROPEPMC", "OPENALEX", "HTML")) {
       List<SampleArticle> got = read(route, s, issns, from, gap, settle);
-      if (got.size() >= ENOUGH) return new Sample(route, got);
-      if (got.size() > best.articles().size()) best = new Sample(route, got);
+      if (abstracts(got) >= ENOUGH) return new Sample(route, got);
+      if (better(got, best.articles())) best = new Sample(route, got);
     }
+    if (best.articles().size() >= ENOUGH) return best;
     // no route reached ENOUGH and an HTML route could not be read yet (unverified, its site switched off, no PDF text
     // to be had): what the others gave is no measure of the journal, and a stored row would keep it from being
     // sampled for a year
     return gap[0] ? Sample.NOT_MEASURED : best;
+  }
+
+  private static long abstracts(List<SampleArticle> articles) {
+    return articles.stream().filter(SampleArticle::hasAbstract).count();
+  }
+
+  /** {@link #ENOUGH} articles before fewer; then, with enough of them, more abstracts; else more articles. */
+  private static boolean better(List<SampleArticle> a, List<SampleArticle> b) {
+    boolean enough = a.size() >= ENOUGH;
+    if (enough != b.size() >= ENOUGH) return enough;
+    return enough ? abstracts(a) > abstracts(b) : a.size() > b.size();
   }
 
   private List<SampleArticle> read(String route, Source s, List<String> issns, LocalDate from, boolean[] gap,

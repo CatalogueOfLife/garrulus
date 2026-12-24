@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.store.ident.IdScheme;
 import org.catalogueoflife.garrulus.store.ident.Identifier;
 
@@ -19,6 +20,8 @@ class ScriptedLookup implements IdentifierLookup {
   final List<List<LinkTarget>> asked = new ArrayList<>();
   /** What a call throws; a supplier that returns null lets that call answer. */
   volatile Supplier<RuntimeException> failure;
+  /** Targets the service refuses for good, alone or in a batch. */
+  final java.util.Set<Long> refused = ConcurrentHashMap.newKeySet();
   volatile boolean enabled = true;
   volatile boolean applies = true;
   int batchSize = 1;
@@ -41,6 +44,7 @@ class ScriptedLookup implements IdentifierLookup {
     answers.clear();
     asked.clear();
     failure = null;
+    refused.clear();
     enabled = enabledByDefault;
     applies = true;
     batchSize = 1;
@@ -62,6 +66,9 @@ class ScriptedLookup implements IdentifierLookup {
     asked.add(List.copyOf(batch));
     RuntimeException f = failure == null ? null : failure.get();
     if (f != null) throw f;
+    if (batch.stream().anyMatch(t -> refused.contains(t.id()))) {
+      throw new HttpProblem(java.net.URI.create("https://example.org/x"), 400, false, "refused", null);
+    }
     Map<Long, List<Identifier>> out = new java.util.HashMap<>();
     for (LinkTarget t : batch) if (answers.containsKey(t.id())) out.put(t.id(), answers.get(t.id()));
     return out;

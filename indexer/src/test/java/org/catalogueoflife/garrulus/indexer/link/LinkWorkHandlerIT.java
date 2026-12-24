@@ -312,6 +312,58 @@ class LinkWorkHandlerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aTargetTheServiceRefusesIsAMissAndTheRestOfItsBatchIsAnswered() {
+    long w1 = indexed();
+    long bad = indexed();
+    long w3 = indexed();
+    laterLookup.enabled = true;
+    workLookup.batchSize = 3;
+    workLookup.answers.put(w3, List.of(new Identifier("TESTDB", "3")));
+    workLookup.refused.add(bad);
+
+    handler.handle(task(ids(w1, bad, w3)));
+
+    assertThat(attempt(w1)).containsEntry("attempts", 1).containsEntry("found", false);
+    assertThat(attempt(bad)).containsEntry("attempts", 1).containsEntry("found", false);
+    assertThat(until(attempt(bad).get("next_try"))).isBetween(Duration.ofDays(29), Duration.ofDays(31));
+    assertThat(attempt(w3)).containsEntry("found", true);
+    assertThat(attempt(bad, "test-later")).containsEntry("attempts", 1); // the next lookup still ran for it
+  }
+
+  @Test
+  void aLookupThatStartsToRefuseUsCountsNoMisses() {
+    long w1 = indexed();
+    long w2 = indexed();
+    java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
+    workLookup.failure = () -> n.incrementAndGet() == 1 ? null
+        : new HttpProblem(URI.create("https://example.org/x"), 403, false, "blocked", null);
+
+    assertThatThrownBy(() -> handler.handle(task(ids(w1, w2)))).isInstanceOf(HttpProblem.class);
+
+    assertThat(jdbc.queryForList("SELECT subject_id FROM link_attempt", Long.class)).containsExactly(w1);
+  }
+
+  @Test
+  void aLookupThatRefusesEverythingFailsTheTaskAfterTheOthersRanAndCountsNothing() {
+    long w1 = indexed();
+    long w2 = indexed();
+    laterLookup.enabled = true;
+    workLookup.batchSize = 2;
+    workLookup.failure = () -> new HttpProblem(URI.create("https://example.org/x"), 400, false, "blocked", null);
+
+    assertThatThrownBy(() -> handler.handle(task(ids(w1, w2)))).isInstanceOf(HttpProblem.class)
+        .hasMessageContaining("blocked");
+
+    assertThat(jdbc.queryForList("SELECT DISTINCT lookup FROM link_attempt", String.class)).containsExactly("test-later");
+    assertThat(laterLookup.calls()).isEqualTo(2);
+
+    workLookup.failure = null; // the task's next attempt asks only what is left
+    handler.handle(task(ids(w1, w2)));
+    assertThat(laterLookup.calls()).isEqualTo(2);
+    assertThat(attempt(w1)).containsEntry("attempts", 1);
+  }
+
+  @Test
   void aDeferredTargetCountsItsFirstRealTryAsTheFirstAttempt() {
     long w = indexed();
     workLookup.failure = () -> new HttpProblem(URI.create("https://example.org/x"), 503, true, "down", null);
@@ -491,6 +543,22 @@ class LinkWorkHandlerIT extends AbstractPostgresIT {
     handler.handle(task("{\"ids\":[" + w1 + "," + w2 + "]}")); // w1 is due again, w2 not
     assertThat(workLookup.calls()).isEqualTo(before + 1);
     assertThat(attempt(w1)).containsEntry("attempts", 2);
+  }
+
+  @Test
+  void dueSubjectsAreNotQueuedAgainWhileAnEarlierSweepWaits() {
+    long w1 = indexed();
+    handler.handle(task("{\"afterId\":0}"));
+    makeDue(w1);
+    assertThat(sweep()).isEqualTo(1);
+    // the next day: the task of the day before still waits behind the backlog
+    jdbc.update("UPDATE task SET dedup_key = 'link-due:W:2026-01-01:0' WHERE type = 'LINK_WORK'");
+
+    assertThat(sweep()).isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'LINK_WORK'", Long.class)).isEqualTo(1);
+
+    jdbc.update("UPDATE task SET state = 'DEAD' WHERE type = 'LINK_WORK'");
+    assertThat(sweep()).isEqualTo(1);
   }
 
   private Object nextTry(long work) {

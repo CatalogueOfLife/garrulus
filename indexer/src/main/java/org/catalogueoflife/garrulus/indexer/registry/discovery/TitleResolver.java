@@ -61,14 +61,15 @@ public class TitleResolver {
         LOG.warn("{} title '{}' not resolved: {}", origin, row.title(), e.toString());
         issns = null;
       }
-      titles.markResolved(origin, row.titleKey(), issns, clock.instant());
       if (issns == null) {
         unmatched++;
-        continue;
+      } else {
+        // the ISSNs are Crossref's for the one journal with that title: identity evidence
+        offers.offer(new Candidate(origin, row.titleKey(), issns, row.title(), null, null, null, row.detail(),
+            List.of(), null, true));
       }
-      // the ISSNs are Crossref's for the one journal with that title: identity evidence
-      offers.offer(new Candidate(origin, row.titleKey(), issns, row.title(), null, null, null, row.detail(),
-          List.of(), null, true));
+      // last: a retry skips a marked title for STALE, so an offer that failed (a deferral, a restart) would be lost
+      titles.markResolved(origin, row.titleKey(), issns, clock.instant());
     }
     LOG.info("{} titles: {} of {} not found in Crossref; {}", origin, unmatched, rows.size(), offers.summary());
     return rows.size() < size ? null : rows.getLast().titleKey();

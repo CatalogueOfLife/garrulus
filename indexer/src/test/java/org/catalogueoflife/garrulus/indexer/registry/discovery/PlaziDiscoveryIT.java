@@ -58,6 +58,10 @@ class PlaziDiscoveryIT extends AbstractPostgresIT {
   }
 
   DiscoverSourcesHandler handler(WireMockRuntimeInfo w) {
+    return handler(w, registry);
+  }
+
+  DiscoverSourcesHandler handler(WireMockRuntimeInfo w, CandidateRegistry registry) {
     PoliteHttp http = EuropePmcSearchClientTest.http();
     TitleResolver resolver = new TitleResolver(titles, new CrossrefClient(http, null, w.getHttpBaseUrl() + "/crossref"),
         registry, CLOCK);
@@ -127,6 +131,24 @@ class PlaziDiscoveryIT extends AbstractPostgresIT {
         .isEqualTo("60");
     assertThat(jdbc.queryForObject("SELECT resolved_issns::text FROM discovery_title WHERE title_key = 'acarologia'",
         String.class)).isEqualTo("{0044-586X,2107-7207}");
+  }
+
+  @Test
+  void aDeferredOfferLeavesItsTitleForTheRetry(WireMockRuntimeInfo w) throws Exception {
+    stubStats();
+    stubFor(get(urlPathEqualTo("/crossref/journals")).willReturn(okJson(acarologia())));
+    handler(w).handle(task(DiscoverSourcesHandler.start("PLAZI")));
+    CandidateRegistry deadlocked = org.mockito.Mockito.mock(CandidateRegistry.class);
+    org.mockito.Mockito.when(deadlocked.offer(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        .thenThrow(new org.catalogueoflife.garrulus.indexer.task.ServiceOutageException("registry", Instant.now()));
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> handler(w, deadlocked).handle(task("{\"origin\":\"PLAZI\",\"resolve\":true}")))
+        .isInstanceOf(org.catalogueoflife.garrulus.indexer.task.ServiceOutageException.class);
+
+    handler(w).handle(task("{\"origin\":\"PLAZI\",\"resolve\":true}"));
+
+    assertThat(jdbc.queryForList("SELECT title FROM source WHERE origin = 'PLAZI'", String.class))
+        .containsExactly("Acarologia");
   }
 
   @Test

@@ -130,6 +130,88 @@ class AdminTaskControllerIT extends AbstractPostgresIT {
     jdbc.update("DELETE FROM task");
   }
 
+  private long insert(String type, int priority, String state, String key, String runAfter) {
+    return jdbc.queryForObject("INSERT INTO task (type, payload, priority, state, attempts, dedup_key, last_error, "
+        + "run_after, finished) VALUES (?, '{\"workId\":1}', ?, ?, 5, ?, 'HTTP 500', now() + ?::interval, "
+        + "CASE WHEN ? IN ('DONE','DEAD') THEN now() END) RETURNING id", Long.class, type, priority, state, key,
+        runAfter, state);
+  }
+
+  private static List<Long> ids(tools.jackson.databind.JsonNode page) {
+    return page.path("items").valueStream().map(n -> n.path("id").asLong()).toList();
+  }
+
+  @Test
+  void filtersByPriorityAndDue() throws Exception {
+    jdbc.update("DELETE FROM task");
+    long due = insert("FIND_NAMES", 3, "QUEUED", "a", "-1 hour");
+    long waiting = insert("FIND_NAMES", 3, "QUEUED", "b", "1 hour");
+    long live = insert("FIND_NAMES", 0, "QUEUED", "c", "-1 hour");
+    long done = insert("FIND_NAMES", 3, "DONE", "d", "-1 hour");
+    var json = new tools.jackson.databind.ObjectMapper();
+
+    var page = json.readTree(get(port, "?state=QUEUED&type=FIND_NAMES&priority=BACKFILL&due=true", "test-token").body());
+    assertThat(ids(page)).containsExactly(due);
+    assertThat(page.path("total").asLong()).isEqualTo(1);
+    assertThat(page.at("/errors/0/n").asLong()).isEqualTo(1);
+    assertThat(ids(json.readTree(get(port, "?state=QUEUED&priority=BACKFILL", "test-token").body())))
+        .containsExactly(waiting, due);
+    assertThat(ids(json.readTree(get(port, "?state=QUEUED&due=true", "test-token").body()))).containsExactly(live, due);
+    page = json.readTree(get(port, "?state=DONE", "test-token").body());
+    assertThat(ids(page)).containsExactly(done);
+    assertThat(page.path("errors")).isEmpty(); // the errors of earlier tries of finished tasks are not grouped
+    assertThat(get(port, "?priority=SOON", "test-token").statusCode()).isEqualTo(400);
+    jdbc.update("DELETE FROM task");
+  }
+
+  @Test
+  void countsUpToTenThousand() throws Exception {
+    jdbc.update("DELETE FROM task");
+    jdbc.update("INSERT INTO task (type, priority, state, finished) SELECT 'PING', 0, 'DONE', now() FROM generate_series(1, 10000)");
+    var json = new tools.jackson.databind.ObjectMapper();
+    var page = json.readTree(get(port, "?state=DONE", "test-token").body());
+    assertThat(page.path("total").asLong()).isEqualTo(10_000);
+    assertThat(page.path("totalCapped").asBoolean()).isFalse();
+
+    insert("PING", 0, "DONE", null, "0 hours");
+    page = json.readTree(get(port, "?state=DONE", "test-token").body());
+    assertThat(page.path("total").asLong()).isEqualTo(10_000);
+    assertThat(page.path("totalCapped").asBoolean()).isTrue();
+    jdbc.update("DELETE FROM task");
+  }
+
+  static HttpResponse<String> requeue(int port, long id, String token) throws Exception {
+    return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+        + "/api/admin/tasks/" + id + "/requeue")).header("X-Admin-Token", token)
+        .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void requeuesADeadTask() throws Exception {
+    jdbc.update("DELETE FROM task");
+    long dead = insert("FIND_NAMES", 3, "DEAD", "find:1", "-1 day");
+    assertThat(requeue(port, dead, "nope").statusCode()).isEqualTo(401);
+
+    HttpResponse<String> r = requeue(port, dead, "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    var t = new tools.jackson.databind.ObjectMapper().readTree(r.body());
+    assertThat(t.path("id").asLong()).isEqualTo(dead);
+    assertThat(t.path("state").asString()).isEqualTo("QUEUED");
+    assertThat(t.path("priority").asString()).isEqualTo("BACKFILL");
+    assertThat(t.path("attempts").asInt()).isZero();
+    assertThat(t.path("lastError").asString()).isEqualTo("HTTP 500");
+    assertThat(t.path("finished").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT run_after BETWEEN now() - interval '1 minute' AND now() FROM task "
+        + "WHERE id = ?", Boolean.class, dead)).isTrue();
+
+    assertThat(requeue(port, dead, "test-token").statusCode()).isEqualTo(409); // QUEUED now
+    long second = insert("FIND_NAMES", 3, "DEAD", "find:1", "-1 day");
+    assertThat(requeue(port, second, "test-token").statusCode()).isEqualTo(409); // its key is queued
+    assertThat(jdbc.queryForObject("SELECT state FROM task WHERE id = ?", String.class, second)).isEqualTo("DEAD");
+    assertThat(requeue(port, Long.MAX_VALUE, "test-token").statusCode()).isEqualTo(404);
+    jdbc.update("DELETE FROM task");
+  }
+
   @Test
   void rejectsWrongToken() throws Exception {
     assertThat(post(port, "nope").statusCode()).isEqualTo(401);
