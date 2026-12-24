@@ -13,6 +13,11 @@
     SELECT max(sent_at) FROM digest WHERE user_id = #{userId} AND status = 'SENT'
   </select>
 
+  <select id="failedSince" resultType="java.time.Instant">
+    SELECT sent_at FROM digest WHERE user_id = #{userId} AND status = 'FAILED' AND sent_at &gt; #{since}
+    ORDER BY sent_at DESC
+  </select>
+
   <resultMap id="digest" type="org.catalogueoflife.garrulus.store.account.Digest">
     <constructor>
       <idArg column="id" javaType="long"/>

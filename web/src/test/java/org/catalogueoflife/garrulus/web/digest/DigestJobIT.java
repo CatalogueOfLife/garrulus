@@ -171,6 +171,39 @@ class DigestJobIT extends AbstractAuthIT {
     assertThat(digestRows(u)).hasSize(2).last().asString().startsWith("SENT:1:");
   }
 
+  /** The mail host may have taken it: sending it again every hour would repeat the mail for as long as that lasts. */
+  @Test
+  void lostAnswerCountsAsSent() {
+    String email = address();
+    long u = user(email, "DAILY", ago(24 * 30));
+    long h = hit(subscription(u, "Slow host"), work("Perhaps delivered"), "ARTICLE", ago(1), "Aus bus");
+    mail.losingAnswers(true);
+    assertThat(job.runFor(u, false)).isEqualTo(new DigestJob.Result(true, 1));
+    assertThat(digestRows(u)).containsExactly("SENT:1:no answer from the mail host");
+    assertThat(digestOf(h)).isNotNull();
+    assertThat(job.runFor(u, true)).isEqualTo(new DigestJob.Result(false, 0));
+    assertThat(mail.to(email)).hasSize(1);
+  }
+
+  @Test
+  void failuresInARowAreRetriedLessOften() {
+    String email = address();
+    long u = user(email, "DAILY", ago(24 * 30));
+    jdbc.update("UPDATE app_user SET email_verified = now() - interval '30 days' WHERE id = ?", u);
+    hit(subscription(u, "Refused address"), work("Waits longer"), "ARTICLE", ago(1), "Aus bus");
+    mail.failing(true);
+    assertThat(job.runFor(u, false)).isEqualTo(new DigestJob.Result(false, 1));
+    assertThat(job.runFor(u, false)).isEqualTo(new DigestJob.Result(false, 1));
+    // the second failure in a row: not with the next run, even when the host is back
+    mail.failing(false);
+    assertThat(job.runFor(u, false)).isEqualTo(new DigestJob.Result(false, 0));
+    assertThat(digestRows(u)).hasSize(2);
+    // a new address starts over
+    jdbc.update("UPDATE app_user SET email_verified = now() WHERE id = ?", u);
+    assertThat(job.runFor(u, false)).isEqualTo(new DigestJob.Result(true, 1));
+    assertThat(mail.to(email)).hasSize(1);
+  }
+
   @Test
   void adminRunForcesSend() throws Exception {
     String email = address();

@@ -53,6 +53,19 @@ public final class DigestSchedule {
     };
   }
 
+  /**
+   * True when a digest that failed {@code failures} times in a row, last at {@code lastFailure}, may be tried again: the
+   * first time with the next run, then after 4 hours, then once a day, so a mail host that keeps refusing an address is
+   * not asked every hour for ever and one that was down is found again by itself.
+   */
+  static boolean mayRetry(int failures, @Nullable Instant lastFailure, Instant now) {
+    if (failures < 2 || lastFailure == null) {
+      return true;
+    }
+    // 23 hours: the run of the same hour next day is a little less than a day after the row
+    return !now.isBefore(lastFailure.plus(Duration.ofHours(failures == 2 ? 4 : 23)));
+  }
+
   /** The oldest hit a digest of this user may carry, as an age: 21 days for WEEKLY, 14 otherwise. */
   public static Duration maxAge(AppUser u) {
     return "WEEKLY".equals(u.digestFrequency()) ? WEEKLY_MAX_AGE : DAILY_MAX_AGE;

@@ -102,7 +102,12 @@ Mailpit; deployment is a later stage.
 - **At-most-once delivery by design:** the hits are marked with a `digest` row in one committed transaction, then the
   mail is sent. A send that fails (or is suppressed) clears the marks and keeps the row as `FAILED`, so the next hour
   tries again; a crash between the commit and the send loses that digest rather than sending it twice (the hits stay on
-  "My hits"). Mail connect, read and write timeouts are set so a hung mail host cannot block the job.
+  "My hits"). Mail connect, read and write timeouts are set so a hung mail host cannot block the job. A connection that
+  breaks or times out while the message is sent counts as sent (`SENT` with the error "no answer from the mail host"):
+  the host may have taken it, and the retries would mail the same digest every hour (2026-12-24).
+- **Failures in a row** (2026-12-24): the first is retried with the next run, the second after 4 hours, any later one the
+  next day, for as long as it fails. A sent digest, a newly verified address or digests switched on again starts over;
+  the admin's `POST /api/admin/digests/run` does not wait.
 - Without `spring.mail.host` nothing is sent; the log says "mail suppressed" with the user id, never the address.
 
 ### Unsubscribe
