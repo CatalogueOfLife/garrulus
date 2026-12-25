@@ -42,7 +42,17 @@ class CrossrefLinkLookupIT {
     assertThat(l.applies(work(1, ZOOKEYS, "CROSSREF", ZOOKEYS))).isFalse();
     assertThat(l.applies(work(1, null))).isFalse();
     assertThat(l.order()).isEqualTo(20);
-    assertThat(l.batchSize()).isEqualTo(20);
+    assertThat(l.batchSize()).isEqualTo(100);
+  }
+
+  @Test
+  void longDoisAreSplitSoThatTheAddressStaysShort(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/works")).willReturn(aResponse().withBody("{\"message\":{\"items\":[]}}")));
+    List<org.catalogueoflife.garrulus.indexer.link.LinkTarget> targets = new java.util.ArrayList<>();
+    for (int i = 100; i < 200; i++) targets.add(work(i, "10.1234/" + i + "x".repeat(89))); // 100 characters each
+    assertThat(lookup(w).lookup(targets)).isEmpty();
+    verify(2, getRequestedFor(urlPathEqualTo("/works")).withQueryParam("rows", equalTo("40")));
+    verify(1, getRequestedFor(urlPathEqualTo("/works")).withQueryParam("rows", equalTo("20")));
   }
 
   @Test

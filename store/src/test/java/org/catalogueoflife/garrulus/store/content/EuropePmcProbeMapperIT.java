@@ -91,6 +91,8 @@ class EuropePmcProbeMapperIT extends AbstractPostgresIT {
     assertThat(got.get(0).hasAbstract()).isFalse();
     assertThat(got.get(1).hasAbstract()).isTrue();
     assertThat(got.get(0).doi()).isEqualTo(p + "1");
+    assertThat(probes.upcoming("RESOLVE_CONTENT", Instant.now().plus(Duration.ofMinutes(10)), null, 500, 10))
+        .extracting(EuropePmcProbeMapper.Upcoming::workId).containsExactly(w1, w3, w2); // answered or not
     assertThat(probes.upcoming("RESOLVE_CONTENT", Instant.now().plus(Duration.ofMinutes(10)), since, 500, 1))
         .hasSize(1);
   }

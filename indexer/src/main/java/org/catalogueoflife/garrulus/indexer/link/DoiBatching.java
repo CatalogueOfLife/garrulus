@@ -38,6 +38,21 @@ public final class DoiBatching {
     return doi.strip().toLowerCase(Locale.ROOT);
   }
 
+  /** The DOIs in lists of at most {@code maxChars} characters (a longer DOI is a list of its own), for a URL's length. */
+  public static List<List<String>> split(List<String> dois, int maxChars) {
+    List<List<String>> out = new ArrayList<>();
+    int chars = 0;
+    for (String d : dois) {
+      if (out.isEmpty() || chars + d.length() > maxChars) {
+        out.add(new ArrayList<>());
+        chars = 0;
+      }
+      out.getLast().add(d);
+      chars += d.length();
+    }
+    return out;
+  }
+
   /**
    * Calls {@code call} with the batchable DOIs in one list (at most the size of {@code dois}) and with each other DOI
    * alone; the results of the calls, in that order. A retryable or any other failure than a 400 propagates.

@@ -8,7 +8,8 @@ The `RESOLVE_CONTENT` backlog on garrulus.app grew faster than it was worked off
 The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for trade.
 
 - **No OpenAlex or Crossref bottleneck.** `RESOLVE_CONTENT` makes no `api.openalex.org` call. It makes one
-  `content.openalex.org` call only for TEI of CORE works that are not BACKFILL. Crossref is asked only for SciELO DOIs.
+  `content.openalex.org` call only for TEI of CORE works that are not BACKFILL. Crossref is asked only for SciELO DOIs
+  (100 at a time since 2026-12-25, see the amendment at the end).
 - **Europe PMC was the bound.** Almost every work cost one or two single-DOI searches at www.ebi.ac.uk, spaced 200 ms:
   the `lite` search of `PmcidResolver` and the `core` search of the abstract top-up. That caps the process at about
   5 searches a second, i.e. 150 to 170 works a minute, whatever the worker count (measured in `docs/archive/dev-checks/m5-dev-check.md`).
@@ -143,3 +144,17 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
   simulated queue of 400 publishers gives 1.2 works a request with 500, 32 with 2,000 and 50 with 2,500 or more. The NCBI
   look-ahead uses the same range. The query takes 0.5 to 2 ms, and about 50 ms when every work in the range has an answer (a
   million queued tasks, Postgres 19, cached).
+
+## Amendment 2026-12-25: Crossref in larger batches
+
+Since Garrulus adapts its pace to Crossref's refusals (`docs/harvest.md`), it sends about 700 requests an hour, and everyone waits in
+the same line. On garrulus.app (16:30 to 17:32 UTC) 416 of 741 requests were the SciELO top-up, one per article for its PID, and most
+others were identifier lookups of 20 DOIs. A SciELO article waited 73 s; while the queue passed SciELO's journals they held 8 of the
+10 content workers, and content fell to about 4,000 works an hour.
+
+- **The number of requests is what counts, not their size.** Lists of 50 and 100 DOIs took 5.6 to 7.4 s, one of 6 took 3.0 s.
+- **SciELO's PIDs are asked in batches** (`ScieloPids`): a DOI together with up to 99 SciELO DOIs of the next `RESOLVE_CONTENT`
+  tasks (`select=DOI,alternative-id`), looking as far as the Europe PMC batches do. Answers are kept a day in memory. The PID
+  in an old SciELO DOI is no substitute: `10.1590/s0100-204x2017001100017` is article `S0100-204X2017001101109`.
+- **Identifier lookups ask 100 DOIs at a time** instead of 20.
+- A list holds at most 4,000 characters of DOIs: an address of 5,900 characters was answered.

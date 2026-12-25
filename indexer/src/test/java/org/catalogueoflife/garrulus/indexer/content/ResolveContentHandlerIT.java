@@ -594,7 +594,9 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
         + "publication_date, origin) VALUES ('10.1590/s1984-4689.v42.e24044', ?, 'Filogenia e taxonomia', "
         + "'Um resumo que ja existe.', 'CROSSREF_JATS', 2025, '2025-01-16', 'LIVE') RETURNING id", Long.class, src);
     var scielo = new org.catalogueoflife.garrulus.indexer.content.topup.ScieloAbstract(http(),
-        new org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient(http(), null, w.getHttpBaseUrl()),
+        new org.catalogueoflife.garrulus.indexer.content.topup.ScieloPids(
+            new org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient(http(), null, w.getHttpBaseUrl()), null,
+            java.time.Clock.systemUTC(), 0),
         w.getHttpBaseUrl(), "10.1590/=scl");
 
     withTopUps(List.of(), scielo).handle(task(id));

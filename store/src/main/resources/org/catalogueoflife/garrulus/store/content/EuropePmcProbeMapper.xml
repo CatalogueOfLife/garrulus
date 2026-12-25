@@ -49,8 +49,10 @@
           LIMIT #{scan}) t
     CROSS JOIN LATERAL (SELECT * FROM work WHERE work.id = (t.payload->>'workId')::bigint LIMIT 1) w
     WHERE w.doi IS NOT NULL AND btrim(w.doi) &lt;&gt; ''
+    <if test="since != null">
       AND NOT EXISTS (SELECT 1 FROM europepmc_probe p
                       WHERE p.key = lower(btrim(w.doi)) AND p.probed_at &gt;= #{since})
+    </if>
     ORDER BY t.priority, t.run_after, t.id
     LIMIT #{limit}
   </select>

@@ -20,7 +20,7 @@ class ScieloAbstractIT {
   private static final String DOI = "10.1590/s1984-4689.v42.e24044";
 
   private static ScieloAbstract topUp(WireMockRuntimeInfo w) {
-    return new ScieloAbstract(http(), crossref(w), w.getHttpBaseUrl(), "10.1590/=scl");
+    return new ScieloAbstract(http(), new ScieloPids(crossref(w)), w.getHttpBaseUrl(), "10.1590/=scl");
   }
 
   private static CrossrefClient crossref(WireMockRuntimeInfo w) {
@@ -105,6 +105,6 @@ class ScieloAbstractIT {
     assertThat(t.applies(work("10.1000/x", LocalDate.of(2025, 1, 16)), null)).isFalse();
     assertThat(t.always()).isTrue();
     assertThat(t.enabled()).isTrue();
-    assertThat(new ScieloAbstract(http(), crossref(w), w.getHttpBaseUrl(), "").enabled()).isFalse();
+    assertThat(new ScieloAbstract(http(), new ScieloPids(crossref(w)), w.getHttpBaseUrl(), "").enabled()).isFalse();
   }
 }

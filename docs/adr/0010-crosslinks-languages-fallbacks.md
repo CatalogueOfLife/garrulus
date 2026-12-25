@@ -96,7 +96,7 @@ expand-only migrations: **V21 to V24**.
   journal's completion (with the fold survivor's id) and monthly for every journal. **Origin `BACKFILL` is wider than the
   snapshot backfill:** route backfills (`ROUTE_BACKFILL`), the Crossref history (`HARVEST_CROSSREF_HISTORY`) and every
   layer's records older than the live window (120 days) are stored as `BACKFILL` too. One task per such work would turn
-  the batched lookups (Crossref 20 DOIs, OpenAlex 50, Europe PMC 25, Zenodo 100 a call) into one call per work, about
+  the batched lookups (Crossref 20 DOIs, 100 since 2026-12-25, OpenAlex 50, Europe PMC 25, Zenodo 100 a call) into one call per work, about
   5M Crossref and 5M Europe PMC calls at the GBIF backfill instead of about 250k and 200k. **They, and works indexed
   while linking was off, are caught up by the daily sweep** (below), in batches. The spec's "for every INDEXED work" is
   met that way; a paged `LINK_WORK {"afterId":0}` (dev check) is an optional speed-up, e.g. right after the deploy or

@@ -55,9 +55,9 @@ public class EuropePmcProbe {
    * ({@code garrulus.indexer.spread-scan}). A claim takes turns by publisher among them, so a work of a publisher with few
    * tasks is claimed as soon as it comes into that range: it must be asked along before, or it is asked alone.
    */
-  static final int AHEAD = 1000;
+  public static final int AHEAD = 1000;
   /** Tasks due this far ahead are asked along (a deferred task is not). */
-  static final Duration HORIZON = Duration.ofMinutes(10);
+  public static final Duration HORIZON = Duration.ofMinutes(10);
   private static final Logger LOG = LoggerFactory.getLogger(EuropePmcProbe.class);
 
   /** Europe PMC's answer for one DOI; {@code found} false: no record. */

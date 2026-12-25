@@ -33,7 +33,8 @@ public class CrossrefLinkLookup implements IdentifierLookup {
   @Override public IdScheme.Entity appliesTo() { return IdScheme.Entity.WORK; }
   @Override public boolean enabled() { return props.enabled(NAME); }
   @Override public int order() { return 20; }
-  @Override public int batchSize() { return 20; }
+  /** Crossref answers 100 DOIs about as fast as a few, and it is the number of requests that it limits. */
+  @Override public int batchSize() { return 100; }
 
   @Override
   public boolean applies(LinkTarget t) {
@@ -43,8 +44,10 @@ public class CrossrefLinkLookup implements IdentifierLookup {
   @Override
   public Map<Long, List<Identifier>> lookup(List<LinkTarget> batch) {
     Set<String> known = new HashSet<>();
-    DoiBatching.each(batch.stream().map(LinkTarget::doi).distinct().toList(), crossref::existingDois)
-        .forEach(known::addAll);
+    for (List<String> dois : DoiBatching.split(batch.stream().map(LinkTarget::doi).distinct().toList(),
+        CrossrefClient.MAX_DOI_CHARS)) {
+      DoiBatching.each(dois, crossref::existingDois).forEach(known::addAll);
+    }
     Map<Long, List<Identifier>> out = new HashMap<>();
     for (LinkTarget t : batch) {
       if (known.contains(DoiBatching.key(t.doi()))) out.put(t.id(), List.of(new Identifier(IdScheme.CROSSREF.code(), t.doi())));

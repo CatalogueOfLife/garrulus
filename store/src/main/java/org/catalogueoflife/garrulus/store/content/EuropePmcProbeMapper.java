@@ -25,8 +25,9 @@ public interface EuropePmcProbeMapper {
 
   /**
    * The DOIs of the works of the next {@code scan} QUEUED tasks of {@code type} due by {@code horizon}, in claim order,
-   * that have no answer asked at or after {@code since}; at most {@code limit}.
+   * that have no answer asked at or after {@code since} (null: all of them); at most {@code limit}.
    */
-  List<Upcoming> upcoming(@Param("type") String type, @Param("horizon") Instant horizon, @Param("since") Instant since,
+  List<Upcoming> upcoming(@Param("type") String type, @Param("horizon") Instant horizon,
+      @Param("since") @Nullable Instant since,
       @Param("scan") int scan, @Param("limit") int limit);
 }

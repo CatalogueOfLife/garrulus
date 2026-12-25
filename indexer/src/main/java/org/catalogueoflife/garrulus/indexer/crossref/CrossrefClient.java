@@ -29,6 +29,8 @@ public class CrossrefClient {
   public static final int ROWS = 1000;
   /** The highest offset Crossref serves; deeper listings need a cursor. */
   public static final int MAX_OFFSET = 10_000;
+  /** The most characters of DOIs in one list: with 4,700 (an address of 5,900) Crossref still answered (2026-12-25). */
+  public static final int MAX_DOI_CHARS = 4000;
   static final String SELECT = "DOI,ISSN,title,abstract,published,container-title,volume,issue,page,author,license,type,original-title,link";
 
   /**
@@ -153,9 +155,21 @@ public class CrossrefClient {
       if (work(dois.getFirst()).isPresent()) found.add(DoiBatching.key(dois.getFirst()));
       return found;
     }
+    for (JsonNode i : records(dois, "DOI")) {
+      String d = i.path("DOI").asString("");
+      if (!d.isBlank()) found.add(DoiBatching.key(d));
+    }
+    return found;
+  }
+
+  /**
+   * The records Crossref has of the DOIs, with the fields of {@code select} (comma separated, {@code DOI} among them): one
+   * {@code /works?filter=doi:a,doi:b,…} request. The DOIs must be {@link DoiBatching#batchable batchable}.
+   */
+  public List<JsonNode> records(List<String> dois, String select) {
     StringBuilder f = new StringBuilder();
     for (String d : dois) f.append(f.isEmpty() ? "" : ",").append("doi:").append(d);
-    String q = "?filter=" + enc(f.toString()) + "&rows=" + dois.size() + "&select=DOI"
+    String q = "?filter=" + enc(f.toString()) + "&rows=" + dois.size() + "&select=" + enc(select)
         + (mailto == null ? "" : "&mailto=" + enc(mailto));
     URI uri = URI.create(base + "/works" + q);
     HttpResponse<byte[]> resp = http.get(uri, Map.of("Accept", "application/json"));
@@ -165,15 +179,13 @@ public class CrossrefClient {
       throw new HttpProblem(safe, status, status >= 500 || status == 429, "HTTP " + status + " from Crossref: " + safe,
           null);
     }
+    List<JsonNode> out = new ArrayList<>();
     try {
-      for (JsonNode i : FinderJson.mapper().readTree(resp.body()).path("message").path("items")) {
-        String d = i.path("DOI").asString("");
-        if (!d.isBlank()) found.add(DoiBatching.key(d));
-      }
+      FinderJson.mapper().readTree(resp.body()).path("message").path("items").forEach(out::add);
     } catch (RuntimeException e) {
       throw new HttpProblem(safe, status, false, "Unreadable Crossref response: " + safe, e);
     }
-    return found;
+    return out;
   }
 
   /**

@@ -8,7 +8,8 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   Europe PMC (keyless; `GARRULUS_TOPUP_EUROPEPMC_ENABLED`, `garrulus.content.topup.europepmc.enabled`, default
   true), Springer Nature Meta (`SPRINGER_API_KEY`, free, blank = off; `GARRULUS_TOPUP_SPRINGER_DAILY_CAP`
   100, `api_usage` `SPRINGER_META`), SciELO (`GARRULUS_TOPUP_SCIELO_COLLECTIONS`, `<doi prefix>=<collection>`,
-  default `10.1590/=scl`; the PID is the Crossref `alternative-id` of the DOI, the article must carry the same DOI; also asked for parallels and the declared language), CiNii Research (`CINII_APPID`, free,
+  default `10.1590/=scl`; the PID is the Crossref `alternative-id` of the DOI, asked together with up to 99 SciELO DOIs of the next
+  `RESOLVE_CONTENT` tasks and kept a day in memory (`ScieloPids`); the article must carry the same DOI; also asked for parallels and the declared language), CiNii Research (`CINII_APPID`, free,
   blank = off; only abstracts flagged `allow`). Each service at most once in 180 days per work (`text_lookup`; outages
   and spent caps are not remembered; a NO_TEXT work that met either gets the delayed recheck, and after an outage the
   whole run is repeated, see below). Base URLs
