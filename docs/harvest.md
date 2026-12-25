@@ -89,8 +89,11 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   limits count per second, 2, 4 and 8 s: `PoliteHttp.SHORT_PAUSE`) or an I/O backoff of a request
   also pushes the key's limiter, so
   no request to that key (any thread) starts before the pause is over: those that already wait for their turn all move
-  back by the same time, in their order and spacing. The pause also holds when the request itself gives up (its last
-  429 or 503, `getOnce`). The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
+  back by the same time, in their order and spacing. The spacing of api.crossref.org also finds its own pace
+  (`PoliteHttp.SLOWEST`, `HostLimiter.refused`): every 429 makes it 1.5 times as long, up to 10 s (the refusals of requests
+  sent before it last grew count once), every answer 2% shorter, down to the configured interval; it settles where about
+  one request in 20 is refused, is logged at INFO when it grows, and a restart begins at the configured interval again.
+  The pause also holds when the request itself gives up (its last 429 or 503, `getOnce`). The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned
   fetch (`space`) and `StreamingGet` do not take slots.
 - Answered bot challenges (ADR-0014, amendment 2026-12-18): `garrulus.http.challenge-hosts` (`GARRULUS_HTTP_CHALLENGE_HOSTS`,
   empty; `host,...`, subdomains included; the VM sets `zobodat.at`) lists the hosts whose owner agreed in writing that

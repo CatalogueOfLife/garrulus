@@ -113,6 +113,25 @@ class PoliteHttpTest {
     assertEquals(PoliteHttp.DEFAULT_RETRY_AFTER, pause(429, null, "www.ebi.ac.uk", 0));
   }
 
+  /** A refusal makes the spacing of Crossref's requests longer, the answers after it shorter again. */
+  @Test
+  void crossrefIsAskedMoreSlowlyAfterARefusal(WireMockRuntimeInfo w) {
+    stubFor(get("/works").inScenario("c").whenScenarioStateIs("Started")
+        .willReturn(aResponse().withStatus(429)).willSetStateTo("again"));
+    stubFor(get("/works").inScenario("c").whenScenarioStateIs("again").willReturn(ok()));
+    FakeTime t = new FakeTime();
+    java.net.http.HttpClient viaMock = java.net.http.HttpClient.newBuilder()
+        .proxy(java.net.ProxySelector.of(new java.net.InetSocketAddress("localhost", w.getHttpPort()))).build();
+    PoliteHttp h = new PoliteHttp(viaMock, PoliteHttp.defaultIntervals(), PoliteHttp.userAgent(), t, t::sleep,
+        PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, new PublicHost(PublicHost.DNS),
+        TrustedAuthorities.of(java.util.Set.of("api.crossref.org")));
+    HostLimiter l = h.limiterFor("api.crossref.org");
+    assertEquals(Duration.ofMillis(350), l.interval());
+    assertEquals(200, h.get(URI.create("http://api.crossref.org/works"), Map.of()).statusCode());
+    assertEquals(Duration.ofNanos(514_500_000), l.interval()); // 350 ms * 1.5, then one answer: * 0.98
+    assertEquals(Duration.ofMillis(350), l.minInterval());
+  }
+
   private static Duration pause(int status, String retryAfter, String key, int throttled) {
     HttpResponse<?> resp = org.mockito.Mockito.mock(HttpResponse.class);
     org.mockito.Mockito.when(resp.statusCode()).thenReturn(status);

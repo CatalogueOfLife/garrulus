@@ -13,6 +13,7 @@ import java.nio.channels.UnresolvedAddressException;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -88,6 +89,12 @@ public class PoliteHttp {
    * {@link #DEFAULT_RETRY_AFTER}. Crossref: 3 requests a second, 3 at once, and no Retry-After (2026).
    */
   static final Map<String, Duration> SHORT_PAUSE = Map.of("api.crossref.org", Duration.ofSeconds(2));
+  /**
+   * Hosts whose spacing grows with every 429, up to this interval, and shrinks again with every answer
+   * ({@link HostLimiter#refused}). Crossref refused a third to a half of our requests although they kept to its published
+   * limits (garrulus.app, December 2026), so its limits say too little about the pace it takes.
+   */
+  static final Map<String, Duration> SLOWEST = Map.of("api.crossref.org", Duration.ofSeconds(10));
   static final int THROTTLE_RETRIES = 3;
   static final Duration[] ERROR_BACKOFF = {Duration.ofSeconds(2), Duration.ofSeconds(8)};
   static final String PENSOFT_KEY = "*.pensoft.net";
@@ -318,7 +325,7 @@ public class PoliteHttp {
     String key = keyFor(null, host);
     return limiters.computeIfAbsent(key,
         k -> new HostLimiter(intervals.getOrDefault(k, loopback(k) ? Duration.ZERO : DEFAULT_INTERVAL), clock,
-            sleeper, maxInFlight.getOrDefault(k, 0)));
+            sleeper, maxInFlight.getOrDefault(k, 0), SLOWEST.get(k)));
   }
 
   /**
@@ -944,6 +951,7 @@ public class PoliteHttp {
       String key = keyFor(channel, uri.getHost());
       HostLimiter limiter = limiterFor(channel, uri.getHost());
       long sent;
+      Instant sentAt;
       HttpResponse<byte[]> resp;
       long entering = System.nanoTime();
       HostLimiter.Slot slot = enter(limiter, slotWait, uri);
@@ -966,6 +974,7 @@ public class PoliteHttp {
           if (sameAuthority || "accept".equalsIgnoreCase(k)) b.header(k, v);
         });
         sent = System.nanoTime();
+        sentAt = clock.instant();
         HttpResponse.BodyHandler<byte[]> handler = info -> {
           if (x != null) x.head.set(info.statusCode());
           return REDIRECTS.contains(info.statusCode()) && info.headers().firstValue("Location").isPresent()
@@ -989,6 +998,7 @@ public class PoliteHttp {
       }
       // the answer time first: reporting to the register may write to the database
       stats.answered(key, resp.statusCode(), System.nanoTime() - sent);
+      pace(key, limiter, resp.statusCode(), sentAt);
       if (x != null) x.headed(uri, resp.statusCode());
       if (crawled) crawl.observe(uri, resp.headers());
       if (challenges.hosts().consented(uri)) challenges.cookies().store(uri, resp.headers().allValues("Set-Cookie"));
@@ -1000,6 +1010,16 @@ public class PoliteHttp {
             null);
       }
       uri = next;
+    }
+  }
+
+  /** Tells the limiter of a host in {@link #SLOWEST} how the request went; a 5xx says nothing about our pace. */
+  private static void pace(String key, HostLimiter limiter, int status, Instant sentAt) {
+    if (status == 429) {
+      Duration slower = limiter.refused(sentAt);
+      if (slower != null) LOG.info("{} refused a request (429): one every {} ms from now on", key, slower.toMillis());
+    } else if (status < 500) {
+      limiter.answered();
     }
   }
 

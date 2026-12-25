@@ -82,7 +82,8 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
 - HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later. Without a
   `Retry-After` a host is left alone for 10 seconds after a 429 or 503; Crossref, whose limits count per second, for 2, 4,
-  then 8 seconds after a 429.
+  then 8 seconds after a 429, and it is asked more slowly after each one (up to 10 seconds between two requests), then
+  gradually faster again while it answers.
 - A journal policy page deposited as an article's licence counts only after an admin has read and mapped it; it is
   read again monthly and only its policy text is compared. A changed or vanished policy suspends the mapping: full text
   under it is no longer kept or served until an admin reviews the page.
