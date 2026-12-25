@@ -158,3 +158,6 @@ others were identifier lookups of 20 DOIs. A SciELO article waited 73 s; while t
   in an old SciELO DOI is no substitute: `10.1590/s0100-204x2017001100017` is article `S0100-204X2017001101109`.
 - **Identifier lookups ask 100 DOIs at a time** instead of 20.
 - A list holds at most 4,000 characters of DOIs: an address of 5,900 characters was answered.
+- **Plazi came next.** With that deployed, content did 88,600 works an hour (21:12 to 22:12 UTC, no longer held up by SciELO), but only
+  6,700 works an hour got their identifiers: Plazi was asked for one DOI a second. It takes several quoted DOIs in one filter
+  and answers 50 as fast as one, with the same article ids, so `PlaziLookup` now asks 50 at a time.

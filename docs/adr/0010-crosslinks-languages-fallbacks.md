@@ -131,7 +131,7 @@ expand-only migrations: **V21 to V24**.
   refuses everything must show, not turn into misses. The sweep queues no due subjects while those of an earlier day wait:
   behind a backlog each day queued the same ones again.
 - **Lookups** (each `garrulus.links.<name>.enabled`): works: Crossref (batched `filter=doi:`), OpenAlex (through
-  `OpenAlexBudget`), Europe PMC (PMID, PMCID), Biodiversity PMC, BLR (Zenodo), Plazi; journals: Wikidata (one SPARQL
+  `OpenAlexBudget`), Europe PMC (PMID, PMCID), Biodiversity PMC, BLR (Zenodo), Plazi (50 DOIs a request since 2026-12-25); journals: Wikidata (one SPARQL
   query per batch of ISSNs: QID, IPNI publication P2008, BPH P4569, BHL title P4327, DOAJ P5115), IPNI publication
   search by ISSN, Crossref journals. An id another work holds enqueues `MERGE_WORKS`; one another journal holds is
   skipped (WARN). Wikidata: an item shared by two journals, or two items for one journal, gives nothing (WARN);

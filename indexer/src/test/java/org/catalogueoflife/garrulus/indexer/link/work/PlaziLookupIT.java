@@ -46,6 +46,26 @@ class PlaziLookupIT {
     assertThat(l.applies(work(1, ZOOKEYS, false, false))).isFalse();
     assertThat(l.applies(work(1, ZOOKEYS, true, false, "PLAZI", "331A59CAD9185E36B059921AFDF9F77C"))).isFalse();
     assertThat(l.order()).isEqualTo(60);
-    assertThat(l.batchSize()).isEqualTo(1);
+    assertThat(l.batchSize()).isEqualTo(50);
+  }
+
+  @Test
+  void aBatchIsOneRequestAndASiciDoiIsAskedAlone(WireMockRuntimeInfo w) {
+    stubFor(get(urlPathEqualTo("/GgServer/srsStats/stats")).willReturn(aResponse().withBody("{\"data\":["
+        + "{\"DocArticleUuid\":\"U2\",\"PubLnkArticleDoi\":\"10.11646/ZOOTAXA.1.1.1\"},"
+        + "{\"DocArticleUuid\":\"U1\",\"PubLnkArticleDoi\":\"" + ZOOKEYS + "\"}]}")));
+    stubFor(get(urlPathEqualTo("/GgServer/srsStats/stats")).withQueryParam("FP-pubLnk.articleDoi", equalTo("\"" + SICI + "\""))
+        .willReturn(aResponse().withBody("{\"data\":[{\"DocArticleUuid\":\"U3\",\"PubLnkArticleDoi\":\"" + SICI + "\"}]}")));
+
+    var out = lookup(w).lookup(List.of(work(1, ZOOKEYS), work(2, "10.11646/zootaxa.1.1.1"), work(3, SICI),
+        work(4, "10.3897/not.there"), work(5, ZOOKEYS)));
+
+    assertThat(out).containsOnlyKeys(1L, 2L, 3L, 5L);
+    assertThat(out.get(1L)).isEqualTo(out.get(5L)).containsExactly(new Identifier("PLAZI", "U1"));
+    assertThat(out.get(2L)).containsExactly(new Identifier("PLAZI", "U2"));
+    assertThat(out.get(3L)).containsExactly(new Identifier("PLAZI", "U3"));
+    verify(2, getRequestedFor(urlPathEqualTo("/GgServer/srsStats/stats")));
+    verify(1, getRequestedFor(urlPathEqualTo("/GgServer/srsStats/stats")).withQueryParam("FP-pubLnk.articleDoi",
+        equalTo("\"" + ZOOKEYS + "\" \"10.11646/zootaxa.1.1.1\" \"10.3897/not.there\"")));
   }
 }
