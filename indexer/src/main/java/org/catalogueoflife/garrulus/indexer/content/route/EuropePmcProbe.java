@@ -50,8 +50,12 @@ public class EuropePmcProbe {
   /** A batch takes no more DOIs once they have this many characters: the search is a GET, its URL must stay short. */
   static final int MAX_DOI_CHARS = 3000;
   static final int PAGE = 100;
-  /** Queued tasks looked at for DOIs to ask along. */
-  static final int SCAN = 500;
+  /**
+   * Queued tasks looked at for DOIs to ask along: this many after those a claim picks from
+   * ({@code garrulus.indexer.spread-scan}). A claim takes turns by publisher among them, so a work of a publisher with few
+   * tasks is claimed as soon as it comes into that range: it must be asked along before, or it is asked alone.
+   */
+  static final int AHEAD = 1000;
   /** Tasks due this far ahead are asked along (a deferred task is not). */
   static final Duration HORIZON = Duration.ofMinutes(10);
   private static final Logger LOG = LoggerFactory.getLogger(EuropePmcProbe.class);
@@ -70,22 +74,25 @@ public class EuropePmcProbe {
   private final @Nullable EuropePmcProbeMapper store;
   private final Clock clock;
   private final Duration ttl;
+  private final int scan;
   private final ReentrantLock lock = new ReentrantLock();
 
   /** Without a store: every probe is one search for the DOI alone. */
   public EuropePmcProbe(PoliteHttp http, String baseUrl) {
-    this(http, baseUrl, null, Clock.systemUTC(), Duration.ofDays(3));
+    this(http, baseUrl, null, Clock.systemUTC(), Duration.ofDays(3), 0);
   }
 
   @Autowired
   public EuropePmcProbe(PoliteHttp http,
       @Value("${garrulus.europepmc.base-url:https://www.ebi.ac.uk/europepmc/webservices}") String baseUrl,
       @Nullable EuropePmcProbeMapper store, Clock clock,
-      @Value("${garrulus.content.europepmc-probe.ttl:3d}") Duration ttl) {
+      @Value("${garrulus.content.europepmc-probe.ttl:3d}") Duration ttl,
+      @Value("${garrulus.indexer.spread-scan:2000}") int spreadScan) {
     this.client = new EuropePmcSearchClient(http, baseUrl);
     this.store = store;
     this.clock = clock;
     this.ttl = ttl;
+    this.scan = spreadScan + AHEAD;
   }
 
   /** Europe PMC's answer for the work's DOI ({@link Answer#NONE} without one). */
@@ -105,7 +112,7 @@ public class EuropePmcProbe {
       if (DoiBatching.batchable(me.doi())) {
         int chars = me.doi().length();
         for (EuropePmcProbeMapper.Upcoming u : store.upcoming(ResolveContentHandler.TYPE,
-            clock.instant().plus(HORIZON), since, SCAN, BATCH * 2)) {
+            clock.instant().plus(HORIZON), since, scan, BATCH * 2)) {
           if (batch.size() >= BATCH) break;
           String d = u.doi().strip();
           if (!DoiBatching.batchable(d) || chars + d.length() > MAX_DOI_CHARS) continue;

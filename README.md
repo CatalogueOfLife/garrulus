@@ -172,7 +172,7 @@ Read by more than one app.
 | `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` | `garrulus.indexer.heartbeat-interval` | `2m` | How often running tasks report that they are alive. |
 | `GARRULUS_INDEXER_RELEASE_INTERVAL` | `garrulus.indexer.release-interval` | `10s` | How often tasks that wait for a service held down are looked at: they run once it is up. |
 | `GARRULUS_INDEXER_SPREAD_TYPES` | `garrulus.indexer.spread-types` | `RESOLVE_CONTENT` | Task types whose claims take turns by publisher (blank = plain queue order). |
-| `GARRULUS_INDEXER_SPREAD_SCAN` | `garrulus.indexer.spread-scan` | `2000` | Due tasks of such a type looked at for those turns. |
+| `GARRULUS_INDEXER_SPREAD_SCAN` | `garrulus.indexer.spread-scan` | `2000` | Due tasks of such a type looked at for those turns; the DOIs asked along at Europe PMC and NCBI come from 1,000 more. |
 | `GARRULUS_SEARCH_SYNC_INTERVAL` | `garrulus.search.sync-interval` | `2s` | How often the indexer carries the changes of the work tables (the search outbox) to the live Elasticsearch index. |
 | `GARRULUS_SEARCH_SYNC_BATCH` | `garrulus.search.sync-batch` | `1000` | Outbox rows per bulk request of that sync (a tick repeats while a full batch comes back). |
 | `GARRULUS_SEARCH_SHARDS` | `garrulus.search.shards` | `5` | Primary shards of a new search index (`SEARCH_REBUILD`); the live index keeps its own until the next rebuild. |

@@ -28,7 +28,7 @@ class EuropePmcProbeTest {
   private final EuropePmcProbeMapper store = mock(EuropePmcProbeMapper.class);
 
   private EuropePmcProbe probe(WireMockRuntimeInfo w) {
-    return new EuropePmcProbe(http(), w.getHttpBaseUrl(), store, Clock.systemUTC(), Duration.ofDays(3));
+    return new EuropePmcProbe(http(), w.getHttpBaseUrl(), store, Clock.systemUTC(), Duration.ofDays(3), 2000);
   }
 
   private static String row(String doi, String pmcid, String pmid, String oa, String abs) {
@@ -82,6 +82,14 @@ class EuropePmcProbeTest {
     upcoming(80, "10.1234/" + "x".repeat(191)); // 200 characters or more each: 14 of them and the work's own
     probe(w).probe(work(1L, "10.1234/a", null));
     assertThat(stored()).hasSize(15);
+  }
+
+  /** Claims take turns by publisher among the first 2000 tasks: the DOIs behind them must be looked at too. */
+  @Test
+  void looksFurtherThanTheClaims(WireMockRuntimeInfo w) {
+    answer(0);
+    probe(w).probe(work(1L, "10.1234/a", null));
+    org.mockito.Mockito.verify(store).upcoming(eq("RESOLVE_CONTENT"), any(), any(), eq(3000), eq(100));
   }
 
   private void upcoming(int n, String prefix) {

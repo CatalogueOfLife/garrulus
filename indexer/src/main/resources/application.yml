@@ -67,7 +67,8 @@ garrulus:
     heartbeat-interval: ${GARRULUS_INDEXER_HEARTBEAT_INTERVAL:2m}
     release-interval: ${GARRULUS_INDEXER_RELEASE_INTERVAL:10s} # tasks that wait for a service which is up again
     # claims of these types take turns by publisher (the work's DOI prefix, else its journal) among the first
-    # spread-scan due tasks, so one publisher's backlog does not fill every slot; blank = plain queue order
+    # spread-scan due tasks, so one publisher's backlog does not fill every slot; blank = plain queue order. The DOIs asked
+    # along with a work's (Europe PMC, NCBI) come from the first spread-scan + 1000 tasks
     spread-types: ${GARRULUS_INDEXER_SPREAD_TYPES:RESOLVE_CONTENT}
     spread-scan: ${GARRULUS_INDEXER_SPREAD_SCAN:2000}
 

@@ -135,3 +135,11 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
 - **Decision.** `EuropePmcProbe.BATCH` is 50 (was 20): by those means about half the time per DOI. A batch
   ends earlier at 3,000 characters of DOIs, since the search is a GET (100 DOIs in a URL of 4,478 characters were answered too).
 - Still one batch at a time and at the same spacing: Europe PMC gets fewer requests, never more.
+- **The batches must look further than the claims.** They took their DOIs from the first 500 tasks of the queue, but claims take
+  turns by publisher among the first 2,000 (`garrulus.indexer.spread-scan`). The first 500 were soon all asked, tasks of
+  the large publishers waiting for their turn, while a work of a small publisher was claimed as soon as it came among
+  the 2,000, never asked along. On garrulus.app 15,173 requests an hour were sent for 16,023 works (12:40 to 13:40 UTC), and a task
+  waited 1.6 s for them instead of 0.1 s. The batch now looks at the first `spread-scan` + 1,000 tasks, in queue order. A
+  simulated queue of 400 publishers gives 1.2 works a request with 500, 32 with 2,000 and 50 with 2,500 or more. The NCBI
+  look-ahead uses the same range. The query takes 0.5 to 2 ms, and about 50 ms when every work in the range has an answer (a
+  million queued tasks, Postgres 19, cached).

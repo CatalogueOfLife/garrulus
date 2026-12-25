@@ -26,7 +26,7 @@ class NcbiIdConverterTest {
 
   private NcbiIdConverter converter(WireMockRuntimeInfo w, String email) {
     return new NcbiIdConverter(http(), w.getHttpBaseUrl() + "/idconv/", true, email, store, Clock.systemUTC(),
-        Duration.ofDays(3));
+        Duration.ofDays(3), 2000);
   }
 
   private static String found(String doi, String pmcid, long pmid) {
@@ -89,8 +89,8 @@ class NcbiIdConverterTest {
   @Test
   void switchedOffOrWithoutUrlIsNotEnabled(WireMockRuntimeInfo w) {
     assertThat(new NcbiIdConverter(http(), w.getHttpBaseUrl(), false, null, null, Clock.systemUTC(),
-        Duration.ofDays(3)).enabled()).isFalse();
-    assertThat(new NcbiIdConverter(http(), " ", true, null, null, Clock.systemUTC(), Duration.ofDays(3)).enabled())
+        Duration.ofDays(3), 2000).enabled()).isFalse();
+    assertThat(new NcbiIdConverter(http(), " ", true, null, null, Clock.systemUTC(), Duration.ofDays(3), 2000).enabled())
         .isFalse();
   }
 }

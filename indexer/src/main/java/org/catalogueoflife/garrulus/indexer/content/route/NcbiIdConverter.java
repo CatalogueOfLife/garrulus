@@ -59,6 +59,7 @@ public class NcbiIdConverter {
   private final @Nullable EuropePmcProbeMapper store;
   private final Clock clock;
   private final Duration probeTtl;
+  private final int scan;
   private final ReentrantLock lock = new ReentrantLock();
   private final Map<String, Cached> cache = new LinkedHashMap<>(64, 0.75f, true) {
     @Override
@@ -69,7 +70,7 @@ public class NcbiIdConverter {
 
   /** Without a store: every lookup asks for the DOI alone (tests). */
   public NcbiIdConverter(PoliteHttp http, String baseUrl) {
-    this(http, baseUrl, true, null, null, Clock.systemUTC(), Duration.ofDays(3));
+    this(http, baseUrl, true, null, null, Clock.systemUTC(), Duration.ofDays(3), 0);
   }
 
   @Autowired
@@ -78,7 +79,8 @@ public class NcbiIdConverter {
       @Value("${garrulus.ncbi.idconv.enabled:true}") boolean enabled,
       @Value("${garrulus.ncbi.email:}") @Nullable String email,
       @Nullable EuropePmcProbeMapper store, Clock clock,
-      @Value("${garrulus.content.europepmc-probe.ttl:3d}") Duration probeTtl) {
+      @Value("${garrulus.content.europepmc-probe.ttl:3d}") Duration probeTtl,
+      @Value("${garrulus.indexer.spread-scan:2000}") int spreadScan) {
     this.http = http;
     this.base = baseUrl.strip();
     this.enabled = enabled && !this.base.isEmpty();
@@ -86,6 +88,7 @@ public class NcbiIdConverter {
     this.store = store;
     this.clock = clock;
     this.probeTtl = probeTtl;
+    this.scan = spreadScan + EuropePmcProbe.AHEAD;
   }
 
   public boolean enabled() {
@@ -107,8 +110,9 @@ public class NcbiIdConverter {
       batch.put(key, doi);
       if (store != null && DoiBatching.batchable(doi)) {
         Instant now = clock.instant();
+        // all of them: those asked before are known only to the cache here, and must not use up a limit
         for (EuropePmcProbeMapper.Upcoming u : store.upcoming(ResolveContentHandler.TYPE,
-            now.plus(EuropePmcProbe.HORIZON), now.minus(probeTtl), EuropePmcProbe.SCAN, BATCH * 2)) {
+            now.plus(EuropePmcProbe.HORIZON), now.minus(probeTtl), scan, scan)) {
           if (batch.size() >= BATCH) break;
           String d = u.doi().strip();
           String k = DoiBatching.key(d);

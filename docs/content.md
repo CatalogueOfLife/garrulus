@@ -30,7 +30,8 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
 
 - Europe PMC by DOI (`EuropePmcProbe`, ADR-0012): the Europe PMC route, the PMC route and the Europe PMC abstract top-up
   read one answer per DOI from `europepmc_probe` (V12). A DOI without a fresh answer is asked together with up to 49
-  DOIs of the next due `RESOLVE_CONTENT` tasks (`DOI:"a" OR DOI:"b"`, `resultType=core`, one batch at a time, at most
+  DOIs of the next due `RESOLVE_CONTENT` tasks, among the first `garrulus.indexer.spread-scan` + 1,000 of the queue
+  (`DOI:"a" OR DOI:"b"`, `resultType=core`, one batch at a time, at most
   3,000 characters of DOIs), so www.ebi.ac.uk gets about one search per 50 works at its 200 ms spacing. Answers are kept
   `GARRULUS_CONTENT_EUROPEPMC_PROBE_TTL` (3d, below the 7-day re-check) and purged daily at 05:40 UTC; a miss only
   when its page was complete; Europe PMC's abstract only for a work that had none. A work without a DOI is searched

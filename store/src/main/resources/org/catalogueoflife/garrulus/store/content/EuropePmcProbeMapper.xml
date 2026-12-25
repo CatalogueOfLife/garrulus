@@ -37,19 +37,21 @@
     DELETE FROM europepmc_probe WHERE probed_at &lt; #{before}
   </delete>
 
-  <!-- The head of the queue as the claim reads it (task_claim_type_idx), then the works' DOIs without a fresh answer. -->
+  <!-- The head of the queue as the claim reads it (task_claim_type_idx), then the works' DOIs without a fresh answer, first in
+       the queue first. The works are looked up one by one (LATERAL ... LIMIT 1), as in TaskMapper.claimSpread. -->
   <select id="upcoming" resultMap="upcoming" flushCache="true">
     SELECT w.id AS work_id, w.doi,
            (nullif(btrim(w.abstract), '') IS NOT NULL
             OR nullif(btrim(w.abstract_jats), '') IS NOT NULL AND w.abstract_jats_source IS DISTINCT FROM 'FEED') AS has_abstract
-    FROM (SELECT payload FROM task
+    FROM (SELECT payload, priority, run_after, id FROM task
           WHERE state = 'QUEUED' AND type = #{type} AND run_after &lt;= #{horizon}
           ORDER BY priority, run_after, id
           LIMIT #{scan}) t
-    JOIN work w ON w.id = (t.payload->>'workId')::bigint
+    CROSS JOIN LATERAL (SELECT * FROM work WHERE work.id = (t.payload->>'workId')::bigint LIMIT 1) w
     WHERE w.doi IS NOT NULL AND btrim(w.doi) &lt;&gt; ''
       AND NOT EXISTS (SELECT 1 FROM europepmc_probe p
                       WHERE p.key = lower(btrim(w.doi)) AND p.probed_at &gt;= #{since})
+    ORDER BY t.priority, t.run_after, t.id
     LIMIT #{limit}
   </select>
 
