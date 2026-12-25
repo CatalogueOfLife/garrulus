@@ -82,6 +82,12 @@ public class PoliteHttp {
   static final Duration DEFAULT_INTERVAL = Duration.ofSeconds(1);
   static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(10);
   static final Duration MAX_RETRY_AFTER = Duration.ofSeconds(120);
+  /**
+   * The pause after a first 429 without a Retry-After, for hosts whose limits are counted per second: the default would
+   * leave them idle for ten times as long as the limit lasts. It doubles with every further 429 of the same call, up to
+   * {@link #DEFAULT_RETRY_AFTER}. Crossref: 3 requests a second, 3 at once, and no Retry-After (2026).
+   */
+  static final Map<String, Duration> SHORT_PAUSE = Map.of("api.crossref.org", Duration.ofSeconds(2));
   static final int THROTTLE_RETRIES = 3;
   static final Duration[] ERROR_BACKOFF = {Duration.ofSeconds(2), Duration.ofSeconds(8)};
   static final String PENSOFT_KEY = "*.pensoft.net";
@@ -592,8 +598,7 @@ public class PoliteHttp {
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe,
                   null));
             }
-            throttled++;
-            wait = retryAfter(resp, clock);
+            wait = pause(resp, keyFor(channel, lastHost), throttled++, clock);
           } else if (s >= 500) {
             if (failed >= ERROR_BACKOFF.length) {
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + failed + " retries: " + safe,
@@ -1225,6 +1230,16 @@ public class PoliteHttp {
       Thread.currentThread().interrupt();
       throw new HttpProblem(uri, 0, false, "Interrupted: " + uri, e);
     }
+  }
+
+  /** The pause before a refused call is asked again: its Retry-After, else {@link #SHORT_PAUSE} or the default. */
+  static Duration pause(HttpResponse<?> resp, String key, int throttled, Clock clock) {
+    Duration first = SHORT_PAUSE.get(key);
+    if (resp.statusCode() != 429 || first == null || resp.headers().firstValue("Retry-After").isPresent()) {
+      return retryAfter(resp, clock);
+    }
+    Duration d = first.multipliedBy(1L << throttled);
+    return d.compareTo(DEFAULT_RETRY_AFTER) > 0 ? DEFAULT_RETRY_AFTER : d;
   }
 
   /** Seconds or an HTTP-date, capped; no header, a date that has passed or garbage means the default. */

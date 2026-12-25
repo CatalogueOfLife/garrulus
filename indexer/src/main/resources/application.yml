@@ -65,6 +65,7 @@ garrulus:
     stale-after: ${GARRULUS_INDEXER_STALE_AFTER:1h}
     requeue-interval: ${GARRULUS_INDEXER_REQUEUE_INTERVAL:10m}
     heartbeat-interval: ${GARRULUS_INDEXER_HEARTBEAT_INTERVAL:2m}
+    release-interval: ${GARRULUS_INDEXER_RELEASE_INTERVAL:10s} # tasks that wait for a service which is up again
     # claims of these types take turns by publisher (the work's DOI prefix, else its journal) among the first
     # spread-scan due tasks, so one publisher's backlog does not fill every slot; blank = plain queue order
     spread-types: ${GARRULUS_INDEXER_SPREAD_TYPES:RESOLVE_CONTENT}

@@ -45,7 +45,10 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class EuropePmcProbe {
 
-  static final int BATCH = 20;
+  /** An answer can take seconds for 20 DOIs and for 50 alike, so many of them share it (ADR-0012). */
+  static final int BATCH = 50;
+  /** A batch takes no more DOIs once they have this many characters: the search is a GET, its URL must stay short. */
+  static final int MAX_DOI_CHARS = 3000;
   static final int PAGE = 100;
   /** Queued tasks looked at for DOIs to ask along. */
   static final int SCAN = 500;
@@ -100,12 +103,15 @@ public class EuropePmcProbe {
       Map<String, Asked> batch = new LinkedHashMap<>();
       batch.put(me.key(), me);
       if (DoiBatching.batchable(me.doi())) {
+        int chars = me.doi().length();
         for (EuropePmcProbeMapper.Upcoming u : store.upcoming(ResolveContentHandler.TYPE,
             clock.instant().plus(HORIZON), since, SCAN, BATCH * 2)) {
           if (batch.size() >= BATCH) break;
           String d = u.doi().strip();
-          if (DoiBatching.batchable(d)) batch.putIfAbsent(DoiBatching.key(d), new Asked(DoiBatching.key(d), d,
-              !u.hasAbstract()));
+          if (!DoiBatching.batchable(d) || chars + d.length() > MAX_DOI_CHARS) continue;
+          if (batch.putIfAbsent(DoiBatching.key(d), new Asked(DoiBatching.key(d), d, !u.hasAbstract())) == null) {
+            chars += d.length();
+          }
         }
       }
       Map<String, Answer> got = ask(List.copyOf(batch.values()));

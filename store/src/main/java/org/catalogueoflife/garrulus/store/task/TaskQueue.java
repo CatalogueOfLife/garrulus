@@ -134,7 +134,23 @@ public class TaskQueue {
    * same attempt number again; that is safe, because the only holder of that number is the caller, which is done.
    */
   public boolean defer(long id, int attempt, Instant runAfter) {
-    return mapper.defer(id, attempt, runAfter) > 0;
+    return mapper.defer(id, attempt, runAfter, null) > 0;
+  }
+
+  /**
+   * As {@link #defer(long, int, Instant)} for a task that waits for a service held down: {@link #release} makes it due
+   * as soon as the service is up again, {@code runAfter} is only the latest time it comes back by itself.
+   */
+  public boolean defer(long id, int attempt, Instant runAfter, String waitsFor) {
+    return mapper.defer(id, attempt, runAfter, waitsFor) > 0;
+  }
+
+  /**
+   * Makes at most {@code limit} tasks due that wait for one of the services ({@link #defer(long, int, Instant, String)}).
+   * Returns how many.
+   */
+  public int release(Collection<String> services, int limit) {
+    return services.isEmpty() ? 0 : mapper.release(services, limit);
   }
 
   /** Refreshes the lock time of tasks this process is still working on, so they are not seen as stale. */

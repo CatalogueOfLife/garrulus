@@ -5,9 +5,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.jspecify.annotations.Nullable;
@@ -120,6 +122,17 @@ public final class ServiceRegister {
     synchronized (e) {
       return snapshot(e);
     }
+  }
+
+  /** The ids of the services that are not DOWN; one whose hold has ended is DOWN until its test passes. */
+  public Set<String> notDown() {
+    Set<String> out = new HashSet<>();
+    for (Entry e : byId.values()) {
+      synchronized (e) {
+        if (!DOWN.equals(e.state)) out.add(e.service.id());
+      }
+    }
+    return out;
   }
 
   /**

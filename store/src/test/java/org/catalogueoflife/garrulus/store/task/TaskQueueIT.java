@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -369,6 +370,36 @@ class TaskQueueIT extends AbstractPostgresIT {
     assertThat(queue.claim(Set.of("PING"), "w2", 1).getFirst().attempts()).isEqualTo(2);
     assertThat(queue.complete(id, 1)).isFalse(); // the worker of attempt 1 stays fenced off
     assertThat(queue.complete(id, 2)).isTrue();
+  }
+
+  @Test
+  void releaseMakesTheTasksDueThatWaitForAService() {
+    Instant later = Instant.now().plus(Duration.ofHours(6));
+    for (String service : new String[] {"CLB", "CLB", "CROSSREF", null}) {
+      long id = queue.enqueue("PING", "{}", TaskPriority.LIVE, null);
+      assertThat(queue.claim(Set.of("PING"), "w1", 1)).extracting(Task::id).containsExactly(id);
+      assertThat(service == null ? queue.defer(id, 1, later) : queue.defer(id, 1, later, service)).isTrue();
+    }
+    assertThat(queue.release(Set.of(), 10)).isZero();
+    assertThat(queue.release(Set.of("EUROPEPMC"), 10)).isZero();
+    assertThat(queue.release(Set.of("EUROPEPMC", "CROSSREF"), 10)).isEqualTo(1);
+    assertThat(queue.claim(Set.of("PING"), "w1", 10)).as("Crossref's task").hasSize(1);
+    assertThat(queue.release(Set.of("CLB"), 1)).as("the limit").isEqualTo(1);
+    assertThat(queue.release(Set.of("CLB"), 10)).isEqualTo(1);
+    assertThat(queue.release(Set.of("CLB"), 10)).as("the task that waits for something else stays").isZero();
+    assertThat(queue.claim(Set.of("PING"), "w1", 10)).as("ChecklistBank's tasks").hasSize(2);
+  }
+
+  @Test
+  void aClaimEndsTheWaitForAService() {
+    long id = queue.enqueue("PING", "{}", TaskPriority.LIVE, null);
+    for (boolean spread : new boolean[] {false, true}) {
+      Task t = (spread ? queue.claimSpread(Map.of("PING", 1), Set.of("PING"), "w1", 1, 10)
+          : queue.claim(Set.of("PING"), "w1", 1)).getFirst();
+      assertThat(jdbc.queryForObject("SELECT waits_for FROM task WHERE id=?", String.class, id)).isNull();
+      queue.defer(id, t.attempts(), Instant.now().minusSeconds(1), "CLB");
+      assertThat(jdbc.queryForObject("SELECT waits_for FROM task WHERE id=?", String.class, id)).isEqualTo("CLB");
+    }
   }
 
   @Test

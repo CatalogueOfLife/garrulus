@@ -85,6 +85,18 @@ class ServiceRegisterTest {
   }
 
   @Test
+  void notDownLeavesAServiceOutUntilItAnswers() {
+    ServiceRegister r = register();
+    assertThat(r.notDown()).containsExactlyInAnyOrder("EUROPEPMC", "GROBID");
+    fail(r, EPMC_URL, 3);
+    assertThat(r.notDown()).containsExactly("GROBID");
+    clock.now = T0.plus(Duration.ofMinutes(11)); // the hold is over, the test still to come
+    assertThat(r.notDown()).containsExactly("GROBID");
+    r.tested("EUROPEPMC", true, "HTTP 200");
+    assertThat(r.notDown()).containsExactlyInAnyOrder("EUROPEPMC", "GROBID");
+  }
+
+  @Test
   void aSuccessResetsTheCount() {
     ServiceRegister r = register();
     fail(r, EPMC_URL, 2);

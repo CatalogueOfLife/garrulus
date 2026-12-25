@@ -50,7 +50,8 @@ name of the document, not itself an expansion, has the same genus ("Sousa chinen
 
 - `indexer` matching and index (ADR-0005):
   - `GARRULUS_CLB_BASE_URL` (`https://api.checklistbank.org`): the XR (`GET /dataset/3LXR`) and name matching, not
-    throttled. A CLB outage defers `MATCH_NAMES`/`XR_CHECK` 30 minutes without using an attempt. When
+    throttled. A CLB outage defers `MATCH_NAMES`/`XR_CHECK` 30 minutes without using an attempt; once the service register
+    holds CLB down, they wait until it is up (`docs/services.md`, "Tasks"). When
     a single match call fails (after the HTTP retries, or with a 4xx), the same match endpoint and release are probed
     with `Animalia`/kingdom: probe ok → the name is at fault, placed `NONE` (not cached, WARN) and the work goes on;
     probe fails retryably → outage; probe 4xx → ordinary failure (attempts, `DEAD`). More than 3 names at fault in one

@@ -101,6 +101,26 @@ class PoliteHttpTest {
     assertTrue(t.sleeps.contains(Duration.ofSeconds(10)), t.sleeps.toString());
   }
 
+  /** Crossref counts its limits per second and names no time: a short pause that grows, 10 s for everybody else. */
+  @Test
+  void aCrossref429WithoutRetryAfterPausesShortly() {
+    assertEquals(Duration.ofSeconds(2), pause(429, null, "api.crossref.org", 0));
+    assertEquals(Duration.ofSeconds(4), pause(429, null, "api.crossref.org", 1));
+    assertEquals(Duration.ofSeconds(8), pause(429, null, "api.crossref.org", 2));
+    assertEquals(PoliteHttp.DEFAULT_RETRY_AFTER, pause(429, null, "api.crossref.org", 3));
+    assertEquals(Duration.ofSeconds(30), pause(429, "30", "api.crossref.org", 0)); // the host's own time comes first
+    assertEquals(PoliteHttp.DEFAULT_RETRY_AFTER, pause(503, null, "api.crossref.org", 0)); // overloaded, not our pace
+    assertEquals(PoliteHttp.DEFAULT_RETRY_AFTER, pause(429, null, "www.ebi.ac.uk", 0));
+  }
+
+  private static Duration pause(int status, String retryAfter, String key, int throttled) {
+    HttpResponse<?> resp = org.mockito.Mockito.mock(HttpResponse.class);
+    org.mockito.Mockito.when(resp.statusCode()).thenReturn(status);
+    org.mockito.Mockito.when(resp.headers()).thenReturn(java.net.http.HttpHeaders.of(
+        retryAfter == null ? Map.of() : Map.of("Retry-After", List.of(retryAfter)), (a, b) -> true));
+    return PoliteHttp.pause(resp, key, throttled, Clock.systemUTC());
+  }
+
   @Test
   void retryAfterMayBeAnHttpDate(WireMockRuntimeInfo w) {
     stubFor(get("/date").inScenario("d").whenScenarioStateIs("Started")

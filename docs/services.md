@@ -42,8 +42,12 @@ The indexer's register of the services it relies on, fail fast and "Test now" (A
     502/503/504, where a 500 is still an outage for the task). A redirect from a service to another host never changes
     that host's state.
   - Tasks: `TaskDispatcher` treats `ServiceDown` (the exception or a cause; it wins over a wrapping outage or budget
-    exception) like a `ServiceOutageException`: the task is QUEUED again, no attempt used, at the service's `next_try` plus
-    0 to 60 s of random spread; a task first enqueued more than 24 hours ago logs a WARN on each deferral. Handlers that
+    exception) like a `ServiceOutageException`: the task is QUEUED again, no attempt used, with the service's id in
+    `task.waits_for` (V45). The first 20 tasks of a hold come back at the service's `next_try` plus 0 to 60 s of random
+    spread, one of them is the test; the others wait until the service is no longer DOWN: every 10 s
+    (`GARRULUS_INDEXER_RELEASE_INTERVAL`) the dispatcher makes the tasks due whose service is up (at most 50,000 a run), also
+    those deferred before a restart. At the latest they come back at a random time within 6 hours after the hold. On the Status
+    page they count as waiting, not due. A task first enqueued more than 24 hours ago logs a WARN on each deferral. Handlers that
     catch outages themselves still defer by their own rule (30 minutes), as do the first failures before DOWN.
   - Storage: `service_status` (one row per id: name, redacted URL, state `UP`/`DOWN`/`UNKNOWN`, `since`, `last_ok_at`,
     `last_failure_at`, `last_error` (500 characters, secret parameters redacted), `next_try`, `hold_seconds`,

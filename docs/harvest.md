@@ -85,7 +85,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   (`MAX_SPACING_WAIT`; one interval when that is longer); every other call waits as long as it takes; the deadline
   overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF route) likewise, and the time spent waiting
   for a slot or the spacing never counts against its `deadline`. A 429 or 5xx backoff, a
-  Retry-After (seconds or an HTTP-date, at most 120 s) or an I/O backoff of a request also pushes the key's limiter, so
+  Retry-After (seconds or an HTTP-date, at most 120 s; without one 10 s, and after a 429 of api.crossref.org, whose
+  limits count per second, 2, 4 and 8 s: `PoliteHttp.SHORT_PAUSE`) or an I/O backoff of a request
+  also pushes the key's limiter, so
   no request to that key (any thread) starts before the pause is over: those that already wait for their turn all move
   back by the same time, in their order and spacing. The pause also holds when the request itself gives up (its last
   429 or 503, `getOnce`). The slot wait is part of the "waited" time in the HTTP statistics. `JournalPage`'s pinned

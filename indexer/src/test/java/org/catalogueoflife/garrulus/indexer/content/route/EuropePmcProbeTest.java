@@ -71,6 +71,26 @@ class EuropePmcProbeTest {
   }
 
   @Test
+  void aBatchHasFiftyDoisAndLongOnesEndItEarlier(WireMockRuntimeInfo w) {
+    answer(0);
+    upcoming(80, "10.1234/b");
+    probe(w).probe(work(1L, "10.1234/a", null));
+    assertThat(stored()).hasSize(EuropePmcProbe.BATCH).extracting(EuropePmcProbeRow::key).contains("10.1234/a", "10.1234/b48")
+        .doesNotContain("10.1234/b49");
+
+    org.mockito.Mockito.clearInvocations(store);
+    upcoming(80, "10.1234/" + "x".repeat(191)); // 200 characters or more each: 14 of them and the work's own
+    probe(w).probe(work(1L, "10.1234/a", null));
+    assertThat(stored()).hasSize(15);
+  }
+
+  private void upcoming(int n, String prefix) {
+    when(store.upcoming(eq("RESOLVE_CONTENT"), any(), any(), anyInt(), anyInt())).thenReturn(
+        java.util.stream.IntStream.range(0, n).mapToObj(i -> new EuropePmcProbeMapper.Upcoming(10 + i, prefix + i, false))
+            .toList());
+  }
+
+  @Test
   void aFeedAbstractDoesNotStopEuropePmcsAbstractBeingKept(WireMockRuntimeInfo w) {
     answer(1, row("10.1234/a", "PMC1", "11", "Y", "<p>A</p>"));
     org.catalogueoflife.garrulus.store.work.Work feedOnly = new org.catalogueoflife.garrulus.store.work.Work(1L, null,

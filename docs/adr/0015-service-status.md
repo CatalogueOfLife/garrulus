@@ -105,3 +105,21 @@ down is visible on the Status page and `garrulus.services.fail-fast` switches th
   clears the request (shutdown only; click again); a future finder caller must report to the register itself; a secret
   embedded in a URL path (not a query parameter) is not redacted in stored errors and messages.
 - Not done, possible later with the stored state: mails or admin notices about a service being down, and active checks.
+
+## Amendment 2026-12-25: waiting tasks stay away until the service is up
+
+- **Why.** ChecklistBank's name matching was down for a day and a half (2026-12-23/24). Every waiting task came back after each
+  10-minute hold to be refused again, 39,000 `MATCH_NAMES` tasks in the end: each claimed, read from the database, refused
+  and written back, on the workers that content needed.
+- **Decision.** A task that meets a held service is stored with the service's id (`task.waits_for`, V45). The first 20 of a hold
+  come back right after it, as before: one of them is the test. The others are made due when the register no longer has the
+  service DOWN, which the dispatcher asks every 10 s. It asks the state instead of listening for the transition, so tasks
+  deferred before a restart are found too.
+- **Not one task waits for ever.** Without a release a task comes back at a random time within 6 hours after the hold. That
+  also keeps a trickle of tests coming when no scout asked the service (its names were cached meanwhile).
+- **Not chosen.** Claiming no task of the type during the outage: 97,000 `MATCH_NAMES` tasks went through in 24 hours of
+  it, their names were cached. A longer hold: the recovery would be seen later.
+- Known limit: ChecklistBank is one service. When only its matching is down, another answer of it (the daily release check, or
+  "Test now", which asks `/dataset/3LXR`) makes it UP and releases the tasks; after three failed matches they wait again.
+- A restart after the hold has ended starts with the service UNKNOWN, so its tasks are released once and wait again when it
+  is still down.
