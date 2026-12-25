@@ -80,7 +80,9 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - `Content-Signal`: `search=no` (in `robots.txt` or a header) stops all reading of the site; `ai-train=no` is recorded.
 - The TDM Reservation Protocol (W3C TDMRep): a `tdm-reservation` header or meta tag, or `/.well-known/tdmrep.json`,
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
-- HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later.
+- HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later. Without a
+  `Retry-After` a host is left alone for 10 seconds after a 429 or 503; Crossref, whose limits count per second, for 2, 4,
+  then 8 seconds after a 429.
 - A journal policy page deposited as an article's licence counts only after an admin has read and mapped it; it is
   read again monthly and only its policy text is compared. A changed or vanished policy suspends the mapping: full text
   under it is no longer kept or served until an admin reviews the page.
@@ -167,6 +169,7 @@ Read by more than one app.
 | `GARRULUS_INDEXER_STALE_AFTER` | `garrulus.indexer.stale-after` | `1h` | A RUNNING task without a heartbeat for that long is queued again. |
 | `GARRULUS_INDEXER_REQUEUE_INTERVAL` | `garrulus.indexer.requeue-interval` | `10m` | How often stale tasks are looked for. |
 | `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` | `garrulus.indexer.heartbeat-interval` | `2m` | How often running tasks report that they are alive. |
+| `GARRULUS_INDEXER_RELEASE_INTERVAL` | `garrulus.indexer.release-interval` | `10s` | How often tasks that wait for a service held down are looked at: they run once it is up. |
 | `GARRULUS_INDEXER_SPREAD_TYPES` | `garrulus.indexer.spread-types` | `RESOLVE_CONTENT` | Task types whose claims take turns by publisher (blank = plain queue order). |
 | `GARRULUS_INDEXER_SPREAD_SCAN` | `garrulus.indexer.spread-scan` | `2000` | Due tasks of such a type looked at for those turns. |
 | `GARRULUS_SEARCH_SYNC_INTERVAL` | `garrulus.search.sync-interval` | `2s` | How often the indexer carries the changes of the work tables (the search outbox) to the live Elasticsearch index. |

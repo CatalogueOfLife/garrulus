@@ -125,3 +125,13 @@ The per-host spacing of `PoliteHttp` stays as it is: politeness is not up for tr
   service register they pass quickly then) stayed at its title or abstract. The run is now repeated 6 hours, a day and 3
   days later as long as it meets an outage. A spent daily cap is left out: Springer's 100 a day would repeat most of the
   backfill for nothing.
+
+## Amendment 2026-12-25: 50 DOIs a batch
+
+- **Why.** Europe PMC was slow and uneven on 2026-12-24 (garrulus.app: 5 s an answer on average, 0.7 s before), and one
+  batch is asked at a time: about seven of the ten `RESOLVE_CONTENT` workers were in the PMC route, mostly waiting for it.
+  The time varies far more than it grows with the DOIs asked: nine searches of 20 DOIs took 0.8 to 27 s (median 9.0, mean
+  11.7), nine of 50 in turn with them 2 to 54 s (median 7.9, mean 14.5).
+- **Decision.** `EuropePmcProbe.BATCH` is 50 (was 20): by those means about half the time per DOI. A batch
+  ends earlier at 3,000 characters of DOIs, since the search is a GET (100 DOIs in a URL of 4,478 characters were answered too).
+- Still one batch at a time and at the same spacing: Europe PMC gets fewer requests, never more.

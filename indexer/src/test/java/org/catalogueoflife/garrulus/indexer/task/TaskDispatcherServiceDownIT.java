@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.catalogueoflife.garrulus.indexer.AbstractPostgresIT;
 import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
@@ -26,7 +27,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@TestPropertySource(properties = "garrulus.indexer.workers=8")
+// the tests release the waiting tasks themselves
+@TestPropertySource(properties = {"garrulus.indexer.workers=8", "garrulus.indexer.release-interval=1h"})
 @Import({ClearTasksAtStartup.class, TaskDispatcherServiceDownIT.Config.class})
 class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
 
@@ -36,7 +38,7 @@ class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
   static final int FLAKY_THROWS = 6;
 
   static ServiceDown down(Instant nextTry) {
-    return new ServiceDown("clb", "ChecklistBank", URI.create("https://api.checklistbank.org/match"),
+    return new ServiceDown("CLB", "ChecklistBank", URI.create("https://api.checklistbank.org/match"),
         Instant.now().minus(Duration.ofMinutes(5)), nextTry);
   }
 
@@ -56,6 +58,14 @@ class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
       });
     }
 
+    /** Meets the held service until it is up. */
+    @Bean
+    TaskHandler sdWaitingHandler() {
+      return handler("SD_WAITING", () -> {
+        if (!up) throw down(NEXT_TRY);
+      });
+    }
+
     /** A hold that is over by the time the task is deferred: the task is due again at once. */
     @Bean
     TaskHandler sdFlakyHandler() {
@@ -64,6 +74,8 @@ class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
       });
     }
   }
+
+  static volatile boolean up;
 
   private static TaskHandler handler(String type, Runnable body) {
     return new TaskHandler() {
@@ -80,11 +92,40 @@ class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
   @Autowired TaskQueue queue;
   @Autowired TaskMapper mapper;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TaskDispatcher dispatcher;
+  @Autowired ServiceRegister services;
 
   @BeforeEach
   void reset() {
     jdbc.update("DELETE FROM task");
     FLAKY_CALLS.set(0);
+    up = false;
+  }
+
+  private int count(String where) {
+    return jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SD_WAITING' AND " + where, Integer.class);
+  }
+
+  @Test
+  void onlyTheFirstTasksComeBackAfterTheHoldTheOthersWhenTheServiceIsUp() {
+    services.tested("CLB", false, "HTTP 503");
+    int tasks = 60;
+    for (int i = 0; i < tasks; i++) queue.enqueue("SD_WAITING", "{}", TaskPriority.LIVE, null);
+    await().atMost(20, SECONDS).until(() -> count("state = 'QUEUED' AND waits_for = 'CLB'") == tasks);
+    long soon = jdbc.queryForObject("SELECT count(*) FROM task WHERE type = 'SD_WAITING' AND run_after <= ?", Long.class,
+        java.sql.Timestamp.from(NEXT_TRY.plusSeconds(61)));
+    // the scouts, and of the 40 others the rare one whose random time in 6 hours is within the first minute (or a scout
+    // of another test's hold of this service)
+    assertThat(soon).isBetween(1L, TaskDispatcher.SCOUTS + 5L);
+    assertThat(count("run_after > now() + interval '6 hours 12 minutes'")).isZero();
+
+    dispatcher.release();
+    assertThat(count("waits_for = 'CLB'")).as("still down").isEqualTo(tasks);
+
+    up = true;
+    services.tested("CLB", true, "HTTP 200");
+    dispatcher.release();
+    await().atMost(20, SECONDS).until(() -> count("state = 'DONE' AND waits_for IS NULL AND attempts = 1") == tasks);
   }
 
   private void assertDeferredToNextTry(long id) {

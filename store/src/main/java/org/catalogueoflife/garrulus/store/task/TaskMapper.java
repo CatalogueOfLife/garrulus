@@ -64,7 +64,11 @@ public interface TaskMapper {
    * RUNNING to QUEUED at runAfter, with attempts back to what they were before the claim. Returns the number of rows
    * changed: 0 when the task is not RUNNING with that attempt number any more.
    */
-  int defer(@Param("id") long id, @Param("attempt") int attempt, @Param("runAfter") Instant runAfter);
+  int defer(@Param("id") long id, @Param("attempt") int attempt, @Param("runAfter") Instant runAfter,
+            @Param("waitsFor") @Nullable String waitsFor);
+
+  /** Makes at most limit QUEUED tasks due now that wait for one of the services (at least one). */
+  int release(@Param("services") Collection<String> services, @Param("limit") int limit);
 
   /** Refreshes locked_at of the given RUNNING tasks. */
   int heartbeat(@Param("ids") Collection<Long> ids);

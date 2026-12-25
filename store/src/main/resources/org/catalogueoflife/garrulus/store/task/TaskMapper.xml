@@ -60,7 +60,8 @@
         FOR UPDATE SKIP LOCKED) q
       ORDER BY q.priority, q.run_after, q.id
       LIMIT #{limit})
-    UPDATE task SET state = 'RUNNING', locked_by = #{workerId}, locked_at = now(), started = now(), attempts = attempts + 1
+    UPDATE task SET state = 'RUNNING', locked_by = #{workerId}, locked_at = now(), started = now(), attempts = attempts + 1,
+      waits_for = NULL
     FROM picked WHERE task.id = picked.id
     RETURNING task.*
   </select>
@@ -117,7 +118,8 @@
     picked AS MATERIALIZED (
       SELECT id FROM task WHERE id IN (SELECT id FROM ranked) AND state = 'QUEUED'
       FOR UPDATE SKIP LOCKED)
-    UPDATE task SET state = 'RUNNING', locked_by = #{workerId}, locked_at = now(), started = now(), attempts = attempts + 1
+    UPDATE task SET state = 'RUNNING', locked_by = #{workerId}, locked_at = now(), started = now(), attempts = attempts + 1,
+      waits_for = NULL
     FROM picked WHERE task.id = picked.id
     RETURNING task.*
   </select>
@@ -177,8 +179,20 @@
 
   <update id="defer">
     UPDATE task SET state = 'QUEUED', run_after = #{runAfter, jdbcType=TIMESTAMP_WITH_TIMEZONE},
-      attempts = attempts - 1, locked_by = NULL, locked_at = NULL
+      attempts = attempts - 1, locked_by = NULL, locked_at = NULL, waits_for = #{waitsFor, jdbcType=VARCHAR}
     WHERE id = #{id} AND state = 'RUNNING' AND attempts = #{attempt}
+  </update>
+
+  <!-- waits_for is only set on QUEUED tasks (a claim clears it); task_waits_for_idx holds only those. The services that are
+       up are asked for, not those that are down left out: the many tasks of an outage are then not read at every call. A task
+       that is just being claimed is skipped. -->
+  <update id="release">
+    UPDATE task SET run_after = least(run_after, now()), waits_for = NULL
+    WHERE id IN (
+      SELECT id FROM task
+      WHERE state = 'QUEUED' AND waits_for IN <foreach collection="services" item="s" open="(" separator="," close=")">#{s}</foreach>
+      LIMIT #{limit}
+      FOR UPDATE SKIP LOCKED)
   </update>
 
   <update id="heartbeat">

@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
 import org.catalogueoflife.garrulus.indexer.service.ServiceDown;
+import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
 import org.catalogueoflife.garrulus.store.task.Task;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +38,9 @@ import org.springframework.stereotype.Component;
  * task found at startup belongs to a dead process and is requeued (or set DEAD when it already used all its
  * attempts). While a handler runs, a heartbeat refreshes the task's lock time, so the periodic stale requeue only
  * catches tasks whose process stopped heartbeating. A {@link ServiceDown} (a service held down by the service register; it wins over any exception wrapping it), {@link BudgetExhaustedException} or {@link ServiceOutageException} (also as a cause) is not a
- * failure: the task is QUEUED again at its {@code retryAt} without using an attempt. An outage deferral of a task first
+ * failure: the task is QUEUED again at its {@code retryAt} without using an attempt. Of the tasks that met a held service
+ * only the first {@value #SCOUTS} come back right after the hold (one of them is the service's test); the others stay away
+ * until the service is up ({@link #release}), so a long outage does not send every waiting task round and round. An outage deferral of a task first
  * enqueued more than 24 hours ago is logged as a WARN, so a task that only ever meets "outages" does not wait unseen.
  * Completion, failure and that deferral are fenced by the attempt number.
  *
@@ -62,6 +65,16 @@ public class TaskDispatcher implements DisposableBean {
   static final Duration LONG_WAIT = Duration.ofHours(24);
   /** The random spread added to a held service's next try, so deferred tasks do not return in one second. */
   private static final long DOWN_SPREAD_MILLIS = 60_000;
+  /** Of the tasks deferred during one hold of a service, this many come back right after it. */
+  static final int SCOUTS = 20;
+  /**
+   * The others come back when the service is up, at the latest at a random time in this period after the hold: when no
+   * scout came to ask the service (its names were cached meanwhile), one of them does.
+   */
+  static final Duration PARKED = Duration.ofHours(6);
+  /** Tasks released in one statement, and statements in one run. */
+  private static final int RELEASE_BATCH = 5_000;
+  private static final int RELEASE_BATCHES = 10;
 
   private final TaskQueue queue;
   private final Map<String, TaskHandler> handlers = new HashMap<>();
@@ -83,8 +96,15 @@ public class TaskDispatcher implements DisposableBean {
   private final Duration backoff;
   private final Duration staleAfter;
   private final Clock clock;
+  private final ServiceRegister services;
+  /** The tasks deferred during the current hold, per service id. */
+  private final Map<String, Hold> holds = new ConcurrentHashMap<>();
   private volatile boolean ready;
   private boolean stopped; // guarded by this
+
+  /** The hold of a service that ends at {@code until} and the number of tasks it deferred so far. */
+  private record Hold(Instant until, int deferred) {
+  }
 
   /** Without caps per type. */
   public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans, int workers, int maxAttempts, Duration backoff,
@@ -95,7 +115,8 @@ public class TaskDispatcher implements DisposableBean {
   /** With caps per type, claims in plain queue order (no spread types). */
   public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans, int workers, int maxAttempts, Duration backoff,
                         Duration staleAfter, String typeLimits, Clock clock) {
-    this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, typeLimits, "", 0, clock);
+    this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, typeLimits, "", 0, clock,
+        ServiceRegister.NONE);
   }
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -107,7 +128,7 @@ public class TaskDispatcher implements DisposableBean {
                         @Value("${garrulus.indexer.type-limits:}") String typeLimits,
                         @Value("${garrulus.indexer.spread-types:RESOLVE_CONTENT}") String spreadTypes,
                         @Value("${garrulus.indexer.spread-scan:2000}") int spreadScan,
-                        Clock clock) {
+                        Clock clock, ServiceRegister services) {
     this.queue = queue;
     this.limits = parseLimits(typeLimits);
     this.spread = parseTypes(spreadTypes);
@@ -117,6 +138,7 @@ public class TaskDispatcher implements DisposableBean {
     this.backoff = backoff;
     this.staleAfter = staleAfter;
     this.clock = clock;
+    this.services = services;
     for (TaskHandler h : handlerBeans) {
       if (!h.enabled()) {
         LOG.info("Task type {} is not handled by this process", h.type());
@@ -238,13 +260,13 @@ public class TaskDispatcher implements DisposableBean {
     } catch (Throwable e) { // an Error must not leave the task RUNNING either
       ServiceDown down = serviceDownCause(e); // first: it wins over a wrapping outage or budget exception
       if (down != null) {
-        // a little spread, so the tasks a hold collected do not all come back in the same second
-        Instant retryAt = down.nextTry().plusMillis(ThreadLocalRandom.current().nextLong(DOWN_SPREAD_MILLIS + 1));
+        Instant retryAt = comeBack(down);
         if (waitingLong(task, clock.instant())) {
           LOG.warn("Task {} ({}) was enqueued at {} and still waits for {}; deferred again until {}",
               task.id(), task.type(), task.created(), down.serviceId(), retryAt);
         }
-        defer(task, down.serviceId(), retryAt);
+        LOG.info("Task {} ({}) waits for {} until it is up or {}", task.id(), task.type(), down.serviceId(), retryAt);
+        putBack(task, retryAt, down.serviceId());
         return;
       }
       BudgetExhaustedException budget = budgetCause(e);
@@ -302,14 +324,49 @@ public class TaskDispatcher implements DisposableBean {
   /** A spent budget or a service outage is not a failure: the task waits without using an attempt. */
   private void defer(Task task, String waitingFor, Instant retryAt) {
     LOG.info("Task {} ({}) waits for {} until {}", task.id(), task.type(), waitingFor, retryAt);
+    putBack(task, retryAt, null);
+  }
+
+  /** {@code service}: the id of the service held down that the task waits for, else null. */
+  private void putBack(Task task, Instant retryAt, @Nullable String service) {
     try {
-      if (!queue.defer(task.id(), task.attempts(), retryAt)) {
+      if (!(service == null ? queue.defer(task.id(), task.attempts(), retryAt)
+          : queue.defer(task.id(), task.attempts(), retryAt, service))) {
         LOG.warn("Task {} ({}) attempt {} was deferred, but it was requeued or claimed again meanwhile; ignored",
             task.id(), task.type(), task.attempts());
       }
     } catch (Throwable e2) {
       LOG.error("Could not defer task {}", task.id(), e2);
     }
+  }
+
+  /**
+   * When a task that met a held service comes back by itself: for the first {@link #SCOUTS} of a hold right after it, with
+   * a little spread, so that they do not all come back in the same second; for the others within {@link #PARKED}.
+   */
+  private Instant comeBack(ServiceDown down) {
+    Instant now = clock.instant();
+    Hold hold = holds.compute(down.serviceId(), (id, h) -> h == null || !now.isBefore(h.until())
+        ? new Hold(down.nextTry(), 1) : new Hold(h.until(), h.deferred() + 1));
+    long spread = hold.deferred() <= SCOUTS ? DOWN_SPREAD_MILLIS : PARKED.toMillis();
+    return down.nextTry().plusMillis(ThreadLocalRandom.current().nextLong(spread + 1));
+  }
+
+  /**
+   * Makes the tasks due that wait for a service which is not down (any more). It asks the register, not an event, so it
+   * also finds the tasks that a process before this one deferred.
+   */
+  @Scheduled(fixedDelayString = "${garrulus.indexer.release-interval:10s}", scheduler = SchedulerConfig.DISPATCHER)
+  void release() {
+    if (!ready) return;
+    Set<String> up = services.notDown();
+    int n = 0;
+    for (int i = 0; i < RELEASE_BATCHES; i++) {
+      int got = queue.release(up, RELEASE_BATCH);
+      n += got;
+      if (got < RELEASE_BATCH) break;
+    }
+    if (n > 0) LOG.info("{} tasks no longer wait: their service is up again", n);
   }
 
   /** True if the task was first enqueued more than {@link #LONG_WAIT} before {@code now}. */
