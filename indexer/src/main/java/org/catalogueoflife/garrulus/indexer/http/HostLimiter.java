@@ -12,9 +12,15 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Spaces request starts for one host by a minimum interval and, when built with a maximum, lets only that many requests
- * be in flight at once ({@link #enter()}). Thread-safe; share one per host.
+ * be in flight at once ({@link #enter()}). Built with a slowest interval, it finds its own pace: every refusal
+ * ({@link #refused}) makes the interval longer, every answer ({@link #answered}) a little shorter again. Thread-safe;
+ * share one per host.
  */
 public class HostLimiter {
+
+  /** A refusal makes the interval this much longer, an answer this much shorter: it settles at about 1 refusal in 20. */
+  static final double SLOWER = 1.5;
+  static final double FASTER = 0.98;
 
   /** Sleeping seam so tests need no real waits. */
   @FunctionalInterface
@@ -23,6 +29,9 @@ public class HostLimiter {
   }
 
   private Duration minInterval; // guarded by this
+  private Duration interval; // guarded by this: the spacing now, minInterval or longer after refusals
+  private final @Nullable Duration slowest; // null: refusals do not change the interval
+  private @Nullable Instant slowedAt; // guarded by this
   private final Clock clock;
   private final Sleeper sleeper;
   private Instant nextSlot; // guarded by this
@@ -45,7 +54,14 @@ public class HostLimiter {
 
   /** {@code maxInFlight} requests at most at once ({@link #enter()}); 0 or less: no limit. */
   public HostLimiter(Duration minInterval, Clock clock, Sleeper sleeper, int maxInFlight) {
+    this(minInterval, clock, sleeper, maxInFlight, null);
+  }
+
+  /** {@code slowest}: the interval that refusals lengthen it to at most, null when they do not change it. */
+  public HostLimiter(Duration minInterval, Clock clock, Sleeper sleeper, int maxInFlight, @Nullable Duration slowest) {
     this.minInterval = minInterval;
+    this.interval = minInterval;
+    this.slowest = slowest;
     this.clock = clock;
     this.sleeper = sleeper;
     this.inFlight = maxInFlight > 0 ? new Semaphore(maxInFlight, true) : null;
@@ -93,10 +109,38 @@ public class HostLimiter {
     return minInterval;
   }
 
+  /** The spacing of requests now: {@link #minInterval()}, or longer after refusals. */
+  public synchronized Duration interval() {
+    return interval;
+  }
+
   /** Replaces the interval; the next request is spaced from the previous start by the new one. */
   public synchronized void setMinInterval(Duration d) {
-    if (nextSlot != null) nextSlot = nextSlot.minus(minInterval).plus(d);
+    if (nextSlot != null) nextSlot = nextSlot.minus(interval).plus(d);
     minInterval = d;
+    interval = d;
+  }
+
+  /**
+   * The host refused a request for its rate that was sent at {@code sent}: the interval becomes {@value #SLOWER} times
+   * as long, up to the slowest. A request that was already on its way when the interval last grew says nothing about the
+   * new one and does not count. Returns the new interval, null when it stays.
+   */
+  public synchronized @Nullable Duration refused(Instant sent) {
+    if (slowest == null || (slowedAt != null && !sent.isAfter(slowedAt))) return null;
+    Duration longer = Duration.ofMillis(Math.round(Math.max(1, interval.toMillis()) * SLOWER));
+    if (longer.compareTo(slowest) > 0) longer = slowest;
+    slowedAt = clock.instant();
+    if (longer.compareTo(interval) <= 0) return null;
+    interval = longer;
+    return longer;
+  }
+
+  /** The host answered a request: after refusals the interval shrinks a little, down to {@link #minInterval()}. */
+  public synchronized void answered() {
+    if (interval.compareTo(minInterval) <= 0) return;
+    Duration shorter = Duration.ofNanos(Math.round(interval.toNanos() * FASTER));
+    interval = shorter.compareTo(minInterval) < 0 ? minInterval : shorter;
   }
 
   /**
@@ -143,7 +187,7 @@ public class HostLimiter {
     Instant now = clock.instant();
     Instant free = nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot;
     if (lastSentAway != null && lastSentAway.isAfter(free)) free = lastSentAway;
-    lastSentAway = free.plus(minInterval);
+    lastSentAway = free.plus(interval);
     return Duration.between(now, lastSentAway);
   }
 
@@ -153,10 +197,10 @@ public class HostLimiter {
     Instant latest;
     synchronized (this) {
       now = clock.instant();
-      latest = max == null ? Instant.MAX : now.plus(max.compareTo(minInterval) > 0 ? max : minInterval);
+      latest = max == null ? Instant.MAX : now.plus(max.compareTo(interval) > 0 ? max : interval);
       turn = new Turn(nextSlot == null || nextSlot.isBefore(now) ? now : nextSlot);
       if (turn.start.isAfter(latest)) return null;
-      nextSlot = turn.start.plus(minInterval);
+      nextSlot = turn.start.plus(interval);
       if (!turn.start.isAfter(now)) return Duration.ZERO;
       waiting.addLast(turn);
     }

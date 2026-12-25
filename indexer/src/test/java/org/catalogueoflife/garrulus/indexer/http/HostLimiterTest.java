@@ -66,6 +66,40 @@ class HostLimiterTest {
     }
   }
 
+  @Test
+  void refusalsMakeTheIntervalLongerAndAnswersShorterAgain() throws Exception {
+    ManualTime time = new ManualTime();
+    HostLimiter l = new HostLimiter(Duration.ofMillis(1000), time, time::sleep, 3, Duration.ofSeconds(4));
+    Instant first = time.instant();
+    time.advance(Duration.ofSeconds(1));
+    assertThat(l.refused(first)).isEqualTo(Duration.ofMillis(1500));
+    assertThat(l.refused(first)).isNull(); // the others that were on their way are the same burst
+    time.advance(Duration.ofSeconds(1));
+    assertThat(l.refused(time.instant())).isEqualTo(Duration.ofMillis(2250));
+    time.advance(Duration.ofSeconds(1));
+    assertThat(l.refused(time.instant())).isEqualTo(Duration.ofMillis(3375));
+    time.advance(Duration.ofSeconds(1));
+    assertThat(l.refused(time.instant())).isEqualTo(Duration.ofSeconds(4));
+    time.advance(Duration.ofSeconds(1));
+    assertThat(l.refused(time.instant())).isNull(); // never slower than that
+    assertThat(l.interval()).isEqualTo(Duration.ofSeconds(4));
+    assertThat(l.acquire()).isZero(); // the next one is spaced by the new interval
+    assertThat(l.comeBack()).isEqualTo(Duration.ofSeconds(8));
+
+    l.answered();
+    assertThat(l.interval()).isEqualTo(Duration.ofMillis(3920));
+    for (int i = 0; i < 200; i++) l.answered();
+    assertThat(l.interval()).isEqualTo(l.minInterval()).isEqualTo(Duration.ofSeconds(1));
+  }
+
+  @Test
+  void refusalsDoNotChangeAFixedInterval() {
+    HostLimiter l = new HostLimiter(Duration.ofSeconds(1), Clock.systemUTC(), d -> { }, 3);
+    assertThat(l.refused(Instant.now())).isNull();
+    l.answered();
+    assertThat(l.interval()).isEqualTo(Duration.ofSeconds(1));
+  }
+
   /**
    * Three callers wait for their turn (1, 2 and 3 s after the first start) when the host asks for a pause of 60 s: none
    * may start before it is over, and they keep their spacing.
