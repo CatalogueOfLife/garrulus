@@ -79,7 +79,7 @@ class EuropePmcProbeTest {
         .doesNotContain("10.1234/b49");
 
     org.mockito.Mockito.clearInvocations(store);
-    upcoming(80, "10.1234/" + "x".repeat(190)); // 200 characters each: 14 of them and the work's own DOI
+    upcoming(80, "10.1234/" + "x".repeat(191)); // 200 characters or more each: 14 of them and the work's own
     probe(w).probe(work(1L, "10.1234/a", null));
     assertThat(stored()).hasSize(15);
   }

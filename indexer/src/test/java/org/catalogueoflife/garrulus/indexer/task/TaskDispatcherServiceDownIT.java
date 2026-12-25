@@ -27,8 +27,10 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-// the tests release the waiting tasks themselves
-@TestPropertySource(properties = {"garrulus.indexer.workers=8", "garrulus.indexer.release-interval=1h"})
+// The tests release the waiting tasks themselves. ChecklistBank needs an authority of its own to be in the register, where
+// the other services share AbstractPostgresIT.UNROUTABLE.
+@TestPropertySource(properties = {"garrulus.indexer.workers=8", "garrulus.indexer.release-interval=1h",
+    "garrulus.clb.base-url=http://127.0.0.1:2"})
 @Import({ClearTasksAtStartup.class, TaskDispatcherServiceDownIT.Config.class})
 class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
 
@@ -109,6 +111,8 @@ class TaskDispatcherServiceDownIT extends AbstractPostgresIT {
   @Test
   void onlyTheFirstTasksComeBackAfterTheHoldTheOthersWhenTheServiceIsUp() {
     services.tested("CLB", false, "HTTP 503");
+    assertThat(services.byId("CLB")).isNotNull();
+    assertThat(services.notDown()).doesNotContain("CLB");
     int tasks = 60;
     for (int i = 0; i < tasks; i++) queue.enqueue("SD_WAITING", "{}", TaskPriority.LIVE, null);
     await().atMost(20, SECONDS).until(() -> count("state = 'QUEUED' AND waits_for = 'CLB'") == tasks);
