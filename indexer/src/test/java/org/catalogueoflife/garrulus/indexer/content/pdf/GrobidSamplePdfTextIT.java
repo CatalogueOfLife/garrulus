@@ -195,6 +195,21 @@ class GrobidSamplePdfTextIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aPausedSiteIsAnOutageAndCountsNothing(WireMockRuntimeInfo w) {
+    grobid(PdfRouteIT.tei());
+    stubFor(get(urlEqualTo("/down/0.pdf")).willReturn(aResponse().withStatus(502)));
+    stubFor(get(urlEqualTo("/go/p.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/pdf/target.pdf")));
+    pdfAt("/pdf/target.pdf", "sample-paused");
+    PoliteHttp h = PdfRouteIT.pausedAt(URI.create(other(w) + "/down/0.pdf"), SITES);
+    GrobidSamplePdfText s = sampler(props(w, 5000), h, ExcludedHosts.of(), false);
+    assertThatThrownBy(() -> s.text(URI.create(site(w) + "/go/p.pdf")))
+        .isInstanceOf(org.catalogueoflife.garrulus.indexer.http.SitePaused.class);
+    verify(0, getRequestedFor(urlEqualTo("/pdf/target.pdf")));
+    assertThat(usageOf("PDF")).isZero();
+  }
+
+  @Test
   void aRedirectIntoAnExcludedHostIsNotFollowed(WireMockRuntimeInfo w) {
     grobid(PdfRouteIT.tei());
     stubFor(get(urlEqualTo("/go/e.pdf")).willReturn(aResponse().withStatus(302)

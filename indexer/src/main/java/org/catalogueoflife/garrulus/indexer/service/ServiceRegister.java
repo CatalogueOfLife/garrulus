@@ -329,6 +329,11 @@ public final class ServiceRegister {
     return new ServiceState(e.service.id(), e.state, e.since, e.lastFailureAt, e.lastError, e.nextTry);
   }
 
+  /** True when the URL's authority is one of the register's services. */
+  public boolean covers(URI uri) {
+    return entry(uri) != null;
+  }
+
   private @Nullable Entry entry(URI uri) {
     if (byAuthority.isEmpty()) return null;
     String a = Service.authority(uri);

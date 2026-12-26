@@ -75,7 +75,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     outcomes: `STORED` (downloaded and stored, not converted yet: GROBID went down after the download; a later run
     converts the stored copy and sets `OK`), `OK` (converted), `NOT_PDF` (not 2xx and `application/pdf` or a body
     starting `%PDF-`), `DOWN` (5xx, no answer, past `download-timeout`, `ROBOTS_UNAVAILABLE`, the TDMRep file
-    unavailable: tried again, and when every candidate asked was down the route is an outage, 30 minutes), `CAPPED`,
+    unavailable, or the site paused because it keeps failing (`docs/harvest.md`; nothing is sent or counted then): tried
+    again, and when every candidate asked was down the route is an outage, 30 minutes), `CAPPED`,
     `TOO_LARGE`, `FAILED`, `UNREADABLE` (GROBID 500/204 or not done within `grobid-timeout`), `NO_TEXT` (TEI without a
     paragraph). A candidate tried within 30 days is skipped, except `DOWN`, `CAPPED` and `BUSY` ones (and an
     `EXCLUDED_HOST` one whose host is no longer excluded). `work_pdf.final_url` (V21)

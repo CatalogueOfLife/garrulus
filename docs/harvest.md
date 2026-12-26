@@ -70,6 +70,23 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   the exchange, body included, must be complete that long after it was sent (the waits for the host's slot and spacing do
   not count; the client's own 60 s end with the headers). Past it the exchange is cancelled and the call ends as a
   retryable problem without another try. A call with its own deadline (the PDF route, the TDMRep file) has that instead.
+- A site that keeps failing is left alone (`SitePauses`, `garrulus.http.site-pause`, `GARRULUS_HTTP_SITE_PAUSE`, 30m; 0
+  switches it off): after 3 failed calls in a row, the first at least 5 minutes ago, nothing is sent to it for that long,
+  not even for its robots.txt; then one request tests it, without retries, while the others are still refused. An answer
+  ends the pause, a failure starts a new one. For every site outside the service register (which has its own hold,
+  `docs/services.md`) that is no trusted authority; per limiter key, so all of `zobodat.at` pauses together and a host's
+  OAI-PMH channel apart from its pages.
+  - A call fails when its last request, after PoliteHttp's retries, got a 502, 503 or 504, or no status line (no
+    connection, a timeout, past the call's deadline). Every other status is an answer: a 403, 404, 429 and a plain 500
+    too, and one whose body then fails. A host name that does not resolve and an Anubis page say nothing: the bot
+    protection of a site answers also while the site behind it is down (ZOBODAT, 2026-12-25). The robots.txt fetch is not
+    counted; an unreadable one keeps its own hour.
+  - A refused request is a `SitePaused`, a retryable problem like the outage before it: a harvest page comes back after
+    `garrulus.harvest.outage-delay` and no route is BROKEN for it, a PDF candidate is `DOWN` (no download counted). A
+    redirect into a paused site ends there. The admin Status page counts the refusals as "Stopped"; one INFO line
+    says when a pause starts, goes on and ends.
+  - In memory only: a restart starts without pauses. Not covered: `JournalPage` (a page someone registers, read once) and
+    `StreamingGet` (the services' large files).
 - Requests in flight per host key (`HostLimiter.enter` / `tryEnter`, `PoliteHttp`): a host listed in
   `garrulus.http.max-in-flight` (`GARRULUS_HTTP_MAX_IN_FLIGHT`, `host=n,...`, empty by default; each host is read as its
   limiter key, so `www.zobodat.at=1` limits `zobodat.at`; while `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 and its

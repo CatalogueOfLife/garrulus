@@ -123,3 +123,22 @@ down is visible on the Status page and `garrulus.services.fail-fast` switches th
   "Test now", which asks `/dataset/3LXR`) makes it UP and releases the tasks; after three failed matches they wait again.
 - A restart after the hold has ended starts with the service UNKNOWN, so its tasks are released once and wait again when it
   is still down.
+
+## Amendment 2026-12-26: journal sites are paused too
+
+- **Why.** The register covers the configured services only. From 2026-12-25 every page and PDF of ZOBODAT ended in a 502 or no
+  answer after 60 s. Each call was tried three times, so a content worker waited there almost all the time, and a site in
+  trouble got the same request again and again.
+- **Decision.** `PoliteHttp` leaves any other site alone that keeps failing (`SitePauses`, `garrulus.http.site-pause`,
+  30 minutes): after 3 failed calls in a row, the first at least 5 minutes ago, nothing is sent; then one request tests the
+  site, without retries. Failure and answer mean what they mean for a service, with two differences. A deadline that passes
+  before the status line is a failure (a PDF download has one, and for a hanging site it is the usual end). An Anubis page
+  says nothing, since the bot protection answers for a site that is down.
+- **Not the register.** Its services are few, stored, shown one by one and waited for by id. Sites are thousands, come and go
+  with the routes, and their callers already treat a retryable problem as an outage: a harvest page comes back after
+  30 minutes, a PDF candidate is `DOWN`. So a pause lives in memory, throws `SitePaused` (a retryable `HttpProblem`, not a
+  `ServiceDown`) and changes neither the dispatcher nor the database.
+- **The 5 minutes** keep a hiccup of seconds, met by several workers at once, from stopping a large publisher for half an
+  hour: the PDFs asked for meanwhile would all be `DOWN` until `PDF_PENDING` asks again.
+- Known limits: a restart forgets the pauses; a site that answers some paths and never others is not paused; a site whose bodies
+  stall after the status line is not either.

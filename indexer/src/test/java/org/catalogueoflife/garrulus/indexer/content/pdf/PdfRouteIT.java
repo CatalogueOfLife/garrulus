@@ -642,6 +642,50 @@ class PdfRouteIT extends AbstractPostgresIT {
     assertThrows(ServiceOutageException.class, () -> route(props(w)).fetch(w(id), null));
   }
 
+  /** A client whose site {@code paused} has just failed often enough to be left alone; its robots.txt is not asked for. */
+  static PoliteHttp pausedAt(java.net.URI paused, PublicHost sites) {
+    java.util.concurrent.atomic.AtomicReference<java.time.Instant> now =
+        new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.now());
+    Clock clock = new Clock() {
+      @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+      @Override public Clock withZone(java.time.ZoneId z) { return this; }
+      @Override public java.time.Instant instant() { return now.get(); }
+    };
+    PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of(), PoliteHttp.userAgent(), clock,
+        d -> now.updateAndGet(t -> t.plus(d)), PoliteHttp.DEFAULT_MAX_RESPONSE_BYTES, sites, TrustedAuthorities.NONE,
+        CrawlPolicy.OFF, org.catalogueoflife.garrulus.indexer.service.ServiceRegister.NONE, Map.of(),
+        org.catalogueoflife.garrulus.indexer.http.challenge.Challenges.NONE, u -> false,
+        PoliteHttp.DEFAULT_RESPONSE_TIMEOUT, Duration.ofMinutes(30));
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> h.get(paused, Map.of())).hasMessageContaining("HTTP 502");
+      now.updateAndGet(t -> t.plus(Duration.ofMinutes(4)));
+    }
+    return h;
+  }
+
+  @Test
+  void aPausedSiteIsDownWithoutADownload(WireMockRuntimeInfo w) {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/down/0.pdf")).willReturn(aResponse().withStatus(502)));
+    pdfAt("/pdf/1.pdf", pdf("one"));
+    stubFor(get(urlEqualTo("/go/1.pdf")).willReturn(aResponse().withStatus(302)
+        .withHeader("Location", other(w) + "/pdf/1.pdf")));
+    PoliteHttp h = pausedAt(java.net.URI.create(other(w) + "/down/0.pdf"), SITES);
+    PdfRoute r = route(props(w), h, ExcludedHosts.of(), false);
+    long id = work(null);
+    candidate(id, other(w) + "/pdf/1.pdf", "OPENALEX", null, false); // stopped at its TDMRep file
+    candidate(id, site(w) + "/go/1.pdf", "OPENALEX", null, false); // stopped at the hop into the paused site
+
+    ServiceOutageException e = assertThrows(ServiceOutageException.class, () -> r.fetch(w(id), null));
+
+    assertThat(e.service()).isEqualTo(PdfRoute.HOSTS_DOWN);
+    assertThat(outcome(id, other(w) + "/pdf/1.pdf")).isEqualTo("DOWN");
+    assertThat(outcome(id, site(w) + "/go/1.pdf")).isEqualTo("DOWN");
+    verify(0, getRequestedFor(urlEqualTo("/pdf/1.pdf")));
+    assertThat(pdfUsage()).isZero();
+    assertThat(refusals(other(w))).isZero();
+  }
+
   @Test
   void storeFullDefersAndWritesOneNotice(WireMockRuntimeInfo w) {
     long old = work(null);

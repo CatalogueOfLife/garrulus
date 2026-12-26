@@ -71,6 +71,10 @@ import org.slf4j.LoggerFactory;
  * one call is a success. A 5xx or I/O failure whose retry would pass the deadline ends as a passed deadline too, and so
  * gives no outcome either.
  *
+ * <p>Any other site that keeps failing is left alone for {@code garrulus.http.site-pause}: a {@link SitePaused}, nothing
+ * sent, not even its robots.txt; then one request tests it ({@link SitePauses}). Every hop of a redirect chain is asked
+ * for its own site.
+ *
  * <p>An Anubis page (its bot challenge, or its deny or error page; status 200) is never returned as content by
  * {@link #get}: the challenge of a host in {@code garrulus.http.challenge-hosts} is answered ({@link AnubisSolver}, one
  * solve at a time per host) and the request repeated once; when the host is not listed, its solving is paused after a
@@ -139,6 +143,7 @@ public class PoliteHttp {
   private final Challenges challenges;
   private final Predicate<URI> refusedHosts;
   private final Duration responseTimeout;
+  private final SitePauses sites;
   /** One solve at a time per consented host (its {@code ChallengeHosts} entry). */
   private final Map<String, ReentrantLock> solving = new ConcurrentHashMap<>();
 
@@ -231,6 +236,19 @@ public class PoliteHttp {
       Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
       CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges,
       Predicate<URI> refusedHosts, Duration responseTimeout) {
+    this(client, minIntervalPerHost, userAgent, clock, sleeper, maxResponseBytes, hosts, trusted, crawl, services,
+        maxInFlight, challenges, refusedHosts, responseTimeout, Duration.ZERO);
+  }
+
+  /**
+   * As above, with {@code sitePause} ({@code garrulus.http.site-pause}): how long a site outside the service register is
+   * left alone that keeps failing ({@link SitePauses}); zero, as in the other constructors: never.
+   */
+  public PoliteHttp(HttpClient client, Map<String, Duration> minIntervalPerHost, String userAgent,
+      Clock clock, HostLimiter.Sleeper sleeper, long maxResponseBytes, PublicHost hosts, TrustedAuthorities trusted,
+      CrawlPolicy crawl, ServiceRegister services, Map<String, Integer> maxInFlight, Challenges challenges,
+      Predicate<URI> refusedHosts, Duration responseTimeout, Duration sitePause) {
+    this.sites = new SitePauses(sitePause, clock);
     this.responseTimeout = responseTimeout;
     this.refusedHosts = refusedHosts;
     this.challenges = challenges;
@@ -472,6 +490,21 @@ public class PoliteHttp {
     }
   }
 
+  /**
+   * Asks the pause of the hop's site ({@link SitePaused}, counted in the stats); not for a configured service, and not
+   * for the answer to a bot challenge, which belongs to a request that was let through.
+   */
+  private void enterSite(@Nullable Exchange x, @Nullable String channel, URI uri, String key) {
+    if (x == null) return; // robots.txt: asked for by a request that was let through
+    boolean site = !ANUBIS_CHANNEL.equals(channel) && !trusted.trusts(uri) && !services.covers(uri);
+    try {
+      x.site.to(site ? key : null, uri);
+    } catch (SitePaused e) {
+      stats.failedFast(key);
+      throw e;
+    }
+  }
+
   /** The spacing of requests to a host (after the defaults and configuration). */
   public Duration intervalFor(String host) {
     return limiterFor(host).minInterval();
@@ -578,8 +611,8 @@ public class PoliteHttp {
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused, long maxBytes, @Nullable Deadline deadline, @Nullable Duration slotWait) {
     URI safe = redact(uri);
-    try (Permit permit = acquire(uri, channel)) {
-      Exchange x = new Exchange(uri, permit);
+    try (Permit permit = acquire(uri, channel); SitePauses.Call site = sites.call()) {
+      Exchange x = new Exchange(uri, permit, site);
       // set by the body subscriber: cancelling the stream can surface as a plain "Stream cancelled" I/O error first
       AtomicBoolean tooLarge = new AtomicBoolean();
       int throttled = 0;
@@ -595,19 +628,20 @@ public class PoliteHttp {
           HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxBytes, deadline, x,
               slotWait, true);
           int s = resp.statusCode();
-          if (s == 429 || s >= 500) countRetry(uri, channel, s, throttled, failed);
+          boolean last = site.testing() && Permit.failureStatus(s); // the one try after a pause failed: that is enough
+          if (!last && (s == 429 || s >= 500)) countRetry(uri, channel, s, throttled, failed);
           // the problem names the host that answered (the last hop of a redirect), the message the URL asked for
           URI at = resp.uri() == null ? safe : redact(resp.uri());
           if (resp.uri() != null && resp.uri().getHost() != null) lastHost = resp.uri().getHost();
           if (s == 429 || s == 503) {
-            if (throttled >= THROTTLE_RETRIES) {
+            if (last || throttled >= THROTTLE_RETRIES) {
               limiterFor(channel, lastHost).delayNextStart(retryAfter(resp, clock)); // this call gives up, others go on
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + throttled + " retries: " + safe,
                   null));
             }
             wait = pause(resp, keyFor(channel, lastHost), throttled++, clock);
           } else if (s >= 500) {
-            if (failed >= ERROR_BACKOFF.length) {
+            if (last || failed >= ERROR_BACKOFF.length) {
               throw x.serverError(new HttpProblem(at, s, true, "HTTP " + s + " after " + failed + " retries: " + safe,
                   null));
             }
@@ -616,6 +650,7 @@ public class PoliteHttp {
             permit.ok();
             String page = anubisPage(resp);
             if (page == null) return resp;
+            site.none(); // its proxy answers, also while the site behind it is down
             // an Anubis page (its challenge, or its deny or error page) is never content: a host that is not
             // consented, or whose solving is paused, or whose challenge is not answered, refuses the request
             URI pageUri = resp.uri();
@@ -651,7 +686,7 @@ public class PoliteHttp {
             stats.retried(keyFor(channel, String.valueOf(uri.getHost())));
             wait = ERROR_BACKOFF[0];
           } else {
-            if (failed >= ERROR_BACKOFF.length) {
+            if (site.testing() || failed >= ERROR_BACKOFF.length) {
               throw x.connectionFailed(
                   new HttpProblem(safe, 0, true, "I/O failure after " + failed + " retries: " + safe, e), e);
             }
@@ -671,26 +706,35 @@ public class PoliteHttp {
   }
 
   /**
-   * One request as the service register sees it: its start URL and permit, the hop last sent and the status of that
-   * hop's head (0 until it arrived; set by the body handler, so also when the body then fails).
+   * One request as the service register and the site pauses see it: its start URL and permit, the hop last sent and the
+   * status of that hop's head (0 until it arrived; set by the body handler, so also when the body then fails).
    */
   private static final class Exchange {
     final URI start;
     final Permit permit;
+    final SitePauses.Call site;
     volatile @Nullable URI hop;
     final AtomicInteger head = new AtomicInteger();
     /** The {@link ChallengeCookies#generation} of the last hop's consented host when it was sent. */
     volatile long challengeGen;
 
-    Exchange(URI start, Permit permit) {
+    Exchange(URI start, Permit permit, SitePauses.Call site) {
       this.start = start;
       this.permit = permit;
+      this.site = site;
     }
 
     /** A hop is about to be checked and sent. */
     void sending(URI uri) {
       hop = uri;
       head.set(0);
+      site.none();
+    }
+
+    /** The hop's status line arrived. */
+    void head(int status) {
+      head.set(status);
+      site.head(status);
     }
 
     /** The hop's head arrived, or its exchange ended: an answer of the start authority but 502/503/504 is a success. */
@@ -884,8 +928,8 @@ public class PoliteHttp {
       @Nullable String channel, boolean followRedirects, @Nullable Duration slotWait) {
     URI safe = redact(uri);
     AtomicBoolean tooLarge = new AtomicBoolean();
-    try (Permit permit = acquire(uri, channel)) {
-      Exchange x = new Exchange(uri, permit);
+    try (Permit permit = acquire(uri, channel); SitePauses.Call site = sites.call()) {
+      Exchange x = new Exchange(uri, permit, site);
       try {
         HttpResponse<byte[]> resp = follow(uri, headers, channel, tooLarge, false, refused, maxResponseBytes, null, x,
             slotWait, followRedirects);
@@ -916,8 +960,8 @@ public class PoliteHttp {
    * One exchange: the start URL and each redirect hop checked, spaced and sent; the last answer is returned. A journal
    * site's hop passes the crawling policy before it is sent and its answer's opt-out headers are read; not for
    * {@code robots} (the robots.txt fetch itself, whose body is cut at {@link CrawlPolicy#MAX_ROBOTS_BYTES}). {@code x}
-   * (null for robots.txt) learns each hop and its head for the service register; an answer of the start authority below
-   * 500 is reported at once, so a body that then fails still counts as an answer. A host that caps its requests in
+   * (null for robots.txt) learns each hop and its head for the service register and the site pauses; an answer of the
+   * start authority below 500 is reported at once, so a body that then fails still counts as an answer. A host that caps its requests in
    * flight is entered before the spacing wait and left when the hop's body is read or its exchange ended (every hop of
    * a redirect chain on its own); {@code slotWait} (null: as long as it takes) limits the wait for it, and
    * {@link #MAX_SPACING_WAIT} then the one for the spacing ({@link HostBusy}).
@@ -938,6 +982,8 @@ public class PoliteHttp {
       // a trusted service is exempt only while the chain never left the trusted services
       trustedChain &= trusted.trusts(uri);
       if (!trustedChain) refuseUnlessPublic(uri);
+      String key = keyFor(channel, uri.getHost());
+      enterSite(x, channel, uri, key); // before its robots.txt is asked for
       // journal sites obey robots.txt; an OAI-PMH endpoint is an invitation to harvest
       boolean crawled = !robots && !trustedChain && !crawlExempt(channel);
       if (crawled) {
@@ -948,7 +994,6 @@ public class PoliteHttp {
           throw e.getCause();
         }
       }
-      String key = keyFor(channel, uri.getHost());
       HostLimiter limiter = limiterFor(channel, uri.getHost());
       long sent;
       Instant sentAt;
@@ -959,6 +1004,7 @@ public class PoliteHttp {
       try {
         Duration spaced = slotWait == null ? limiter.acquire() : limiter.tryAcquire(MAX_SPACING_WAIT);
         if (spaced == null) throw new HostBusy(redact(uri), limiter.comeBack());
+        enterSite(x, channel, uri, key); // a pause may have begun while this request waited for its turn
         // waiting for the host's turn is no timeout
         if (deadline != null) deadline.extend(Duration.ofNanos(System.nanoTime() - entering));
         stats.waited(key, waited.plus(spaced));
@@ -976,7 +1022,7 @@ public class PoliteHttp {
         sent = System.nanoTime();
         sentAt = clock.instant();
         HttpResponse.BodyHandler<byte[]> handler = info -> {
-          if (x != null) x.head.set(info.statusCode());
+          if (x != null) x.head(info.statusCode());
           return REDIRECTS.contains(info.statusCode()) && info.headers().firstValue("Location").isPresent()
               ? HttpResponse.BodySubscribers.replacing(new byte[0])
               : robots ? new TruncatingSubscriber(CrawlPolicy.MAX_ROBOTS_BYTES)
@@ -986,11 +1032,13 @@ public class PoliteHttp {
         // and the host's slot, for good
         Deadline by = deadline != null ? deadline : new Deadline(
             (robots && responseTimeout.compareTo(REQUEST_TIMEOUT) > 0 ? REQUEST_TIMEOUT : responseTimeout).toNanos());
+        if (x != null) x.site.sent();
         try {
           resp = sendBefore(b.build(), handler, by, uri);
         } catch (IOException | HttpProblem | InterruptedException e) {
           if (!(e instanceof InterruptedException)) stats.answered(key, 0, System.nanoTime() - sent);
           if (x != null) x.headed(uri, x.head.get()); // the head came, the body did not (deadline, cap, broken stream)
+          if (x != null && (e instanceof InterruptedException || unknownHost(e))) x.site.none();
           throw e;
         }
       } finally {
@@ -1004,6 +1052,7 @@ public class PoliteHttp {
       if (challenges.hosts().consented(uri)) challenges.cookies().store(uri, resp.headers().allValues("Set-Cookie"));
       URI next = followRedirects ? next(uri, resp) : null;
       if (next == null) return resp;
+      if (x != null) x.site.redirected();
       if (hop >= MAX_REDIRECTS) {
         URI safe = redact(start);
         throw new HttpProblem(safe, resp.statusCode(), false, "more than " + MAX_REDIRECTS + " redirects: " + safe,

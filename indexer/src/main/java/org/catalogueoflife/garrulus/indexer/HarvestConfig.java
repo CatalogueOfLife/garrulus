@@ -90,6 +90,7 @@ public class HarvestConfig {
   PoliteHttp politeHttp(Environment env, CrawlPolicy crawl, ServiceRegister services,
       @Value("${garrulus.http.max-response-bytes:52428800}") long maxResponseBytes,
       @Value("${garrulus.http.response-timeout:5m}") Duration responseTimeout,
+      @Value("${garrulus.http.site-pause:30m}") Duration sitePause,
       @Value("${garrulus.http.max-in-flight:}") String maxInFlight,
       @Value("${garrulus.http.challenge-hosts:}") String challengeHosts,
       @Value("${garrulus.http.challenge-time-limit:30s}") Duration challengeTimeLimit,
@@ -100,7 +101,7 @@ public class HarvestConfig {
     return new PoliteHttp(httpClient(), zobodatPace(intervals(env), zobodat.enabled()), PoliteHttp.userAgent(),
         Clock.systemUTC(), d -> Thread.sleep(d), maxResponseBytes, new PublicHost(PublicHost.DNS),
         trustedAuthorities(env), crawl, services, crossrefInFlight(maxInFlight(maxInFlight, zobodat.enabled()), env), challenges,
-        refusedHosts(zobodat), responseTimeout);
+        refusedHosts(zobodat), responseTimeout, sitePause);
   }
 
   /**

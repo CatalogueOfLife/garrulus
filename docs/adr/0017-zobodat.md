@@ -95,5 +95,8 @@ zobodat.at before Markus agrees):
 - Anubis's default policy challenges only User-Agents containing "Mozilla", which Garrulus's does not; ZOBODAT may never
   challenge it. The written summary asks ZOBODAT for its Anubis version and policy; an unknown answer fails safe into a
   refusal and a notice.
+- When ZOBODAT stops answering, Garrulus sends nothing for 30 minutes and then one request (`garrulus.http.site-pause`,
+  ADR-0015, amendment 2026-12-26). In the outage from 2026-12-25 on its Anubis protection still answered while every page and PDF
+  behind it ended in a 502 or no answer after 60 s, so an Anubis page does not count as an answer.
 - ZOBODAT's licence statements in some series headers (Linzer biologische Beiträge: CC BY 4.0 from 2022) are not parsed;
   an admin can record one through the licence values (V34).

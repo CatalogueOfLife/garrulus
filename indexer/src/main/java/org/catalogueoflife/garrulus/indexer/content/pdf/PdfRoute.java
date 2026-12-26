@@ -37,6 +37,7 @@ import org.catalogueoflife.garrulus.indexer.http.HostRefused;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.http.ResponseTooLarge;
+import org.catalogueoflife.garrulus.indexer.http.SitePaused;
 import org.catalogueoflife.garrulus.indexer.http.TdmRep;
 import org.catalogueoflife.garrulus.indexer.lookup.ExcludedHosts;
 import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
@@ -500,6 +501,10 @@ public class PdfRoute implements ContentRoute {
       }
     } catch (ResponseTooLarge e) {
       return Attempt.asked(TOO_LARGE);
+    } catch (SitePaused e) {
+      // a site that kept failing is left alone for a while: down, but no download to count
+      usage.reserve(usageKey, today, -1);
+      return Attempt.asked(DOWN);
     } catch (HttpProblem e) {
       if (e.status() == 429 || e instanceof ChallengeRefused) {
         // counted on the host that answered (PoliteHttp names the last hop), as the other refusals; an Anubis page

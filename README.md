@@ -80,6 +80,8 @@ for readers and publishers. Every harvest layer (`Layer` in `store`) has a row h
 - `Content-Signal`: `search=no` (in `robots.txt` or a header) stops all reading of the site; `ai-train=no` is recorded.
 - The TDM Reservation Protocol (W3C TDMRep): a `tdm-reservation` header or meta tag, or `/.well-known/tdmrep.json`,
   keeps Garrulus from downloading PDFs there. Metadata and abstracts are still read.
+- A site that keeps failing (three calls in a row over at least 5 minutes that end in a 502, 503 or 504 or without an
+  answer) gets no request for 30 minutes, then one that tests whether it is back (`garrulus.http.site-pause`).
 - HTTP: `Retry-After`, conditional GET for feeds; 5xx and 429 are treated as an outage and asked again later. Without a
   `Retry-After` a host is left alone for 10 seconds after a 429 or 503; Crossref, whose limits count per second, for 2, 4,
   then 8 seconds after a 429, and it is asked more slowly after each one (up to 10 seconds between two requests), then
@@ -179,6 +181,7 @@ Read by more than one app.
 | `GARRULUS_STATS_CRON` | `garrulus.stats.cron` | `0 30 4 * * *` | Nightly rebuild of the statistics (ubiquity, taxon and language stats). |
 | `GARRULUS_HTTP_STATS_INTERVAL` | `garrulus.http.stats-interval` | `10m` | Period of the outbound HTTP statistics (log line and admin Status page). |
 | `GARRULUS_HTTP_RESPONSE_TIMEOUT` | `garrulus.http.response-timeout` | `5m` | Longest time one answer may take, body included, from the moment it is asked for (PDF downloads have `GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT`, a robots.txt at most 60 seconds). Past it the request is cancelled and its task tries again later. |
+| `GARRULUS_HTTP_SITE_PAUSE` | `garrulus.http.site-pause` | `30m` | How long a journal site is left alone that keeps failing (3 calls in a row over at least 5 minutes with a 502, 503 or 504 or no answer); then one request tests it. `0s` = never. The services of the Status page have `GARRULUS_SERVICES_HOLD`. |
 | `GARRULUS_HTTP_MAX_IN_FLIGHT` | `garrulus.http.max-in-flight` | blank | Hosts that allow only `n` requests in flight at once, whatever the number of workers: `host=n,…`, by limiter key (a host name, `*.pensoft.net`, `zobodat.at` for that site and its subdomains; `www.zobodat.at` is read as `zobodat.at`). While `garrulus.zobodat.enabled` is on, `zobodat.at` is 1 whatever this says. `api.crossref.org` has its published limit unless it is listed: 3 with `CROSSREF_MAILTO`, 1 without. Other hosts are only spaced. |
 | `GARRULUS_HTTP_CHALLENGE_HOSTS` | `garrulus.http.challenge-hosts` | blank | Hosts (and their subdomains) whose owner has agreed in writing that Garrulus answers their Anubis bot challenge: `host,…`; for any other host a challenge page stays a refusal. The VM sets `zobodat.at`. |
 | `GARRULUS_HTTP_CHALLENGE_TIME_LIMIT` | `garrulus.http.challenge-time-limit` | `30s` | The longest a proof of work for such a challenge may run; past it the challenge is a refusal with an admin notice (`CHALLENGE_UNSOLVED`, one a day per host). |

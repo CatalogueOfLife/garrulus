@@ -189,6 +189,9 @@ garrulus:
     # one answer, body included, must be complete this long after its request was sent (waiting for the host's turn does
     # not count), else it is cancelled and asked again later; PDFs have content.pdf.download-timeout, robots.txt 60 s
     response-timeout: ${GARRULUS_HTTP_RESPONSE_TIMEOUT:5m}
+    # a journal site that keeps failing (3 calls in a row over at least 5 minutes: 502, 503, 504 or no answer) gets no
+    # request for this long, then one that tests it; 0s = never. The services of the register have services.hold
+    site-pause: ${GARRULUS_HTTP_SITE_PAUSE:30m}
     # hosts that allow only n requests in flight at once, whatever the number of workers: host=n,... (limiter keys:
     # a host name, *.pensoft.net, zobodat.at for the site and its subdomains); zobodat.at is 1 while garrulus.zobodat.enabled is on;
     # api.crossref.org, when not listed: 3 with a crossref.mailto, 1 without (its published limits)

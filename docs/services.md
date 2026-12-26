@@ -16,7 +16,8 @@ The indexer's register of the services it relies on, fail fast and "Test now" (A
   failure is a connection failure before the status line or a 502, 503 or 504 (`SearchOutcome`); a 429, a plain 500, a
   refused request and a bulk item error are answers, and a programming error says nothing). Journal sites, OAI
   repositories, feeds, Magtech, HTML sites and Pensoft's per-journal hosts are never in it; two services never share an
-  authority (the first in the table keeps it, WARN).
+  authority (the first in the table keeps it, WARN). A journal site that keeps failing is paused by `PoliteHttp` itself, in
+  memory and without a row here (`garrulus.http.site-pause`, `docs/harvest.md`).
   - A failure is a 502, 503 or 504 after PoliteHttp's retries (`Permit.failureStatus`; also in `getOnce`, `StreamingGet`
     and "Test now"), a connection failure before the status line, or an unknown host where that is an outage today
     (`HarvestOutage.API_HOSTS`, a flag per service; never for local ones). Not failures: any 4xx (429 included: Garrulus

@@ -98,6 +98,11 @@ export function ProtocolsPage() {
           after it one request tests it.
         </li>
         <li>
+          Your site is left alone when it is in trouble: after three calls in a row, over at least 5 minutes, that end
+          in a 502, 503 or 504 or without an answer, Garrulus sends nothing for 30 minutes and then a single request to
+          see whether the site is back.
+        </li>
+        <li>
           Full text is kept and shown only under an open licence. For other papers, Garrulus keeps the names it found
           and short snippets.
         </li>

@@ -29,7 +29,7 @@ public class HttpStats {
     final LongAdder client = new LongAdder(); // 4xx
     final LongAdder server = new LongAdder(); // 5xx
     final LongAdder io = new LongAdder(); // no answer
-    final LongAdder failFast = new LongAdder(); // refused at once: the service is held down
+    final LongAdder failFast = new LongAdder(); // refused at once: the service is held down, the site paused
   }
 
   /** The counters of one step. */

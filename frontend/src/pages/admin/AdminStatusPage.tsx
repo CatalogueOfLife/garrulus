@@ -109,7 +109,7 @@ function OutboundHttp() {
           <>
             <p className={classes.muted}>{q.data.periods} summaries{q.data.start ? ` since ${q.data.start.slice(0, 16).replace('T', ' ')} UTC` : ''}.
               Wait is the time spent waiting for the host's next slot (its politeness spacing), answer the time on the wire.
-              Stopped is the number of requests refused at once because the service was held down.</p>
+              Stopped is the number of requests refused at once because the service was held down or the site paused.</p>
             <div className={classes.tableWrap}><table className={classes.table}>
               <thead><tr><th>Host</th><th className={classes.num}>Requests</th><th className={classes.num}>Wait</th>
                 <th className={classes.num}>Avg wait</th><th className={classes.num}>Max wait</th>

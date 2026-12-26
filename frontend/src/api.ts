@@ -822,7 +822,7 @@ export interface TaskFlow {
 export interface HttpStatRow {
   kind: 'HOST' | 'STEP'; key: string; calls: number; hits: number; waitMs: number; maxWaitMs: number; timeMs: number;
   retries: number; ok: number; clientErrors: number; serverErrors: number; ioErrors: number;
-  /** requests refused at once because the service was held down (not in `calls`) */
+  /** requests refused at once because the service was held down or the site paused (not in `calls`) */
   failFast: number;
 }
 export interface HttpSummary {

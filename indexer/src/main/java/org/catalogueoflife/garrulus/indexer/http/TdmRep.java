@@ -142,6 +142,7 @@ public class TdmRep {
       if (status >= 200 && status < 300 && r.body() != null) body = new String(r.body(), StandardCharsets.UTF_8);
     } catch (HttpProblem p) {
       if (Thread.currentThread().isInterrupted()) throw p; // says nothing about the site: not kept
+      if (p instanceof SitePaused) throw p; // nothing was sent, and the pause may end before the hour does
       if (p.retryable()) {
         LOG.info("TDMRep file of {} unavailable: {}", key, p.getMessage());
         return new Entry(null, clock.instant(), p); // an outage, kept an hour in memory only
