@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { AdminStatusPage } from './AdminStatusPage';
@@ -57,6 +57,34 @@ describe('AdminStatusPage', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByText(/^As of /).textContent).not.toBe(first));
     expect(asked).toEqual(['', '?fresh=true']);
+  });
+  it('showsTheRestWhileTheServerCountsAndThenTheCounts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let asked = 0;
+      const rest = { sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [{ key: 1, alias: 'XR26' }], backfillRuns: [], finderRollouts: [] };
+      server.use(http.get('/api/admin/status', () => {
+        asked++;
+        return HttpResponse.json(asked < 3 ? { ...rest, asOf: null, counting: true, tasks: null, works: null, taskFlow: null, pdf: null }
+          : { ...rest, asOf: '2026-12-27T12:00:00Z', counting: false, tasks: {}, works: { INDEXED: { FULLTEXT: 34567 } }, taskFlow: {} });
+      }));
+      renderApp(<AdminStatusPage />, '/admin/status?tab=index');
+      expect(await screen.findByText('XR26')).toBeInTheDocument();
+      expect(screen.getByText(/^The server is counting/)).toBeInTheDocument();
+      expect(screen.queryByText(/^As of /)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(await screen.findByText('34567')).toBeInTheDocument();
+      expect(screen.getByText(/^As of /)).toBeInTheDocument();
+      expect(screen.queryByText(/^The server is counting/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+      // counted: back to every five minutes
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(asked).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('statusPageShowsFeedLead', async () => {
     const base = { tasks: {}, works: {}, sources: {}, apiUsage: [], harvestRuns: [], xrReleases: [], backfillRuns: [], finderRollouts: [] };

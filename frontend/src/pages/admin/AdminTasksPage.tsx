@@ -10,7 +10,7 @@ import { usePageTitle } from '../../usePageTitle';
 import classes from './admin.module.css';
 import { QueryState, errMessage, timeText } from './adminUi';
 import { NestedTable, seconds, useTabParam } from './adminTables';
-import { StatusAge, useAdminStatus } from './useAdminStatus';
+import { NoCounts, StatusAge, useAdminStatus } from './useAdminStatus';
 
 const PAGE = 50;
 const STATES: TaskState[] = ['DEAD', 'QUEUED', 'RUNNING', 'DONE'];
@@ -171,7 +171,7 @@ export function AdminTasksPage() {
   const f = filterOf(params);
   const set = (k: string, v: string | null) => setParams((old) => withParam(old, k, v), { replace: true });
   const listed = tab === 'errors' || tab === 'list';
-  // the status answer scans the task and work tables: asked only for the counts and the flow
+  // asking for the status has the task and work tables counted: asked only for the counts and the flow
   const current = useAdminStatus(!listed);
   const status = current.query;
   const q = useQuery({ queryKey: ['admin', 'tasks', f], queryFn: () => listAdminTasks(f), enabled: listed });
@@ -207,15 +207,16 @@ export function AdminTasksPage() {
         <Tabs.Panel value="types">
           <QueryState query={status}>
             <StatusAge status={current} />
-            {status.data && <NestedTable title="Tasks by type and state" data={status.data.tasks} link={taskLink}
-              note="A count opens those tasks with their last errors." />}
+            {status.data && (status.data.tasks ? <NestedTable title="Tasks by type and state" data={status.data.tasks}
+              link={taskLink} note="A count opens those tasks with their last errors." /> : <NoCounts status={status.data} />)}
           </QueryState>
         </Tabs.Panel>
         <Tabs.Panel value="flow">
           <QueryState query={status}>
             <StatusAge status={current} />
-            {status.data && (status.data.taskFlow && Object.keys(status.data.taskFlow).length > 0
-              ? <TaskFlowTable flow={status.data.taskFlow} /> : <p className={classes.muted}>No task flow yet.</p>)}
+            {status.data && (!status.data.taskFlow ? <NoCounts status={status.data} />
+              : Object.keys(status.data.taskFlow).length > 0 ? <TaskFlowTable flow={status.data.taskFlow} />
+                : <p className={classes.muted}>No task flow yet.</p>)}
           </QueryState>
         </Tabs.Panel>
         <Tabs.Panel value="errors">

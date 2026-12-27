@@ -785,10 +785,12 @@ export interface UnmappedLicence {
 /** How far the feed layer is ahead of Crossref and OpenAlex over the 28 days up to `day` (feed_lead); hours are null without such works. */
 export interface FeedLead { day: string; works: number; medianHours?: number | null; p90Hours?: number | null; onlyFeed: number }
 export interface AdminStatus {
-  /** When these figures were computed (ISO instant). */
-  asOf?: string;
-  tasks: Record<string, Record<string, number>>;
-  works: Record<string, Record<string, number>>;
+  /** When the counts (tasks, works, task flow, PDFs) were taken (ISO instant); they are null until the server's first count is done. */
+  asOf?: string | null;
+  /** New counts are being taken in the background: ask again for them. */
+  counting?: boolean;
+  tasks: Record<string, Record<string, number>> | null;
+  works: Record<string, Record<string, number>> | null;
   sources: Record<string, number>;
   apiUsage: Record<string, unknown>[];
   harvestRuns: Record<string, unknown>[];
@@ -796,7 +798,7 @@ export interface AdminStatus {
   backfillRuns: Record<string, unknown>[];
   finderRollouts: Record<string, unknown>[];
   /** Per task type: QUEUED due now by priority and waiting for later, DONE in the last hour and day, run times. */
-  taskFlow?: Record<string, TaskFlow>;
+  taskFlow?: Record<string, TaskFlow> | null;
   /** The newest feed lead row of the coverage check, null before the first one. */
   feedLead?: FeedLead | null;
   /** The PDF route's store and what it asked of hosts (admin status). */
@@ -968,7 +970,7 @@ export interface SimilarJournal { id: number; title: string; tier: string }
 /** 202 `{id}` of the task; for a journal added by ISSN, `similar` lists the journals that already have its title. */
 export const addAdminSource = (r: AddAdminSource) => send<{ id: number; similar?: SimilarJournal[] }>('POST', '/api/admin/sources', r);
 export const getAdminLayers = () => getAdmin<LayersView>('/api/admin/layers');
-/** The server keeps its answer for about a minute (`asOf`); `fresh` computes it now, which takes seconds. */
+/** Answers at once with the last counts (`asOf`) and takes new ones in the background; `fresh` waits for them, for minutes. */
 export const getAdminStatus = (fresh = false, signal?: AbortSignal) =>
   getAdmin<AdminStatus>(fresh ? '/api/admin/status?fresh=true' : '/api/admin/status', signal);
 /** One service the indexer tracks (the register): Instants are ISO strings. */

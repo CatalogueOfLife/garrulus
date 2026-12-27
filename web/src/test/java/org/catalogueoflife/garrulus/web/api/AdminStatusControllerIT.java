@@ -95,6 +95,9 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     JsonNode fresh = json.readTree(get("test-token").body());
     assertThat(java.time.Instant.parse(fresh.path("asOf").asString())).isAfter(asOf);
     assertThat(fresh.at("/tasks/RESOLVE_CONTENT/QUEUED").asLong()).isEqualTo(2);
+    assertThat(fresh.path("counting").asBoolean()).isFalse();
+    assertThat(fresh.path("countMillis").propertyNames())
+        .containsExactlyInAnyOrder("tasks", "works", "queued", "done", "pdfStores", "pdfBytes", "pdfHosts");
   }
 
   @Test

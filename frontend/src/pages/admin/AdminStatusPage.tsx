@@ -12,7 +12,7 @@ import { ServicesSection } from './ServicesSection';
 import { NestedTable, bytesText, seconds, useTabParam } from './adminTables';
 import { SearchIndexSection } from './SearchIndexSection';
 import { LicencePagesSection } from './LicencePagesSection';
-import { StatusAge, useAdminStatus } from './useAdminStatus';
+import { NoCounts, StatusAge, useAdminStatus } from './useAdminStatus';
 import { tierLabel } from '../../ui/tierLabel';
 
 /**
@@ -183,7 +183,7 @@ const TABS = ['services', 'harvest', 'http', 'index', 'pdf', 'licences'] as cons
 export function AdminStatusPage() {
   usePageTitle('Admin: status');
   const [tab, setTab] = useTabParam(TABS, 'services');
-  // the status answer scans the task and work tables: asked only for a tab that shows it
+  // asking for the status has the task and work tables counted: asked only for a tab that shows it
   const current = useAdminStatus(tab === 'harvest' || tab === 'index' || tab === 'pdf');
   const { data } = current.query;
   const status = (body: (d: AdminStatus) => ReactNode) => (
@@ -218,7 +218,7 @@ export function AdminStatusPage() {
           <SearchIndexSection />
           {status((d) => (
           <>
-            <NestedTable title="Works by state and text level" data={d.works} />
+            {d.works ? <NestedTable title="Works by state and text level" data={d.works} /> : <NoCounts status={d} />}
             <RowsTable title="XR releases" rows={d.xrReleases} />
             <RowsTable title="Backfill runs" rows={d.backfillRuns} />
             <RowsTable title="Finder rollouts" rows={d.finderRollouts} />
@@ -226,7 +226,7 @@ export function AdminStatusPage() {
         ))}
         </Tabs.Panel>
         <Tabs.Panel value="pdf">{status((d) => (d.pdf ? <PdfStore pdf={d.pdf} />
-          : <p className={classes.muted}>No PDF route figures.</p>))}</Tabs.Panel>
+          : <NoCounts status={d} />))}</Tabs.Panel>
         <Tabs.Panel value="licences"><LicencesTab /></Tabs.Panel>
       </Tabs>
     </div>

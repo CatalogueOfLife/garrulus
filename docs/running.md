@@ -161,9 +161,14 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   kept, works created) and `finderRollouts` (config hash, started, enqueued, baseline), each the newest 20, and
   `taskFlow` per task type: QUEUED `due` now by priority and `waiting` for a later `run_after` (re-checks, deferrals),
   `doneLastHour`, `doneLastDay`, `medianSeconds`/`p90Seconds` of the last hour's run times and `oldestDue` (the earliest
-  `run_after` of a due task). The counts over whole tables (`tasks`, `works`, `taskFlow`, the stores and hosts of `pdf`) are
-  kept for 60 s and taken by one request at a time while the others wait for it; `asOf` says when they were taken and
-  `fresh=true` takes them again. The admin pages show one tab at a time (`?tab=` in the address; 2026-12-14): the Tasks page
+  `run_after` of a due task). The counts over whole tables (`tasks`, `works`, `taskFlow`, `pdf`) take a minute or two with
+  millions of works, so no request waits for them (2026-12-27, `StatusCounts`): the answer has the last ones, taken at `asOf`,
+  and when their count ended more than 60 s ago new ones are taken in the background, one count at a time. `counting` true
+  says so: ask again for them. They are kept in memory: after a start of `web` these fields and `asOf` are null until the
+  first count is done; after one that failed the last ones stay (the log has the error) and it is tried again a minute
+  later at the earliest. `countMillis` has the time of each part (`tasks`, `works`, `queued`, `done`, `pdfStores`,
+  `pdfBytes`, `pdfHosts`), also logged when they took over 10 s together. `fresh=true` waits for counts begun after it
+  asked. The admin pages show one tab at a time (`?tab=` in the address; 2026-12-14): the Tasks page
   has "By type" (`tasks`, every count a link to the list), "Flow" (`taskFlow`, with an estimate of the time left per type:
   due tasks / `doneLastDay`, "stalled" when some are due and none was done in 24 hours), "Errors" and the task list (a DEAD
   task has a Requeue button); the admin menu counts the services that are down and the dead tasks; the Status page
@@ -171,7 +176,8 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time), Index (works, XR
   releases, backfill runs, finder rollouts), PDFs and Licences (from `/api/admin/licence-pages` and `/api/admin/licences`).
   `/api/admin/status` is asked only by a tab that shows it, once for all of them and every five minutes at most, not on
-  returning to the browser tab; the tab says "As of" when it was computed and its Refresh button asks for new figures.
+  returning to the browser tab, and every five seconds only while the server counts; the tab says "As of" when the counts
+  were taken, "counting again" while new ones are on their way, and its Refresh button waits for new figures.
   Only COUNT/GROUP BY queries, but they read whole tables or indexes, which grow with the backlog: `fresh=true` is for a
   button, not for polling.
 - `GET /api/admin/search` (admin Status page, "Index" tab, `SearchIndexSection`): `{"alias","version","live":{name,docs (works),
