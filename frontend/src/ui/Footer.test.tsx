@@ -1,8 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { DESIGN_ATTR } from '../design';
 import { MemoryRouter } from 'react-router-dom';
-import { DesignSwitch, Footer, Version } from './Footer';
+import { Footer, Version } from './Footer';
 
 describe('Version', () => {
   it('shortHashLinkingToTheCommit', () => {
@@ -13,22 +11,6 @@ describe('Version', () => {
   it('nothingWithoutACommit', () => {
     const { container } = render(<Version commit="" />);
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('DesignSwitch', () => {
-  it('marksNewspaperByDefaultAndSwitchesToArchive', async () => {
-    render(<DesignSwitch />);
-    const archive = screen.getByRole('button', { name: 'Archive' });
-    const newspaper = screen.getByRole('button', { name: 'Newspaper' });
-    expect(newspaper).toHaveAttribute('aria-pressed', 'true');
-    expect(archive).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(archive);
-    expect(archive).toHaveAttribute('aria-pressed', 'true');
-    expect(newspaper).toHaveAttribute('aria-pressed', 'false');
-    expect(document.documentElement.hasAttribute(DESIGN_ATTR)).toBe(false);
-    await userEvent.click(newspaper);
-    expect(document.documentElement.getAttribute(DESIGN_ATTR)).toBe('newspaper');
   });
 });
 

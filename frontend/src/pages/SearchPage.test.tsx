@@ -5,11 +5,20 @@ import { SearchPage } from './SearchPage';
 import { activeFilterCount } from '../components/FilterSidebar';
 import { server, work, emptyPage, taxGroupHandler, xrHandler, sourcesHandler, meBody } from '../test/server';
 import { renderApp } from '../test/render';
-import { setDesign } from '../design';
 import { isFrontPageFilter } from '../components/FrontPage';
 
-describe('SearchPage in design Archive', () => {
-  beforeEach(() => setDesign('archive'));
+/** The list's requests: the masthead's total and the front page's chips ask for one work and are answered apart. */
+function onWorks(answer: (q: URLSearchParams, request: Request) => Response | Promise<Response>) {
+  return http.get('/api/works', ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    return q.get('limit') === '1' ? HttpResponse.json(emptyPage) : answer(q, request);
+  });
+}
+
+/** The second page: the list with its sidebar, without any filter (the first page is the front page). */
+const LIST = '/?offset=20';
+
+describe('SearchPage: the list', () => {
   it('showsARemovableCollectionChipAndFiltersByIt', async () => {
     const seen: URLSearchParams[] = [];
     server.use(
@@ -17,8 +26,8 @@ describe('SearchPage in design Archive', () => {
       http.get('/api/collections/zobodat', () => HttpResponse.json({
         slug: 'zobodat', kind: 'CURATED', domain: null, title: 'ZOBODAT', description: null, homepage: null, journals: 2, journalIds: [7],
       })),
-      http.get('/api/works', ({ request }) => {
-        seen.push(new URL(request.url).searchParams);
+      onWorks((q) => {
+        seen.push(q);
         return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
       }),
     );
@@ -49,7 +58,7 @@ describe('SearchPage in design Archive', () => {
         { match: 'Carabus Linnaeus, 1758', usageId: 'T1', rank: 'genus', status: 'accepted', suggestion: 'Carabus Linnaeus, 1758 (genus in Carabidae)' },
         { match: 'Carabus Smith, 1900', usageId: 'S1', rank: 'genus', status: 'synonym', suggestion: 'Carabus Smith, 1900 (synonym of X)' },
       ])),
-      http.get('/api/works', () => HttpResponse.json(emptyPage)),
+      onWorks(() => HttpResponse.json(emptyPage)),
     );
     renderApp(<SearchPage />, '/?q=carabus');
     // also when no title or abstract has the word
@@ -67,7 +76,7 @@ describe('SearchPage in design Archive', () => {
       sourcesHandler(),
       http.get('/api/names', () => new HttpResponse(null, { status: 500 })),
       http.get('https://api.checklistbank.org/dataset/316691/nameusage/suggest', () => new Promise(() => {})),
-      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+      onWorks(() => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
     );
     renderApp(<SearchPage />, '/?q=carabus');
     expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
@@ -79,7 +88,7 @@ describe('SearchPage in design Archive', () => {
       xrHandler,
       taxGroupHandler,
       sourcesHandler(),
-      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
+      onWorks(() => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })),
     );
     renderApp(<SearchPage />, '/?taxon=T1&taxonLabel=Carabus&hasActs=true');
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxon/T1.atom?hasActs=true');
@@ -98,8 +107,8 @@ describe('SearchPage in design Archive', () => {
       http.get('https://api.checklistbank.org/dataset/316691/taxon/T1', () => HttpResponse.json({ id: 'T1', name: { scientificName: 'Carabus', rank: 'genus' } })),
       http.get('/api/names/5', () => HttpResponse.json({ id: 5, name: 'Carabus auratus', kind: 'BINOMIAL', rank: 'SPECIES', timeline: [] })),
       http.get('/api/sources/7', () => HttpResponse.json({ id: 7, title: 'Zootaxa', codes: [], taxgroups: [], subfields: [], years: [], recentWorks: [] })),
-      http.get('/api/works', ({ request }) => {
-        seen.push(new URL(request.url).searchParams);
+      onWorks((q) => {
+        seen.push(q);
         return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
       }),
     );
@@ -127,7 +136,7 @@ describe('SearchPage in design Archive', () => {
       xrHandler,
       taxGroupHandler,
       sourcesHandler(),
-      http.get('/api/works', ({ request }) => {
+      onWorks((_, request) => {
         seen.push(new URL(request.url).search);
         return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
       }),
@@ -155,14 +164,14 @@ describe('SearchPage in design Archive', () => {
 
   it('sidebarFiltersByLevel', async () => {
     const seen: URLSearchParams[] = [];
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
-      seen.push(new URL(request.url).searchParams);
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks((q) => {
+      seen.push(q);
       return HttpResponse.json({
         ...emptyPage, total: 1, results: [work(1, 'Carabid revision')],
         facets: { level: [{ value: 'TAXONOMIC', count: 5 }, { value: 'SPECIES', count: 3 }, { value: '', count: 9 }] },
       });
     }));
-    renderApp(<SearchPage />, '/');
+    renderApp(<SearchPage />, LIST);
     expect(await screen.findByText('Carabid revision')).toBeInTheDocument();
     expect(seen[0].has('level')).toBe(false); // an empty level is a 400, so none is sent
     expect(seen[0].getAll('facet')).toContain('level');
@@ -182,11 +191,11 @@ describe('SearchPage in design Archive', () => {
 
   it('hasNamesAllAsksForEveryWorkAndStaysInTheUrl', async () => {
     const seen: URLSearchParams[] = [];
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
-      seen.push(new URL(request.url).searchParams);
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks((q) => {
+      seen.push(q);
       return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Volleyball blocking')] });
     }));
-    renderApp(<SearchPage />, '/?hasNames=all');
+    renderApp(<SearchPage />, '/?hasNames=all&offset=20');
     expect(await screen.findByText('Volleyball blocking')).toBeInTheDocument();
     expect(seen[0].has('hasNames')).toBe(false);
     expect(screen.getByRole('button', { name: /Has scientific names/ })).not.toHaveAttribute('aria-current');
@@ -197,20 +206,22 @@ describe('SearchPage in design Archive', () => {
     await waitFor(() => expect(seen.at(-1)?.get('hasNames')).toBe('true'));
   });
 
-  it('a lone taxonomic group puts its feed and Follow in the first row with the count, not in the side column', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+  it.each([['the front page', '', false], ['the list', '&offset=20', true]])('a lone taxonomic group puts its feed and Follow in the first row with the count, not in the side column: %s', async (_, more, aside) => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1234, results: [work(1, 'Carabid revision')] })));
-    renderApp(<SearchPage />, '/?taxgroup=Insects');
+    renderApp(<SearchPage />, `/?taxgroup=Insects${more}`);
     const count = await screen.findByText('1,234 works');
     const feed = screen.getByRole('link', { name: 'Atom feed' });
     expect(feed).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom');
     const row = count.parentElement!.parentElement!;
     expect(row).toContainElement(feed);
-    expect(document.querySelector('aside')).not.toContainElement(feed);
+    const side = document.querySelector('aside');
+    expect(side !== null).toBe(aside);
+    if (side) expect(side).not.toContainElement(feed);
   });
 
   it('emptyResultShowsHint', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () => HttpResponse.json(emptyPage)));
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() => HttpResponse.json(emptyPage)));
     renderApp(<SearchPage />, '/?q=zzz');
     expect(await screen.findByText(/No works match these filters/)).toBeInTheDocument();
   });
@@ -220,7 +231,7 @@ describe('SearchPage in design Archive', () => {
       xrHandler,
       taxGroupHandler,
       sourcesHandler(),
-      http.get('/api/works', () => HttpResponse.json({ status: 400, error: 'yearFrom must be a number' }, { status: 400 })),
+      onWorks(() => HttpResponse.json({ status: 400, error: 'yearFrom must be a number' }, { status: 400 })),
     );
     renderApp(<SearchPage />, '/?yearFrom=abc');
     expect(await screen.findByText('yearFrom must be a number')).toBeInTheDocument();
@@ -233,14 +244,15 @@ describe('SearchPage in design Archive', () => {
       xrHandler,
       taxGroupHandler,
       sourcesHandler(),
-      http.get('/api/works', ({ request }) => {
-        seen.push(new URL(request.url).searchParams.get('yearFrom'));
+      onWorks((q) => {
+        seen.push(q.get('yearFrom'));
         return HttpResponse.json(emptyPage);
       }),
     );
     renderApp(<SearchPage />);
     await screen.findByText(/No works match/);
     expect(seen).toEqual([null]);
+    await userEvent.click(screen.getByRole('button', { name: 'All filters' }));
     const input = screen.getByLabelText('Year from');
     await userEvent.type(input, '2020');
     await userEvent.tab();
@@ -248,24 +260,24 @@ describe('SearchPage in design Archive', () => {
     expect(screen.getByTestId('location').textContent).toBe('/?yearFrom=2020');
   });
 
-  it('ledeCountsTheJournalsFromTheSourcesTotal', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(1234), http.get('/api/works', () => HttpResponse.json(emptyPage)));
-    renderApp(<SearchPage />);
-    expect(await screen.findByText(/Garrulus reads 1,234 journals of biodiversity science/)).toBeInTheDocument();
+  it('theTaglineCountsTheJournalsFromTheSourcesTotal', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(1234), onWorks(() => HttpResponse.json(emptyPage)));
+    renderApp(<SearchPage />, LIST);
+    expect(await screen.findByText(/read every day from 1,234 journals$/)).toBeInTheDocument();
   });
 
-  it('ledeHasNoNumberWhileLoadingOrOnError', async () => {
+  it('theTaglineHasNoNumberWhileLoadingOrOnError', async () => {
     server.use(xrHandler, taxGroupHandler, http.get('/api/sources', () => new HttpResponse(null, { status: 500 })),
-      http.get('/api/works', () => HttpResponse.json(emptyPage)));
-    renderApp(<SearchPage />);
-    expect(screen.getByText(/^Garrulus reads journals of biodiversity science every day/)).toBeInTheDocument();
+      onWorks(() => HttpResponse.json(emptyPage)));
+    renderApp(<SearchPage />, LIST);
+    expect(screen.getByText(/biodiversity science, read every day$/)).toBeInTheDocument();
     await screen.findByText(/No works match/);
-    expect(screen.getByText(/^Garrulus reads journals/)).toBeInTheDocument();
+    expect(screen.getByText(/biodiversity science, read every day$/)).toBeInTheDocument();
   });
 
   it('filtersPillTogglesTheSideColumn', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () => HttpResponse.json(emptyPage)));
-    renderApp(<SearchPage />);
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() => HttpResponse.json(emptyPage)));
+    renderApp(<SearchPage />, LIST);
     const pill = screen.getByRole('button', { name: 'Filters' });
     expect(pill).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(pill);
@@ -273,13 +285,13 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('filtersPillCountsTheActiveFiltersAndHidesOnlyTheFacets', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(1234), http.get('/api/works', () => HttpResponse.json(emptyPage)));
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(1234), onWorks(() => HttpResponse.json(emptyPage)));
     renderApp(<SearchPage />, '/?q=carabus&code=ZOOLOGICAL&yearFrom=2020&yearTo=2022&offset=20');
     // the text search is not a filter, and a year range counts once
     const pill = screen.getByRole('button', { name: 'Filters (2)' });
     const panel = document.getElementById(pill.getAttribute('aria-controls')!)!;
-    // the lede stays out of the panel the pill opens and closes; the facet groups are in it
-    expect(panel).not.toContainElement(await screen.findByText(/Garrulus reads 1,234 journals/));
+    // the search field stays out of the panel the pill opens and closes; the facet groups are in it
+    expect(panel).not.toContainElement(screen.getByRole('textbox', { name: 'Search text' }));
     expect(panel).toContainElement(screen.getByRole('button', { name: /Zoological/ }));
   });
 
@@ -290,18 +302,18 @@ describe('SearchPage in design Archive', () => {
       subfield: '1109', oa: 'GOLD', yearFrom: '2000', yearTo: '2010' })).toBe(8);
   });
 
-  it('offersASkipLinkPastTheFiltersAsTheFirstStopAfterTheHeader', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+  it('offersASkipLinkPastTheFiltersAsTheFirstStopAfterTheSearchField', async () => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
     const user = userEvent.setup();
-    renderApp(<SearchPage />);
+    renderApp(<SearchPage />, LIST);
     await screen.findByText('Carabid revision');
     const skip = screen.getByRole('link', { name: 'Skip to results' });
     expect(skip).toHaveAttribute('href', '#results');
     const results = document.getElementById('results')!;
     expect(results).toHaveAttribute('tabindex', '-1');
     expect(results).toContainElement(screen.getByRole('link', { name: 'Carabid revision' }));
-    // the search field and its button are the header's last stops; the skip link comes next, before the Filters pill and the filters
+    // the search field and its button come first; the skip link is next, before the Filters pill and the filters
     screen.getByRole('textbox', { name: 'Search text' }).focus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
@@ -309,14 +321,17 @@ describe('SearchPage in design Archive', () => {
     expect(skip).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(results).toHaveFocus();
+    // the first work: its journal line, then its title
+    await user.tab();
+    expect(within(results).getByRole('link', { name: 'Zootaxa' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('link', { name: 'Carabid revision' })).toHaveFocus();
   });
 
   it('keepsFocusInTheSearchFieldAfterEnter', async () => {
     const seen: string[] = [];
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
-      seen.push(new URL(request.url).searchParams.get('q') ?? '');
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks((q) => {
+      seen.push(q.get('q') ?? '');
       return HttpResponse.json(emptyPage);
     }));
     renderApp(<SearchPage />, '/?q=carabus');
@@ -332,7 +347,7 @@ describe('SearchPage in design Archive', () => {
 
   it('aButtonSendsTheSearchAndTypedTextGoesWithTheNextFilter', async () => {
     const seen: string[] = [];
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks((_, request) => {
       seen.push(new URL(request.url).search);
       return HttpResponse.json({ ...emptyPage, total: 60, results: [work(1, 'Carabid revision')] });
     }));
@@ -354,12 +369,12 @@ describe('SearchPage in design Archive', () => {
 
   it('saysThatTheListIsBeingReplacedAndHowManyWorksItHas', async () => {
     let release = () => {};
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {
-      if (new URL(request.url).searchParams.get('code')) await new Promise<void>((r) => { release = r; });
-      const one = new URL(request.url).searchParams.get('code') !== null;
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(async (q) => {
+      const one = q.has('code');
+      if (one) await new Promise<void>((r) => { release = r; });
       return HttpResponse.json({ ...emptyPage, total: one ? 1 : 25_000, results: [work(1, 'Carabid revision')] });
     }));
-    renderApp(<SearchPage />);
+    renderApp(<SearchPage />, LIST);
     const status = await screen.findByText('25,000 works');
     expect(status).toHaveAttribute('role', 'status');
     expect(screen.getByText(/The pages end after the first 10,020 works/)).toBeInTheDocument();
@@ -374,9 +389,9 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('aButtonClosesTheOpenFiltersAndGoesToTheWorks', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1234, results: [work(1, 'Carabid revision')] })));
-    renderApp(<SearchPage />);
+    renderApp(<SearchPage />, LIST);
     await screen.findByText('Carabid revision');
     const pill = screen.getByRole('button', { name: 'Filters' });
     await userEvent.click(pill);
@@ -388,8 +403,8 @@ describe('SearchPage in design Archive', () => {
 
   it('aNewFilterEndsTheRequestOfTheLastOne', async () => {
     const asked = new Map<string, AbortSignal | null | undefined>();
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', async ({ request }) => {
-      if (new URL(request.url).searchParams.get('code') === 'ZOOLOGICAL') await new Promise(() => {}); // a slow search
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(async (q) => {
+      if (q.get('code') === 'ZOOLOGICAL') await new Promise(() => {}); // a slow search
       return HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] });
     }));
     const original = globalThis.fetch;
@@ -399,7 +414,7 @@ describe('SearchPage in design Archive', () => {
       return original(url, init);
     });
     try {
-      renderApp(<SearchPage />);
+      renderApp(<SearchPage />, LIST);
       await screen.findByText('Carabid revision');
       await userEvent.click(screen.getByRole('button', { name: /^Zoological/ }));
       await waitFor(() => expect(asked.has('ZOOLOGICAL')).toBe(true));
@@ -414,7 +429,7 @@ describe('SearchPage in design Archive', () => {
 
   it('mentionedInInUrlAndRequest', async () => {
     const seen: string[] = [];
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks((_, request) => {
       seen.push(new URL(request.url).search);
       return HttpResponse.json(emptyPage);
     }));
@@ -432,11 +447,11 @@ describe('SearchPage in design Archive', () => {
 
   it('languageInRequest', async () => {
     const seen: string[] = [];
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', ({ request }) => {
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks((_, request) => {
       seen.push(new URL(request.url).search);
       return HttpResponse.json({ ...emptyPage, facets: { language: [{ value: 'de', count: 3 }, { value: '', count: 1 }] } });
     }));
-    renderApp(<SearchPage />, '/');
+    renderApp(<SearchPage />, LIST);
     await userEvent.click(await screen.findByRole('button', { name: 'German 3' }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('language=de'));
     await waitFor(() => expect(seen.some((s) => new URLSearchParams(s).getAll('language').includes('de'))).toBe(true));
@@ -444,15 +459,15 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('machineTitleLine', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () => HttpResponse.json({
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() => HttpResponse.json({
       ...emptyPage, total: 2, results: [
         { ...work(1, 'Neue Käferart'), language: 'de', titleLang: 'de', titleEn: 'A new beetle species', titleEnKind: 'MACHINE' },
         { ...work(2, '新种'), language: 'zh', titleLang: 'zh', titleEn: 'A new species', titleEnKind: 'PARALLEL' },
       ],
     })));
-    renderApp(<SearchPage />, '/');
+    renderApp(<SearchPage />, LIST);
     const first = (await screen.findByText('Neue Käferart')).closest('article') as HTMLElement;
-    expect(first.querySelector('a')).toHaveAttribute('lang', 'de');
+    expect(first.querySelector('h3 a')).toHaveAttribute('lang', 'de');
     expect(within(first).getByText(/Machine translation:/)).toBeInTheDocument();
     expect(within(first).getByText('A new beetle species')).toHaveAttribute('lang', 'en');
     const second = screen.getByText('新种').closest('article') as HTMLElement;
@@ -461,7 +476,7 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('languageFilterHidesFeedAndFollow', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')], facets: { language: [{ value: 'de', count: 1 }] } })));
     renderApp(<SearchPage />, '/?taxgroup=Insects&language=de');
     await screen.findByText('Carabid revision');
@@ -472,9 +487,9 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('theUnknownGroupHasNoFeedAndNoFollow', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
-    renderApp(<SearchPage />, '/?taxgroup=none');
+    renderApp(<SearchPage />, '/?taxgroup=none&offset=20');
     await screen.findByText('Carabid revision');
     expect(screen.queryByRole('link', { name: 'Atom feed' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
@@ -483,21 +498,21 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('taxgroupFeedCarriesMentionedIn', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
     renderApp(<SearchPage />, '/?taxgroup=Insects&mentionedIn=TITLE');
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom?mentionedIn=TITLE');
   });
 
   it('aGroupWithNewNamesOnlyStillOffersItsFeedAndFollow', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
     renderApp(<SearchPage />, '/?taxgroup=Insects&hasActs=true');
     expect(await screen.findByRole('link', { name: 'Atom feed' })).toHaveAttribute('href', '/feeds/taxgroup/Insects.atom?hasActs=true');
   });
 
   it('selectedLanguageWithoutBucketStaysListed', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () => HttpResponse.json(emptyPage)));
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() => HttpResponse.json(emptyPage)));
     renderApp(<SearchPage />, '/?language=none');
     const row = await screen.findByRole('button', { name: 'Undecided 0' });
     expect(row).toHaveAttribute('aria-current', 'true');
@@ -506,7 +521,7 @@ describe('SearchPage in design Archive', () => {
   });
 
   it('languageNoteOnlyWhenATaxgroupFeedWasHidden', async () => {
-    server.use(xrHandler, taxGroupHandler, sourcesHandler(), http.get('/api/works', () =>
+    server.use(xrHandler, taxGroupHandler, sourcesHandler(), onWorks(() =>
       HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
     renderApp(<SearchPage />, '/?language=de');
     await screen.findByText('Carabid revision');
@@ -523,7 +538,7 @@ describe('SearchPage in design Archive', () => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({}, { status: 201 });
       }),
-      http.get('/api/works', () => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
+      onWorks(() => HttpResponse.json({ ...emptyPage, total: 1, results: [work(1, 'Carabid revision')] })));
     renderApp(<SearchPage />, '/?taxgroup=Insects&mentionedIn=TITLE');
     await userEvent.click(await screen.findByRole('button', { name: 'Follow' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
@@ -532,7 +547,7 @@ describe('SearchPage in design Archive', () => {
   });
 });
 
-describe('SearchPage in design Newspaper', () => {
+describe('SearchPage: the front page', () => {
   const works = Array.from({ length: 20 }, (_, i) => ({
     ...work(i + 1, `Work ${i + 1}`),
     // new names in works 1, 10 and 16: they take big slots before older works without
@@ -543,7 +558,6 @@ describe('SearchPage in design Newspaper', () => {
   const seen: URLSearchParams[] = [];
   beforeEach(() => {
     seen.length = 0;
-    setDesign('newspaper');
     server.use(xrHandler, taxGroupHandler, sourcesHandler(210), http.get('/api/works', ({ request }) => {
       const q = new URL(request.url).searchParams;
       seen.push(q);
@@ -581,6 +595,13 @@ describe('SearchPage in design Newspaper', () => {
     expect(within(lead).getByText('sp. nov.')).toBeInTheDocument();
     // older works continue as the list
     expect(screen.getByRole('link', { name: 'Older works →' })).toHaveAttribute('href', '/?offset=20');
+  });
+
+  it('ignoresTheDesignOfAnOldLink', async () => {
+    renderApp(<SearchPage />, '/?design=archive');
+    expect(await screen.findByRole('region', { name: 'In brief' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Animals 11,102' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/?taxgroup=Animals'));
   });
 
   it('olderWorksAreTheList', async () => {
@@ -622,7 +643,7 @@ describe('SearchPage in design Newspaper', () => {
     expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /Zoological/ }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('code=ZOOLOGICAL'));
-    // the list with its sidebar, set in Newspaper's type
+    // the list with its sidebar
     expect(await screen.findByRole('complementary')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All filters' })).toBeNull();
   });

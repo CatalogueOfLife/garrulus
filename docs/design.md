@@ -7,7 +7,7 @@
 > `garrulus-*`, configuration `garrulus.*` / `GARRULUS_*`, the database and the repository `CatalogueOfLife/garrulus`. The
 > working title was `nametracker`.
 >
-> The brand (black and white with one red, Schibsted Grotesk, the jay-head mark) is in `docs/brand/README.md`.
+> The brand (black and white with one red, Archivo and Source Serif 4, the jay-head mark) is in `docs/brand/README.md`.
 
 ## Context
 

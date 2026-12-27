@@ -289,7 +289,7 @@
   font-stretch: var(--gr-ui-stretch);
 }
 
-/* "Sources": a quiet label under the identifiers that opens the harvest layers; the type follows the design's UI font */
+/* "Sources": a quiet label under the identifiers that opens the harvest layers; the type is the UI face */
 .sources {
   margin: var(--gr-space-1) 0 0;
   font-size: var(--gr-type-meta-size);

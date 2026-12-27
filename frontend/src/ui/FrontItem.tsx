@@ -18,7 +18,7 @@ const MAX_NAMES = 5;
 const TEXT_LEVEL: Record<string, string> = { FULLTEXT: 'Full text', ABSTRACT_ONLY: 'Abstract', TITLE_ONLY: 'Title only' };
 
 /**
- * One work on design Newspaper's front page, a newspaper column: the journal line in red, the headline, the authors in
+ * One work on the front page, a newspaper column: the journal line in red, the headline, the authors in
  * italic, the main names under a soft rule (names with acts and their markers, bi- and trinomials, one line each, then
  * the uninomials by rank, most specific first, on one line, separated by commas; `orderMainNames`), and the text level. `lead` is the first
  * story of the page, `second` its two neighbours in the lead row, `feature` the wide story under them.

@@ -14,9 +14,8 @@ export interface JournalLineProps {
 }
 
 /**
- * Design Newspaper's journal line, set in red above a headline: "ZooKeys 1297(3): 311–337, 16 Nov 2026". The front
- * page, the work lists and the work page all show the journal and the date this way; in Archive they stay in the grey
- * meta line.
+ * The journal line, set in red above a headline: "ZooKeys 1297(3): 311–337, 16 Nov 2026". The front page, the work lists
+ * and the work page all show the journal and the date this way.
  */
 export function JournalLine({ source, volume, issue, pages, date, year }: JournalLineProps) {
   const where = `${volume ?? ''}${issue ? `(${issue})` : ''}${pages ? `${volume || issue ? ': ' : ''}${pages.replace(/-/g, '–')}` : ''}`;

@@ -31,38 +31,6 @@
         document.documentElement.setAttribute("data-mantine-color-scheme", computedColorScheme);
       } catch (e) {}
     </script>
-    <!-- The visitor's design (src/design.ts): design C hangs its tokens on this attribute, so it is set before the
-         bundle runs and a visitor does not see the other design first. Newspaper unless "archive" is saved. A link's ?design=newspaper|archive
-         holds for this tab (sessionStorage), above the saved choice, and leaves the address. -->
-    <script data-garrulus-design>
-      (function () {
-        var tab = null;
-        try {
-          var url = new URL(window.location.href);
-          if (url.searchParams.has("design")) {
-            var asked = (url.searchParams.get("design") || "").toLowerCase();
-            if (asked === "newspaper" || asked === "archive") {
-              tab = asked;
-              try { window.sessionStorage.setItem("garrulus-design-tab", asked); } catch (e) {}
-            }
-            url.searchParams.delete("design");
-            window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-          }
-        } catch (e) {}
-        try {
-          if (!tab) {
-            var kept = window.sessionStorage.getItem("garrulus-design-tab");
-            if (kept === "newspaper" || kept === "archive") tab = kept;
-          }
-        } catch (e) {}
-        try {
-          var design = tab || window.localStorage.getItem("garrulus-design");
-          if (design !== "archive") document.documentElement.setAttribute("data-gr-design", "newspaper");
-        } catch (e) {
-          if (!tab || tab === "newspaper") document.documentElement.setAttribute("data-gr-design", "newspaper");
-        }
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

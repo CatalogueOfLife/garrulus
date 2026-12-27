@@ -1,7 +1,6 @@
 import { screen } from '@testing-library/react';
 import { renderApp } from '../test/render';
 import { work } from '../test/server';
-import { setDesign } from '../design';
 import { WorkItem } from './WorkItem';
 
 const name = { id: 5, name: 'Tenumembrana parva', placementMethod: 'MATCH' as const, kind: 'SCIENTIFIC', rank: 'SPECIES', actTypes: ['SP_NOV'] };
@@ -27,8 +26,7 @@ describe('WorkItem', () => {
     expect(screen.getByText('new names')).toHaveClass('gr-act');
   });
 
-  it('in design Newspaper puts the journal and the date in the red journal line above the title', () => {
-    setDesign('newspaper');
+  it('puts the journal and the date in the red journal line above the title', () => {
     const w = { ...work(5, 'Revision'), volume: '12', issue: '3', pages: '1-9', publicationDate: '2026-11-16' };
     const { container } = renderApp(<WorkItem work={w} />);
     const line = screen.getByRole('link', { name: 'Zootaxa' }).closest('p')!;
@@ -39,8 +37,7 @@ describe('WorkItem', () => {
     expect(screen.getAllByText(/16 Nov 2026/)).toHaveLength(1);
   });
 
-  it('orders the main names: acts, then bi- and trinomials, then uninomials by rank (most specific first), each in its own item in design Archive', () => {
-    setDesign('archive');
+  it('orders the main names: acts, then bi- and trinomials, then uninomials by rank (most specific first) in one item with commas', () => {
     const w = { ...work(6, 'Two new species'), hasActs: true, mainNames: [
       { id: 1, name: 'Collybiopsis', placementMethod: 'MATCH' as const, rank: 'genus' },
       { id: 2, name: 'Collybiopsis nigripes', placementMethod: 'MATCH' as const, rank: 'species', actTypes: ['SP_NOV'] },
@@ -50,19 +47,7 @@ describe('WorkItem', () => {
     ] };
     const { container } = renderApp(<WorkItem work={w} />);
     const items = [...container.querySelectorAll('ul li')].map((li) => li.textContent);
-    expect(items).toEqual(['Collybiopsis nigripessp. nov.', 'Mycena alba', 'Omphalotaceae', 'Agaricales']);
-  });
-
-  it('in design Newspaper joins the uninomials in one item with commas', () => {
-    setDesign('newspaper');
-    const w = { ...work(7, 'Two new species'), mainNames: [
-      { id: 3, name: 'Omphalotaceae', placementMethod: 'MATCH' as const, rank: 'family' },
-      { id: 4, name: 'Agaricales', placementMethod: 'MATCH' as const, rank: 'order' },
-      { id: 5, name: 'Mycena alba', placementMethod: 'MATCH' as const, rank: 'species' },
-    ] };
-    const { container } = renderApp(<WorkItem work={w} />);
-    const items = [...container.querySelectorAll('ul li')].map((li) => li.textContent);
-    expect(items).toEqual(['Mycena alba', 'Omphalotaceae, Agaricales']);
+    expect(items).toEqual(['Collybiopsis nigripessp. nov.', 'Mycena alba', 'Omphalotaceae, Agaricales']);
     expect(screen.getByRole('link', { name: 'Agaricales' })).toHaveAttribute('href', '/name/4');
   });
 });

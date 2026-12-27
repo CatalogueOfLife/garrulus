@@ -5,7 +5,6 @@ import { Route, Routes } from 'react-router-dom';
 import { WorkPage } from '../pages/WorkPage';
 import { server } from '../test/server';
 import { renderApp } from '../test/render';
-import { setDesign } from '../design';
 import type { Provenance, WorkDetail } from '../api';
 
 const work = (provenance?: Provenance | null): WorkDetail => ({
@@ -112,15 +111,6 @@ describe('WorkSources', () => {
     const time = within(pop).getByText('20 Nov 2026');
     expect(time.tagName).toBe('TIME');
     expect(time).toHaveAttribute('datetime', '2026-11-20T03:12:00Z');
-  });
-
-  it('rendersInNewspaperDesign', async () => {
-    setDesign('newspaper');
-    mount(prov);
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Sources' }));
-    const pop = await screen.findByRole('dialog');
-    expect(document.documentElement.getAttribute('data-gr-design')).toBe('newspaper');
-    expect(within(pop).getByText('Crossref')).toBeInTheDocument();
   });
 
   it('creditsJstageWhereItGaveTheWork', async () => {

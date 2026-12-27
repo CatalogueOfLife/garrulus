@@ -76,7 +76,7 @@
   text-underline-offset: 3px;
 }
 
-/* Buttons and action icons on the ui type size; Archive's font ships 400 and 500 only, Mantine's 600 would be faux bold. */
+/* Buttons and action icons on the ui type size and weight. */
 .button {
   font-size: var(--gr-type-ui-size);
   font-weight: var(--gr-ui-weight);

@@ -20,7 +20,7 @@ export function mastheadTagline(journals?: number): string {
 const NARROW = '(max-width: 47.99em)';
 
 /**
- * Design Newspaper's header: the mark and the wordmark, the tagline beside them on the front page, a heavy rule, and the
+ * The header of every page: the mark and the wordmark, the tagline beside them on the front page, a heavy rule, and the
  * bar of site links and account; the front page adds the date and the number of works on the right, in red. On a narrow
  * screen the burger and the account stand at the right of the wordmark, so the bar holds only the date line (and is left
  * out on the other pages).

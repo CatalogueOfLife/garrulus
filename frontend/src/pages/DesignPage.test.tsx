@@ -74,11 +74,8 @@ describe('DesignPage', () => {
     expect(within(table).getByText('OTU codes')).toBeInTheDocument();
   });
 
-  it('switchesTheDesignAndNamesItsTypefaces', async () => {
-    const { default: userEvent } = await import('@testing-library/user-event');
+  it('namesTheTypefaces', () => {
     renderApp(<DesignPage />, '/design');
-    expect(screen.getByText(/Archivo, condensed and heavy/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
-    expect(screen.getByText(/Schibsted Grotesk, weights 400 and 500/)).toBeInTheDocument();
+    expect(screen.getByText(/Archivo, condensed and heavy, .* Source Serif 4 for text/)).toBeInTheDocument();
   });
 });

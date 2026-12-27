@@ -4,10 +4,8 @@ import { SiteMenu } from './SiteMenu';
 import { http, HttpResponse } from 'msw';
 import { meBody, server } from '../test/server';
 import { renderApp } from '../test/render';
-import { setDesign } from '../design';
 
-describe('SiteMenu in design Archive', () => {
-  beforeEach(() => setDesign('archive'));
+describe('SiteMenu', () => {
   it('showsTheThreeLinksAndHighlightsTheActiveOne', () => {
     renderApp(<SiteMenu />, '/journals');
     const nav = screen.getByRole('navigation', { name: 'Site' });
@@ -16,13 +14,13 @@ describe('SiteMenu in design Archive', () => {
     expect(screen.getByRole('link', { name: 'Journals' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'About' })).not.toHaveAttribute('aria-current');
   });
-  it('keepsTheRedUnderlineOnTheCurrentLinkAfterInAppNavigation', async () => {
+  it('setsTheCurrentLinkInRedAlsoAfterInAppNavigation', async () => {
     renderApp(<SiteMenu />, '/journals');
     await userEvent.setup().click(screen.getByRole('link', { name: 'About' }));
     const about = screen.getByRole('link', { name: 'About' });
     expect(about).toHaveAttribute('aria-current', 'page');
-    expect(about.style.textDecorationLine).toBe('underline');
-    expect(about.style.textDecorationColor).toBe('var(--gr-red)');
+    expect(about.style.color).toBe('var(--gr-red)');
+    expect(screen.getByRole('link', { name: 'Journals' }).style.color).not.toBe('var(--gr-red)');
   });
   it('burgerOpensTheSameLinks', async () => {
     renderApp(<SiteMenu />, '/');

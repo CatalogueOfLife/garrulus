@@ -4,7 +4,7 @@ import { cssVariablesResolver, theme } from './theme';
 const full = mergeMantineTheme(DEFAULT_THEME, theme);
 
 describe('theme', () => {
-  it('uses Schibsted Grotesk and square corners', () => {
+  it('takes its faces from the type roles, with square corners', () => {
     expect(theme.fontFamily).toBe('var(--gr-font-ui)');
     expect(theme.headings?.fontFamily).toBe('var(--gr-font-head)');
     expect(theme.defaultRadius).toBe(0);

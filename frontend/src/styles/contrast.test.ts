@@ -31,21 +31,21 @@ describe('token contrast', () => {
   }
 
   it('takes the top-level blocks only, not those inside media queries', () => {
-    expect(tokens.light['--gr-type-display-size']).toBe('132px');
-    expect(tokens.light['--gr-type-title-size']).toBe('40px');
+    expect(tokens.light['--gr-type-display-size']).toBe('150px');
+    expect(tokens.light['--gr-type-title-size']).toBe('44px');
   });
 
   it('sets smaller page titles on tablets and phones', () => {
     const css = readFileSync('src/styles/tokens.css', 'utf8');
     const inMedia = (width: number) => css.match(new RegExp(`@media \\(max-width: ${width}px\\) \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
-    expect(inMedia(767)).toMatch(/--gr-type-title-size: 32px;/);
-    expect(inMedia(479)).toMatch(/--gr-type-title-size: 28px;/);
+    expect(inMedia(767)).toMatch(/--gr-type-title-size: 34px;/);
+    expect(inMedia(479)).toMatch(/--gr-type-title-size: 30px;/);
   });
 
   it('defines the layout, space and type tokens', () => {
     expect(tokens.light['--gr-width']).toBe('1240px');
     expect(tokens.light['--gr-side']).toBe('340px');
     expect(tokens.light['--gr-space-8']).toBe('64px');
-    expect(tokens.light['--gr-type-title-size']).toBe('40px');
+    expect(tokens.light['--gr-font-text']).toBe('var(--gr-font-serif)');
   });
 });

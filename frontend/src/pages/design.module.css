@@ -80,33 +80,6 @@
   gap: var(--gr-space-6);
 }
 
-.lockup {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: var(--gr-space-4);
-}
-
-.lockupCompact {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.wordmark30 {
-  font-size: 30px;
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-
-.wordmarkBig {
-  /* 92 px, but never wider than the display size of the header at this width (56 px on phones) */
-  font-size: min(92px, var(--gr-type-display-size));
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 0.9;
-}
-
 .states {
   display: grid;
   grid-template-columns: 140px repeat(6, minmax(0, 1fr));

@@ -8,12 +8,11 @@ import type { MentionSpan, NameRef, WorkSummary } from '../api';
 import tokensCss from '../styles/tokens.css?raw';
 import { parseTokens } from '../styles/tokenValues';
 import { FrontGrid } from '../components/FrontPage';
-import { useDesign } from '../design';
 import { ActMarker } from '../ui/ActMarker';
 import { DetailHead } from '../ui/DetailHead';
 import { EmptyState } from '../ui/EmptyState';
-import { DesignSwitch } from '../ui/Footer';
 import { FacetGroup } from '../ui/FacetGroup';
+import { JournalLine } from '../ui/JournalLine';
 import { Mark } from '../ui/Mark';
 import { MetaLine } from '../ui/MetaLine';
 import { NameMark } from '../ui/NameMark';
@@ -23,7 +22,7 @@ import { SciTitle } from '../ui/SciTitle';
 import { SideColumn } from '../ui/SideColumn';
 import { StatRows } from '../ui/StatRows';
 import { WorkItem } from '../ui/WorkItem';
-import frame from '../ui/frame.module.css';
+import masthead from '../ui/masthead.module.css';
 import title from '../ui/title.module.css';
 import { usePageTitle } from '../usePageTitle';
 import styles from './design.module.css';
@@ -38,7 +37,7 @@ const COLOUR_USE: Record<string, string> = {
   '--gr-red': 'new names, current place, errors, focus',
 };
 
-// each step in its role's face (tokens.css): the headline face, the text face or the UI face of the current design
+// each step in its role's face (tokens.css): the headline face, the text face or the UI face
 const HEAD = { family: 'var(--gr-font-head)', stretch: 'var(--gr-head-stretch)' };
 const TEXT = { family: 'var(--gr-font-text)', stretch: 'normal' };
 const UI = { family: 'var(--gr-font-ui)', stretch: 'var(--gr-ui-stretch)' };
@@ -53,11 +52,6 @@ const SCALE = [
   { token: '--gr-type-meta', key: 'meta', ...UI, weight: 400, tracking: 'normal', text: 'Dinh, Nishikawa, Luu et al. ZooKeys 1297: 311–337 16 Nov 2026' },
   { token: '--gr-type-small', key: 'small', ...UI, weight: 'var(--gr-strong-weight)', tracking: 'normal', text: 'Facet group headings, footnotes and the header line.' },
 ];
-
-const TYPE_NOTE = {
-  archive: 'Schibsted Grotesk, weights 400 and 500, for everything. Sentence case throughout.',
-  newspaper: 'Archivo, condensed and heavy, for headlines and the interface; Source Serif 4 for text. Sentence case throughout.',
-};
 
 // The sample works of mockup B. Offsets are code points into the title; each title genus is a main name, as in the
 // real lists, so its rank sets the title's italics.
@@ -298,14 +292,10 @@ const ITALICS: { rule: string; example: ReactNode; style: string }[] = [
 
 export function DesignPage() {
   usePageTitle('Design');
-  const [design] = useDesign();
   return (
     <div className={styles.page}>
       <h1 className={title.pageTitle}>Design specimen</h1>
       <p className={styles.note}>The colours, type, logo and components of Garrulus in one place. Sample data, no API calls.</p>
-      <p className={styles.note}>
-        Two designs share the colours: Newspaper (the default) and Archive. <DesignSwitch />
-      </p>
 
       <section id="colour">
         <h2>Colour</h2>
@@ -318,7 +308,7 @@ export function DesignPage() {
 
       <section id="type">
         <h2>Type</h2>
-        <p className={styles.note}>{TYPE_NOTE[design]}</p>
+        <p className={styles.note}>Archivo, condensed and heavy, for headlines and the interface; Source Serif 4 for text. Sentence case throughout.</p>
         {SCALE.map((s) => (
           <div className={styles.scaleRow} key={s.token}>
             <span>
@@ -343,20 +333,16 @@ export function DesignPage() {
 
       <section id="logo">
         <h2>Logo</h2>
-        <p className={styles.note}>The mark in one colour, at 260, 64, 32 and 16 px, then the compact and the big lockup.</p>
+        <p className={styles.note}>The mark in one colour, at 260, 64, 32 and 16 px, then the compact and the big masthead's lockup.</p>
         <div className={styles.markRow}>
           {[260, 64, 32, 16].map((size) => <Mark key={size} size={size} title="Garrulus mark" />)}
         </div>
         <h3 className={styles.sub}>Lockups</h3>
         <div className={styles.markRow}>
-          <span className={styles.lockupCompact}>
-            <Mark size={38} />
-            <span className={styles.wordmark30}>Garrulus</span>
+          <span className={masthead.compact}>
+            <span className={masthead.word}><Mark /><span>Garrulus</span></span>
           </span>
-          <span className={`${styles.lockup} ${frame.brandBig}`} style={{ padding: 0 }}>
-            <Mark size={96} />
-            <span className={styles.wordmarkBig}>Garrulus</span>
-          </span>
+          <span className={masthead.word}><Mark /><span>Garrulus</span></span>
         </div>
       </section>
 
@@ -368,23 +354,24 @@ export function DesignPage() {
         <Overlays />
         <Static />
         <h3 className={styles.sub}>Works</h3>
-        <p className={styles.note}>The three works of mockup B, as they appear in a list.</p>
+        <p className={styles.note}>Three works as they appear in a list.</p>
         <div className={styles.workList}>
           {SAMPLE_WORKS.map((w) => <WorkItem key={w.id} work={w} />)}
           <Rule />
         </div>
         <h3 className={styles.sub}>Works as newspaper columns</h3>
-        <p className={styles.note}>The same works as Newspaper's front page sets them: the lead row, then the columns.</p>
+        <p className={styles.note}>The same works as the front page sets them: the lead row, then the columns.</p>
         <FrontGrid works={SAMPLE_WORKS} taxGroups={[]} />
-        <h3 className={styles.sub}>Title, meta line and names, apart</h3>
-        <p style={{ fontSize: 'var(--gr-type-head-size)', fontWeight: 500, margin: '0 0 4px', maxWidth: 760 }}>
+        <h3 className={styles.sub}>Journal line, title and meta line, apart</h3>
+        <JournalLine source={{ id: 1, title: 'ZooKeys' }} volume="1297" pages="311-337" date="2026-11-16" />
+        <p style={{ fontFamily: HEAD.family, fontStretch: HEAD.stretch, fontWeight: 'var(--gr-head-weight)', fontSize: 'var(--gr-type-head-size)', lineHeight: 'var(--gr-type-head-line)', margin: '0 0 4px', maxWidth: 760 }}>
           <SciTitle
             title={SAMPLE_WORKS[0].title ?? ''}
             mentions={SAMPLE_WORKS[0].titleMentions ?? []}
             names={new Map([[10, { rank: 'genus' }]])}
           />
         </p>
-        <MetaLine authors={['Dinh', 'Nishikawa']} authorCount={5} source={{ id: 1, title: 'ZooKeys' }} volume="1297" pages="311-337" date="2026-11-16" textLevel="FULLTEXT" />
+        <MetaLine authors={['Dinh', 'Nishikawa']} authorCount={5} textLevel="FULLTEXT" />
       </section>
 
       <section id="patterns">

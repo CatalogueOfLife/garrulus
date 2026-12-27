@@ -19,12 +19,9 @@ notifies users who follow taxa, journals or names. It also builds a public nameâ
   on 8121. The `Jenkinsfile` deploys with `TARGET` `all`/`web`/`indexer` (default `none`, build only).
 - **Brand:** logo, colour tokens (black, white, one red), typeface and the Mantine theme are in `docs/brand/` and
   `frontend/src/styles/tokens.css`. Take colours from there; never invent new ones.
-- **Two designs (2026-12-05):** visitors switch in the footer between Newspaper (default since 2026-12-11) and Archive. Newspaper is direction C
-  of the mockups, there called Review: Archivo headlines, Source Serif 4 text, masthead, front page in columns; same colours. Type comes from
-  the role tokens `--gr-font-text/-head/-ui` (Newspaper overrides them under `[data-gr-design='newspaper']`); `docs/brand/README.md`.
-  Any page accepts `?design=newspaper|archive` (any case) for shared links: that tab shows the design (sessionStorage
-  `garrulus-design-tab`, above the saved choice in localStorage, which it never changes) and the parameter leaves the
-  address (`index.html` on load, `useDesignParam` on navigation); choosing in the footer ends it. The app's own links never add it.
+- **One design (2026-12-27):** the newspaper (direction C of the mockups): Archivo headlines and interface, Source Serif 4
+  text, masthead, front page in columns. The first design (Archive) and the footer's switch are gone, and an old link's
+  `?design=` is ignored. Type comes from the role tokens `--gr-font-text/-head/-ui` in `tokens.css`; `docs/brand/README.md`.
 
 **Status (2026-12-15):** design approved 2026-11-14; milestones M0 to M6e and M7 (the trained judge) are built, and
 https://garrulus.app is the only installation (no test server; unadvertised, brief breakage is acceptable). The

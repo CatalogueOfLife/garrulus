@@ -35,8 +35,8 @@ level when the hit is matched (`HitMatcher`). Journal items and details carry `l
 facet "Journal level" is multi-select, the follow dialog has a "Journal level" select, and the Journals page a segmented
 All/Taxonomic/Species/Broad control (All sends no `level`); the About page explains the three rules. `hasNames` (and its facet) reads `work.has_names` (V24): the work has a main-subject name outside the
 references (what `mainNames` shows), set by `IndexMapper` with codes, taxgroups and `has_acts` (index, rescore, XR
-placement). Absent, the API lists every work; the SPA's work list (both designs) sends `hasNames=true` unless its address
-says `hasNames=all` (sidebar "Names": "Has scientific names", on by default, and "Has nomenclatural acts"). The Newspaper
+placement). Absent, the API lists every work; the SPA's work list sends `hasNames=true` unless its address
+says `hasNames=all` (sidebar "Names": "Has scientific names", on by default, and "Has nomenclatural acts"). The
 front page gives its six big slots to works with acts, then works with a main name of a species or below (`isSpeciesLevel`:
 the usage's rank, else the parsed one, else the binomial shape), then the newest others (`arrangeFront`). Work and journal details carry `identifiers` (scheme, label, value, url); a work detail also
 `languageSource`, `titleLang`, `abstractLang` and `titles`/`abstracts` with their `kind` (ORIGINAL, PARALLEL, MACHINE: a

@@ -6,7 +6,7 @@ import { isSpeciesLevel } from '../ui/mainNames';
 import classes from '../ui/frontPage.module.css';
 
 /**
- * The taxonomic groups offered as chips on design Newspaper's front page (the mockup's five, so the chips and the search
+ * The taxonomic groups offered as chips on the front page (the mockup's five, so the chips and the search
  * field share one row), in this order, each when it has works. A group chosen elsewhere (the sidebar) is added at the
  * end; the full list stays in "All filters".
  */
@@ -18,7 +18,7 @@ export const FRONT_GROUPS = ['Animals', 'Insects', 'Plants', 'Fungi', 'Prokaryot
  */
 const FRONT_KEYS = new Set(['taxgroup', 'hasActs', 'hasNames', 'limit']);
 
-/** Whether design Newspaper shows this search as the newspaper front page. */
+/** Whether this search is shown as the newspaper front page. */
 export function isFrontPageFilter(filter: WorkFilter): boolean {
   return Object.entries(filter).every(([k, v]) => FRONT_KEYS.has(k) || (k === 'offset' && v === '0') || v === undefined || v === '' || (Array.isArray(v) && v.length === 0));
 }

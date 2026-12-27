@@ -1,5 +1,7 @@
 # Design switch: Archive (B) and Review (C) — design
 
+> Since 2026-12-27 Newspaper (here "Review") is the only design: Archive (B), the switch and `?design=` were removed.
+
 Date: 2026-12-05. Status: approved by Markus. Branch `review-design`.
 
 ## Context

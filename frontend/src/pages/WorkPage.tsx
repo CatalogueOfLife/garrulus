@@ -1,7 +1,6 @@
 import { Fragment } from 'react';
 import { Alert, Loader } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useDesign } from '../design';
 import { useParams } from 'react-router-dom';
 import { getWork, type NameDetail, type Snippet, type TextBlock, type TextVersion, type WorkSummary } from '../api';
 import { MainSubjectMark, MarkLegend, NameTree } from '../components/NameTree';
@@ -63,7 +62,6 @@ export function WorkPage() {
   const { id = '' } = useParams();
   const q = useQuery({ queryKey: ['work', id], queryFn: () => getWork(id) });
   const w = q.data;
-  const newspaper = useDesign()[0] === 'newspaper';
   usePageTitle(w?.title || `Work ${id}`);
   if (loadFailed(q)) {
     return isNotFound(q.error)
@@ -92,7 +90,7 @@ export function WorkPage() {
 
   return (
     <article>
-      {newspaper ? <JournalLine source={w.source} volume={w.volume} issue={w.issue} pages={w.pages} date={w.publicationDate} year={w.year} /> : null}
+      <JournalLine source={w.source} volume={w.volume} issue={w.issue} pages={w.pages} date={w.publicationDate} year={w.year} />
       <h1 className={classes.title} lang={titleLang}>
         {w.title ? <SciTitle title={w.title} mentions={w.titleMentions ?? []} names={info} /> : '(untitled)'}
       </h1>
@@ -108,9 +106,7 @@ export function WorkPage() {
       ))}
       {w.title && !isEnglish(titleLang) && !hasEnglishTitle ? <TranslateButton text={w.title} lang={titleLang!} showHint={!abstractTranslatable} /> : null}
       <MetaLine
-        authors={authors} authorCount={authors.length} source={w.source} volume={w.volume} issue={w.issue}
-        pages={w.pages} date={w.publicationDate} year={w.year} textLevel={w.textLevel as WorkSummary['textLevel']}
-        licence={w.licence} journal={!newspaper}
+        authors={authors} authorCount={authors.length} textLevel={w.textLevel as WorkSummary['textLevel']} licence={w.licence}
       />
       <IdentifierLinks identifiers={w.identifiers} />
       <WorkSources provenance={w.provenance} />

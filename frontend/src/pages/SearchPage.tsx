@@ -11,12 +11,11 @@ import { FrontChips, FrontGrid, isFrontPageFilter } from '../components/FrontPag
 import { NameHits } from '../components/NameHits';
 import { WorkList } from '../components/WorkList';
 import { HeadRow } from '../ui/HeadRow';
+import { Masthead } from '../ui/Masthead';
 import { loadFailed } from '../ui/NotFound';
-import { PageHeader } from '../ui/PageHeader';
 import { SideColumn } from '../ui/SideColumn';
 import frame from '../ui/frame.module.css';
 import classes from '../ui/list.module.css';
-import { useDesign } from '../design';
 import front from '../ui/frontPage.module.css';
 import { usePageTitle } from '../usePageTitle';
 
@@ -61,16 +60,13 @@ export function SearchPage() {
   });
   const taxonLabel = givenLabel ?? taxon.data?.name.scientificName;
   const sources = useQuery({ queryKey: ['sources-total'], queryFn: () => listSources({ limit: 1 }), staleTime: 3600_000 });
-  // design Newspaper: the newspaper front page while the search has no query and no filter but a chip's
-  const [design] = useDesign();
-  const newspaper = design === 'newspaper';
-  const frontPage = newspaper && isFrontPageFilter(filter);
+  // the newspaper front page while the search has no query and no filter but a chip's
+  const frontPage = isFrontPageFilter(filter);
   // the masthead's number of works: all listed works, whatever the filter
   const allWorks = useQuery({
     queryKey: ['works-total'],
     queryFn: () => searchWorks({ limit: '1' }),
     staleTime: 600_000,
-    enabled: newspaper,
   });
 
   const update = (patch: WorkFilter, extra?: { taxonLabel?: string | null }) => {
@@ -94,9 +90,6 @@ export function SearchPage() {
   const page = Math.floor(offset / PAGE_SIZE) + 1;
   const data = works.data;
   const total = sources.data?.total;
-  const lede = total === undefined
-    ? 'Garrulus reads journals of biodiversity science every day and lists the scientific names it finds, placed in the Catalogue of Life.'
-    : `Garrulus reads ${total.toLocaleString('en')} journals of biodiversity science every day and lists the scientific names it finds, placed in the Catalogue of Life.`;
 
   const search = (
     <form role="search" onSubmit={(e) => { e.preventDefault(); update({ q: text.trim() || undefined, offset: undefined }); }}>
@@ -157,7 +150,7 @@ export function SearchPage() {
   if (frontPage) {
     return (
       <>
-        <PageHeader variant="big" journals={total} works={allWorks.data?.total} />
+        <Masthead variant="big" journals={total} works={allWorks.data?.total} />
         <main className={frame.main}>
           <div className={front.toolbar}>
             <FrontChips filter={filter} onChange={update} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen((o) => !o)} />
@@ -182,15 +175,11 @@ export function SearchPage() {
 
   return (
     <>
-      {newspaper
-        ? <PageHeader variant="big" journals={total} works={allWorks.data?.total} />
-        : <PageHeader variant="big" searchSlot={search} intro={lede} />}
+      <Masthead variant="big" journals={total} works={allWorks.data?.total} />
       <main className={frame.main}>
-        {newspaper ? (
-          <div className={front.toolbar}>
-            <div key="search" className={`${front.search} ${front.searchSide}`}>{search}</div>
-          </div>
-        ) : null}
+        <div className={front.toolbar}>
+          <div key="search" className={`${front.search} ${front.searchSide}`}>{search}</div>
+        </div>
         {/* the filters come first in the DOM (above the list on narrow screens): keyboard users can jump past them */}
         <a href="#results" className={classes.skip} onClick={(e) => {
           e.preventDefault();
