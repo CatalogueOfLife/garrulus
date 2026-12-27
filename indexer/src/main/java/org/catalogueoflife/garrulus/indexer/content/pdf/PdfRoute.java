@@ -90,8 +90,8 @@ import org.springframework.stereotype.Component;
  *       asked and the task goes on ({@code PDF_PENDING} asks it again a day later); a spent landing-page cap ends the
  *       route without full text;</li>
  *   <li>the host's turn too far away ({@code BUSY}): its in-flight slot not free within 3 seconds (see {@code
- *       garrulus.http.max-in-flight}), or more requests waiting for its spacing than fit into {@link
- *       PoliteHttp#MAX_SPACING_WAIT}: nothing is sent, no cap spent, no refusal. When no other candidate had the text,
+ *       garrulus.http.max-in-flight}), or another request already waiting for its spacing (the turn neither within 3
+ *       seconds nor within one interval): nothing is sent, no cap spent, no refusal. When no other candidate had the text,
  *       the route throws a {@link ServiceOutageException} ({@link #HOST_BUSY}) that says when the host may have a turn,
  *       and {@code RESOLVE_CONTENT} asks again then;</li>
  *   <li>one {@link PoliteHttp#get(URI, Map, long)} under the crawling policy: robots.txt ({@code ROBOTS}) and
@@ -137,7 +137,7 @@ public class PdfRoute implements ContentRoute {
   public static final String EXCLUDED_HOST = "EXCLUDED_HOST";
   /**
    * Not asked: the host's turn was too far away ({@link HostBusy}: its in-flight slot not free within {@link
-   * #SLOT_WAIT}, or too many requests waiting for its spacing). No failure and no refusal; asked again when it may have
+   * #SLOT_WAIT}, or another request waiting for its spacing). No failure and no refusal; asked again when it may have
    * a turn, and by {@code PDF_PENDING} a day later.
    */
   public static final String BUSY = "BUSY";
@@ -160,7 +160,10 @@ public class PdfRoute implements ContentRoute {
   public static final String NO_TEXT = "NO_TEXT";
   /** The origin of a candidate the landing-page fallback found: tried last. */
   public static final String LANDING = "LANDING";
-  /** How long a download waits for the host's in-flight slot before the candidate is {@code BUSY}. */
+  /**
+   * How long a download waits for the host's in-flight slot, and for its spacing (or one interval, when that is longer),
+   * before the candidate is {@code BUSY}: one worker at most waits for a slow host, the others go on.
+   */
   static final Duration SLOT_WAIT = Duration.ofSeconds(3);
   /** The least time before a busy host is asked again. */
   static final Duration MIN_BUSY_DELAY = Duration.ofMinutes(1);

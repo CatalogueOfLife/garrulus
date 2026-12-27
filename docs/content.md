@@ -24,7 +24,8 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   6 hours, then a day, then 3 days later (`RESOLVE_CONTENT` with `"retry":k`, same priority, key `content:<id>:retry:<k>`;
   each repeat only when the run before met an outage again). Without it a backfill work kept its lower text level for
   good: the 7, 30 and 90 day re-checks are only for new works of followed journals. The same repeat, at the host's turn,
-  serves a busy PDF host (pdf-route.md). No repeat for a spent daily cap (Springer's 100 a day would repeat most of the
+  serves a busy PDF host (pdf-route.md): `"retry"` counts all repeats of a work, `"busy"` those for a busy host, which use
+  up none of the three after an outage; a run that met both counts as an outage while one is left. No repeat for a spent daily cap (Springer's 100 a day would repeat most of the
   backfill), nor when only the hosts of a work's PDFs were down (`PDF_PENDING` asks them daily).
 
 ## Europe PMC and PMC

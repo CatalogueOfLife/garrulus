@@ -56,9 +56,10 @@ import tools.jackson.databind.JsonNode;
  * {@code content:<workId>:recheck:<k>}). The rules are checked again after each re-check, so a work that no longer
  * qualifies is resolved once more and then left alone.
  * A work of any origin that is left without full text while something could not be asked is stored as it is and
- * resolved again at the same priority ({@code "retry":k}, dedup key {@code content:<workId>:retry:<k>}), at most three
- * times: after a route or a top-up service was down 6 hours, then a day, then 3 days later; when the host of its PDF was
- * busy ({@link PdfRoute#HOST_BUSY}) at the time the host may have a turn. Not when only the hosts of its PDFs were down:
+ * resolved again at the same priority ({@code "retry":k}, dedup key {@code content:<workId>:retry:<k>}): after a route
+ * or a top-up service was down 6 hours, then a day, then 3 days later (three times at most); when the host of its PDF was
+ * busy ({@link PdfRoute#HOST_BUSY}) at the time the host may have a turn, from the fourth time on no sooner than 6
+ * hours, a day and 3 days later (six times at most, counted in {@code "busy"}). Not when only the hosts of its PDFs were down:
  * {@code PDF_PENDING} asks those again daily. A spent daily cap is no outage and repeats nothing.
  *
  * <p>With {@code "freeOnly":true} the paid routes ({@link ContentRoute#paid()}) are skipped; the institutional route
@@ -86,6 +87,13 @@ public class ResolveContentHandler implements TaskHandler {
   static final int RECHECK_MAX_AGE_DAYS = 90;
   /** When a run is repeated because a route or a top-up service was down: after the first, second and third time. */
   static final Duration[] RETRY_DELAYS = {Duration.ofHours(6), Duration.ofDays(1), Duration.ofDays(3)};
+  /**
+   * The least time before a run is repeated because the host of its PDF was busy, by how often it was: three times at the
+   * host's turn, then further apart, when its queue is shorter. Counted apart from the outages: a work that finds the
+   * host busy again and again has not been answered yet.
+   */
+  static final Duration[] BUSY_DELAYS = {Duration.ZERO, Duration.ZERO, Duration.ZERO, Duration.ofHours(6),
+      Duration.ofDays(1), Duration.ofDays(3)};
   /** A new article is not kept waiting longer than this behind the backfill's queue for a busy host. */
   static final Duration LIVE_BUSY_DELAY = Duration.ofHours(1);
   /** How long a re-fetch for reprocessing waits after a full text route failed. */
@@ -259,22 +267,32 @@ public class ResolveContentHandler implements TaskHandler {
     if (!"FULLTEXT".equals(finalLevel)) scheduleRetry(task, payload, workId, found, topUpDown);
   }
 
-  /** The same run once more when something could not be asked, unless this is the last of its repeats. */
+  /**
+   * The same run once more when something could not be asked, unless it was repeated often enough for that reason:
+   * {@code "retry"} counts all repeats, {@code "busy"} those of them for a busy PDF host alone (left out when 0).
+   */
   private void scheduleRetry(Task task, JsonNode payload, long workId, FullText found, boolean topUpDown) {
-    int k = payload.path("retry").asInt(0) + 1;
-    if (k > RETRY_DELAYS.length) return;
+    int repeats = payload.path("retry").asInt(0);
+    int busy = payload.path("busy").asInt(0);
+    int outages = repeats - busy;
     Instant now = clock.instant();
     Instant at = null;
-    if (found.busyRetry() != null) {
+    if (found.busyRetry() != null && busy < BUSY_DELAYS.length) {
       Instant latest = now.plus(LIVE_BUSY_DELAY);
-      at = task.priority() == TaskPriority.LIVE && found.busyRetry().isAfter(latest) ? latest : found.busyRetry();
+      Instant turn = task.priority() == TaskPriority.LIVE && found.busyRetry().isAfter(latest) ? latest
+          : found.busyRetry();
+      at = later(turn, now.plus(BUSY_DELAYS[busy]));
     }
-    if (found.outageRetry() != null || topUpDown) {
-      at = later(at, later(found.outageRetry(), now.plus(RETRY_DELAYS[k - 1])));
+    if ((found.outageRetry() != null || topUpDown) && outages < RETRY_DELAYS.length) {
+      at = later(at, later(found.outageRetry(), now.plus(RETRY_DELAYS[outages])));
+    } else if (at != null) {
+      busy++;
     }
     if (at == null) return;
+    int k = repeats + 1;
     queue.enqueue(TYPE, "{\"workId\":" + workId + (payload.path("freeOnly").asBoolean(false) ? ",\"freeOnly\":true" : "")
-        + ",\"retry\":" + k + "}", task.priority(), "content:" + workId + ":retry:" + k, at);
+        + ",\"retry\":" + k + (busy > 0 ? ",\"busy\":" + busy : "") + "}", task.priority(),
+        "content:" + workId + ":retry:" + k, at);
   }
 
   private static Instant later(@Nullable Instant a, Instant b) {

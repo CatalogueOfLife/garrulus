@@ -111,8 +111,10 @@ public class PoliteHttp {
   public static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofMinutes(5);
   static final int MAX_REDIRECTS = 5;
   /**
-   * The longest a call with a {@code slotWait} waits for the host's spacing (or one interval, when that is longer): its
-   * worker is not kept in a queue of minutes behind other requests to the host.
+   * The longest a call with a {@code slotWait} waits for the host's spacing once it has sent a request: at a redirect hop,
+   * a retry or a challenge's answer (or one interval, when that is longer). Its first request waits {@code slotWait} at
+   * most (or one interval): behind another one that waits for the same host its worker does something else meanwhile. A
+   * call that has begun is more patient: leaving it would waste what the host has answered, and call a host that fails busy.
    */
   static final Duration MAX_SPACING_WAIT = Duration.ofSeconds(30);
   /** A page of a consented host is looked at for an Anubis challenge only up to this size (they are a few KiB). */
@@ -562,9 +564,10 @@ public class PoliteHttp {
 
   /**
    * As {@link #get(URI, Map, Predicate, long, Duration)}, but a busy host is not waited for: a limited one ({@code
-   * garrulus.http.max-in-flight}) at most {@code slotWait} per request sent, and a turn of its spacing that is more than
-   * {@link #MAX_SPACING_WAIT} away not at all: a {@link HostBusy}, nothing sent. The waits for the slot and the spacing
-   * never count against {@code deadline}.
+   * garrulus.http.max-in-flight}) at most {@code slotWait} per request sent, and a turn of its spacing that is further
+   * away than {@code slotWait} and than one interval (another request waits already; for a redirect hop or a retry {@link
+   * #MAX_SPACING_WAIT}) not at all: a {@link HostBusy}, nothing sent. The waits for the slot and the spacing never count
+   * against {@code deadline}.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, Predicate<URI> refused, long maxBytes,
       Duration deadline, Duration slotWait) {
@@ -587,9 +590,10 @@ public class PoliteHttp {
 
   /**
    * As {@link #get(URI, Map, String)}, but a busy host is not waited for: one that caps its requests in flight ({@code
-   * garrulus.http.max-in-flight}) at most {@code slotWait} per request sent, and a turn of its spacing that is more than
-   * {@link #MAX_SPACING_WAIT} away not at all: a {@link HostBusy}, nothing sent. The other overloads wait for both as
-   * long as it takes.
+   * garrulus.http.max-in-flight}) at most {@code slotWait} per request sent, and a turn of its spacing that is further
+   * away than {@code slotWait} and than one interval (another request waits already; for a redirect hop or a retry {@link
+   * #MAX_SPACING_WAIT}) not at all: a {@link HostBusy}, nothing sent. The other overloads wait for both as long as it
+   * takes.
    */
   public HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Duration slotWait) {
@@ -605,8 +609,8 @@ public class PoliteHttp {
    * {@code deadline}: by when the answer must be complete (the time spent waiting for the host's slot and spacing is
    * not counted), null for {@code garrulus.http.response-timeout} per exchange. A service of the
    * register is asked first (before any wait) and told the outcome, see the class comment. {@code slotWait}: how long
-   * to wait for an in-flight slot of a limited host (and then at most {@link #MAX_SPACING_WAIT} for the spacing of any
-   * host), null for as long as it takes.
+   * to wait for an in-flight slot of a limited host, and then for the spacing of any host (or one interval; for a redirect
+   * hop or a retry {@link #MAX_SPACING_WAIT}), null for as long as it takes.
    */
   private HttpResponse<byte[]> get(URI uri, Map<String, String> headers, @Nullable String channel,
       Predicate<URI> refused, long maxBytes, @Nullable Deadline deadline, @Nullable Duration slotWait) {
@@ -715,6 +719,8 @@ public class PoliteHttp {
     final SitePauses.Call site;
     volatile @Nullable URI hop;
     final AtomicInteger head = new AtomicInteger();
+    /** A request was sent, at any hop or try. */
+    boolean begun;
     /** The {@link ChallengeCookies#generation} of the last hop's consented host when it was sent. */
     volatile long challengeGen;
 
@@ -963,8 +969,8 @@ public class PoliteHttp {
    * (null for robots.txt) learns each hop and its head for the service register and the site pauses; an answer of the
    * start authority below 500 is reported at once, so a body that then fails still counts as an answer. A host that caps its requests in
    * flight is entered before the spacing wait and left when the hop's body is read or its exchange ended (every hop of
-   * a redirect chain on its own); {@code slotWait} (null: as long as it takes) limits the wait for it, and
-   * {@link #MAX_SPACING_WAIT} then the one for the spacing ({@link HostBusy}).
+   * a redirect chain on its own); {@code slotWait} (null: as long as it takes) limits the wait for it and then the one
+   * for the spacing, once the call has sent a request {@link #MAX_SPACING_WAIT} ({@link HostBusy}).
    * A consented host's request carries its challenge cookies and its answer's are kept ({@link Challenges});
    * {@code followRedirects} false returns a redirect answer as it is (the answer to a bot challenge).
    */
@@ -1002,7 +1008,9 @@ public class PoliteHttp {
       HostLimiter.Slot slot = enter(limiter, slotWait, uri);
       Duration waited = limiter.limited() ? Duration.ofNanos(System.nanoTime() - entering) : Duration.ZERO;
       try {
-        Duration spaced = slotWait == null ? limiter.acquire() : limiter.tryAcquire(MAX_SPACING_WAIT);
+        boolean begun = hop > 0 || x != null && x.begun || ANUBIS_CHANNEL.equals(channel);
+        Duration spaced = slotWait == null ? limiter.acquire()
+            : limiter.tryAcquire(begun ? MAX_SPACING_WAIT : slotWait);
         if (spaced == null) throw new HostBusy(redact(uri), limiter.comeBack());
         enterSite(x, channel, uri, key); // a pause may have begun while this request waited for its turn
         // waiting for the host's turn is no timeout
@@ -1032,7 +1040,10 @@ public class PoliteHttp {
         // and the host's slot, for good
         Deadline by = deadline != null ? deadline : new Deadline(
             (robots && responseTimeout.compareTo(REQUEST_TIMEOUT) > 0 ? REQUEST_TIMEOUT : responseTimeout).toNanos());
-        if (x != null) x.site.sent();
+        if (x != null) {
+          x.begun = true;
+          x.site.sent();
+        }
         try {
           resp = sendBefore(b.build(), handler, by, uri);
         } catch (IOException | HttpProblem | InterruptedException e) {

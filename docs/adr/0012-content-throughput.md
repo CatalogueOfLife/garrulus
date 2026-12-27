@@ -161,3 +161,19 @@ others were identifier lookups of 20 DOIs. A SciELO article waited 73 s; while t
 - **Plazi came next.** With that deployed, content did 88,600 works an hour (21:12 to 22:12 UTC, no longer held up by SciELO), but only
   6,700 works an hour got their identifiers: Plazi was asked for one DOI a second. It takes several quoted DOIs in one filter
   and answers 50 as fast as one, with the same article ids, so `PlaziLookup` now asks 50 at a time.
+
+## Amendment 2026-12-27: one worker at most waits for a slow host
+
+On garrulus.app 2 to 3.5 of the 10 content workers did nothing but wait for pbsociety.org.pl for three hours (02:30 to 05:30 UTC; about
+500 requests and 6,900 to 12,600 s of waiting an hour). The 30 s of the amendment of 24 December let six requests queue behind each
+other at the usual spacing of 5 s. Such a queue comes and goes with the journals the backfill passes: at noon it was 0.3 workers.
+
+- **Decision.** The first request of a PDF waits for the spacing 3 s or one interval, whichever is longer. So one worker at most waits for
+  a slow host, which is enough to use every turn while works for it keep coming; the next one is `BUSY` and comes back at the
+  host's turn. The host gets as many requests as before, never more.
+- **A download that has begun waits 30 s as before**, for a redirect hop or a retry: the host has answered already, and one that fails
+  must be seen as down, not as busy.
+- **More works are sent away, so being busy may not cost them their PDF.** Repeats for a busy host are counted apart from those after an
+  outage, six instead of three; the last three are 6 hours, a day and 3 days apart at least, when the host's queue is shorter.
+- The price is that a work sent away is resolved once more, with the routes and top-ups before the PDF asked again (Europe PMC's
+  answers are kept, see above).

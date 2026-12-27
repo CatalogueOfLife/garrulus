@@ -202,7 +202,7 @@ class PoliteHttpTest {
     assertEquals(200, h.get(uri(w, "/spaced"), Map.of()).statusCode());
   }
 
-  /** A call that brings a slot wait is told at once that the host's queue is too long; nothing is sent. */
+  /** A call that brings a slot wait is told at once that another one is in line for the host; nothing is sent. */
   @Test
   void aLongQueueForTheHostIsHostBusy(WireMockRuntimeInfo w) {
     stubFor(get("/queued").willReturn(ok("x")));
@@ -210,17 +210,65 @@ class PoliteHttpTest {
     PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(5)),
         PoliteHttp.userAgent(), t, d -> t.sleeps.add(d)); // the clock stands still: the turns pile up
     Duration slotWait = Duration.ofSeconds(3);
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 2; i++) { // at once, and the one next in line, one interval away
       assertEquals(200, h.get(uri(w, "/queued"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait)
           .statusCode());
     }
     HostBusy busy = assertThrows(HostBusy.class,
         () -> h.get(uri(w, "/queued"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait));
-    assertEquals(Duration.ofSeconds(40), busy.retryAfter());
-    verify(7, getRequestedFor(urlEqualTo("/queued")));
+    assertEquals(Duration.ofSeconds(15), busy.retryAfter());
+    verify(2, getRequestedFor(urlEqualTo("/queued")));
     // a call without one waits as long as it takes
     assertEquals(200, h.get(uri(w, "/queued"), Map.of()).statusCode());
-    assertEquals(Duration.ofSeconds(35), t.sleeps.getLast());
+    assertEquals(Duration.ofSeconds(10), t.sleeps.getLast());
+  }
+
+  /** Several calls wait for a host that is asked often, as long as each one's turn comes within its slot wait. */
+  @Test
+  void aShortQueueIsWaitedForWithinTheSlotWait(WireMockRuntimeInfo w) {
+    stubFor(get("/quick").willReturn(ok("x")));
+    FakeTime t = new FakeTime();
+    PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(1)),
+        PoliteHttp.userAgent(), t, d -> t.sleeps.add(d));
+    Duration slotWait = Duration.ofSeconds(3);
+    for (int i = 0; i < 4; i++) { // 0, 1, 2 and 3 s away
+      assertEquals(200, h.get(uri(w, "/quick"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait)
+          .statusCode());
+    }
+    assertThrows(HostBusy.class,
+        () -> h.get(uri(w, "/quick"), Map.of(), u -> false, 1000, Duration.ofMinutes(1), slotWait));
+    verify(4, getRequestedFor(urlEqualTo("/quick")));
+  }
+
+  /** The host has answered the first request already: its redirect is followed behind another request in line. */
+  @Test
+  void aRedirectHopWaitsLongerThanTheFirstRequest(WireMockRuntimeInfo w) {
+    stubFor(get("/moved").willReturn(aResponse().withStatus(302).withHeader("Location", "/target")));
+    stubFor(get("/target").willReturn(ok("x")));
+    FakeTime t = new FakeTime();
+    PoliteHttp h = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(5)),
+        PoliteHttp.userAgent(), t, d -> t.sleeps.add(d));
+    assertEquals(200, h.get(uri(w, "/moved"), Map.of(), u -> {
+      if (u.getPath().equals("/target")) h.space("localhost"); // another request takes the next turn meanwhile
+      return false;
+    }, 1000, Duration.ofMinutes(1), Duration.ofSeconds(3)).statusCode());
+    assertEquals(Duration.ofSeconds(10), t.sleeps.getLast());
+  }
+
+  /** A host that fails is not called busy because another request got in line before the retry. */
+  @Test
+  void aRetryWaitsLongerThanTheFirstRequest(WireMockRuntimeInfo w) {
+    stubFor(get("/fails").willReturn(aResponse().withStatus(500)));
+    FakeTime t = new FakeTime();
+    PoliteHttp[] h = new PoliteHttp[1];
+    h[0] = new PoliteHttp(TestHttpClients.production(), Map.of("localhost", Duration.ofSeconds(5)),
+        PoliteHttp.userAgent(), t, t.sleeps::add);
+    java.util.concurrent.atomic.AtomicInteger tries = new java.util.concurrent.atomic.AtomicInteger();
+    HttpProblem p = assertThrows(HttpProblem.class, () -> h[0].get(uri(w, "/fails"), Map.of(), u -> {
+      if (tries.getAndIncrement() == 1) h[0].space("localhost"); // another request takes the next turn meanwhile
+      return false;
+    }, 1000, Duration.ofMinutes(10), Duration.ofSeconds(3)));
+    assertEquals(500, p.status());
   }
 
   @Test

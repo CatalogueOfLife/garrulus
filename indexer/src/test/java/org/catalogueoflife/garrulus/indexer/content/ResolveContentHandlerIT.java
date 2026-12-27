@@ -701,16 +701,27 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     assertThat(resolveTasks()).hasSize(1);
     assertThat(next.get("dedup_key")).isEqualTo("content:" + id + ":retry:1");
     assertThat(next.get("payload").toString().replace(" ", ""))
-        .isEqualTo("{\"retry\":1,\"workId\":" + id + ",\"freeOnly\":true}");
+        .isEqualTo("{\"busy\":1,\"retry\":1,\"workId\":" + id + ",\"freeOnly\":true}");
     assertThat(((Number) next.get("priority")).intValue()).isEqualTo(TaskPriority.BACKFILL.code());
     assertThat(((Timestamp) next.get("run_after")).toInstant()).isEqualTo(turn);
 
-    // the third repeat is the last: PDF_PENDING has the candidate from then on
+    // busy again and again: from the fourth time on further apart than the host's turn (9 hours here)
+    Duration[] least = {null, null, Duration.ofHours(6), Duration.ofDays(1), Duration.ofDays(3)};
+    for (int k = 1; k <= 5; k++) {
+      jdbc.update("DELETE FROM task");
+      Instant before = Instant.now();
+      withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL,
+          ",\"freeOnly\":true,\"retry\":" + k + ",\"busy\":" + k));
+      Map<String, Object> t = resolveTasks().getFirst();
+      assertThat(resolveTasks()).hasSize(1);
+      assertThat(t.get("dedup_key")).isEqualTo("content:" + id + ":retry:" + (k + 1));
+      Instant at = ((Timestamp) t.get("run_after")).toInstant();
+      if (k <= 3) assertThat(at).isEqualTo(turn);
+      else assertThat(at).isBetween(before.plus(least[k - 1]).minusMillis(1), Instant.now().plus(least[k - 1]));
+    }
+    // the sixth repeat is the last: PDF_PENDING has the candidate from then on
     jdbc.update("DELETE FROM task");
-    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true,\"retry\":2"));
-    assertThat(resolveTasks()).extracting(t -> t.get("dedup_key")).containsExactly("content:" + id + ":retry:3");
-    jdbc.update("DELETE FROM task");
-    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true,\"retry\":3"));
+    withTopUps(List.of(pdf)).handle(run(id, TaskPriority.BACKFILL, ",\"freeOnly\":true,\"retry\":6,\"busy\":6"));
     assertThat(resolveTasks()).isEmpty();
 
     // a new article does not wait behind the backfill's queue for that host
@@ -760,6 +771,45 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     stubFor(get(urlPathEqualTo("/rest/search")).willReturn(aResponse().withBody(fixture("europepmc/search-empty.json"))));
     withTopUps(List.of(), europePmc(w)).handle(run(id, TaskPriority.BACKFILL, ",\"retry\":1"));
     assertThat(resolveTasks()).isEmpty();
+  }
+
+  /** A work sent away by a busy PDF host still has its three repeats after an outage, and the other way round. */
+  @Test
+  void busyHostsAndOutagesAreCountedApart() throws Exception {
+    Instant turn = Instant.now().plus(Duration.ofMinutes(5)).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+    ContentRoute busy = route("PDF", x -> {
+      throw new org.catalogueoflife.garrulus.indexer.task.ServiceOutageException(
+          org.catalogueoflife.garrulus.indexer.content.pdf.PdfRoute.HOST_BUSY, turn);
+    });
+    ContentRoute down = route("EUROPEPMC", x -> {
+      throw new org.catalogueoflife.garrulus.indexer.http.HttpProblem(java.net.URI.create("http://x"), 503, true,
+          "HTTP 503", null);
+    });
+    long id = work(null, "Aus bus", "An abstract.", "cc-by", Instant.now());
+    record Case(List<ContentRoute> routes, String payload, String next, @org.jspecify.annotations.Nullable Duration after) {}
+    for (Case c : List.of(
+        // the first outage after three busy turns: 6 hours, as if it were the first repeat
+        new Case(List.of(down), ",\"retry\":3,\"busy\":3", "{\"busy\":3,\"retry\":4,\"workId\":" + id + "}", Duration.ofHours(6)),
+        // busy for the first time after all three outages
+        new Case(List.of(busy), ",\"retry\":3", "{\"busy\":1,\"retry\":4,\"workId\":" + id + "}", null),
+        // both at once count as an outage, while one is left
+        new Case(List.of(down, busy), ",\"retry\":1", "{\"retry\":2,\"workId\":" + id + "}", Duration.ofDays(1)),
+        new Case(List.of(down, busy), ",\"retry\":3", "{\"busy\":1,\"retry\":4,\"workId\":" + id + "}", null))) {
+      jdbc.update("DELETE FROM task");
+      Instant before = Instant.now();
+
+      withTopUps(c.routes()).handle(run(id, TaskPriority.BACKFILL, c.payload()));
+
+      assertThat(resolveTasks()).hasSize(1);
+      Map<String, Object> t = resolveTasks().getFirst();
+      assertThat(t.get("payload").toString().replace(" ", "")).isEqualTo(c.next());
+      Instant at = ((Timestamp) t.get("run_after")).toInstant();
+      if (c.after() == null) assertThat(at).isEqualTo(turn);
+      else assertThat(at).isBetween(before.plus(c.after()).minusMillis(1), Instant.now().plus(c.after()));
+    }
+    jdbc.update("DELETE FROM task");
+    withTopUps(List.of(down)).handle(run(id, TaskPriority.BACKFILL, ",\"retry\":7,\"busy\":4"));
+    assertThat(resolveTasks()).isEmpty(); // three outages were repeated already
   }
 
   /** The candidates whose hosts were down are PDF_PENDING's, daily. */

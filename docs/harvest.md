@@ -98,8 +98,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   listed take no lock. The key is the host, `*.pensoft.net`, or `zobodat.at` (the site, every subdomain and every channel
   share one limiter and one slot); a channel limiter of another host is not limited. `PoliteHttp.get(uri, headers,
   channel, Duration slotWait)` throws `HostBusy` (nothing sent) when no slot comes free in `slotWait`, or, on any host
-  (limited or not), when so many requests wait for its spacing that this one's turn is more than 30 s away
-  (`MAX_SPACING_WAIT`; one interval when that is longer); every other call waits as long as it takes; the deadline
+  (limited or not), when its turn is further away than `slotWait` and than one interval, so that one request at most
+  waits for a slow host (since 2026-12-27; once the call has sent a request, for a redirect hop, a retry or a challenge's
+  answer, 30 s, `MAX_SPACING_WAIT`, or one interval); every other call waits as long as it takes; the deadline
   overload (`get(uri, headers, refused, maxBytes, deadline, slotWait)`, PDF route) likewise, and the time spent waiting
   for a slot or the spacing never counts against its `deadline`. A 429 or 5xx backoff, a
   Retry-After (seconds or an HTTP-date, at most 120 s; without one 10 s, and after a 429 of api.crossref.org, whose
