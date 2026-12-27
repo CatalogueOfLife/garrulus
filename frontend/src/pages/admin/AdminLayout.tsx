@@ -28,7 +28,7 @@ export function AdminLayout() {
   if (loadFailed(me)) return <SignInUnknown me={me} />;
   if (!me.data?.admin) return <NotFound title="Page not found">There is nothing at this address.</NotFound>;
   return (
-    <div>
+    <div className={classes.admin}>
       <nav className={classes.menu} aria-label="Admin">
         <NavLink to="/admin/journals">Journals</NavLink>
         <NavLink to="/admin/collections">Collections</NavLink>

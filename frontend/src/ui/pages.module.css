@@ -26,13 +26,8 @@
 }
 
 .narrowTitle {
-  margin: 0;
-  font-size: var(--gr-type-head-size);
-  line-height: var(--gr-type-head-line);
-  font-weight: var(--gr-head-weight);
-  letter-spacing: var(--gr-type-head-tracking);
-  font-family: var(--gr-font-head);
-  font-stretch: var(--gr-head-stretch);
+  composes: pageTitle from './title.module.css';
+  margin-bottom: 0;
 }
 
 .lede,
@@ -78,6 +73,12 @@
   margin: 0 0 var(--gr-space-2) var(--gr-space-5);
 }
 
+/* a monospace face looks larger than the serif around it; a long value breaks rather than widening the page */
+.prose code {
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
 .prose a {
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -120,7 +121,7 @@
 }
 
 .aboutMark {
-  margin-top: var(--gr-space-7);
+  margin: var(--gr-space-7) 0 0 -3px;
 }
 
 .ruled {
@@ -139,16 +140,16 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--gr-space-4);
+  gap: var(--gr-space-1) var(--gr-space-4);
   flex-wrap: wrap;
 }
 
 .rowTitle {
-  font-size: var(--gr-type-ui-size);
-  line-height: var(--gr-type-ui-line);
-  font-weight: var(--gr-strong-weight);
-  font-family: var(--gr-font-ui);
-  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-brief-size);
+  line-height: var(--gr-type-brief-line);
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 .rowMeta {

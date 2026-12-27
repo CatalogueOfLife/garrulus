@@ -5,8 +5,19 @@
   padding: var(--gr-space-6) 0 var(--gr-space-5);
 }
 
+.empty svg {
+  /* the tip of the crest, 5 of 100 units inside its box, on the text's left edge */
+  margin: 0 0 var(--gr-space-4) -3px;
+}
+
+/* the title of a page that is nothing but the empty state */
+.pageTitle {
+  composes: pageTitle from './title.module.css';
+  margin-bottom: var(--gr-space-2);
+}
+
 .title {
-  margin: var(--gr-space-4) 0 var(--gr-space-2);
+  margin: 0 0 var(--gr-space-2);
   font-size: var(--gr-type-head-size);
   line-height: var(--gr-type-head-line);
   font-weight: var(--gr-head-weight);

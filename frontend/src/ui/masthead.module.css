@@ -31,10 +31,10 @@
   border-bottom-width: 3px;
 }
 
-/* the mark stands as tall as the wordmark's capital G, its foot on the baseline */
+/* docs/brand/garrulus-lockup.svg in type: the mark's foot on the baseline, the tip of its crest on the left edge */
 .word {
   display: flex;
-  align-items: flex-end;
+  align-items: baseline;
   gap: calc(var(--gr-type-display-size) * 0.14);
   margin: 0;
   color: var(--gr-ink);
@@ -65,8 +65,9 @@
   flex: 0 0 auto;
   width: calc(var(--gr-type-display-size) * 0.76);
   height: calc(var(--gr-type-display-size) * 0.76);
-  /* the head's lowest point (y 95 of 100) on the baseline */
-  margin-bottom: calc(var(--gr-type-display-size) * -0.03);
+  /* its box stands on the baseline and ends 5 of 100 units below the head's lowest point, and starts 5 left of the crest */
+  transform: translateY(5%);
+  margin-left: calc(var(--gr-type-display-size) * -0.038);
 }
 
 .tag {
@@ -162,6 +163,10 @@
 
   .compact .word {
     --gr-type-display-size: 44px;
+  }
+
+  .tag {
+    font-size: var(--gr-type-body-size);
   }
 
   .stat {

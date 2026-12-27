@@ -1,4 +1,4 @@
-import { Alert, Anchor, Loader, NativeSelect, Pagination, SegmentedControl, Text, TextInput } from '@mantine/core';
+import { Alert, Anchor, Input, Loader, NativeSelect, Pagination, SegmentedControl, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -65,11 +65,10 @@ export function JournalsPage() {
       </div>
       <div className={styles.filters}>
         <TextInput label="Title" placeholder="Search journals" value={text} onChange={(e) => setText(e.currentTarget.value)} />
-        <div>
-          <Text size="sm" fw={500}>Level</Text>
-          <SegmentedControl aria-label="Level" value={level || 'ALL'} onChange={(v) => update({ level: v === 'ALL' ? '' : v })}
-            data={[{ value: 'ALL', label: 'All' }, ...['TAXONOMIC', 'SPECIES', 'BROAD'].map((v) => ({ value: v, label: levelLabel(v) }))]} />
-        </div>
+        <Input.Wrapper label="Level" labelElement="div">
+          <div><SegmentedControl aria-label="Level" value={level || 'ALL'} onChange={(v) => update({ level: v === 'ALL' ? '' : v })}
+            data={[{ value: 'ALL', label: 'All' }, ...['TAXONOMIC', 'SPECIES', 'BROAD'].map((v) => ({ value: v, label: levelLabel(v) }))]} /></div>
+        </Input.Wrapper>
         {/* nothing to choose from: no select */}
         {collections.data?.length ? (
           <NativeSelect label="Collection" value={collection} onChange={(e) => update({ collection: e.currentTarget.value })}>

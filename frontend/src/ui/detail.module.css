@@ -79,6 +79,13 @@
   padding: 3px 0;
 }
 
+/* the same in the interface face: disciplines and groups are facts, not names of a list */
+.facts {
+  composes: plain;
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+}
+
 .primary {
   font-weight: var(--gr-strong-weight);
 }

@@ -44,13 +44,14 @@ const UI = { family: 'var(--gr-font-ui)', stretch: 'var(--gr-ui-stretch)' };
 const SCALE = [
   { token: '--gr-type-display', key: 'display', ...HEAD, stretch: 'var(--gr-display-stretch)', weight: 'var(--gr-type-display-weight)', tracking: 'var(--gr-type-display-tracking)', text: 'Garrulus' },
   { token: '--gr-type-title', key: 'title', ...HEAD, weight: 'var(--gr-type-title-weight)', tracking: 'var(--gr-type-title-tracking)', text: 'Names in the literature' },
-  { token: '--gr-type-lede', key: 'lede', ...TEXT, weight: 400, tracking: '-0.01em', text: 'Garrulus follows the journals of biodiversity science and finds the names in them.' },
+  { token: '--gr-type-lede', key: 'lede', ...TEXT, weight: 400, tracking: 'normal', text: 'Garrulus follows the journals of biodiversity science and finds the names in them.' },
   { token: '--gr-type-head', key: 'head', ...HEAD, weight: 'var(--gr-head-weight)', tracking: 'var(--gr-type-head-tracking)', text: <>A new species of <i>Hemiphyllodactylus</i> from northern Vietnam</> },
   { token: '--gr-type-item', key: 'item', ...HEAD, weight: 'var(--gr-head-weight)', tracking: 'var(--gr-type-item-tracking)', text: <>Integrative taxonomy of <i>Tenumembrana</i> Luo &amp; Wang, 2025 (Blattodea, Blattidae)</> },
+  { token: '--gr-type-brief', key: 'brief', ...HEAD, weight: 'var(--gr-head-weight)', tracking: 'normal', text: <>First record of <i>Hemiphyllodactylus</i> from the island</> },
   { token: '--gr-type-body', key: 'body', ...TEXT, weight: 400, tracking: 'normal', text: 'Running text, such as the full text of an open-access article.' },
   { token: '--gr-type-ui', key: 'ui', ...UI, weight: 'var(--gr-ui-weight)', tracking: 'normal', text: 'Navigation, filters, names lists and buttons.' },
   { token: '--gr-type-meta', key: 'meta', ...UI, weight: 400, tracking: 'normal', text: 'Dinh, Nishikawa, Luu et al. ZooKeys 1297: 311–337 16 Nov 2026' },
-  { token: '--gr-type-small', key: 'small', ...UI, weight: 'var(--gr-strong-weight)', tracking: 'normal', text: 'Facet group headings, footnotes and the header line.' },
+  { token: '--gr-type-small', key: 'small', ...UI, weight: 'var(--gr-strong-weight)', tracking: 'normal', text: 'Hints, captions, chart labels.' },
 ];
 
 // The sample works of mockup B. Offsets are code points into the title; each title genus is a main name, as in the

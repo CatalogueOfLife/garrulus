@@ -167,7 +167,7 @@ export function SourcePage() {
             {s.subfields.length ? (
               <>
                 <p id="source-subfields" className={classes.listLabel}>Disciplines</p>
-                <ul className={classes.plain} aria-labelledby="source-subfields">
+                <ul className={classes.facts} aria-labelledby="source-subfields">
                   {s.subfields.map((f) => (
                     <li key={f} title={f} className={f === s.primarySubfield ? classes.primary : undefined}>
                       {disciplineLabel(f, disciplines.data)}
@@ -198,7 +198,7 @@ export function SourcePage() {
 
           <Section title="Taxonomic groups">
             {shown.length ? (
-              <ul className={classes.plain}>
+              <ul className={classes.facts}>
                 {shown.map((g) => (
                   <li key={g.name}>
                     <span className={classes.group}>

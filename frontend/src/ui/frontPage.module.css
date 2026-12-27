@@ -285,8 +285,8 @@
   font-family: var(--gr-font-head);
   font-stretch: var(--gr-head-stretch);
   font-weight: var(--gr-head-weight);
-  font-size: 19px;
-  line-height: 1.12;
+  font-size: var(--gr-type-brief-size);
+  line-height: var(--gr-type-brief-line);
   overflow-wrap: anywhere;
 }
 

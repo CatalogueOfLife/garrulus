@@ -17,6 +17,7 @@ import { SciName } from '../ui/SciName';
 import { SideColumn } from '../ui/SideColumn';
 import { words } from '../ui/sentence';
 import list from '../ui/list.module.css';
+import pages from '../ui/pages.module.css';
 import classes from '../ui/detail.module.css';
 import frame from '../ui/frame.module.css';
 import { usePageTitle } from '../usePageTitle';
@@ -77,7 +78,7 @@ export function NamePage() {
           <Section title="First appearance">
             {first ? (
               <Text>
-                <Anchor component={Link} to={`/work/${first.workId}`}>{first.title || `Work ${first.workId}`}</Anchor>
+                <Anchor component={Link} to={`/work/${first.workId}`} underline="hover" className={pages.rowTitle}>{first.title || `Work ${first.workId}`}</Anchor>
                 {first.publicationDate ? <span className={frame.journalDate}> · {formatDate(first.publicationDate)}</span> : null}
               </Text>
             ) : <Text c="dimmed">Not seen in any paper yet.</Text>}

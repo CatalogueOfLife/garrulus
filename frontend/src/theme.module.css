@@ -60,6 +60,8 @@
   color: var(--gr-ink);
   border: 1px solid var(--gr-ink);
   text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--gr-type-small-size);
   font-weight: 400;
 }
 
@@ -143,9 +145,19 @@
 
 /* a modal is square like a menu and edged in ink like one; without the edge it vanishes into the dimmed page in dark mode */
 .modalContent {
+  font-size: var(--gr-type-ui-size);
+  line-height: var(--gr-type-ui-line);
   border: 1px solid var(--gr-ink);
   /* shadow: 'none' is no theme shadow, so Mantine kept its xl shadow */
   box-shadow: none;
+}
+
+.modalTitle {
+  font-size: var(--gr-type-brief-size);
+  line-height: var(--gr-type-brief-line);
+  font-weight: var(--gr-head-weight);
+  font-family: var(--gr-font-head);
+  font-stretch: var(--gr-head-stretch);
 }
 
 /* the page behind a modal fades towards the paper instead of greying under Mantine's black scrim */
@@ -165,6 +177,8 @@
 /* Segmented control: an ink outline pill; the chosen segment has no fill, its label is underlined in red like a
    chosen facet row (the current place). */
 .segRoot {
+  /* as tall as an input beside it */
+  padding: 1px;
   background: transparent;
   border: 1px solid var(--gr-ink);
 }
@@ -247,7 +261,16 @@
   border-color: var(--gr-grey);
 }
 
-/* Mantine's controls in the UI face (inputs take it from the theme's fontFamily) */
+/* Mantine's own hint size is 2 px below the smallest of the type scale */
+.hint {
+  font-size: var(--gr-type-small-size);
+}
+
+/* Mantine's controls, labels and hints in the UI face (inputs take it from the theme's fontFamily) */
+.ui,
+.hint,
+.modalContent,
+.alertRoot,
 .button,
 .badgeRoot,
 .paginationControl,

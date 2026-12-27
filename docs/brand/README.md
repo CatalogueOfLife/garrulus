@@ -37,13 +37,15 @@ even-odd (head, eye, cuts), with no masks and no ids. A change to the geometry g
 ## Lockups and sizes
 
 The wordmark is "Garrulus" in Archivo at 62 % width, weight 850, upright (here it is the application's name, not the
-genus), with the mark in front of it, as tall as its capital G and its foot on the baseline.
+genus), with the mark in front of it. Measured in the type size: the mark's square is 0.76, its foot (y 95 of 100) stands on
+the baseline, the tip of its crest (x 5 of 100) on the left edge of the page's text, and the word starts 0.14 after the
+square. The masthead (`frontend/src/ui/masthead.module.css`) and the files below share these figures; a change goes into both.
 
 - **Big** (the search page): the wordmark at `--gr-type-display`, 150 px (96 px below 768 px, 64 px below 480 px).
 - **Compact** (every other page): the same at 56 px (44 px below 480 px).
-- **Outside the app:** `garrulus-lockup.svg` and `og-image.png` still carry the wordmark of the first design (Schibsted
-  Grotesk 500, letter-spacing −0.03em, the mark 1.27 times the type size).
-- **Large mark alone:** empty states and error pages use the mark at 120 px instead of an illustration.
+- **Outside the app:** `garrulus-lockup.svg`, the same lockup as outlines, and `og-image.png`, drawn from it 860 px wide.
+- **Mark alone:** empty states, error pages and the end of the About page use the mark at 64 px instead of an illustration,
+  smaller than the big masthead's (114 px) that may stand above it.
 - **Small sizes:** the crest cuts, the eye and the moustache read from 32 px up. At 16 px the cuts blur and the
   moustache disappears; what remains is the silhouette with the eye, which is what the favicon shows.
 
@@ -90,7 +92,7 @@ right-aligned instead of tabular. Sentence case throughout: no all-caps labels a
 |---|---|---|
 | Masthead wordmark | Archivo 62 %, 850 | "Garrulus" |
 | Headlines (`--gr-font-head`) | Archivo 70 %, 750 | Page titles, section headings, work titles |
-| Interface (`--gr-font-ui`) | Archivo 85 %, 500 (600 for the journal line and act markers) | Nav bar, buttons, chips, facets, meta lines, counts |
+| Interface (`--gr-font-ui`) | Archivo 85 %, 500 (600 for the journal line and act markers) | Nav bar, buttons, chips, facets, meta lines, counts, field labels, hints, charts, everything on the admin pages but headings |
 | Text (`--gr-font-text`) | Source Serif 4, 400 | Running text, lede and tagline, names lists; authors in italic on the front page |
 
 | Token | Size (px) | Line height | Face | Use |
@@ -99,13 +101,14 @@ right-aligned instead of tabular. Sentence case throughout: no all-caps labels a
 | `--gr-type-title` | 44 (34, 30) | 1.02 | Headlines | Page title (taxon, name, work, journal) |
 | `--gr-type-lead` | 42 (34, 30) | 1.02 | Headlines | The front page's lead story |
 | `--gr-type-second` | 32 (28, 26) | 1.02 | Headlines | Its two neighbours and the feature |
-| `--gr-type-head` | 26 | 1.1 | Headlines | Section headings |
-| `--gr-type-item` | 22 | 1.08 | Headlines | Work titles in lists and in the front page's columns (briefs 19 px) |
-| `--gr-type-lede` | 21 | 1.35 | Text | Tagline, intro text in the side column, the abstract's first lines |
-| `--gr-type-body` | 17 | 1.55 | Text | Running text, article full text |
-| `--gr-type-ui` | 15 | 1.4 | Interface | Nav, filters, buttons |
+| `--gr-type-head` | 26 | 1.1 | Headlines | Section headings in the main column |
+| `--gr-type-item` | 22 | 1.08 | Headlines | Work titles in lists and in the front page's columns |
+| `--gr-type-brief` | 19 | 1.12 | Headlines | Briefs, headings in the side column (sections and facet groups), titles of list rows (journals, follows) |
+| `--gr-type-lede` | 21 | 1.35 | Text | Tagline (17 px on phones), the first paragraph of About, Protocols and Attributions |
+| `--gr-type-body` | 17 | 1.55 | Text | Running text, abstracts, article full text, the intro in the side column |
+| `--gr-type-ui` | 15 | 1.4 | Interface | Nav, filters, buttons, the admin pages |
 | `--gr-type-meta` | 14 | 1.4 | Interface | The journal line (red); authors, text level, licence (grey) |
-| `--gr-type-small` | 13 | 1.4 | Interface | Facet group headings, footnotes |
+| `--gr-type-small` | 13 | 1.4 | Interface | Hints, captions, chart labels |
 
 Each token is a `-size` and a `-line` variable in `tokens.css`. A new style rule takes its face from a role token, never
 from a font name.

@@ -113,7 +113,7 @@ export function WorkPage() {
 
       <div className={`${list.page} ${classes.body}`}>
         <div className={`${list.mainCol} ${classes.text}`}>
-          {first ? <p className={classes.lede} lang={abstractLang}><HighlightedText block={first} as="span" names={info} /></p> : null}
+          {first ? <p className={classes.para} lang={abstractLang}><HighlightedText block={first} as="span" names={info} /></p> : null}
           {rest.map((b) => <p key={b.id} className={classes.para} lang={abstractLang}><HighlightedText block={b} as="span" names={info} /></p>)}
           {first && abstractTranslatable ? <TranslateButton text={w.abstract!} lang={abstractLang!} /> : null}
           {otherAbstracts.map((a) => (

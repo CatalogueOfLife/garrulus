@@ -109,4 +109,7 @@ a.gr-mark-act {
 
 .gr-axis-text {
   fill: var(--gr-grey);
+  font-family: var(--gr-font-ui);
+  font-stretch: var(--gr-ui-stretch);
+  font-size: var(--gr-type-small-size);
 }

@@ -3,10 +3,10 @@ import { useState } from 'react';
 
 export interface YearCount { year: number; works: number }
 
-// Drawn at the side column's width (340 px), so 11-unit text renders at 11 px instead of being scaled down.
+// Drawn at the side column's width (340 px), so 13-unit text renders at 13 px instead of being scaled down.
 const W = 340;
 const H = 150;
-const M = { left: 44, right: 8, top: 10, bottom: 28 };
+const M = { left: 54, right: 8, top: 10, bottom: 28 };
 const PLOT_W = W - M.left - M.right;
 const PLOT_H = H - M.top - M.bottom;
 const MIN_BAR = 2; // a non-zero year is always visible
@@ -60,7 +60,7 @@ export function YearBars({ years, range, onSelect }: {
   const slot = PLOT_W / sorted.length;
   const bw = Math.min(40, Math.max(2, slot * 0.7));
   const yOf = (v: number) => M.top + PLOT_H - (v / top) * PLOT_H;
-  // four-digit years at 11 px need about 34 px each: eight fit the plot side by side
+  // four-digit years at 13 px need about 34 px each: eight fit the plot side by side
   const labels = new Set(labelIndices(sorted.length, 8, 6));
   const cur = active === null ? null : sorted[active];
   return (
@@ -73,11 +73,11 @@ export function YearBars({ years, range, onSelect }: {
           <g key={t} data-testid="y-tick">
             <line x1={M.left} x2={W - M.right} y1={yOf(t)} y2={yOf(t)}
               className="gr-axis-line" strokeOpacity={t === 0 ? 0.6 : 0.2} />
-            <text x={M.left - 6} y={yOf(t)} textAnchor="end" dominantBaseline="middle" fontSize={11}
+            <text x={M.left - 6} y={yOf(t)} textAnchor="end" dominantBaseline="middle"
               className="gr-axis-text">{t}</text>
           </g>
         ))}
-        <text transform={`translate(11 ${M.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle" fontSize={11}
+        <text transform={`translate(11 ${M.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle"
           className="gr-axis-text">Papers</text>
         {sorted.map((y, i) => {
           const x = M.left + i * slot + (slot - bw) / 2;
@@ -99,7 +99,7 @@ export function YearBars({ years, range, onSelect }: {
                 onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
                 onFocus={() => setActive(i)} onBlur={() => setActive(null)} />
               {labels.has(i) ? (
-                <text data-testid="x-label" x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize={11}
+                <text data-testid="x-label" x={x + bw / 2} y={H - 8} textAnchor="middle"
                   className="gr-axis-text">{y.year}</text>
               ) : null}
             </g>
