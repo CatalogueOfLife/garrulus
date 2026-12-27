@@ -67,6 +67,22 @@ class EuropePmcProbeMapperIT extends AbstractPostgresIT {
     assertThat(got.get(1).hasAbstract()).isTrue();
   }
 
+  /** Such works wait in front until their own turn: they must not use up the limit. */
+  @Test
+  void aDoiThatCannotBeQuotedTakesNoPlace() {
+    String p = "10.9999/" + UUID.randomUUID() + "-";
+    for (String odd : new String[] {"a\"b", "a b", "a\\b", "a\tb"}) {
+      queue.enqueue("RESOLVE_CONTENT", "{\"workId\":" + work(p + odd, null) + "}", TaskPriority.LIVE, null);
+    }
+    long sici = work(p + "(SICI)1096-8644(199812)107:4<417::AID>3.0.CO;2-B", null);
+    long plain = work(p + "s", null);
+    queue.enqueue("RESOLVE_CONTENT", "{\"workId\":" + sici + "}", TaskPriority.LIVE, null);
+    queue.enqueue("RESOLVE_CONTENT", "{\"workId\":" + plain + "}", TaskPriority.LIVE, null);
+    assertThat(probes.upcoming("RESOLVE_CONTENT", Instant.now().plus(Duration.ofMinutes(10)),
+        Instant.now().minus(Duration.ofDays(3)), 500, 2))
+        .extracting(EuropePmcProbeMapper.Upcoming::workId).containsExactly(sici, plain);
+  }
+
   @Test
   void upcomingInClaimOrderWithoutFreshAnswers() {
     String p = "10.9999/" + UUID.randomUUID() + "-";

@@ -38,7 +38,9 @@
   </delete>
 
   <!-- The head of the queue as the claim reads it (task_claim_type_idx), then the works' DOIs without a fresh answer, first in
-       the queue first. The works are looked up one by one (LATERAL ... LIMIT 1), as in TaskMapper.claimSpread. -->
+       the queue first. The works are looked up one by one (LATERAL ... LIMIT 1), as in TaskMapper.claimSpread. A DOI that
+       cannot stand in quotes (DoiBatching.quotable) is never asked along: left in, such works would stay in front until
+       their own turn and use up the limit. -->
   <select id="upcoming" resultMap="upcoming" flushCache="true">
     SELECT w.id AS work_id, w.doi,
            (nullif(btrim(w.abstract), '') IS NOT NULL
@@ -48,7 +50,7 @@
           ORDER BY priority, run_after, id
           LIMIT #{scan}) t
     CROSS JOIN LATERAL (SELECT * FROM work WHERE work.id = (t.payload->>'workId')::bigint LIMIT 1) w
-    WHERE w.doi IS NOT NULL AND btrim(w.doi) &lt;&gt; ''
+    WHERE w.doi IS NOT NULL AND btrim(w.doi) &lt;&gt; '' AND btrim(w.doi) !~ '["\\[:space:][:cntrl:]]'
     <if test="since != null">
       AND NOT EXISTS (SELECT 1 FROM europepmc_probe p
                       WHERE p.key = lower(btrim(w.doi)) AND p.probed_at &gt;= #{since})

@@ -32,7 +32,8 @@ import tools.jackson.databind.JsonNode;
  * What Europe PMC knows about a work's DOI (its PMCID and PMID, whether that PMCID is open access, its abstract), asked
  * in batches: the Europe PMC route, the PMC route and the abstract top-up of {@code RESOLVE_CONTENT} all read it, and a
  * work whose DOI was not asked recently is asked together with the DOIs of the next queued {@code RESOLVE_CONTENT}
- * tasks ({@value #BATCH} DOIs, {@code DOI:"a" OR DOI:"b"}, {@code resultType=core}). So Europe PMC (www.ebi.ac.uk,
+ * tasks ({@value #BATCH} DOIs, {@code DOI:"a" OR DOI:"b"}, {@code resultType=core}; in quotes Europe PMC takes old DOIs
+ * with brackets or angle signs as well). So Europe PMC (www.ebi.ac.uk,
  * spaced 200 ms) gets about one search per {@value #BATCH} works instead of one or two per work, at the same spacing.
  *
  * <p>Answers are kept in {@code europepmc_probe} for {@code garrulus.content.europepmc-probe.ttl} (3 days, shorter than
@@ -109,13 +110,13 @@ public class EuropePmcProbe {
       if (row != null) return answer(row);
       Map<String, Asked> batch = new LinkedHashMap<>();
       batch.put(me.key(), me);
-      if (DoiBatching.batchable(me.doi())) {
+      if (DoiBatching.quotable(me.doi())) {
         int chars = me.doi().length();
         for (EuropePmcProbeMapper.Upcoming u : store.upcoming(ResolveContentHandler.TYPE,
             clock.instant().plus(HORIZON), since, scan, BATCH * 2)) {
           if (batch.size() >= BATCH) break;
           String d = u.doi().strip();
-          if (!DoiBatching.batchable(d) || chars + d.length() > MAX_DOI_CHARS) continue;
+          if (!DoiBatching.quotable(d) || chars + d.length() > MAX_DOI_CHARS) continue;
           if (batch.putIfAbsent(DoiBatching.key(d), new Asked(DoiBatching.key(d), d, !u.hasAbstract())) == null) {
             chars += d.length();
           }
@@ -137,7 +138,7 @@ public class EuropePmcProbe {
   private Map<String, Answer> ask(List<Asked> asked) {
     Set<String> complete = new HashSet<>();
     Map<String, Fold> folds = new HashMap<>();
-    List<List<JsonNode>> pages = DoiBatching.each(asked.stream().map(Asked::doi).toList(), dois -> {
+    List<List<JsonNode>> pages = DoiBatching.eachQuoted(asked.stream().map(Asked::doi).toList(), dois -> {
       EuropePmcSearchClient.EpmcPage p = client.core(query(dois), PAGE);
       if (p.hitCount() <= p.results().size()) dois.forEach(d -> complete.add(DoiBatching.key(d)));
       return p.results();

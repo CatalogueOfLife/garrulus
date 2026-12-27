@@ -53,7 +53,7 @@ class EuropePmcProbeTest {
     when(store.upcoming(eq("RESOLVE_CONTENT"), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
         new EuropePmcProbeMapper.Upcoming(2, "10.1234/b", false),
         new EuropePmcProbeMapper.Upcoming(3, "10.1234/c", true),
-        new EuropePmcProbeMapper.Upcoming(4, "10.1234/a;odd", false))); // not batchable: left out
+        new EuropePmcProbeMapper.Upcoming(4, "10.1234/a\"odd", false))); // cannot stand in quotes: left out
     answer(3, row("10.1234/a", "PMC1", "11", "Y", "<p>A</p>"), row("10.1234/c", null, "33", "N", "<p>C</p>"),
         row("10.1234/C", "PMC3", null, "N", null));
 
@@ -68,6 +68,48 @@ class EuropePmcProbeTest {
         new EuropePmcProbeRow("10.1234/b", false, null, null, false, null, null), // a miss
         // closed PMCID, and the work has an abstract: Europe PMC's is not kept
         new EuropePmcProbeRow("10.1234/c", true, "PMC3", "33", false, null, null));
+  }
+
+  private static final String SICI = "10.1002/(SICI)1096-8644(199812)107:4<417::AID-AJPA4>3.0.CO;2-B";
+  private static final String BRACKETS = "10.1016/s1471-4922(00)01855-9";
+
+  /**
+   * Old DOIs have brackets, semicolons and angle signs. Asked alone, those of a large publisher waited at the head of the
+   * queue for their turn and took every place of the look-ahead: 2 works a search instead of 50.
+   */
+  @Test
+  void oldDoisAreAskedAlongAndAskOthersAlong(WireMockRuntimeInfo w) {
+    when(store.upcoming(eq("RESOLVE_CONTENT"), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
+        new EuropePmcProbeMapper.Upcoming(2, BRACKETS, false), new EuropePmcProbeMapper.Upcoming(3, "10.1234/b", false)));
+    answer(2, row(SICI.toLowerCase(), null, "11", "N", null), row(BRACKETS, null, "22", "N", null));
+
+    EuropePmcProbe.Answer a = probe(w).probe(work(1L, SICI, null));
+
+    assertThat(a.pmid()).isEqualTo("11");
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search")));
+    verify(getRequestedFor(urlPathEqualTo("/rest/search")).withQueryParam("query",
+        equalTo("DOI:\"" + SICI + "\" OR DOI:\"" + BRACKETS + "\" OR DOI:\"10.1234/b\"")));
+    assertThat(stored()).extracting(EuropePmcProbeRow::key, EuropePmcProbeRow::pmid).containsExactlyInAnyOrder(
+        org.assertj.core.groups.Tuple.tuple(SICI.toLowerCase(), "11"), org.assertj.core.groups.Tuple.tuple(BRACKETS, "22"),
+        org.assertj.core.groups.Tuple.tuple("10.1234/b", null));
+  }
+
+  /** A search refused for one of its DOIs is asked again without the odd ones, those one by one. */
+  @Test
+  void aRefusedSearchIsAskedAgainInParts(WireMockRuntimeInfo w) {
+    when(store.upcoming(eq("RESOLVE_CONTENT"), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
+        new EuropePmcProbeMapper.Upcoming(2, BRACKETS, false), new EuropePmcProbeMapper.Upcoming(3, "10.1234/b", false)));
+    answer(1, row("10.1234/a", null, "11", "N", null));
+    stubFor(get(urlPathEqualTo("/rest/search")).withQueryParam("query", containing("(00)"))
+        .willReturn(aResponse().withStatus(400)));
+
+    assertThat(probe(w).probe(work(1L, "10.1234/a", null)).pmid()).isEqualTo("11");
+
+    verify(3, getRequestedFor(urlPathEqualTo("/rest/search")));
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search"))
+        .withQueryParam("query", equalTo("DOI:\"10.1234/a\" OR DOI:\"10.1234/b\"")));
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search")).withQueryParam("query", equalTo("DOI:\"" + BRACKETS + "\"")));
+    assertThat(stored()).extracting(EuropePmcProbeRow::key).containsExactlyInAnyOrder("10.1234/a", "10.1234/b");
   }
 
   @Test

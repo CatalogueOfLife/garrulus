@@ -54,7 +54,7 @@ public class EuropePmcLinkLookup implements IdentifierLookup {
   @Override
   public Map<Long, List<Identifier>> lookup(List<LinkTarget> batch) {
     Map<String, Ids> byDoi = new HashMap<>();
-    for (List<JsonNode> rows : DoiBatching.each(batch.stream().map(LinkTarget::doi).distinct().toList(), this::search)) {
+    for (List<JsonNode> rows : DoiBatching.eachQuoted(batch.stream().map(LinkTarget::doi).distinct().toList(), this::search)) {
       for (JsonNode r : rows) {
         String doi = r.path("doi").asString("");
         Ids ids = new Ids(r.path("pmid").asString(""), r.path("pmcid").asString(""));

@@ -66,10 +66,11 @@ class EuropePmcLinkLookupIT {
   }
 
   @Test
-  void siciDoiIsQuotedAlone(WireMockRuntimeInfo w) throws IOException {
+  void siciDoiIsAskedWithTheOthers(WireMockRuntimeInfo w) throws IOException {
     stubFor(get(urlPathEqualTo("/rest/search")).willReturn(aResponse().withBody(fixture("epmc-lite.json"))));
     lookup(w).lookup(List.of(work(1, ZOOKEYS), work(2, SICI)));
-    verify(1, getRequestedFor(urlPathEqualTo("/rest/search")).withQueryParam("query", equalTo("DOI:\"" + ZOOKEYS + "\"")));
-    verify(1, getRequestedFor(urlPathEqualTo("/rest/search")).withQueryParam("query", equalTo("DOI:\"" + SICI + "\"")));
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search")));
+    verify(1, getRequestedFor(urlPathEqualTo("/rest/search"))
+        .withQueryParam("query", equalTo("DOI:\"" + ZOOKEYS + "\" OR DOI:\"" + SICI + "\"")));
   }
 }

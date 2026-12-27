@@ -54,6 +54,25 @@ public final class DoiBatching {
   }
 
   /**
+   * As {@link #each}, for a service that is asked for DOIs in double quotes: every {@link #quotable} DOI goes into the one
+   * list, old ones with brackets, semicolons or angle signs too, and only the others are asked alone. A list refused with
+   * a 400 is asked again as {@link #each} does.
+   */
+  public static <R> List<R> eachQuoted(List<String> dois, Function<List<String>, R> call) {
+    List<String> quotable = dois.stream().filter(DoiBatching::quotable).toList();
+    if (quotable.size() < 2) return each(dois, call);
+    List<R> out = new ArrayList<>();
+    try {
+      out.add(call.apply(quotable));
+    } catch (HttpProblem p) {
+      if (p.status() != 400) throw p;
+      return each(dois, call);
+    }
+    out.addAll(each(dois.stream().filter(d -> !quotable(d)).toList(), call));
+    return out;
+  }
+
+  /**
    * Calls {@code call} with the batchable DOIs in one list (at most the size of {@code dois}) and with each other DOI
    * alone; the results of the calls, in that order. A retryable or any other failure than a 400 propagates.
    */

@@ -177,3 +177,21 @@ other at the usual spacing of 5 s. Such a queue comes and goes with the journals
   outage, six instead of three; the last three are 6 hours, a day and 3 days apart at least, when the host's queue is shorter.
 - The price is that a work sent away is resolved once more, with the routes and top-ups before the PDF asked again (Europe PMC's
   answers are kept, see above).
+
+## Amendment 2026-12-27: old DOIs go into the Europe PMC batches
+
+On garrulus.app content fell to 27,000 works an hour (13:02 to 13:38 UTC) although the day's PDFs were spent: 8 of the 10 workers were in
+the PMC route, waiting for the probe, which asks one batch at a time and sent 13,400 searches an hour for 30,900 works, 2.3 a search.
+
+- **Why.** A DOI with other signs than letters, digits and `._/-` was asked alone, never along: `10.1016/s1471-4922(00)01855-9`, SICI
+  DOIs with angle signs. In articles of around 2000 they are common (25 of 190 works in a row). Claims take turns by publisher,
+  so those of the large publishers wait at the head of the queue; more than 100 of them there took all places the look-ahead has,
+  and even plain DOIs were asked nearly alone.
+  A simulated queue of 400 publishers with 13 % such DOIs had 416 of them in front and 1.7 works a search; with them in the
+  batches 47, as without any.
+- **Decision.** Europe PMC is asked for DOIs in double quotes, which carry these signs: every DOI without a quote, backslash, white space
+  or control character goes into the batches (`DoiBatching.eachQuoted`), in the probe and in the identifier lookup. The few others
+  are left out in the query that looks ahead, so they take no place. A search refused with a 400 is asked again in parts.
+- **Checked** on Europe PMC: 25 such DOIs gave the same records together and one by one; 48 SICI DOIs (2,972 characters, a URL of 4,897)
+  were all found in 1.7 s.
+- Crossref, OpenAlex, Plazi and NCBI are asked in lists of another form and keep the narrow rule.

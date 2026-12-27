@@ -25,7 +25,8 @@ public interface EuropePmcProbeMapper {
 
   /**
    * The DOIs of the works of the next {@code scan} QUEUED tasks of {@code type} due by {@code horizon}, in claim order,
-   * that have no answer asked at or after {@code since} (null: all of them); at most {@code limit}.
+   * that have no answer asked at or after {@code since} (null: all of them); at most {@code limit}. Without the DOIs that
+   * cannot stand in a quoted query term (a quote, backslash, white space or control character).
    */
   List<Upcoming> upcoming(@Param("type") String type, @Param("horizon") Instant horizon,
       @Param("since") @Nullable Instant since,
