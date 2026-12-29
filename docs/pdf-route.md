@@ -142,7 +142,7 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     file; GROBID down defers 30 minutes without an attempt; without a GROBID URL it is a WARN and a no-op.
   - Status: `GET /api/admin/status` reports `pdf`: `stores` (per tree `OPEN`/`CLOSED`: `files` by distinct sha256 and
     `bytes`), `bytesLast30Days` (a file several works share once), `usageToday` (`PDF`, `PDF_BACKFILL`, `PDF_LANDING`
-    calls) and `hosts` (the 20 hosts with most candidates in 30 days, `CAPPED` and `BUSY` ones not counted:
+    calls) and `hosts` (the 100 hosts with most candidates in 30 days, `CAPPED` and `BUSY` ones not counted:
     `tried` = every outcome not named here, of these `ok` and `down` = `DOWN`; `forbidden` = `ROBOTS`, `SEARCH_OPT_OUT`,
     `TDM_RESERVED`; `skipped` = `HOST_SKIPPED`, `EXCLUDED_HOST`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
     size is the number to watch against `max-store-bytes` (GBIF's NFS, shared: up to 20 TB is agreed, Markus 2026-12-24).

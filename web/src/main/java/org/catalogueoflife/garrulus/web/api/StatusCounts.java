@@ -35,7 +35,7 @@ class StatusCounts {
   /** How long counts are served, from the end of their count, before new ones are taken; also the rest after a failure. */
   static final Duration COUNTS_FOR = Duration.ofSeconds(60);
   /** The hosts the PDF section lists. */
-  static final int PDF_HOSTS = 20;
+  static final int PDF_HOSTS = 100;
   private static final Duration PDF_DAYS = Duration.ofDays(30);
   /** A count that took longer than this is logged with the time of each part. */
   private static final Duration SLOW = Duration.ofSeconds(10);
