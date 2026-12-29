@@ -750,6 +750,8 @@ export interface AdminSourceFilter {
   homepage?: boolean;
   /** One level (TAXONOMIC, SPECIES, BROAD, NONE) or UNMEASURED. */
   level?: string;
+  /** Only journals with at least this candidate score, 0 to 1; those without a score are left out. */
+  minScore?: number;
   /** A collection slug: only its member journals, public or not. */
   collection?: string;
 }

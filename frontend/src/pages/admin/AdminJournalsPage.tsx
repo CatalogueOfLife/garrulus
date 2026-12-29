@@ -74,9 +74,16 @@ const ANY_STATUS = 'any';
 const statusOf = (p: URLSearchParams) =>
   p.get('status') ?? (p.get('q') || p.get('revival') === '1' || p.get('collection') ? ANY_STATUS : 'ACTIVE');
 
+/** A minimum score as the filter takes it: a number from 0 to 1 (more is 1), with a point or a comma; '' for no number. */
+const scoreText = (v: string) => {
+  const n = v.trim() ? Number(v.trim().replace(',', '.')) : NaN;
+  return n >= 0 ? String(Math.min(n, 1)) : '';
+};
+
 function filterOf(p: URLSearchParams): AdminSourceFilter {
   const status = statusOf(p);
   const tier = tierOf(p);
+  const minScore = scoreText(p.get('minScore') ?? '');
   return {
     tier: tier === ANY_TIER ? undefined : tier, origin: p.get('origin') || undefined, country: p.get('country') || undefined,
     publicationStatus: status === 'ACTIVE' || status === 'CEASED' ? status : undefined,
@@ -85,6 +92,7 @@ function filterOf(p: URLSearchParams): AdminSourceFilter {
     registered: p.get('registered') === '1' ? true : undefined,
     proposal: p.get('proposal') === '1' ? true : PROPOSALS.some((x) => x.value.length > 1 && x.value === p.get('proposal')) ? p.get('proposal')! : undefined,
     level: LEVELS.some((x) => x.value && x.value === p.get('level')) ? p.get('level')! : undefined,
+    minScore: minScore ? Number(minScore) : undefined,
     revival: p.get('revival') === '1' ? true : undefined,
     missingRoute: p.get('missing') || undefined,
     homepage: p.get('homepage') === 'yes' ? true : p.get('homepage') === 'no' ? false : undefined,
@@ -668,6 +676,9 @@ export function AdminJournalsPage() {
         <NativeSelect label="Tier" value={tierOf(params)} onChange={(e) => set('tier', e.target.value)}
           data={[...TIERS.map((t) => ({ value: t, label: tierLabel(t) })), { value: ANY_TIER, label: 'Any' }]} />
         <NativeSelect label="Level" value={f.level ?? ''} onChange={(e) => set('level', e.target.value)} data={LEVELS} />
+        <CommitInput label="Minimum score" value={f.minScore === undefined ? '' : String(f.minScore)} inputMode="decimal" maxLength={6} w={130}
+          placeholder="0 to 1" title="Journals with at least this score; those without a score are left out"
+          clean={(v) => v.replace(/[^0-9.,]/g, '')} normal={scoreText} onCommit={(v) => set('minScore', v)} />
         <NativeSelect label="Proposal" value={params.get('proposal') ?? ''} onChange={(e) => chooseProposal(e.target.value)} data={PROPOSALS} />
         <NativeSelect label="Origin" value={f.origin ?? ''} onChange={(e) => set('origin', e.target.value)}
           data={[{ value: '', label: 'Any' }, ...ORIGINS]} />

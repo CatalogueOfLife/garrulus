@@ -2,7 +2,7 @@
 
 Listing, editing, adding and merging journals.
 
-- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&level=&revival=&missingRoute=&homepage=&collection=&sort=&limit=&offset=`
+- `GET /api/admin/sources?tier=&active=&q=&origin=&country=&publicationStatus=&dormant=&registered=&proposal=&level=&revival=&missingRoute=&homepage=&collection=&minScore=&sort=&limit=&offset=`
   lists sources as `{"total":n,"items":[…]}` (limit at most 500,
   default 100; `sort` is `score` (default for `tier=CANDIDATE`; candidate score, unscored last), `title`, `id` (the default
   otherwise), `works` (the works Garrulus holds, most first; counted for every journal of the filter) or `acts` (the act
@@ -22,7 +22,8 @@ Listing, editing, adding and merging journals.
   `garrulus.first-year`, found by `ZOBODAT_SERIES` (`docs/journal-registry.md`, "ZOBODAT series"), for the admin to cease with
   `publicationStatus`); an excluded, an unmeasured or a followed journal above `NONE` has none; `proposal=true|false` (also
   1/0, yes/no, on/off; blank is none) or one value of `FOLLOW`, `EXCLUDE`, `UNFOLLOW`, `CEASE` (any case), else 400) and `level=` (one
-  of `TAXONOMIC`, `SPECIES`, `BROAD`, `NONE`, `UNMEASURED`, any case, else 400; also a key of the bulk filter). Items and the
+  of `TAXONOMIC`, `SPECIES`, `BROAD`, `NONE`, `UNMEASURED`, any case, else 400; also a key of the bulk filter), `minScore=` (0 to 1, else
+  400; also a key of the bulk filter: the journals with at least that candidate score, so none without a score; the page's "Minimum score"). Items and the
   detail carry `level`, `levelSetBy`, `levelBasis`, `levelWorks`, `speciesPerWork`, `actShare` and `levelMeasuredAt`, the
   sample view `speciesPerArticle`. `GET /api/admin/sources/sample-stats` is the calibration:
   `{"tiers":[{tier,journals,sampled,p10..p90,withActs,levels:{TAXONOMIC,SPECIES,BROAD,NONE,UNMEASURED}}],"proposals":{FOLLOW,EXCLUDE,UNFOLLOW,CEASE}}`

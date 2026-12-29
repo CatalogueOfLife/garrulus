@@ -763,6 +763,33 @@ class AdminSourceControllerIT extends AbstractPostgresIT {
   }
 
   @Test
+  void minScoreFilter() throws Exception {
+    long low = candidate("Ms low", 0.69f, "DOAJ", "DE");
+    long exact = candidate("Ms exact", 0.7f, "DOAJ", "DE");
+    long high = candidate("Ms high", 0.9f, "DOAJ", "DE");
+    long zero = candidate("Ms zero", 0f, "DOAJ", "DE");
+    candidate("Ms unscored", null, "DOAJ", "DE");
+    // a journal with exactly the minimum stays, though 0.7 is stored as a little less
+    assertThat(items("?tier=CANDIDATE&minScore=0.7")).extracting(n -> n.path("id").asLong()).containsExactly(high, exact);
+    // with 0 every journal that has a score
+    assertThat(items("?tier=CANDIDATE&minScore=0")).extracting(n -> n.path("id").asLong())
+        .containsExactly(high, exact, low, zero);
+    assertThat(items("?tier=CANDIDATE&minScore=")).hasSize(5);
+    for (String bad : List.of("1.1", "-0.1", "NaN", "high")) {
+      assertThat(call("GET", "/api/admin/sources?minScore=" + bad, null, "test-token").statusCode()).as(bad).isEqualTo(400);
+      assertThat(call("POST", "/api/admin/sources/bulk-tier",
+          "{\"filter\":{\"minScore\":\"" + bad + "\"},\"tier\":\"EXCLUDED\",\"expected\":0}", "test-token").statusCode())
+          .as(bad).isEqualTo(400);
+    }
+    // "all journals of this filter" changes these only
+    HttpResponse<String> r = call("POST", "/api/admin/sources/bulk-tier",
+        "{\"filter\":{\"tier\":\"CANDIDATE\",\"minScore\":\"0.7\"},\"tier\":\"EXCLUDED\",\"expected\":2}", "test-token");
+    assertThat(r.statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForList("SELECT id FROM source WHERE tier = 'EXCLUDED'", Long.class))
+        .containsExactlyInAnyOrder(exact, high);
+  }
+
+  @Test
   void levelFilter() throws Exception {
     long species = harvested("S141", "Lf species", "FOLLOWED", null, null);
     long none = harvested("S142", "Lf none", "FOLLOWED", null, null);

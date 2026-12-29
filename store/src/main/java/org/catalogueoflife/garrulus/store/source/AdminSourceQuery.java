@@ -15,21 +15,22 @@ import org.jspecify.annotations.Nullable;
  * ({@code FOLLOW} or {@code EXCLUDE} for a candidate, {@code UNFOLLOW} for a followed journal). {@code level} keeps the
  * journals of that level ({@code TAXONOMIC}, {@code SPECIES}, {@code BROAD}, {@code NONE}) or, as {@code UNMEASURED},
  * those without one. {@code collection} (a slug) keeps the member journals of that collection, public or not.
+ * {@code minScore} keeps the journals with at least that candidate score (0 to 1), so none without a score.
  */
 public record AdminSourceQuery(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
     @Nullable String origin, @Nullable String country, @Nullable String publicationStatus,
     @Nullable Boolean dormant, @Nullable Boolean registered, @Nullable Boolean proposal, @Nullable Boolean revival,
     @Nullable String missingRoute, @Nullable Boolean homepage, @Nullable SiteQuery site, String sort,
-    @Nullable String proposalIs, @Nullable String level, @Nullable String collection) {
+    @Nullable String proposalIs, @Nullable String level, @Nullable String collection, @Nullable Float minScore) {
 
-  /** Without a collection. */
+  /** Without a collection or a minimum score. */
   public AdminSourceQuery(@Nullable String tier, @Nullable Boolean active, @Nullable String q, @Nullable String origin,
       @Nullable String country, @Nullable String publicationStatus, @Nullable Boolean dormant,
       @Nullable Boolean registered, @Nullable Boolean proposal, @Nullable Boolean revival,
       @Nullable String missingRoute, @Nullable Boolean homepage, @Nullable SiteQuery site, String sort,
       @Nullable String proposalIs, @Nullable String level) {
     this(tier, active, q, origin, country, publicationStatus, dormant, registered, proposal, revival, missingRoute,
-        homepage, site, sort, proposalIs, level, null);
+        homepage, site, sort, proposalIs, level, null, null);
   }
 
   /** Without a level. */

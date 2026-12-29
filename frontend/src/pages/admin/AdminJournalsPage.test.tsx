@@ -102,6 +102,59 @@ describe('AdminJournalsPage', () => {
     await waitFor(() => expect(seen.at(-1)?.get('level')).toBe('UNMEASURED'));
     expect(seen.at(-1)?.get('tier')).toBe('FOLLOWED');
   });
+  it('filtersByMinimumScore', async () => {
+    const seen: URLSearchParams[] = [];
+    const posted: unknown[] = [];
+    server.use(
+      http.get('/api/admin/sources', ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ total: 120, items: [item(1, 'Revista A')] });
+      }),
+      http.post('/api/admin/sources/bulk-tier', async ({ request }) => {
+        posted.push(await request.json());
+        return HttpResponse.json({ changed: 120, unchanged: 0, failed: [] });
+      }),
+    );
+    renderApp(<AdminJournalsPage />, '/admin/journals?offset=50');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].has('minScore')).toBe(false);
+    const user = userEvent.setup();
+    const field = screen.getByLabelText('Minimum score');
+    // a comma is a decimal point, letters are not taken; back to the first page, the other filters stay
+    await user.type(field, 'x0,15{Enter}');
+    await waitFor(() => expect(seen.at(-1)?.get('minScore')).toBe('0.15'));
+    expect(field).toHaveValue('0.15');
+    expect(seen.at(-1)?.get('offset')).toBe('0');
+    expect(seen.at(-1)?.get('tier')).toBe('CANDIDATE');
+    // the actions on "all journals of this filter" carry it
+    await user.click(await screen.findByRole('button', { name: 'Exclude' }));
+    await user.click(screen.getByRole('button', { name: 'Set all 120 to Excluded' }));
+    await waitFor(() => expect(posted[0]).toEqual({
+      filter: { tier: 'CANDIDATE', publicationStatus: 'ACTIVE', minScore: '0.15' }, tier: 'EXCLUDED', expected: 120 }));
+    // more than 1 is 1, and what is no number is no filter: the field always shows what is filtered
+    await user.clear(field);
+    await user.type(field, '15{Enter}');
+    await waitFor(() => expect(seen.at(-1)?.get('minScore')).toBe('1'));
+    expect(field).toHaveValue('1');
+    await user.clear(field);
+    await user.type(field, '.{Enter}');
+    await waitFor(() => expect(seen.at(-1)?.has('minScore')).toBe(false));
+    expect(field).toHaveValue('');
+    await user.type(field, '0');
+    await user.tab(); // 0: every journal that has a score
+    await waitFor(() => expect(seen.at(-1)?.get('minScore')).toBe('0'));
+  });
+  it('ignoresAMinimumScoreInTheAddressThatIsNoNumber', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(http.get('/api/admin/sources', ({ request }) => {
+      seen.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ total: 0, items: [] });
+    }));
+    renderApp(<AdminJournalsPage />, '/admin/journals?minScore=high');
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].has('minScore')).toBe(false);
+    expect(screen.getByLabelText('Minimum score')).toHaveValue('');
+  });
   it('showsTheSampleTitles', async () => {
     server.use(http.get('/api/admin/sources', () => HttpResponse.json({ total: 1, items: [item(1, 'Revista A', {
       proposal: 'FOLLOW',

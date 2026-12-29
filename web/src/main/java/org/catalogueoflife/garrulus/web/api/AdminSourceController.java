@@ -152,7 +152,8 @@ public class AdminSourceController {
   private static final Set<String> STATUSES = Set.of("ACTIVE", "CEASED");
   /** The filters "Apply to all" takes: the admin list's query parameters without sort and paging. */
   private static final Set<String> BULK_FILTERS = Set.of("tier", "active", "q", "origin", "country",
-      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage", "level", "collection");
+      "publicationStatus", "dormant", "registered", "proposal", "revival", "missingRoute", "homepage", "level", "collection",
+      "minScore");
   static final int MAX_BULK = 5000;
 
   private final SourceStatusService status;
@@ -206,6 +207,7 @@ public class AdminSourceController {
       @RequestParam(required = false) @Nullable Boolean homepage,
       @RequestParam(required = false) @Nullable String level,
       @RequestParam(required = false) @Nullable String collection,
+      @RequestParam(required = false) @Nullable Float minScore,
       @RequestParam(required = false) @Nullable String sort,
       @RequestParam(defaultValue = "100") int limit,
       @RequestParam(defaultValue = "0") int offset) {
@@ -214,15 +216,18 @@ public class AdminSourceController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1.." + MAX_LIMIT + ", offset >= 0");
     }
     AdminSourceQuery f = query(tier, active, q, origin, country, publicationStatus, dormant, registered, proposal,
-        revival, missingRoute, homepage, level, collection, sort);
+        revival, missingRoute, homepage, level, collection, minScore, sort);
     return new SourcePage(sources.adminCount(f), views.views(sources.adminList(f, limit, offset)));
   }
 
-  /** The admin list's filter, checked: a 400 for an unknown tier, status, layer, level, sort or proposal value. */
+  /**
+   * The admin list's filter, checked: a 400 for an unknown tier, status, layer, level, sort or proposal value and for a
+   * minimum score that is not 0 to 1.
+   */
   private AdminSourceQuery query(@Nullable String tier, @Nullable Boolean active, @Nullable String q,
       @Nullable String origin, @Nullable String country, @Nullable String publicationStatus, @Nullable Boolean dormant,
       @Nullable Boolean registered, @Nullable String proposal, @Nullable Boolean revival, @Nullable String missingRoute,
-      @Nullable Boolean homepage, @Nullable String level, @Nullable String collection,
+      @Nullable Boolean homepage, @Nullable String level, @Nullable String collection, @Nullable Float minScore,
       @Nullable String sort) {
     if (tier != null && !TIERS.contains(tier)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown tier " + tier);
@@ -237,6 +242,9 @@ public class AdminSourceController {
     String wantedLevel = level == null || level.isBlank() ? null : level.strip().toUpperCase(java.util.Locale.ROOT);
     if (wantedLevel != null && !LEVELS.contains(wantedLevel) && !wantedLevel.equals("UNMEASURED")) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level is TAXONOMIC, SPECIES, BROAD, NONE or UNMEASURED");
+    }
+    if (minScore != null && !(minScore >= 0 && minScore <= 1)) { // NaN too
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "minScore is a number from 0 to 1");
     }
     if (sort != null && !SORTS.contains(sort)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort is score, title, id, works or acts");
@@ -255,13 +263,13 @@ public class AdminSourceController {
     String order = sort != null ? sort : "CANDIDATE".equals(tier) ? "score" : "id";
     return new AdminSourceQuery(tier, active, q, origin, country == null || country.isBlank() ? null
         : country.strip(), publicationStatus, dormant, registered, anyProposal, revival, missingRoute, homepage,
-        SiteQuery.of(q), order, anyProposal == null ? wanted : null, wantedLevel, slug);
+        SiteQuery.of(q), order, anyProposal == null ? wanted : null, wantedLevel, slug, minScore);
   }
 
   /**
    * "Apply to all": sets {@code tier} on every journal the admin list's {@code filter} holds (its query parameters
    * as strings: tier, active, q, origin, country, publicationStatus, dormant, registered, proposal, revival,
-   * missingRoute, homepage, level, collection), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
+   * missingRoute, homepage, level, collection, minScore), each journal as {@code PATCH /api/admin/sources/{id}} with only {@code tier} does it, in a
    * transaction of its own, so a promotion onboards and verifies routes as a single one does. {@code expected} is the
    * total the admin saw: when the filter now holds another number the answer is 409 {@code {"total"}} and nothing is
    * changed. At most {@value #MAX_BULK} journals; a journal already at the tier is left alone; a failing one is
@@ -284,10 +292,7 @@ public class AdminSourceController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown filter " + k);
       }
     }
-    AdminSourceQuery f = query(text(m, "tier"), bool(m, "active"), text(m, "q"), text(m, "origin"),
-        text(m, "country"), text(m, "publicationStatus"), bool(m, "dormant"), bool(m, "registered"),
-        text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), text(m, "level"),
-        text(m, "collection"), "id");
+    AdminSourceQuery f = bulkQuery(m);
     long total = sources.adminCount(f);
     if (total != req.expected()) {
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("total", total));
@@ -396,12 +401,21 @@ public class AdminSourceController {
     return query(text(m, "tier"), bool(m, "active"), text(m, "q"), text(m, "origin"),
         text(m, "country"), text(m, "publicationStatus"), bool(m, "dormant"), bool(m, "registered"),
         text(m, "proposal"), bool(m, "revival"), text(m, "missingRoute"), bool(m, "homepage"), text(m, "level"),
-        text(m, "collection"), "id");
+        text(m, "collection"), number(m, "minScore"), "id");
   }
 
   private static @Nullable String text(Map<String, String> m, String key) {
     String v = m.get(key);
     return v == null || v.isBlank() ? null : v.strip();
+  }
+
+  private static @Nullable Float number(Map<String, String> m, String key) {
+    String v = text(m, key);
+    try {
+      return v == null ? null : Float.valueOf(v);
+    } catch (NumberFormatException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, key + " is a number");
+    }
   }
 
   /** A boolean as Spring reads a request parameter: true/false, 1/0, yes/no, on/off in any case; blank is none. */
