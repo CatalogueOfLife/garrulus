@@ -404,6 +404,41 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT'")).isZero();
   }
 
+  /** The task's time limit: whatever a route makes of the interrupt, no other route is asked and nothing is stored. */
+  @Test
+  void anInterruptedRunEndsWithoutAResult() throws Exception {
+    java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+    ContentRoute next = route("PDF", w -> {
+      asked.incrementAndGet();
+      return Optional.empty();
+    });
+    long id = work(source("FOLLOWED"), "T", "A", "cc-by", Instant.now());
+    List<RuntimeException> thrown = List.of(
+        new org.catalogueoflife.garrulus.indexer.http.HttpProblem(java.net.URI.create("https://a.example/x"), 0, false,
+            "Interrupted", null),
+        new org.catalogueoflife.garrulus.indexer.task.ServiceOutageException("GROBID", Instant.now()),
+        new IllegalStateException("Interrupted while waiting for the host limiter"));
+    for (RuntimeException e : thrown) {
+      ContentRoute cut = route("PMC", w -> {
+        Thread.currentThread().interrupt();
+        throw e;
+      });
+      for (List<ContentRoute> routes : List.of(List.of(cut, next), List.of(cut))) {
+        try {
+          org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ResolveContentHandler(routes, works, sources,
+              contents, blobs, policy, spool, index, queue, tx, Clock.systemUTC()).handle(task(id)))
+              .hasMessage("Interrupted while looking for the text of work " + id);
+        } finally {
+          Thread.interrupted();
+        }
+      }
+    }
+    assertThat(asked).hasValue(0);
+    assertThat(works.get(id).textLevel()).isNull();
+    assertThat(contents.listByWork(id)).isEmpty();
+    assertThat(count("SELECT count(*) FROM task")).isZero(); // no recheck, no repeat: the task itself is tried again
+  }
+
   @Test
   void laterStateIsNotMovedBackwards() throws Exception {
     long id = work(null, "T", "A", null, Instant.now());

@@ -33,7 +33,8 @@ Environment variables and properties of both apps, the task queue, harvesting by
 - `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS` (8), `GARRULUS_INDEXER_DB_POOL` (24, the
   connection pool; keep it above the workers, each may hold one; `web` keeps Spring Boot's 10),
   `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2`: at most that many running tasks of a
-  type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_POLL_INTERVAL`,
+  type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_TYPE_TIMEOUTS`
+  (`RESOLVE_CONTENT=30m`: the longest run of a task of a type, see "A task that hangs"; blank = no limits), `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
   `GARRULUS_INDEXER_SPREAD_TYPES` (`RESOLVE_CONTENT`; blank = plain queue order) and `GARRULUS_INDEXER_SPREAD_SCAN`
@@ -46,6 +47,25 @@ Environment variables and properties of both apps, the task queue, harvesting by
   days; a failed write is a WARN) for `GET /api/admin/http?hours=24` (1 to 168) and the admin Status page. The dispatcher's poll, heartbeat and requeue run on a scheduler thread of their own; the cron jobs share `GARRULUS_INDEXER_SCHEDULER_THREADS` (1), so a hung cron job cannot stop task claiming. A QUEUED task waits for its `run_after`: besides deferrals (outage, budget), `RESOLVE_CONTENT` of a work without full text plans rechecks 7, 30 and 90 days after `first_seen_at` (`recheck` 1 to 3), so QUEUED with nothing RUNNING is normal for an idle indexer; the admin Tasks page shows when a queued task runs ("due" or its time). Task delivery is
   at-least-once, so handlers must be idempotent. A finished task claims for the free workers at once; the poll
   (`GARRULUS_INDEXER_POLL_INTERVAL`, 2s) only picks up tasks enqueued by `web` or newly due. `task.started` is the start of the last attempt; `finished - started` is its run time.
+
+### A task that hangs
+
+The heartbeat keeps every running task fresh, also one that hangs, so `GARRULUS_INDEXER_STALE_AFTER` never finds it.
+
+- **Content tasks are stopped after 30 minutes** (`GARRULUS_INDEXER_TYPE_TIMEOUTS`, checked at every heartbeat, so up to 2 minutes later).
+  The indexer logs a WARN with the place where the task stood, interrupts it and counts the attempt as failed: it is tried
+  again after the backoff, and is DEAD after `GARRULUS_INDEXER_MAX_ATTEMPTS`. Nothing the interrupted run saw is kept as an answer (a PDF
+  candidate, a top-up or a landing page is asked again).
+- Another type may be listed only if its handler lets an interrupt through in the same way. Harvests and imports rightly run for
+  hours: they have no limit.
+- **The admin Status page names every task that has run for more than an hour**, above its tabs, with its paper or journal; nothing is
+  shown when there is none.
+- **To see where the workers stand**, before a restart (they are virtual threads, which `jcmd <pid> Thread.print` leaves out):
+
+  ```
+  sudo -u col jcmd $(systemctl show -p MainPID --value col-garrulus-indexer) Thread.dump_to_file -overwrite /tmp/garrulus-vthreads.txt
+  ```
+- A restart of the indexer queues all running tasks again.
 
 ## web, finder-service and local runs
 
@@ -172,7 +192,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
   has "By type" (`tasks`, every count a link to the list), "Flow" (`taskFlow`, with an estimate of the time left per type:
   due tasks / `doneLastDay`, "stalled" when some are due and none was done in 24 hours), "Errors" and the task list (a DEAD
   task has a Requeue button); the admin menu counts the services that are down and the dead tasks; the Status page
-  has Services (default), Harvest (runs, API usage, feed lead, sources by tier), Outbound HTTP (from `/api/admin/http`:
+  names the tasks that have run for over an hour (from `/api/admin/tasks?state=RUNNING`, every minute) and has Services (default), Harvest (runs, API usage, feed lead, sources by tier), Outbound HTTP (from `/api/admin/http`:
   hosts by wait plus answer time, then the content routes and top-ups with calls, hits and time), Index (works, XR
   releases, backfill runs, finder rollouts), PDFs and Licences (from `/api/admin/licence-pages` and `/api/admin/licences`).
   `/api/admin/status` is asked only by a tab that shows it, once for all of them and every five minutes at most, not on

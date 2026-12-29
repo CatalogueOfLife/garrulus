@@ -1,7 +1,9 @@
 package org.catalogueoflife.garrulus.indexer.content.topup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -10,12 +12,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.lang.LanguageService;
 import org.catalogueoflife.garrulus.indexer.lang.ParallelTexts;
 import org.catalogueoflife.garrulus.store.content.TextLookupMapper;
@@ -43,6 +47,11 @@ class AbstractTopUpsTest {
   }
 
   private AbstractTopUps chain() {
+    return chain(false);
+  }
+
+  /** {@code cut}: the task's time limit cuts the request off. */
+  private AbstractTopUps chain(boolean cut) {
     AbstractTopUp service = new AbstractTopUp() {
       public String service() {
         return "EUROPEPMC";
@@ -58,6 +67,10 @@ class AbstractTopUpsTest {
 
       public Optional<TopUpResult> fetch(Work w, @Nullable Source s) {
         asked.incrementAndGet();
+        if (cut) {
+          Thread.currentThread().interrupt();
+          throw new HttpProblem(URI.create("https://a.example/x"), 0, false, "Interrupted", null);
+        }
         return Optional.of(new TopUpResult("The real abstract from Europe PMC.", null, "en", "EUROPEPMC", List.of(), null));
       }
     };
@@ -82,6 +95,17 @@ class AbstractTopUpsTest {
     assertThat(asked.get()).isEqualTo(1);
     assertThat(r.changed()).isTrue();
     verify(works).fillAbstract(7L, "The real abstract from Europe PMC.", null, "EUROPEPMC");
+  }
+
+  @Test
+  void aRequestCutOffByTheTaskLimitIsNoAnswer() {
+    try {
+      assertThatThrownBy(() -> chain(true).run(work(null, null, null), null, false))
+          .hasMessage("Interrupted while asking EUROPEPMC about work 7");
+    } finally {
+      Thread.interrupted();
+    }
+    verify(lookups, never()).record(anyLong(), any(), anyBoolean()); // else not asked again for 180 days
   }
 
   @Test

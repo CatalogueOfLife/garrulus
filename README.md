@@ -165,11 +165,12 @@ Read by more than one app.
 | `GARRULUS_INDEXER_DB_POOL` | `spring.datasource.hikari.maximum-pool-size` | `24` | Database connections of the indexer; keep it above the workers. |
 | `GARRULUS_INDEXER_WORKERS` | `garrulus.indexer.workers` | `8` | Tasks run at the same time. |
 | `GARRULUS_INDEXER_TYPE_LIMITS` | `garrulus.indexer.type-limits` | `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2` | At most that many running tasks of a type, `TYPE=n,…` (blank = no limits). |
+| `GARRULUS_INDEXER_TYPE_TIMEOUTS` | `garrulus.indexer.type-timeouts` | `RESOLVE_CONTENT=30m` | The longest run of a task of a type, `TYPE=30m,…` (blank = no limits): then it is stopped, logged with the place where it stood, and tried again. Made for `RESOLVE_CONTENT`; harvests and imports may run for hours. |
 | `GARRULUS_INDEXER_POLL_INTERVAL` | `garrulus.indexer.poll-interval` | `2s` | How often the queue is asked for tasks enqueued by `web` or newly due. |
 | `GARRULUS_INDEXER_SCHEDULER_THREADS` | `garrulus.indexer.scheduler-threads` | `1` | Threads the cron jobs share. |
 | `GARRULUS_INDEXER_MAX_ATTEMPTS` | `garrulus.indexer.max-attempts` | `5` | Attempts before a task is DEAD. |
 | `GARRULUS_INDEXER_BACKOFF` | `garrulus.indexer.backoff` | `1m` | Wait after a failed attempt before the next. |
-| `GARRULUS_INDEXER_STALE_AFTER` | `garrulus.indexer.stale-after` | `1h` | A RUNNING task without a heartbeat for that long is queued again. |
+| `GARRULUS_INDEXER_STALE_AFTER` | `garrulus.indexer.stale-after` | `1h` | A RUNNING task without a heartbeat for that long is queued again (a task that hangs keeps its heartbeat: `GARRULUS_INDEXER_TYPE_TIMEOUTS`). |
 | `GARRULUS_INDEXER_REQUEUE_INTERVAL` | `garrulus.indexer.requeue-interval` | `10m` | How often stale tasks are looked for. |
 | `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` | `garrulus.indexer.heartbeat-interval` | `2m` | How often running tasks report that they are alive. |
 | `GARRULUS_INDEXER_RELEASE_INTERVAL` | `garrulus.indexer.release-interval` | `10s` | How often tasks that wait for a service held down are looked at: they run once it is up. |

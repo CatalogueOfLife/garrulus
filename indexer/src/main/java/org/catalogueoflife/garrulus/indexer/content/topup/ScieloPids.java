@@ -15,6 +15,7 @@ import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
 import org.catalogueoflife.garrulus.indexer.content.route.EuropePmcProbe;
 import org.catalogueoflife.garrulus.indexer.crossref.CrossrefClient;
 import org.catalogueoflife.garrulus.indexer.link.DoiBatching;
+import org.catalogueoflife.garrulus.indexer.task.Interruptible;
 import org.catalogueoflife.garrulus.store.content.EuropePmcProbeMapper;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,7 +74,7 @@ public class ScieloPids {
     String key = DoiBatching.key(doi);
     Cached hit = cached(key);
     if (hit != null) return hit.pid();
-    lock.lock();
+    Interruptible.lock(lock, "the SciELO identifier request of another task");
     try {
       hit = cached(key); // a batch asked while this worker waited may have had it
       if (hit != null) return hit.pid();

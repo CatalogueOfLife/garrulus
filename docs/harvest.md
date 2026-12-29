@@ -64,7 +64,9 @@ Scheduled harvests, layers, routes, the crawling policy, redirects and the cover
   `source_route.opt_out` reads "search=no", shown on the admin pages); `ai-train=no` and `tdm-reservation: 1` (header or
   HTML meta) are only recorded in `crawl_host` (`content_signal`, `tdm_reserved_at`), metadata and abstracts are still
   harvested and mined, but the PDF route asks no host with a reservation (any scheme or port, `tdmReservedHost`) and
-  also reads each origin's TDMRep file (see pdf-route.md). `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
+  also reads each origin's TDMRep file (see pdf-route.md). One worker reads a site's
+  robots.txt (or its TDMRep file), the others wait for it 2 minutes at most (`RuleFileLock`, ADR-0012, 2026-12-29), then come back later like after an
+  outage. `PoliteHttp.checkCrawl`, `observeMeta` and `tdmReserved` are the entry points; a failing
   `crawl_host` read or write is logged and the policy goes on from memory.
 - Every answer has a time limit (`garrulus.http.response-timeout`, `GARRULUS_HTTP_RESPONSE_TIMEOUT`, 5m; robots.txt 60 s):
   the exchange, body included, must be complete that long after it was sent (the waits for the host's slot and spacing do

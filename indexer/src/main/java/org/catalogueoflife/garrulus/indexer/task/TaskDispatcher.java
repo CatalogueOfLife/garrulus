@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -49,6 +50,13 @@ import org.springframework.stereotype.Component;
  * tasks of other types wait. A claim leaves the types at their cap out and takes of every other type at most as many
  * tasks as it has places left, so one claim fills all free workers and none takes a type past its cap. The queue order
  * (priority, run_after, id) is kept among the types that may run.
+ *
+ * <p><b>Time limits per type</b> ({@code garrulus.indexer.type-timeouts}, e.g. {@code RESOLVE_CONTENT=30m}): a task of the
+ * type that runs longer is stopped at the next heartbeat ({@link #stopOverdue}). Its stack goes to the log, its thread is
+ * interrupted, and the attempt counts as failed whatever the handler then does, so the task runs again and its worker is
+ * free. A task that hangs would otherwise hold its worker until a restart, as the heartbeat keeps it fresh. A handler of
+ * a listed type must let an interrupt through: an interrupted request is no answer to be remembered. Types without a limit
+ * may run for hours (harvests, imports); the admin Status page names tasks that have run for more than an hour.
  *
  * <p><b>Turns by publisher</b> ({@code garrulus.indexer.spread-types}, default {@code RESOLVE_CONTENT}; blank = plain
  * queue order): tasks of these types are claimed by turns among the first {@code garrulus.indexer.spread-scan} (2000)
@@ -82,12 +90,14 @@ public class TaskDispatcher implements DisposableBean {
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
   /** Claimed but not yet finished. Only polling increments it, so a stale read just under-claims. */
   private final AtomicInteger inFlight = new AtomicInteger();
-  /** Ids of tasks being handled right now, for the heartbeat. */
-  private final Set<Long> running = ConcurrentHashMap.newKeySet();
+  /** Tasks being handled right now by id, for the heartbeat and the time limits. */
+  private final Map<Long, Run> running = new ConcurrentHashMap<>();
   /** Tasks being handled right now, per type, for the caps. */
   private final Map<String, AtomicInteger> runningByType = new ConcurrentHashMap<>();
   /** The caps of {@code garrulus.indexer.type-limits}; empty = none. */
   private final Map<String, Integer> limits;
+  /** The time limits of {@code garrulus.indexer.type-timeouts}; empty = none. */
+  private final Map<String, Duration> timeouts;
   /** The types whose claims take turns by publisher ({@code garrulus.indexer.spread-types}); empty = queue order. */
   private final Set<String> spread;
   private final int spreadScan;
@@ -106,16 +116,58 @@ public class TaskDispatcher implements DisposableBean {
   private record Hold(Instant until, int deferred) {
   }
 
+  /**
+   * One attempt at a task. {@link #stop} interrupts its thread, which later runs other code (the task's bookkeeping, the
+   * next claim): so only while the handler runs, between {@link #begin} and {@link #end}.
+   */
+  private static final class Run {
+    final Task task;
+    final long started = System.nanoTime();
+    private @Nullable Thread handling; // guarded by this
+    private boolean stopped; // guarded by this
+
+    Run(Task task) {
+      this.task = task;
+    }
+
+    synchronized void begin() {
+      handling = Thread.currentThread();
+    }
+
+    /** The handler returned or threw: no interrupt comes any more, and one that came is cleared, for the database calls. */
+    synchronized void end() {
+      handling = null;
+      if (stopped) Thread.interrupted();
+    }
+
+    /** Interrupts the handler, again when it did not end since; its stack at that moment, or null when it is not running. */
+    synchronized StackTraceElement @Nullable [] stop() {
+      if (handling == null) return null;
+      StackTraceElement[] at = handling.getStackTrace();
+      stopped = true;
+      handling.interrupt();
+      return at;
+    }
+
+    synchronized boolean stopped() {
+      return stopped;
+    }
+
+    Duration ran() {
+      return Duration.ofNanos(System.nanoTime() - started);
+    }
+  }
+
   /** Without caps per type. */
   public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans, int workers, int maxAttempts, Duration backoff,
                         Duration staleAfter, Clock clock) {
     this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, "", clock);
   }
 
-  /** With caps per type, claims in plain queue order (no spread types). */
+  /** With caps per type, claims in plain queue order (no spread types), without time limits. */
   public TaskDispatcher(TaskQueue queue, List<TaskHandler> handlerBeans, int workers, int maxAttempts, Duration backoff,
                         Duration staleAfter, String typeLimits, Clock clock) {
-    this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, typeLimits, "", 0, clock,
+    this(queue, handlerBeans, workers, maxAttempts, backoff, staleAfter, typeLimits, "", "", 0, clock,
         ServiceRegister.NONE);
   }
 
@@ -126,11 +178,13 @@ public class TaskDispatcher implements DisposableBean {
                         @Value("${garrulus.indexer.backoff:1m}") Duration backoff,
                         @Value("${garrulus.indexer.stale-after:1h}") Duration staleAfter,
                         @Value("${garrulus.indexer.type-limits:}") String typeLimits,
+                        @Value("${garrulus.indexer.type-timeouts:}") String typeTimeouts,
                         @Value("${garrulus.indexer.spread-types:RESOLVE_CONTENT}") String spreadTypes,
                         @Value("${garrulus.indexer.spread-scan:2000}") int spreadScan,
                         Clock clock, ServiceRegister services) {
     this.queue = queue;
     this.limits = parseLimits(typeLimits);
+    this.timeouts = parseTimeouts(typeTimeouts);
     this.spread = parseTypes(spreadTypes);
     this.spreadScan = spreadScan;
     this.workers = workers;
@@ -151,6 +205,10 @@ public class TaskDispatcher implements DisposableBean {
     for (String type : limits.keySet()) {
       if (!handlers.containsKey(type)) LOG.warn("garrulus.indexer.type-limits names {}, which this process does not handle", type);
     }
+    for (String type : timeouts.keySet()) {
+      if (!handlers.containsKey(type)) LOG.warn("garrulus.indexer.type-timeouts names {}, which this process does not handle", type);
+    }
+    if (!timeouts.isEmpty()) LOG.info("Running tasks stopped after, per type: {}", timeouts);
     if (!limits.isEmpty()) LOG.info("Running tasks capped per type: {} (of {} workers)", limits, workers);
     if (!spread.isEmpty()) LOG.info("Claims of {} take turns by publisher among the first {} due tasks", spread, spreadScan);
   }
@@ -176,6 +234,21 @@ public class TaskDispatcher implements DisposableBean {
       int n = Integer.parseInt(part.substring(eq + 1).strip());
       if (n < 1) throw new IllegalArgumentException("garrulus.indexer.type-limits needs a cap of at least 1: " + part);
       out.put(part.substring(0, eq).strip(), n);
+    }
+    return out;
+  }
+
+  /** {@code TYPE=30m,TYPE=2h}; blank = no limits. */
+  static Map<String, Duration> parseTimeouts(String spec) {
+    Map<String, Duration> out = new java.util.TreeMap<>();
+    if (spec == null || spec.isBlank()) return out;
+    for (String part : spec.split(",")) {
+      if (part.isBlank()) continue;
+      int eq = part.indexOf('=');
+      if (eq < 0) throw new IllegalArgumentException("garrulus.indexer.type-timeouts entries look like TYPE=30m: " + part);
+      Duration d = DurationStyle.detectAndParse(part.substring(eq + 1).strip());
+      if (!d.isPositive()) throw new IllegalArgumentException("garrulus.indexer.type-timeouts needs a time above 0: " + part);
+      out.put(part.substring(0, eq).strip(), d);
     }
     return out;
   }
@@ -225,12 +298,13 @@ public class TaskDispatcher implements DisposableBean {
 
   private void start(Task task) {
     inFlight.incrementAndGet();
-    running.add(task.id());
+    Run run = new Run(task);
+    running.put(task.id(), run);
     runningByType.computeIfAbsent(task.type(), t -> new AtomicInteger()).incrementAndGet();
-    executor.submit(() -> run(task));
+    executor.submit(() -> run(run));
   }
 
-  /** Tasks whose worker vanished without a restart, e.g. a hung handler. */
+  /** Tasks whose process stopped reporting; a hung handler's stays fresh, see {@link #stopOverdue}. */
   @Scheduled(fixedDelayString = "${garrulus.indexer.requeue-interval:10m}", scheduler = SchedulerConfig.DISPATCHER)
   void requeueStale() {
     if (!ready) {
@@ -242,22 +316,60 @@ public class TaskDispatcher implements DisposableBean {
     }
   }
 
-  /** Keeps the lock time of this process's live tasks fresh. */
+  /** Stops the tasks past their type's time limit, then keeps the lock time of this process's live tasks fresh. */
   @Scheduled(fixedDelayString = "${garrulus.indexer.heartbeat-interval:2m}", scheduler = SchedulerConfig.DISPATCHER)
   void heartbeat() {
-    if (!running.isEmpty()) {
-      queue.heartbeat(Set.copyOf(running));
+    stopOverdue();
+    Set<Long> ids = Set.copyOf(running.keySet());
+    if (!ids.isEmpty()) queue.heartbeat(ids);
+  }
+
+  /**
+   * Interrupts the tasks that have run longer than their type's limit, with a WARN that shows where each one stood. One
+   * that is still there at the next heartbeat is interrupted, and logged, again.
+   */
+  void stopOverdue() {
+    for (Run run : running.values()) {
+      Duration limit = timeouts.get(run.task.type());
+      if (limit == null || run.ran().compareTo(limit) < 0) continue;
+      boolean again = run.stopped();
+      StackTraceElement[] at = run.stop();
+      if (at == null) continue; // it ended just now
+      LOG.warn("Task {} ({}) {} after {} s, its limit is {} s; it was at{}", run.task.id(), run.task.type(),
+          again ? "has not ended yet and is interrupted again" : "is stopped", run.ran().toSeconds(), limit.toSeconds(),
+          stack(at));
     }
   }
 
-  private void run(Task task) {
+  private static String stack(StackTraceElement[] at) {
+    if (at.length == 0) return " an unknown place";
+    StringBuilder sb = new StringBuilder();
+    for (StackTraceElement e : at) sb.append("\n\tat ").append(e);
+    return sb.toString();
+  }
+
+  private void run(Run run) {
+    Task task = run.task;
     try {
-      handlers.get(task.type()).handle(task);
+      run.begin();
+      try {
+        handlers.get(task.type()).handle(task);
+      } finally {
+        run.end();
+      }
+      if (run.stopped()) { // it swallowed the interrupt: what it did meanwhile may be half of the work
+        stopped(run, null);
+        return;
+      }
       if (!queue.complete(task.id(), task.attempts())) {
         LOG.warn("Task {} ({}) attempt {} finished, but it was requeued or claimed again meanwhile; result ignored",
             task.id(), task.type(), task.attempts());
       }
     } catch (Throwable e) { // an Error must not leave the task RUNNING either
+      if (run.stopped()) { // whatever the interrupt was turned into: no outage, no budget
+        stopped(run, e);
+        return;
+      }
       ServiceDown down = serviceDownCause(e); // first: it wins over a wrapping outage or budget exception
       if (down != null) {
         Instant retryAt = comeBack(down);
@@ -284,20 +396,32 @@ public class TaskDispatcher implements DisposableBean {
         return;
       }
       LOG.warn("Task {} ({}) failed on attempt {}", task.id(), task.type(), task.attempts(), e);
-      try {
-        if (!queue.fail(task.id(), task.attempts(), truncate(e.toString()),
-            nonRetryable(e) ? task.attempts() : maxAttempts, backoff)) {
-          LOG.warn("Task {} ({}) attempt {} failed, but it was requeued or claimed again meanwhile; result ignored",
-              task.id(), task.type(), task.attempts());
-        }
-      } catch (Throwable e2) {
-        LOG.error("Could not record failure of task {}", task.id(), e2);
-      }
+      failed(task, e.toString(), nonRetryable(e) ? task.attempts() : maxAttempts);
     } finally {
-      running.remove(task.id());
+      running.remove(task.id(), run);
       runningByType.get(task.type()).decrementAndGet();
       inFlight.decrementAndGet();
       refill();
+    }
+  }
+
+  /** A task that ran past its time limit: a failed attempt, tried again after the backoff. */
+  private void stopped(Run run, @Nullable Throwable e) {
+    Task task = run.task;
+    String error = "Stopped after " + run.ran().toSeconds() + " s: longer than the limit of "
+        + timeouts.get(task.type()).toSeconds() + " s for " + task.type() + (e == null ? "" : " (" + e + ")");
+    LOG.warn("Task {} ({}) attempt {} ended: {}", task.id(), task.type(), task.attempts(), error);
+    failed(task, error, maxAttempts);
+  }
+
+  private void failed(Task task, String error, int attempts) {
+    try {
+      if (!queue.fail(task.id(), task.attempts(), truncate(error), attempts, backoff)) {
+        LOG.warn("Task {} ({}) attempt {} failed, but it was requeued or claimed again meanwhile; result ignored",
+            task.id(), task.type(), task.attempts());
+      }
+    } catch (Throwable e) {
+      LOG.error("Could not record failure of task {}", task.id(), e);
     }
   }
 

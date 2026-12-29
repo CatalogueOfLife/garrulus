@@ -408,7 +408,7 @@ public class PoliteHttp {
     if (refusedHosts.test(uri)) throw new HostRefused(redact(uri));
     if (trusted.trusts(uri)) return;
     try {
-      crawl.check(uri, r -> fetchRobots(r, refused, null), this);
+      crawl.check(uri, r -> fetchRobots(r, refused, null), this, null);
     } catch (UncheckedIOException e) { // robots.txt's host did not resolve
       URI safe = redact(uri);
       throw new HttpProblem(safe, 0, false, "Unknown host: " + safe, e.getCause());
@@ -995,7 +995,7 @@ public class PoliteHttp {
       if (crawled) {
         try {
           // robots.txt is read under the caller's refusals too: its redirect never reaches an excluded host
-          crawl.check(uri, r -> fetchRobots(r, refused, slotWait), this);
+          crawl.check(uri, r -> fetchRobots(r, refused, slotWait), this, slotWait);
         } catch (UncheckedIOException e) { // robots.txt's host did not resolve: get() asks once more
           throw e.getCause();
         }

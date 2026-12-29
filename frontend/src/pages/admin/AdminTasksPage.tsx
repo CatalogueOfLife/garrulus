@@ -100,7 +100,7 @@ function StateTime({ t, now }: { t: AdminTask; now: number }) {
 }
 
 /** The papers and journals a payload names, as links; the first three of a batch. */
-function PayloadLinks({ t }: { t: AdminTask }) {
+export function PayloadLinks({ t }: { t: AdminTask }) {
   const p = (t.payload ?? {}) as { workId?: number; ids?: unknown[]; sourceId?: number; sourceIds?: number[] };
   const works = p.workId !== undefined ? [p.workId] : t.type === 'LINK_WORK' && Array.isArray(p.ids) ? p.ids : [];
   const journals = p.sourceId !== undefined ? [p.sourceId] : p.sourceIds ?? [];

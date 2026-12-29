@@ -34,7 +34,8 @@ import tools.jackson.databind.JsonNode;
  * (robots.txt, delays, {@code search=no}), at most {@value #MAX_BYTES} bytes. A 404 or any other 4xx, a 3xx left over, a
  * body that is no rule array, one too large, robots.txt disallowing it or an unknown host: no reservation. A 5xx, 429, no
  * answer, a file not complete within {@code garrulus.http.tdmrep-timeout} (60 s, headers and body: a stalled body must
- * not hold the origin's lock) or robots.txt unreadable is an outage of the candidate ({@link HttpProblem}, retryable), remembered for an hour
+ * not hold the origin's lock, for which another request waits two minutes at most, {@link RuleFileLock}) or robots.txt
+ * unreadable is an outage of the candidate ({@link HttpProblem}, retryable), remembered for an hour
  * in memory. A file whose <em>first</em> rule reserves every path ({@code /}, {@code /*}, {@code *}) reserves the whole
  * origin: it is recorded as the host's TDM reservation ({@code crawl_host.tdm_reserved_at}), so every later check of
  * the host stops at once and the daily {@code PDF_STORE_SYNC} deletes its closed PDFs; a reservation of some paths only
@@ -57,7 +58,9 @@ public class TdmRep {
   private final Clock clock;
   private final Duration timeout;
   private final Map<String, Entry> entries = new ConcurrentHashMap<>();
-  private final Map<String, Object> locks = new ConcurrentHashMap<>();
+  private final Map<String, RuleFileLock> locks = new ConcurrentHashMap<>();
+  /** The longest wait for another thread that reads an origin's file; tests shorten it. */
+  Duration lockWait = RuleFileLock.MAX_WAIT;
 
   public TdmRep(PoliteHttp http, TdmRepMapper rows, Clock clock) {
     this(http, rows, clock, DEFAULT_TIMEOUT);
@@ -79,7 +82,12 @@ public class TdmRep {
 
   /**
    * True when the origin's TDMRep file reserves the URL; reads the file when it is not known or older than a day. An
-   * outage of the file is a retryable {@link HttpProblem}.
+   * outage of the file, or more than two minutes of waiting for another request that reads it, is a retryable {@link
+   * HttpProblem}.
+   *
+   * <p>Asked while this thread reads a site's robots.txt (for a hop of it), it answers from the rules in memory alone,
+   * however old, and waits for nothing ({@link RuleFileLock}): an unknown file reserves nothing there. Only a robots.txt
+   * is read at that point; every hop of the page itself is asked about on its own.
    */
   public boolean reserved(URI uri) {
     return reserved(uri, null);
@@ -88,12 +96,16 @@ public class TdmRep {
   /**
    * As {@link #reserved(URI)}; when the file (and the robots.txt before it) must be read, the wait for a limited host's
    * in-flight slot is at most {@code slotWait} (null: as long as it takes), past it a {@link HostBusy} and nothing is
-   * cached.
+   * cached. So is more than two minutes of waiting for another request that reads the file.
    */
   public boolean reserved(URI uri, @Nullable Duration slotWait) {
     if (http.trusts(uri)) return false;
     String key = CrawlPolicy.hostKey(uri);
     if (key == null) return false;
+    if (CrawlPolicy.readingRobots()) {
+      Entry known = entries.get(key);
+      return known != null && known.rules() != null && known.rules().reserved(uri);
+    }
     Entry e = entry(key, slotWait);
     if (e.outage() != null) throw e.outage();
     return e.rules() != null && e.rules().reserved(uri);
@@ -102,13 +114,17 @@ public class TdmRep {
   private Entry entry(String key, @Nullable Duration slotWait) {
     Entry e = entries.get(key);
     if (fresh(e)) return e;
-    synchronized (locks.computeIfAbsent(key, k -> new Object())) {
+    RuleFileLock lock = locks.computeIfAbsent(key, k -> new RuleFileLock());
+    lock.lock(URI.create(key + PATH), lockWait, slotWait);
+    try {
       e = entries.get(key);
       if (fresh(e)) return e;
       if (e == null) e = fromRow(key);
       if (!fresh(e)) e = fetch(key, slotWait);
       if (e != null) entries.put(key, e);
       return e;
+    } finally {
+      lock.unlock();
     }
   }
 
@@ -142,7 +158,8 @@ public class TdmRep {
       if (status >= 200 && status < 300 && r.body() != null) body = new String(r.body(), StandardCharsets.UTF_8);
     } catch (HttpProblem p) {
       if (Thread.currentThread().isInterrupted()) throw p; // says nothing about the site: not kept
-      if (p instanceof SitePaused) throw p; // nothing was sent, and the pause may end before the hour does
+      // nothing was sent, and the pause, or the other request that reads robots.txt, may end before the hour does
+      if (p instanceof SitePaused || p instanceof RuleFileBusy) throw p;
       if (p.retryable()) {
         LOG.info("TDMRep file of {} unavailable: {}", key, p.getMessage());
         return new Entry(null, clock.instant(), p); // an outage, kept an hour in memory only

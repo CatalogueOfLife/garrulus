@@ -1211,6 +1211,40 @@ class PdfRouteIT extends AbstractPostgresIT {
     assertThat(outcome(id, other(w) + "/pdf/fast.pdf")).isEqualTo("OK");
   }
 
+  /** The task's time limit cuts the download off: that says nothing about the candidate, which is tried again. */
+  @Test
+  void anInterruptedDownloadLeavesTheCandidateUntried(WireMockRuntimeInfo w) throws Exception {
+    grobid("0.8.2");
+    stubFor(get(urlEqualTo("/slow/a.pdf")).willReturn(aResponse().withHeader("Content-Type", "application/pdf")
+        .withBody(pdf("slow")).withFixedDelay(5_000)));
+    pdfAt("/pdf/next.pdf", pdf("next"));
+    long id = work(null);
+    candidate(id, site(w) + "/slow/a.pdf", "OPENALEX", null, false);
+    candidate(id, other(w) + "/pdf/next.pdf", "OPENALEX", null, false);
+    PdfRoute r = route(props(w));
+    Work work = w(id);
+    java.util.concurrent.CompletableFuture<Throwable> thrown = new java.util.concurrent.CompletableFuture<>();
+    Thread worker = Thread.ofVirtual().start(() -> {
+      try {
+        r.fetch(work, null);
+        thrown.complete(null);
+      } catch (Throwable e) {
+        thrown.complete(e);
+      }
+    });
+    for (int i = 0; i < 200 && com.github.tomakehurst.wiremock.client.WireMock.findAll(
+        getRequestedFor(urlEqualTo(TdmRep.PATH))).isEmpty(); i++) Thread.sleep(20);
+    Thread.sleep(500); // the download has begun
+
+    worker.interrupt();
+
+    assertThat(thrown.get(2, java.util.concurrent.TimeUnit.SECONDS)).isInstanceOf(
+        org.catalogueoflife.garrulus.indexer.http.HttpProblem.class).hasMessageStartingWith("Interrupted");
+    assertThat(outcome(id, site(w) + "/slow/a.pdf")).isNull();
+    assertThat(outcome(id, other(w) + "/pdf/next.pdf")).isNull();
+    verify(0, getRequestedFor(urlEqualTo("/pdf/next.pdf")));
+  }
+
   // ---- excluded hosts, per-host caps, a busy host
 
   private PdfRoute route(PdfProperties p, PoliteHttp h, ExcludedHosts excluded, boolean zobodatOn) {

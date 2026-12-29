@@ -111,6 +111,9 @@ public class AbstractTopUps {
         continue;
       } catch (IOException | RuntimeException e) {
         if (stats != null) stats.step("top-up " + t.service(), false, System.nanoTime() - t0);
+        if (Thread.currentThread().isInterrupted()) { // the task's time limit: a request cut off is no answer to keep
+          throw new IllegalStateException("Interrupted while asking " + t.service() + " about work " + cur.id(), e);
+        }
         if (HarvestOutage.retryable(e) != null || e instanceof ServiceOutageException) {
           if (reprocess) throw new ServiceOutageException(t.service(), clock.instant().plus(OUTAGE_DELAY), e);
           outage = true;

@@ -18,6 +18,7 @@ import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
 import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.link.DoiBatching;
+import org.catalogueoflife.garrulus.indexer.task.Interruptible;
 import org.catalogueoflife.garrulus.store.content.EuropePmcProbeMapper;
 import org.catalogueoflife.garrulus.store.work.Work;
 import org.jspecify.annotations.Nullable;
@@ -102,7 +103,7 @@ public class NcbiIdConverter {
     String key = DoiBatching.key(doi);
     Ids hit = cached(key);
     if (hit != null) return hit;
-    lock.lock();
+    Interruptible.lock(lock, "the PMC ID Converter request of another task");
     try {
       hit = cached(key); // a batch asked while this worker waited may have had it
       if (hit != null) return hit;

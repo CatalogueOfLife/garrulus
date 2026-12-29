@@ -195,3 +195,24 @@ the PMC route, waiting for the probe, which asks one batch at a time and sent 13
 - **Checked** on Europe PMC: 25 such DOIs gave the same records together and one by one; 48 SICI DOIs (2,972 characters, a URL of 4,897)
   were all found in 1.7 s.
 - Crossref, OpenAlex, Plazi and NCBI are asked in lists of another form and keep the narrow rule.
+
+## Amendment 2026-12-29: no worker waits for another without end
+
+On garrulus.app content stood still from 03:01 UTC: 8 of the 10 content workers hung for hours, all with new articles of one journal
+(Journal of Experimental Biology), about 700 works an hour instead of 54,000. A thread dump showed two of them waiting for each other
+and six queued behind.
+
+- **Why.** Before a PDF is asked for, two files of its site are read once a day, `robots.txt` and the TDMRep file, each under a lock
+  so that one worker reads it. The TDMRep file is read under the crawling policy: its lock first, then that of robots.txt. A
+  robots.txt is read under the caller's refusals, and the PDF route's refusals ask the TDMRep file: the locks the other way round.
+  It needs both files to be a day old within the same seconds, which the daily harvest brings about: it asks a journal's site at the
+  same time every day, first for one file and then for the other.
+- **Decision: one order.** While a worker reads a robots.txt, the TDMRep file is neither read nor waited for: the rules in memory
+  count, however old, and an unknown file reserves nothing for the robots.txt itself. Every hop of the page or PDF is asked about on its own, as before.
+- **Decision: a limit on every such wait.** A worker waits 2 minutes at most for another one that reads a rule file (each has a minute to
+  load), then its work comes back later. Nothing is remembered against the site.
+- **Decision: a limit on the whole task.** `RESOLVE_CONTENT` is stopped after 30 minutes (`garrulus.indexer.type-timeouts`): GROBID may
+  take 5 minutes for one PDF, and a work can have several. A stopped run is a failed attempt, whatever its handler made of the
+  interrupt, and none of its cut-off requests counts as an answer. The next hang, whatever its cause, so costs minutes, not a night, and
+  leaves its place in the log.
+- **Not stopped, only shown:** harvests and imports may run for hours. The admin Status page names every task that has run for over an hour.

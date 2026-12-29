@@ -307,6 +307,16 @@ public class ResolveContentHandler implements TaskHandler {
   private record FullText(@Nullable FetchedContent content, boolean routeDown, @Nullable Instant busyRetry,
       @Nullable Instant outageRetry, @Nullable Instant budgetRetry, @Nullable Instant lastResortRetry) {}
 
+  /**
+   * Ends the run when its thread was interrupted (the time limit of {@code TaskDispatcher}): a request that was cut off
+   * is no answer, so the next route is not asked and nothing is stored.
+   */
+  private static void endIfInterrupted(Work work) {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new IllegalStateException("Interrupted while looking for the text of work " + work.id());
+    }
+  }
+
   private FullText fullText(Work work, Source source, boolean freeOnly, boolean reprocess) {
     boolean down = false;
     Instant busyRetry = null;
@@ -314,6 +324,7 @@ public class ResolveContentHandler implements TaskHandler {
     Instant budgetRetry = null;
     Instant lastResortRetry = null;
     for (ContentRoute r : routes) {
+      endIfInterrupted(work); // whatever the route before made of it
       try {
         if (freeOnly && r.paid()) continue;
         // a route of last resort only when every earlier route answered: one that is down may have the open text
@@ -351,6 +362,7 @@ public class ResolveContentHandler implements TaskHandler {
         LOG.warn("Route {} failed for work {}: {}", r.route(), work.id(), e.toString());
       }
     }
+    endIfInterrupted(work);
     return new FullText(null, down, busyRetry, outageRetry, budgetRetry, lastResortRetry);
   }
 

@@ -517,7 +517,7 @@ class CrawlPolicyTest {
       HttpProblem p = assertThrows(HttpProblem.class, () -> policy.check(feed, u -> {
         Thread.currentThread().interrupt();
         throw new HttpProblem(u, 0, false, "Interrupted: " + u, new InterruptedException());
-      }, http));
+      }, http, null));
       assertFalse(p instanceof CrawlRefused, p.toString());
       assertTrue(Thread.currentThread().isInterrupted());
     } finally {
@@ -547,12 +547,12 @@ class CrawlPolicyTest {
         Thread.currentThread().interrupt();
       }
       throw new HttpProblem(u, 404, false, "x", null);
-    }, http));
+    }, http, null));
     assertTrue(fetching.await(5, java.util.concurrent.TimeUnit.SECONDS));
     java.util.concurrent.atomic.AtomicReference<Throwable> thrown = new java.util.concurrent.atomic.AtomicReference<>();
     Thread waiter = Thread.ofPlatform().start(() -> {
       try {
-        policy.check(feed, u -> fail("the waiter must not fetch"), http);
+        policy.check(feed, u -> fail("the waiter must not fetch"), http, null);
       } catch (Throwable e) {
         thrown.set(e);
       }

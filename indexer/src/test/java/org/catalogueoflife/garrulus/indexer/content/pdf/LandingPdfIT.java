@@ -205,6 +205,30 @@ class LandingPdfIT extends AbstractPostgresIT {
   }
 
   @Test
+  void aLandingPageCutOffByTheTaskLimitIsNotRemembered(WireMockRuntimeInfo w) throws Exception {
+    stubFor(get(urlEqualTo("/doi/" + DOI)).willReturn(aResponse().withFixedDelay(5_000).withBody("<html></html>")));
+    long id = work(DOI, "LIVE");
+    LandingPdf landing = landing(w);
+    Work work = w(id);
+    java.util.concurrent.CompletableFuture<Throwable> thrown = new java.util.concurrent.CompletableFuture<>();
+    Thread worker = Thread.ofVirtual().start(() -> {
+      try {
+        landing.find(work);
+        thrown.complete(null);
+      } catch (Throwable e) {
+        thrown.complete(e);
+      }
+    });
+    Thread.sleep(1_000); // the page is being read
+
+    worker.interrupt();
+
+    assertThat(thrown.get(2, java.util.concurrent.TimeUnit.SECONDS)).isInstanceOf(
+        org.catalogueoflife.garrulus.indexer.http.HttpProblem.class).hasMessageStartingWith("Interrupted");
+    assertThat(tried(id)).isFalse();
+  }
+
+  @Test
   void backfillWorkGetsNoLanding(WireMockRuntimeInfo w) {
     long id = work(DOI, "BACKFILL");
 

@@ -140,7 +140,8 @@ public class LandingPdf implements PdfCandidateFallback {
       LOG.debug("Landing page of work {} not read: {}", w.id(), e.getMessage());
       return null;
     } catch (HttpProblem e) {
-      if (e.retryable()) throw e; // an outage: asked again next time
+      // an outage, or the task's time limit cut the request off: asked again next time
+      if (e.retryable() || Thread.currentThread().isInterrupted()) throw e;
       LOG.debug("Landing page of work {} unreadable: {}", w.id(), e.getMessage());
       return null;
     }

@@ -10,6 +10,7 @@ import classes from './admin.module.css';
 import { QueryState, errMessage } from './adminUi';
 import { ServicesSection } from './ServicesSection';
 import { NestedTable, bytesText, seconds, useTabParam } from './adminTables';
+import { LongRunningTasks } from './LongRunningTasks';
 import { SearchIndexSection } from './SearchIndexSection';
 import { LicencePagesSection } from './LicencePagesSection';
 import { NoCounts, StatusAge, useAdminStatus } from './useAdminStatus';
@@ -176,7 +177,7 @@ function PdfStore({ pdf }: { pdf: PdfStatus }) {
 const TABS = ['services', 'harvest', 'http', 'index', 'pdf', 'licences'] as const;
 
 /**
- * The indexer's state in tabs, one shown at a time: Services first; harvest runs, API usage and the feed lead; outbound
+ * The tasks that have run for more than an hour, when there are any, above the indexer's state in tabs, one shown at a time: Services first; harvest runs, API usage and the feed lead; outbound
  * HTTP; the index (works, journals, releases, backfill runs, finder rollouts); the PDF store; unmapped licences. The task
  * counts and the task flow are on the Tasks page.
  */
@@ -192,6 +193,7 @@ export function AdminStatusPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>Status</h1>
+      <LongRunningTasks />
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="services">Services</Tabs.Tab>

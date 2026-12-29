@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { AdminStatusPage } from './AdminStatusPage';
@@ -12,6 +12,7 @@ describe('AdminStatusPage', () => {
     server.use(
       http.get('/api/admin/http', () => HttpResponse.json({ hours: 24, periods: 0, hosts: [], steps: [] })),
       http.get('/api/admin/services', () => HttpResponse.json([])),
+      http.get('/api/admin/tasks', () => HttpResponse.json({ total: 0, errors: [], items: [] })),
       http.get('/api/admin/search', () => HttpResponse.json({
         alias: 'garrulus-v1', version: 1, live: null, building: null, outbox: { rows: 0, oldestSeconds: 0 },
         failures: [], nodes: [], esError: null,
@@ -187,6 +188,33 @@ describe('AdminStatusPage', () => {
     renderApp(<AdminStatusPage />, '/admin/status?tab=http');
     expect(await screen.findByRole('columnheader', { name: 'Stopped' })).toBeInTheDocument();
     expect(await screen.findByText('4,321')).toBeInTheDocument();
+  });
+  it('namesTheTasksThatHaveRunForOverAnHour', async () => {
+    const asked: string[] = [];
+    const running = (id: number, type: string, minutes: number, payload: unknown) => ({
+      id, type, payload, priority: 'LIVE', state: 'RUNNING', attempts: 1, runAfter: '2026-12-29T03:00:00Z',
+      created: '2026-12-29T03:00:00Z', started: new Date(Date.now() - minutes * 60_000).toISOString() });
+    server.use(http.get('/api/admin/tasks', ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return HttpResponse.json({ total: 4, errors: [], items: [running(1, 'FIND_NAMES', 1, { workId: 5 }),
+        running(2, 'HARVEST_OAI', 61, { sourceId: 9 }), running(3, 'RESOLVE_CONTENT', 390, { workId: 1562694 }),
+        { ...running(4, 'LINK_WORK', 0, {}), started: null }] });
+    }));
+    renderApp(<AdminStatusPage />, '/admin/status');
+    const note = await screen.findByRole('region', { name: 'Tasks running for over an hour' });
+    expect(within(note).getByRole('heading', { name: '2 tasks have been running for over an hour' })).toBeInTheDocument();
+    // the longest first
+    expect(within(note).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['3', '2']);
+    expect(within(note).getByText('6.5 h')).toBeInTheDocument();
+    expect(within(note).getByRole('link', { name: 'paper 1562694' })).toHaveAttribute('href', '/work/1562694');
+    expect(within(note).getByRole('link', { name: 'RESOLVE_CONTENT' })).toHaveAttribute('href',
+      '/admin/tasks?tab=list&type=RESOLVE_CONTENT&state=RUNNING');
+    expect(asked).toEqual(['?state=RUNNING&limit=500']);
+  });
+  it('saysNothingWhileNoTaskRunsLong', async () => {
+    renderApp(<AdminStatusPage />, '/admin/status');
+    expect(await screen.findByText('No services registered yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/running for over an hour/)).toBeNull();
   });
   it('formatsSeconds', () => {
     expect(seconds(0.68)).toBe('0.7 s');

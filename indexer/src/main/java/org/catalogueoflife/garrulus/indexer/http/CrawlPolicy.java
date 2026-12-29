@@ -17,7 +17,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,8 +35,9 @@ import org.slf4j.LoggerFactory;
  *   {@value #TTL_HOURS} hours in memory and in {@code crawl_host}, so a restart reads the row instead of the file. 2xx:
  *   its rules; 3xx left over and 4xx: everything allowed; 5xx, 429 or no answer: everything refused
  *   ({@link CrawlRefused.Reason#ROBOTS_UNAVAILABLE}, retryable: an outage) and asked again after an hour. A host's
- *   file is fetched once (no retries) by one thread at a time; a thread waiting for it can be interrupted, and an
- *   interrupted fetch is neither cached nor stored. A file over {@value #MAX_ROBOTS_BYTES} bytes is cut there.</li>
+ *   file is fetched once (no retries) by one thread at a time; the others wait for it, two minutes at most ({@link
+ *   RuleFileLock}). A waiting thread can be interrupted, and an interrupted fetch is neither cached nor stored. A file
+ *   over {@value #MAX_ROBOTS_BYTES} bytes is cut there.</li>
  *   <li><b>Spacing</b>, set on the host's limiter when its robots.txt is read: at least {@code minDelay} unless
  *   {@code hostDelays} names the host or {@code garrulus.http.min-interval.<host>} configures it; a {@code Crawl-delay}
  *   raises it, capped at {@value #MAX_CRAWL_DELAY_SECONDS} s. An interval is never lowered.</li>
@@ -85,6 +85,10 @@ public class CrawlPolicy {
   private final Set<String> cappedLogged = ConcurrentHashMap.newKeySet();
   /** Host names (lower case) with a TDM reservation recorded for any of their origins. */
   private final Set<String> reservedHostNames = ConcurrentHashMap.newKeySet();
+  /** The origin whose robots.txt the current thread reads, see {@link #readingRobots()}. */
+  private static final ScopedValue<String> READING_ROBOTS = ScopedValue.newInstance();
+  /** The longest wait for another thread that reads a robots.txt; tests shorten it. */
+  Duration lockWait = RuleFileLock.MAX_WAIT;
   /** Host names already looked up in {@code crawl_host} for {@link #tdmReservedHost(URI)}. */
   private final Set<String> checkedHostNames = ConcurrentHashMap.newKeySet();
 
@@ -110,10 +114,9 @@ public class CrawlPolicy {
     this.off = true;
   }
 
-  /** What is known of one origin. {@code fetching} is held while its robots.txt is read (interruptibly); the monitor
-   * guards state changes. */
+  /** What is known of one origin. {@code fetching} is held while its robots.txt is read; the monitor guards state changes. */
   private static final class Slot {
-    final ReentrantLock fetching = new ReentrantLock();
+    final RuleFileLock fetching = new RuleFileLock();
     volatile @Nullable State state;
     volatile @Nullable Instant tdmReserved;
     volatile boolean tdmLoaded;
@@ -148,27 +151,25 @@ public class CrawlPolicy {
    * stale ({@code robotsFetch}: one GET that is not checked itself, spaced on the host's limiter). Sets the host's
    * spacing on {@code http} whenever robots.txt is (re)read. A robots.txt whose host does not resolve, or whose
    * redirect names a host the caller refuses ({@link HostRefused}), throws that {@link HttpProblem} as it is (nothing is
-   * cached).
+   * cached). While another thread reads the file this one waits, two minutes at most ({@link RuleFileLock}): then a
+   * {@link HostBusy} with a {@code slotWait}, else a {@link RuleFileBusy}.
    */
-  public void check(URI uri, Function<URI, HttpResponse<byte[]>> robotsFetch, PoliteHttp http) {
+  public void check(URI uri, Function<URI, HttpResponse<byte[]>> robotsFetch, PoliteHttp http,
+      @Nullable Duration slotWait) {
     if (off) return;
     String key = hostKey(uri);
     if (key == null) return;
     Slot slot = slots.computeIfAbsent(key, k -> new Slot());
     State s = slot.state;
     if (s == null || s.expired(clock.instant())) {
-      try {
-        slot.fetching.lockInterruptibly();
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        URI safe = PoliteHttp.redact(uri);
-        throw new HttpProblem(safe, 0, false, "Interrupted: " + safe, e);
-      }
+      slot.fetching.lock(uri, lockWait, slotWait);
       try {
         s = slot.state;
         if (s == null || s.expired(clock.instant())) {
           State read = s == null ? fromRow(key, slot) : null;
-          if (read == null || read.expired(clock.instant())) read = fetch(key, robotsFetch);
+          if (read == null || read.expired(clock.instant())) {
+            read = ScopedValue.where(READING_ROBOTS, key).call(() -> fetch(key, robotsFetch));
+          }
           synchronized (slot) {
             slot.state = s = read;
           }
@@ -179,6 +180,14 @@ public class CrawlPolicy {
       }
     }
     refuseUnlessAllowed(key, uri, s);
+  }
+
+  /**
+   * True while the current thread reads a site's robots.txt, and so holds its lock: whatever is asked on the way (the
+   * caller's refusals are asked for every hop) must not wait for the lock of another rule file, nor read one.
+   */
+  static boolean readingRobots() {
+    return READING_ROBOTS.isBound();
   }
 
   /**

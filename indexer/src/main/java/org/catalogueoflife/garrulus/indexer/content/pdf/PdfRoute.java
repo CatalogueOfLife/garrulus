@@ -500,6 +500,7 @@ public class PdfRoute implements ContentRoute {
       } catch (HostBusy b) { // that host's TDMRep file is due again and cannot be read now, as above
         return Attempt.busy(b);
       } catch (HttpProblem p) {
+        if (Thread.currentThread().isInterrupted()) throw p; // as below
         return p.retryable() ? Attempt.asked(DOWN) : Attempt.skipped(HOST_SKIPPED);
       }
     } catch (ResponseTooLarge e) {
@@ -509,6 +510,7 @@ public class PdfRoute implements ContentRoute {
       usage.reserve(usageKey, today, -1);
       return Attempt.asked(DOWN);
     } catch (HttpProblem e) {
+      if (Thread.currentThread().isInterrupted()) throw e; // the task's time limit says nothing about the candidate
       if (e.status() == 429 || e instanceof ChallengeRefused) {
         // counted on the host that answered (PoliteHttp names the last hop), as the other refusals; an Anubis page
         // that was not answered is one too

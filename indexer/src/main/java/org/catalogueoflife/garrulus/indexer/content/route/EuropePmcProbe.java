@@ -15,6 +15,7 @@ import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
 import org.catalogueoflife.garrulus.indexer.http.PoliteHttp;
 import org.catalogueoflife.garrulus.indexer.layer.europepmc.EuropePmcSearchClient;
 import org.catalogueoflife.garrulus.indexer.link.DoiBatching;
+import org.catalogueoflife.garrulus.indexer.task.Interruptible;
 import org.catalogueoflife.garrulus.store.content.EuropePmcProbeMapper;
 import org.catalogueoflife.garrulus.store.content.EuropePmcProbeRow;
 import org.catalogueoflife.garrulus.store.work.Work;
@@ -104,7 +105,7 @@ public class EuropePmcProbe {
     Instant since = clock.instant().minus(ttl);
     EuropePmcProbeRow row = store.get(me.key(), since);
     if (row != null) return answer(row);
-    lock.lock();
+    Interruptible.lock(lock, "the Europe PMC search of another task");
     try {
       row = store.get(me.key(), since); // a batch asked while this worker waited may have had it
       if (row != null) return answer(row);
