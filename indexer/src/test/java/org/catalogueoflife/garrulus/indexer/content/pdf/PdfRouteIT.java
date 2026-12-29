@@ -73,6 +73,8 @@ import org.catalogueoflife.garrulus.store.work.WorkMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -424,10 +426,12 @@ class PdfRouteIT extends AbstractPostgresIT {
     assertThat(refusals(site(w))).isZero();
   }
 
-  @Test
-  void refusalsSkipTheHostAfterFive(WireMockRuntimeInfo w) {
+  /** 400 is what api.wiley.com answers a request without a token. */
+  @ParameterizedTest
+  @ValueSource(ints = {400, 401, 403})
+  void refusalsSkipTheHostAfterFive(int status, WireMockRuntimeInfo w) {
     grobid("0.8.2");
-    stubFor(get(urlPathMatching("/r/.*")).willReturn(aResponse().withStatus(403).withBody("Forbidden")));
+    stubFor(get(urlPathMatching("/r/.*")).willReturn(aResponse().withStatus(status)));
     long id = work(null);
     for (int i = 1; i <= 6; i++) candidate(id, site(w) + "/r/" + i + ".pdf", "OPENALEX", null, false);
 

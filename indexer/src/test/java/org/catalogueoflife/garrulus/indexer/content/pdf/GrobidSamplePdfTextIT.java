@@ -46,6 +46,8 @@ import org.catalogueoflife.garrulus.store.net.PublicHost;
 import org.catalogueoflife.garrulus.store.usage.ApiUsageMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -290,11 +292,13 @@ class GrobidSamplePdfTextIT extends AbstractPostgresIT {
     return getAllServeEvents().stream().filter(e -> e.getRequest().getUrl().equals(path)).toList();
   }
 
-  @Test
-  void aPageInsteadOfAPdfGivesNothingAndCountsARefusal(WireMockRuntimeInfo w) {
+  /** A login page, or api.wiley.com's 400 to a request without a token. */
+  @ParameterizedTest
+  @ValueSource(ints = {200, 400})
+  void aPageInsteadOfAPdfGivesNothingAndCountsARefusal(int status, WireMockRuntimeInfo w) {
     grobid(PdfRouteIT.tei());
-    stubFor(get(urlEqualTo("/pdf/login.pdf")).willReturn(aResponse().withHeader("Content-Type", "text/html")
-        .withBody("<html><body>Please log in</body></html>")));
+    stubFor(get(urlEqualTo("/pdf/login.pdf")).willReturn(aResponse().withStatus(status)
+        .withHeader("Content-Type", "text/html").withBody("<html><body>Please log in</body></html>")));
     SamplePdfText.Result r = sampler(props(w, 5000), http, ExcludedHosts.of(), false)
         .text(URI.create(site(w) + "/pdf/login.pdf"));
     assertThat(r).isEqualTo(SamplePdfText.Result.NONE);

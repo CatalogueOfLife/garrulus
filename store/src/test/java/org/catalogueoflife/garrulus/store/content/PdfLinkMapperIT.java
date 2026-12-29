@@ -50,7 +50,7 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
   }
 
   @Test
-  void hostOutcomesCountTriedOkRefusedAndSkipped() {
+  void hostOutcomesCountTriedOkDownForbiddenAndSkipped() {
     long w = work("NO_TEXT", null, null);
     String a = "https://Tok:pw@Host-Outcome-A.example:8443/";
     String b = "https://host-outcome-b.example/";
@@ -65,16 +65,19 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
     jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '40 days' WHERE url = ?", b + "1.pdf");
     links.setOutcome(w, b + "2.pdf", "HOST_SKIPPED");
     links.addAll(w, List.of(new PdfCandidate(b + "3.pdf", "FEED", null, false),
-        new PdfCandidate(b + "4.pdf", "FEED", null, false), new PdfCandidate(a + "5.pdf", "OAI", null, false)));
+        new PdfCandidate(b + "4.pdf", "FEED", null, false), new PdfCandidate(a + "5.pdf", "OAI", null, false),
+        new PdfCandidate(a + "6.pdf", "OAI", null, false), new PdfCandidate(a + "7.pdf", "OAI", null, false)));
     links.setOutcome(w, b + "3.pdf", "TDM_RESERVED");
     links.setOutcome(w, b + "4.pdf", "CAPPED");
     links.setOutcome(w, a + "5.pdf", "SEARCH_OPT_OUT");
+    links.setOutcome(w, a + "6.pdf", "DOWN");
+    links.setOutcome(w, a + "7.pdf", "BUSY");
     var rows = links.hostOutcomes(java.time.Instant.now().minus(java.time.Duration.ofDays(30)), 1000).stream()
         .filter(r -> r.host().startsWith("host-outcome-")).toList();
-    // tried: a request went out (not skipped, reserved or capped); refused: robots.txt or search=no; skipped: TDM
-    // reservations and hosts skipped after refusals
-    assertThat(rows).containsExactly(new PdfLinkMapper.HostOutcome("host-outcome-a.example", 4, 1, 2, 0),
-        new PdfLinkMapper.HostOutcome("host-outcome-b.example", 0, 0, 0, 2));
+    // tried: neither forbidden, skipped, capped nor busy; forbidden: robots.txt, search=no, a TDM reservation; skipped:
+    // hosts skipped after refusals; most candidates first, whatever became of them
+    assertThat(rows).containsExactly(new PdfLinkMapper.HostOutcome("host-outcome-a.example", 3, 1, 1, 2, 0),
+        new PdfLinkMapper.HostOutcome("host-outcome-b.example", 0, 0, 0, 1, 1));
     assertThat(links.hostOutcomes(java.time.Instant.now().minus(java.time.Duration.ofDays(30)), 1)).hasSize(1);
   }
 

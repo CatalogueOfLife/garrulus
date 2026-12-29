@@ -19,7 +19,8 @@
       <arg column="host" javaType="string"/>
       <arg column="tried" javaType="_long"/>
       <arg column="ok" javaType="_long"/>
-      <arg column="refused" javaType="_long"/>
+      <arg column="down" javaType="_long"/>
+      <arg column="forbidden" javaType="_long"/>
       <arg column="skipped" javaType="_long"/>
     </constructor>
   </resultMap>
@@ -44,15 +45,17 @@
   </update>
 
   <select id="hostOutcomes" resultMap="hostOutcome">
-    SELECT host, count(*) FILTER (WHERE outcome NOT IN ('HOST_SKIPPED', 'TDM_RESERVED', 'CAPPED', 'BUSY', 'EXCLUDED_HOST')) AS tried,
+    SELECT host, count(*) FILTER (WHERE outcome NOT IN ('ROBOTS', 'SEARCH_OPT_OUT', 'TDM_RESERVED', 'HOST_SKIPPED',
+                                                        'EXCLUDED_HOST')) AS tried,
            count(*) FILTER (WHERE outcome = 'OK') AS ok,
-           count(*) FILTER (WHERE outcome IN ('ROBOTS', 'SEARCH_OPT_OUT')) AS refused,
-           count(*) FILTER (WHERE outcome IN ('TDM_RESERVED', 'HOST_SKIPPED', 'EXCLUDED_HOST')) AS skipped
+           count(*) FILTER (WHERE outcome = 'DOWN') AS down,
+           count(*) FILTER (WHERE outcome IN ('ROBOTS', 'SEARCH_OPT_OUT', 'TDM_RESERVED')) AS forbidden,
+           count(*) FILTER (WHERE outcome IN ('HOST_SKIPPED', 'EXCLUDED_HOST')) AS skipped
     FROM (SELECT outcome, lower(regexp_replace(substring(url from '^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)'),
                                                '^[^@]*@|:[0-9]*$', '', 'g')) AS host
-          FROM work_pdf_link WHERE last_try &gt;= #{since} AND outcome IS NOT NULL) t
+          FROM work_pdf_link WHERE last_try &gt;= #{since} AND outcome NOT IN ('CAPPED', 'BUSY')) t
     WHERE host IS NOT NULL AND host &lt;&gt; ''
-    GROUP BY host ORDER BY tried DESC, host LIMIT #{limit}
+    GROUP BY host ORDER BY count(*) DESC, host LIMIT #{limit}
   </select>
 
   <select id="hasCandidates" resultType="boolean">

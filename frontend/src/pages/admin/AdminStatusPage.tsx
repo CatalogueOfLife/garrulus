@@ -134,11 +134,12 @@ function OutboundHttp() {
 
 const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
-function RowsTable({ title, rows }: { title: string; rows: Record<string, unknown>[] }) {
+function RowsTable({ title, rows, note }: { title: string; rows: Record<string, unknown>[]; note?: string }) {
   const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   return (
     <section className={classes.section}>
       <h2>{title}</h2>
+      {note && rows.length > 0 && <p className={classes.muted}>{note}</p>}
       {rows.length === 0 ? <p className={classes.muted}>None.</p> : (
         <div className={classes.tableWrap}><table className={classes.table}>
           <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
@@ -161,15 +162,19 @@ export function feedLeadText(l: FeedLead | null | undefined): string {
 
 /**
  * The PDF route's trees (files, size), this month's growth, today's downloads (live and backfill caps apart), and the
- * hosts it asked most: tried, ok, refused (robots.txt, search=no) and skipped (TDM reservations, skipped hosts).
+ * hosts with most PDF links.
  */
+const PDF_HOSTS_NOTE = 'Down is the part of tried that met errors, no answer or a paused site. Forbidden: the site’s own '
+  + 'rules (robots.txt, search opt-out, text-mining reservation) rule its PDFs out, so they are never asked for. Skipped: '
+  + 'left alone for 30 days after five refusals in a row, or excluded by us.';
+
 function PdfStore({ pdf }: { pdf: PdfStatus }) {
   const used = pdf.usageToday ?? {};
   return (
     <>
       <RowsTable title="PDF store" rows={pdf.stores.map((s) => ({ store: s.store, files: s.files, size: bytesText(s.bytes) }))} />
       <p>PDF downloads today: {used.PDF ?? 0}, backfill {used.PDF_BACKFILL ?? 0} (landing pages {used.PDF_LANDING ?? 0}); added in 30 days: {bytesText(pdf.bytesLast30Days)}</p>
-      <RowsTable title="PDF hosts, last 30 days" rows={pdf.hosts} />
+      <RowsTable title="PDF hosts, last 30 days" rows={pdf.hosts} note={PDF_HOSTS_NOTE} />
     </>
   );
 }

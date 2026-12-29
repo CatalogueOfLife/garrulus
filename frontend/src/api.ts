@@ -808,14 +808,14 @@ export interface AdminStatus {
 }
 /**
  * Per tree files (distinct by sha256) and bytes; bytes fetched in 30 days (a shared file once); today's PDF,
- * PDF_BACKFILL and PDF_LANDING calls; hosts by candidates tried over 30 days (refused: robots.txt or search=no;
- * skipped: a TDM reservation or a host skipped after refusals).
+ * PDF_BACKFILL and PDF_LANDING calls; hosts with most candidates over 30 days (ok and down are part of
+ * tried; forbidden: robots.txt, search=no or a TDM reservation; skipped: after refusals in a row, or excluded).
  */
 export interface PdfStatus {
   stores: { store: 'OPEN' | 'CLOSED'; files: number; bytes: number }[];
   bytesLast30Days: number;
   usageToday: Record<string, number>;
-  hosts: { host: string; tried: number; ok: number; refused: number; skipped: number }[];
+  hosts: { host: string; tried: number; ok: number; down: number; forbidden: number; skipped: number }[];
 }
 /** How a task type flows; run times in seconds over the last hour, `oldestDue` the earliest run_after of a due task. */
 export interface TaskFlow {

@@ -322,11 +322,12 @@ class AdminStatusControllerIT extends AbstractPostgresIT {
     assertThat(s.at("/pdf/hosts/0/host").asString()).isEqualTo("h1.example");
     assertThat(s.at("/pdf/hosts/0/tried").asLong()).isEqualTo(2);
     assertThat(s.at("/pdf/hosts/0/ok").asLong()).isEqualTo(1);
-    assertThat(s.at("/pdf/hosts/0/refused").asLong()).isEqualTo(0);
+    assertThat(s.at("/pdf/hosts/0/down").asLong()).isEqualTo(0);
+    assertThat(s.at("/pdf/hosts/0/forbidden").asLong()).isEqualTo(0);
     assertThat(s.at("/pdf/hosts/1/host").asString()).isEqualTo("h2.example");
-    assertThat(s.at("/pdf/hosts/1/tried").asLong()).isEqualTo(1);
-    assertThat(s.at("/pdf/hosts/1/refused").asLong()).isEqualTo(1);
-    assertThat(s.at("/pdf/hosts/1/skipped").asLong()).isEqualTo(1);
+    assertThat(s.at("/pdf/hosts/1/tried").asLong()).isEqualTo(0);
+    assertThat(s.at("/pdf/hosts/1/forbidden").asLong()).isEqualTo(2);
+    assertThat(s.at("/pdf/hosts/1/skipped").asLong()).isEqualTo(0);
     jdbc.update("DELETE FROM work_pdf_link");
     jdbc.update("DELETE FROM work_pdf");
   }

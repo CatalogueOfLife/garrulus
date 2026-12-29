@@ -98,8 +98,8 @@ import org.springframework.stereotype.Component;
  *       {@code search=no} ({@code SEARCH_OPT_OUT}) refuse it; a body over {@code max-bytes} is {@code TOO_LARGE};</li>
  *   <li>a TDM reservation seen on the answer (header, start or final URL): the bytes are dropped
  *       ({@code TDM_RESERVED});</li>
- *   <li>anything but a 2xx {@code application/pdf} or a body starting {@code %PDF-} is {@code NOT_PDF}; a 401, 403, 429
- *       or a 2xx HTML page (login, bot challenge) also counts as a refusal of the host (a 404 does not);</li>
+ *   <li>anything but a 2xx {@code application/pdf} or a body starting {@code %PDF-} is {@code NOT_PDF}; a 400, 401, 403,
+ *       429 or a 2xx HTML page (login, bot challenge) also counts as a refusal of the host (a 404 does not);</li>
  *   <li>a host that is down (5xx, no answer, robots.txt unreadable) is {@code DOWN} and counts no refusal; when every
  *       candidate asked was down the route throws {@link ServiceOutageException} ({@link #HOSTS_DOWN}, 30 minutes);</li>
  *   <li>GROBID is asked for its version (cached an hour) before any download or landing-page read: GROBID down is
@@ -535,8 +535,7 @@ public class PdfRoute implements ContentRoute {
     boolean ok = status >= 200 && status < 300;
     boolean pdf = ok && body.length > 0 && (type.startsWith("application/pdf") || startsWithPdf(body));
     if (!pdf) {
-      // a refusal: 401, 403, 429, or a page served instead of the PDF (a login page, a bot challenge); a 404 is none
-      if (status == 401 || status == 403 || status == 429 || ok && html(type, body)) refused(finKey);
+      if (refusal(status, type, body)) refused(finKey);
       return Attempt.asked(NOT_PDF);
     }
     hosts.pdfAccepted(finKey);
@@ -675,6 +674,15 @@ public class PdfRoute implements ContentRoute {
       if (b[i] != PDF_MAGIC[i]) return false;
     }
     return true;
+  }
+
+  /**
+   * An answer without a PDF that says the host gives us none: 401, 403, 429, a 400 (api.wiley.com's to a request without
+   * a token), or a 2xx page served instead (a login page, a bot challenge). A 404 or another 4xx is about that PDF only.
+   */
+  static boolean refusal(int status, String type, byte[] body) {
+    return status == 400 || status == 401 || status == 403 || status == 429
+        || status >= 200 && status < 300 && html(type, body);
   }
 
   /** An HTML page (a login page, a bot challenge), by its type or its first bytes. */

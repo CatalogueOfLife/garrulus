@@ -20,17 +20,18 @@ public interface PdfLinkMapper {
   }
 
   /**
-   * One host's candidates since a time: {@code tried} (a recorded outcome other than {@code HOST_SKIPPED},
-   * {@code TDM_RESERVED}, {@code EXCLUDED_HOST}, {@code CAPPED} and {@code BUSY}: the host was asked or its robots.txt
-   * read), {@code ok} (outcome {@code OK}), {@code refused} (the site said no: {@code ROBOTS}, {@code SEARCH_OPT_OUT})
-   * and {@code skipped} (not asked: {@code TDM_RESERVED}, {@code HOST_SKIPPED}, {@code EXCLUDED_HOST}).
+   * One host's candidates since a time: {@code tried} (any outcome not named below as forbidden or skipped, and not
+   * {@code CAPPED} or {@code BUSY}), of these {@code ok} (outcome {@code OK}) and {@code down} ({@code DOWN}: errors, no
+   * answer, or nothing sent because the site is paused); {@code forbidden} (never asked for, by the site's own rules:
+   * {@code ROBOTS}, {@code SEARCH_OPT_OUT}, {@code TDM_RESERVED}) and {@code skipped} (not asked by us:
+   * {@code HOST_SKIPPED} after refusals, {@code EXCLUDED_HOST}).
    */
-  record HostOutcome(String host, long tried, long ok, long refused, long skipped) {
+  record HostOutcome(String host, long tried, long ok, long down, long forbidden, long skipped) {
   }
 
   /**
-   * The hosts (lower-case host name of the candidate URL, no user info or port) with the most candidates tried at or
-   * after {@code since}, at most {@code limit}, most tried first.
+   * The hosts (lower-case host name of the candidate URL, no user info or port) with the most candidates tried,
+   * forbidden or skipped at or after {@code since}, at most {@code limit}, most first.
    */
   List<HostOutcome> hostOutcomes(@Param("since") Instant since, @Param("limit") int limit);
 

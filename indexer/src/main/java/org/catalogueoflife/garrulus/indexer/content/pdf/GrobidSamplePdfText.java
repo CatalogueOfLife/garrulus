@@ -59,7 +59,7 @@ import org.springframework.stereotype.Component;
  *       UTC day ({@link ServiceOutageException}), as no sample of a half-read series is wanted;</li>
  *   <li>the host's in-flight slot is waited for {@value #SLOT_WAIT_SECONDS} seconds at most: busy gives
  *       {@link SamplePdfText.Result#LATER}, nothing sent and no cap spent;</li>
- *   <li>a body that is no PDF, too large, a refusal (401, 403, 429, an HTML page: counted as a refusal of the host
+ *   <li>a body that is no PDF, too large, a refusal (400, 401, 403, 429, an HTML page: counted as a refusal of the host
  *       like the PDF route does) or one GROBID cannot read gives none; GROBID or the host down is a
  *       {@link ServiceOutageException} or a retryable {@link HttpProblem}, so the task is deferred.</li>
  * </ul>
@@ -175,7 +175,7 @@ public class GrobidSamplePdfText implements SamplePdfText {
     boolean ok = status >= 200 && status < 300;
     boolean isPdf = ok && body.length > 0 && (type.startsWith("application/pdf") || PdfRoute.startsWithPdf(body));
     if (!isPdf) {
-      if (status == 401 || status == 403 || status == 429 || ok && PdfRoute.html(type, body)) refused(finKey);
+      if (PdfRoute.refusal(status, type, body)) refused(finKey);
       return Result.NONE;
     }
     hosts.pdfAccepted(finKey);

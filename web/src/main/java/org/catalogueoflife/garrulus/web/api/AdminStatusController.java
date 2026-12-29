@@ -89,9 +89,8 @@ public class AdminStatusController {
   /**
    * The PDF route's store: per tree ({@code OPEN}, {@code CLOSED}) the files (distinct by sha256) and bytes, the bytes
    * fetched in the last 30 days (a shared file once), today's (UTC) {@code PDF}, {@code PDF_BACKFILL} and
-   * {@code PDF_LANDING} usage, and the {@value StatusCounts#PDF_HOSTS} hosts with most candidates tried in the last 30 days: tried
-   * (a request or robots.txt read), {@code OK}, refused (robots.txt, {@code search=no}) and skipped (a TDM reservation, a
-   * host skipped after refusals).
+   * {@code PDF_LANDING} usage, and the {@value StatusCounts#PDF_HOSTS} hosts with most candidates in the last 30 days
+   * ({@link PdfLinkMapper.HostOutcome}: tried, of these {@code OK} and down; forbidden by the site's rules; skipped).
    */
   public record PdfStatus(List<WorkPdfMapper.StoreSize> stores, long bytesLast30Days, Map<String, Long> usageToday,
       List<PdfLinkMapper.HostOutcome> hosts) {}

@@ -53,7 +53,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     within 60 s (`garrulus.http.tdmrep-timeout`, headers and body) or robots.txt
     unreadable: that candidate is `DOWN`, remembered an hour in memory; configured and trusted service hosts are not
     asked) or with
-    `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 401/403/429, an
+    `pdf_skip_until` (`HOST_SKIPPED`: `crawl_host.pdf_refusals` reaches `host-refusals` in a row, 400 (what
+    api.wiley.com answers without a token), 401/403/429, an
     unanswered bot challenge (`ChallengeRefused`, `docs/harvest.md`) or a 2xx HTML page, a 404 is none; skipped 30 days). `ROBOTS` and `SEARCH_OPT_OUT` come from the crawling policy. Also not
     asked, before anything else (not even robots.txt or the TDMRep file), is an **excluded host** (`EXCLUDED_HOST`: a host
     of `garrulus.discovery.feeds.exclude-hosts`, default `zobodat.at`, and its subdomains; a redirect hop onto one is
@@ -141,9 +142,9 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     file; GROBID down defers 30 minutes without an attempt; without a GROBID URL it is a WARN and a no-op.
   - Status: `GET /api/admin/status` reports `pdf`: `stores` (per tree `OPEN`/`CLOSED`: `files` by distinct sha256 and
     `bytes`), `bytesLast30Days` (a file several works share once), `usageToday` (`PDF`, `PDF_BACKFILL`, `PDF_LANDING`
-    calls) and `hosts` (the 20 hosts with most candidates tried in 30 days: `tried` = outcomes other than
-    `HOST_SKIPPED`, `TDM_RESERVED`, `EXCLUDED_HOST`, `CAPPED` and `BUSY`, `ok`, `refused` = `ROBOTS`,
-    `SEARCH_OPT_OUT`, `skipped` = `TDM_RESERVED`, `HOST_SKIPPED`, `EXCLUDED_HOST`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
+    calls) and `hosts` (the 20 hosts with most candidates in 30 days, `CAPPED` and `BUSY` ones not counted:
+    `tried` = every outcome not named here, of these `ok` and `down` = `DOWN`; `forbidden` = `ROBOTS`, `SEARCH_OPT_OUT`,
+    `TDM_RESERVED`; `skipped` = `HOST_SKIPPED`, `EXCLUDED_HOST`); the Status page shows them as "PDF store" and "PDF hosts, last 30 days". A closed folder's
     size is the number to watch against `max-store-bytes` (GBIF's NFS, shared: up to 20 TB is agreed, Markus 2026-12-24).
     `scripts/storage-forecast.sql` (reads only) gives PDFs stored and still due and their size by publication period.
 

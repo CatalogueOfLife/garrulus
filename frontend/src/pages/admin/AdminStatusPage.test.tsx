@@ -107,7 +107,7 @@ describe('AdminStatusPage', () => {
       pdf: {
         stores: [{ store: 'CLOSED', files: 2, bytes: 7500 }, { store: 'OPEN', files: 1, bytes: 1048576 }],
         bytesLast30Days: 1500, usageToday: { PDF: 12, PDF_BACKFILL: 40, PDF_LANDING: 3 },
-        hosts: [{ host: 'pdf-host.example', tried: 40, ok: 31, refused: 6, skipped: 9 }],
+        hosts: [{ host: 'pdf-host.example', tried: 40, ok: 31, down: 5, forbidden: 6, skipped: 9 }],
       },
     })));
     renderApp(<AdminStatusPage />, '/admin/status?tab=pdf');
@@ -118,7 +118,8 @@ describe('AdminStatusPage', () => {
       .toBeInTheDocument();
     expect(screen.getByText('pdf-host.example')).toBeInTheDocument();
     expect(screen.getByText('31')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'skipped' })).toBeInTheDocument();
+    for (const name of ['down', 'forbidden', 'skipped']) expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
+    expect(screen.getByText(/^Down is the part of tried/)).toBeInTheDocument();
     expect(screen.getByText('9')).toBeInTheDocument();
   });
   it('listsUnmappedLicences', async () => {

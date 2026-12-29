@@ -497,7 +497,7 @@ tasks and the Status section are in `docs/pdf-route.md`. What the build settled:
 - PDF downloads and landing pages obey robots.txt, `search=no` and the 5 s floor; a TDM reservation (recorded for the host
   in any scheme, read from the origin's TDMRep file, or first seen on the PDF answer, where the bytes are discarded) means
   the host (or the reserved URL) is never asked, nor a redirect hop onto it. Hosts that
-  refuse (401, 403, 429, an HTML page) `host-refusals` times in a row are skipped for 30 days.
+  refuse (401, 403, 429, an HTML page, since 2026-12-29 also a 400) `host-refusals` times in a row are skipped for 30 days.
 - **Configured service hosts** (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for PDFs, as they are for
   everything (they are open repositories with their own APIs); their TDM header is therefore not read. A reservation first
   seen on a middle redirect hop is not observed either (`PoliteHttp` returns only the last answer); known hops are blocked.
