@@ -31,7 +31,8 @@ Roadmap: M8 is the portal widget. What waits for Markus's go-ahead, never done w
 - `SEARCH_SCALE_TEST` and the migration that drops `work.fts` (`docs/search.md`; it takes the next free number when written).
 - PDFs beyond 20 TB (agreed 2026-12-24). Before the full import of the years before 2000, measure a slice and forecast again.
 - `LICENCE_BACKFILL` after the V34 deploy (`docs/running.md`, licence task types).
-- The first `PDF_PENDING` catch-up after the PDF route's deploy (`docs/pdf-route.md`).
+- The first `PDF_PENDING` catch-up after the PDF route's deploy (`docs/pdf-route.md`); its cron is off on the VM. The PDFs
+  of the history come only this way.
 - Live checks of `feed-templates.tsv` rows and the GBIF steps of the feed and HTML adapter dev checks
   (`docs/archive/dev-checks/m6d-dev-check.md`, `m6e-dev-check.md`); HTML adapters ship with no routes.
 - `scripts/m6d-research-journals.sh` (`docs/repository-layers.md`), journal merges, re-sampling speed-ups.

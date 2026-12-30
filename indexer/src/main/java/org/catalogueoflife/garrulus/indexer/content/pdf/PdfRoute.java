@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.catalogueoflife.garrulus.finder.api.BlockType;
 import org.catalogueoflife.garrulus.finder.api.Document;
 import org.catalogueoflife.garrulus.finder.doc.TeiConverter;
@@ -84,8 +85,8 @@ import org.springframework.stereotype.Component;
  *   <li>a host skipped after {@code host-refusals} refusals in a row ({@code HOST_SKIPPED}) or with a TDM reservation
  *       ({@code TDM_RESERVED}) is not asked at all, neither as the candidate's host nor as a redirect target (that hop
  *       is not sent);</li>
- *   <li>the day's cap spent ({@code daily-cap}, {@code api_usage} {@code PDF}; for works of origin {@code BACKFILL}
- *       {@code backfill-daily-cap}, {@code PDF_BACKFILL}; for a host in {@code host-daily-caps} its own cap,
+ *   <li>the day's cap spent ({@code daily-cap}, {@code api_usage} {@code PDF}; for the history and the
+ *       catch-up {@code backfill-daily-cap}, {@code PDF_BACKFILL}; for a host in {@code host-daily-caps} its own cap,
  *       {@code PDF_HOST:<key>}, instead of those two; downloads only): the candidate is {@code CAPPED}, nothing is
  *       asked and the task goes on ({@code PDF_PENDING} asks it again a day later); a spent landing-page cap ends the
  *       route without full text;</li>
@@ -116,6 +117,13 @@ import org.springframework.stereotype.Component;
  * With {@code max-store-bytes} set and reached the route asks nothing and defers ({@code "PDF store full"}, one day;
  * one admin notice {@code PDF_STORE_FULL} a day).
  *
+ * <p><b>The history</b> (works of origin {@code BACKFILL}) does not wait for its PDFs: {@code RESOLVE_CONTENT} takes only
+ * a stored PDF whose TEI is kept, downloads nothing and asks GROBID nothing (unless it re-fetches a full text that is
+ * gone). {@code PDF_PENDING} queues such works, and those of any origin it takes up again, for {@code PDF_FETCH}
+ * ({@link #download}: the candidates as above up to the first PDF stored, no GROBID needed, downloads counted as
+ * {@code PDF_BACKFILL} whatever the origin, so that they never use up the new articles' cap) and {@code PDF_READ}
+ * ({@link #read}: the stored PDFs, by GROBID when no TEI is kept).
+ *
  * <p>The answer is {@code FetchedContent("PDF", "TEI", tei, …)}: {@code RESOLVE_CONTENT} keeps the TEI and the document
  * as blobs for an open licence and spools the document otherwise. The PDF itself lives only in the PDF trees.
  */
@@ -126,7 +134,7 @@ public class PdfRoute implements ContentRoute {
   public static final String ROUTE = "PDF";
   /** The {@code api_usage} service of the daily cap of works not of origin {@code BACKFILL}. */
   public static final String USAGE = "PDF";
-  /** The {@code api_usage} service of the daily cap of works of origin {@code BACKFILL}. */
+  /** The {@code api_usage} service of the daily cap of the history and the catch-up: BACKFILL works, {@code PDF_FETCH}. */
   public static final String BACKFILL_USAGE = "PDF_BACKFILL";
   /** Not asked: the day's cap was spent. Asked again by {@code PDF_PENDING} a day later. */
   public static final String CAPPED = "CAPPED";
@@ -148,8 +156,10 @@ public class PdfRoute implements ContentRoute {
   /** The {@code api_usage} prefix of a host with a daily cap of its own ({@code host-daily-caps}): {@code PDF_HOST:<key>}. */
   public static final String HOST_USAGE = "PDF_HOST:";
   public static final String OK = "OK";
-  /** Downloaded and stored, not converted yet (GROBID went down meanwhile): the stored copy is converted later. */
+  /** Downloaded and stored, not converted yet ({@code PDF_READ} is to come, or GROBID went down): converted later. */
   public static final String STORED = "STORED";
+  /** Its stored PDF is no longer there (removed by hand, or its host reserved TDM): {@code PDF_PENDING} passes it over. */
+  public static final String LOST = "LOST";
   public static final String NOT_PDF = "NOT_PDF";
   public static final String TDM_RESERVED = "TDM_RESERVED";
   public static final String DOWN = "DOWN";
@@ -276,26 +286,54 @@ public class PdfRoute implements ContentRoute {
 
   /**
    * A work with a stored PDF, a candidate or one the fallback may find; unless it is a re-fetch for reprocessing, not
-   * a work that has a full text from another route.
+   * a work that has a full text from another route. A work of the history only with a stored PDF.
    */
   @Override
   public boolean applies(Work w, @Nullable Source s, boolean reprocess) {
-    if (grobid == null || grobidBroken || w.id() == null) return false;
+    if (!active() || w.id() == null) return false;
     long id = w.id();
-    if (!reprocess && contents.listByWork(id).stream()
-        .anyMatch(c -> !AbstractRoute.ROUTE.equals(c.route()) && !ROUTE.equals(c.route()))) {
-      return false;
-    }
+    if (!reprocess && otherFullText(id)) return false;
     List<WorkPdf> stored = pdfs.forWork(id);
     if (stored.stream().anyMatch(p -> store.exists(p.sha256(), open(p)))) return true;
+    if (!reprocess && history(w)) return false; // its candidates are PDF_FETCH's
     // a closed PDF removed by hand is never fetched again: the work keeps its TEI and names
     if (stored.stream().anyMatch(p -> !open(p))) return false;
     return links.hasCandidates(id) || fallback != null && fallback.applies(w);
   }
 
+  /** The route is on: enabled, a GROBID URL, and GROBID did not turn out to be something else. */
+  public boolean active() {
+    return grobid != null && !grobidBroken;
+  }
+
+  /** A work of the history: its PDFs are fetched and read in tasks of their own. */
+  private static boolean history(Work w) {
+    return "BACKFILL".equals(w.origin());
+  }
+
+  /** The work has a full text from another route. */
+  private boolean otherFullText(long workId) {
+    return contents.listByWork(workId).stream()
+        .anyMatch(c -> !AbstractRoute.ROUTE.equals(c.route()) && !ROUTE.equals(c.route()));
+  }
+
+  /** A work of the history with a candidate {@code PDF_FETCH} may still ask, or a stored PDF GROBID has not read. */
+  @Override
+  public boolean later(Work w) {
+    if (!active() || w.id() == null || !history(w)) return false;
+    List<WorkPdfLink> all = links.forWork(w.id());
+    return all.stream().anyMatch(l -> STORED.equals(l.outcome())) || !due(all, Set.of()).isEmpty();
+  }
+
   @Override
   public Optional<FetchedContent> fetch(Work w, @Nullable Source s) {
-    if (grobid == null || grobidBroken || w.id() == null) return Optional.empty();
+    return fetch(w, s, false);
+  }
+
+  @Override
+  public Optional<FetchedContent> fetch(Work w, @Nullable Source s, boolean reprocess) {
+    if (!active() || w.id() == null) return Optional.empty();
+    if (!reprocess && history(w)) return kept(w);
     long id = w.id();
 
     // stored copies first: never downloaded again
@@ -309,8 +347,7 @@ public class PdfRoute implements ContentRoute {
         continue;
       }
       storedUrls.add(p.url());
-      Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null),
-          governing(p.licence() != null ? p.licence() : w.license(), w.license()), p.url());
+      Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null), licence(w, p), p.url());
       if (c.content() != null) {
         // a candidate left STORED (GROBID was down after its download) is converted now
         links.forWork(id).stream().filter(l -> l.url().equals(p.url()) && STORED.equals(l.outcome()))
@@ -344,20 +381,149 @@ public class PdfRoute implements ContentRoute {
     int down = 0;
     Duration busy = null; // the first turn a busy host may have
     for (WorkPdfLink c : rank(due, w)) {
-      Attempt a = attempt(w, c);
+      Attempt a = attempt(w, c, true);
       if (a.asked()) asked++;
       if (DOWN.equals(a.outcome())) down++;
       if (a.busy() != null && (busy == null || a.busy().compareTo(busy) < 0)) busy = a.busy();
       if (a.content() != null) return Optional.of(a.content());
     }
     if (busy != null) {
-      throw new ServiceOutageException(HOST_BUSY,
-          clock.instant().plus(busy.compareTo(MIN_BUSY_DELAY) < 0 ? MIN_BUSY_DELAY : busy));
+      throw new ServiceOutageException(HOST_BUSY, turn(busy));
     }
     if (asked > 0 && down == asked) {
       throw new ServiceOutageException(HOSTS_DOWN, clock.instant().plus(OUTAGE_DELAY));
     }
     return Optional.empty();
+  }
+
+  /** The full text of a stored PDF whose TEI is kept; nothing is downloaded and GROBID reads nothing. */
+  private Optional<FetchedContent> kept(Work w) {
+    String version = null;
+    try {
+      version = grobid.version();
+    } catch (HttpProblem e) {
+      if (!e.retryable()) misconfigured(e); // the newest TEI does as well
+    }
+    for (WorkPdf p : pdfs.forWork(w.id())) {
+      boolean open = open(p);
+      if (!store.exists(p.sha256(), open)) continue;
+      Optional<byte[]> tei = keptTei(p.sha256(), open, version);
+      if (tei.isEmpty()) continue;
+      Converted c = converted(w, p.sha256(), tei.get(), licence(w, p), p.url());
+      if (c.content() != null) return Optional.of(c.content());
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * What {@link #download} did: a PDF is stored for GROBID to read (now or earlier), or when the busy host of a candidate
+   * may have a turn (null: none is waited for).
+   */
+  public record Download(boolean stored, @Nullable Instant busyUntil) {
+  }
+
+  /**
+   * {@code PDF_FETCH}: asks the work's candidates in their order until one gives a PDF, stores it (the candidate is
+   * {@code STORED}) and leaves the reading to {@link #read}. Nothing is asked while a stored PDF of the work waits for
+   * GROBID, nor for a work that has a full text. GROBID may be down meanwhile. A candidate that is down or over a cap
+   * keeps that outcome ({@code PDF_PENDING} takes the work up again a day later). A full store throws, as in
+   * {@link #fetch(Work, Source)}.
+   */
+  public Download download(Work w) {
+    Download nothing = new Download(false, null);
+    if (!active() || w.id() == null || "FULLTEXT".equals(w.textLevel()) || otherFullText(w.id())) return nothing;
+    long id = w.id();
+    List<WorkPdfLink> all = links.forWork(id);
+    Set<String> storedUrls = new HashSet<>();
+    for (WorkPdf p : pdfs.forWork(id)) {
+      if (store.exists(p.sha256(), open(p))) {
+        storedUrls.add(p.url());
+      } else if (!open(p)) {
+        lost(id, all.stream().filter(PdfRoute::unanswered)); // a closed PDF removed by hand is never fetched again
+        return nothing;
+      }
+    }
+    // stored and not read; without an outcome when the task ended right after storing the file
+    List<WorkPdfLink> unread = all.stream().filter(l -> l.outcome() == null ? storedUrls.contains(l.url())
+        : STORED.equals(l.outcome())).toList();
+    if (!unread.isEmpty() && !storedUrls.isEmpty()) {
+      // tried now: should its PDF_READ fail for good, PDF_PENDING comes back to it in a day, not in an hour
+      unread.forEach(l -> links.setOutcome(id, l.url(), STORED));
+      return new Download(true, null);
+    }
+    lost(id, unread.stream());
+    List<WorkPdfLink> due = due(all, storedUrls);
+    if (due.isEmpty()) return nothing;
+    checkStoreSize();
+    Duration busy = null;
+    for (WorkPdfLink c : rank(due, w)) {
+      Attempt a = attempt(w, c, false);
+      if (STORED.equals(a.outcome())) return new Download(true, null);
+      if (a.busy() != null && (busy == null || a.busy().compareTo(busy) < 0)) busy = a.busy();
+    }
+    return new Download(false, busy == null ? null : turn(busy));
+  }
+
+  /** A candidate {@code PDF_PENDING} queues its work for, now or later. */
+  private static boolean unanswered(WorkPdfLink l) {
+    return l.outcome() == null || DOWN.equals(l.outcome()) || CAPPED.equals(l.outcome()) || BUSY.equals(l.outcome())
+        || STORED.equals(l.outcome()) || EXCLUDED_HOST.equals(l.outcome());
+  }
+
+  private void lost(long workId, Stream<WorkPdfLink> candidates) {
+    candidates.forEach(l -> links.setOutcome(workId, l.url(), LOST));
+  }
+
+  /** What {@link #read} found: a full text, or none; {@code more}: another candidate is still to be asked. */
+  public record Reading(@Nullable FetchedContent content, boolean more) {
+  }
+
+  /**
+   * {@code PDF_READ}: the full text of the work's stored PDFs, from the TEI kept or else by GROBID, whose TEI is then
+   * kept; every one read gets its outcome ({@code OK}, {@code UNREADABLE}, {@code NO_TEXT}), and so does a candidate that
+   * gave the same file from another address (it has no {@code work_pdf} row of its own). GROBID down is a
+   * {@link ServiceOutageException}. Nothing for a work that has a full text from another route meanwhile.
+   */
+  public Reading read(Work w) {
+    if (!active() || w.id() == null || otherFullText(w.id())) return new Reading(null, false);
+    long id = w.id();
+    Set<String> storedUrls = new HashSet<>();
+    Converted last = null;
+    for (WorkPdf p : pdfs.forWork(id)) {
+      boolean open = open(p);
+      if (!store.exists(p.sha256(), open)) {
+        if (!open) return new Reading(null, false); // removed by hand: as in download
+        continue;
+      }
+      storedUrls.add(p.url());
+      Converted c = convert(w, p.sha256(), open, () -> store.get(p.sha256(), open).orElse(null), licence(w, p), p.url());
+      links.setOutcome(id, p.url(), c.outcome());
+      last = c;
+      if (c.content() != null) break;
+    }
+    if (last != null) {
+      for (WorkPdfLink l : links.forWork(id)) {
+        if (STORED.equals(l.outcome()) && !storedUrls.contains(l.url())) links.setOutcome(id, l.url(), last.outcome());
+      }
+      if (last.content() != null) return new Reading(last.content(), false);
+    }
+    return new Reading(null, !due(links.forWork(id), storedUrls).isEmpty());
+  }
+
+  /** Whether the day's cap of the history and the catch-up has downloads left. */
+  public boolean downloadsLeft() {
+    Map<String, Object> today = usage.get(BACKFILL_USAGE, LocalDate.now(clock.withZone(ZoneOffset.UTC)));
+    return (today == null ? 0 : ((Number) today.get("calls")).longValue()) < props.backfillDailyCap();
+  }
+
+  /** The licence that governs a stored PDF of the work. */
+  private @Nullable String licence(Work w, WorkPdf p) {
+    return governing(p.licence() != null ? p.licence() : w.license(), w.license());
+  }
+
+  /** When a busy host may have a turn, at least {@link #MIN_BUSY_DELAY} from now. */
+  private Instant turn(Duration busy) {
+    return clock.instant().plus(busy.compareTo(MIN_BUSY_DELAY) < 0 ? MIN_BUSY_DELAY : busy);
   }
 
   private @Nullable String governing(@Nullable String fetch, @Nullable String work) {
@@ -370,7 +536,9 @@ public class PdfRoute implements ContentRoute {
 
   /**
    * The candidates not tried within 30 days (a {@code DOWN}, {@code CAPPED} or {@code BUSY} one is tried again, and an
-   * {@code EXCLUDED_HOST} one once its host is no longer excluded), not stored already.
+   * {@code EXCLUDED_HOST} one once its host is no longer excluded), not stored already. A {@code STORED} one is
+   * no exception to the 30 days: a PDF fetched and not read must not be fetched again at once, or PDF_FETCH and PDF_READ
+   * could go round for ever.
    */
   private List<WorkPdfLink> due(List<WorkPdfLink> all, Set<String> storedUrls) {
     Instant since = clock.instant().minus(TRIED_WITHIN);
@@ -392,7 +560,8 @@ public class PdfRoute implements ContentRoute {
     return out;
   }
 
-  private void checkStoreSize() {
+  /** A full store ({@code max-store-bytes}) is a {@link ServiceOutageException} of a day, with an admin notice. */
+  public void checkStoreSize() {
     Long max = props.maxStoreBytes();
     if (max == null) return;
     StoreSize size = storeSize;
@@ -429,13 +598,14 @@ public class PdfRoute implements ContentRoute {
     }
   }
 
-  private Attempt attempt(Work w, WorkPdfLink c) {
-    Attempt a = request(w, c);
+  /** {@code read}: the PDF is read by GROBID at once ({@link #fetch}), else only stored ({@link #download}). */
+  private Attempt attempt(Work w, WorkPdfLink c, boolean read) {
+    Attempt a = request(w, c, read);
     if (a.outcome() != null) links.setOutcome(c.workId(), c.url(), a.outcome());
     return a;
   }
 
-  private Attempt request(Work w, WorkPdfLink c) {
+  private Attempt request(Work w, WorkPdfLink c, boolean read) {
     URI uri;
     try {
       uri = new URI(c.url());
@@ -456,7 +626,8 @@ public class PdfRoute implements ContentRoute {
       throw e;
     }
     if (blocked != null) return Attempt.skipped(blocked);
-    grobidUp(); // nothing is downloaded while GROBID is down: an outage of the route, the candidate stays as it was
+    // nothing is downloaded to be read at once while GROBID is down: an outage of the route, the candidate stays as it was
+    if (read) grobidUp();
 
     LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
     // a host with a daily cap of its own counts there, apart from the two general caps
@@ -466,7 +637,7 @@ public class PdfRoute implements ContentRoute {
     if (capKey != null) {
       usageKey = HOST_USAGE + capKey;
       cap = props.hostDailyCap(capKey);
-    } else if ("BACKFILL".equals(w.origin())) {
+    } else if (!read || history(w)) {
       usageKey = BACKFILL_USAGE;
       cap = props.backfillDailyCap();
     } else {
@@ -546,6 +717,7 @@ public class PdfRoute implements ContentRoute {
     String sha = store.put(body, open);
     String served = fin.toString().equals(c.url()) ? null : fin.toString();
     pdfs.insert(new WorkPdf(c.workId(), sha, c.url(), body.length, open ? "OPEN" : "CLOSED", licence, null, served));
+    if (!read) return Attempt.asked(STORED);
     // stored, not yet converted: a GROBID outage below leaves it STORED, and a later run converts the stored copy
     links.setOutcome(c.workId(), c.url(), STORED);
     Converted conv = convert(w, sha, open, () -> body, governing(licence, w.license()), c.url());
@@ -586,6 +758,12 @@ public class PdfRoute implements ContentRoute {
   private record Converted(@Nullable FetchedContent content, String outcome) {
   }
 
+  /** The TEI of this GROBID version, else the newest kept of another. */
+  private Optional<byte[]> keptTei(String sha, boolean open, @Nullable String version) {
+    Optional<byte[]> current = version == null ? Optional.empty() : store.getTei(sha, open, version);
+    return current.isPresent() ? current : store.newestTei(sha, open);
+  }
+
   /**
    * The TEI of a stored PDF: the one of the current GROBID version when kept, else the newest kept of another version
    * (by file time; a new GROBID version re-runs nothing by itself, that is {@code PDF_REGROBID}), else GROBID's answer,
@@ -601,12 +779,8 @@ public class PdfRoute implements ContentRoute {
       if (!e.retryable()) misconfigured(e);
       unavailable = e;
     }
-    if (version != null) {
-      Optional<byte[]> current = store.getTei(sha, open, version);
-      if (current.isPresent()) return converted(w, sha, current.get(), licence, url);
-    }
-    Optional<byte[]> older = store.newestTei(sha, open);
-    if (older.isPresent()) return converted(w, sha, older.get(), licence, url);
+    Optional<byte[]> kept = keptTei(sha, open, version);
+    if (kept.isPresent()) return converted(w, sha, kept.get(), licence, url);
     if (unavailable != null) {
       if (!unavailable.retryable()) throw unavailable;
       throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), unavailable);

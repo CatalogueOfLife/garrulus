@@ -66,25 +66,38 @@
     <constructor>
       <arg column="id" javaType="_long"/>
       <arg column="backfill" javaType="_boolean"/>
-      <arg column="due" javaType="_boolean"/>
+      <arg column="queued" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
-  <sql id="dueLink">
-    (l.last_try IS NULL OR (l.outcome IN ('DOWN', 'CAPPED', 'BUSY') AND l.last_try &lt; #{retryBefore})
-     OR (#{reopenZobodat} AND l.outcome = 'EXCLUDED_HOST'
-         AND l.url ~* '^https?://([^/?#@]*@)?([^/?#:]*\.)?zobodat\.at([:/?#]|$)'))
+  <sql id="queued">
+    EXISTS (SELECT 1 FROM task t WHERE t.dedup_key IN (#{fetchKey} || p.id::text, #{readKey} || p.id::text)
+            AND t.state IN ('QUEUED','RUNNING')) AS queued
   </sql>
 
-  <select id="pendingWorks" resultMap="pendingWork">
-    SELECT w.id, COALESCE(w.origin = 'BACKFILL', false) AS backfill,
-           EXISTS (SELECT 1 FROM work_pdf_link l WHERE l.work_id = w.id AND <include refid="dueLink"/>) AS due
-    FROM work w
-    WHERE w.id IN (SELECT l.work_id FROM work_pdf_link l WHERE <include refid="dueLink"/>
-                   UNION SELECT p.work_id FROM work_pdf p)
-      AND w.text_level IS DISTINCT FROM 'FULLTEXT'
-      AND (COALESCE(w.origin = 'BACKFILL', false), w.id) &gt; (#{afterBackfill}, #{afterId})
-    ORDER BY 2, w.id LIMIT #{limit}
+  <!-- Walks work_pdf_link_untried_idx and work side by side in id order and stops at the limit: never a pass over all
+       candidates. Two things keep the planner on that path: the lower bound on both tables, and the look at the tasks
+       outside the page (it takes a NOT EXISTS on a computed key for one row and reads the whole work table instead). -->
+  <select id="untriedWorks" resultMap="pendingWork">
+    SELECT p.id, p.backfill, <include refid="queued"/>
+    FROM (SELECT DISTINCT l.work_id AS id, COALESCE(w.origin = 'BACKFILL', false) AS backfill
+          FROM work_pdf_link l JOIN work w ON w.id = l.work_id
+          WHERE l.last_try IS NULL AND l.work_id &gt; #{afterId} AND w.id &gt; #{afterId} AND w.text_level &lt;&gt; 'FULLTEXT'
+          ORDER BY l.work_id LIMIT #{limit}) p
+    ORDER BY p.id
+  </select>
+
+  <select id="retryWorks" resultMap="pendingWork">
+    SELECT p.id, #{backfill}::boolean AS backfill, <include refid="queued"/>
+    FROM (SELECT l.work_id AS id, min(l.last_try) AS tried
+          FROM work_pdf_link l JOIN work w ON w.id = l.work_id
+          WHERE (l.outcome IN ('DOWN', 'CAPPED', 'BUSY', 'STORED') AND l.last_try &lt; #{retryBefore}
+                 OR #{reopenZobodat} AND l.outcome = 'EXCLUDED_HOST'
+                    AND l.url ~* '^https?://([^/?#@]*@)?([^/?#:]*\.)?zobodat\.at([:/?#]|$)')
+            AND w.text_level &lt;&gt; 'FULLTEXT' AND COALESCE(w.origin = 'BACKFILL', false) = #{backfill}
+          GROUP BY l.work_id
+          ORDER BY min(l.last_try), l.work_id LIMIT #{limit}) p
+    ORDER BY p.tried, p.id
   </select>
 
   <delete id="delete" flushCache="true">

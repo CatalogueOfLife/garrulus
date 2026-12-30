@@ -5,19 +5,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.catalogueoflife.garrulus.finder.api.FinderJson;
-import org.catalogueoflife.garrulus.indexer.content.ResolveContentHandler;
-import org.catalogueoflife.garrulus.indexer.http.HttpProblem;
-import org.catalogueoflife.garrulus.indexer.service.ServiceRegister;
-import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.indexer.task.TaskHandler;
 import org.catalogueoflife.garrulus.indexer.zobodat.ZobodatProperties;
 import org.catalogueoflife.garrulus.store.content.PdfLinkMapper;
-import org.catalogueoflife.garrulus.store.content.WorkPdf;
-import org.catalogueoflife.garrulus.store.content.WorkPdfMapper;
+import org.catalogueoflife.garrulus.store.content.PdfLinkMapper.PendingWork;
 import org.catalogueoflife.garrulus.store.task.Task;
+import org.catalogueoflife.garrulus.store.task.TaskMapper;
 import org.catalogueoflife.garrulus.store.task.TaskPriority;
 import org.catalogueoflife.garrulus.store.task.TaskQueue;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,55 +22,48 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code PDF_PENDING}, payload {@code {"limit":n}} (default {@code garrulus.content.pdf.pending-per-run}, 2000, at most
- * 10000; daily by {@link PdfScheduler}, or by hand): queues {@code RESOLVE_CONTENT {"workId":n,"freeOnly":true}} at
- * REPROCESS (key {@code resolve:pdf:<id>}) for at most {@code limit} works without full text that
- * <ul>
- *   <li>have a candidate never tried (stored before the route existed or while it was off),</li>
- *   <li>or one {@code DOWN}, {@code CAPPED} or {@code BUSY} last tried more than a day ago,</li>
- *   <li>or, with {@code garrulus.zobodat.enabled}, one left {@code EXCLUDED_HOST} on zobodat.at,</li>
- *   <li>or a stored PDF without any TEI and not marked unreadable by the current GROBID (it was stored while GROBID
- *       went down; checked on disk),</li>
- * </ul>
- * works not of origin {@code BACKFILL} first, then by id. No continuation: a work that was tried drops out, so the next
- * run reads what is still or newly due. GROBID is asked for its version first: down is an outage (the task waits 30
- * minutes); without a GROBID URL the PDF route is off and nothing is queued.
+ * 100000; hourly by {@link PdfScheduler}, or by hand): fills the queue of PDF downloads up to {@code limit} tasks that may
+ * run now, with {@code PDF_FETCH {"workId":n}} for works that {@code RESOLVE_CONTENT} left without a full text:
+ * <ol>
+ *   <li>works not of origin {@code BACKFILL} with a candidate {@code DOWN}, {@code CAPPED}, {@code BUSY} or
+ *       {@code STORED} (downloaded, never read) last tried more than a day ago, or, with
+ *       {@code garrulus.zobodat.enabled}, left {@code EXCLUDED_HOST} on zobodat.at;</li>
+ *   <li>works with a candidate never tried, by id: most of the history;</li>
+ *   <li>works of origin {@code BACKFILL} as in the first step.</li>
+ * </ol>
+ * The history goes at BACKFILL priority, the others at REPROCESS. This is the only way a PDF of the history is asked for:
+ * its {@code RESOLVE_CONTENT} does not. Tasks that wait for a busy host's turn do not count against the limit, so a slow
+ * site never holds the others back. Nothing is queued while the PDF route is off or the day's cap
+ * ({@code backfill-daily-cap}) is spent; a full store defers the task a day. GROBID is not asked: a PDF can be stored
+ * while it is down.
  */
 @Component
 public class PdfPendingHandler implements TaskHandler {
 
   public static final String TYPE = "PDF_PENDING";
-  static final int MAX_LIMIT = 10000;
+  static final int MAX_LIMIT = 100_000;
   static final Duration RETRY_AFTER = Duration.ofDays(1);
-  private static final int PAGE = 500;
-  private static final Duration OUTAGE_DELAY = Duration.ofMinutes(30);
+  private static final int PAGE = 1000;
   private static final Logger LOG = LoggerFactory.getLogger(PdfPendingHandler.class);
 
+  private final PdfRoute route;
   private final PdfLinkMapper links;
-  private final WorkPdfMapper pdfs;
-  private final PdfStore store;
+  private final TaskMapper tasks;
   private final TaskQueue queue;
   private final Clock clock;
-  private final @Nullable GrobidPdfClient grobid;
   private final int defaultLimit;
   private final ZobodatProperties zobodat;
 
-  public PdfPendingHandler(PdfLinkMapper links, WorkPdfMapper pdfs, PdfStore store, PdfProperties props,
-      TaskQueue queue, Clock clock, int defaultLimit) {
-    this(links, pdfs, store, props, queue, clock, defaultLimit, ServiceRegister.NONE, ZobodatProperties.OFF);
-  }
-
   @Autowired
-  public PdfPendingHandler(PdfLinkMapper links, WorkPdfMapper pdfs, PdfStore store, PdfProperties props,
-      TaskQueue queue, Clock clock, @Value("${garrulus.content.pdf.pending-per-run:2000}") int defaultLimit,
-      ServiceRegister register, ZobodatProperties zobodat) {
-    this.zobodat = zobodat;
+  public PdfPendingHandler(PdfRoute route, PdfLinkMapper links, TaskMapper tasks, TaskQueue queue, Clock clock,
+      @Value("${garrulus.content.pdf.pending-per-run:2000}") int defaultLimit, ZobodatProperties zobodat) {
+    this.route = route;
     this.links = links;
-    this.pdfs = pdfs;
-    this.store = store;
+    this.tasks = tasks;
     this.queue = queue;
     this.clock = clock;
-    this.grobid = props.active() ? new GrobidPdfClient(props.grobidUrl(), props.grobidTimeout(), register) : null;
     this.defaultLimit = defaultLimit;
+    this.zobodat = zobodat;
   }
 
   @Override
@@ -85,50 +73,50 @@ public class PdfPendingHandler implements TaskHandler {
 
   @Override
   public void handle(Task task) throws Exception {
-    if (grobid == null) {
-      LOG.info("PDF pending: the PDF route is off (no GROBID URL), nothing queued");
+    if (!route.active()) {
+      LOG.info("PDF pending: the PDF route is off, nothing queued");
       return;
     }
-    String version;
-    try {
-      version = grobid.version();
-    } catch (HttpProblem e) {
-      if (!e.retryable()) throw e;
-      throw new ServiceOutageException("GROBID", clock.instant().plus(OUTAGE_DELAY), e);
+    if (!route.downloadsLeft()) {
+      LOG.info("PDF pending: the day's cap of downloads is spent, nothing queued");
+      return;
     }
+    route.checkStoreSize();
     JsonNode p = FinderJson.mapper().readTree(task.payload());
     int limit = Math.max(1, Math.min(MAX_LIMIT, p.path("limit").asInt(defaultLimit)));
+    long waiting = tasks.countDue(PdfFetchHandler.TYPE);
+    int room = (int) Math.max(0, limit - waiting);
     Instant retryBefore = clock.instant().minus(RETRY_AFTER);
-    boolean afterBackfill = false;
+
+    int retried = room == 0 ? 0 : enqueue(retryWorks(false, retryBefore, room), room);
+    int untried = 0;
     long afterId = 0;
-    int queued = 0;
-    while (queued < limit) {
-      List<PdfLinkMapper.PendingWork> page = links.pendingWorks(afterBackfill, afterId, retryBefore, zobodat.enabled(), PAGE);
-      for (PdfLinkMapper.PendingWork w : page) {
-        if (queued >= limit) break;
-        if (w.due() || unconverted(w.id(), version)) {
-          queue.enqueue(ResolveContentHandler.TYPE, "{\"workId\":" + w.id() + ",\"freeOnly\":true}",
-              TaskPriority.REPROCESS, "resolve:pdf:" + w.id(), task.runAfter());
-          queued++;
-        }
-      }
+    while (retried + untried < room) {
+      List<PendingWork> page = links.untriedWorks(afterId, PdfFetchHandler.KEY, PdfReadHandler.KEY, PAGE);
+      untried += enqueue(page, room - retried - untried);
       if (page.size() < PAGE) break;
-      PdfLinkMapper.PendingWork last = page.get(page.size() - 1);
-      afterBackfill = last.backfill();
-      afterId = last.id();
+      afterId = page.get(page.size() - 1).id();
     }
-    LOG.info("PDF pending: {} works queued for RESOLVE_CONTENT (limit {})", queued, limit);
+    int left = room - retried - untried;
+    if (left > 0) retried += enqueue(retryWorks(true, retryBefore, left), left);
+    LOG.info("PDF pending: {} works queued for PDF_FETCH, {} of them again ({} were waiting, limit {})",
+        retried + untried, retried, waiting, limit);
   }
 
-  /** A stored PDF of the work that has no TEI at all and that GROBID {@code version} did not find unreadable. */
-  private boolean unconverted(long workId, String version) {
-    for (WorkPdf pdf : pdfs.forWork(workId)) {
-      boolean open = "OPEN".equals(pdf.store());
-      if (store.exists(pdf.sha256(), open) && !store.hasAnyTei(pdf.sha256(), open)
-          && !store.unreadable(pdf.sha256(), open, version)) {
-        return true;
-      }
+  private List<PendingWork> retryWorks(boolean backfill, Instant retryBefore, int limit) {
+    return links.retryWorks(backfill, retryBefore, zobodat.enabled(), PdfFetchHandler.KEY, PdfReadHandler.KEY, limit);
+  }
+
+  /** Queues at most {@code max} of them, passing over those with a PDF task already; how many. */
+  private int enqueue(List<PendingWork> works, int max) {
+    int n = 0;
+    for (PendingWork w : works) {
+      if (n == max) break;
+      if (w.queued()) continue;
+      queue.enqueue(PdfFetchHandler.TYPE, "{\"workId\":" + w.id() + "}",
+          w.backfill() ? TaskPriority.BACKFILL : TaskPriority.REPROCESS, PdfFetchHandler.KEY + w.id());
+      n++;
     }
-    return false;
+    return n;
   }
 }

@@ -84,6 +84,9 @@ public interface TaskMapper {
    */
   long countLive(@Param("type") String type, @Param("window") @Nullable String window);
 
+  /** QUEUED tasks of the type that may run now; those waiting for a later {@code run_after} are not counted. */
+  long countDue(@Param("type") String type);
+
   /**
    * QUEUED or RUNNING tasks of a layer job: type, payload {@code scope} and {@code mode} (first page and continuations
    * alike).

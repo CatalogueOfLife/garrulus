@@ -26,7 +26,8 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   good: the 7, 30 and 90 day re-checks are only for new works of followed journals. The same repeat, at the host's turn,
   serves a busy PDF host (pdf-route.md): `"retry"` counts all repeats of a work, `"busy"` those for a busy host, which use
   up none of the three after an outage; a run that met both counts as an outage while one is left. No repeat for a spent daily cap (Springer's 100 a day would repeat most of the
-  backfill), nor when only the hosts of a work's PDFs were down (`PDF_PENDING` asks them daily).
+  backfill), nor when only the hosts of a work's PDFs were down (`PDF_PENDING` asks them a day later). A work of the history never
+  waits for its PDF here: pdf-route.md, "The history: downloading and reading apart".
 
 ## Europe PMC and PMC
 
@@ -59,7 +60,9 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   (+ `ELSEVIER_INSTTOKEN` outside the KU IP range); Wiley needs `WILEY_TDM_TOKEN` and a local GROBID
   (`GARRULUS_INSTITUTIONAL_GROBID_URL`) for its PDFs, else it is not loaded (WARN). Daily caps
   `GARRULUS_INSTITUTIONAL_{ELSEVIER,WILEY}_DAILY_CAP` (500, counted in `institutional_fetch`). It runs last in
-  `RESOLVE_CONTENT`, and only when every earlier route answered (not after one was down or waited for its budget);
+  `RESOLVE_CONTENT`, and only when every earlier route answered (not after one was down or waited for its budget,
+  nor for a work of the history that still has a PDF to fetch: when all its PDFs have failed, only another
+  `RESOLVE_CONTENT` of the work asks this route);
   only for DOIs of an allowed publisher, licence not open, no other full text, not answered within
   `garrulus.content.institutional.refetch-after` (365d) and not FAILED (e.g. a body over the size limit) within 30
   days (a reprocess re-fetch asks again); `freeOnly` does not skip it (no cost per call). Every request is a single

@@ -592,8 +592,8 @@ class PdfRouteIT extends AbstractPostgresIT {
     candidate(b2, site(w) + "/pdf/b2.pdf", "OPENALEX", null, false);
     PdfRoute r = route(props(w.getHttpBaseUrl() + "/grobid", 104_857_600L, 1, "").withBackfillDailyCap(1));
 
-    assertThat(r.fetch(w(b1), null)).isPresent();
-    assertThat(r.fetch(w(b2), null)).isEmpty(); // the backfill cap is spent
+    assertThat(r.download(w(b1)).stored()).isTrue();
+    assertThat(r.download(w(b2)).stored()).isFalse(); // the backfill cap is spent
     assertThat(r.fetch(w(live), null)).isPresent(); // the live cap is not
 
     assertThat(outcome(b2, site(w) + "/pdf/b2.pdf")).isEqualTo("CAPPED");

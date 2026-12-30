@@ -58,7 +58,7 @@ import org.springframework.stereotype.Component;
  * a listed type must let an interrupt through: an interrupted request is no answer to be remembered. Types without a limit
  * may run for hours (harvests, imports); the admin Status page names tasks that have run for more than an hour.
  *
- * <p><b>Turns by publisher</b> ({@code garrulus.indexer.spread-types}, default {@code RESOLVE_CONTENT}; blank = plain
+ * <p><b>Turns by publisher</b> ({@code garrulus.indexer.spread-types}, default {@code RESOLVE_CONTENT,PDF_FETCH}; blank = plain
  * queue order): tasks of these types are claimed by turns among the first {@code garrulus.indexer.spread-scan} (2000)
  * due tasks, grouped by their work's DOI prefix (else its journal), so one publisher's backlog does not fill every slot
  * and wait on its one host's spacing while other journals wait ({@link TaskQueue#claimSpread}). Priority still comes
@@ -179,7 +179,7 @@ public class TaskDispatcher implements DisposableBean {
                         @Value("${garrulus.indexer.stale-after:1h}") Duration staleAfter,
                         @Value("${garrulus.indexer.type-limits:}") String typeLimits,
                         @Value("${garrulus.indexer.type-timeouts:}") String typeTimeouts,
-                        @Value("${garrulus.indexer.spread-types:RESOLVE_CONTENT}") String spreadTypes,
+                        @Value("${garrulus.indexer.spread-types:RESOLVE_CONTENT,PDF_FETCH}") String spreadTypes,
                         @Value("${garrulus.indexer.spread-scan:2000}") int spreadScan,
                         Clock clock, ServiceRegister services) {
     this.queue = queue;

@@ -2,6 +2,36 @@
 
 Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
 
+## The history: downloading and reading apart
+
+A new article gets its PDF inside its `RESOLVE_CONTENT`, so its full text is there when its alert goes out. The works of
+the history (origin `BACKFILL`) and the catch-up do not (since 2026-12-30, ADR-0013 amendment); their PDF goes through
+tasks of its own, so that a slow site or GROBID never holds the articles up, nor one of the two the other:
+
+1. **`RESOLVE_CONTENT`** stores the work with what the other routes and its abstract give and names it at once. Of its PDFs
+   it takes only a stored one whose TEI is kept; it downloads nothing and does not call GROBID. (A `reprocess` run, which
+   replaces a full text that is gone, does both: it needs the answer.)
+2. **`PDF_PENDING`** fills the queue of downloads (below, "Tasks"). It is the only way a PDF of the history is asked for:
+   with `GARRULUS_CONTENT_PDF_PENDING_CRON=-` none is.
+3. **`PDF_FETCH`** (`{"workId":n}`, key `pdf:fetch:<id>`) asks the candidates in their order until one gives a PDF, stores
+   it (`STORED`) and queues `PDF_READ`. GROBID may be down. Every download counts against `backfill-daily-cap`, also that of
+   a work that is not of the history, so the catch-up never uses up the new articles' downloads. A busy host is waited
+   for (the task comes back at its turn, for at most a day); a host that is down or a spent cap ends the task, and
+   `PDF_PENDING` takes the work up again a day later; a full store defers it a day.
+4. **`PDF_READ`** (`{"workId":n}`, key `pdf:read:<id>`) has GROBID read the stored PDF, keeps the TEI, stores the full text
+   as `RESOLVE_CONTENT` does and queues `FIND_NAMES`: such a work is named twice, first from its abstract. A PDF without a
+   readable text sends the work back to `PDF_FETCH` when it has another candidate. GROBID down: the tasks wait, the PDFs
+   stay stored, the downloads go on.
+   A PDF whose `PDF_READ` failed for good comes back once a day.
+
+There are two limits: downloads a day (`backfill-daily-cap`, `host-daily-caps`), and how many PDFs GROBID reads at once
+(`PDF_READ` in `GARRULUS_INDEXER_TYPE_LIMITS`, 2; new articles' PDFs come on top). `PDF_FETCH=4` there is how many downloads
+run at once. **A server that sets `GARRULUS_INDEXER_TYPE_LIMITS` itself must list both**, else they may take every worker
+and GROBID gets that many PDFs at once. The Status page shows both as steps (calls, hits, time), the Tasks page their
+queues. Follow-ups keep priority (`BACKFILL` for the history, `REPROCESS` for the others) and `run_after`.
+
+## The route
+
 - PDF route `PDF` (M6d phase 3, V20, ADR-0013 amendment; `content/pdf`): the article PDF, read by a local GROBID, in
   `RESOLVE_CONTENT` after every structured route (OAI JATS 0, Pensoft 1, PMC 2, Europe PMC 3, the paid OpenAlex TEI 4;
   `PdfRoute` is `@Order(5)`) and before the institutional route; free, no keys. Off without `GARRULUS_GROBID_URL`
@@ -9,21 +39,21 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
   `docker compose --profile grobid up -d grobid` locally on 8070) or with `GARRULUS_CONTENT_PDF_ENABLED`
   (`garrulus.content.pdf.enabled`, true). Properties: `garrulus.content.pdf.max-bytes` (104857600; a larger body is
   read no further, `TOO_LARGE`; it replaces the global response cap for that request, mind the heap with
-  `RESOLVE_CONTENT=10` downloads of that size), `download-timeout` (`GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT`, 5m: one
+  `RESOLVE_CONTENT=10`, `PDF_FETCH=4` and `PDF_READ=2` PDFs of that size), `download-timeout` (`GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT`, 5m: one
   download, headers and body, every hop and retry, is cut off past it and the candidate is `DOWN`, no refusal; the wait
   for the host's turn does not count),
   `grobid-timeout` (`GARRULUS_CONTENT_PDF_GROBID_TIMEOUT`, 5m: GROBID not done with one PDF by then marks it
   unreadable for that version, `UNREADABLE`; only connection refused, other I/O failures, 503 and a failing
   `/api/version` are outages, and an interrupt is one too and never marks a PDF), `daily-cap`
-  (`GARRULUS_CONTENT_PDF_DAILY_CAP`, 5000 downloads a UTC day for works not of origin `BACKFILL`, `api_usage` `PDF`) and
-  `backfill-daily-cap` (`GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP`, 5000 for `BACKFILL` works, `api_usage`
+  (`GARRULUS_CONTENT_PDF_DAILY_CAP`, 5000 downloads a UTC day for new works, `api_usage` `PDF`) and
+  `backfill-daily-cap` (`GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP`, 5000 for the history and the catch-up, `api_usage`
   `PDF_BACKFILL`; stored copies count in neither; spent: the candidate is `CAPPED`, nothing is asked and the task goes
   on without the PDF, `PDF_PENDING` asks it again a day later), `host-daily-caps`
   (`GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS`, blank: `host=n,...` by limiter key, i.e. a host name, `*.pensoft.net` or
   `zobodat.at` for that site and its subdomains: such a host's downloads count in `api_usage` `PDF_HOST:<key>` and in
   neither of the two caps above, spent: `CAPPED` as above; the VM sets `zobodat.at=<n>` for the ZOBODAT pace), `host-refusals` (5), `sync-cron`
   (`0 10 6 * * *` UTC, `-` = off; `GARRULUS_CONTENT_PDF_SYNC_CRON` by relaxed binding), `pending-cron`
-  (`GARRULUS_CONTENT_PDF_PENDING_CRON`, `0 40 6 * * *` UTC, `-` = off, behind the harvest switch) with `pending-per-run`
+  (`GARRULUS_CONTENT_PDF_PENDING_CRON`, `0 40 * * * *` UTC, `-` = off, behind the harvest switch) with `pending-per-run`
   (`GARRULUS_CONTENT_PDF_PENDING_PER_RUN`, 2000), `max-store-bytes`
   (`GARRULUS_CONTENT_PDF_MAX_STORE_BYTES`, blank = no cap; bytes or a size such as `5TB`: both trees together, summed up at most
   once a minute; reached,
@@ -39,7 +69,7 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     `<record>/files/<key>?download=1`), `DATACITE` (`contentUrl`), `LANDING`; J-STAGE gives none. A snapshot-backfill
     work gets candidates only when the backfill inserts it. A work merge moves them (`MergeWorksHandler`).
   - Order of tries: open licence (the candidate's, else the work's) first, then repository copies, then the rest,
-    `LANDING` last. GROBID's version is asked first (cached an hour, forgotten at once when a conversion is refused or
+    `LANDING` last. In `RESOLVE_CONTENT` GROBID's version is asked first (cached an hour, forgotten at once when a conversion is refused or
     lost: connection refused, 503): GROBID down is an outage and nothing is downloaded, not even a landing page. Not asked at all, outcome recorded: a host with a TDM reservation recorded for
     any of its origins (per host name, whatever the scheme or port: `TDM_RESERVED`; also a redirect hop onto one is
     never sent, and a reservation first seen on the PDF answer discards the bytes), a URL the origin's TDMRep file
@@ -74,8 +104,9 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     `LIVE` priority at most an hour; key `content:<id>:retry:<k>`), at most 6 times: from the fourth on no sooner than 6
     hours, a day and 3 days later, when the host's queue is shorter. They are counted apart (`"busy"`) from the three
     repeats after an outage (`docs/content.md`); a `reprocess` run is deferred 30 minutes instead. After that `PDF_PENDING` asks it a day later, like `CAPPED`. Other
-    outcomes: `STORED` (downloaded and stored, not converted yet: GROBID went down after the download; a later run
-    converts the stored copy and sets `OK`), `OK` (converted), `NOT_PDF` (not 2xx and `application/pdf` or a body
+    outcomes: `STORED` (downloaded and stored, not converted yet: its `PDF_READ` is to come, or GROBID went down after the
+    download; a later run converts the stored copy and sets `OK`), `LOST` (its stored PDF
+    is no longer there: removed by hand, or its host reserved TDM; `PDF_PENDING` passes it over), `OK` (converted), `NOT_PDF` (not 2xx and `application/pdf` or a body
     starting `%PDF-`), `DOWN` (5xx, no answer, past `download-timeout`, `ROBOTS_UNAVAILABLE`, the TDMRep file
     unavailable, or the site paused because it keeps failing (`docs/harvest.md`; nothing is sent or counted then): tried
     again, and when every candidate asked was down the route is an outage, 30 minutes), `CAPPED`,
@@ -85,8 +116,8 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     keeps the URL that served the PDF when a redirect led elsewhere. Configured service hosts (Zenodo, Europe PMC, PMC, ...) stay exempt from the crawling policy for
     PDFs too, so their TDM header is not read. As for the other non-last-resort routes an outage (GROBID down, all hosts
     down, store full) defers only a reprocess; any other run resolves at abstract level and is repeated (GROBID down, store
-    full: content.md, "Repeats after an outage") or comes back through the daily `PDF_PENDING` (its stored, unconverted
-    PDF, or its `DOWN`/`CAPPED` candidates a day later) or the rechecks.
+    full: content.md, "Repeats after an outage") or comes back through `PDF_PENDING` (its stored, unconverted
+    PDF or its `DOWN`/`CAPPED` candidates, a day later) or the rechecks.
   - Store (`PdfStore`, under `garrulus.blobs.dir`): `pdf-open/<sha[0:2]>/<sha256>.pdf` only when both the licence it
     was fetched under (the candidate's, else the work's; `work_pdf.licence`) and the work's own are open
     (`LicencePolicy.isOpen`), else `pdf-closed/` (the indexer only; `web` never serves, links or reads it); next to each PDF
@@ -126,15 +157,17 @@ Article PDFs read by a local GROBID (M6d phase 3, ADR-0013 amendment).
     says (`work_pdf.store`; a file several works share is copied until the last row has left) and deletes the CLOSED PDFs,
     rows and TEI of hosts that now carry a TDM reservation (matched by host name against the URL asked and
     `final_url`, whatever the scheme or port); a missing file leaves the row (one INFO line counts moved, copied,
-    deleted, missing). `PDF_PENDING` (`{"limit":n}`, default `pending-per-run`, at most 10000; daily by `PdfScheduler`
-    at `pending-cron` behind the harvest switch, key `pdf-pending:<date>`, or by admin): `RESOLVE_CONTENT
-    {"workId","freeOnly":true}` at REPROCESS (key `resolve:pdf:<id>`) for at most `limit` works that are not `FULLTEXT`
-    and have a candidate never tried, or one `DOWN`, `CAPPED` or `BUSY` last tried more than a day ago (with
-    `garrulus.zobodat.enabled`: or left `EXCLUDED_HOST` on zobodat.at), or a stored PDF with no
-    TEI at all and no unreadable mark of the current GROBID version (checked on disk); works not of origin `BACKFILL`
-    first, then by id; no continuation (the next run reads what is still due). It needs GROBID's version: down defers
-    it 30 minutes, without a GROBID URL it queues nothing. **The first catch-up after the deploy only with Markus's
-    go-ahead** (the cron is behind the harvest switch). `PDF_REGROBID`
+    deleted, missing). `PDF_PENDING` (`{"limit":n}`, default `pending-per-run`, at most 100000; by `PdfScheduler`
+    at `pending-cron`, hourly, behind the harvest switch, key `pdf-pending:<date>`, or by admin): fills the queue of
+    `PDF_FETCH` tasks that may run now up to `limit` (those that wait for a slow host's turn do not count, so they never
+    hold the others back). Only works that `RESOLVE_CONTENT` has been through without a full text, in this order: works not
+    of origin `BACKFILL` with a candidate `DOWN`, `CAPPED`, `BUSY` or `STORED` (stored, never read) last tried more than a
+    day ago (with `garrulus.zobodat.enabled`: or left `EXCLUDED_HOST` on zobodat.at), the longest first; works with a
+    candidate never tried, by id; then the first group's rule for `BACKFILL` works (index V47). A work with a waiting
+    `PDF_FETCH` or `PDF_READ` is passed over. Nothing is queued without a GROBID URL or once `backfill-daily-cap` is spent;
+    a full store defers it a day; GROBID itself is not asked. A stored PDF that a GROBID version could not read is asked
+    again only by `PDF_REGROBID`. **The first catch-up after the deploy only with Markus's go-ahead** (the cron is behind
+    the harvest switch, and off on the VM). `PDF_REGROBID`
     (`{"afterId":0,"batch":200}`, admin only): for stored PDFs without TEI of the current GROBID version (and not marked
     unreadable for it; checked on disk without reading the TEI) runs GROBID, stores that TEI (the old one stays; a PDF
     not done within `grobid-timeout` is marked unreadable and the batch goes on) and enqueues `RESOLVE_CONTENT

@@ -53,11 +53,11 @@ garrulus:
   indexer:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;
-    # blank = no caps
-    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2}
+    # blank = no caps. PDF_READ is how many PDFs of the history GROBID reads at once (those of new articles come on top)
+    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2}
     # the longest run of a task per type (TYPE=30m,...): checked at every heartbeat, then the task is stopped, its stack is
     # logged and it is tried again (an attempt used). Only for types whose handlers let an interrupt through; blank = no limits
-    type-timeouts: ${GARRULUS_INDEXER_TYPE_TIMEOUTS:RESOLVE_CONTENT=30m}
+    type-timeouts: ${GARRULUS_INDEXER_TYPE_TIMEOUTS:RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
     # threads of the cron jobs and other scheduled methods; the dispatcher's poll, heartbeat and requeue have a thread
     # of their own (SchedulerConfig), so a slow cron job never stops task claiming
@@ -72,7 +72,7 @@ garrulus:
     # claims of these types take turns by publisher (the work's DOI prefix, else its journal) among the first
     # spread-scan due tasks, so one publisher's backlog does not fill every slot; blank = plain queue order. The DOIs asked
     # along with a work's (Europe PMC, NCBI) come from the first spread-scan + 1000 tasks
-    spread-types: ${GARRULUS_INDEXER_SPREAD_TYPES:RESOLVE_CONTENT}
+    spread-types: ${GARRULUS_INDEXER_SPREAD_TYPES:RESOLVE_CONTENT,PDF_FETCH}
     spread-scan: ${GARRULUS_INDEXER_SPREAD_SCAN:2000}
 
   stats:
@@ -408,17 +408,18 @@ garrulus:
       download-timeout: ${GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT:5m}
       # GROBID not done with one PDF by then: that PDF is unreadable for this GROBID version (not an outage)
       grobid-timeout: ${GARRULUS_CONTENT_PDF_GROBID_TIMEOUT:5m}
-      # PDF downloads a UTC day for works not of origin BACKFILL (api_usage PDF), and for BACKFILL works (api_usage
-      # PDF_BACKFILL); stored copies do not count. Spent: the candidate is CAPPED, PDF_PENDING asks it a day later
+      # PDF downloads a UTC day for new works (api_usage PDF), and for the history and the catch-up, i.e. all of PDF_FETCH
+      # (api_usage PDF_BACKFILL); stored copies do not count. Spent: the candidate is CAPPED, PDF_PENDING asks it a day later
       daily-cap: ${GARRULUS_CONTENT_PDF_DAILY_CAP:5000}
       backfill-daily-cap: ${GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP:5000}
       # PDF downloads a UTC day per host: host=n,... (limiter keys: a host name, *.pensoft.net, zobodat.at for the site
       # and its subdomains; api_usage PDF_HOST:<key>). A listed host counts there and not against the two caps above;
       # spent: the candidate is CAPPED. Blank = none
       host-daily-caps: ${GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS:}
-      # daily PDF_PENDING (UTC, behind garrulus.harvest.enabled; - = off): untried, DOWN/CAPPED a day ago and
-      # unconverted works, at most pending-per-run, live works first
-      pending-cron: ${GARRULUS_CONTENT_PDF_PENDING_CRON:0 40 6 * * *}
+      # hourly PDF_PENDING (UTC, behind garrulus.harvest.enabled; - = off): the only way the PDFs of the history are asked
+      # for. It fills the queue of downloads (PDF_FETCH) up to pending-per-run tasks: works never tried, and those DOWN,
+      # CAPPED or BUSY a day ago. PDF_READ then has GROBID read what was stored
+      pending-cron: ${GARRULUS_CONTENT_PDF_PENDING_CRON:0 40 * * * *}
       pending-per-run: ${GARRULUS_CONTENT_PDF_PENDING_PER_RUN:2000}
       # a host that refused this many PDF requests in a row (400, 401, 403, 429, an HTML page) is skipped for 30 days
       host-refusals: 5

@@ -222,6 +222,10 @@
     <if test="window != null">AND payload->>'window' = #{window}</if>
   </select>
 
+  <select id="countDue" resultType="long">
+    SELECT count(*) FROM task WHERE type = #{type} AND state = 'QUEUED' AND run_after &lt;= now()
+  </select>
+
   <select id="countLiveJob" resultType="long">
     SELECT count(*) FROM task WHERE type = #{type} AND state IN ('QUEUED','RUNNING')
       AND payload->>'scope' = #{scope} AND payload->>'mode' = #{mode}

@@ -30,8 +30,24 @@ public interface ContentRoute {
   Optional<FetchedContent> fetch(Work w, @Nullable Source s);
 
   /**
+   * As {@link #fetch(Work, Source)}, told whether the run re-fetches a full text that is gone, as for
+   * {@link #applies(Work, Source, boolean)}. Only the PDF route looks at it.
+   */
+  default Optional<FetchedContent> fetch(Work w, @Nullable Source s, boolean reprocess) {
+    return fetch(w, s);
+  }
+
+  /**
+   * True when the route has yet to look for the work's full text, in tasks of its own after this run (the PDFs of the
+   * history, {@code PDF_FETCH} and {@code PDF_READ}): a route of last resort is not asked meanwhile.
+   */
+  default boolean later(Work w) {
+    return false;
+  }
+
+  /**
    * True for a route of last resort (the institutional route): {@code RESOLVE_CONTENT} skips it in a run where an
-   * earlier route was down or waits for its budget (that route may still have the open text), and an outage
+   * earlier route was down, waits for its budget or looks {@link #later} (it may still have the open text), and an outage
    * ({@link org.catalogueoflife.garrulus.indexer.task.ServiceOutageException}) or a spent cap
    * ({@link org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException}) of it defers the whole task.
    */

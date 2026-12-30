@@ -93,49 +93,81 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
   }
 
   @Test
-  void pendingWorksAreUntriedRetryDueOrStoredBackfillLast() {
+  void untriedWorksArePagedByIdWithoutThoseThatHaveOrMayGetAnotherText() {
+    jdbc.update("DELETE FROM task");
     jdbc.update("DELETE FROM work_pdf");
     jdbc.update("DELETE FROM work_pdf_link");
-    long untried = work("ABSTRACT_ONLY", null, null);
-    long noLevel = work(null, null, null);
+    long two = work("ABSTRACT_ONLY", null, null); // two candidates, one row
+    long unresolved = work(null, null, null);
     long full = work("FULLTEXT", null, null);
     long tried = work("NO_TEXT", null, null);
-    long downOld = work("NO_TEXT", null, null);
-    long cappedOld = work("NO_TEXT", null, null);
-    long downNew = work("NO_TEXT", null, null);
-    long stored = work("NO_TEXT", null, null);
-    long backfill = jdbc.queryForObject("INSERT INTO work (origin, title, text_level) VALUES ('BACKFILL', 'b', "
-        + "'NO_TEXT') RETURNING id", Long.class);
-    for (long w : new long[] {untried, noLevel, full, tried, downOld, cappedOld, downNew, backfill})
+    long fetching = work("NO_TEXT", null, null);
+    long reading = work("NO_TEXT", null, null);
+    long done = work("NO_TEXT", null, null);
+    long backfill = backfill("TITLE_ONLY");
+    for (long w : new long[] {two, unresolved, full, tried, fetching, reading, done, backfill})
       links.addAll(w, List.of(new PdfCandidate("https://c.example/" + w + ".pdf", "OAI", null, false)));
+    links.addAll(two, List.of(new PdfCandidate("https://c.example/second.pdf", "OAI", null, false)));
     links.setOutcome(tried, "https://c.example/" + tried + ".pdf", "GONE");
-    for (long w : new long[] {downOld, cappedOld, downNew})
-      links.setOutcome(w, "https://c.example/" + w + ".pdf", w == cappedOld ? "CAPPED" : "DOWN");
-    jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '2 days' WHERE work_id IN (?, ?)", downOld,
-        cappedOld);
-    jdbc.update("INSERT INTO work_pdf (work_id, sha256, url, bytes, store) VALUES (?, 'abc', 'https://s.example/x.pdf',"
-        + " 10, 'CLOSED')", stored);
-    Instant retryBefore = Instant.now().minus(Duration.ofDays(1));
+    jdbc.update("INSERT INTO task (type, payload, priority, dedup_key, state) VALUES "
+        + "('PDF_FETCH', '{}', 3, ?, 'QUEUED'), ('PDF_READ', '{}', 3, ?, 'RUNNING'), ('PDF_FETCH', '{}', 3, ?, 'DONE')", "f:" + fetching, "r:" + reading,
+        "f:" + done);
 
-    List<PdfLinkMapper.PendingWork> all = links.pendingWorks(false, 0, retryBefore, false, 100);
+    List<PdfLinkMapper.PendingWork> all = links.untriedWorks(0, "f:", "r:", 100);
 
-    assertThat(all).extracting(PdfLinkMapper.PendingWork::id)
-        .containsExactly(untried, noLevel, downOld, cappedOld, stored, backfill);
-    assertThat(all).extracting(PdfLinkMapper.PendingWork::due).containsExactly(true, true, true, true, false, true);
-    assertThat(all.get(5).backfill()).isTrue();
-    // a page and the next one after its last row
-    List<PdfLinkMapper.PendingWork> first = links.pendingWorks(false, 0, retryBefore, false, 5);
-    assertThat(first).hasSize(5);
-    assertThat(links.pendingWorks(false, stored, retryBefore, false, 5)).extracting(PdfLinkMapper.PendingWork::id)
-        .containsExactly(backfill);
-    assertThat(links.pendingWorks(true, backfill, retryBefore, false, 5)).isEmpty();
+    assertThat(all).containsExactly(new PdfLinkMapper.PendingWork(two, false, false),
+        new PdfLinkMapper.PendingWork(fetching, false, true), new PdfLinkMapper.PendingWork(reading, false, true),
+        new PdfLinkMapper.PendingWork(done, false, false), new PdfLinkMapper.PendingWork(backfill, true, false));
+    assertThat(links.untriedWorks(0, "f:", "r:", 2)).isEqualTo(all.subList(0, 2));
+    assertThat(links.untriedWorks(fetching, "f:", "r:", 2)).isEqualTo(all.subList(2, 4));
+    assertThat(links.untriedWorks(backfill, "f:", "r:", 2)).isEmpty();
+    jdbc.update("DELETE FROM task");
   }
 
-  /** V39: every branch of the mapper's {@code dueLink} has an index, else PDF_PENDING reads the whole table. */
+  @Test
+  void worksToRetryAreThoseUnansweredForADayTheLongestFirst() {
+    jdbc.update("DELETE FROM work_pdf");
+    jdbc.update("DELETE FROM work_pdf_link");
+    long down = work("NO_TEXT", null, null);
+    long capped = work("NO_TEXT", null, null);
+    long stored = work("ABSTRACT_ONLY", null, null);
+    long recent = work("NO_TEXT", null, null);
+    long untried = work("NO_TEXT", null, null);
+    long full = work("FULLTEXT", null, null);
+    long old = backfill("NO_TEXT");
+    for (long w : new long[] {down, capped, stored, recent, untried, full, old})
+      links.addAll(w, List.of(new PdfCandidate("https://c.example/" + w + ".pdf", "OAI", null, false)));
+    retried(down, "DOWN", 2);
+    retried(capped, "CAPPED", 4);
+    retried(stored, "STORED", 3);
+    retried(recent, "DOWN", 0);
+    retried(full, "DOWN", 5);
+    retried(old, "BUSY", 2);
+    Instant retryBefore = Instant.now().minus(Duration.ofDays(1));
+
+    assertThat(links.retryWorks(false, retryBefore, false, "f:", "r:", 100)).extracting(PdfLinkMapper.PendingWork::id)
+        .containsExactly(capped, stored, down);
+    assertThat(links.retryWorks(false, retryBefore, false, "f:", "r:", 1)).extracting(PdfLinkMapper.PendingWork::id)
+        .containsExactly(capped);
+    assertThat(links.retryWorks(true, retryBefore, false, "f:", "r:", 100))
+        .containsExactly(new PdfLinkMapper.PendingWork(old, true, false));
+  }
+
+  private long backfill(String level) {
+    return jdbc.queryForObject("INSERT INTO work (origin, title, text_level) VALUES ('BACKFILL', 'b', ?) RETURNING id",
+        Long.class, level);
+  }
+
+  private void retried(long work, String outcome, int days) {
+    links.setOutcome(work, "https://c.example/" + work + ".pdf", outcome);
+    jdbc.update("UPDATE work_pdf_link SET last_try = now() - make_interval(days => ?) WHERE work_id = ?", days, work);
+  }
+
+  /** V47: every branch of the candidates PDF_PENDING looks for has an index, else it reads the whole table. */
   @Test
   void theDueCandidatesAreFoundByIndex() {
     String due = "SELECT work_id FROM work_pdf_link l WHERE l.last_try IS NULL "
-        + "OR (l.outcome IN ('DOWN', 'CAPPED', 'BUSY') AND l.last_try < now()) "
+        + "OR (l.outcome IN ('DOWN', 'CAPPED', 'BUSY', 'STORED') AND l.last_try < now()) "
         + "OR (l.outcome = 'EXCLUDED_HOST' AND l.url ~* 'zobodat')";
     List<String> plan = jdbc.execute((java.sql.Connection c) -> {
       try (var s = c.createStatement()) {
@@ -150,7 +182,7 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
       }
     });
     assertThat(String.join("\n", plan)).doesNotContain("Seq Scan").contains("work_pdf_link_untried_idx",
-        "work_pdf_link_again_idx");
+        "work_pdf_link_due_idx");
   }
 
   @Test
@@ -172,10 +204,10 @@ class PdfLinkMapperIT extends AbstractPostgresIT {
     jdbc.update("UPDATE work_pdf_link SET last_try = now() - interval '2 days' WHERE work_id = ?", busyOld);
     Instant retryBefore = Instant.now().minus(Duration.ofDays(1));
 
-    assertThat(links.pendingWorks(false, 0, retryBefore, false, 100)).extracting(PdfLinkMapper.PendingWork::id)
+    assertThat(links.retryWorks(false, retryBefore, false, "f:", "r:", 100)).extracting(PdfLinkMapper.PendingWork::id)
         .containsExactly(busyOld);
     // the ZOBODAT switch is on: its excluded candidates are due at once, those of other hosts never
-    assertThat(links.pendingWorks(false, 0, retryBefore, true, 100)).extracting(PdfLinkMapper.PendingWork::id)
+    assertThat(links.retryWorks(false, retryBefore, true, "f:", "r:", 100)).extracting(PdfLinkMapper.PendingWork::id)
         .containsExactly(busyOld, zobodat);
   }
 

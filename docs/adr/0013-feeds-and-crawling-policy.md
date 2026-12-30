@@ -550,3 +550,23 @@ The final review of phase 3 changed these decisions; schema `V21__pdf_route_fixe
   PDF fetch; the Status page counts a shared file's bytes once and splits the hosts' outcomes into tried (a request or
   robots.txt read), ok, refused (robots.txt, `search=no`) and skipped (TDM reservations, skipped hosts), and shows today's
   `PDF_BACKFILL` downloads.
+
+## Amendment (2026-12-30): the PDFs of the history are fetched and read apart
+
+Agreed with Markus on 2026-12-30, for the history and the catch-up only. How it works: `docs/pdf-route.md`, "The history:
+downloading and reading apart".
+
+- **Why.** `RESOLVE_CONTENT` downloaded the PDF and waited for GROBID before it stored the article. On garrulus.app, in the
+  hours of a day when its 10,000 PDFs of the history were read, a content task took 2.1 s on average instead of 0.7 to 0.9 s
+  and about 17,000 articles went through an hour instead of 30,000 to 40,000: a fifth of the tasks, those with a PDF, used
+  86% of the workers' time. And one number, downloads a day, had to protect both the sites and GROBID.
+- **Decided.** `PDF_FETCH` downloads and stores, `PDF_READ` converts, `RESOLVE_CONTENT` of the history does neither. New
+  articles keep the one-step route: their alerts are sent once, with the names of the full text.
+- **`PDF_PENDING` feeds the downloads, `RESOLVE_CONTENT` does not.** A download task per article of the history would wait
+  in the millions behind the daily cap; instead the queue is filled every hour from `work_pdf_link`, which knows what was
+  never tried. Consequence: without its cron (off on garrulus.app until Markus's go-ahead) no PDF of the history is fetched.
+- **Cost.** A work with a PDF is named twice, first from its abstract, and is in the search with its abstract's names until
+  then. The institutional route, should it ever be on, is not asked while a work of the history has a PDF to fetch, and
+  not by itself once all of them have failed.
+- **GROBID elsewhere.** `PDF_READ` only needs the PDF store and a GROBID URL that answers now and then: a faster machine that
+  is not always on can work through what is stored. A URL of its own for the history is not built.

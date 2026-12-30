@@ -164,8 +164,8 @@ Read by more than one app.
 | `GARRULUS_INDEXER_PORT` | `server.port` | `8081` | Port of the indexer (bound to 127.0.0.1). |
 | `GARRULUS_INDEXER_DB_POOL` | `spring.datasource.hikari.maximum-pool-size` | `24` | Database connections of the indexer; keep it above the workers. |
 | `GARRULUS_INDEXER_WORKERS` | `garrulus.indexer.workers` | `8` | Tasks run at the same time. |
-| `GARRULUS_INDEXER_TYPE_LIMITS` | `garrulus.indexer.type-limits` | `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2` | At most that many running tasks of a type, `TYPE=n,…` (blank = no limits). |
-| `GARRULUS_INDEXER_TYPE_TIMEOUTS` | `garrulus.indexer.type-timeouts` | `RESOLVE_CONTENT=30m` | The longest run of a task of a type, `TYPE=30m,…` (blank = no limits): then it is stopped, logged with the place where it stood, and tried again. Made for `RESOLVE_CONTENT`; harvests and imports may run for hours. |
+| `GARRULUS_INDEXER_TYPE_LIMITS` | `garrulus.indexer.type-limits` | `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2` | At most that many running tasks of a type, `TYPE=n,…` (blank = no limits). `PDF_READ` is how many PDFs of the history GROBID reads at once. |
+| `GARRULUS_INDEXER_TYPE_TIMEOUTS` | `garrulus.indexer.type-timeouts` | `RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m` | The longest run of a task of a type, `TYPE=30m,…` (blank = no limits): then it is stopped, logged with the place where it stood, and tried again. Made for the content tasks; harvests and imports may run for hours. |
 | `GARRULUS_INDEXER_POLL_INTERVAL` | `garrulus.indexer.poll-interval` | `2s` | How often the queue is asked for tasks enqueued by `web` or newly due. |
 | `GARRULUS_INDEXER_SCHEDULER_THREADS` | `garrulus.indexer.scheduler-threads` | `1` | Threads the cron jobs share. |
 | `GARRULUS_INDEXER_MAX_ATTEMPTS` | `garrulus.indexer.max-attempts` | `5` | Attempts before a task is DEAD. |
@@ -174,7 +174,7 @@ Read by more than one app.
 | `GARRULUS_INDEXER_REQUEUE_INTERVAL` | `garrulus.indexer.requeue-interval` | `10m` | How often stale tasks are looked for. |
 | `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` | `garrulus.indexer.heartbeat-interval` | `2m` | How often running tasks report that they are alive. |
 | `GARRULUS_INDEXER_RELEASE_INTERVAL` | `garrulus.indexer.release-interval` | `10s` | How often tasks that wait for a service held down are looked at: they run once it is up. |
-| `GARRULUS_INDEXER_SPREAD_TYPES` | `garrulus.indexer.spread-types` | `RESOLVE_CONTENT` | Task types whose claims take turns by publisher (blank = plain queue order). |
+| `GARRULUS_INDEXER_SPREAD_TYPES` | `garrulus.indexer.spread-types` | `RESOLVE_CONTENT,PDF_FETCH` | Task types whose claims take turns by publisher (blank = plain queue order). |
 | `GARRULUS_INDEXER_SPREAD_SCAN` | `garrulus.indexer.spread-scan` | `2000` | Due tasks of such a type looked at for those turns; the DOIs asked along at Europe PMC and NCBI come from 1,000 more. |
 | `GARRULUS_SEARCH_SYNC_INTERVAL` | `garrulus.search.sync-interval` | `2s` | How often the indexer carries the changes of the work tables (the search outbox) to the live Elasticsearch index. |
 | `GARRULUS_SEARCH_SYNC_BATCH` | `garrulus.search.sync-batch` | `1000` | Outbox rows per bulk request of that sync (a tick repeats while a full batch comes back). |
@@ -342,11 +342,11 @@ Discovery runs monthly behind `GARRULUS_HARVEST_ENABLED`; a discovered journal s
 | `GARRULUS_GROBID_URL` | `garrulus.content.pdf.grobid-url` | blank | GROBID for article PDFs (blank = PDF route off). |
 | `GARRULUS_CONTENT_PDF_DOWNLOAD_TIMEOUT` | `garrulus.content.pdf.download-timeout` | `5m` | Longest time one PDF download may take. |
 | `GARRULUS_CONTENT_PDF_GROBID_TIMEOUT` | `garrulus.content.pdf.grobid-timeout` | `5m` | Longest time GROBID may take for one PDF. |
-| `GARRULUS_CONTENT_PDF_DAILY_CAP` | `garrulus.content.pdf.daily-cap` | `5000` | PDF downloads per UTC day for live works. |
-| `GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP` | `garrulus.content.pdf.backfill-daily-cap` | `5000` | PDF downloads per UTC day for backfilled works. |
+| `GARRULUS_CONTENT_PDF_DAILY_CAP` | `garrulus.content.pdf.daily-cap` | `5000` | PDF downloads per UTC day for new works. |
+| `GARRULUS_CONTENT_PDF_BACKFILL_DAILY_CAP` | `garrulus.content.pdf.backfill-daily-cap` | `5000` | PDF downloads per UTC day for the history and the catch-up (`PDF_FETCH`). |
 | `GARRULUS_CONTENT_PDF_HOST_DAILY_CAPS` | `garrulus.content.pdf.host-daily-caps` | blank | PDF downloads per UTC day per host: `host=n,…` by limiter key (a host name, `zobodat.at` for that site and its subdomains); a listed host counts there and not against the two caps above, and a spent cap leaves the candidate `CAPPED` (journal sampling's PDF reads count there too and are deferred a day). |
-| `GARRULUS_CONTENT_PDF_PENDING_CRON` | `garrulus.content.pdf.pending-cron` | `0 40 6 * * *` | Daily retry of PDF candidates not tried or down (`-` = off). |
-| `GARRULUS_CONTENT_PDF_PENDING_PER_RUN` | `garrulus.content.pdf.pending-per-run` | `2000` | Works per daily PDF retry. |
+| `GARRULUS_CONTENT_PDF_PENDING_CRON` | `garrulus.content.pdf.pending-cron` | `0 40 * * * *` | When the queue of PDF downloads is filled again: the history, and candidates that were down or over a cap a day ago (`-` = off: no PDF of the history is fetched). |
+| `GARRULUS_CONTENT_PDF_PENDING_PER_RUN` | `garrulus.content.pdf.pending-per-run` | `2000` | PDF downloads kept waiting in the queue: each run fills it up to that many works. |
 | `GARRULUS_CONTENT_PDF_MAX_STORE_BYTES` | `garrulus.content.pdf.max-store-bytes` | blank | Size cap of both PDF stores, bytes or e.g. `5TB` (blank = none). |
 | `GARRULUS_CONTENT_PDF_LANDING_ENABLED` | `garrulus.content.pdf.landing.enabled` | `true` | Look for a PDF link on the DOI landing page of works without one. |
 | `GARRULUS_CONTENT_PDF_LANDING_DAILY_CAP` | `garrulus.content.pdf.landing.daily-cap` | `2000` | Landing pages read per UTC day. |

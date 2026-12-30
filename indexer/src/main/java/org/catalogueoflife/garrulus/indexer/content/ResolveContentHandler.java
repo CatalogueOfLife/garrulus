@@ -62,10 +62,15 @@ import tools.jackson.databind.JsonNode;
  * hours, a day and 3 days later (six times at most, counted in {@code "busy"}). Not when only the hosts of its PDFs were down:
  * {@code PDF_PENDING} asks those again daily. A spent daily cap is no outage and repeats nothing.
  *
+ * <p>The PDFs of a work of origin BACKFILL are not waited for: the work is stored with what the other routes and the
+ * abstract give, {@code PDF_FETCH} and {@code PDF_READ} (package {@code pdf}) fetch and read its PDF later and add the
+ * full text through {@link #takeUp}. A run that re-fetches a full text that is gone ({@code "reprocess":true}) does wait.
+ *
  * <p>With {@code "freeOnly":true} the paid routes ({@link ContentRoute#paid()}) are skipped; the institutional route
  * costs nothing per call and is not skipped (it guards against repeated fetches itself, see
  * {@link ContentRoute#applies(Work, Source, boolean)}). A route of last resort ({@link ContentRoute#lastResort()},
- * the institutional route) is skipped when an earlier route was down or waited for its budget in this run; when it is
+ * the institutional route) is skipped when an earlier route was down or waited for its budget in this run, or the work
+ * has a PDF that is still to be fetched ({@link ContentRoute#later}); when it is
  * down, busy or at its daily cap itself and no full text was found, the task is deferred to when it may ask again
  * (without using an attempt, nothing written). {@code "reprocess":true}
  * comes from a forced FIND_NAMES whose full text is gone: a full text found is stored as usual and a forced FIND_NAMES
@@ -176,7 +181,6 @@ public class ResolveContentHandler implements TaskHandler {
     if (tei && "FULLTEXT".equals(work.textLevel())) return; // the full text came another way meanwhile
     Source source = work.sourceId() == null ? null : sources.get(work.sourceId());
 
-    List<FetchedContent> results = new ArrayList<>();
     FullText found = fullText(work, source, freeOnly, reprocess);
     FetchedContent full = found.content();
     if (full == null && found.lastResortRetry() != null) {
@@ -196,7 +200,6 @@ public class ResolveContentHandler implements TaskHandler {
       // the TEI download this run was queued for waits for the OpenAlex budget; nothing else changed since
       throw new ServiceOutageException("OpenAlex budget", found.budgetRetry());
     }
-    if (full != null) results.add(full);
     boolean topUpUnasked = false;
     boolean topUpDown = false;
     if (topUps != null) {
@@ -207,6 +210,31 @@ public class ResolveContentHandler implements TaskHandler {
         work = works.get(workId); // the abstract the top-up stored is what the ABSTRACT row and the finder read
       }
     }
+    String finalLevel = store(task, work, full, reprocess);
+
+    // a work with no text at all is looked at again too when a top-up service was down or at its daily cap (it may
+    // have the abstract)
+    if ("ABSTRACT_ONLY".equals(finalLevel) || "TITLE_ONLY".equals(finalLevel)
+        || "NO_TEXT".equals(finalLevel) && topUpUnasked) {
+      scheduleRecheck(task, work, source);
+    }
+    if (!"FULLTEXT".equals(finalLevel)) scheduleRetry(task, payload, workId, found, topUpDown);
+  }
+
+  /**
+   * Stores a full text that another task found ({@code PDF_READ}) as {@code RESOLVE_CONTENT} stores one: its content
+   * row and the abstract's, the text level, and FIND_NAMES at that task's priority and run_after when the finder should
+   * read another document than the last. Repeated, it changes nothing.
+   */
+  public void takeUp(Task task, Work work, FetchedContent full) {
+    store(task, work, full, false);
+  }
+
+  /** Stores the full text (or none) and the abstract, enqueues FIND_NAMES when needed; the work's text level. */
+  private String store(Task task, Work work, @Nullable FetchedContent full, boolean reprocess) {
+    long workId = work.id();
+    List<FetchedContent> results = new ArrayList<>();
+    if (full != null) results.add(full);
     if (AbstractRoute.present(work)) results.add(AbstractRoute.fetch(work));
 
     String level = full != null ? "FULLTEXT" : AbstractRoute.hasAbstract(work) ? "ABSTRACT_ONLY"
@@ -257,14 +285,7 @@ public class ResolveContentHandler implements TaskHandler {
             "names:" + workId + ":" + chosen.substring(0, 12), task.runAfter());
       }
     }
-
-    // a work with no text at all is looked at again too when a top-up service was down or at its daily cap (it may
-    // have the abstract)
-    if ("ABSTRACT_ONLY".equals(finalLevel) || "TITLE_ONLY".equals(finalLevel)
-        || "NO_TEXT".equals(finalLevel) && topUpUnasked) {
-      scheduleRecheck(task, work, source);
-    }
-    if (!"FULLTEXT".equals(finalLevel)) scheduleRetry(task, payload, workId, found, topUpDown);
+    return finalLevel;
   }
 
   /**
@@ -330,10 +351,11 @@ public class ResolveContentHandler implements TaskHandler {
         // a route of last resort only when every earlier route answered: one that is down may have the open text
         if (r.lastResort() && (down || budgetRetry != null)) continue;
         if (!r.applies(work, source, reprocess)) continue;
+        if (r.lastResort() && !reprocess && routes.stream().anyMatch(x -> x.later(work))) continue; // nor before a PDF
         long t0 = System.nanoTime();
         Optional<FetchedContent> got = Optional.empty();
         try {
-          got = r.fetch(work, source);
+          got = r.fetch(work, source, reprocess);
         } finally {
           if (stats != null) {
             stats.step("route " + r.route(), got.isPresent() && got.get().fulltext(), System.nanoTime() - t0);

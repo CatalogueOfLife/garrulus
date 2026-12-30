@@ -13,13 +13,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The PDF route's daily tasks (UTC; {@code -} switches a cron off):
+ * The PDF route's scheduled tasks (UTC; {@code -} switches a cron off):
  * <ul>
  *   <li>{@code PDF_STORE_SYNC} ({@code garrulus.content.pdf.sync-cron}, {@code 0 10 6 * * *}). Not behind the harvest
  *       switch: the trees follow the works' licences and the crawlers' TDM marks whatever is harvested.</li>
- *   <li>{@code PDF_PENDING} ({@code garrulus.content.pdf.pending-cron}, {@code 0 40 6 * * *}, behind
- *       {@code garrulus.harvest.enabled}) with {@code garrulus.content.pdf.pending-per-run} (2000) as its limit: the
- *       untried, retry-due ({@code DOWN}, {@code CAPPED}) and unconverted works.</li>
+ *   <li>{@code PDF_PENDING} ({@code garrulus.content.pdf.pending-cron}, {@code 0 40 * * * *}, behind
+ *       {@code garrulus.harvest.enabled}) with {@code garrulus.content.pdf.pending-per-run} (2000) as its limit: it keeps
+ *       the queue of the history's PDF downloads filled.</li>
  * </ul>
  * {@code PDF_REGROBID} is never scheduled.
  */
@@ -51,7 +51,7 @@ public class PdfScheduler {
         "pdf-store-sync:" + LocalDate.now(clock.withZone(ZoneOffset.UTC)));
   }
 
-  @Scheduled(cron = "${garrulus.content.pdf.pending-cron:0 40 6 * * *}", zone = "UTC")
+  @Scheduled(cron = "${garrulus.content.pdf.pending-cron:0 40 * * * *}", zone = "UTC")
   @SchedulerLock(name = "pdf-pending", lockAtLeastFor = "PT1M")
   public void pending() {
     if (!env.getProperty("garrulus.harvest.enabled", Boolean.class, false)) return;
