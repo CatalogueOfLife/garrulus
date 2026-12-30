@@ -37,6 +37,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * when it is {@link AbstractTopUp#always()} (SciELO's parallel texts and declared language). Only a definite answer is
  * recorded: an outage, a spent cap or a refused key is not, so it cannot block the service for the retry period. An
  * outage defers the task only on a {@code reprocess} run, otherwise it is logged and the next service is asked.
+ *
+ * <p>A service that is asked {@link AbstractTopUp#later} about the work is left out of {@link #run}, which says so
+ * ({@link Result#later}); {@link #runLater} asks only those, in {@code TOP_UP_ABSTRACT}, and throws for an outage.
  */
 @Component
 public class AbstractTopUps {
@@ -88,15 +91,33 @@ public class AbstractTopUps {
    * {@link ServiceOutageException} for an outage on a {@code reprocess} run.
    */
   public Result run(Work work, @Nullable Source source, boolean reprocess) {
+    return chain(work, source, reprocess, false);
+  }
+
+  /**
+   * Asks the services that {@link #run} left for later. An outage throws {@link ServiceOutageException}: the task waits
+   * for the service.
+   */
+  public Result runLater(Work work, @Nullable Source source) {
+    return chain(work, source, true, true);
+  }
+
+  /** {@code defer}: an outage throws; {@code later}: the services asked later about the work, else the others. */
+  private Result chain(Work work, @Nullable Source source, boolean defer, boolean later) {
     Work cur = work;
     boolean wrote = false;
     boolean outage = false;
     boolean capped = false;
+    boolean left = false;
     for (AbstractTopUp t : topUps) {
       if (!t.enabled()) continue;
       if (WorkUpsert.hasNonFeedAbstract(cur) && !t.always()) continue; // before applies(): it may read the DB
       if (!t.applies(cur, source)) continue;
       if (lookups.triedSince(cur.id(), t.service(), clock.instant().minus(Duration.ofDays(RETRY_DAYS)))) continue;
+      if (t.later(cur) != later) {
+        left |= !later;
+        continue;
+      }
       Optional<TopUpResult> got;
       long t0 = System.nanoTime();
       try {
@@ -115,7 +136,7 @@ public class AbstractTopUps {
           throw new IllegalStateException("Interrupted while asking " + t.service() + " about work " + cur.id(), e);
         }
         if (HarvestOutage.retryable(e) != null || e instanceof ServiceOutageException) {
-          if (reprocess) throw new ServiceOutageException(t.service(), clock.instant().plus(OUTAGE_DELAY), e);
+          if (defer) throw new ServiceOutageException(t.service(), clock.instant().plus(OUTAGE_DELAY), e);
           outage = true;
           LOG.warn("Top-up {} is down, skipped for work {}: {}", t.service(), cur.id(), e.toString());
         } else if (e instanceof HttpProblem p && p.status() != 401 && p.status() != 403) {
@@ -136,17 +157,18 @@ public class AbstractTopUps {
       tx.executeWithoutResult(status -> store(id, service, found));
       wrote = true;
       Work again = works.get(cur.id());
-      if (again == null) return new Result(wrote, outage, capped);
+      if (again == null) return new Result(wrote, outage, capped, false);
       cur = again;
     }
-    return new Result(wrote, outage, capped);
+    return new Result(wrote, outage, capped, left);
   }
 
   /**
    * {@code changed}: something was stored (read the work again); {@code outage}: a service was down and not asked;
-   * {@code capped}: a service's daily cap was spent and it was not asked.
+   * {@code capped}: a service's daily cap was spent and it was not asked; {@code later}: a service is still to be asked
+   * by {@link #runLater}.
    */
-  public record Result(boolean changed, boolean outage, boolean capped) {
+  public record Result(boolean changed, boolean outage, boolean capped, boolean later) {
 
     /** A service that may have the abstract could not be asked this time. */
     public boolean unasked() {

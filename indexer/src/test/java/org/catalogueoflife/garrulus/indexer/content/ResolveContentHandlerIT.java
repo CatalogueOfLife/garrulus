@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.catalogueoflife.garrulus.indexer.content.route.RouteTestSupport.fixture;
 import static org.catalogueoflife.garrulus.indexer.content.route.RouteTestSupport.http;
 
@@ -33,6 +34,7 @@ import org.catalogueoflife.garrulus.indexer.content.route.PensoftRoute;
 import org.catalogueoflife.garrulus.indexer.content.route.PmcBucketRoute;
 import org.catalogueoflife.garrulus.indexer.content.route.PmcidResolver;
 import org.catalogueoflife.garrulus.indexer.cost.BudgetExhaustedException;
+import org.catalogueoflife.garrulus.indexer.task.ServiceOutageException;
 import org.catalogueoflife.garrulus.store.blob.BlobStore;
 import org.catalogueoflife.garrulus.store.content.ContentMapper;
 import org.catalogueoflife.garrulus.store.source.Source;
@@ -544,6 +546,128 @@ class ResolveContentHandlerIT extends AbstractPostgresIT {
     assertThat(new String(blobs.get(abs.docSha256()).orElseThrow(), StandardCharsets.UTF_8)).contains("A new species");
     String namesDoc = jdbc.queryForObject("SELECT payload::text FROM task WHERE type = 'FIND_NAMES'", String.class);
     assertThat(namesDoc.replace(" ", "")).contains("\"workId\":" + id);
+  }
+
+  private static final String ABSTRACT = "Aus bus sp. nov. is described from Japan.";
+
+  /** As CiNii: asked afterwards about the history. */
+  private org.catalogueoflife.garrulus.indexer.content.topup.AbstractTopUp slow(
+      java.util.concurrent.atomic.AtomicInteger asked,
+      java.util.function.Supplier<Optional<org.catalogueoflife.garrulus.indexer.content.topup.TopUpResult>> answer) {
+    return new org.catalogueoflife.garrulus.indexer.content.topup.AbstractTopUp() {
+      @Override public String service() { return "CINII"; }
+      @Override public boolean enabled() { return true; }
+      @Override public boolean applies(Work w, Source s) { return true; }
+      @Override public boolean later(Work w) { return "BACKFILL".equals(w.origin()); }
+      @Override public Optional<org.catalogueoflife.garrulus.indexer.content.topup.TopUpResult> fetch(Work w, Source s) {
+        asked.incrementAndGet();
+        return answer.get();
+      }
+    };
+  }
+
+  private static Optional<org.catalogueoflife.garrulus.indexer.content.topup.TopUpResult> found() {
+    return Optional.of(new org.catalogueoflife.garrulus.indexer.content.topup.TopUpResult(ABSTRACT, null, null, "CINII",
+        List.of(), null));
+  }
+
+  private TopUpAbstractHandler later(org.catalogueoflife.garrulus.indexer.content.topup.AbstractTopUp up) {
+    var chain = new org.catalogueoflife.garrulus.indexer.content.topup.AbstractTopUps(List.of(up), works, lookups,
+        texts, parallelTexts, languages, tx, Clock.systemUTC());
+    return new TopUpAbstractHandler(chain, withTopUps(List.of(), up), works, sources);
+  }
+
+  private long historyWork() {
+    long id = noAbstractWork("10.1234/slow.1");
+    jdbc.update("UPDATE work SET origin = 'BACKFILL' WHERE id = ?", id);
+    return id;
+  }
+
+  @Test
+  void theHistoryDoesNotWaitForASlowAbstractService() throws Exception {
+    var asked = new java.util.concurrent.atomic.AtomicInteger();
+    var up = slow(asked, ResolveContentHandlerIT::found);
+    long id = historyWork();
+    Task run = run(id, TaskPriority.BACKFILL, "");
+
+    withTopUps(List.of(), up).handle(run);
+
+    assertThat(asked.get()).isZero();
+    assertThat(works.get(id).textLevel()).isEqualTo("TITLE_ONLY");
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'FIND_NAMES'")).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT dedup_key FROM task WHERE type = 'TOP_UP_ABSTRACT' AND priority = "
+        + TaskPriority.BACKFILL.code(), String.class)).isEqualTo("topup:" + id);
+    withTopUps(List.of(), up).handle(run); // delivered again
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'TOP_UP_ABSTRACT'")).isEqualTo(1);
+
+    jdbc.update("DELETE FROM task");
+    later(up).handle(run);
+
+    assertThat(asked.get()).isEqualTo(1);
+    assertThat(works.get(id).textLevel()).isEqualTo("ABSTRACT_ONLY");
+    assertThat(works.get(id).abstractText()).isEqualTo(ABSTRACT);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'FIND_NAMES'")).isEqualTo(1);
+    // delivered again after it ended between the abstract and the names
+    jdbc.update("DELETE FROM task");
+    later(up).handle(run);
+    assertThat(asked.get()).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'FIND_NAMES'")).isEqualTo(1);
+    withTopUps(List.of(), up).handle(run); // it has an abstract: nothing is left to ask
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'TOP_UP_ABSTRACT'")).isZero();
+  }
+
+  @Test
+  void aSlowServiceWithoutTheAbstractIsAskedOnce() throws Exception {
+    var asked = new java.util.concurrent.atomic.AtomicInteger();
+    var up = slow(asked, Optional::empty);
+    long id = historyWork();
+    later(up).handle(run(id, TaskPriority.BACKFILL, ""));
+    withTopUps(List.of(), up).handle(run(id, TaskPriority.BACKFILL, ""));
+
+    assertThat(asked.get()).isEqualTo(1);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'TOP_UP_ABSTRACT'")).isZero();
+  }
+
+  @Test
+  void aSlowServiceThatIsDownIsWaitedForWithoutHoldingTheArticle() throws Exception {
+    var up = slow(new java.util.concurrent.atomic.AtomicInteger(), () -> {
+      throw new ServiceOutageException("CINII", Instant.now().plusSeconds(60));
+    });
+    long id = historyWork();
+
+    withTopUps(List.of(), up).handle(run(id, TaskPriority.BACKFILL, ""));
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'RESOLVE_CONTENT'")).isZero(); // no repeat of the article
+    assertThatThrownBy(() -> later(up).handle(run(id, TaskPriority.BACKFILL, "")))
+        .isInstanceOf(ServiceOutageException.class);
+    assertThat(count("SELECT count(*) FROM text_lookup WHERE work_id = " + id)).isZero();
+  }
+
+  @Test
+  void aNewArticleAsksTheSlowServiceAtOnce() throws Exception {
+    var asked = new java.util.concurrent.atomic.AtomicInteger();
+    long id = noAbstractWork("10.1234/slow.2");
+
+    withTopUps(List.of(), slow(asked, ResolveContentHandlerIT::found)).handle(run(id, TaskPriority.LIVE, ""));
+
+    assertThat(asked.get()).isEqualTo(1);
+    assertThat(works.get(id).textLevel()).isEqualTo("ABSTRACT_ONLY");
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'TOP_UP_ABSTRACT'")).isZero();
+  }
+
+  /** An abstract that comes after a full text is kept, the names stay those of the full text. */
+  @Test
+  void aLateAbstractLeavesAFullTextAlone() throws Exception {
+    long id = historyWork();
+    jdbc.update("INSERT INTO content (work_id, route, kind, retained, raw_sha256, doc_sha256) "
+        + "VALUES (?, 'PMC', 'JATS', false, repeat('a', 64), repeat('b', 64))", id);
+    jdbc.update("UPDATE work SET text_level = 'FULLTEXT', names_doc_sha = repeat('b', 64) WHERE id = ?", id);
+
+    later(slow(new java.util.concurrent.atomic.AtomicInteger(), ResolveContentHandlerIT::found))
+        .handle(run(id, TaskPriority.BACKFILL, ""));
+
+    assertThat(works.get(id).textLevel()).isEqualTo("FULLTEXT");
+    assertThat(works.get(id).abstractText()).isEqualTo(ABSTRACT);
+    assertThat(count("SELECT count(*) FROM task WHERE type = 'FIND_NAMES'")).isZero();
   }
 
   @Test

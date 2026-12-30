@@ -354,3 +354,14 @@ article whose Crossref record holds only its German summary.
 - **The `language_stats` rebuild** at 5M works is not measured yet (dev check).
 - Thresholds are start values: `min-margin`, `min-title-words`, the Biodiversity PMC cap, the Springer cap, the
   institutional caps and the 403 breaker.
+
+## Amendment (2026-12-30): CiNii is asked after the article, for the history
+
+Agreed with Markus on 2026-12-30. How it works: `docs/content.md`, "Abstract top-up".
+
+- **Why.** On garrulus.app, in two hours of 30 December, `RESOLVE_CONTENT` asked CiNii 4,656 times, 5.5 s each and nearly
+  all of that spent waiting for the host's turn: about 35% of the ten content workers' time, for 25 abstracts.
+- **Decided.** For works of origin `BACKFILL` a task of its own, `TOP_UP_ABSTRACT`, asks CiNii once the article is stored.
+  New articles still ask it in `RESOLVE_CONTENT`. CiNii gets no more requests than before.
+- **Cost.** One more waiting task per Japanese article without an abstract (some tens of thousands at once, unlike the
+  PDFs' millions, so `RESOLVE_CONTENT` may queue them), and the few works with an abstract from CiNii are named twice.

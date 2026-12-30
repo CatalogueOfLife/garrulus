@@ -32,9 +32,9 @@ Environment variables and properties of both apps, the task queue, harvesting by
   (default `127.0.0.1`, loopback only like the indexer; `0.0.0.0` to serve other hosts).
 - `indexer`: `GARRULUS_INDEXER_PORT` (8081), `GARRULUS_INDEXER_WORKERS` (8), `GARRULUS_INDEXER_DB_POOL` (24, the
   connection pool; keep it above the workers, each may hold one; `web` keeps Spring Boot's 10),
-  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2`: at most that many running tasks of a
+  `GARRULUS_INDEXER_TYPE_LIMITS` (`RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2,TOP_UP_ABSTRACT=2`: at most that many running tasks of a
   type, so slow network-bound tasks leave workers for the others; blank = no caps), `GARRULUS_INDEXER_TYPE_TIMEOUTS`
-  (`RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m`: the longest run of a task of a type, see "A task that hangs"; blank = no limits), `GARRULUS_INDEXER_POLL_INTERVAL`,
+  (`RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m,TOP_UP_ABSTRACT=30m`: the longest run of a task of a type, see "A task that hangs"; blank = no limits), `GARRULUS_INDEXER_POLL_INTERVAL`,
   `GARRULUS_INDEXER_MAX_ATTEMPTS`, `GARRULUS_INDEXER_BACKOFF`, `GARRULUS_INDEXER_STALE_AFTER` (1h),
   `GARRULUS_INDEXER_REQUEUE_INTERVAL` (10m), `GARRULUS_INDEXER_HEARTBEAT_INTERVAL` (2m),
   `GARRULUS_INDEXER_SPREAD_TYPES` (`RESOLVE_CONTENT,PDF_FETCH`; blank = plain queue order) and `GARRULUS_INDEXER_SPREAD_SCAN`
@@ -149,7 +149,7 @@ curl ... -d '{"type":"HARVEST_CROSSREF","payload":{"date":"2026-11-14"},"priorit
 ```
 
 - Task types: `SEED_SOURCES`, `ADD_SOURCE`, `MERGE_SOURCE` (see journal-admin.md, "Merging journals"), `ONBOARD_SOURCE`, `HARVEST_OPENALEX` (`window` LIVE or SWEEP),
-  `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks, `PDF_FETCH` and `PDF_READ` for the history among them: see pdf-route.md). Only onboarded FOLLOWED sources are harvested.
+  `HARVEST_CROSSREF` (`date`), `OPENALEX_RECHECK`, `RESOLVE_CONTENT` (PDF tasks, `PDF_FETCH` and `PDF_READ` for the history among them: see pdf-route.md), `TOP_UP_ABSTRACT` (content.md). Only onboarded FOLLOWED sources are harvested.
 - Licence task types (content.md, "Licence values and pages"): `LICENCE_REINTERPRET` (`{"page":"<key>"}` or `{}`;
   queued by web after a licence page change, by the monthly page check and at the indexer's start once per build) →
   `LICENCE_APPLY` (`{"workIds":[…],"withhold":bool}`, REPROCESS, 500 works a task; also one work a task from a harvest that changed its

@@ -164,8 +164,8 @@ Read by more than one app.
 | `GARRULUS_INDEXER_PORT` | `server.port` | `8081` | Port of the indexer (bound to 127.0.0.1). |
 | `GARRULUS_INDEXER_DB_POOL` | `spring.datasource.hikari.maximum-pool-size` | `24` | Database connections of the indexer; keep it above the workers. |
 | `GARRULUS_INDEXER_WORKERS` | `garrulus.indexer.workers` | `8` | Tasks run at the same time. |
-| `GARRULUS_INDEXER_TYPE_LIMITS` | `garrulus.indexer.type-limits` | `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2` | At most that many running tasks of a type, `TYPE=n,…` (blank = no limits). `PDF_READ` is how many PDFs of the history GROBID reads at once. |
-| `GARRULUS_INDEXER_TYPE_TIMEOUTS` | `garrulus.indexer.type-timeouts` | `RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m` | The longest run of a task of a type, `TYPE=30m,…` (blank = no limits): then it is stopped, logged with the place where it stood, and tried again. Made for the content tasks; harvests and imports may run for hours. |
+| `GARRULUS_INDEXER_TYPE_LIMITS` | `garrulus.indexer.type-limits` | `RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2,TOP_UP_ABSTRACT=2` | At most that many running tasks of a type, `TYPE=n,…` (blank = no limits). `PDF_READ` is how many PDFs of the history GROBID reads at once. |
+| `GARRULUS_INDEXER_TYPE_TIMEOUTS` | `garrulus.indexer.type-timeouts` | `RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m,TOP_UP_ABSTRACT=30m` | The longest run of a task of a type, `TYPE=30m,…` (blank = no limits): then it is stopped, logged with the place where it stood, and tried again. Made for the content tasks; harvests and imports may run for hours. |
 | `GARRULUS_INDEXER_POLL_INTERVAL` | `garrulus.indexer.poll-interval` | `2s` | How often the queue is asked for tasks enqueued by `web` or newly due. |
 | `GARRULUS_INDEXER_SCHEDULER_THREADS` | `garrulus.indexer.scheduler-threads` | `1` | Threads the cron jobs share. |
 | `GARRULUS_INDEXER_MAX_ATTEMPTS` | `garrulus.indexer.max-attempts` | `5` | Attempts before a task is DEAD. |

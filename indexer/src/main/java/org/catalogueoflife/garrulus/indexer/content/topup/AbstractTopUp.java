@@ -29,5 +29,13 @@ public interface AbstractTopUp {
     return false;
   }
 
+  /**
+   * True when {@code RESOLVE_CONTENT} must not wait for the service's answer about this work: a task of its own
+   * ({@code TOP_UP_ABSTRACT}) asks it afterwards. For a slow service and the works of the history.
+   */
+  default boolean later(Work w) {
+    return false;
+  }
+
   Optional<TopUpResult> fetch(Work w, @Nullable Source s) throws IOException;
 }

@@ -25,7 +25,8 @@ import tools.jackson.databind.JsonNode;
  * The abstract of a Japanese journal's article from CiNii Research ({@code /opensearch/articles?q=<doi>&format=json
  * &appid=…}), for sources of country {@code JP}. It needs a free application id ({@code CINII_APPID}; blank switches it
  * off). An abstract is taken only when the record's {@code abstractLicenseFlag} is {@code allow}; {@code disallow} (or
- * no flag) is a miss. The id travels as a query parameter and is redacted wherever the URL is logged.
+ * no flag) is a miss. It answers one request at a time and seldom has an abstract, so the works of the history (origin
+ * BACKFILL) ask it in a task of their own ({@link #later}). The id travels as a query parameter and is redacted wherever the URL is logged.
  */
 @Component
 @Order(40)
@@ -60,6 +61,11 @@ public class CiniiAbstract implements AbstractTopUp {
   @Override
   public boolean applies(Work w, @Nullable Source s) {
     return s != null && "JP".equalsIgnoreCase(s.country()) && w.doi() != null && DoiBatching.quotable(w.doi());
+  }
+
+  @Override
+  public boolean later(Work w) {
+    return "BACKFILL".equals(w.origin());
   }
 
   @Override

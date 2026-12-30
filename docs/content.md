@@ -18,6 +18,14 @@ Abstract top-ups, Europe PMC and PMC, the institutional route and licences. The 
   journal. A TEI newly reported by OpenAlex re-resolves a
   work (`RESOLVE_CONTENT {"tei":true}`, REPROCESS) at most `GARRULUS_CONTENT_TEI_RECHECK_PER_DAY` (200) a day.
 
+- **CiNii and the history** (since 2026-12-30): `RESOLVE_CONTENT` does not ask CiNii about a work of origin `BACKFILL`. It
+  answers one request at a time, about one in 1.5 s, and had an abstract for 0.5% of the works, while waiting for it took
+  over a third of the content tasks' time. The work is stored and named from what there is, and `TOP_UP_ABSTRACT`
+  (`{"workId":n}`, key `topup:<id>`, same priority and `run_after`) asks CiNii afterwards, stores an abstract it has and
+  queues `FIND_NAMES`. CiNii down: the tasks wait. New works ask it in `RESOLVE_CONTENT` as before. `TOP_UP_ABSTRACT=2` in
+  `GARRULUS_INDEXER_TYPE_LIMITS` keeps its queue from taking the workers; **a server that sets the limits itself must list
+  it**. A service opts in with `AbstractTopUp.later`.
+
 ## Repeats after an outage
 
 - A work of any origin that ends without full text while a full-text route or a top-up service was down is resolved again

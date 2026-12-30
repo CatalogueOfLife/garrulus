@@ -66,6 +66,8 @@ import tools.jackson.databind.JsonNode;
  * abstract give, {@code PDF_FETCH} and {@code PDF_READ} (package {@code pdf}) fetch and read its PDF later and add the
  * full text through {@link #takeUp}. A run that re-fetches a full text that is gone ({@code "reprocess":true}) does wait.
  *
+ * <p>Nor does a work of the history wait for a slow abstract service (CiNii): {@code TOP_UP_ABSTRACT} asks it afterwards.
+ *
  * <p>With {@code "freeOnly":true} the paid routes ({@link ContentRoute#paid()}) are skipped; the institutional route
  * costs nothing per call and is not skipped (it guards against repeated fetches itself, see
  * {@link ContentRoute#applies(Work, Source, boolean)}). A route of last resort ({@link ContentRoute#lastResort()},
@@ -202,15 +204,21 @@ public class ResolveContentHandler implements TaskHandler {
     }
     boolean topUpUnasked = false;
     boolean topUpDown = false;
+    boolean topUpLater = false;
     if (topUps != null) {
       AbstractTopUps.Result top = topUps.run(work, source, reprocess);
       topUpUnasked = top.unasked();
       topUpDown = top.outage();
+      topUpLater = top.later();
       if (top.changed()) {
         work = works.get(workId); // the abstract the top-up stored is what the ABSTRACT row and the finder read
       }
     }
     String finalLevel = store(task, work, full, reprocess);
+    if (topUpLater) {
+      queue.enqueue(TopUpAbstractHandler.TYPE, "{\"workId\":" + workId + "}", task.priority(),
+          TopUpAbstractHandler.KEY + workId, task.runAfter());
+    }
 
     // a work with no text at all is looked at again too when a top-up service was down or at its daily cap (it may
     // have the abstract)
@@ -228,6 +236,14 @@ public class ResolveContentHandler implements TaskHandler {
    */
   public void takeUp(Task task, Work work, FetchedContent full) {
     store(task, work, full, false);
+  }
+
+  /**
+   * As {@link #takeUp}, for an abstract that another task stored in the work ({@code TOP_UP_ABSTRACT}); {@code work}
+   * was read after that. A work with a full text keeps its level and names.
+   */
+  public void takeUpAbstract(Task task, Work work) {
+    store(task, work, null, false);
   }
 
   /** Stores the full text (or none) and the abstract, enqueues FIND_NAMES when needed; the work's text level. */

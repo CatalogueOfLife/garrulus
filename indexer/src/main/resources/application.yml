@@ -54,10 +54,10 @@ garrulus:
     workers: ${GARRULUS_INDEXER_WORKERS:8}
     # at most that many running tasks per type (TYPE=n,...), so slow network-bound tasks leave workers for the others;
     # blank = no caps. PDF_READ is how many PDFs of the history GROBID reads at once (those of new articles come on top)
-    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2}
+    type-limits: ${GARRULUS_INDEXER_TYPE_LIMITS:RESOLVE_CONTENT=10,LINK_WORK=4,BACKFILL_FILE=4,HARVEST_FEED=3,HARVEST_JSTAGE=2,HARVEST_HTML=2,DISCOVER_FEEDS=2,PDF_FETCH=4,PDF_READ=2,TOP_UP_ABSTRACT=2}
     # the longest run of a task per type (TYPE=30m,...): checked at every heartbeat, then the task is stopped, its stack is
     # logged and it is tried again (an attempt used). Only for types whose handlers let an interrupt through; blank = no limits
-    type-timeouts: ${GARRULUS_INDEXER_TYPE_TIMEOUTS:RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m}
+    type-timeouts: ${GARRULUS_INDEXER_TYPE_TIMEOUTS:RESOLVE_CONTENT=30m,PDF_FETCH=30m,PDF_READ=30m,TOP_UP_ABSTRACT=30m}
     poll-interval: ${GARRULUS_INDEXER_POLL_INTERVAL:2s}
     # threads of the cron jobs and other scheduled methods; the dispatcher's poll, heartbeat and requeue have a thread
     # of their own (SchedulerConfig), so a slow cron job never stops task claiming
