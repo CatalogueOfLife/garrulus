@@ -558,8 +558,8 @@ downloading and reading apart".
 
 - **Why.** `RESOLVE_CONTENT` downloaded the PDF and waited for GROBID before it stored the article. On garrulus.app, in the
   hours of a day when its 10,000 PDFs of the history were read, a content task took 2.1 s on average instead of 0.7 to 0.9 s
-  and about 17,000 articles went through an hour instead of 30,000 to 40,000: a fifth of the tasks, those with a PDF, used
-  86% of the workers' time. And one number, downloads a day, had to protect both the sites and GROBID.
+  and about 17,000 articles went through an hour instead of 30,000 to 40,000: a fifth of the tasks (those over 3 s,
+  as a PDF needs) used 86% of the workers' time. And one number, downloads a day, had to protect both the sites and GROBID.
 - **Decided.** `PDF_FETCH` downloads and stores, `PDF_READ` converts, `RESOLVE_CONTENT` of the history does neither. New
   articles keep the one-step route: their alerts are sent once, with the names of the full text.
 - **`PDF_PENDING` feeds the downloads, `RESOLVE_CONTENT` does not.** A download task per article of the history would wait
